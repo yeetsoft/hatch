@@ -170,6 +170,18 @@ public class IssuePassesControllerTests
         Assert.Null(entry.RowId);
     }
 
+    [Fact]
+    public async Task OnABoardWhoseIdsRunAgainstItsSortOrder_WithNoTick_TheImplementationColumnIsStillFound()
+    {
+        var h = await NewAsync(reversedIds: true, tickDoing: false);
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.PassRowAsync(ambition, Hour(0), Hour(1), from: h.Doing);
+
+        var entry = Assert.Single(await h.GetAsync(ambition));
+
+        Assert.Equal(row.Id, entry.RowId);
+    }
+
     [Theory]
     [InlineData("task")]
     [InlineData("story")]
@@ -274,7 +286,7 @@ public class IssuePassesControllerTests
         }
     }
 
-    private static async Task<Harness> NewAsync(bool withImplementation = true)
+    private static async Task<Harness> NewAsync(bool withImplementation = true, bool reversedIds = false, bool tickDoing = true)
     {
         var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -286,10 +298,13 @@ public class IssuePassesControllerTests
         if (withImplementation)
         {
             var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
-            var doing = new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true };
+            var doing = new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = tickDoing };
             var review = new EfHatchStatus { Name = "review", SortOrder = 40 };
             var done = new EfHatchStatus { Name = "done", SortOrder = 90, IsTerminal = true };
-            db.AddRange(todo, doing, review, done);
+            // Reversed, ids run against sort order, the way a board whose columns
+            // were not created in board order does.
+            if (reversedIds) db.AddRange(done, review, doing, todo);
+            else db.AddRange(todo, doing, review, done);
             await db.SaveChangesAsync();
             todoId = todo.Id;
             doingId = doing.Id;
