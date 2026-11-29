@@ -22,7 +22,7 @@ public class IssuePassesController(HatchContext db) : ControllerBase
         if (await LoadAsync(key, ct) is not { } issue) return NotFound();
         if (NotAnAmbition(issue, key) is { } refusal) return refusal;
 
-        var statuses = await db.Statuses.AsNoTracking().ToListAsync(ct);
+        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
         var implementation = Columns.Implementation(statuses);
 
         var rows = implementation is null

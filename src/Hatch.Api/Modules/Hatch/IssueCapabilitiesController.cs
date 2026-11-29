@@ -277,7 +277,7 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
     {
         if (!await caller.IsProgramAsync(ct)) return null;
 
-        var statuses = await db.Statuses.AsNoTracking().ToListAsync(ct);
+        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
 
         if (statuses.Any(s => s.Id == issue.StatusId && s.IsDeferred))
             return Forbidden("writing a capability on a deferred ambition is a person's call, not an agent's");

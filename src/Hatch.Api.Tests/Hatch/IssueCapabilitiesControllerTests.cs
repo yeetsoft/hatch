@@ -737,6 +737,36 @@ public class IssueCapabilitiesControllerTests
     }
 
     [Fact]
+    public async Task AKey_HoldsTheColumnLine_OnABoardWhoseIdsRunAgainstItsSortOrder()
+    {
+        var h = await NewAsync(reversedIds: true);
+        var ambition = await h.FileAsync("ambition");
+        var seeded = await h.AddAsync(ambition, "a", "a?");
+        h.ActAsKey();
+
+        foreach (var column in new[] { h.Inbox, h.Todo })
+        {
+            await h.PutInAsync(ambition, column);
+
+            var added = await h.AddAsync(ambition, "from a key", "k?");
+            await h.EditAsync(ambition, added.Id, statement: "edited by a key");
+            await h.OrderAsync(ambition, added.Id, seeded.Id);
+            Assert.IsType<NoContentResult>(await h.Controller.DeleteCapability(ambition, added.Id, default));
+        }
+
+        foreach (var (column, name) in new[] { (h.Doing, "implementation"), (h.Review, "past it"), (h.Done, "terminal"), (h.Parked, "deferred") })
+        {
+            await h.PutInAsync(ambition, column);
+            await AssertRefusedAsync(h, ambition, seeded.Id, name);
+        }
+
+        await h.PutInAsync(ambition, h.Review);
+        var refused = Assert.IsType<ObjectResult>((await h.Controller.PostCapability(ambition, new CapabilityCreateRequest("s", "h"), default)).Result);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal("writing a capability past the implementation column is a person's call, not an agent's", refused.Value);
+    }
+
+    [Fact]
     public async Task APerson_IsNeverRefused_OnTheColumnLine()
     {
         var h = await NewAsync();
@@ -906,7 +936,7 @@ public class IssueCapabilitiesControllerTests
                 .ToList();
     }
 
-    private static async Task<Harness> NewAsync()
+    private static async Task<Harness> NewAsync(bool reversedIds = false)
     {
         var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -919,7 +949,10 @@ public class IssueCapabilitiesControllerTests
         var review = new EfHatchStatus { Name = "review", SortOrder = 40 };
         var done = new EfHatchStatus { Name = "done", SortOrder = 90, IsTerminal = true };
         var parked = new EfHatchStatus { Name = "parked", SortOrder = 100, IsDeferred = true };
-        db.AddRange(inbox, todo, doing, review, done, parked);
+        // Reversed, ids run against sort order, the way a board whose columns
+        // were not created in board order does.
+        if (reversedIds) db.AddRange(parked, done, review, doing, todo, inbox);
+        else db.AddRange(inbox, todo, doing, review, done, parked);
         await db.SaveChangesAsync();
 
         var time = new FakeTimeProvider(Now);
