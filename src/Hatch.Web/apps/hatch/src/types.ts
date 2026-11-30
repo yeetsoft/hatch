@@ -1275,6 +1275,8 @@ export interface AmbitionReportRow {
   capabilities: AmbitionCapabilityCounts;
   budget: IssueBudget;
   stage: AmbitionStage;
+  /** Why its scope moved in the period, as a phrase ("2 capabilities were added on 8 January"); null where it did not. */
+  reason: string | null;
 }
 
 /** The ambition likely to finish next. Mirrors AmbitionReportNextDto. */
@@ -1303,11 +1305,21 @@ export interface AmbitionReportTotals {
   unpricedSessions: number;
 }
 
+/** The summary paragraph, written once for each reader. Mirrors AmbitionReportSummaryDto. */
+export interface AmbitionReportSummary {
+  /** Written for the client: "delivered", and no key after a title. */
+  client: string;
+  /** Written for the team: "hold", and the key after each title. */
+  team: string;
+}
+
 /** The report in one read, as `GET /ambitions/report` answers it. Mirrors AmbitionReportDto. */
 export interface AmbitionReport {
   to: string;
   ambitions: AmbitionReportRow[];
   totals: AmbitionReportTotals;
+  /** One paragraph on where the ambitions stand; null where no ambition is counted. */
+  summary: AmbitionReportSummary | null;
 }
 
 /** One thing that changed under an ambition, as `GET /ambitions/changes` tells

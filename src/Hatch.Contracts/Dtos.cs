@@ -3476,8 +3476,15 @@ public record AmbitionProgressCapabilityDto(
 /// <param name="To">The instant the figures are read at.</param>
 /// <param name="Ambitions">One row per ambition counted, in board order.</param>
 /// <param name="Totals">What the rows add up to.</param>
+/// <param name="Summary">One paragraph saying where the ambitions stand, built from the totals and the rows and nothing else, in both wordings; null where no ambition is counted.</param>
 public record AmbitionReportDto(
-    DateTimeOffset To, IReadOnlyList<AmbitionReportRowDto> Ambitions, AmbitionReportTotalsDto Totals);
+    DateTimeOffset To, IReadOnlyList<AmbitionReportRowDto> Ambitions, AmbitionReportTotalsDto Totals,
+    AmbitionReportSummaryDto? Summary = null);
+
+/// <summary>The report's summary paragraph, written once for each reader.</summary>
+/// <param name="Client">Written for the client: "delivered", and no key after a title.</param>
+/// <param name="Team">Written for the team: the board's own word "hold", and the key after each title.</param>
+public record AmbitionReportSummaryDto(string Client, string Team);
 
 /// <summary>One ambition in the report.</summary>
 /// <param name="Progress">Its row on <c>GET /api/ambitions/progress</c>, read with the same range.</param>
@@ -3485,9 +3492,10 @@ public record AmbitionReportDto(
 /// <param name="Capabilities">Its capabilities counted four ways, as <c>GET /api/ambitions</c> counts them, read now.</param>
 /// <param name="Budget">Its budget and what it has spent, as <c>GET /api/ambitions</c> tells it.</param>
 /// <param name="Stage">Its stage, as <c>GET /api/ambitions</c> tells it, read now.</param>
+/// <param name="Reason">Why its scope moved, as a phrase built from <c>Progress.Because</c> ("2 capabilities were added on 8 January"); null where scope did not change in the period.</param>
 public record AmbitionReportRowDto(
     AmbitionProgressDto Progress, DateOnly? FinishedOn, AmbitionCapabilityCountsDto Capabilities,
-    IssueBudgetDto Budget, string Stage);
+    IssueBudgetDto Budget, string Stage, string? Reason = null);
 
 /// <summary>An ambition's capabilities, counted once each in the first way that is true.</summary>
 /// <param name="Total">How many capabilities it has.</param>

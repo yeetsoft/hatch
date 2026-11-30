@@ -23,6 +23,13 @@ export const failedFigures = (reason: string): string => `The figures could not 
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** The paragraph under the masthead, in the words of the reader the report is
+    written for. The server composed both wordings with the read, so choosing
+    one adds nothing and fetches nothing; null where no ambition is counted. */
+export function summaryText(report: AmbitionReport, reader: Reader): string | null {
+  return report.summary === null ? null : report.summary[reader];
+}
+
 /** The first cell: how many of the capabilities are delivered. */
 export interface DeliveredCell {
   label: string;

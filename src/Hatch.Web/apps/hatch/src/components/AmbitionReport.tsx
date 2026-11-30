@@ -3,6 +3,7 @@ import { ProjectMark } from '@hatch/ui';
 import { getAmbitionReport } from '../api/client';
 import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportFigures } from './ReportFigures';
+import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
 import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -87,7 +88,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 }
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
-    the sheet - the masthead, and under it the figures. */
+    the sheet - the masthead, under it the summary paragraph, and under that the
+    figures. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -128,6 +130,7 @@ export function AmbitionReportBody({
 
       <article className="hatch-ambition-report-sheet" aria-label="Progress report">
         <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
+        <ReportSummary report={report} reader={reader} />
         <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
       </article>
     </div>

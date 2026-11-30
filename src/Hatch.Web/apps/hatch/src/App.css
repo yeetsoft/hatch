@@ -6591,6 +6591,14 @@ input.hatch-inline-title-input {
   margin: var(--sp-6) 0 0;
 }
 
+/* The summary paragraph between the masthead and the figures. A readable line
+   length, and a long title wraps rather than widening the sheet. */
+.hatch-ambition-report-summary {
+  margin: var(--sp-6) 0 0;
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+
 /* The figures: four equal cells in a row, five in Team view. minmax(0, 1fr) lets
    a cell shrink below its content, so a long title or a sum wraps inside its
    own cell rather than widening the row. */

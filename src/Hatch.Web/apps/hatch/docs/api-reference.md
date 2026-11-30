@@ -961,8 +961,8 @@ every ambition its own range: it begins at the start of the reader's day the
 ambition started on, or was filed on where it has not started, and is held at
 `to` where that would be later. A bound that is not an instant, a range that ends
 before it begins and an `offsetMinutes` outside -1440 to 1440 are each a 400 in
-the same words as `/ambitions/progress`. The answer is `To`, `Ambitions` and
-`Totals`.
+the same words as `/ambitions/progress`. The answer is `To`, `Ambitions`,
+`Totals` and `Summary`.
 
 An ambition is counted when it stands in the implementation column now, or stands
 in a terminal column and closed before `to` and, unless `from` is `start`, at or
@@ -972,7 +972,8 @@ order (column sort order, rank, id), and is empty, with zero totals, where none 
 counted. The counts, the stage and the columns are read now, not at `to`, as
 `/ambitions` reads them; the figures in `Progress` are read at `to`.
 
-Each row carries `Progress`, `FinishedOn`, `Capabilities`, `Budget` and `Stage`.
+Each row carries `Progress`, `FinishedOn`, `Capabilities`, `Budget`, `Stage` and
+`Reason`.
 `Progress` is the `/ambitions/progress` row for that ambition, field for field,
 read with the row's own `From` and the answer's `To`. Its `Period` is therefore
 narrowed to that range: an epic that closed at or after `From`, and a story that
@@ -983,7 +984,15 @@ is null where it does not stand in a terminal column. `Capabilities` is `Total`,
 `/ambitions` row counts them, each capability once in the first way that is true.
 `Budget` is that row's budget: `BudgetUsd` (null where it has none), `SpentUsd`,
 `UnpricedSessions` and `Spent`. `Stage` is that row's `Stage`; the report does not
-carry the sentence that goes with it.
+carry the sentence that goes with it. `Reason` is a phrase built from
+`Progress.Because`, the changes to the ambition's capabilities inside the
+period, and is null where scope did not change: one clause for each day and kind,
+oldest first and added before removed within a day, such as "2 capabilities were
+added on 8 January" or "1 capability was removed on 3 January", joined by "and"
+(three clauses read "A, B and C"). More than three clauses collapse to the
+period's totals, "9 capabilities were added and 2 were removed in these two
+weeks". A day reads day then month in full, on the reader's own day by
+`offsetMinutes`, and carries its year only where that is not the year of `to`.
 
 `Totals` adds the rows up: `Capabilities` (the rows' four counts and total,
 summed), `DeliveredInPeriod`, `ShippedEpics` and `ShippedStories` (the sizes of
@@ -994,6 +1003,40 @@ there are, 0 where none has one), `WithoutBudget` (how many rows have none) and
 yet finished whose likely finish (`Progress.Now.Likely.To`) is earliest, and that
 instant, the first in board order where two are the same. A finished ambition is
 never next, and one with no likely finish is skipped.
+
+`Summary` is one paragraph on where the ambitions stand, composed on the server
+by one function from `Totals` and the rows and from nothing else, so the same
+numbers always give the same words and a Slack post can quote it with no browser
+open. It is `Client` and `Team`, the same paragraph in both wordings, and is null
+where no ambition is counted. `Client` says "delivered" and puts no key after a
+title; `Team` says "hold" and puts the key after each title, as in "Stock counts
+(AER-12)". It says, in this order, and leaves out any part with nothing to say:
+
+- How many ambitions are running, how many are complete and how many finished
+  in the period, as in "3 ambitions are running, 1 is complete and 1 finished in
+  these two weeks." An ambition that stands in a terminal column and has a
+  `FinishedOn` is finished. Any other whose capabilities all hold, with at least
+  one, is complete. Every other is running, so an ambition with no capabilities is
+  running. The three add up to the number of rows.
+- How many capabilities are delivered of all of them (`Totals.Capabilities`),
+  and how many of those in the period (`Totals.DeliveredInPeriod`): "21 of 52
+  capabilities are delivered, 11 of them in these two weeks." It is left out
+  where there are no capabilities, and "11 of them" is left out at zero.
+- Which ambition is likely to finish next, and by when (`Totals.Next`): "Stock
+  counts are never a day old is likely to finish next, by 30 January." It is left
+  out where no unfinished ambition has a range.
+- One sentence for each unfinished ambition whose likely finish moved sooner or
+  later by more than three days (`Progress.Moved`, kind `sooner` or `later`),
+  in board order, with its `Reason` after a colon where it has one: "Invoices go
+  out the day an order ships is now likely to finish 10 days later: 2
+  capabilities were added on 8 January." A finished ambition gets none.
+
+The period's words are read from the range, with no parameter of their own:
+`from=start` says "since each ambition started", a range of fourteen days (or no
+`from`) says "in these two weeks", twenty-eight says "in these four weeks", and
+any other says "in this period". A day of slack either side keeps a clock change
+from altering them. A date reads day then month in full on the reader's own day,
+and carries its year only where that is not the year of `to`.
 
 ## Attachments, images and import
 
