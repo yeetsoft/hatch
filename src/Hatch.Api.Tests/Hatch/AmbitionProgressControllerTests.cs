@@ -13,7 +13,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// </summary>
 public class AmbitionProgressControllerTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
     private static readonly DateOnly Today = new(2026, 11, 30);
 
@@ -478,7 +478,7 @@ public class AmbitionProgressControllerTests
 
     // ---- The harness ----
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public required HatchContext Db { get; init; }
         public required FakeTimeProvider Time { get; init; }
@@ -511,12 +511,15 @@ public class AmbitionProgressControllerTests
             await Db.SaveChangesAsync();
         }
 
-        public async Task<EfHatchIssue> FileAsync(string type, string title, int statusId, int? project = null, int rank = 1, DateTimeOffset? startedAt = null)
+        public async Task<EfHatchIssue> FileAsync(
+            string type, string title, int statusId, int? project = null, int rank = 1, DateTimeOffset? startedAt = null,
+            DateTimeOffset? closedAt = null, decimal? budgetUsd = null)
         {
             var issue = new EfHatchIssue
             {
                 ProjectId = project ?? ProjectId, Number = next++, Type = type, Title = title, Description = "",
-                StatusId = statusId, Rank = rank, StartedAt = startedAt, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+                StatusId = statusId, Rank = rank, StartedAt = startedAt, ClosedAt = closedAt, BudgetUsd = budgetUsd,
+                CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
             };
 
             Db.Issues.Add(issue);
@@ -524,8 +527,27 @@ public class AmbitionProgressControllerTests
             return issue;
         }
 
-        public Task<EfHatchIssue> FileAmbitionAsync(string title, int? statusId = null, int? project = null, int rank = 1, DateTimeOffset? startedAt = null) =>
-            FileAsync("ambition", title, statusId ?? Todo, project, rank, startedAt);
+        public Task<EfHatchIssue> FileAmbitionAsync(
+            string title, int? statusId = null, int? project = null, int rank = 1, DateTimeOffset? startedAt = null,
+            DateTimeOffset? closedAt = null, decimal? budgetUsd = null) =>
+            FileAsync("ambition", title, statusId ?? Todo, project, rank, startedAt, closedAt, budgetUsd);
+
+        /// <summary>A work log row on the issue, priced or not.</summary>
+        public async Task LogAsync(EfHatchIssue issue, decimal? cost)
+        {
+            Db.WorkLog.Add(new EfHatchWorkLogEntry
+            {
+                IssueId = issue.Id, SessionId = $"s-{Guid.NewGuid():N}",
+                StartedAt = Now, EndedAt = Now, DurationMs = 0, CreatedAt = Now, CostUsd = cost,
+            });
+
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task<AmbitionReportDto> ReportAsync(
+            List<int>? projectIds = null, string? from = null, string? to = null, int offsetMinutes = 0) =>
+            (await Ambitions.GetReport(projectIds, from, to, offsetMinutes, default)).Value
+                ?? throw new InvalidOperationException("the read was refused");
 
         public string Key(EfHatchIssue issue) => IssueKey.Format(issue.ProjectId == ProjectId ? "AER" : "OPS", issue.Number);
 
@@ -551,7 +573,7 @@ public class AmbitionProgressControllerTests
             (await Ambitions.GetAmbitions(null, null, default)).Value ?? throw new InvalidOperationException("the read was refused");
     }
 
-    private static async Task<Harness> NewAsync()
+    internal static async Task<Harness> NewAsync()
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 

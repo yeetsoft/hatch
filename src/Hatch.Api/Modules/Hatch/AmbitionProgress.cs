@@ -158,6 +158,13 @@ public static class AmbitionProgress
     public static DateOnly DayOf(DateTimeOffset at, int offsetMinutes) =>
         DateOnly.FromDateTime(at.UtcDateTime.AddMinutes(offsetMinutes));
 
+    /// <summary>
+    /// The start of the day <paramref name="at"/> falls on for a reader <paramref name="offsetMinutes"/>
+    /// east of UTC: the reader's midnight, said in UTC, since Postgres takes no other offset.
+    /// </summary>
+    public static DateTimeOffset StartOfDay(DateTimeOffset at, int offsetMinutes) =>
+        new(DayOf(at, offsetMinutes).ToDateTime(TimeOnly.MinValue).AddMinutes(-offsetMinutes), TimeSpan.Zero);
+
     /// <summary>The events up to the instant, in the order they happened.</summary>
     private static IEnumerable<ProgressEvent> InOrder(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant) =>
         events.Where(e => e.At <= instant).OrderBy(e => e.At).ThenBy(e => e.Id);

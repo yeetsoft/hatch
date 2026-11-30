@@ -78,8 +78,11 @@ public class AmbitionProgressReadCostTests
     /// <summary>
     /// The ambitions, with the events their capabilities leave. Capability one is added and holds.
     /// Two is added, holds, stops holding and holds again. Three is added, holds and is removed.
+    /// Every second ambition stands in the implementation column and the rest in a column before it,
+    /// unless <paramref name="everyAmbitionRuns"/> puts them all in it, which a read that counts
+    /// only the running ambitions needs.
     /// </summary>
-    private static async Task SeedAsync(string connectionString, int ambitions)
+    internal static async Task SeedAsync(string connectionString, int ambitions, bool everyAmbitionRuns = false)
     {
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
 
@@ -95,7 +98,7 @@ public class AmbitionProgressReadCostTests
             var ambition = new EfHatchIssue
             {
                 ProjectId = project.Id, Number = n, Type = "ambition", Title = $"ambition {n}", Description = "",
-                StatusId = n % 2 == 0 ? doing.Id : todo.Id, Rank = n, StartedAt = Now.AddDays(-10),
+                StatusId = everyAmbitionRuns || n % 2 == 0 ? doing.Id : todo.Id, Rank = n, StartedAt = Now.AddDays(-10),
                 CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
             };
             db.Issues.Add(ambition);
