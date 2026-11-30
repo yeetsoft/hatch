@@ -302,3 +302,161 @@ describe('the foot of the report', () => {
     expect(section).toContain('|Prepared with Hatch|');
   });
 });
+
+describe("the team's note", () => {
+  const WRITTEN = new Date(2026, 10, 25, 9, 0).toISOString();
+
+  const withNote = (projectKey: string, note: string | null = 'We are close.\nSecond line.'): AmbitionReport['ambitions'][number] =>
+    ({
+      progress: {
+        key: `${projectKey}-1`,
+        projectKey,
+        title: 'Pay by card',
+        startedAt: null,
+        deliveries: [],
+        now: { likely: null, reason: 'too-early', needs: 3 },
+        atStart: { likely: null },
+        moved: null,
+        summary: '',
+        openEpics: [],
+        capabilities: [],
+        period: { delivered: [] },
+        projectNote: note === null ? null : { note, writtenBy: 'Ana', writtenAt: WRITTEN },
+      },
+      finishedOn: null,
+      capabilities: { total: 1, holds: 0, inFlight: 0, waitsOnPerson: 0, notStarted: 1 },
+      budget: { budgetUsd: null, spentUsd: 0, unpricedSessions: 0, spent: false },
+    }) as unknown as AmbitionReport['ambitions'][number];
+
+  const read = (...ambitions: AmbitionReport['ambitions']): AmbitionReport =>
+    ({
+      to: NOW.toISOString(),
+      readAt: NOW.toISOString(),
+      ambitions,
+      totals: {
+        capabilities: { total: 1, holds: 0, inFlight: 0, waitsOnPerson: 0, notStarted: 1 },
+        deliveredInPeriod: 0,
+        openEpics: 1,
+        shippedEpics: 0,
+        shippedStories: 0,
+        next: null,
+        spentUsd: 0,
+        budgetUsd: 0,
+        withoutBudget: 0,
+        unpricedSessions: 0,
+      },
+      summary: { client: 'All is well.', team: 'All is well, team.' },
+    }) as AmbitionReport;
+
+  const draw = (
+    report: AmbitionReport | null,
+    reader: 'client' | 'team',
+    { projects = [project(1, 'Alpha')], canEdit = true }: { projects?: Project[]; canEdit?: boolean } = {},
+  ) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <AmbitionReportBody
+          projects={projects}
+          isScoped={projects.length === 1}
+          now={NOW}
+          reader={reader}
+          report={report}
+          canEdit={canEdit}
+          onView={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+  const block = (html: string) => /<section class="hatch-ambition-report-note"[^]*?<\/section>/.exec(html)?.[0] ?? '';
+
+  it('is a block headed A note from the team, between the summary and the figures', () => {
+    for (const reader of ['client', 'team'] as const) {
+      const html = draw(read(withNote('ALP')), reader);
+
+      expect(block(html)).toContain('<h3 class="hatch-ambition-report-note__heading">A note from the team');
+      expect(html.indexOf('hatch-ambition-report-summary')).toBeLessThan(html.indexOf('hatch-ambition-report-note'));
+      expect(html.indexOf('hatch-ambition-report-note')).toBeLessThan(html.indexOf('hatch-ambition-report-figures'));
+    }
+  });
+
+  it('holds the words as text, the line break left for the stylesheet to keep', () => {
+    const html = block(draw(read(withNote('ALP')), 'client'));
+
+    expect(html).toContain('<p class="hatch-ambition-report-note__text">We are close.\nSecond line.</p>');
+  });
+
+  it('draws markdown and HTML as the characters it was given', () => {
+    const html = block(draw(read(withNote('ALP', '<b>bold</b> & **more** [x](y)')), 'client'));
+
+    expect(html).toContain('&lt;b&gt;bold&lt;/b&gt; &amp; **more** [x](y)');
+    expect(html).not.toContain('<b>');
+  });
+
+  it('is absent where no row carries a note, in both views', () => {
+    for (const reader of ['client', 'team'] as const) {
+      expect(draw(read(withNote('ALP', null)), reader)).not.toContain('hatch-ambition-report-note"');
+    }
+  });
+
+  it('is absent while the read is on its way', () => {
+    expect(draw(null, 'client')).not.toContain('hatch-ambition-report-note"');
+  });
+
+  it('draws once for three ambitions of one project', () => {
+    const html = draw(read(withNote('ALP'), withNote('ALP'), withNote('ALP')), 'client');
+
+    expect(html.match(/<section class="hatch-ambition-report-note"/g)).toHaveLength(1);
+  });
+
+  it('says who wrote it and on which day to the team, and not to the client', () => {
+    expect(draw(read(withNote('ALP')), 'team')).toContain('Written by Ana on 25 November');
+    const client = draw(read(withNote('ALP')), 'client');
+    expect(client).not.toContain('Written by');
+    expect(client).not.toContain('Ana');
+  });
+
+  it('offers Edit note on the block to the team, and not to the client', () => {
+    expect(block(draw(read(withNote('ALP')), 'team'))).toContain('>Edit note<');
+    expect(draw(read(withNote('ALP')), 'client')).not.toContain('Edit note');
+  });
+
+  it('offers Edit note to no key, in either view, with or without a note', () => {
+    for (const reader of ['client', 'team'] as const) {
+      expect(draw(read(withNote('ALP')), reader, { canEdit: false })).not.toContain('Edit note');
+      expect(draw(read(withNote('ALP', null)), reader, { canEdit: false })).not.toContain('Edit note');
+    }
+    /* A key still reads the note. */
+    expect(draw(read(withNote('ALP')), 'team', { canEdit: false })).toContain('We are close.');
+  });
+
+  it('offers Edit note alone on its line where there is no note, to the team only', () => {
+    const html = draw(read(withNote('ALP', null)), 'team');
+
+    expect(html).toContain('<div class="hatch-ambition-report-note__alone"><button');
+    expect(html).toContain('>Edit note<');
+    expect(html).not.toContain('<section class="hatch-ambition-report-note"');
+    expect(draw(read(withNote('ALP', null)), 'client')).not.toContain('Edit note');
+  });
+
+  it('draws one block for each project with a note, under its name', () => {
+    const projects = [project(1, 'Alpha'), project(2, 'Beta'), project(3, 'Gamma')];
+    const html = draw(read(withNote('ALP'), withNote('BET', 'Beta words.'), withNote('GAM', null)), 'client', { projects });
+
+    expect(html.match(/<section class="hatch-ambition-report-note"/g)).toHaveLength(2);
+    expect(text(html)).toContain('|A note from the team| · Alpha|');
+    expect(text(html)).toContain('|A note from the team| · Beta|');
+    expect(text(html)).not.toContain('· Gamma');
+  });
+
+  it('names no project on the block where the report is of one', () => {
+    expect(draw(read(withNote('ALP')), 'client')).not.toContain('hatch-ambition-report-note__project');
+  });
+
+  it('with several projects, gives each block its own Edit note and one more alone for the picker', () => {
+    const projects = [project(1, 'Alpha'), project(2, 'Beta')];
+    const html = draw(read(withNote('ALP')), 'team', { projects });
+
+    expect(html).toContain('aria-label="Edit note for Alpha"');
+    expect(html).toContain('hatch-ambition-report-note__alone');
+  });
+});

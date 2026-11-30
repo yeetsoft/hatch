@@ -6599,6 +6599,71 @@ input.hatch-inline-title-input {
   overflow-wrap: anywhere;
 }
 
+/* The team's note: a tinted block between the summary and the figures. The tint
+   is the primary's own, so light and dark each follow. The note is plain text
+   and its line breaks are kept; a long word wraps rather than widening the
+   sheet. */
+.hatch-ambition-report-note {
+  margin-top: var(--sp-6);
+  padding: var(--sp-4);
+  min-width: 0;
+  border-left-width: var(--sp-1);
+  border-left-style: solid;
+  border-left-color: var(--primary);
+  border-radius: var(--r);
+  background: var(--primary-bg);
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-report-note__heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--primary-ink);
+}
+
+.hatch-ambition-report-note__project {
+  font-weight: 400;
+}
+
+.hatch-ambition-report-note__text {
+  margin: 0;
+  max-width: 72ch;
+  white-space: pre-wrap;
+}
+
+.hatch-ambition-report-note__foot {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-ambition-report-note__actions {
+  margin-top: var(--sp-3);
+}
+
+/* Where there is no note to hang the button on, it stands on a line of its own. */
+.hatch-ambition-report-note__alone {
+  margin-top: var(--sp-4);
+}
+
+.hatch-report-note-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-report-note-dialog__stale {
+  margin: 0;
+}
+
+.hatch-report-note-dialog textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
 /* The foot of the sheet: three definitions side by side, then when the board was
    read and who prepared it. minmax(0, 1fr) lets a column shrink below its
    words, so a long one wraps rather than widening the sheet. Tokens only, so
@@ -7446,6 +7511,11 @@ input.hatch-inline-title-input {
 
   .hatch-ambition-report-sheet {
     padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  }
+
+  /* The note spans the sheet, with less padding to give. */
+  .hatch-ambition-report-note {
+    padding: var(--sp-3);
   }
 
   .hatch-ambition-report-masthead {
