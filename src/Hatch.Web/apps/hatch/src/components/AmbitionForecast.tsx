@@ -1,6 +1,6 @@
 import type { CSSProperties, RefObject } from 'react';
 import { Callout, useCallout } from '@hatch/ui';
-import { forecastChip, type LaneForecast } from '../lib/ambitionForecast';
+import { forecastChip, type ChipTone, type LaneForecast } from '../lib/ambitionForecast';
 import type { AmbitionReportRow } from '../types';
 
 /* A report lane's chip and the marks past today: the dotted line, the likely
@@ -34,13 +34,30 @@ export function Marked({ className, style, words }: { className: string; style: 
 export function ForecastChip({ row }: { row: AmbitionReportRow }) {
   const chip = forecastChip(row);
 
+  return chip && <Chip words={chip.words} tone={chip.tone} />;
+}
+
+/** A chip: a coloured dot and its words, in one of the capability bar's four
+    colours. Hidden from a screen reader by default, for a lane whose sentence
+    has said it already; `spoken` leaves it to be read, for a card that has no
+    such sentence. `dotClass` names the dot's own class where it is not one of
+    the four. */
+export function Chip({
+  words,
+  tone,
+  spoken = false,
+  dotClass,
+}: {
+  words: string;
+  tone?: ChipTone;
+  spoken?: boolean;
+  dotClass?: string;
+}) {
   return (
-    chip && (
-      <span className="hatch-ambition-chip" aria-hidden="true">
-        <span className={`hatch-ambition-chip__dot hatch-ambition-${chip.tone}`} />
-        {chip.words}
-      </span>
-    )
+    <span className="hatch-ambition-chip" aria-hidden={spoken ? undefined : true}>
+      <span className={`hatch-ambition-chip__dot ${dotClass ?? (tone ? `hatch-ambition-${tone}` : '')}`} />
+      {words}
+    </span>
   );
 }
 

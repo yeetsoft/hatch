@@ -208,7 +208,7 @@ export function finishedWords(row: AmbitionReportRow, now: Date, offsetMinutes: 
     : `Finished ${dayWords(row.finishedOn, dayOf(now.getTime(), offsetMinutes))}`;
 }
 
-const holdsVerb = (holds: number, reader: Reader): string =>
+export const holdsVerb = (holds: number, reader: Reader): string =>
   reader === 'client' ? 'delivered' : holds === 1 ? 'holds' : 'hold';
 
 /** "7 of 9 delivered", or "7 of 9 hold" for the team. */

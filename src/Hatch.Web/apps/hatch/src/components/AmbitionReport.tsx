@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { ProjectMark } from '@hatch/ui';
 import { getAmbitionReport, getStatuses } from '../api/client';
+import { AmbitionCards } from './AmbitionCards';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportFigures } from './ReportFigures';
@@ -86,6 +87,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
       }
       report={current ? data.report : null}
       statuses={columns.data ?? undefined}
+      scopeKeys={scope.keys}
       reportError={current ? null : error}
       onView={onView}
     />
@@ -94,7 +96,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
     the sheet - the masthead, under it the summary paragraph, under that the
-    figures, and under those a lane for each ambition. */
+    figures, under those a lane for each ambition, and under the lanes a card
+    for each. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -106,6 +109,7 @@ export function AmbitionReportBody({
   link = () => '',
   report = null,
   statuses = [],
+  scopeKeys = [],
   reportError = null,
   onView,
 }: {
@@ -127,6 +131,8 @@ export function AmbitionReportBody({
   /** The board's columns, which say where each open epic stands. With none, no
       epic row is drawn. */
   statuses?: Status[];
+  /** The projects the tab is narrowed to, kept on each card's link to its ambition. */
+  scopeKeys?: string[];
   /** Why the read failed, said under the masthead; null while it has not. */
   reportError?: string | null;
   onView: (mode: AmbitionsMode) => void;
@@ -148,6 +154,14 @@ export function AmbitionReportBody({
           now={now}
           offsetMinutes={-now.getTimezoneOffset()}
           statuses={statuses}
+        />
+        <AmbitionCards
+          report={report}
+          reader={reader}
+          now={now}
+          offsetMinutes={-now.getTimezoneOffset()}
+          statuses={statuses}
+          scopeKeys={scopeKeys}
         />
       </article>
     </div>
