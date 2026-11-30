@@ -8,7 +8,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// Four words, hyphenated, where <see cref="CapabilityStage"/> has five, written with
 /// underscores, for how far along the work is. The four counts on <c>GET /api/ambitions</c>
 /// and the entries on <c>GET /api/ambitions/progress</c> both take their word from
-/// <c>AmbitionsController.Standing</c>, so a dot and the bar cannot disagree.
+/// <c>AmbitionReads.Standing</c>, so a dot and the bar cannot disagree.
 /// </remarks>
 public static class CapabilityState
 {

@@ -44,8 +44,11 @@ public class AmbitionReportPdfControllerTests
         var logs = new CapturedLogs();
         var logger = LoggerFactory.Create(b => b.AddProvider(logs)).CreateLogger<AmbitionsController>();
 
-        return new Ran(h, printer, logs, new ReportPdf(h.Db, printer), logger);
+        return new Ran(h, printer, logs, PdfOn(h, h.Db, printer), logger);
     }
+
+    private static ReportPdf PdfOn(AmbitionProgressControllerTests.Harness h, HatchContext db, IReportPrinter printer) =>
+        new(db, printer, h.Options, new StubActorDirectory(), h.Time);
 
     private static Task<IActionResult> PdfAsync(
         Ran r, AmbitionsController? controller = null, ReportPdf? pdf = null, List<int>? projectId = null,
@@ -212,7 +215,7 @@ public class AmbitionReportPdfControllerTests
         await using var scoped = ScopeSeed.Request(r.H.Options, ScopeSeed.Only(r.H.Other));
         var controller = new AmbitionsController(scoped, new StubActorDirectory(), new MeScopeTests.StubCaller(null, null, null), r.H.Time);
 
-        var file = File(await PdfAsync(r, controller, new ReportPdf(scoped, r.Printer)));
+        var file = File(await PdfAsync(r, controller, PdfOn(r.H, scoped, r.Printer)));
 
         Assert.Equal("Operations progress 2026-11-30.pdf", file.FileDownloadName);
         Assert.False(Assert.Single(r.Printer.Handed).Report.IsScoped);
@@ -405,7 +408,7 @@ public class AmbitionReportPdfControllerTests
 
         await using var scoped = ScopeSeed.Request(r.H.Options, ScopeSeed.Only(r.H.ProjectId));
         var controller = new AmbitionsController(scoped, new StubActorDirectory(), new MeScopeTests.StubCaller(null, null, null), r.H.Time);
-        var pdf = new ReportPdf(scoped, r.Printer);
+        var pdf = PdfOn(r.H, scoped, r.Printer);
 
         // Asking for the hidden one by id changes nothing: it is not there to be named.
         var file = File(await PdfAsync(r, controller, pdf, projectId: [r.H.ProjectId, r.H.Other]));
