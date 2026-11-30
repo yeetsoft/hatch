@@ -29,13 +29,19 @@ const DAY = 86_400_000;
 
 type Delivery = AmbitionProgress['deliveries'][number];
 
-const delivery = (day: string, count = 1, landed: Delivery['landed'] = []): Delivery => ({
+const delivery = (
+  day: string,
+  count = 1,
+  landed: Delivery['landed'] = [],
+  names: (string | null)[] = [],
+): Delivery => ({
   day,
   count,
   capabilities: Array.from({ length: count }, (_, i) => ({
     id: Number(day.slice(-2)) * 100 + i,
     position: i + 1,
     statement: `Part ${i + 1} of ${day}`,
+    name: names[i] ?? null,
   })),
   landed,
 });
@@ -421,13 +427,28 @@ describe('a dot’s words', () => {
         {
           day: '10 Nov',
           capabilities: [
-            { id: 1000, statement: 'Part 1 of 2026-11-10' },
-            { id: 1001, statement: 'Part 2 of 2026-11-10' },
+            { id: 1000, name: null, statement: 'Part 1 of 2026-11-10' },
+            { id: 1001, name: null, statement: 'Part 2 of 2026-11-10' },
           ],
           landed: [{ id: 'HA-40', title: 'Take a card', key: null }],
         },
       ],
     });
+  });
+
+  it('carries a written name beside its statement, and null for a capability with none', () => {
+    const [named] = laneDots([delivery('2026-11-10', 2, [], ['Take a card'])], axis, NOW, 0, 1);
+
+    expect(dotTip(named, 'client', NOW, 0).days[0].capabilities).toEqual([
+      { id: 1000, name: 'Take a card', statement: 'Part 1 of 2026-11-10' },
+      { id: 1001, name: null, statement: 'Part 2 of 2026-11-10' },
+    ]);
+  });
+
+  it('lists the same capabilities, named, to the client and to the team', () => {
+    const [named] = laneDots([delivery('2026-11-10', 2, [{ key: 'HA-40', title: 'Take a card' }], ['Take a card'])], axis, NOW, 0, 1);
+
+    expect(dotTip(named, 'team', NOW, 0).days[0].capabilities).toEqual(dotTip(named, 'client', NOW, 0).days[0].capabilities);
   });
 
   it('shows an epic’s key to the team and never to the client', () => {

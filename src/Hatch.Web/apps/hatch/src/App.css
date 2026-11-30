@@ -7188,7 +7188,8 @@ input.hatch-inline-title-input {
   margin: 0;
 }
 
-.hatch-ambition-lanes__tip-date {
+.hatch-ambition-lanes__tip-date,
+.hatch-ambition-lanes__tip-name {
   font-weight: 700;
 }
 

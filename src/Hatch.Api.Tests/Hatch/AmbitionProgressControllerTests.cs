@@ -273,7 +273,7 @@ public class AmbitionProgressControllerTests
         Assert.Equal([Today, Today.AddDays(2)], row.Deliveries.Select(d => d.Day));
         Assert.Equal([1, 2], row.Deliveries.Select(d => d.Count));
         Assert.Equal(
-            [new AmbitionDeliveredDto(first, 1, "first"), new AmbitionDeliveredDto(second, 2, "second")],
+            [new AmbitionDeliveredDto(first, 1, "first", null), new AmbitionDeliveredDto(second, 2, "second", null)],
             row.Deliveries[1].Capabilities);
         Assert.All(row.Deliveries, d => Assert.Empty(d.Landed));
     }
@@ -696,6 +696,24 @@ public class AmbitionProgressControllerTests
         Assert.True(names[2].Length <= 60);
         Assert.EndsWith("…", names[2]);
         Assert.StartsWith("a long statement", names[2]);
+    }
+
+    [Fact]
+    public async Task ADeliveredCapability_CarriesItsWrittenName_OrNullWhereThereIsNone()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition", statusId: h.Doing, startedAt: Now.AddDays(-5));
+        var named = await h.AddAsync(ambition, "its statement", name: "  Its name ");
+        var unnamed = await h.AddAsync(ambition, "no name written");
+        var blank = await h.AddAsync(ambition, "a blank name", name: "   ");
+        foreach (var id in new[] { named, unnamed, blank }) await h.JudgeAsync(ambition, id, EfHatchCapabilityVerdict.Holds);
+
+        var delivered = Assert.Single(Assert.Single(await h.ProgressAsync()).Deliveries).Capabilities;
+        var report = Assert.Single(Assert.Single((await h.ReportAsync()).Ambitions).Progress.Deliveries).Capabilities;
+
+        Assert.Equal(["Its name", null, null], delivered.Select(c => c.Name));
+        Assert.Equal(["its statement", "no name written", "a blank name"], delivered.Select(c => c.Statement));
+        Assert.Equal(delivered.Select(c => c.Name), report.Select(c => c.Name));
     }
 
     [Fact]

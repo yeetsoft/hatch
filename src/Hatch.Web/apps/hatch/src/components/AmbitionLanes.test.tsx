@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AmbitionLanes, AmbitionLanesBody } from './AmbitionLanes';
+import { AmbitionLanes, AmbitionLanesBody, TipCapability } from './AmbitionLanes';
 import type { Reader } from '../lib/reportSettings';
 import type { AmbitionProgress, AmbitionReport, AmbitionReportRow } from '../types';
 
@@ -35,7 +35,7 @@ const row = (key: string, title: string, over: Partial<AmbitionReportRow> = {}, 
       deliveries: days.map((day, i) => ({
         day,
         count: 1,
-        capabilities: [{ id: i + 1, position: i + 1, statement: `Statement ${i + 1}` }],
+        capabilities: [{ id: i + 1, position: i + 1, statement: `Statement ${i + 1}`, name: null }],
         landed: [],
       })),
     } as unknown as AmbitionProgress,
@@ -56,6 +56,21 @@ const lanes = (reader: Reader = 'client', phone = false, rows = ROWS) =>
 
 const text = (html: string) => html.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
 const count = (html: string, what: string) => html.split(what).length - 1;
+
+describe('a capability in a dot’s tooltip', () => {
+  const item = (name: string | null) =>
+    renderToStaticMarkup(<TipCapability name={name} statement="Partners can place an order" />);
+
+  it('leads with its written name, then its statement', () => {
+    expect(item('Orders')).toBe(
+      '<li><span class="hatch-ambition-lanes__tip-name">Orders</span> Partners can place an order</li>',
+    );
+  });
+
+  it('is the bare statement where no name was written', () => {
+    expect(item(null)).toBe('<li>Partners can place an order</li>');
+  });
+});
 
 describe('the section', () => {
   const html = lanes();

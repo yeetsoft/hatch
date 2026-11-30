@@ -406,7 +406,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
             return capabilitiesOf[a.Id]
                 .Where(c => since.ContainsKey(c.Id))
-                .Select(c => (Since: since[c.Id], Capability: new AmbitionDeliveredDto(c.Id, c.Position, c.Statement)))
+                .Select(c => (Since: since[c.Id], Capability: new AmbitionDeliveredDto(c.Id, c.Position, c.Statement, CapabilityShortName.Written(c.Name))))
                 .ToList();
         });
 
