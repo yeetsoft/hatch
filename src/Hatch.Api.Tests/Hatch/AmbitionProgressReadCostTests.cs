@@ -8,7 +8,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// <summary>
 /// The progress read sends the same statements for two ambitions as for twenty (HA-2864,
 /// HA-2866, HA-2867): the ambitions, their events, capabilities, open epics, links, closed
-/// epics, stories and newest verdicts are each read once, whatever the scope. Counted on
+/// epics, stories, newest verdicts and columns are each read once, whatever the scope. Counted on
 /// Postgres, the way <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
 ///
 /// <para>Both seeds give every ambition capabilities that were added, judged to hold, judged
@@ -70,6 +70,8 @@ public class AmbitionProgressReadCostTests
             // Delivered on two days, with the closed epic on the second; the open epic serves one.
             Assert.All(rows, r => Assert.Equal([0, 1], r.Deliveries.Select(d => d.Landed.Count)));
             Assert.All(rows, r => Assert.Equal([1], Assert.Single(r.OpenEpics).Serves));
+            // The removed capability has no entry; the two that remain both hold, whatever the open epic says.
+            Assert.All(rows, r => Assert.Equal([("delivered", 1), ("delivered", 2)], r.Capabilities.Select(c => (c.Stage, c.Position))));
         });
 
         return measured.Statements;
@@ -129,6 +131,13 @@ public class AmbitionProgressReadCostTests
             Event(EfHatchIssueEvent.CapabilityJudged, -6, ids[1], EfHatchCapabilityVerdict.DoesNotHold);
             Event(EfHatchIssueEvent.CapabilityJudged, -4, ids[1], EfHatchCapabilityVerdict.Holds);
             Event(EfHatchIssueEvent.CapabilityRemoved, -3, ids[2]);
+
+            // The verdict rows the stage reads: capabilities one and two hold now.
+            foreach (var id in ids.Take(2))
+                db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
+                {
+                    CapabilityId = id, Verdict = EfHatchCapabilityVerdict.Holds, LookedAt = "looked", Sha = "abc", Author = "operator", CreatedAt = Now.AddDays(-4),
+                });
 
             // The row a read of the bar would find; the removed capability's row is gone with it.
             db.Capabilities.RemoveRange(db.Capabilities.Local.Where(c => c.Id == ids[2]));

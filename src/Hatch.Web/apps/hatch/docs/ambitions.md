@@ -801,6 +801,29 @@ story whose epic closed after `to` is not listed, and a capability an epic
 serves shows as holding if its newest verdict holds today. Capabilities
 delivered in the period, though, are the ones that held at `to`.
 
+### The stage of each capability
+
+`GET /api/ambitions/progress` also says how far along each capability is. Every
+row carries one entry per capability, in position order, with its short name,
+its stage, whether it waits on a person and the keys of the open epics that
+serve it. The stage is the first of these that is true:
+
+- **Delivered.** Its newest verdict holds, whatever its epics say.
+- **Not started.** No open epic serves it.
+- **In review.** An open epic serving it stands in the review column or right of it.
+- **Building.** An open epic serving it stands in the implementation column or right of it.
+- **Planned.** Otherwise. A board with no implementation column reads planned
+  here, unless an epic is in review or beyond.
+
+Where two epics serve one capability, the one furthest along decides. An open
+epic is one that stands in a column that is neither closed nor set aside. No
+column is found by its name, so renaming every column changes no stage. The
+entries are the four counts on each row of the page, drawn one capability at a
+time: delivered entries are **Holds**, not started entries are **Not started**,
+and the other three stages together are the capabilities in flight or waiting
+on a person. The stage is the board as it stands when read; the range of a
+progress read moves none of it.
+
 ### Report mode
 
 The switch beside the title, **Steer | Report**, picks what the page shows.

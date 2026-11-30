@@ -38,6 +38,24 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         DateTimeOffset CreatedAt, IReadOnlyList<int> Serves, string? Why);
 
     /// <summary>
+    /// One capability's standing: whether it holds and the open epics serving it. The
+    /// four counts on <see cref="GetAmbitions"/> and the entries on <see cref="GetProgress"/>
+    /// both read it, so they cannot disagree.
+    /// </summary>
+    private sealed record Standing(bool Holds, List<OpenEpic> Servers)
+    {
+        /// <summary>It does not hold, open epics serve it, and every one of them waits on a person.</summary>
+        public bool WaitsOnPerson => !Holds && Servers.Count > 0 && Servers.All(e => e.Why is not null);
+
+        /// <summary>Not held, and served by an open epic that does not wait on a person.</summary>
+        public bool InFlight => !Holds && Servers.Count > 0 && !WaitsOnPerson;
+    }
+
+    /// <summary>The standing of the capability at <paramref name="position"/>, among an ambition's open epics.</summary>
+    private static Standing StandingOf(List<OpenEpic> openEpics, int position, bool holds) =>
+        new(holds, openEpics.Where(e => e.Serves.Contains(position)).ToList());
+
+    /// <summary>
     /// Every ambition the reader may see, grouped by stage: <c>budget spent</c>,
     /// <c>running</c>, <c>stopped</c>, <c>complete</c>, <c>ready</c>,
     /// <c>shaping</c>, <c>draft</c>, then <c>done</c> and <c>shelved</c>
@@ -160,11 +178,11 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
             foreach (var c in own)
             {
-                var servers = open.Where(e => e.Serves.Contains(c.Position)).ToList();
+                var standing = StandingOf(open, c.Position, newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds);
 
-                if (newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds) held++;
-                else if (servers.Count > 0 && servers.All(e => e.Why is not null)) waiting++;
-                else if (servers.Count > 0) flying++;
+                if (standing.Holds) held++;
+                else if (standing.WaitsOnPerson) waiting++;
+                else if (standing.InFlight) flying++;
                 else notStarted++;
             }
 
@@ -220,7 +238,8 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// How far along every ambition the reader may see is, and when it is likely done at the
     /// pace so far: one row each, in board order (column sort order, then rank, then id). A
     /// client matches rows to <see cref="GetAmbitions"/>'s by <c>Key</c>; this route does not
-    /// group by stage, which would cost the columns, the playbooks and the queue's gate.
+    /// group by stage, which would cost the playbooks and the queue's gate. It reads the columns once,
+    /// for the stage of each capability.
     /// </summary>
     /// <param name="projectId">Whose ambitions to read, as <see cref="GetAmbitions"/> takes it.</param>
     /// <param name="key">One ambition's display key, as <see cref="GetAmbitions"/> takes it.</param>
@@ -242,8 +261,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// The delivery days and scope steps come from those events too, and <c>Period</c> is
     /// <see cref="AmbitionPeriod.Of"/>'s. The open epics are <see cref="GetAmbitions"/>'s, through the
     /// same read. The ambitions, their events, their capabilities, their open and closed epics, the
-    /// stories, the epics' links and the newest verdicts are each read once for the whole scope, so
-    /// the cost does not grow with the number of ambitions.
+    /// stories, the epics' links, the newest verdicts and the columns are each read once for the whole
+    /// scope, so the cost does not grow with the number of ambitions.
+    ///
+    /// <para><c>Capabilities</c> is one entry per capability the ambition has now, in position order, with
+    /// <see cref="CapabilityStage.Of"/>'s stage. Holding, open, serving and waiting are
+    /// <see cref="GetAmbitions"/>'s, through the same code as its four counts. The newest verdict and the
+    /// open epics are read now, so <paramref name="from"/> and <paramref name="to"/> move no entry.</para>
     /// </remarks>
     [HttpGet("progress")]
     public async Task<ActionResult<AmbitionProgressDto[]>> GetProgress(
@@ -289,7 +313,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .Where(c => ambitionIds.Contains(c.IssueId))
             .OrderBy(c => c.Position)
             .ThenBy(c => c.Id)
-            .Select(c => new CapabilityRow(c.Id, c.IssueId, c.Position, c.Statement))
+            .Select(c => new CapabilityRow(c.Id, c.IssueId, c.Position, c.Name, c.Statement))
             .ToListAsync(ct);
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var openEpics = (await OpenEpicsAsync(
@@ -312,11 +336,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         var landedEpics = await LandedEpicsAsync(
             ambitionIds, deliveredOf.Values.SelectMany(d => d).Min(d => (DateTimeOffset?)d.Since), offsetMinutes, ct);
         var landed = await ReadLandedAsync(ambitionIds, capabilities, start, end, ct);
+        var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
 
         return ambitions
             .Select(a =>
             {
                 var own = events[a.Id].ToList();
+                var open = openEpics[a.Id].ToList();
                 var deliveries = deliveredOf[a.Id]
                     .GroupBy(d => AmbitionProgress.DayOf(d.Since, offsetMinutes), d => d.Capability)
                     .OrderBy(day => day.Key)
@@ -337,7 +363,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                         landed.Stories.GetValueOrDefault(a.Id) ?? []),
                     deliveries,
                     AmbitionProgress.ScopeSteps(own, end),
-                    openEpics[a.Id].Select(e => new AmbitionProgressEpicDto(
+                    open.Select(e => new AmbitionProgressEpicDto(
                         IssueKey.Format(e.ProjectKey, e.Number),
                         e.Title,
                         AmbitionProgress.DayOf(e.CreatedAt, offsetMinutes),
@@ -345,13 +371,23 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                         e.StatusName,
                         e.Why is not null,
                         e.Why,
-                        e.Serves)).ToList());
+                        e.Serves)).ToList(),
+                    capabilitiesOf[a.Id].Select(c =>
+                    {
+                        var standing = StandingOf(open, c.Position, landed.Holding.Contains(c.Id));
+
+                        return new AmbitionProgressCapabilityDto(
+                            c.Id, c.Position, CapabilityShortName.Of(c.Name, c.Statement),
+                            CapabilityStage.Of(statuses, standing.Holds, standing.Servers.Select(e => e.StatusId).ToList()),
+                            standing.WaitsOnPerson,
+                            standing.Servers.Select(e => IssueKey.Format(e.ProjectKey, e.Number)).ToList());
+                    }).ToList());
             })
             .ToArray();
     }
 
     /// <summary>A live capability row: what the progress read keeps of it.</summary>
-    private sealed record CapabilityRow(long Id, long IssueId, int Position, string Statement);
+    private sealed record CapabilityRow(long Id, long IssueId, int Position, string? Name, string Statement);
 
     /// <summary>What <see cref="GetProgress"/> reads for the whole scope, grouped by ambition id.</summary>
     private sealed record Landed(
