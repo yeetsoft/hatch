@@ -1112,7 +1112,7 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 |---|---|---|
 | GET | `/issues/{key}/capabilities` | An ambition's capabilities, in position order |
 | POST | `/issues/{key}/capabilities` | Adds one, at the end or at a position |
-| PATCH | `/issues/{key}/capabilities/{id}` | Edits one's statement or how-to-tell line |
+| PATCH | `/issues/{key}/capabilities/{id}` | Edits one's statement, how-to-tell line or short name |
 | PUT | `/issues/{key}/capabilities/order` | Puts them in the order the body names |
 | DELETE | `/issues/{key}/capabilities/{id}` | Removes one and closes the gap |
 | GET | `/issues/{key}/capabilities/{id}/verdicts` | A capability's verdicts, newest first |
@@ -1133,21 +1133,35 @@ implementation column: in that column, past it, in a terminal column or in a
 deferred one it gets `403`, and a person is never refused. Reading is open to
 a key anywhere.
 
-Each is a `CapabilityDto(Id, Position, Statement, HowToTell, CreatedBy,
-CreatedAt, UpdatedAt, State, NewestVerdict, ServedBy)`. `Position` runs 1 to n with no
+Each is a `CapabilityDto(Id, Position, Statement, HowToTell, Name, ShortName,
+CreatedBy, CreatedAt, UpdatedAt, State, NewestVerdict, ServedBy)`. `Position` runs 1 to n with no
 gaps, so a read is already in order and a write leaves it so. GET answers
 `CapabilityDto[]`, empty for a fresh ambition. `State` and `NewestVerdict` are
 derived on read, in one query for the whole list, and never stored - see
 "A capability's verdicts" below. `ServedBy` is the keys of every epic that
 serves the capability, in key order, empty when none does - see "Serves".
 
-POST takes `CapabilityCreateRequest(Statement, HowToTell, Position?)` and
+`Name` is the capability's short name as written, or null where none was
+written. `ShortName` is never blank: the written name, or, where there is
+none, the start of the statement. A statement of 60 characters or fewer stands
+whole; a longer one is cut at the last word that fits and ends in an ellipsis
+(`…`), 60 characters at most in all, and a first word too long to fit is cut
+hard. A capability written before names existed has none and reads with that
+stand-in. One function on the server makes it, so every route that answers with
+a capability answers with the same text.
+
+POST takes `CapabilityCreateRequest(Statement, HowToTell, Position?, Name?)` and
 answers `201` with the row. `Position` left out appends; given, it must be
 within `1` to one past the last, and the rows from there on shift down by one.
 A blank `Statement` or `HowToTell`, or one over 300 characters, is a `400`.
+`Name` is optional and is trimmed: it is one line of at most 60 characters, and
+one with a line break or over the bound is a `400` with the sentence `a name is
+one line of at most 60 characters`. Left out or blank, the capability has none.
 
-PATCH takes `CapabilityPatchRequest(Statement?, HowToTell?)`. A field left out
-keeps its value; one sent as an empty string is a `400`. An unknown `id`, or
+PATCH takes `CapabilityPatchRequest(Statement?, HowToTell?, Name?)`. A field left
+out keeps its value; `Statement` or `HowToTell` sent as an empty string is a
+`400`, and `Name` sent as `""` clears the name. A key is refused a name on the
+same terms as the rest of the row, and a person never is. An unknown `id`, or
 one that is another ambition's, is a `404`. A PATCH that changes nothing writes
 nothing and leaves `UpdatedAt` alone. It answers the row.
 
@@ -1161,8 +1175,12 @@ DELETE answers `204`, and shifts every row above it down by one. An unknown
 `id` is a `404`.
 
 Each write that changes something writes one issue event on the ambition:
-`capability_added`, `capability_edited`, `capability_moved` (one per reorder,
-however many rows moved) or `capability_removed` - see docs/hatch.md. Retyping
+`capability_added`, `capability_edited`, `capability_named` (a change to the name
+alone), `capability_moved` (one per reorder, however many rows moved) or
+`capability_removed` - see docs/hatch.md. An add and a removal carry the name; an
+edit that changes the statement or the how-to-tell line is still
+`capability_edited`, with the name on both sides; `capability_named` carries the
+name before and after, null for none. Retyping
 an ambition away from `ambition` is refused while it holds any capabilities,
 and deleting the ambition deletes them.
 
@@ -1233,8 +1251,9 @@ capabilities, and it shows up instead on `GET /issues/{key}/changes` below.
 
 A change is read, never stored: it is every `capability_added`,
 `capability_edited` and `capability_removed` event on one ambition, grouped
-by the work log rows that worked them out. `capability_moved` is never part
-of one. See docs/hatch.md, "ChangeOutcome".
+by the work log rows that worked them out. `capability_moved` and
+`capability_named` are never part of one: naming a capability on a running
+ambition opens no change and sends no session. See docs/hatch.md, "ChangeOutcome".
 
 GET `/issues/{key}/changes` answers the ambition's changes, newest first, as
 `ChangeDto[]`. `400` on an issue that is not an ambition, naming its type,

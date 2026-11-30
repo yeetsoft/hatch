@@ -2755,6 +2755,9 @@ public class EfHatchCapability
 
     public const int MaxHowToTellLength = 300;
 
+    /// <summary>The short name's bound, in characters once trimmed; it is also the bound of the stand-in cut from a statement.</summary>
+    public const int MaxNameLength = 60;
+
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
@@ -2762,6 +2765,14 @@ public class EfHatchCapability
     public EfHatchIssue? Issue { get; set; }
 
     public required int Position { get; set; }
+
+    /// <summary>
+    /// An optional short name, one line. Null where none was written - a row
+    /// written before the column existed has none, and reads with the start of
+    /// its statement standing in: see <c>CapabilityShortName</c>.
+    /// </summary>
+    [MaxLength(MaxNameLength)]
+    public string? Name { get; set; }
 
     [MaxLength(MaxStatementLength)]
     public required string Statement { get; set; }
@@ -3230,18 +3241,29 @@ public class EfHatchIssueEvent
 
     /// <summary>
     /// `POST /issues/{key}/capabilities` added a capability to this ambition.
-    /// The payload is `{ id, position, statement, howToTell }`. An event
-    /// written before `howToTell` was added carries none, so a reader must
-    /// not assume it.
+    /// The payload is `{ id, position, statement, howToTell, name }`, `name`
+    /// null where none was written. An event written before `howToTell` or
+    /// `name` was added carries none, so a reader must not assume either.
     /// </summary>
     public const string CapabilityAdded = "capability_added";
 
     /// <summary>
     /// `PATCH /issues/{key}/capabilities/{id}` changed a capability's words.
-    /// The payload is `{ id, position, from: { statement, howToTell }, to: {
-    /// statement, howToTell } }`, whole values on each side.
+    /// The payload is `{ id, position, from: { statement, howToTell, name },
+    /// to: { statement, howToTell, name } }`, whole values on each side. An
+    /// event written before `name` was added carries none on either side. An
+    /// edit that changes the name and nothing else is
+    /// <see cref="CapabilityNamed"/> instead.
     /// </summary>
     public const string CapabilityEdited = "capability_edited";
+
+    /// <summary>
+    /// `PATCH /issues/{key}/capabilities/{id}` changed a capability's name and
+    /// nothing else. The payload is `{ id, position, from, to }`, each side the
+    /// name or null. Deliberately not in <c>AmbitionChanges.Kinds</c>: a name
+    /// changes no promise, so it opens no change and sends no session.
+    /// </summary>
+    public const string CapabilityNamed = "capability_named";
 
     /// <summary>
     /// `PUT /issues/{key}/capabilities/order` put the capabilities in a new
@@ -3252,9 +3274,9 @@ public class EfHatchIssueEvent
 
     /// <summary>
     /// `DELETE /issues/{key}/capabilities/{id}` removed a capability. The
-    /// payload is `{ id, position, statement, howToTell }` as it stood. An
-    /// event written before `howToTell` was added carries none, so a reader
-    /// must not assume it.
+    /// payload is `{ id, position, statement, howToTell, name }` as it stood.
+    /// An event written before `howToTell` or `name` was added carries none,
+    /// so a reader must not assume either.
     /// </summary>
     public const string CapabilityRemoved = "capability_removed";
 

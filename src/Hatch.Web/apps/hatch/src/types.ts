@@ -1265,6 +1265,7 @@ export type IssueEventKind =
   | 'dependency_removed'
   | 'capability_added'
   | 'capability_edited'
+  | 'capability_named'
   | 'capability_moved'
   | 'capability_removed'
   | 'capability_judged'
@@ -1846,6 +1847,10 @@ export interface Capability {
   position: number;
   statement: string;
   howToTell: string;
+  /** The short name as written: one line, at most 60 characters. Null where none was written. */
+  name: string | null;
+  /** Never blank: the written name, or where there is none, the start of the statement. */
+  shortName: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -1860,6 +1865,8 @@ export interface Capability {
 export interface CapabilityCreateRequest {
   statement: string;
   howToTell: string;
+  /** Optional short name; left out or blank, the capability has none. */
+  name?: string;
 }
 
 /** What PATCH .../capabilities/{id} takes to edit one - either line, or both.
@@ -1867,6 +1874,8 @@ export interface CapabilityCreateRequest {
 export interface CapabilityPatchRequest {
   statement?: string;
   howToTell?: string;
+  /** Left out, the name is left alone; `""` clears it. */
+  name?: string;
 }
 
 /** The order PUT .../capabilities/order writes: every capability id, once,

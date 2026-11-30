@@ -852,6 +852,267 @@ public class IssueCapabilitiesControllerTests
         Assert.Equal("epic", (await h.ReadAsync(ambition)).Type);
     }
 
+    // ---- A short name ----
+
+    [Fact]
+    public async Task AnAddWithAName_KeepsItTrimmed_AndReadsItBack()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+
+        var added = await h.AddAsync(ambition, "Partners can order", "how", name: "  Orders by phone  ");
+
+        Assert.Equal("Orders by phone", added.Name);
+        Assert.Equal("Orders by phone", added.ShortName);
+        Assert.Equal("Orders by phone", (await h.GetAsync(ambition)).Single().Name);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task AnAddWithNoName_HasNone_AndTheStatementStandsIn(string? name)
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+
+        var added = await h.AddAsync(ambition, "Partners can order", "how", name: name);
+
+        Assert.Null(added.Name);
+        Assert.Equal("Partners can order", added.ShortName);
+    }
+
+    [Fact]
+    public async Task AName_OfExactlyTheBound_IsKept_AndOneOverIsRefusedWithTheBound()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+
+        var kept = await h.AddAsync(ambition, "s", "h", name: new string('n', EfHatchCapability.MaxNameLength));
+        Assert.Equal(EfHatchCapability.MaxNameLength, kept.Name!.Length);
+
+        // Measured once trimmed: the padding does not count against it.
+        await h.AddAsync(ambition, "s", "h", name: " " + new string('m', EfHatchCapability.MaxNameLength) + " ");
+
+        var result = await h.Controller.PostCapability(
+            ambition, new CapabilityCreateRequest("s", "h", null, new string('n', EfHatchCapability.MaxNameLength + 1)), default);
+
+        var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal("a name is one line of at most 60 characters", refused.Value);
+        Assert.Equal(2, (await h.GetAsync(ambition)).Length);
+    }
+
+    [Theory]
+    [InlineData("two\nlines")]
+    [InlineData("two\r\nlines")]
+    public async Task AName_WithALineBreak_IsRefused_OnAnAddAndAnEdit(string name)
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.AddAsync(ambition, "s", "h");
+
+        var add = await h.Controller.PostCapability(ambition, new CapabilityCreateRequest("s", "h", null, name), default);
+        var edit = await h.Controller.PatchCapability(ambition, row.Id, new CapabilityPatchRequest(Name: name), default);
+
+        Assert.IsType<BadRequestObjectResult>(add.Result);
+        Assert.IsType<BadRequestObjectResult>(edit.Result);
+        Assert.Null((await h.GetAsync(ambition)).Single().Name);
+        Assert.Single(await h.EventsAsync(ambition));
+    }
+
+    [Fact]
+    public async Task AnEdit_LeavesTheNameAlone_WhenItIsLeftOut_AndClearsItOnABlankString()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.AddAsync(ambition, "was", "how", name: "Orders");
+
+        var kept = await h.EditAsync(ambition, row.Id, statement: "is");
+        Assert.Equal("Orders", kept.Name);
+
+        var cleared = await h.EditAsync(ambition, row.Id, name: "");
+        Assert.Null(cleared.Name);
+        Assert.Equal("is", cleared.ShortName);
+        Assert.Null((await h.GetAsync(ambition)).Single().Name);
+    }
+
+    [Fact]
+    public void AStatementOfTheBoundOrLess_StandsWhole()
+    {
+        var statement = new string('x', EfHatchCapability.MaxNameLength);
+
+        Assert.Equal(statement, CapabilityShortNameOf(null, statement));
+    }
+
+    [Fact]
+    public void ALongerStatement_IsCutAtTheLastWordThatFits_AndEndsInAnEllipsis()
+    {
+        var statement = string.Join(' ', Enumerable.Repeat("word", 30));
+
+        var cut = CapabilityShortNameOf(null, statement);
+
+        Assert.True(cut.Length <= EfHatchCapability.MaxNameLength);
+        Assert.EndsWith("word…", cut);
+        Assert.StartsWith("word word", cut);
+        Assert.True(statement.StartsWith(cut[..^1], StringComparison.Ordinal));
+        Assert.Equal(' ', statement[cut.Length - 1]);
+    }
+
+    [Fact]
+    public void AStatementOfSixtyOne_IsCutToSixtyAtMost()
+    {
+        var statement = new string('x', 30) + " " + new string('y', 30);
+
+        var cut = CapabilityShortNameOf(null, statement);
+
+        Assert.Equal(new string('x', 30) + "…", cut);
+    }
+
+    [Fact]
+    public void AnEightyCharacterWord_IsCutHard()
+    {
+        var cut = CapabilityShortNameOf(null, new string('z', 80));
+
+        Assert.Equal(EfHatchCapability.MaxNameLength, cut.Length);
+        Assert.Equal(new string('z', 59) + "…", cut);
+    }
+
+    [Fact]
+    public void AWrittenName_BeatsTheStatement_AndABlankOneDoesNot()
+    {
+        Assert.Equal("Orders", CapabilityShortNameOf("Orders", "Partners can place an order"));
+        Assert.Equal("Partners can place an order", CapabilityShortNameOf("  ", "Partners can place an order"));
+    }
+
+    private static string CapabilityShortNameOf(string? name, string statement) => CapabilityShortName.Of(name, statement);
+
+    [Fact]
+    public async Task ARowWithNoNameStored_ReadsWithTheStatementStandingIn()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var added = await h.AddAsync(ambition, new string('a', 40) + " " + new string('b', 40), "how", name: "temp");
+        var stored = await h.Db.Capabilities.SingleAsync(c => c.Id == added.Id);
+        stored.Name = null;
+        await h.Db.SaveChangesAsync();
+
+        var read = (await h.GetAsync(ambition)).Single();
+
+        Assert.Null(read.Name);
+        Assert.Equal(new string('a', 40) + "…", read.ShortName);
+    }
+
+    [Fact]
+    public async Task AnAddAndARemove_CarryTheName_InTheirEvents()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var named = await h.AddAsync(ambition, "first", "how", name: "One");
+        var unnamed = await h.AddAsync(ambition, "second", "how");
+
+        await h.Controller.DeleteCapability(ambition, named.Id, default);
+        await h.Controller.DeleteCapability(ambition, unnamed.Id, default);
+
+        var events = await h.EventsAsync(ambition);
+        Assert.Equal("One", events[0].Payload!.Value.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, events[1].Payload!.Value.GetProperty("name").ValueKind);
+        Assert.Equal(EfHatchIssueEvent.CapabilityRemoved, events[2].Kind);
+        Assert.Equal("One", events[2].Payload!.Value.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, events[3].Payload!.Value.GetProperty("name").ValueKind);
+    }
+
+    [Fact]
+    public async Task AnEditOfTheWordsAndTheName_IsOneEdit_WithTheNameOnBothSides()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.AddAsync(ambition, "was", "how", name: "Old");
+
+        await h.EditAsync(ambition, row.Id, statement: "is", name: "New");
+
+        var evt = (await h.EventsAsync(ambition)).Last();
+        Assert.Equal(EfHatchIssueEvent.CapabilityEdited, evt.Kind);
+        var payload = evt.Payload!.Value;
+        Assert.Equal("Old", payload.GetProperty("from").GetProperty("name").GetString());
+        Assert.Equal("New", payload.GetProperty("to").GetProperty("name").GetString());
+        Assert.Equal(2, (await h.EventsAsync(ambition)).Count);
+    }
+
+    [Fact]
+    public async Task AnEditOfTheNameAlone_WritesACapabilityNamedEvent_WithFromAndTo()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.AddAsync(ambition, "s", "h");
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.EditAsync(ambition, row.Id, name: "Orders");
+        await h.EditAsync(ambition, row.Id, name: "");
+
+        var events = await h.EventsAsync(ambition);
+        Assert.Equal(3, events.Count);
+        Assert.Equal(EfHatchIssueEvent.CapabilityNamed, events[1].Kind);
+        var named = events[1].Payload!.Value;
+        Assert.Equal(row.Id, named.GetProperty("id").GetInt64());
+        Assert.Equal(1, named.GetProperty("position").GetInt32());
+        Assert.Equal(JsonValueKind.Null, named.GetProperty("from").ValueKind);
+        Assert.Equal("Orders", named.GetProperty("to").GetString());
+        var cleared = events[2].Payload!.Value;
+        Assert.Equal("Orders", cleared.GetProperty("from").GetString());
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("to").ValueKind);
+    }
+
+    [Fact]
+    public async Task TheSameNameAgain_WritesNoEvent_AndMovesNoUpdatedAt()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.AddAsync(ambition, "s", "h", name: "Orders");
+        var was = (await h.ReadAsync(ambition)).UpdatedAt;
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.EditAsync(ambition, row.Id, name: " Orders ");
+
+        var cleared = await h.AddAsync(ambition, "t", "h");
+        var after = (await h.ReadAsync(ambition)).UpdatedAt;
+        await h.EditAsync(ambition, cleared.Id, name: "");
+
+        Assert.Equal(2, (await h.EventsAsync(ambition)).Count);
+        Assert.Equal(after, (await h.ReadAsync(ambition)).UpdatedAt);
+        Assert.True(after > was);
+        Assert.Equal(row.UpdatedAt, (await h.GetAsync(ambition)).First().UpdatedAt);
+    }
+
+    [Fact]
+    public async Task AKey_IsRefusedAName_WhereItIsRefusedTheRest_AndAPersonIsNot()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var row = await h.AddAsync(ambition, "s", "h");
+        h.ActAsKey();
+
+        foreach (var column in new[] { h.Doing, h.Review, h.Done, h.Parked })
+        {
+            await h.PutInAsync(ambition, column);
+
+            var add = await h.Controller.PostCapability(ambition, new CapabilityCreateRequest("s", "h", null, "Name"), default);
+            var edit = await h.Controller.PatchCapability(ambition, row.Id, new CapabilityPatchRequest(Name: "Name"), default);
+
+            Assert.Equal(403, Assert.IsType<ObjectResult>(add.Result).StatusCode);
+            Assert.Equal(403, Assert.IsType<ObjectResult>(edit.Result).StatusCode);
+        }
+
+        Assert.Null((await h.GetAsync(ambition)).Single().Name);
+
+        await h.PutInAsync(ambition, h.Todo);
+        Assert.Equal("Name", (await h.EditAsync(ambition, row.Id, name: "Name")).Name);
+
+        h.Caller.Key = null;
+        h.Caller.Person = new EfPerson { Name = "a person", CreatedAt = Now, UpdatedAt = Now };
+        await h.PutInAsync(ambition, h.Parked);
+        Assert.Equal("Other", (await h.EditAsync(ambition, row.Id, name: "Other")).Name);
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -894,16 +1155,16 @@ public class IssueCapabilitiesControllerTests
 
         public async Task<CapabilityDto[]> GetAsync(string key) => Value(await Controller.GetCapabilities(key, default));
 
-        public async Task<CapabilityDto> AddAsync(string key, string statement, string howToTell, int? position = null)
+        public async Task<CapabilityDto> AddAsync(string key, string statement, string howToTell, int? position = null, string? name = null)
         {
-            var result = await Controller.PostCapability(key, new CapabilityCreateRequest(statement, howToTell, position), default);
+            var result = await Controller.PostCapability(key, new CapabilityCreateRequest(statement, howToTell, position, name), default);
             return result.Result is CreatedAtActionResult created
                 ? (CapabilityDto)created.Value!
                 : throw new InvalidOperationException($"expected a created capability, got {result.Result}");
         }
 
-        public async Task<CapabilityDto> EditAsync(string key, long id, string? statement = null, string? howToTell = null) =>
-            Value(await Controller.PatchCapability(key, id, new CapabilityPatchRequest(statement, howToTell), default));
+        public async Task<CapabilityDto> EditAsync(string key, long id, string? statement = null, string? howToTell = null, string? name = null) =>
+            Value(await Controller.PatchCapability(key, id, new CapabilityPatchRequest(statement, howToTell, name), default));
 
         public async Task<CapabilityDto[]> OrderAsync(string key, params long[] ids) =>
             Value(await Controller.PutOrder(key, new CapabilityOrderRequest(ids), default));
