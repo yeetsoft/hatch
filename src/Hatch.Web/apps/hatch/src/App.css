@@ -6975,6 +6975,105 @@ input.hatch-inline-title-input {
   gap: var(--sp-1) var(--sp-2);
 }
 
+/* The epics open under a lane, a row each. Every row takes the lane's own three
+   columns, so its bar stands under the lane's marks and today's line runs down
+   through both. */
+.hatch-ambition-lane__epics {
+  grid-column: 1 / -1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-ambition-lane__epic {
+  display: grid;
+  grid-template-columns: var(--lane-about) minmax(0, 1fr) var(--lane-after);
+  column-gap: var(--sp-4);
+  align-items: start;
+}
+
+.hatch-ambition-lane__epic-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-1);
+  min-height: var(--sp-6);
+  font-size: var(--t-label);
+  font-weight: 400;
+}
+
+.hatch-ambition-lane__epic-track {
+  position: relative;
+  min-width: 0;
+  min-height: var(--sp-6);
+}
+
+/* Violet from the day it was filed to today, thinner than the run above it.
+   Flat at the left where the axis starts after the day it was filed. */
+.hatch-ambition-lane__epic-bar {
+  position: absolute;
+  top: calc(var(--sp-6) / 2);
+  height: var(--sp-2);
+  min-width: 4px;
+  border-radius: var(--r-pill);
+  background: var(--type-epic);
+  transform: translateY(-50%);
+}
+
+.hatch-ambition-lane__epic-bar--cut {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.hatch-ambition-lane__epic-bar:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* From today's line: the chip, then what it serves. The block wraps inside the
+   lane rather than leaving it. Where too little lane is left after today for
+   the chip, it goes under the bar, against the right edge. */
+.hatch-ambition-lane__epic-stand {
+  position: relative;
+  left: var(--today);
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  width: fit-content;
+  max-width: calc(100% - var(--today));
+  min-height: var(--sp-6);
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  /* The sheet's ground and above today's line, so the line never runs through
+     the words it crosses. */
+  z-index: 2;
+  background: var(--card);
+}
+
+.hatch-ambition-lane__epic-stand--under {
+  left: auto;
+  justify-content: flex-end;
+  max-width: 100%;
+  margin-top: var(--sp-6);
+  margin-left: auto;
+  padding: 0 var(--sp-1);
+}
+
+.hatch-ambition-lane__epic-stand .hatch-ambition-chip {
+  align-self: center;
+}
+
+.hatch-ambition-lane__epic-dot {
+  background: var(--type-epic);
+}
+
+.hatch-ambition-lane__serves {
+  font-size: var(--t-label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* Over the lanes' own column, from under the months down: one line through every
    lane. The pane is the column; the span is the line. Width-less, so its pixels
    are a border and not a literal size. */
@@ -7034,6 +7133,13 @@ input.hatch-inline-title-input {
   height: var(--sp-2);
   border-radius: var(--r-pill);
   background: var(--lane-run);
+}
+
+.hatch-ambition-lanes__mark--epic {
+  width: var(--sp-6);
+  height: var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--type-epic);
 }
 
 .hatch-ambition-lanes__mark--dot {
