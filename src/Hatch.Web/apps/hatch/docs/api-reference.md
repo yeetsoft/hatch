@@ -80,10 +80,11 @@ written. The PUT body is `ProjectReportNoteRequest(Note)`. The note is stored
 trimmed, and a null, empty or whitespace one clears it. Every save stamps who
 and when, also where the words are the ones already held. Any person whose scope
 holds the project may write it, whatever their role on it; a key gets a `403`
-with `key_not_accepted`. A note over 1,000 characters after trimming is a `400`
-that names the bound, and changes nothing. A project that is not there, or is
-outside the caller's scope, is a `404` on both routes. **The note is plain text,
-served as stored. No reader may render it as markdown or HTML.**
+with `key_not_accepted`, and with the wall off any program is refused with a
+`403` and a sentence saying why. A note over 1,000 characters after trimming is
+a `400` that names the bound, and changes nothing. A project that is not there,
+or is outside the caller's scope, is a `404` on both routes. **The note is plain
+text, served as stored. No reader may render it as markdown or HTML.**
 
 `ProjectCreateRequest` is `Key`, `Name`, an optional `Color` and `Icon`.
 `ProjectPatchRequest` is the same four fields, all optional - null leaves a
