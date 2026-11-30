@@ -859,7 +859,7 @@ ambitions, only where it was written inside the row's period, both ends
 included. An older note is not carried. In the whole report read from each
 ambition's start the periods differ, so one row may carry the note and another
 of the same project may not. A project with no ambition has no row, so its note
-is not in the report. This page does not draw the note yet.
+is not in the report. Report mode draws it, as the next section says.
 
 ### Report mode
 
@@ -943,6 +943,36 @@ and the team's reads "hold" with the key after each title. It comes with the
 same read as the figures, in both wordings, so pressing **Client** or **Team**
 fetches nothing. With no ambition to count there is no paragraph, and the
 sentence below stands alone.
+
+Under the paragraph, and above the figures, is **A note from the team**: a
+tinted block holding the project's report note. It is drawn as plain text with
+its line breaks kept; nothing in it is read as markdown or HTML. It is drawn from
+the note the report's own rows carry, once for each project, so a note written
+outside the period is on no row and is not drawn. With no note in the period the
+block is absent, in both views. Where the report covers several projects it draws
+one block for each project with a note, each headed with its project's name.
+Client view shows the note and not who typed it. Team view adds a foot to the
+block, "Written by Ana on 25 November".
+
+In Team view a person can write or change the note. **Edit note** is on the block
+where there is one, and alone on its own line where there is none, so a first
+note can be written. It is not drawn in Client view, and not for a key, which may
+read the note and may not write it. Where the tab's scope names exactly one
+project, or Hatch holds only one, **Edit note** is that project's. With several
+projects in scope, the button on a block is that block's project's, and the one
+alone on its line opens a project picker first.
+
+**Edit note** opens a dialog with a text box, a count against the 1,000-character
+bound (the words are counted after trimming, as the server counts them),
+**Save**, **Clear note** and **Cancel**. The box opens holding the project's
+stored note, read from `GET /api/projects/{id}/report-note`, which may be older
+than the period: a line then says when it was written and that this report does
+not show it. Saving puts today's date on it. **Save** is not pressable over the
+bound, or with nothing written; **Clear note** is drawn only where a note is
+stored. **Save** and **Clear note** write the note and the report is read again, so
+the block draws from a fresh read, or goes. A refusal shows as the server's own
+sentence, and the dialog and the words stay. On a phone the block spans the sheet
+and the dialog fits the screen.
 
 Below the paragraph are the report's figures: four cells in a row, and a fifth
 in Team view. They come from one read, `GET /api/ambitions/report`, so the

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ProjectMark } from '@hatch/ui';
 import { getAmbitionReport, getStatuses } from '../api/client';
 import { AmbitionCards } from './AmbitionCards';
@@ -7,10 +7,13 @@ import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportDefinitions } from './ReportDefinitions';
 import { ReportFigures } from './ReportFigures';
 import { ReportLanded } from './ReportLanded';
+import { ReportNotes } from './ReportNote';
+import { ReportNoteDialog } from './ReportNoteDialog';
 import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
 import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
+import { canEditNote, reportNotes } from '../lib/reportNote';
 import {
   coveringMasthead,
   DEFAULT_COVERING,
@@ -20,6 +23,7 @@ import {
   type Reader,
 } from '../lib/reportSettings';
 import { useLoaded } from '../lib/useLoaded';
+import { useMe } from '../lib/useMe';
 import { useReportSettings } from '../lib/useReportSettings';
 import { useScope } from '../lib/useScope';
 import type { AmbitionReport, Project, Status } from '../types';
@@ -58,7 +62,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
     return { report: await getAmbitionReport(scope.isScoped ? scope.ids : undefined, from), readKey };
   }, [scope.loaded, scope.isScoped, scope.ids, from, readKey]);
 
-  const { data, error } = useLoaded<ReportRead | null>(load);
+  const { data, error, reload } = useLoaded<ReportRead | null>(load);
+  const { me } = useMe();
   /* The columns say where each open epic stands. A read that fails or is still
      on its way leaves the epic rows out and the rest of the report as it is. */
   const columns = useLoaded<Status[]>(getStatuses);
@@ -91,6 +96,9 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
       statuses={columns.data ?? undefined}
       scopeKeys={scope.keys}
       reportError={current ? null : error}
+      periodFrom={settings.period.from}
+      canEdit={canEditNote(me)}
+      onSaved={() => void reload()}
       onView={onView}
     />
   );
@@ -114,6 +122,9 @@ export function AmbitionReportBody({
   statuses = [],
   scopeKeys = [],
   reportError = null,
+  periodFrom = null,
+  canEdit = false,
+  onSaved = () => {},
   onView,
 }: {
   /** The projects the tab is narrowed to, or every project where it is not. */
@@ -138,8 +149,19 @@ export function AmbitionReportBody({
   scopeKeys?: string[];
   /** Why the read failed, said under the masthead; null while it has not. */
   reportError?: string | null;
+  /** The first day of the period, or null where it has none. The note dialog says
+      when a stored note falls before it. */
+  periodFrom?: Date | null;
+  /** Whether the caller may write the note: not a key. Team view is what draws it. */
+  canEdit?: boolean;
+  /** Called once the note is saved or cleared, so the report is read again. */
+  onSaved?: () => void;
   onView: (mode: AmbitionsMode) => void;
 }) {
+  /* The project the note dialog is open for: null to pick one, nothing while shut. */
+  const [editing, setEditing] = useState<{ projectId: number | null } | null>(null);
+  const notes = reportNotes(report, projects);
+
   return (
     <div className="hatch-page">
       <AmbitionsHeader mode="report" onView={onView} />
@@ -149,6 +171,14 @@ export function AmbitionReportBody({
       <article className="hatch-ambition-report-sheet" aria-label="Progress report">
         <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
         <ReportSummary report={report} reader={reader} />
+        <ReportNotes
+          notes={notes}
+          projects={report === null ? [] : projects}
+          reader={reader}
+          now={now}
+          canEdit={canEdit}
+          onEdit={(projectId) => setEditing({ projectId })}
+        />
         <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
         {/* The offset the read was made at, so a day falls where the server cut it. */}
         <AmbitionLanes
@@ -175,6 +205,16 @@ export function AmbitionReportBody({
         />
         <ReportDefinitions report={report} reader={reader} now={now} />
       </article>
+
+      <ReportNoteDialog
+        open={editing !== null}
+        projects={projects}
+        projectId={editing?.projectId ?? null}
+        from={periodFrom}
+        now={now}
+        onClose={() => setEditing(null)}
+        onSaved={onSaved}
+      />
     </div>
   );
 }

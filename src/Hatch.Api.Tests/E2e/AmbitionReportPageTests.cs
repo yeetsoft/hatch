@@ -3416,6 +3416,295 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             while (!met()) await Task.Delay(50);
         });
 
+    private const string NoteBlock = ".hatch-ambition-report-note";
+    private const string NoteDialog = "[role=dialog]";
+
+    /// <summary>The team's note, the buttons that write it and the dialog, read in one script so they are one moment.</summary>
+    private const string NoteScript = """
+        () => {
+          const sheet = document.querySelector('.hatch-ambition-report-sheet');
+          const sheetBox = sheet.getBoundingClientRect();
+          const block = document.querySelector('.hatch-ambition-report-note');
+          const box = block?.getBoundingClientRect() ?? null;
+          const text = block?.querySelector('.hatch-ambition-report-note__text') ?? null;
+          const top = (selector) => document.querySelector(selector)?.getBoundingClientRect().top ?? null;
+          const dialog = document.querySelector('[role=dialog]');
+          const panel = dialog?.getBoundingClientRect() ?? null;
+          const area = dialog?.querySelector('textarea') ?? null;
+          return {
+            blocks: document.querySelectorAll('.hatch-ambition-report-note').length,
+            heading: block?.querySelector('h3')?.textContent ?? null,
+            text: text?.textContent ?? null,
+            whiteSpace: text ? getComputedStyle(text).whiteSpace : null,
+            markup: text ? text.children.length : null,
+            foot: block?.querySelector('.hatch-ambition-report-note__foot')?.textContent ?? null,
+            edits: [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Edit note').length,
+            aloneEdits: document.querySelectorAll('.hatch-ambition-report-note__alone button').length,
+            background: block ? getComputedStyle(block).backgroundColor : null,
+            sheetBackground: getComputedStyle(sheet).backgroundColor,
+            left: box?.left ?? null,
+            right: box?.right ?? null,
+            width: box?.width ?? null,
+            sheetLeft: sheetBox.left,
+            sheetRight: sheetBox.right,
+            sheetWidth: sheetBox.width,
+            summaryTop: top('.hatch-ambition-report-summary'),
+            blockTop: box?.top ?? null,
+            figuresTop: top('.hatch-ambition-report-figures'),
+            dialogOpen: dialog !== null,
+            panelLeft: panel?.left ?? null,
+            panelRight: panel?.right ?? null,
+            areaValue: area?.value ?? null,
+            areaRight: area?.getBoundingClientRect().right ?? null,
+            stale: dialog?.querySelector('.hatch-report-note-dialog__stale')?.textContent ?? null,
+            count: dialog?.querySelector('.hatch-field__hint')?.textContent ?? null,
+            buttons: dialog ? [...dialog.querySelectorAll('button')].map((b) => b.textContent).filter((t) => t) : [],
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+          };
+        }
+        """;
+
+    private const string NoteWords = "First line of the note\nSecond line with <b>tags</b> & **stars**";
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheNote_WrittenReadAndClearedAtTheDesktopProfile() => RunNoteAsync("AmbitionNoteDesktop", "desktop", null, stale: false);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheNote_WrittenReadAndClearedAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunNoteAsync("AmbitionNotePhone", "phone", DeviceProfile.IPhone14Pro, stale: false);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheNote_OlderThanThePeriodIsNotDrawnAtTheDesktopProfile() => RunNoteAsync("AmbitionOldNoteDesktop", "desktop", null, stale: true);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheNote_OlderThanThePeriodIsNotDrawnAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunNoteAsync("AmbitionOldNotePhone", "phone", DeviceProfile.IPhone14Pro, stale: true);
+    }
+
+    /// <summary>
+    /// HA-2870's page criteria, rendered, for the one project Alpha in scope. With
+    /// <paramref name="stale"/> false: in Team view <b>Edit note</b> stands alone, a
+    /// first note is written in the dialog, and the block shows under the summary
+    /// as plain text with its line break kept and its foot; Client view shows the
+    /// block with no foot and no button; the note is then cleared from the dialog
+    /// and the block goes. With it true, a note written forty days ago is seeded:
+    /// no block is drawn in either view, and the dialog opens holding the note with
+    /// the line saying when it was written and that the report does not show it.
+    /// Each view is read in both themes, and on the phone nothing scrolls sideways.
+    /// </summary>
+    private async Task RunNoteAsync(string name, string profileName, DeviceProfile? profile, bool stale)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("seeding the projects and an ambition", () => SeedAsync(baseUrl));
+            if (stale) await deadline.BoundAsync("writing a note forty days old", () => SeedOldNoteAsync(harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?scope=ALP&view=report&for=team", _ => Task.CompletedTask, reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-note__alone button");
+
+            async Task<JsonElement> ReadAsync(string label)
+            {
+                var m = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the note, {label}", NoteScript);
+                output.WriteLine($"{profileName} {label}: {m}");
+                Assert.True(
+                    m.GetProperty("scrollWidth").GetInt32() <= m.GetProperty("innerWidth").GetInt32(),
+                    $"{label}: the page scrolls sideways ({m.GetProperty("scrollWidth")} over {m.GetProperty("innerWidth")})");
+                return m;
+            }
+
+            async Task ThemesAsync(string label, Action<JsonElement> check)
+            {
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    await SetThemeAsync(harness, deadline, theme);
+                    check(await ReadAsync($"{label} {theme}"));
+                    output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-note-{profileName}-{label.Replace(' ', '-')}-{theme}")}");
+                }
+            }
+
+            async Task OpenDialogAsync(string press)
+            {
+                await harness.ClickAsync(deadline, press);
+                await harness.WaitForVisibleAsync(deadline, $"{NoteDialog} textarea");
+            }
+
+            async Task ReaderAsync(string reader)
+            {
+                await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"{reader}\")");
+                await WaitForReaderAsync(harness, deadline, reader);
+            }
+
+            void AssertNoBlock(JsonElement m, bool alone)
+            {
+                Assert.Equal(0, m.GetProperty("blocks").GetInt32());
+                Assert.Equal(alone ? 1 : 0, m.GetProperty("edits").GetInt32());
+                Assert.Equal(alone ? 1 : 0, m.GetProperty("aloneEdits").GetInt32());
+            }
+
+            if (stale)
+            {
+                // Older than the period: on no row, so no block, in either view.
+                await ThemesAsync("old team", m => AssertNoBlock(m, alone: true));
+
+                await OpenDialogAsync(".hatch-ambition-report-note__alone button");
+                await harness.WaitForFunctionAsync(
+                    deadline, "waiting for the stored note to load", $"() => document.querySelector('{NoteDialog} textarea').value === {JsonSerializer.Serialize(OldNote)}");
+                await ThemesAsync("old dialog", m =>
+                {
+                    Assert.Equal(OldNote, m.GetProperty("areaValue").GetString());
+                    var line = m.GetProperty("stale").GetString()!;
+                    Assert.StartsWith("Written on ", line);
+                    Assert.EndsWith("; this report does not show it.", line);
+                    Assert.Contains("Clear note", m.GetProperty("buttons").EnumerateArray().Select(b => b.GetString()));
+                    Assert.True(m.GetProperty("panelLeft").GetDouble() >= -Tolerance && m.GetProperty("panelRight").GetDouble() <= m.GetProperty("innerWidth").GetInt32() + Tolerance, "the dialog does not fit the screen");
+                    Assert.True(m.GetProperty("areaRight").GetDouble() <= m.GetProperty("panelRight").GetDouble() + Tolerance, "the box runs out of the dialog");
+                });
+
+                await harness.ClickAsync(deadline, $"{NoteDialog} button:text-is(\"Cancel\")");
+                await harness.WaitForHiddenAsync(deadline, NoteDialog);
+
+                await ReaderAsync("Client");
+                await ThemesAsync("old client", m => AssertNoBlock(m, alone: false));
+                harness.AssertNoPageErrors();
+                return;
+            }
+
+            // No note yet: Team's button stands alone, and the client has nothing.
+            await ThemesAsync("none team", m => AssertNoBlock(m, alone: true));
+            await ReaderAsync("Client");
+            await ThemesAsync("none client", m => AssertNoBlock(m, alone: false));
+            await ReaderAsync("Team");
+
+            // Write the first note.
+            await OpenDialogAsync(".hatch-ambition-report-note__alone button");
+            await ThemesAsync("dialog empty", m =>
+            {
+                Assert.Equal("", m.GetProperty("areaValue").GetString());
+                Assert.Equal("0 of 1000", m.GetProperty("count").GetString());
+                Assert.Null(m.GetProperty("stale").GetString());
+                var buttons = m.GetProperty("buttons").EnumerateArray().Select(b => b.GetString()).ToList();
+                Assert.Contains("Save", buttons);
+                Assert.Contains("Cancel", buttons);
+                Assert.DoesNotContain("Clear note", buttons);
+                Assert.True(m.GetProperty("panelLeft").GetDouble() >= -Tolerance && m.GetProperty("panelRight").GetDouble() <= m.GetProperty("innerWidth").GetInt32() + Tolerance, "the dialog does not fit the screen");
+            });
+
+            await harness.EvaluateAsync<bool>(
+                deadline, "typing the note",
+                """
+                (v) => {
+                  const t = document.querySelector('[role=dialog] textarea');
+                  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, v);
+                  t.dispatchEvent(new Event('input', { bubbles: true }));
+                  return true;
+                }
+                """,
+                NoteWords);
+            await harness.ClickAsync(deadline, $"{NoteDialog} button:text-is(\"Save\")");
+            await harness.WaitForHiddenAsync(deadline, NoteDialog);
+            await harness.WaitForVisibleAsync(deadline, NoteBlock);
+
+            void AssertBlock(JsonElement m, bool team)
+            {
+                Assert.Equal(1, m.GetProperty("blocks").GetInt32());
+                Assert.Equal("A note from the team", m.GetProperty("heading").GetString());
+                // Plain text: the line break is kept, and nothing in it became an element.
+                Assert.Equal(NoteWords, m.GetProperty("text").GetString());
+                Assert.Equal("pre-wrap", m.GetProperty("whiteSpace").GetString());
+                Assert.Equal(0, m.GetProperty("markup").GetInt32());
+                Assert.NotEqual(m.GetProperty("sheetBackground").GetString(), m.GetProperty("background").GetString());
+                // Under the summary and above the figures, and spanning the sheet's content.
+                Assert.True(m.GetProperty("summaryTop").GetDouble() < m.GetProperty("blockTop").GetDouble(), "the note is not under the summary");
+                Assert.True(m.GetProperty("blockTop").GetDouble() < m.GetProperty("figuresTop").GetDouble(), "the note is not above the figures");
+                Assert.True(m.GetProperty("left").GetDouble() >= m.GetProperty("sheetLeft").GetDouble() - Tolerance);
+                Assert.True(m.GetProperty("right").GetDouble() <= m.GetProperty("sheetRight").GetDouble() + Tolerance);
+                if (phone) Assert.True(m.GetProperty("width").GetDouble() >= m.GetProperty("sheetWidth").GetDouble() - 40, "the note does not span the sheet");
+                if (team)
+                {
+                    Assert.StartsWith("Written by ", m.GetProperty("foot").GetString());
+                    Assert.Equal(1, m.GetProperty("edits").GetInt32());
+                    Assert.Equal(0, m.GetProperty("aloneEdits").GetInt32());
+                }
+                else
+                {
+                    Assert.Null(m.GetProperty("foot").GetString());
+                    Assert.Equal(0, m.GetProperty("edits").GetInt32());
+                }
+            }
+
+            await ThemesAsync("written team", m => AssertBlock(m, team: true));
+
+            // The client reads it, without who typed it.
+            await ReaderAsync("Client");
+            await ThemesAsync("written client", m => AssertBlock(m, team: false));
+            await ReaderAsync("Team");
+
+            // Edit note opens on the stored words; Clear note removes them and the block goes.
+            await OpenDialogAsync($"{NoteBlock} button:text-is(\"Edit note\")");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the stored note to load", "(v) => document.querySelector('[role=dialog] textarea').value === v", NoteWords);
+            var editing = await ReadAsync("dialog stored");
+            Assert.Null(editing.GetProperty("stale").GetString());
+            Assert.Contains("Clear note", editing.GetProperty("buttons").EnumerateArray().Select(b => b.GetString()));
+
+            await harness.ClickAsync(deadline, $"{NoteDialog} button:text-is(\"Clear note\")");
+            await harness.WaitForHiddenAsync(deadline, NoteDialog);
+            await harness.WaitForFunctionAsync(deadline, "waiting for the block to go", "() => document.querySelectorAll('.hatch-ambition-report-note').length === 0");
+            await ThemesAsync("cleared team", m => AssertNoBlock(m, alone: true));
+            await ReaderAsync("Client");
+            await ThemesAsync("cleared client", m => AssertNoBlock(m, alone: false));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private const string OldNote = "Last quarter's note, still on the project.";
+
+    /// <summary>A note forty days old on Alpha: older than any period the report covers by default, so no row carries it.</summary>
+    private static async Task SeedOldNoteAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+        var alpha = await db.Projects.SingleAsync(p => p.Key == "ALP");
+        db.ProjectReportNotes.Add(new EfHatchProjectReportNote
+        {
+            ProjectId = alpha.Id,
+            Note = OldNote,
+            WrittenBy = "Earlier author",
+            WrittenAt = DateTimeOffset.UtcNow.AddDays(-40),
+        });
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Four projects, so three of them in scope is not every project; the first
     /// with a logo and one ambition with a capability, so Steer has its tiles and
