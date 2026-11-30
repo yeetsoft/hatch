@@ -3454,6 +3454,8 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             dialogOpen: dialog !== null,
             panelLeft: panel?.left ?? null,
             panelRight: panel?.right ?? null,
+            backdropLeft: dialog?.parentElement.getBoundingClientRect().left ?? null,
+            backdropRight: dialog?.parentElement.getBoundingClientRect().right ?? null,
             areaValue: area?.value ?? null,
             areaRight: area?.getBoundingClientRect().right ?? null,
             stale: dialog?.querySelector('.hatch-report-note-dialog__stale')?.textContent ?? null,
@@ -3489,11 +3491,14 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
 
     /// <summary>
     /// HA-2870's page criteria, rendered, for the one project Alpha in scope. With
-    /// <paramref name="stale"/> false: in Team view <b>Edit note</b> stands alone, a
+    /// <paramref name="stale"/> false: while Alpha's ambition is still a draft the
+    /// report counts none, so neither a block nor <b>Edit note</b> is drawn. The
+    /// ambition is then started: in Team view <b>Edit note</b> stands alone, a
     /// first note is written in the dialog, and the block shows under the summary
     /// as plain text with its line break kept and its foot; Client view shows the
     /// block with no foot and no button; the note is then cleared from the dialog
-    /// and the block goes. With it true, a note written forty days ago is seeded:
+    /// and the block goes. With it true, the ambition is started and a note written
+    /// forty days ago is seeded:
     /// no block is drawn in either view, and the dialog opens holding the note with
     /// the line saying when it was written and that the report does not show it.
     /// Each view is read in both themes, and on the phone nothing scrolls sideways.
@@ -3516,11 +3521,17 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
             await deadline.BoundAsync("seeding the projects and an ambition", () => SeedAsync(baseUrl));
-            if (stale) await deadline.BoundAsync("writing a note forty days old", () => SeedOldNoteAsync(harness.Services));
+            // A note rides on the report's rows, so only a counted ambition has Edit note.
+            Task StartAsync() => deadline.BoundAsync("starting the ambition", () => RunEveryComingAmbitionAsync(harness.Services));
+
+            if (stale)
+            {
+                await StartAsync();
+                await deadline.BoundAsync("writing a note forty days old", () => SeedOldNoteAsync(harness.Services));
+            }
 
             await harness.OpenAsync(deadline, baseUrl, "/ambitions?scope=ALP&view=report&for=team", _ => Task.CompletedTask, reducedMotion: true);
             await harness.WaitForVisibleAsync(deadline, Sheet);
-            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-note__alone button");
 
             async Task<JsonElement> ReadAsync(string label)
             {
@@ -3537,6 +3548,9 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 foreach (var theme in new[] { "light", "dark" })
                 {
                     await SetThemeAsync(harness, deadline, theme);
+                    // The buttons fade between themes: read and pictured once they have arrived.
+                    await harness.WaitForFunctionAsync(
+                        deadline, $"waiting for the {theme} theme to settle", "() => document.getAnimations().every((a) => !(a instanceof CSSTransition))");
                     check(await ReadAsync($"{label} {theme}"));
                     output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-note-{profileName}-{label.Replace(' ', '-')}-{theme}")}");
                 }
@@ -3554,6 +3568,13 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 await WaitForReaderAsync(harness, deadline, reader);
             }
 
+            void AssertDialogFits(JsonElement m)
+            {
+                var width = m.GetProperty("innerWidth").GetInt32();
+                Assert.True(m.GetProperty("backdropLeft").GetDouble() <= Tolerance && m.GetProperty("backdropRight").GetDouble() >= width - Tolerance, "the backdrop does not cover the screen");
+                Assert.True(m.GetProperty("panelLeft").GetDouble() >= -Tolerance && m.GetProperty("panelRight").GetDouble() <= width + Tolerance, "the dialog does not fit the screen");
+            }
+
             void AssertNoBlock(JsonElement m, bool alone)
             {
                 Assert.Equal(0, m.GetProperty("blocks").GetInt32());
@@ -3561,9 +3582,12 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 Assert.Equal(alone ? 1 : 0, m.GetProperty("aloneEdits").GetInt32());
             }
 
+            Task WaitForAloneAsync() => harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-note__alone button");
+
             if (stale)
             {
                 // Older than the period: on no row, so no block, in either view.
+                await WaitForAloneAsync();
                 await ThemesAsync("old team", m => AssertNoBlock(m, alone: true));
 
                 await OpenDialogAsync(".hatch-ambition-report-note__alone button");
@@ -3576,7 +3600,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                     Assert.StartsWith("Written on ", line);
                     Assert.EndsWith("; this report does not show it.", line);
                     Assert.Contains("Clear note", m.GetProperty("buttons").EnumerateArray().Select(b => b.GetString()));
-                    Assert.True(m.GetProperty("panelLeft").GetDouble() >= -Tolerance && m.GetProperty("panelRight").GetDouble() <= m.GetProperty("innerWidth").GetInt32() + Tolerance, "the dialog does not fit the screen");
+                    AssertDialogFits(m);
                     Assert.True(m.GetProperty("areaRight").GetDouble() <= m.GetProperty("panelRight").GetDouble() + Tolerance, "the box runs out of the dialog");
                 });
 
@@ -3588,6 +3612,15 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 harness.AssertNoPageErrors();
                 return;
             }
+
+            // A draft is not counted: no row would carry a note, so there is no button.
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the report to count nothing", "() => document.body.textContent.includes('No ambition is under way')");
+            await ThemesAsync("not counted", m => AssertNoBlock(m, alone: false));
+
+            await StartAsync();
+            await harness.GoToAsync(deadline, "ambitions?scope=ALP&view=report&for=team");
+            await WaitForAloneAsync();
 
             // No note yet: Team's button stands alone, and the client has nothing.
             await ThemesAsync("none team", m => AssertNoBlock(m, alone: true));
@@ -3606,7 +3639,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 Assert.Contains("Save", buttons);
                 Assert.Contains("Cancel", buttons);
                 Assert.DoesNotContain("Clear note", buttons);
-                Assert.True(m.GetProperty("panelLeft").GetDouble() >= -Tolerance && m.GetProperty("panelRight").GetDouble() <= m.GetProperty("innerWidth").GetInt32() + Tolerance, "the dialog does not fit the screen");
+                AssertDialogFits(m);
             });
 
             await harness.EvaluateAsync<bool>(

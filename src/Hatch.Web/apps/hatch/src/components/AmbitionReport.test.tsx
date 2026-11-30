@@ -440,6 +440,12 @@ describe("the team's note", () => {
     expect(draw(read(withNote('ALP', null)), 'client')).not.toContain('Edit note');
   });
 
+  it('offers no Edit note where the report has no ambition, with one project or several', () => {
+    for (const projects of [[project(1, 'Alpha')], [project(1, 'Alpha'), project(2, 'Beta')]]) {
+      expect(draw(read(), 'team', { projects })).not.toContain('Edit note');
+    }
+  });
+
   it('draws one block for each project with a note, under its name', () => {
     const projects = [project(1, 'Alpha'), project(2, 'Beta'), project(3, 'Gamma')];
     const html = draw(read(withNote('ALP'), withNote('BET', 'Beta words.'), withNote('GAM', null)), 'client', { projects });

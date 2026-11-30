@@ -14,7 +14,7 @@ import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
 import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
-import { canEditNote, reportNotes } from '../lib/reportNote';
+import { canEditNote, reportNotes, writableProjects } from '../lib/reportNote';
 import {
   coveringMasthead,
   DEFAULT_COVERING,
@@ -162,62 +162,67 @@ export function AmbitionReportBody({
   /* The project the note dialog is open for: null to pick one, nothing while shut. */
   const [editing, setEditing] = useState<{ projectId: number | null } | null>(null);
   const notes = reportNotes(report, projects);
+  const writable = writableProjects(report, projects);
 
   return (
-    <div className="hatch-page">
-      <AmbitionsHeader mode="report" onView={onView} />
+    <>
+      <div className="hatch-page">
+        <AmbitionsHeader mode="report" onView={onView} />
 
-      <ReportToolbar covering={covering} reader={reader} onCovering={onCovering} onReader={onReader} link={link} />
+        <ReportToolbar covering={covering} reader={reader} onCovering={onCovering} onReader={onReader} link={link} />
 
-      <article className="hatch-ambition-report-sheet" aria-label="Progress report">
-        <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
-        <ReportSummary report={report} reader={reader} />
-        <ReportNotes
-          notes={notes}
-          projects={report === null ? [] : projects}
-          reader={reader}
-          now={now}
-          canEdit={canEdit}
-          onEdit={(projectId) => setEditing({ projectId })}
-        />
-        <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
-        {/* The offset the read was made at, so a day falls where the server cut it. */}
-        <AmbitionLanes
-          report={report}
-          reader={reader}
-          now={now}
-          offsetMinutes={-now.getTimezoneOffset()}
-          statuses={statuses}
-        />
-        <AmbitionCards
-          report={report}
-          reader={reader}
-          now={now}
-          offsetMinutes={-now.getTimezoneOffset()}
-          statuses={statuses}
-          scopeKeys={scopeKeys}
-        />
-        <ReportLanded
-          report={report}
-          reader={reader}
-          now={now}
-          offsetMinutes={-now.getTimezoneOffset()}
-          statuses={statuses}
-        />
-        <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
-        <ReportDefinitions report={report} reader={reader} now={now} />
-      </article>
-
+        <article className="hatch-ambition-report-sheet" aria-label="Progress report">
+          <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
+          <ReportSummary report={report} reader={reader} />
+          <ReportNotes
+            notes={notes}
+            projects={projects}
+            writable={writable}
+            reader={reader}
+            now={now}
+            canEdit={canEdit}
+            onEdit={(projectId) => setEditing({ projectId })}
+          />
+          <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
+          {/* The offset the read was made at, so a day falls where the server cut it. */}
+          <AmbitionLanes
+            report={report}
+            reader={reader}
+            now={now}
+            offsetMinutes={-now.getTimezoneOffset()}
+            statuses={statuses}
+          />
+          <AmbitionCards
+            report={report}
+            reader={reader}
+            now={now}
+            offsetMinutes={-now.getTimezoneOffset()}
+            statuses={statuses}
+            scopeKeys={scopeKeys}
+          />
+          <ReportLanded
+            report={report}
+            reader={reader}
+            now={now}
+            offsetMinutes={-now.getTimezoneOffset()}
+            statuses={statuses}
+          />
+          <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
+          <ReportDefinitions report={report} reader={reader} now={now} />
+        </article>
+      </div>
+      {/* Outside the page: `.hatch-page > *` caps a child at the page's measure, and the dialog's
+          backdrop covers the screen. */}
       <ReportNoteDialog
         open={editing !== null}
-        projects={projects}
+        projects={writable}
         projectId={editing?.projectId ?? null}
         from={periodFrom}
         now={now}
         onClose={() => setEditing(null)}
         onSaved={onSaved}
       />
-    </div>
+    </>
   );
 }
 
