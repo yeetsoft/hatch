@@ -50,7 +50,7 @@ without the flag.
 | `depends` | No | Only with a second key |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
-| `attachment` | No | Only `add`, which uploads a file |
+| `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
 | `change` | No | Only with `outcome` |
 | `one-pr` | No | Only with `on`, `off` or `inherit` |
 | `dangerous` | No | Only with a reason or `--clear` |
@@ -1037,7 +1037,7 @@ A key is never refused this.
 ### attachment
 
 ```
-hatch attachment add <file> [--project <KEY>]
+hatch attachment add <file> (--issue <KEY> | --project <KEY>)
 hatch attachment get <id> [--out <path>]
 ```
 
@@ -1047,10 +1047,16 @@ tool for either.
 `add` uploads the file and prints one line to paste into a comment or a
 description: `![name](/api/images/<id>)` for a PNG, JPEG, GIF or WebP, and
 `[name](/api/attachments/<id>)` for anything else. The board decides the type
-from the bytes, not from the name. `--project` takes a project key and files the
-upload under that project. A person's key may leave it out; a program's key may
-not, and the board's own sentence is printed. A file over 25 MB, a project the
-key cannot reach, and a path that is not a file are refused, with exit code 1.
+from the bytes, not from the name. `--issue` takes an issue key, uploads the
+file onto that issue and links it at the end of the issue's description, so one
+command leaves the file on the ticket. `--project` takes a project key and files
+the upload under that project without linking it. `--issue` with `--project` is
+refused before anything is sent. A key with neither is refused before anything
+is sent, with a sentence naming `--issue`; a person with no key, against a Hatch
+with its wall off, may give neither. An issue that does not exist, or that the
+key cannot reach, prints `hatch: no such issue <KEY>`; any other refusal prints
+the board's own sentence. A file over 25 MB, a project the key cannot reach, and
+a path that is not a file are refused, with exit code 1.
 
 `get` saves the file under the name it was stored with, in the system temporary
 directory, in a folder of its own id so two files called `image.png` never
