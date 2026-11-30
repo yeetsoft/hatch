@@ -40,6 +40,19 @@ export function reportNotes(report: AmbitionReport | null, projects: Project[]):
   return entries;
 }
 
+/**
+ * The projects the report has a row for, in the order of `projects`: the ones
+ * whose note it will draw once saved. A note rides on its project's rows, so one
+ * written for a project with no row is drawn nowhere. Empty until the read lands.
+ */
+export function writableProjects(report: AmbitionReport | null, projects: Project[]): Project[] {
+  if (report === null) return [];
+
+  const counted = new Set(report.ambitions.map(({ progress }) => progress.projectKey));
+
+  return projects.filter((project) => counted.has(project.key));
+}
+
 /** "Written by Ana on 3 November": the foot of a note, in Team view only. */
 export function noteFoot(note: ProjectNote, now: Date): string {
   return `Written by ${note.writtenBy} on ${longDay(new Date(note.writtenAt), now)}`;

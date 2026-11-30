@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canEditNote, noteCount, noteFoot, noteLength, NOTE_MAX, reportNotes, staleNoteLine } from './reportNote';
+import {
+  canEditNote,
+  noteCount,
+  noteFoot,
+  noteLength,
+  NOTE_MAX,
+  reportNotes,
+  staleNoteLine,
+  writableProjects,
+} from './reportNote';
 import type { AmbitionReport, Me, Project, ProjectNote } from '../types';
 
 const project = (id: number, key: string, name: string) => ({ id, key, name }) as Project;
@@ -42,6 +51,21 @@ describe('reportNotes', () => {
     const notes = reportNotes(report(['ALP', null], ['BET', NOTE]), [ALPHA, BETA]);
 
     expect(notes.map((n) => n.project.name)).toEqual(['Beta']);
+  });
+});
+
+describe('writableProjects', () => {
+  it('gives none until the read has arrived', () => {
+    expect(writableProjects(null, [ALPHA, BETA])).toEqual([]);
+  });
+
+  it('leaves out a project with no row', () => {
+    expect(writableProjects(report(['BET', null], ['BET', NOTE]), [ALPHA, BETA])).toEqual([BETA]);
+    expect(writableProjects(report(), [ALPHA, BETA])).toEqual([]);
+  });
+
+  it('keeps the order of the projects, whether or not a row carries a note', () => {
+    expect(writableProjects(report(['BET', NOTE], ['ALP', null]), [ALPHA, BETA])).toEqual([ALPHA, BETA]);
   });
 });
 

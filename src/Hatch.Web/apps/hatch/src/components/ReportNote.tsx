@@ -14,12 +14,15 @@ import type { Project } from '../types';
  *
  * **Edit note** is Team's, and only where `canEdit`: on each block, and alone
  * on its own line where a first note could be written - where the report has
- * one project and it has no note, or where it has several. Pressing it says
- * which project, or `null` where the dialog should ask.
+ * one project and it has no note, or where it has several. The line is drawn
+ * only where some project is in `writable`, so no button takes words the report
+ * cannot draw. Pressing it says which project, or `null` where the dialog should
+ * ask.
  */
 export function ReportNotes({
   notes,
   projects,
+  writable,
   reader,
   now,
   canEdit,
@@ -28,6 +31,8 @@ export function ReportNotes({
   notes: ReportNoteEntry[];
   /** The projects the report covers. */
   projects: Project[];
+  /** Those of them a saved note would be drawn for: the ones with a row. */
+  writable: Project[];
   reader: Reader;
   now: Date;
   canEdit: boolean;
@@ -37,7 +42,7 @@ export function ReportNotes({
   const editable = canEdit && reader === 'team';
   /* One project with no note has nothing on the page to hold the button; several
      projects have a note for only some, and a first one is written from here. */
-  const alone = editable && projects.length > 0 && (several || notes.length === 0);
+  const alone = editable && writable.length > 0 && (several || notes.length === 0);
 
   if (notes.length === 0 && !alone) return null;
 
@@ -62,7 +67,7 @@ export function ReportNotes({
       ))}
       {alone && (
         <div className="hatch-ambition-report-note__alone">
-          <Button onClick={() => onEdit(several ? null : projects[0].id)}>Edit note</Button>
+          <Button onClick={() => onEdit(several ? null : writable[0].id)}>Edit note</Button>
         </div>
       )}
     </>

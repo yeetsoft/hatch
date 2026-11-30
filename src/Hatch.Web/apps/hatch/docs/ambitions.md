@@ -858,8 +858,9 @@ The report reads, `GET /api/ambitions/progress` and
 ambitions, only where it was written inside the row's period, both ends
 included. An older note is not carried. In the whole report read from each
 ambition's start the periods differ, so one row may carry the note and another
-of the same project may not. A project with no ambition has no row, so its note
-is not in the report. Report mode draws it, as the next section says.
+of the same project may not. An ambition the report does not count gives the
+report no row, so a project with no counted ambition has no note in it. Report
+mode draws it, as the next section says.
 
 ### Report mode
 
@@ -961,6 +962,11 @@ read the note and may not write it. Where the tab's scope names exactly one
 project, or Hatch holds only one, **Edit note** is that project's. With several
 projects in scope, the button on a block is that block's project's, and the one
 alone on its line opens a project picker first.
+
+A note is drawn from the report's rows, so **Edit note** is offered only for a
+project with [an ambition the report counts](#report-mode). With none in scope
+there is no button. The picker lists only those projects, and is skipped when
+there is one.
 
 **Edit note** opens a dialog with a text box, a count against the 1,000-character
 bound (the words are counted after trimming, as the server counts them),

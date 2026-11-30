@@ -26,7 +26,7 @@ export function ReportNoteDialog({
   onSaved,
 }: {
   open: boolean;
-  /** The projects the report covers, offered where `projectId` names none. */
+  /** The projects a note can be written for, offered where `projectId` names none. */
   projects: Project[];
   /** The project the dialog is for, or null to pick one (or take the only one). */
   projectId: number | null;
