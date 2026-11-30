@@ -749,7 +749,7 @@ internal partial class Program
         "  hatch capability judge AER-1 <id> holds|does_not_hold|cannot_tell --looked-at \"...\"  record a verdict",
         "  hatch serves AER-5           the capabilities an epic serves",
         "  hatch serves AER-5 7 9       ...replace the set; --none clears it",
-        "  hatch attachment add <file> --project AER  upload a file, and print the line to paste",
+        "  hatch attachment add <file> --issue AER-1  upload a file onto an issue, and print the line",
         "  hatch attachment get <id> [--out <path>]   save a file from the board, and print where",
         "  hatch change list AER-1      an ambition's newest change, and its outcomes",
         "  hatch change outcome AER-1 AER-5 carries_on \"...\" --change 412  record one",

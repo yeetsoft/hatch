@@ -31,15 +31,18 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
 
     public static readonly string[] AttachmentUsage =
     [
-        "usage: hatch attachment add <file> [--project <KEY>]",
+        "usage: hatch attachment add <file> (--issue <KEY> | --project <KEY>)",
         "       hatch attachment get <id> [--out <path>]",
         "",
         "  Send a file to the board, and fetch one from it.",
         "",
         "  add   uploads the file and prints one line to paste into a comment or a",
         "        description: ![name](/api/images/<id>) for a PNG, JPEG, GIF or WebP,",
-        "        [name](/api/attachments/<id>) for anything else. A person's key may",
-        "        leave --project out; a program's key may not. The most it takes is",
+        "        [name](/api/attachments/<id>) for anything else. --issue uploads the",
+        "        file onto that issue and links it at the end of its description;",
+        "        --project files it under a project without linking it. Give one of",
+        "        the two, never both. A key must give one; a person with no key (a",
+        "        Hatch with its wall off) may give neither. The most it takes is",
         "        25 MB.",
         "  get   saves the file under its stored name in the system temporary",
         "        directory, never in the checkout, and prints the path, the content",
@@ -67,7 +70,22 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
 
     private async Task<int> AddAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("add", args, "file", "--project") is not { } given) return 1;
+        if (Parse("add", args, "file", "--project", "--issue") is not { } given) return 1;
+
+        given.Flags.TryGetValue("--project", out var projectKey);
+        given.Flags.TryGetValue("--issue", out var issueKey);
+
+        if (projectKey is not null && issueKey is not null)
+        {
+            Usage.Refuse(cli.Say, "--issue and --project cannot be used together", AttachmentUsage);
+            return 1;
+        }
+
+        if (projectKey is null && issueKey is null && cli.Board.Client.Keyed)
+        {
+            Usage.Refuse(cli.Say, "a key's upload names where the file goes: --issue <KEY> puts it on an issue, --project <KEY> files it under a project", AttachmentUsage);
+            return 1;
+        }
 
         var file = given.Positional;
         if (!File.Exists(file))
@@ -77,7 +95,11 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
         }
 
         var path = "/api/attachments";
-        if (given.Flag is { } projectKey)
+        if (issueKey is not null)
+        {
+            path = $"/api/issues/{Uri.EscapeDataString(issueKey)}/attachments";
+        }
+        else if (projectKey is not null)
         {
             var projects = await cli.Board.ProjectsAsync(ct);
             var match = projects.FirstOrDefault(p => p.Key.Equals(projectKey, StringComparison.OrdinalIgnoreCase));
@@ -97,7 +119,9 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
         }
         catch (HatchException e) when (e.Status == HttpStatusCode.NotFound)
         {
-            cli.Say.Complain("hatch: that project is not one this key can reach");
+            cli.Say.Complain(issueKey is not null
+                ? $"hatch: no such issue {issueKey}"
+                : "hatch: that project is not one this key can reach");
             return 1;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -119,6 +143,7 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
     private async Task<int> GetAsync(string[] args, CancellationToken ct)
     {
         if (Parse("get", args, "id", "--out") is not { } given) return 1;
+        given.Flags.TryGetValue("--out", out var outPath);
 
         // Parsed before it goes near a URL, so nothing odd is ever sent.
         if (!Guid.TryParse(given.Positional, out var id))
@@ -141,7 +166,7 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
         var name = SafeName(fetched.FileName, id);
         try
         {
-            var destination = Destination(given.Flag, id, name);
+            var destination = Destination(outPath, id, name);
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
             await File.WriteAllBytesAsync(destination, fetched.Bytes, ct);
 
@@ -199,34 +224,36 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
         return image ? $"![{name}](/api/images/{a.Id})" : $"[{name}](/api/attachments/{a.Id})";
     }
 
-    private sealed record Given(string Positional, string? Flag);
+    private sealed record Given(string Positional, Dictionary<string, string> Flags);
 
     /// <summary>
-    /// One positional argument and at most one flag, refusing before anything is
-    /// sent an unknown flag, a flag with no value, a flag said twice, or the
-    /// wrong number of positional arguments. Null means the refusal is printed.
+    /// One positional argument and any of the named flags, each at most once,
+    /// refusing before anything is sent an unknown flag, a flag with no value, a
+    /// flag said twice, or the wrong number of positional arguments. Null means
+    /// the refusal is printed.
     /// </summary>
-    private Given? Parse(string verb, string[] args, string name, string flagName)
+    private Given? Parse(string verb, string[] args, string name, params string[] flagNames)
     {
         var positional = new List<string>();
-        string? flag = null;
+        var flags = new Dictionary<string, string>();
         for (var i = 0; i < args.Length; i++)
         {
-            if (args[i] == flagName)
+            if (flagNames.Contains(args[i]))
             {
+                var flagName = args[i];
                 if (i + 1 >= args.Length || args[i + 1].Trim().Length == 0)
                 {
                     Usage.Refuse(cli.Say, $"{flagName} needs a value", AttachmentUsage);
                     return null;
                 }
 
-                if (flag is not null)
+                if (flags.ContainsKey(flagName))
                 {
                     Usage.Refuse(cli.Say, $"{flagName} is said twice", AttachmentUsage);
                     return null;
                 }
 
-                flag = args[++i];
+                flags[flagName] = args[++i];
             }
             else if (args[i].StartsWith('-') && args[i].Length > 1)
             {
@@ -245,6 +272,6 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
             return null;
         }
 
-        return new Given(positional[0], flag);
+        return new Given(positional[0], flags);
     }
 }
