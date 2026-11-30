@@ -29,6 +29,7 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
   readAt: NOW.toISOString(),
   ambitions: Array.from({ length: rows }, () => ({}) as AmbitionReport['ambitions'][number]),
   totals: totals(over),
+  comingUp: [],
   summary: rows === 0 ? null : SUMMARY,
 });
 

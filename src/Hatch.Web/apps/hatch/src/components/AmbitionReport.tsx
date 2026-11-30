@@ -4,6 +4,7 @@ import { getAmbitionReport, getStatuses } from '../api/client';
 import { AmbitionCards } from './AmbitionCards';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
+import { ReportComingUp } from './ReportComingUp';
 import { ReportDefinitions } from './ReportDefinitions';
 import { ReportFigures } from './ReportFigures';
 import { ReportNotes } from './ReportNote';
@@ -92,8 +93,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
         )
       }
       report={current ? data.report : null}
-      statuses={columns.data ?? undefined}
       scopeKeys={scope.keys}
+      statuses={columns.data ?? undefined}
       reportError={current ? null : error}
       periodFrom={settings.period.from}
       canEdit={canEditNote(me)}
@@ -106,7 +107,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
     the sheet - the masthead, under it the summary paragraph, under that the
     figures, under those a lane for each ambition, under the lanes a card for
-    each, and last the definitions and when the board was read. */
+    each, then the ambitions that come next, and last the definitions and when
+    the board was read. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -117,8 +119,8 @@ export function AmbitionReportBody({
   onReader = () => {},
   link = () => '',
   report = null,
-  statuses = [],
   scopeKeys = [],
+  statuses = [],
   reportError = null,
   periodFrom = null,
   canEdit = false,
@@ -140,11 +142,11 @@ export function AmbitionReportBody({
   link?: () => string;
   /** What the report read answered, or null while it is on its way. */
   report?: AmbitionReport | null;
+  /** The projects the tab is narrowed to, kept on the links the sheet draws. */
+  scopeKeys?: string[];
   /** The board's columns, which say where each open epic stands. With none, no
       epic row is drawn. */
   statuses?: Status[];
-  /** The projects the tab is narrowed to, kept on each card's link to its ambition. */
-  scopeKeys?: string[];
   /** Why the read failed, said under the masthead; null while it has not. */
   reportError?: string | null;
   /** The first day of the period, or null where it has none. The note dialog says
@@ -194,6 +196,7 @@ export function AmbitionReportBody({
           statuses={statuses}
           scopeKeys={scopeKeys}
         />
+        <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
         <ReportDefinitions report={report} reader={reader} now={now} />
       </article>
 
