@@ -197,6 +197,38 @@ public sealed class AttachmentCommandsTests : IDisposable
         Assert.Empty(h.Wire.Calls);
     }
 
+    private string ASizedFile(long length)
+    {
+        var path = Path.Combine(_dir, "big.bin");
+        using var stream = File.Create(path);
+        stream.SetLength(length);
+        return path;
+    }
+
+    [Theory]
+    [InlineData("--issue", "HA-12")]
+    [InlineData("--project", "AER")]
+    public async Task Add_refuses_a_file_over_the_limit_and_sends_nothing(string flag, string value)
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await Run(h, "add", ASizedFile(AttachmentLimit.MaxBytes + 1), flag, value));
+
+        Assert.Equal($"hatch: {AttachmentLimit.TooLarge}", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task Add_sends_a_file_of_exactly_the_limit()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", IssuePost, Stored("big.bin", "application/octet-stream", AttachmentLimit.MaxBytes));
+
+        Assert.Equal(0, await Run(h, "add", ASizedFile(AttachmentLimit.MaxBytes), "--issue", "HA-12"));
+
+        Assert.Single(h.Wire.To("POST", IssuePost));
+    }
+
     [Fact]
     public async Task Add_refuses_an_unknown_project_key_and_uploads_nothing()
     {

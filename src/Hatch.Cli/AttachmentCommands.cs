@@ -94,6 +94,25 @@ public sealed class AttachmentCommands(Cli cli, string? temp = null)
             return 1;
         }
 
+        // Refused here, before anything is sent: the board cuts a body far over
+        // the limit off while it is still arriving, and that can read from this
+        // end as a board nobody could reach. The length comes from an opened
+        // stream, which follows a link where FileInfo does not.
+        try
+        {
+            using var stream = File.OpenRead(file);
+            if (stream.CanSeek && stream.Length > AttachmentLimit.MaxBytes)
+            {
+                cli.Say.Complain($"hatch: {AttachmentLimit.TooLarge}");
+                return 1;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            cli.Say.Complain($"hatch: {e.Message}");
+            return 1;
+        }
+
         var path = "/api/attachments";
         if (issueKey is not null)
         {

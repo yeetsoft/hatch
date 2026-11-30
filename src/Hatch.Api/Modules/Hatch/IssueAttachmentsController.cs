@@ -19,8 +19,10 @@ public class IssueAttachmentsController(HatchContext db, TimeProvider time, ICal
     /// <summary>
     /// Uploads one file onto the issue. The issue is looked up before the file
     /// is judged, so an unknown or out-of-scope key is a 404 whatever the
-    /// request holds. Two uploads at once can race on the description, as two
-    /// edits of it can.
+    /// request holds, short of a body the server cuts off for its size:
+    /// <see cref="RefuseOversizeUploadAttribute"/> refuses that one before the
+    /// lookup. Two uploads at once can race on the description, as two edits of
+    /// it can.
     /// </summary>
     /// <remarks>
     /// <paramref name="file"/> is nullable for the reason given on
@@ -28,6 +30,7 @@ public class IssueAttachmentsController(HatchContext db, TimeProvider time, ICal
     /// </remarks>
     [HttpPost]
     [RequestSizeLimit(AttachmentsController.MaxBytes + 64 * 1024)]
+    [RefuseOversizeUpload]
     public async Task<ActionResult<AttachmentDto>> PostIssueAttachment(string key, IFormFile? file, CancellationToken ct)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
