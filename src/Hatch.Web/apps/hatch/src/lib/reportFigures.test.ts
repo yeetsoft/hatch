@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failedFigures, NO_AMBITION, reportCells } from './reportFigures';
+import { failedFigures, NO_AMBITION, reportCells, summaryText } from './reportFigures';
 import type { AmbitionReport, AmbitionReportTotals } from '../types';
 
 const NOW = new Date(2026, 10, 29, 12, 0);
@@ -18,11 +18,17 @@ const totals = (over: Partial<AmbitionReportTotals> = {}): AmbitionReportTotals 
   ...over,
 });
 
+const SUMMARY = {
+  client: '1 ambition is running. 21 of 52 capabilities are delivered, 11 of them in these two weeks. Pay by card is likely to finish next, by 30 January.',
+  team: '1 ambition is running. 21 of 52 capabilities hold, 11 of them in these two weeks. Pay by card (HA-12) is likely to finish next, by 30 January.',
+};
+
 /* The rows are not read: every cell comes from `totals`. */
 const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionReport => ({
   to: NOW.toISOString(),
   ambitions: Array.from({ length: rows }, () => ({}) as AmbitionReport['ambitions'][number]),
   totals: totals(over),
+  summary: rows === 0 ? null : SUMMARY,
 });
 
 const cells = (r: AmbitionReport, reader: 'client' | 'team', covering: '2w' | '4w' | 'start' = '2w') => {
@@ -200,5 +206,17 @@ describe('the client’s words', () => {
     expect(words).not.toContain('$');
     expect(words).not.toContain('HA-12');
     expect(words).not.toContain('budget');
+  });
+});
+
+describe('the summary paragraph', () => {
+  it('is the server’s wording for the reader, unchanged', () => {
+    expect(summaryText(report(), 'client')).toBe(SUMMARY.client);
+    expect(summaryText(report(), 'team')).toBe(SUMMARY.team);
+  });
+
+  it('is null where the server gave none', () => {
+    expect(summaryText(report({}, 0), 'client')).toBeNull();
+    expect(summaryText(report({}, 0), 'team')).toBeNull();
   });
 });

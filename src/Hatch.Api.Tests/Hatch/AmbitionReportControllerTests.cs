@@ -540,4 +540,91 @@ public class AmbitionReportControllerTests
         Assert.Equal(h.Key(first), report.Totals.Next!.Key);
         Assert.NotEqual(h.Key(second), report.Totals.Next.Key);
     }
+
+    // ---- Summary and reason (HA-2888) ----
+
+    [Fact]
+    public async Task WithNoAmbitionCounted_TheSummaryIsNull()
+    {
+        var h = await NewAsync();
+
+        Assert.Null((await h.ReportAsync()).Summary);
+    }
+
+    [Fact]
+    public async Task TheSummary_IsBuiltFromTheRowsAndTotals_InBothWordings()
+    {
+        var h = await NewAsync();
+        var running = await FilePacedAsync(h, "Stock counts", h.Doing, scope: 9, rank: 1);
+        await FilePacedAsync(h, "Returns", h.Done, scope: 4, rank: 2, closedAt: Now.AddDays(-1));
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var report = await h.ReportAsync();
+        var summary = report.Summary!;
+
+        Assert.Equal(AmbitionReport.Summary(report.Ambitions, report.Totals, "in these two weeks", new DateOnly(2026, 11, 30), 0), summary);
+        Assert.StartsWith("1 ambition is running and 1 finished in these two weeks. 6 of 13 capabilities are delivered, 6 of them in these two weeks. Stock counts is likely to finish next, by ", summary.Client);
+        Assert.StartsWith("1 ambition is running and 1 finished in these two weeks. 6 of 13 capabilities hold, 6 of them in these two weeks. Stock counts (" + h.Key(running) + ") is likely to finish next, by ", summary.Team);
+        Assert.DoesNotContain(h.Key(running), summary.Client);
+    }
+
+    [Fact]
+    public async Task TheCountsInTheFirstSentence_AddUpToTheRows()
+    {
+        var h = await NewAsync();
+        await FilePacedAsync(h, "running", h.Doing, scope: 9, rank: 1);
+        // Every capability holds, still in the implementation column: complete.
+        var complete = await h.FileAmbitionAsync("complete", statusId: h.Doing, rank: 2);
+        await h.JudgeAsync(complete, await h.AddAsync(complete, "it works"), EfHatchCapabilityVerdict.Holds);
+        // No capabilities: running, as its stage says.
+        await h.FileAmbitionAsync("empty", statusId: h.Doing, rank: 3);
+        await FilePacedAsync(h, "finished", h.Done, scope: 4, rank: 4, closedAt: Now.AddDays(-1));
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var report = await h.ReportAsync();
+
+        Assert.Equal(4, report.Ambitions.Count);
+        Assert.StartsWith("2 ambitions are running, 1 is complete and 1 finished in these two weeks.", report.Summary!.Client);
+    }
+
+    [Theory]
+    [InlineData(null, null, "in these two weeks")]
+    [InlineData("2026-11-02T12:00:00Z", null, "in these four weeks")]
+    [InlineData("2026-11-23T12:00:00Z", null, "in this period")]
+    [InlineData("start", null, "since each ambition started")]
+    public async Task ThePeriodWords_FollowTheRange_WithNoParameterOfTheirOwn(string? from, string? to, string words)
+    {
+        var h = await NewAsync();
+        await FilePacedAsync(h, "finished", h.Done, scope: 4, rank: 1, closedAt: Now.AddDays(-1));
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var report = await h.ReportAsync(from: from, to: to);
+
+        Assert.StartsWith($"1 ambition finished {words}.", report.Summary!.Client);
+    }
+
+    [Fact]
+    public async Task ARow_CarriesTheReason_ForTheScopeThatChangedInTheRange_AndNullWhereNoneDid()
+    {
+        var h = await NewAsync();
+        await FilePacedAsync(h, "changed", h.Doing, scope: 9, rank: 1);
+        await h.FileAmbitionAsync("steady", statusId: h.Doing, rank: 2);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var rows = (await h.ReportAsync()).Ambitions;
+
+        Assert.Equal("9 capabilities were added on 30 November", rows[0].Reason);
+        Assert.Null(rows[1].Reason);
+    }
+
+    [Fact]
+    public async Task TheReasonsDay_IsTheReadersOwn()
+    {
+        var h = await NewAsync();
+        await FilePacedAsync(h, "changed", h.Doing, scope: 3, rank: 1);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        Assert.Equal("3 capabilities were added on 30 November", Assert.Single((await h.ReportAsync()).Ambitions).Reason);
+        Assert.Equal("3 capabilities were added on 1 December", Assert.Single((await h.ReportAsync(offsetMinutes: 720)).Ambitions).Reason);
+    }
 }
