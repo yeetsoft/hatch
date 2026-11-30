@@ -302,6 +302,7 @@ public class ScopeRouteMatrixTests
         ("AmbitionsController.GetChanges", Rows(false, t => Get("/api/ambitions/changes"), t => Get($"/api/ambitions/changes?projectId={t.ProjectId}"))),
         ("AmbitionsController.GetProgress", Rows(false, t => Get("/api/ambitions/progress"), t => Get($"/api/ambitions/progress?projectId={t.ProjectId}"))),
         ("AmbitionsController.GetReport", Rows(false, t => Get("/api/ambitions/report"), t => Get($"/api/ambitions/report?projectId={t.ProjectId}"))),
+        ("AmbitionsController.GetReportPdf", Rows(false, t => Get("/api/ambitions/report.pdf"), t => Get($"/api/ambitions/report.pdf?projectId={t.ProjectId}"))),
         ("BallotController.GetBallot", Rows(false, t => Get("/api/ballot"), t => Get($"/api/ballot?projectId={t.ProjectId}"))),
         ("BoardController.GetBoard", Rows(true, t => Get("/api/board"))),
         ("ChangelogController.GetChangelog", Rows(false, t => Get("/api/changelog"), t => Get($"/api/changelog?projectId={t.ProjectId}"))),

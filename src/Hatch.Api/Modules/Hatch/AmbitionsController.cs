@@ -2,6 +2,7 @@ using System.Globalization;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Printing;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -755,15 +756,36 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         [FromQuery] List<int>? projectId, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
         CancellationToken ct = default)
     {
+        var (read, refusal) = await ReadReportAsync(projectId, from, to, offsetMinutes, pageDefault: false, ct);
+
+        return read is null ? BadRequest(refusal) : read.Report;
+    }
+
+    /// <summary>
+    /// The report's read, which <see cref="GetReport"/> answers and <see cref="GetReportPdf"/> prints:
+    /// the answer with what it was read from, or the sentence refusing the arguments.
+    /// </summary>
+    /// <param name="pageDefault">
+    /// Whether a request with neither <paramref name="from"/> nor <paramref name="to"/> takes the page's
+    /// default period, the reader's today and the thirteen days before it from the start of that day,
+    /// rather than fourteen days back from now.
+    /// </param>
+    private async Task<(AmbitionReportRead? Read, string? Refusal)> ReadReportAsync(
+        List<int>? projectId, string? from, string? to, int offsetMinutes, bool pageDefault, CancellationToken ct)
+    {
         var readAt = time.GetUtcNow();
         var sinceStart = string.Equals(from, "start", StringComparison.OrdinalIgnoreCase);
 
         if (RangeBounds.Resolve(sinceStart ? null : from, to, readAt, TimeSpan.FromDays(14), out var start, out var end) is { } refusal)
-            return BadRequest(refusal);
+            return (null, refusal);
 
         if (OffsetRefusal(offsetMinutes) is { } offsetRefusal)
-            return BadRequest(offsetRefusal);
+            return (null, offsetRefusal);
 
+        var bare = string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(to);
+        if (pageDefault && bare) start = AmbitionProgress.StartOfDay(end, offsetMinutes).AddDays(-13);
+
+        var covering = sinceStart ? AmbitionReportRead.SinceStart : bare ? AmbitionReportRead.TwoWeeks : AmbitionReportRead.Dates;
         var projectIds = (projectId ?? []).Distinct().ToList();
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
         var statusById = statuses.ToDictionary(s => s.Id);
@@ -794,7 +816,9 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         var playbooks = await db.Playbooks.AsNoTracking().ToListAsync(ct);
         var comingUp = await ComingUpAsync(projectIds, statuses, statusById, implementationId, playbooks, ct);
 
-        if (ambitions.Count == 0) return new AmbitionReportDto(end, readAt, [], AmbitionReport.Totals([]), comingUp);
+        AmbitionReportRead Read(AmbitionReportDto report) => new(report, statuses, projectIds, start, end, covering);
+
+        if (ambitions.Count == 0) return (Read(new AmbitionReportDto(end, readAt, [], AmbitionReport.Totals([]), comingUp)), null);
 
         // Under from=start each ambition is read from the start of the day it began, but never
         // from after the instant it is read at.
@@ -846,7 +870,49 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
         var totals = AmbitionReport.Totals(rows);
 
-        return new AmbitionReportDto(end, readAt, rows, totals, comingUp, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes));
+        return (Read(new AmbitionReportDto(end, readAt, rows, totals, comingUp, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes))), null);
+    }
+
+    /// <summary>
+    /// <see cref="GetReport"/>'s answer as a Letter-size PDF, named for its project and the last day of the
+    /// period: the report the caller's Report mode shows, notes and all, as a file.
+    /// </summary>
+    /// <param name="projectId">Whose ambitions to read, as <see cref="GetReport"/> takes it.</param>
+    /// <param name="from">As <see cref="GetReport"/> takes it. With neither <paramref name="from"/> nor <paramref name="to"/>, the period is the page's two weeks: the reader's today and the thirteen days before it.</param>
+    /// <param name="to">As <see cref="GetReport"/> takes it.</param>
+    /// <param name="offsetMinutes">As <see cref="GetReport"/> takes it. It decides every day in the file and in its name.</param>
+    /// <param name="written"><c>client</c> or <c>team</c>, in any case: who the report is written for. <c>client</c> where left out.</param>
+    /// <param name="pdfs">What assembles the printed report and prints it.</param>
+    /// <param name="logger">Where a refusal to print is logged, once.</param>
+    /// <remarks>
+    /// A refusal of the arguments is a 400 in <see cref="GetReport"/>'s words, and <paramref name="written"/> is checked
+    /// first. Where nothing can print - no browser, no bundle, a page that did not finish - the answer is a
+    /// 503 whose body is the sentence saying why. The file holds the caller's own read, so a project the
+    /// caller cannot see is not in its rows, its projects or its name.
+    /// </remarks>
+    [HttpGet("report.pdf")]
+    [Produces("application/pdf")]
+    public async Task<IActionResult> GetReportPdf(
+        [FromServices] ReportPdf pdfs, [FromServices] ILogger<AmbitionsController> logger,
+        [FromQuery] List<int>? projectId, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
+        [FromQuery] string? written = null, CancellationToken ct = default)
+    {
+        if (!ReportPdf.TryReader(written, out var reader))
+            return BadRequest($"written is client or team - not \"{written}\"");
+
+        var (read, refusal) = await ReadReportAsync(projectId, from, to, offsetMinutes, pageDefault: true, ct);
+        if (read is null) return BadRequest(refusal);
+
+        var report = await pdfs.AssembleAsync(read, reader, offsetMinutes, ct);
+        var printed = await pdfs.RenderAsync(report, ct);
+
+        if (!printed.Printed)
+        {
+            logger.LogWarning("The report did not print: {Sentence}", printed.Sentence);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, printed.Sentence);
+        }
+
+        return File(printed.Pdf!, "application/pdf", ReportPdf.FileName(report));
     }
 
     /// <summary>

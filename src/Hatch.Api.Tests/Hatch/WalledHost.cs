@@ -2,9 +2,11 @@ using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Printing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
@@ -101,7 +103,13 @@ internal sealed class WalledHost : IAsyncDisposable
 
             var (seed, ids, none, some, all) = await deadline.BoundAsync("seeding", () => SeedAsync(hatch));
 
-            factory = new MinimalFactory(hatch, quartz, logs, walled: true);
+            // The report PDF route would need a browser, which not every machine has; its file is
+            // answered as the text of the report it would print, so a body check reads what a file carries.
+            factory = new MinimalFactory(hatch, quartz, logs, walled: true, services: services =>
+            {
+                services.RemoveAll<IReportPrinter>();
+                services.AddSingleton<IReportPrinter, SerializingReportPrinter>();
+            });
             return new WalledHost(hatch, quartz, factory, deadline, seed, ids, none, some, all);
         }
         catch
