@@ -245,7 +245,8 @@ public class AmbitionPrintViewTests(ITestOutputHelper output)
         Assert.NotEmpty(List("waiting"));
         Assert.All(List("waiting"), w => Assert.Equal(team ? "Waiting on a person" : "Waiting on a decision", w));
         Assert.Contains(Note, Text("words"));
-        Assert.Contains("Prepared with Hatch", Text("words"));
+        // The printer's footer carries these words on every sheet; the body does not.
+        Assert.DoesNotContain("Prepared with Hatch", Text("words"));
     }
 
     /// <summary>
@@ -261,6 +262,106 @@ public class AmbitionPrintViewTests(ITestOutputHelper output)
 
         // The offset is the browser's own, as the renderer gives its browser the reader's zone.
         return $"window.__hatchReport = {{ ...{ReportPrinter.Serialize(printed)}, offsetMinutes: -new Date().getTimezoneOffset() }};";
+    }
+
+    /// <summary>
+    /// HA-2909's board: two ambitions, one capability delivered, a one-sentence note, a logo, and two
+    /// epics shipped in the period, each with a one-sentence release note and each serving a capability
+    /// so that it carries a badge. The smallest board that should print on two sheets, with the
+    /// definitions on the first.
+    /// </summary>
+    internal static async Task<PrintedReport> SeedShortReportAsync(string baseUrl, IServiceProvider services, string reader)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        async Task<T> ReadAsync<T>(HttpResponseMessage response)
+        {
+            var text = await response.Content.ReadAsStringAsync();
+            Assert.True(response.IsSuccessStatusCode, $"{response.RequestMessage!.Method} {response.RequestMessage.RequestUri} answered {(int)response.StatusCode}: {text}");
+            return JsonSerializer.Deserialize<T>(text, Web)!;
+        }
+
+        var statuses = await ReadAsync<StatusDto[]>(await http.GetAsync("/api/statuses"));
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board.FirstOrDefault(s => s.IsImplementation && !s.IsTerminal) ?? board[board.IndexOf(terminal) - 2];
+
+        var alpha = await ReadAsync<ProjectDto>(await http.PostAsJsonAsync("/api/projects", new ProjectCreateRequest("ALP", "Alpha"), Web));
+
+        async Task<IssueDto> FileAsync(string type, string title, string? parent, string? description = null) =>
+            await ReadAsync<IssueDto>(await http.PostAsJsonAsync(
+                "/api/issues", new IssueCreateRequest(alpha.Id, type, title, description, parent, null, null), Web));
+
+        var paying = await FileAsync("ambition", "Customers pay by card", null, "A customer pays by card, and the shop sees the money the next day.");
+        var quoting = await FileAsync("ambition", "Quotes the same afternoon", null, "A customer who asks for a quote has it before the shop closes.");
+
+        var payingCapabilities = new List<long>();
+        foreach (var name in new[] { "A customer pays by card", "The shop sees the money the next day", "A refund goes back to the card" })
+            payingCapabilities.Add((await ReadAsync<CapabilityDto>(await http.PostAsJsonAsync(
+                $"/api/issues/{paying.Key}/capabilities", new CapabilityCreateRequest(name, "Look at it and count"), Web))).Id);
+        var quotingCapabilities = new List<long>();
+        foreach (var name in new[] { "A clerk sends a quote from the counter", "A customer opens the quote" })
+            quotingCapabilities.Add((await ReadAsync<CapabilityDto>(await http.PostAsJsonAsync(
+                $"/api/issues/{quoting.Key}/capabilities", new CapabilityCreateRequest(name, "Look at it and count"), Web))).Id);
+        await ReadAsync<CapabilityVerdictDto>(await http.PostAsJsonAsync(
+            $"/api/issues/{paying.Key}/capabilities/{payingCapabilities[0]}/verdicts", new CapabilityVerdictRequest("holds", "the staging flow", "aaa1111"), Web));
+
+        var cards = await FileAsync("epic", "Card payments at the counter", paying.Key);
+        var sends = await FileAsync("epic", "Quotes sent from the counter", quoting.Key);
+        foreach (var (epic, serves) in new[] { (cards, payingCapabilities[0]), (sends, quotingCapabilities[0]) })
+        {
+            using var response = await http.PutAsJsonAsync($"/api/issues/{epic.Key}/serves", new IssueServesWriteRequest([serves]), Web);
+            Assert.True(response.IsSuccessStatusCode, $"PUT /api/issues/{epic.Key}/serves answered {(int)response.StatusCode}");
+        }
+
+        using (var scope = services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+            async Task<EfHatchIssue> IssueAsync(string key)
+            {
+                Assert.True(IssueKey.TryParse(key, out var projectKey, out var number));
+                return await db.Issues.WithKey(projectKey, number).SingleAsync();
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            foreach (var key in new[] { paying.Key, quoting.Key })
+            {
+                var ambition = await IssueAsync(key);
+                ambition.StatusId = implementation.Id;
+                ambition.StartedAt = now.AddDays(-60);
+            }
+
+            foreach (var (key, ago, note) in new[]
+                     {
+                         (cards.Key, 3, "A card payment now reaches the shop **the next day**."),
+                         (sends.Key, 6, "A clerk can send a quote **from the counter**."),
+                     })
+            {
+                var epic = await IssueAsync(key);
+                epic.StatusId = terminal.Id;
+                epic.ClosedAt = now.AddDays(-ago);
+                epic.ReleaseNote = note;
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        using var content = new ByteArrayContent(Convert.FromBase64String(OnePixelPng));
+        content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        using (var put = await http.PutAsync($"/api/projects/{alpha.Id}/logo", content))
+            Assert.True(put.IsSuccessStatusCode, $"PUT the logo answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+        using (var put = await http.PutAsJsonAsync($"/api/projects/{alpha.Id}/report-note", new ProjectReportNoteRequest(Note), Web))
+            Assert.True(put.IsSuccessStatusCode, $"PUT the note answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+
+        var written = DateTimeOffset.UtcNow;
+        var from = written.AddDays(-13).ToString("yyyy-MM-dd'T'00:00:00'Z'");
+        var report = await ReadAsync<AmbitionReportDto>(await http.GetAsync($"/api/ambitions/report?projectId={alpha.Id}&from={Uri.EscapeDataString(from)}&offsetMinutes=0"));
+        var read = await ReadAsync<StatusDto[]>(await http.GetAsync("/api/statuses"));
+
+        return new PrintedReport(
+            report, read, [new PrintedProject(alpha.Key, alpha.Name, alpha.Color, $"data:image/png;base64,{OnePixelPng}")],
+            IsScoped: true, ScopeKeys: [alpha.Key], Covering: "2w", Dates: null, reader, written.ToString("O"), OffsetMinutes: 0);
     }
 
     /// <summary>The same seed as the report object itself, which <see cref="ReportPrinterTests"/> prints.</summary>

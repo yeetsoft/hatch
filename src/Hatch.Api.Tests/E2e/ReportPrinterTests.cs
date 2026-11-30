@@ -172,6 +172,115 @@ public class ReportPrinterTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// The first sheet and what lies on it, read from the DOM under print media: the
+    /// PDF's own text is compressed, so the sheet count and this carry the proof.
+    /// <c>sections</c> are the heights each part of the first sheet takes, for
+    /// tuning the layout against.
+    /// </summary>
+    private const string SheetScript = """
+        () => {
+          const pages = [...document.querySelectorAll('.hatch-paper__page')].filter((p) => p.children.length > 0);
+          const first = pages[0];
+          const second = pages[1] ?? null;
+          const h = (el) => el.getBoundingClientRect().height;
+          const size = (el) => parseFloat(getComputedStyle(el).fontSize);
+          const sheet = document.querySelector('.hatch-paper');
+          const small = [...sheet.querySelectorAll('*')]
+            .filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== ''))
+            .filter((el) => size(el) < 11.99)
+            .map((el) => el.className + ' ' + size(el));
+          return {
+            pages: pages.length,
+            firstHeight: h(first),
+            definitionsInFirst: !!first.querySelector('.hatch-ambition-report-definitions'),
+            terms: [...first.querySelectorAll('.hatch-ambition-report-definitions dt')].map((d) => d.textContent),
+            cardsInSecond: !!second && !!second.querySelector('.hatch-ambition-cards') && !first.querySelector('.hatch-ambition-cards'),
+            hasPreparedWith: sheet.textContent.includes('Prepared with Hatch'),
+            small,
+            sections: [...first.children].map((el) => (el.className || el.tagName) + ' ' + Math.round(h(el))),
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task AShortReport_PrintsOnTwoSheetsWithTheDefinitionsOnTheFirst()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        await RequireChromiumAndBundleAsync();
+
+        var harness = new E2eHarness("ReportPrinterShort");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var client = await deadline.BoundAsync("filing two ambitions and two shipped epics",
+                () => AmbitionPrintViewTests.SeedShortReportAsync(baseUrl, harness.Services, "client"));
+
+            // The footer carries the words once, and nothing else on paper does.
+            Assert.Equal(1, Regex.Matches(ReportPrinter.FooterTemplate, "Prepared with Hatch").Count);
+
+            foreach (var reader in new[] { "client", "team" })
+            {
+                var report = client with { Reader = reader };
+                var logs = new CapturedLogs();
+                await using var printer = Printer(logs);
+                var result = await printer.RenderAsync(report, "UTC");
+                if (result.Sentence == ReportPrinter.NoBrowserSentence) throw new SkipException("Chromium is not installed for Playwright: run `make browsers`");
+                Assert.True(result.Printed, result.Sentence);
+
+                Directory.CreateDirectory(Artifacts());
+                var saved = Path.Combine(Artifacts(), $"report-short-{reader}.pdf");
+                await File.WriteAllBytesAsync(saved, result.Pdf!);
+                output.WriteLine($"saved {saved}, {Sheets(result.Pdf!)} sheets");
+
+                var m = await MeasureAsync($"report-short-{reader}", report);
+                output.WriteLine($"{reader}: {m}");
+
+                Assert.Equal(2, Sheets(result.Pdf!));
+                Assert.Equal(2, m.GetProperty("pages").GetInt32());
+                Assert.True(m.GetProperty("firstHeight").GetDouble() <= 912, $"the first sheet is {m.GetProperty("firstHeight").GetDouble()}px tall: {m}");
+                Assert.True(m.GetProperty("definitionsInFirst").GetBoolean(), $"the definitions are not on the first sheet: {m}");
+                Assert.Equal(2, m.GetProperty("terms").GetArrayLength());
+                Assert.True(m.GetProperty("cardsInSecond").GetBoolean(), $"the cards do not start the second sheet: {m}");
+                Assert.False(m.GetProperty("hasPreparedWith").GetBoolean(), "the words are drawn in the body of the sheet");
+                Assert.Equal(0, m.GetProperty("small").GetArrayLength());
+                Assert.Empty(logs.AtLevel(LogLevel.Warning));
+            }
+        }
+        catch (Exception e) when (e is not SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The page as the printer opens it, measured under print media and saved as a screenshot.</summary>
+    private async Task<System.Text.Json.JsonElement> MeasureAsync(string name, PrintedReport report)
+    {
+        Directory.CreateDirectory(Artifacts());
+        var path = Path.Combine(Artifacts(), $"{name}.png");
+
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await LaunchAsync(playwright);
+        await using var context = await browser.NewContextAsync(new() { TimezoneId = "UTC", Locale = "en-US", ViewportSize = new() { Width = PaperWidth, Height = 1056 } });
+        await new PrintSandbox(Bundle(), new CapturedLogs().CreateLogger("sandbox")).InstallAsync(context);
+        await context.AddInitScriptAsync(ReportPrinter.InitScript(report));
+
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(PrintSandbox.Origin + PrintSandbox.PagePath);
+        await page.WaitForSelectorAsync(ReportPrinter.ReadySelector, new() { State = WaitForSelectorState.Attached });
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        await page.ScreenshotAsync(new() { Path = path, FullPage = true });
+        output.WriteLine($"saved {path}");
+        return await page.EvaluateAsync<System.Text.Json.JsonElement>(SheetScript);
+    }
+
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task AReportWithNoProjects_StillPrints()
     {

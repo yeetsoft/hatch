@@ -1363,7 +1363,8 @@ Under the definitions one line says when the board was read, such as "Board read
 on 15 January at 09:02.", and under it, "Prepared with Hatch". The time is when
 the server read the board, in your own time zone, not when you opened the page:
 a report left open for a day still says when its figures were read. The year is
-added only where it is not this year.
+added only where it is not this year. On the PDF the "Prepared with Hatch" line
+is not drawn here: the footer of every page carries it, with the page number.
 
 The section is drawn from the same read as the figures, so pressing **Client**
 or **Team** fetches nothing. It is not drawn while the read is on its way, after
@@ -1395,10 +1396,18 @@ The file is the report's print view on Letter paper in the light theme, whatever
 theme the page is in, and it is written for whoever the switch says: **Client**
 or **Team**. The first page holds the masthead, the summary, the note, the
 figures, the chart without its open-epic rows, the epics that shipped and what
-**Delivered** (Team: **Holds**) and **Likely done** mean. The following pages
-hold the cards, every story that landed and the titles of what is coming up,
-and a long report runs on to more pages. It holds what you can read: a project
-you cannot see is not in its rows, its title or its name.
+**Delivered** (Team: **Holds**) and **Likely done** mean, with the line that
+says when the board was read. A short report, with a note of a sentence or two
+and a few epics that shipped, fits all of that on page 1 and takes two pages:
+the cards start page 2, followed by every story that landed and the titles of
+what is coming up. A report too long for page 1 runs on to more pages, and a card
+is never split across two. The definitions on paper are shorter than the ones on
+screen, and mean the same. Nothing on paper is set smaller than 12pt for body
+text or 9pt for a caption. The footer of every page reads "Prepared with Hatch ·
+1 of 2", "Prepared with Hatch · 2 of 2" and so on; those are the only places
+the words appear on paper, while the screen's Report mode keeps its own line.
+The file holds what you can read: a project you cannot see is not in its rows,
+its title or its name.
 
 The file is named `<project> progress <yyyy-MM-dd>.pdf`, the day being the last
 day the report covers, in your time zone: `Alpha progress 2026-11-30.pdf`. With
