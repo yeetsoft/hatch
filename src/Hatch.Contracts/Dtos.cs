@@ -208,6 +208,34 @@ public record ChatRoomCreateRequest(
 public record ChatRoomPatchRequest(
     bool? Changelog, bool? Questions, bool? Problems, bool? UnownedProblems, bool? AllProjects, IReadOnlyList<int>? ProjectIds);
 
+/// <summary>The stretch of time a progress report covers: from when the last one was composed (or the first day of the period) to when this one posts.</summary>
+public record ChatReportCoversDto(DateTimeOffset From, DateTimeOffset To);
+
+/// <summary>
+/// A room's report schedule. <c>Weekday</c> is the English name in lower case,
+/// <c>At</c> is <c>HH:mm</c> on the clock in <c>TimeZone</c>, and <c>WrittenFor</c>
+/// is <c>client</c> or <c>team</c>. <c>NextPostAt</c> is an instant.
+/// </summary>
+public record ChatReportScheduleDto(
+    int Every, string Weekday, string At, string TimeZone, string WrittenFor, string SetBy, DateTimeOffset SetAt,
+    DateTimeOffset NextPostAt, ChatReportCoversDto NextCovers);
+
+/// <summary>
+/// One room that carries a project the caller may see, with its schedule or
+/// null. Carries no channel id and no token: <c>ChannelName</c> is the name
+/// alone. <c>Projects</c> are the keys of the projects it carries that the
+/// caller may see, and <c>CarriesOthers</c> is whether it carries more.
+/// </summary>
+public record ChatReportScheduleRowDto(
+    int RoomId, string ChannelName, int WorkspaceId, string WorkspaceName, IReadOnlyList<string> Projects, bool CarriesOthers,
+    bool Changelog, bool Questions, bool Problems, ChatReportScheduleDto? Schedule);
+
+/// <summary>A schedule to set or to replace a room's with. A field left out is refused.</summary>
+public record ChatReportScheduleRequest(int? Every, string? Weekday, string? At, string? TimeZone, string? WrittenFor);
+
+/// <summary>When a schedule that is not saved would next post, and what that post would cover.</summary>
+public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversDto NextCovers);
+
 /// <summary>Whether a test message was delivered, and the sentence if it was not.</summary>
 public record ChatTestResultDto(bool Delivered, string? Reason);
 

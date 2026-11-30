@@ -145,6 +145,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The projects a room is scoped to - see <see cref="EfHatchChatRoomProject"/>.</summary>
     public DbSet<EfHatchChatRoomProject> ChatRoomProjects => Set<EfHatchChatRoomProject>();
 
+    /// <summary>When a room's progress report posts - see <see cref="EfHatchChatRoomReportSchedule"/>.</summary>
+    public DbSet<EfHatchChatRoomReportSchedule> ChatRoomReportSchedules => Set<EfHatchChatRoomReportSchedule>();
+
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
 
@@ -677,6 +680,19 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A room's report schedule goes with its room, as a report note goes with
+        // its project. The key is also the foreign key, so a room holds one.
+        modelBuilder.Entity<EfHatchChatRoomReportSchedule>(e =>
+        {
+            e.HasOne(r => r.Room)
+                .WithOne()
+                .HasForeignKey<EfHatchChatRoomReportSchedule>(r => r.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_ChatRoomReportSchedules_Every", "\"Every\" IN (1, 2, 4)"));
+        });
+
         // A queued message: RoomId cascades off the room, and the pair
         // (WorkspaceId, ProjectId) is a composite foreign key into
         // ChatWorkspaceProjects' own pair, cascading - unbinding a project takes
@@ -988,7 +1004,7 @@ public class HatchContext : DbContext, IModuleContext
         //
         // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonVisits,
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
-        // ChatRooms and ChatSubjects and ChatProblems and ChatLinks and ChatLinkSends (none names a project), PersonScopes and
+        // ChatRooms and ChatRoomReportSchedules and ChatSubjects and ChatProblems and ChatLinks and ChatLinkSends (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         modelBuilder.Entity<EfHatchProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Id));
         modelBuilder.Entity<EfHatchIssue>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));

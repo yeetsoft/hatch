@@ -9,7 +9,8 @@ This page takes you from no Slack app to a room that got a message from Hatch.
 Follow [the steps](#set-up-slack-start-to-finish) in order. The rest of the page
 is for after: [what a message looks like](#what-a-message-looks-like),
 [how to turn answering on](#turn-answering-on),
-and [what to do when something is wrong](#when-something-is-wrong).
+[what to do when something is wrong](#when-something-is-wrong),
+and [when a room's progress report posts](#the-progress-report).
 
 Connecting gives Hatch a workspace to speak in. An admin binds projects to the
 workspace and sets channels up as **rooms**. Each room takes the kinds of
@@ -734,6 +735,77 @@ workspace's and the room's own failing signs are left alone, and no goose findin
 opens for it. Hatch tries again on the same back-off as any message, and the
 message is dropped after a day. A send clears the refusal. A token Slack no longer
 accepts, a throttle and an outage are the workspace's, as for any message.
+
+## The progress report
+
+A room can hold a **schedule** for the progress report. A schedule says how
+often the report posts, on which weekday, at what time of day, in which time
+zone, and who it is written for.
+
+A schedule holds:
+
+- **How often.** Every 1, 2 or 4 weeks.
+- **The weekday and the time.** Friday at 09:00, say, as the clock reads in the
+  zone. The time is `HH:mm` on the 24-hour clock.
+- **The time zone, by name.** `Europe/Berlin`, not an offset such as `+01:00`.
+  An offset is wrong the day the clocks change.
+- **Who it is written for.** `client` or `team`.
+
+A room holds at most one. Two rooms give a client's copy and a team's. Removing
+the room removes its schedule.
+
+Nothing posts yet. A schedule is stored and served, and Hatch works out when it
+next posts. The job that posts, the **Share** dialog and the line on a room's
+card come after it.
+
+### Who may set one
+
+An admin, as a person, sets, changes, removes and previews a schedule. A key
+writes nothing: it gets `403` with `key_not_accepted`. A person who is not an
+admin gets `403` as well. Anyone who may read the board, a key included, reads
+the schedules and when each next posts.
+
+A room is seen through the projects it carries. A room that carries none the
+reader may see is not listed for them, and its schedule is a `404`, the same as
+a room that does not exist.
+
+Setting or removing a schedule leaves the room's switches and projects as they
+were. Changing a switch or a project leaves the schedule as it was.
+
+### How the next post is worked out
+
+The first post is the next time the weekday and the time come round in the zone,
+after now. Saved on the Thursday, a Friday 09:00 schedule posts the next day.
+Saved an hour after 09:00 on the Friday itself, it posts the Friday after. For
+2 and 4 weeks the first post is still the next such weekday; only the posts
+after it are further apart.
+
+Each later post is so many weeks after the one before, **at the same time on the
+clock in the zone.** A 09:00 post stays at 09:00 when the clocks change. In
+Berlin that is 08:00 UTC before the clocks go forward and 07:00 UTC after.
+Saving a schedule works out its next post afresh, from now.
+
+Two times need a rule:
+
+- **A time that does not exist.** When the clocks go forward over it, such as
+  02:30 on the Sunday the clocks in Berlin skip from 02:00 to 03:00, the report posts at the
+  first instant after it: 03:00.
+- **A time that comes twice.** When the clocks go back, 02:30 on that Sunday
+  happens twice. The report posts at the first.
+
+The weekday is the zone's. A schedule for Friday morning in Auckland posts when
+it is still Thursday in UTC.
+
+### What the next post covers
+
+A report covers up to the moment it posts. It starts where the room's last
+scheduled post was composed. With none, which is every room until a report has
+posted, it starts at the midnight, in the zone, that begins the day 6, 13 or 27
+days before the post's day: a week, two or four, counting the post's own day.
+
+The dialog's "Next post" line comes from the server and from nothing else, so the
+line and the post are one reckoning. See
+[the API reference](api-reference#chat) for the routes and what each refuses.
 
 ## Remove a workspace
 

@@ -5529,6 +5529,53 @@ public class EfHatchChatRoom
 }
 
 /// <summary>
+/// When a room's progress report posts. At most one per room, enforced by the
+/// schema; removing the room removes it, in the database. Names no project,
+/// so it carries no query filter, as <see cref="EfHatchChatRoom"/> carries none.
+/// </summary>
+/// <remarks>
+/// The zone is stored by name, because an offset is wrong the day the clocks
+/// change. Nothing here holds a channel id or a token; the room does.
+/// </remarks>
+[Table("ChatRoomReportSchedules")]
+public class EfHatchChatRoomReportSchedule
+{
+    public const int MaxTimeZoneLength = 64;
+    public const int MaxWrittenForLength = 8;
+
+    /// <summary>Both the primary key and the foreign key - one schedule per room, enforced by the schema.</summary>
+    [Key]
+    public int RoomId { get; set; }
+
+    public EfHatchChatRoom? Room { get; set; }
+
+    /// <summary>Weeks between posts: 1, 2 or 4 (a check constraint).</summary>
+    public int Every { get; set; }
+
+    public DayOfWeek Weekday { get; set; }
+
+    /// <summary>The time of day on the clock in <see cref="TimeZone"/>, to the minute.</summary>
+    public TimeOnly At { get; set; }
+
+    /// <summary>The zone's name, as the host knows it: <c>Europe/Berlin</c>.</summary>
+    [MaxLength(MaxTimeZoneLength)]
+    public required string TimeZone { get; set; }
+
+    /// <summary>Who the report is written for: <c>client</c> or <c>team</c>.</summary>
+    [MaxLength(MaxWrittenForLength)]
+    public required string WrittenFor { get; set; }
+
+    /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    public DateTimeOffset SetAt { get; set; }
+
+    /// <summary>The instant the next report posts, in UTC. Worked out afresh each time the schedule is saved.</summary>
+    public DateTimeOffset NextPostAt { get; set; }
+}
+
+/// <summary>
 /// One project a room is scoped to, when <see cref="EfHatchChatRoom.AllProjects"/>
 /// is false. The pair <c>(WorkspaceId, ProjectId)</c> is a foreign key into
 /// <see cref="EfHatchChatWorkspaceProject"/>'s own pair, cascading: unbinding a
