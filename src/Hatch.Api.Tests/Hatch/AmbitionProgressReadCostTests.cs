@@ -6,13 +6,14 @@ using Microsoft.Extensions.Time.Testing;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The progress read sends the same statements for two ambitions as for twenty (HA-2864):
-/// the ambitions are one read and their events another, and what landed in the period (HA-2867) is
-/// five more, whatever the scope. Counted on
+/// The progress read sends the same statements for two ambitions as for twenty (HA-2864,
+/// HA-2866, HA-2867): the ambitions, their events, capabilities, open epics, links, closed
+/// epics, stories and newest verdicts are each read once, whatever the scope. Counted on
 /// Postgres, the way <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
 ///
 /// <para>Both seeds give every ambition capabilities that were added, judged to hold, judged
-/// not to hold, held again and removed, as events, so every kind the read looks at is read at both sizes.</para>
+/// not to hold, held again and removed, as events, an open epic that serves one of them and
+/// an epic closed on a delivery day, so every statement the read can send is sent at both sizes.</para>
 ///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every
 /// seed, so it must never name a database anybody uses.</para>
@@ -66,6 +67,9 @@ public class AmbitionProgressReadCostTests
             Assert.All(rows, r => Assert.Equal(0, r.AtStart.Scope));
             Assert.All(rows, r => Assert.Equal(
                 [new AmbitionScopeChangeDto(new DateOnly(2026, 1, 22), 3, 0), new AmbitionScopeChangeDto(new DateOnly(2026, 1, 28), 0, 1)], r.Because));
+            // Delivered on two days, with the closed epic on the second; the open epic serves one.
+            Assert.All(rows, r => Assert.Equal([0, 1], r.Deliveries.Select(d => d.Landed.Count)));
+            Assert.All(rows, r => Assert.Equal([1], Assert.Single(r.OpenEpics).Serves));
         });
 
         return measured.Statements;
@@ -130,8 +134,9 @@ public class AmbitionProgressReadCostTests
             db.Capabilities.RemoveRange(db.Capabilities.Local.Where(c => c.Id == ids[2]));
             await db.SaveChangesAsync();
 
-            // A shipped epic that serves capability one, with a story that landed under it, and an open
-            // epic with a closed story. Their numbers follow the ambitions', so every key is unique.
+            // A shipped epic that serves capability one, closed on the day capability two began holding,
+            // with a story that landed under it, and an open epic that serves capability one too, with a closed story.
+            // Their numbers follow the ambitions', so every key is unique.
             async Task<EfHatchIssue> FileAsync(string type, int number, EfHatchIssue parent, int statusId, DateTimeOffset? closedAt)
             {
                 var issue = new EfHatchIssue
@@ -146,12 +151,13 @@ public class AmbitionProgressReadCostTests
             }
 
             var first = ambitions + (n - 1) * 4 + 1;
-            var shipped = await FileAsync("epic", first, ambition, done.Id, Now.AddDays(-5));
+            var shipped = await FileAsync("epic", first, ambition, done.Id, Now.AddDays(-4));
             await FileAsync("story", first + 1, shipped, done.Id, Now.AddDays(-5));
             var open = await FileAsync("epic", first + 2, ambition, doing.Id, null);
             await FileAsync("story", first + 3, open, done.Id, Now.AddDays(-2));
 
             db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = shipped.Id, Actor = "operator", At = Now.AddDays(-5) });
+            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = open.Id, Actor = "operator", At = Now.AddDays(-5) });
             await db.SaveChangesAsync();
         }
     }

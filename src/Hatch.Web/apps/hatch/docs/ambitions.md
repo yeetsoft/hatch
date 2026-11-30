@@ -732,6 +732,23 @@ capabilities were added. Now the middle is 8 March: 16 days later, so the move
 is **later** by 16, and `Because` holds one entry, 8 January, 2 added. Had the
 middle been 22 February instead, two days on, the move would be **steady**.
 
+**What the chart is drawn from.** The chart on an ambition's page is drawn from
+three more fields of the same answer, and from nothing else. A day is a day in
+the reader's own time zone.
+
+- *Delivery days.* Each day on which a capability that is delivered now was
+  delivered, with how many there were, what each one says, and the epics
+  directly under the ambition that closed that day. A day with no delivery is
+  left out, even if an epic closed on it. A capability that stopped holding and
+  came back appears only on the day it came back, and a removed one does not
+  appear.
+- *Scope steps.* Each moment the number of capabilities in scope changed, with
+  the number from then on. Drawn as a step line, it starts at the first
+  capability.
+- *Open epics.* The epics under the ambition that are open now: the day each was
+  filed, its column, whether it waits on a person and why, and the capabilities
+  it serves. They match the Ambitions row's.
+
 ### What landed in the period
 
 `GET /api/ambitions/progress` also says what each ambition delivered between

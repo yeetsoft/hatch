@@ -3441,11 +3441,17 @@ public record AmbitionRowDto(
 /// <param name="Moved">How far the middle of the likely range moved between <paramref name="AtStart"/> and <paramref name="Now"/>; null where <c>Now.Likely</c> is null.</param>
 /// <param name="Because">Every change of scope after <paramref name="From"/> and up to <paramref name="To"/>, one entry per reader's day with a change, oldest first; empty where scope did not change.</param>
 /// <param name="Period">What landed at or after <paramref name="From"/> and before <paramref name="To"/>.</param>
+/// <param name="Deliveries">The reader's days on which the capabilities delivered at <paramref name="To"/> were delivered, oldest first. Not narrowed by <paramref name="From"/>.</param>
+/// <param name="ScopeSteps">Every change of the scope count up to <paramref name="To"/>, oldest first. Not narrowed by <paramref name="From"/>.</param>
+/// <param name="OpenEpics">The epics open beneath the ambition when the read is made, in rank order: <see cref="AmbitionRowDto.Open"/>'s. Not read at <paramref name="To"/>.</param>
 public record AmbitionProgressDto(
     string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
     DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now,
     AmbitionNowDto AtStart, AmbitionMovedDto? Moved, IReadOnlyList<AmbitionScopeChangeDto> Because,
-    AmbitionPeriodDto Period);
+    AmbitionPeriodDto Period,
+    IReadOnlyList<AmbitionDeliveryDto> Deliveries,
+    IReadOnlyList<AmbitionScopeStepDto> ScopeSteps,
+    IReadOnlyList<AmbitionProgressEpicDto> OpenEpics);
 
 /// <summary>What one ambition delivered in a period: capabilities that came to hold, epics that shipped and stories that landed.</summary>
 /// <param name="Delivered">Capabilities in scope and holding at the period's end whose unbroken run of holds began in the period, in position order.</param>
@@ -3492,6 +3498,43 @@ public record AmbitionMovedDto(string Kind, int Days);
 /// <param name="Added">How many capabilities were added that day.</param>
 /// <param name="Removed">How many were removed that day.</param>
 public record AmbitionScopeChangeDto(DateOnly Day, int Added, int Removed);
+
+/// <summary>One day, in the reader's offset, on which capabilities were delivered.</summary>
+/// <param name="Day">The day, as the reader's offset draws it.</param>
+/// <param name="Count">How many capabilities were delivered that day: the length of <paramref name="Capabilities"/>.</param>
+/// <param name="Capabilities">Those whose unbroken run of holds began that day, by position.</param>
+/// <param name="Landed">The epics directly under the ambition whose <c>closedAt</c> falls on that day, first closed first; empty where none does.</param>
+public record AmbitionDeliveryDto(
+    DateOnly Day, int Count, IReadOnlyList<AmbitionDeliveredDto> Capabilities, IReadOnlyList<AmbitionDeliveryEpicDto> Landed);
+
+/// <summary>One delivered capability, as it reads now.</summary>
+/// <param name="Id">The capability's id.</param>
+/// <param name="Position">Its number within the ambition.</param>
+/// <param name="Statement">Its statement as it stands now.</param>
+public record AmbitionDeliveredDto(long Id, int Position, string Statement);
+
+/// <summary>An epic that closed on a delivery day.</summary>
+/// <param name="Key">The epic's display key.</param>
+/// <param name="Title">Its title.</param>
+public record AmbitionDeliveryEpicDto(string Key, string Title);
+
+/// <summary>One change of an ambition's scope: a corner of its step line.</summary>
+/// <param name="At">When the count changed.</param>
+/// <param name="Scope">How many capabilities were in scope from that instant.</param>
+public record AmbitionScopeStepDto(DateTimeOffset At, int Scope);
+
+/// <summary>One epic open beneath an ambition, as the progress read draws it.</summary>
+/// <param name="Key">The epic's display key.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="FiledOn">The day it was filed, as the reader's offset draws it.</param>
+/// <param name="StatusId">The column it stands in.</param>
+/// <param name="StatusName">That column's name.</param>
+/// <param name="WaitsOnPerson">As <see cref="AmbitionOpenEpicDto.WaitsOnPerson"/>.</param>
+/// <param name="Why">As <see cref="AmbitionOpenEpicDto.Why"/>.</param>
+/// <param name="Serves">As <see cref="AmbitionOpenEpicDto.Serves"/>.</param>
+public record AmbitionProgressEpicDto(
+    string Key, string Title, DateOnly FiledOn, int StatusId, string StatusName,
+    bool WaitsOnPerson, string? Why, IReadOnlyList<int> Serves);
 
 /// <summary>An ambition's figures at one instant.</summary>
 /// <param name="Scope">Capabilities added at or before the instant and not removed at or before it.</param>

@@ -29,6 +29,14 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <summary>How long a run of holds may have lasted and still be new.</summary>
     private static readonly TimeSpan NewlyHoldingWindow = TimeSpan.FromDays(7);
 
+    /// <summary>Which ambition a capability is on, and its number there.</summary>
+    private sealed record CapabilityAt(long Id, long IssueId, int Position);
+
+    /// <summary>One open epic as <see cref="OpenEpicsAsync"/> reads it. <c>Why</c> is null unless it waits on a person.</summary>
+    private sealed record OpenEpic(
+        long Id, long ParentId, string ProjectKey, int Number, string Title, int StatusId, string StatusName,
+        DateTimeOffset CreatedAt, IReadOnlyList<int> Serves, string? Why);
+
     /// <summary>
     /// Every ambition the reader may see, grouped by stage: <c>budget spent</c>,
     /// <c>running</c>, <c>stopped</c>, <c>complete</c>, <c>ready</c>,
@@ -108,26 +116,6 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var ambitionIds = ambitions.Select(a => a.Id).ToList();
 
-        // The open ones are PassFold's rule: not terminal, not deferred. A child
-        // the reader's scope hides is not in this query, so it is not in the body.
-        var epics = await db.Issues.AsNoTracking()
-            .Where(i => i.Type == Epic && i.ParentId != null && ambitionIds.Contains(i.ParentId.Value))
-            .Where(i => !i.Status!.IsTerminal && !i.Status!.IsDeferred)
-            .OrderBy(i => i.Rank)
-            .ThenBy(i => i.Id)
-            .Select(i => new
-            {
-                i.Id,
-                ParentId = i.ParentId!.Value,
-                ProjectKey = i.Project!.Key,
-                i.Number,
-                i.Title,
-                i.StatusId,
-                StatusName = i.Status!.Name,
-                i.Held,
-            })
-            .ToListAsync(ct);
-
         var capabilities = await db.Capabilities.AsNoTracking()
             .Where(c => ambitionIds.Contains(c.IssueId))
             .OrderBy(c => c.Position)
@@ -139,25 +127,8 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         var heldLongAgo = await HeldBeforeAsync(
             capabilities.Select(c => c.Id).Where(id => newest.GetValueOrDefault(id)?.Verdict == EfHatchCapabilityVerdict.Holds).ToList(), ct);
 
-        var epicIds = epics.Select(e => e.Id).ToList();
-        var links = epicIds.Count == 0
-            ? []
-            : await db.CapabilityLinks.AsNoTracking()
-                .Where(l => epicIds.Contains(l.IssueId))
-                .Select(l => new { l.CapabilityId, l.IssueId })
-                .ToListAsync(ct);
-
-        var capabilityById = capabilities.ToDictionary(c => c.Id);
-        var epicById = epics.ToDictionary(e => e.Id);
-
-        // Only a capability of the epic's own ambition is served: a link written
-        // across ambitions is not a position this epic has.
-        var servesOf = links
-            .Where(l => capabilityById.TryGetValue(l.CapabilityId, out var c) && c.IssueId == epicById[l.IssueId].ParentId)
-            .GroupBy(l => l.IssueId)
-            .ToDictionary(g => g.Key, g => g.Select(l => capabilityById[l.CapabilityId].Position).Order().ToList());
-
-        var waits = epics.ToDictionary(e => e.Id, e => WaitingWhy(priorities, e.Id, e.Held));
+        var epics = await OpenEpicsAsync(
+            priorities, ambitionIds, capabilities.Select(c => new CapabilityAt(c.Id, c.IssueId, c.Position)).ToList(), ct);
 
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
         var statusById = statuses.ToDictionary(s => s.Id);
@@ -189,10 +160,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
             foreach (var c in own)
             {
-                var servers = open.Where(e => servesOf.GetValueOrDefault(e.Id)?.Contains(c.Position) == true).ToList();
+                var servers = open.Where(e => e.Serves.Contains(c.Position)).ToList();
 
                 if (newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds) held++;
-                else if (servers.Count > 0 && servers.All(e => waits[e.Id] is not null)) waiting++;
+                else if (servers.Count > 0 && servers.All(e => e.Why is not null)) waiting++;
                 else if (servers.Count > 0) flying++;
                 else notStarted++;
             }
@@ -228,9 +199,9 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                     e.Title,
                     e.StatusId,
                     e.StatusName,
-                    servesOf.GetValueOrDefault(e.Id) ?? [],
-                    waits[e.Id] is not null,
-                    waits[e.Id])).ToList(),
+                    e.Serves,
+                    e.Why is not null,
+                    e.Why)).ToList(),
                 AmbitionSummary.Of(a.Description),
                 decisions.GetValueOrDefault(a.Id),
                 budget,
@@ -260,16 +231,19 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <param name="to">The instant the figures are read at. Defaults to now.</param>
     /// <param name="offsetMinutes">
     /// Minutes east of UTC, between -1440 and 1440, as <c>/api/reports/changelog</c> takes it.
-    /// Checked, and it decides the day each <c>Because</c> entry and each delivered capability in
-    /// <c>Period</c> is dated: <c>Likely</c> is instants, and the days of the range are drawn by the client.
+    /// It decides the day a <c>Because</c> entry, a delivery, a closed epic, a filed epic and each
+    /// delivered capability in <c>Period</c> fall on. It changes no figure and no instant: <c>Likely</c>
+    /// is instants, and the days of the range are drawn by the client.
     /// </param>
     /// <remarks>
     /// The figures are <see cref="AmbitionProgress.At"/>'s, read from the ambition's own
     /// capability events, at <paramref name="to"/> and again at <paramref name="from"/> from the
     /// same events, with <see cref="AmbitionProgress.Moved"/> and <see cref="AmbitionProgress.Because"/>.
-    /// <c>Period</c> is <see cref="AmbitionPeriod.Of"/>'s. Seven reads serve the whole scope - the
-    /// ambitions, every one's events, then the capabilities, the epics, the stories, the epics' links
-    /// and the newest verdicts - so the cost does not grow with the number of ambitions.
+    /// The delivery days and scope steps come from those events too, and <c>Period</c> is
+    /// <see cref="AmbitionPeriod.Of"/>'s. The open epics are <see cref="GetAmbitions"/>'s, through the
+    /// same read. The ambitions, their events, their capabilities, their open and closed epics, the
+    /// stories, the epics' links and the newest verdicts are each read once for the whole scope, so
+    /// the cost does not grow with the number of ambitions.
     /// </remarks>
     [HttpGet("progress")]
     public async Task<ActionResult<AmbitionProgressDto[]>> GetProgress(
@@ -311,27 +285,73 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 .ToListAsync(ct))
             .ToLookup(e => e.IssueId, e => new ProgressEvent(e.Id, e.Kind, e.At, e.Payload));
 
-        var landed = await ReadLandedAsync(ambitionIds, start, end, ct);
+        var capabilities = await db.Capabilities.AsNoTracking()
+            .Where(c => ambitionIds.Contains(c.IssueId))
+            .OrderBy(c => c.Position)
+            .ThenBy(c => c.Id)
+            .Select(c => new CapabilityRow(c.Id, c.IssueId, c.Position, c.Statement))
+            .ToListAsync(ct);
+        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var openEpics = (await OpenEpicsAsync(
+                priorities, ambitionIds, capabilities.Select(c => new CapabilityAt(c.Id, c.IssueId, c.Position)).ToList(), ct))
+            .ToLookup(e => e.ParentId);
+
+        // Each ambition's delivered capabilities and when each was delivered. One with no
+        // live row is not in scope, so it is not listed, and makes no day of its own.
+        var capabilitiesOf = capabilities.ToLookup(c => c.IssueId);
+        var deliveredOf = ambitions.ToDictionary(a => a.Id, a =>
+        {
+            var since = AmbitionProgress.DeliveredRuns(events[a.Id].ToList(), end);
+
+            return capabilitiesOf[a.Id]
+                .Where(c => since.ContainsKey(c.Id))
+                .Select(c => (Since: since[c.Id], Capability: new AmbitionDeliveredDto(c.Id, c.Position, c.Statement)))
+                .ToList();
+        });
+
+        var landedEpics = await LandedEpicsAsync(
+            ambitionIds, deliveredOf.Values.SelectMany(d => d).Min(d => (DateTimeOffset?)d.Since), offsetMinutes, ct);
+        var landed = await ReadLandedAsync(ambitionIds, capabilities, start, end, ct);
 
         return ambitions
             .Select(a =>
             {
-                var list = events[a.Id].ToList();
-                var now = AmbitionProgress.At(list, a.StartedAt, end);
-                var atStart = AmbitionProgress.At(list, a.StartedAt, start);
+                var own = events[a.Id].ToList();
+                var deliveries = deliveredOf[a.Id]
+                    .GroupBy(d => AmbitionProgress.DayOf(d.Since, offsetMinutes), d => d.Capability)
+                    .OrderBy(day => day.Key)
+                    .Select(day => new AmbitionDeliveryDto(day.Key, day.Count(), day.ToList(), landedEpics[(a.Id, day.Key)].ToList()))
+                    .ToList();
+
+                var now = AmbitionProgress.At(own, a.StartedAt, end);
+                var atStart = AmbitionProgress.At(own, a.StartedAt, start);
 
                 return new AmbitionProgressDto(
                     IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.StartedAt, start, end,
-                    now, atStart, AmbitionProgress.Moved(atStart, now), AmbitionProgress.Because(list, start, end, offsetMinutes),
+                    now, atStart, AmbitionProgress.Moved(atStart, now), AmbitionProgress.Because(own, start, end, offsetMinutes),
                     AmbitionPeriod.Of(
                         landed.Capabilities.GetValueOrDefault(a.Id) ?? [],
-                        AmbitionProgress.DeliveredRuns(list, end),
+                        AmbitionProgress.DeliveredRuns(own, end),
                         landed.Holding, start, end, offsetMinutes,
                         landed.Epics.GetValueOrDefault(a.Id) ?? [],
-                        landed.Stories.GetValueOrDefault(a.Id) ?? []));
+                        landed.Stories.GetValueOrDefault(a.Id) ?? []),
+                    deliveries,
+                    AmbitionProgress.ScopeSteps(own, end),
+                    openEpics[a.Id].Select(e => new AmbitionProgressEpicDto(
+                        IssueKey.Format(e.ProjectKey, e.Number),
+                        e.Title,
+                        AmbitionProgress.DayOf(e.CreatedAt, offsetMinutes),
+                        e.StatusId,
+                        e.StatusName,
+                        e.Why is not null,
+                        e.Why,
+                        e.Serves)).ToList());
             })
             .ToArray();
     }
+
+    /// <summary>A live capability row: what the progress read keeps of it.</summary>
+    private sealed record CapabilityRow(long Id, long IssueId, int Position, string Statement);
 
     /// <summary>What <see cref="GetProgress"/> reads for the whole scope, grouped by ambition id.</summary>
     private sealed record Landed(
@@ -342,20 +362,15 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
     /// <summary>
     /// The rows <see cref="AmbitionPeriod.Of"/> folds, each read once for every ambition given:
-    /// their capabilities, the epics directly under them that stand in a terminal column and
+    /// the epics directly under them that stand in a terminal column and
     /// closed in the period, the stories that closed in it under one of those or an open epic,
     /// the epics' capability links and the newest verdict of every capability. "Open" and
     /// "newest" are read now, not at <paramref name="end"/>, as the open epics on
     /// <see cref="GetAmbitions"/> are.
     /// </summary>
-    private async Task<Landed> ReadLandedAsync(List<long> ambitionIds, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
+    private async Task<Landed> ReadLandedAsync(
+        List<long> ambitionIds, List<CapabilityRow> capabilities, DateTimeOffset start, DateTimeOffset end, CancellationToken ct)
     {
-        var capabilities = await db.Capabilities.AsNoTracking()
-            .Where(c => ambitionIds.Contains(c.IssueId))
-            .OrderBy(c => c.Position).ThenBy(c => c.Id)
-            .Select(c => new { c.Id, c.IssueId, c.Position, c.Statement })
-            .ToListAsync(ct);
-
         var epics = await db.Issues.AsNoTracking()
             .Where(i => i.Type == Epic && i.ParentId != null && ambitionIds.Contains(i.ParentId.Value))
             .Where(i => i.Status!.IsTerminal && i.ClosedAt >= start && i.ClosedAt < end)
@@ -414,6 +429,102 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 .ToDictionary(g => g.Key, g => g.Select(s => new PeriodStory(
                     s.Id, IssueKey.Format(s.ProjectKey, s.Number), s.Title, s.ClosedAt,
                     IssueKey.Format(s.EpicProjectKey, s.EpicNumber), s.ReleaseNote)).ToList()));
+    }
+
+    /// <summary>
+    /// The closed epics directly under these ambitions, by ambition and the reader's day of
+    /// <c>closedAt</c>, first closed first. Read from the start of the earliest delivery's
+    /// day, since no earlier close can share a day with a delivery, and not read at all
+    /// where nothing was delivered.
+    /// </summary>
+    private async Task<ILookup<(long AmbitionId, DateOnly Day), AmbitionDeliveryEpicDto>> LandedEpicsAsync(
+        List<long> ambitionIds, DateTimeOffset? earliestDelivery, int offsetMinutes, CancellationToken ct)
+    {
+        if (earliestDelivery is not { } earliest)
+            return Array.Empty<AmbitionDeliveryEpicDto>().ToLookup(_ => (0L, default(DateOnly)));
+
+        // The reader's midnight, said in UTC: Postgres takes no other offset.
+        var midnight = AmbitionProgress.DayOf(earliest, offsetMinutes).ToDateTime(TimeOnly.MinValue);
+        var since = new DateTimeOffset(midnight.AddMinutes(-offsetMinutes), TimeSpan.Zero);
+
+        var closed = await db.Issues.AsNoTracking()
+            .Where(i => i.Type == Epic && i.ParentId != null && ambitionIds.Contains(i.ParentId.Value))
+            .Where(i => i.Status!.IsTerminal && i.ClosedAt != null && i.ClosedAt >= since)
+            .OrderBy(i => i.ClosedAt)
+            .ThenBy(i => i.Id)
+            .Select(i => new
+            {
+                ParentId = i.ParentId!.Value,
+                ProjectKey = i.Project!.Key,
+                i.Number,
+                i.Title,
+                ClosedAt = i.ClosedAt!.Value,
+            })
+            .ToListAsync(ct);
+
+        return closed.ToLookup(
+            e => (e.ParentId, AmbitionProgress.DayOf(e.ClosedAt, offsetMinutes)),
+            e => new AmbitionDeliveryEpicDto(IssueKey.Format(e.ProjectKey, e.Number), e.Title));
+    }
+
+    /// <summary>
+    /// The epics open directly under these ambitions, in rank order, each with the
+    /// capabilities it serves and why it waits on a person. Both reads that tell an
+    /// ambition's open epics come here, so they cannot disagree. One query for the epics
+    /// and one for their links, whatever the number of ambitions.
+    /// </summary>
+    /// <param name="priorities">The reader's tree, which says what waits on a person.</param>
+    /// <param name="ambitionIds">Whose epics to read.</param>
+    /// <param name="capabilities">Every capability of those ambitions.</param>
+    /// <param name="ct">Cancels the reads.</param>
+    private async Task<List<OpenEpic>> OpenEpicsAsync(
+        PriorityTree priorities, List<long> ambitionIds, List<CapabilityAt> capabilities, CancellationToken ct)
+    {
+        // The open ones are PassFold's rule: not terminal, not deferred. A child
+        // the reader's scope hides is not in this query, so it is not in the body.
+        var epics = await db.Issues.AsNoTracking()
+            .Where(i => i.Type == Epic && i.ParentId != null && ambitionIds.Contains(i.ParentId.Value))
+            .Where(i => !i.Status!.IsTerminal && !i.Status!.IsDeferred)
+            .OrderBy(i => i.Rank)
+            .ThenBy(i => i.Id)
+            .Select(i => new
+            {
+                i.Id,
+                ParentId = i.ParentId!.Value,
+                ProjectKey = i.Project!.Key,
+                i.Number,
+                i.Title,
+                i.StatusId,
+                StatusName = i.Status!.Name,
+                i.CreatedAt,
+                i.Held,
+            })
+            .ToListAsync(ct);
+
+        var epicIds = epics.Select(e => e.Id).ToList();
+        var links = epicIds.Count == 0
+            ? []
+            : await db.CapabilityLinks.AsNoTracking()
+                .Where(l => epicIds.Contains(l.IssueId))
+                .Select(l => new { l.CapabilityId, l.IssueId })
+                .ToListAsync(ct);
+
+        var capabilityById = capabilities.ToDictionary(c => c.Id);
+        var epicById = epics.ToDictionary(e => e.Id);
+
+        // Only a capability of the epic's own ambition is served: a link written
+        // across ambitions is not a position this epic has.
+        var servesOf = links
+            .Where(l => capabilityById.TryGetValue(l.CapabilityId, out var c) && c.IssueId == epicById[l.IssueId].ParentId)
+            .GroupBy(l => l.IssueId)
+            .ToDictionary(g => g.Key, g => g.Select(l => capabilityById[l.CapabilityId].Position).Order().ToList());
+
+        return epics
+            .Select(e => new OpenEpic(
+                e.Id, e.ParentId, e.ProjectKey, e.Number, e.Title, e.StatusId, e.StatusName, e.CreatedAt,
+                servesOf.GetValueOrDefault(e.Id) ?? [],
+                WaitingWhy(priorities, e.Id, e.Held)))
+            .ToList();
     }
 
     /// <summary>

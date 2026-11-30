@@ -76,7 +76,7 @@ public static class AmbitionProgress
             .Where(e => e.At > from && e.At <= to
                 && e.Kind is EfHatchIssueEvent.CapabilityAdded or EfHatchIssueEvent.CapabilityRemoved
                 && TryRead(e.Payload, out _, out _))
-            .GroupBy(e => DateOnly.FromDateTime(e.At.UtcDateTime.AddMinutes(offsetMinutes)))
+            .GroupBy(e => DayOf(e.At, offsetMinutes))
             .OrderBy(g => g.Key)
             .Select(g => new AmbitionScopeChangeDto(
                 g.Key,
@@ -88,10 +88,8 @@ public static class AmbitionProgress
     /// <summary>The ambition's figures at <paramref name="instant"/>.</summary>
     public static AmbitionNowDto At(IReadOnlyList<ProgressEvent> events, DateTimeOffset? startedAt, DateTimeOffset instant)
     {
-        var (scope, runs) = Walk(events, instant);
-
-        // A removed capability's verdicts stay in the events but count for nothing.
-        var delivered = runs.Where(r => scope.Contains(r.Key) && r.Value is not null).Select(r => r.Value!.Value).ToList();
+        var (scope, runs) = Replay(events, instant);
+        var delivered = Delivered(scope, runs).Select(r => r.Since).ToList();
         var remaining = scope.Count - delivered.Count;
 
         double? sinceStart = startedAt is { } started
@@ -112,41 +110,95 @@ public static class AmbitionProgress
     /// </summary>
     public static Dictionary<long, DateTimeOffset> DeliveredRuns(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
     {
-        var (scope, runs) = Walk(events, instant);
+        var (scope, runs) = Replay(events, instant);
 
-        return runs
-            .Where(r => scope.Contains(r.Key) && r.Value is not null)
-            .ToDictionary(r => r.Key, r => r.Value!.Value);
+        return Delivered(scope, runs).ToDictionary(r => r.CapabilityId, r => r.Since);
     }
 
-    /// <summary>Replays the events at or before the instant: the scope, and each capability's open run, if it has one.</summary>
-    private static (HashSet<long> Scope, Dictionary<long, DateTimeOffset?> Runs) Walk(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
+    /// <summary>
+    /// Each capability in scope and delivered at <paramref name="instant"/>, with the instant
+    /// its unbroken run of holds began. In no particular order.
+    /// </summary>
+    public static IReadOnlyList<(long CapabilityId, DateTimeOffset Since)> Runs(
+        IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
+    {
+        var (scope, runs) = Replay(events, instant);
+
+        return Delivered(scope, runs).ToList();
+    }
+
+    /// <summary>
+    /// One step for each instant, up to <paramref name="instant"/>, at which the number of
+    /// capabilities in scope changed, oldest first. Events at one instant make one step with
+    /// the count they leave, and no step where they leave the count as it was.
+    /// </summary>
+    public static IReadOnlyList<AmbitionScopeStepDto> ScopeSteps(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
+    {
+        var scope = new HashSet<long>();
+        var steps = new List<AmbitionScopeStepDto>();
+        var count = 0;
+
+        foreach (var together in InOrder(events, instant).GroupBy(e => e.At))
+        {
+            foreach (var e in together)
+            {
+                if (TryRead(e.Payload, out var id, out _)) ChangeScope(scope, e.Kind, id);
+            }
+
+            if (scope.Count == count) continue;
+
+            count = scope.Count;
+            steps.Add(new AmbitionScopeStepDto(together.Key, count));
+        }
+
+        return steps;
+    }
+
+    /// <summary>The day <paramref name="at"/> falls on for a reader <paramref name="offsetMinutes"/> east of UTC.</summary>
+    public static DateOnly DayOf(DateTimeOffset at, int offsetMinutes) =>
+        DateOnly.FromDateTime(at.UtcDateTime.AddMinutes(offsetMinutes));
+
+    /// <summary>The events up to the instant, in the order they happened.</summary>
+    private static IEnumerable<ProgressEvent> InOrder(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant) =>
+        events.Where(e => e.At <= instant).OrderBy(e => e.At).ThenBy(e => e.Id);
+
+    /// <summary>
+    /// What the events leave at the instant: the capabilities in scope, and for each one judged,
+    /// when the run of holds still open began, or null where none is.
+    /// </summary>
+    private static (HashSet<long> Scope, Dictionary<long, DateTimeOffset?> Runs) Replay(
+        IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
     {
         var scope = new HashSet<long>();
         var runs = new Dictionary<long, DateTimeOffset?>();
 
-        foreach (var e in events.Where(e => e.At <= instant).OrderBy(e => e.At).ThenBy(e => e.Id))
+        foreach (var e in InOrder(events, instant))
         {
             if (!TryRead(e.Payload, out var id, out var verdict)) continue;
 
-            switch (e.Kind)
-            {
-                case EfHatchIssueEvent.CapabilityAdded:
-                    scope.Add(id);
-                    break;
-                case EfHatchIssueEvent.CapabilityRemoved:
-                    scope.Remove(id);
-                    break;
-                case EfHatchIssueEvent.CapabilityJudged when verdict is not null:
-                    // A holds opens a run if none is open; anything else closes it.
-                    if (verdict == EfHatchCapabilityVerdict.Holds) runs[id] = runs.GetValueOrDefault(id) ?? e.At;
-                    else runs[id] = null;
-                    break;
-            }
+            ChangeScope(scope, e.Kind, id);
+
+            if (e.Kind != EfHatchIssueEvent.CapabilityJudged || verdict is null) continue;
+
+            // A holds opens a run if none is open; anything else closes it.
+            if (verdict == EfHatchCapabilityVerdict.Holds) runs[id] = runs.GetValueOrDefault(id) ?? e.At;
+            else runs[id] = null;
         }
 
         return (scope, runs);
     }
+
+    /// <summary>An add puts the capability in scope and a removal takes it out; any other kind changes nothing.</summary>
+    private static void ChangeScope(HashSet<long> scope, string kind, long id)
+    {
+        if (kind == EfHatchIssueEvent.CapabilityAdded) scope.Add(id);
+        else if (kind == EfHatchIssueEvent.CapabilityRemoved) scope.Remove(id);
+    }
+
+    /// <summary>The runs that count: open, and of a capability in scope. A removed capability's verdicts stay in the events but count for nothing.</summary>
+    private static IEnumerable<(long CapabilityId, DateTimeOffset Since)> Delivered(
+        HashSet<long> scope, Dictionary<long, DateTimeOffset?> runs) =>
+        runs.Where(r => scope.Contains(r.Key) && r.Value is not null).Select(r => (r.Key, r.Value!.Value));
 
     private static (AmbitionLikelyDto? Likely, string? Reason, int? Needs) Forecast(
         int scope, int delivered, int remaining, double? sinceStart, double recent, DateTimeOffset instant)

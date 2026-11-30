@@ -15,6 +15,8 @@ public class AmbitionProgressControllerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
 
+    private static readonly DateOnly Today = new(2026, 11, 30);
+
     // ---- Refusals ----
 
     [Theory]
@@ -48,23 +50,32 @@ public class AmbitionProgressControllerTests
     [InlineData(1440)]
     [InlineData(-1440)]
     [InlineData(0)]
-    public async Task AnOffsetWithinADay_IsAccepted_AndChangesNothing_WhereScopeDidNotChange(int offsetMinutes)
+    public async Task AnOffsetWithinADay_IsAccepted_AndChangesNoFigure(int offsetMinutes)
     {
         var h = await NewAsync();
-        await h.FileAmbitionAsync("an ambition");
+        var ambition = await h.FileAmbitionAsync("an ambition", startedAt: Now.AddDays(-5));
+        foreach (var statement in new[] { "a", "b", "c", "d" })
+        {
+            var capability = await h.AddAsync(ambition, statement);
+            if (statement != "d") await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+        }
 
         var plain = Assert.Single(await h.ProgressAsync());
-        var offset = Assert.Single(Assert.IsType<AmbitionProgressDto[]>((await h.Ambitions.GetProgress(null, null, null, null, offsetMinutes, default)).Value));
+        var offset = Assert.Single(await h.ProgressAsync(offsetMinutes: offsetMinutes));
 
-        // A record compares its lists by reference, so the lists are compared apart.
-        Assert.Empty(plain.Because);
-        Assert.Empty(offset.Because);
+        Assert.NotNull(plain.Now.Likely);
+        Assert.Equal(plain.Now, offset.Now);
+        Assert.Equal(plain.ScopeSteps, offset.ScopeSteps);
+        Assert.Equal(plain.AtStart, offset.AtStart);
+        // A record compares its lists by reference, so they are compared apart. The offset moves
+        // the day a Because entry is dated and nothing else.
+        Assert.Equal(4, Assert.Single(plain.Because).Added);
+        Assert.Equal(4, Assert.Single(offset.Because).Added);
         Assert.Equal(JsonSerializer.Serialize(plain.Period), JsonSerializer.Serialize(offset.Period));
-        Assert.Equal(plain with { Because = offset.Because, Period = offset.Period }, offset);
     }
 
     [Fact]
-    public async Task AnOffset_DecidesTheDayABecauseEntryIsDated_AndNothingElse()
+    public async Task AnOffset_DecidesTheDayABecauseEntryIsDated_AndNoFigure()
     {
         var h = await NewAsync();
         var ambition = await h.FileAmbitionAsync("an ambition");
@@ -81,8 +92,9 @@ public class AmbitionProgressControllerTests
         Assert.Equal(Now.AddHours(11), added);
         Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 11, 30), 1, 0)], plain.Because);
         Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 1), 1, 0)], east.Because);
+        Assert.Equal(plain.Now, east.Now);
+        Assert.Equal(plain.AtStart, east.AtStart);
         Assert.Equal(JsonSerializer.Serialize(plain.Period), JsonSerializer.Serialize(east.Period));
-        Assert.Equal(plain with { Because = east.Because, Period = east.Period }, east);
     }
 
     [Fact]
@@ -238,6 +250,232 @@ public class AmbitionProgressControllerTests
         Assert.Equal(row.Key, progress.Key);
     }
 
+    // ---- Deliveries ----
+
+    [Fact]
+    public async Task TwoCapabilitiesDeliveredOneDay_AreOneEntry_WithACountOfTwo()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var first = await h.AddAsync(ambition, "first");
+        var second = await h.AddAsync(ambition, "second");
+        var third = await h.AddAsync(ambition, "third");
+
+        // second is judged before first, so the order is the position's, not the verdict's.
+        await h.JudgeAsync(ambition, third, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(2));
+        await h.JudgeAsync(ambition, second, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.JudgeAsync(ambition, first, EfHatchCapabilityVerdict.Holds);
+
+        var row = Assert.Single(await h.ProgressAsync(to: Now.AddDays(3).ToString("O")));
+
+        Assert.Equal([Today, Today.AddDays(2)], row.Deliveries.Select(d => d.Day));
+        Assert.Equal([1, 2], row.Deliveries.Select(d => d.Count));
+        Assert.Equal(
+            [new AmbitionDeliveredDto(first, 1, "first"), new AmbitionDeliveredDto(second, 2, "second")],
+            row.Deliveries[1].Capabilities);
+        Assert.All(row.Deliveries, d => Assert.Empty(d.Landed));
+    }
+
+    [Fact]
+    public async Task ARunThatBrokeAndRestarted_IsListedOnTheDayItRestarted()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var capability = await h.AddAsync(ambition, "it works");
+
+        await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.DoesNotHold);
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+
+        var row = Assert.Single(await h.ProgressAsync(to: Now.AddDays(4).ToString("O")));
+
+        Assert.Equal(Today.AddDays(2), Assert.Single(row.Deliveries).Day);
+    }
+
+    [Fact]
+    public async Task History_IsNotNarrowedByFrom_AndStopsAtTo()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var early = await h.AddAsync(ambition, "early");
+        var late = await h.AddAsync(ambition, "late");
+        await h.JudgeAsync(ambition, early, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(10));
+        await h.JudgeAsync(ambition, late, EfHatchCapabilityVerdict.Holds);
+        await h.AddAsync(ambition, "later");
+
+        var row = Assert.Single(await h.ProgressAsync(from: Now.AddDays(4).ToString("O"), to: Now.AddDays(5).ToString("O")));
+
+        Assert.Equal(Today, Assert.Single(row.Deliveries).Day);
+        Assert.Equal([new AmbitionScopeStepDto(Now, 2)], row.ScopeSteps);
+    }
+
+    [Fact]
+    public async Task ACapabilityRemoved_IsNotListed_AndTheScopeStepsDown()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var kept = await h.AddAsync(ambition, "kept");
+        var removed = await h.AddAsync(ambition, "removed");
+        await h.JudgeAsync(ambition, removed, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.JudgeAsync(ambition, kept, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.RemoveAsync(ambition, removed);
+
+        var row = Assert.Single(await h.ProgressAsync(to: Now.AddDays(3).ToString("O")));
+
+        // The removed one's day goes with it: nothing else was delivered then.
+        var delivery = Assert.Single(row.Deliveries);
+        Assert.Equal(Today.AddDays(1), delivery.Day);
+        Assert.Equal([kept], delivery.Capabilities.Select(c => c.Id));
+        Assert.Equal([new AmbitionScopeStepDto(Now, 2), new AmbitionScopeStepDto(Now.AddDays(2), 1)], row.ScopeSteps);
+    }
+
+    [Fact]
+    public async Task EachRow_CarriesItsOwnHistory()
+    {
+        var h = await NewAsync();
+        var here = await h.FileAmbitionAsync("here", rank: 1);
+        var there = await h.FileAmbitionAsync("there", rank: 2);
+        await h.FileAmbitionAsync("bare", rank: 3);
+        var a = await h.AddAsync(here, "here's");
+        var b = await h.AddAsync(there, "there's");
+        await h.JudgeAsync(here, a, EfHatchCapabilityVerdict.Holds);
+        await h.JudgeAsync(there, b, EfHatchCapabilityVerdict.Holds);
+        var landed = await h.FileEpicAsync(there, "landed there", h.Done, closedAt: Now);
+        var open = await h.FileEpicAsync(here, "open here", h.Todo);
+
+        var rows = await h.ProgressAsync();
+
+        Assert.Equal(["here's"], rows[0].Deliveries.Single().Capabilities.Select(c => c.Statement));
+        Assert.Empty(rows[0].Deliveries.Single().Landed);
+        Assert.Equal([h.Key(open)], rows[0].OpenEpics.Select(e => e.Key));
+        Assert.Equal(["there's"], rows[1].Deliveries.Single().Capabilities.Select(c => c.Statement));
+        Assert.Equal([h.Key(landed)], rows[1].Deliveries.Single().Landed.Select(e => e.Key));
+        Assert.Empty(rows[1].OpenEpics);
+        Assert.Empty(rows[2].Deliveries);
+        Assert.Empty(rows[2].ScopeSteps);
+        Assert.Empty(rows[2].OpenEpics);
+    }
+
+    // ---- Landed ----
+
+    [Fact]
+    public async Task EpicsClosedOnADeliveryDay_AreInLanded_FirstClosedFirst_WithKeyAndTitle()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var capability = await h.AddAsync(ambition, "it works");
+        await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+
+        // Midnight and the day's last second are the delivery's day; a second either side is not.
+        var midnight = new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero);
+        var last = await h.FileEpicAsync(ambition, "last", h.Done, closedAt: midnight.AddDays(1).AddSeconds(-1), rank: 1);
+        var first = await h.FileEpicAsync(ambition, "first", h.Done, closedAt: midnight, rank: 2);
+        await h.FileEpicAsync(ambition, "the day before", h.Done, closedAt: midnight.AddSeconds(-1));
+        await h.FileEpicAsync(ambition, "the day after", h.Done, closedAt: midnight.AddDays(1));
+        await h.FileEpicAsync(ambition, "still open", h.Todo);
+        // A story closed that day, and an epic under another epic, are not epics under the ambition.
+        await h.FileEpicAsync(ambition, "a story", h.Done, closedAt: Now, type: "story");
+        await h.FileEpicAsync(first, "a grandchild", h.Done, closedAt: Now);
+
+        var row = Assert.Single(await h.ProgressAsync());
+
+        Assert.Equal(
+            [new AmbitionDeliveryEpicDto(h.Key(first), "first"), new AmbitionDeliveryEpicDto(h.Key(last), "last")],
+            Assert.Single(row.Deliveries).Landed);
+    }
+
+    [Fact]
+    public async Task ADayWithNoDelivery_HasNoEntry_WhateverLandedOnIt()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        await h.AddAsync(ambition, "not yet");
+        await h.FileEpicAsync(ambition, "landed", h.Done, closedAt: Now);
+
+        Assert.Empty(Assert.Single(await h.ProgressAsync()).Deliveries);
+    }
+
+    // ---- The reader's day ----
+
+    [Theory]
+    [InlineData(0, 30, true)]
+    [InlineData(719, 30, true)]
+    [InlineData(720, 31, false)]
+    [InlineData(-720, 30, true)]
+    [InlineData(-721, 29, false)]
+    public async Task TheDayBoundary_MovesWithTheOffset(int offsetMinutes, int day, bool landsTogether)
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var capability = await h.AddAsync(ambition, "it works");
+        await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+        // Delivered at noon UTC. The epic closes six hours away, towards the midnight the offset can move in between.
+        var closed = await h.FileEpicAsync(ambition, "landed", h.Done, closedAt: Now.AddHours(offsetMinutes >= 0 ? -6 : 6));
+
+        var row = Assert.Single(await h.ProgressAsync(offsetMinutes: offsetMinutes));
+
+        var expected = new DateOnly(2026, 11, 1).AddDays(day - 1);
+        var delivery = Assert.Single(row.Deliveries);
+        Assert.Equal(expected, delivery.Day);
+        string[] together = landsTogether ? [h.Key(closed)] : [];
+        Assert.Equal(together, delivery.Landed.Select(e => e.Key));
+    }
+
+    [Theory]
+    [InlineData(0, 30)]
+    [InlineData(720, 31)]
+    [InlineData(-721, 29)]
+    public async Task FiledOn_IsTheReadersDayOfCreatedAt(int offsetMinutes, int day)
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        await h.FileEpicAsync(ambition, "an epic", h.Todo);
+
+        var row = Assert.Single(await h.ProgressAsync(offsetMinutes: offsetMinutes));
+
+        Assert.Equal(new DateOnly(2026, 11, 1).AddDays(day - 1), Assert.Single(row.OpenEpics).FiledOn);
+    }
+
+    // ---- Open epics ----
+
+    [Fact]
+    public async Task OpenEpics_AreTheAmbitionsRowsOpen_FieldForField()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var other = await h.FileAmbitionAsync("another", rank: 2);
+        var a = await h.AddAsync(ambition, "a");
+        var b = await h.AddAsync(ambition, "b");
+        var theirs = await h.AddAsync(other, "theirs");
+
+        var second = await h.FileEpicAsync(ambition, "second", h.Doing, rank: 2, held: true);
+        var first = await h.FileEpicAsync(ambition, "first", h.Todo, rank: 1);
+        await h.FileEpicAsync(ambition, "closed", h.Done, closedAt: Now);
+        await h.LinkAsync(second, b);
+        await h.LinkAsync(second, a);
+        // A link written across ambitions is not a position.
+        await h.LinkAsync(first, theirs);
+
+        var open = (await h.AmbitionsAsync()).Single(r => r.Key == h.Key(ambition)).Open;
+        var epics = (await h.ProgressAsync(key: h.Key(ambition))).Single().OpenEpics;
+
+        Assert.Equal([h.Key(first), h.Key(second)], epics.Select(e => e.Key));
+        Assert.Equal(
+            open.Select(e => (e.Key, e.Title, e.StatusId, e.StatusName, e.WaitsOnPerson, e.Why, string.Join(",", e.Serves))),
+            epics.Select(e => (e.Key, e.Title, e.StatusId, e.StatusName, e.WaitsOnPerson, e.Why, string.Join(",", e.Serves))));
+        Assert.Equal([false, true], epics.Select(e => e.WaitsOnPerson));
+        Assert.Equal([0, 2], epics.Select(e => e.Serves.Count));
+    }
+
     // ---- The harness ----
 
     private sealed class Harness
@@ -250,8 +488,28 @@ public class AmbitionProgressControllerTests
         public required int Other { get; init; }
         public required int Todo { get; init; }
         public required int Doing { get; init; }
+        public required int Done { get; init; }
 
         private int next = 1;
+
+        /// <summary>An issue under another, filed at <see cref="Now"/>: an epic unless a type is named.</summary>
+        public async Task<EfHatchIssue> FileEpicAsync(
+            EfHatchIssue parent, string title, int statusId, DateTimeOffset? closedAt = null, int rank = 1,
+            bool held = false, string type = "epic")
+        {
+            var epic = await FileAsync(type, title, statusId, rank: rank);
+            epic.ParentId = parent.Id;
+            epic.ClosedAt = closedAt;
+            epic.Held = held;
+            await Db.SaveChangesAsync();
+            return epic;
+        }
+
+        public async Task LinkAsync(EfHatchIssue epic, long capability)
+        {
+            Db.CapabilityLinks.Add(new EfHatchCapabilityLink { IssueId = epic.Id, CapabilityId = capability, Actor = "operator", At = Now });
+            await Db.SaveChangesAsync();
+        }
 
         public async Task<EfHatchIssue> FileAsync(string type, string title, int statusId, int? project = null, int rank = 1, DateTimeOffset? startedAt = null)
         {
@@ -285,8 +543,8 @@ public class AmbitionProgressControllerTests
             Assert.IsType<NoContentResult>(await Capabilities.DeleteCapability(Key(ambition), capability, default));
 
         public async Task<AmbitionProgressDto[]> ProgressAsync(
-            List<int>? projectIds = null, string? key = null, string? from = null, string? to = null) =>
-            (await Ambitions.GetProgress(projectIds, key, from, to, 0, default)).Value
+            List<int>? projectIds = null, string? key = null, string? from = null, string? to = null, int offsetMinutes = 0) =>
+            (await Ambitions.GetProgress(projectIds, key, from, to, offsetMinutes, default)).Value
                 ?? throw new InvalidOperationException("the read was refused");
 
         public async Task<AmbitionRowDto[]> AmbitionsAsync() =>
@@ -318,6 +576,7 @@ public class AmbitionProgressControllerTests
             Other = other.Id,
             Todo = todo.Id,
             Doing = doing.Id,
+            Done = done.Id,
         };
     }
 }
