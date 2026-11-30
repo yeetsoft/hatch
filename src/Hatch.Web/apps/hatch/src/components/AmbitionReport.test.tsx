@@ -40,8 +40,9 @@ describe('the report heading', () => {
 
     expect(html).toContain('<h1>Ambitions</h1><div class="hatch-page-header__switch">');
     expect(html).toContain('role="group" aria-label="View"');
-    expect(html.match(/aria-pressed=/g)).toHaveLength(2);
-    expect(pressed(html)).toBe('Report');
+    const view = /aria-label="View"[^]*?<\/div>/.exec(html)?.[0] ?? '';
+    expect(view.match(/aria-pressed=/g)).toHaveLength(2);
+    expect(pressed(view)).toBe('Report');
   });
 
   it('draws no New ambition, no tiles and no rows', () => {
@@ -100,5 +101,85 @@ describe('the mode the address names', () => {
 
     expect(html).not.toContain('hatch-ambition-report-sheet');
     expect(html).toContain('Loading…');
+  });
+});
+
+const text = (html: string) => html.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
+
+describe('the toolbar', () => {
+  it('sits between the heading and the sheet: Covering, Written for, Share', () => {
+    const html = body([project(1, 'Alpha')]);
+    const toolbar = html.indexOf('hatch-ambition-report-toolbar');
+
+    expect(toolbar).toBeGreaterThan(html.indexOf('<h1>Ambitions</h1>'));
+    expect(toolbar).toBeLessThan(html.indexOf('hatch-ambition-report-sheet'));
+    expect(html.indexOf('>Covering<')).toBeLessThan(html.indexOf('>Written for<'));
+    expect(html.indexOf('>Written for<')).toBeLessThan(html.indexOf('>Share'));
+  });
+
+  it('offers the three periods, two weeks selected where none is given', () => {
+    const html = body([project(1, 'Alpha')]);
+
+    expect(html).toContain('<option value="2w" selected="">Last 2 weeks</option>');
+    expect(html).toContain('<option value="4w">Last 4 weeks</option>');
+    expect(html).toContain('<option value="start">Since each ambition started</option>');
+  });
+
+  it('shows the period it is given as selected', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AmbitionReportBody projects={[project(1, 'Alpha')]} isScoped={false} now={NOW} covering="start" onView={() => {}} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('<option value="start" selected="">');
+  });
+
+  it('draws Client | Team as a switch with Client pressed by default, and Team where given', () => {
+    const html = body([project(1, 'Alpha')]);
+    const group = /aria-label="Written for"[^]*?<\/div>/.exec(html)?.[0] ?? '';
+
+    expect(group.match(/aria-pressed=/g)).toHaveLength(2);
+    expect(group.indexOf('Client')).toBeLessThan(group.indexOf('Team'));
+    expect(pressed(group)).toBe('Client');
+
+    const team = renderToStaticMarkup(
+      <MemoryRouter>
+        <AmbitionReportBody projects={[project(1, 'Alpha')]} isScoped={false} now={NOW} reader="team" onView={() => {}} />
+      </MemoryRouter>,
+    );
+
+    expect(pressed(/aria-label="Written for"[^]*?<\/div>/.exec(team)?.[0] ?? '')).toBe('Team');
+  });
+
+  it('keeps the heading switch the only group called View', () => {
+    expect(body([project(1, 'Alpha')]).match(/aria-label="View"/g)).toHaveLength(1);
+  });
+
+  it('draws a Share menu and no Download PDF', () => {
+    const html = body([project(1, 'Alpha')]);
+
+    expect(html).toContain('Share');
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('Download PDF');
+  });
+});
+
+describe('the masthead follows the period', () => {
+  const period = (covering: 'start' | '4w' | '2w') =>
+    text(
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <AmbitionReportBody projects={[project(1, 'Alpha')]} isScoped={false} now={NOW} covering={covering} onView={() => {}} />
+        </MemoryRouter>,
+      ),
+    );
+
+  it.each([
+    ['2w', 'Covering 16 – 29 November 2026'],
+    ['4w', 'Covering 2 – 29 November 2026'],
+    ['start', 'Covering each ambition since it started'],
+  ] as const)('reads %s as %s', (covering, words) => {
+    expect(period(covering)).toContain(`|29 November 2026|${words}|`);
   });
 });
