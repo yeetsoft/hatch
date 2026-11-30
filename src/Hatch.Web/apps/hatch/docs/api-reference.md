@@ -895,7 +895,9 @@ upload without it is a 400, "a key's upload names a project". It is checked
 against the caller's scope, and 404s when it names no project the caller can
 see, for a key as for a person, before the file is read. A key's upload
 records no uploader, since a key has no person to name. Upload 400s a request with
-no file, an empty file, and a file over 25 MB, and stores nothing; an image is
+no file, an empty file, and a file over 25 MB, and stores nothing. Any size over
+the limit is answered `That file is larger than 25 MB.`, and a multipart body far
+over it gets that answer before the project is looked up. An image is
 stored under its detected type whatever its size, a video in MP4, QuickTime or
 WebM is stored as `video/mp4`, `video/quicktime` or `video/webm` whatever the
 client declared, and anything else under the
@@ -908,7 +910,9 @@ not a valid type. The name is the last path segment of the one sent, cut to
 out-of-scope key is a 404 with or without a file; no file, an empty file, a file
 over 25 MB and a link that would pass the description length limit are each a
 400 with nothing stored; the change is logged as a redescribe under the
-caller's name.
+caller's name. Any size over the limit is answered
+`That file is larger than 25 MB.`, and a multipart body far over it is refused
+before the issue is looked up.
 `GET /attachments` takes `ids` as a comma-separated list: it leaves out an id
 that is unknown, repeated or not a Guid, and 400s more than 100. `DELETE`
 404s an unknown id and writes no issue event. `preview` 400s a non-`.md` filename, a file over 1 MB, or more

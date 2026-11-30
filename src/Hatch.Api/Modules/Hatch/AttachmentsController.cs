@@ -23,7 +23,7 @@ namespace Hatch.Api.Modules.Hatch;
 public class AttachmentsController(HatchContext db, TimeProvider time, ICallerIdentity caller) : ControllerBase
 {
     /// <summary>The largest file an upload may carry.</summary>
-    public const int MaxBytes = 25 * 1024 * 1024;
+    public const int MaxBytes = AttachmentLimit.MaxBytes;
 
     /// <summary>The most ids one listing will answer for.</summary>
     public const int MaxIds = 100;
@@ -52,12 +52,14 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
     /// missing is answered with the framework's ProblemDetails, and the request
     /// with no file should get this action's own sentence instead.
     /// The size limit is the cap plus 64 KB, as the importer's is: a file in
-    /// that margin reaches the sentence below, one far past it is aborted by
-    /// the server.
+    /// that margin reaches <see cref="ReadAsync"/>, and one far past it is cut
+    /// off by the server, which <see cref="RefuseOversizeUploadAttribute"/>
+    /// answers with the same sentence before this action runs.
     /// </remarks>
     [HttpPost]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [RequestSizeLimit(MaxBytes + 64 * 1024)]
+    [RefuseOversizeUpload]
     public async Task<ActionResult<AttachmentDto>> PostAttachment(IFormFile? file, [FromQuery] int? projectId, CancellationToken ct)
     {
         if (projectId is null && await caller.IsProgramAsync(ct))
@@ -88,7 +90,7 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
     {
         if (file is null) return (null, "no file was uploaded");
         if (file.Length == 0) return (null, "that file is empty");
-        if (file.Length > MaxBytes) return (null, $"That file is larger than {MaxBytes / (1024 * 1024)} MB.");
+        if (file.Length > MaxBytes) return (null, AttachmentLimit.TooLarge);
 
         using var buffer = new MemoryStream((int)file.Length);
         await using (var source = file.OpenReadStream()) await source.CopyToAsync(buffer, ct);
@@ -96,7 +98,7 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
 
         // The length was the client's claim; the bytes are what arrived.
         if (bytes.Length == 0) return (null, "that file is empty");
-        if (bytes.Length > MaxBytes) return (null, $"That file is larger than {MaxBytes / (1024 * 1024)} MB.");
+        if (bytes.Length > MaxBytes) return (null, AttachmentLimit.TooLarge);
 
         // Image first, then video, then what the client said.
         var contentType = PersonPhoto.TryDetectContentType(bytes.AsSpan(0, Math.Min(bytes.Length, SniffBytes)), out var sniffed, out _)
