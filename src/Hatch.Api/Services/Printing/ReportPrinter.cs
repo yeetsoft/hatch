@@ -1,0 +1,259 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Playwright;
+
+namespace Hatch.Api.Services.Printing;
+
+/// <summary>
+/// Prints the progress report with headless Chromium: the board's own print view,
+/// served from the built bundle on disk (<see cref="PrintSandbox"/>) with the
+/// report put on the window before the page's script runs. No request is in hand
+/// and no credential is in the browser, so a scheduled post renders with nobody
+/// signed in.
+///
+/// Fail-soft, like <c>SlackChatProvider</c>: a browser that is not installed, a
+/// page that does not finish or a bundle that is not built is a sentence, never
+/// an exception. The browser starts the first time it is needed and is kept; a
+/// page is opened for each render and closed after it. A browser that cannot
+/// start is not tried again for a minute.
+///
+/// Names no host, no port and no path to a browser: Playwright finds Chromium
+/// where <c>PLAYWRIGHT_BROWSERS_PATH</c> says, or in its own cache.
+/// </summary>
+public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
+{
+    /// <summary>The configuration key for the most seconds a render may take.</summary>
+    public const string PrintSecondsKey = "Reports:PrintSeconds";
+
+    public const double DefaultPrintSeconds = 30;
+
+    /// <summary>How long a browser that would not start is left alone.</summary>
+    public static readonly TimeSpan LaunchRetryAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>The marker the print view sets on its sheet once it has drawn everything.</summary>
+    public const string ReadySelector = "[data-ready=\"true\"]";
+
+    /// <summary>
+    /// The footer, in the page's margin: Chromium fills in the two classes. The
+    /// type is 9pt, the smallest the print view lets itself use.
+    /// </summary>
+    public const string FooterTemplate =
+        "<div style=\"font-size:9pt;width:100%;text-align:center\">Prepared with Hatch · <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>";
+
+    /// <summary>No header: the sheet carries its own masthead.</summary>
+    public const string HeaderTemplate = "<span></span>";
+
+    /// <summary>The sheet's margin, as the print view's own <c>@page</c> sets it.</summary>
+    public const string Margin = "0.75in";
+
+    public const string NoBrowserSentence =
+        "The report could not be printed because no browser is installed for it: the Deployment overview page of the docs says where it comes from, and `make browsers` installs it.";
+
+    public const string NoBundleSentence =
+        "The report could not be printed because the web bundle it is drawn from is not built.";
+
+    /// <summary>The API's own options, as the controllers have them, so the names match the app's type.</summary>
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    internal static string Serialize(PrintedReport report) => JsonSerializer.Serialize(report, Json);
+
+    /// <summary>The script that puts the report on the window before the page's own script runs.</summary>
+    internal static string InitScript(PrintedReport report) => $"window.__hatchReport = {Serialize(report)};";
+
+    /// <summary>How many times a browser has been asked to start.</summary>
+    internal int LaunchAttempts { get; private set; }
+
+    private readonly PrintSandbox sandbox;
+    private readonly TimeSpan bound;
+    private readonly ILogger logger;
+    private readonly TimeProvider time;
+    private readonly Func<Task<IPlaywright>> startDriver;
+    private readonly SemaphoreSlim launching = new(1, 1);
+
+    private IPlaywright? playwright;
+    private IBrowser? browser;
+    private DateTimeOffset? failedAt;
+    private bool disposed;
+
+    public ReportPrinter(
+        IWebHostEnvironment environment, IConfiguration configuration, ILogger<ReportPrinter> logger, TimeProvider time)
+        : this(
+            Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "apps", "hatch"),
+            SecondsFrom(configuration), logger, time, startDriver: null)
+    {
+    }
+
+    /// <summary>
+    /// For the tests: a bundle directory of their choosing, and the way the driver is
+    /// started where it should not be started as the process is.
+    /// </summary>
+    internal ReportPrinter(
+        string bundleDirectory, double seconds, ILogger logger, TimeProvider time, Func<Task<IPlaywright>>? startDriver)
+    {
+        this.logger = logger;
+        this.time = time;
+        this.startDriver = startDriver ?? (() => Playwright.CreateAsync());
+        bound = TimeSpan.FromSeconds(seconds > 0 ? seconds : DefaultPrintSeconds);
+        sandbox = new PrintSandbox(bundleDirectory, logger);
+    }
+
+    private static double SecondsFrom(IConfiguration configuration) =>
+        double.TryParse(configuration[PrintSecondsKey], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+            ? seconds
+            : DefaultPrintSeconds;
+
+    public async Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default)
+    {
+        if (!sandbox.BundleBuilt)
+        {
+            logger.LogWarning("The report was not printed: the web bundle is not built");
+            return PrintResult.Failed(NoBundleSentence);
+        }
+
+        using var deadline = new CancellationTokenSource(bound, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
+        IBrowserContext? context = null;
+        try
+        {
+            var chromium = await BrowserAsync().WaitAsync(linked.Token);
+            if (chromium is null) return PrintResult.Failed(NoBrowserSentence);
+
+            context = await chromium.NewContextAsync(new()
+            {
+                TimezoneId = string.IsNullOrWhiteSpace(timeZoneId) ? "UTC" : timeZoneId,
+                Locale = "en-US",
+                ServiceWorkers = ServiceWorkerPolicy.Block,
+            }).WaitAsync(linked.Token);
+
+            var pdf = await PrintAsync(context, report).WaitAsync(linked.Token);
+            return PrintResult.Of(pdf);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The report was not printed: it took longer than {Seconds} seconds", bound.TotalSeconds);
+            return PrintResult.Failed(string.Create(
+                CultureInfo.InvariantCulture, $"The report took longer than {bound.TotalSeconds:0.##} seconds to print, so it was given up."));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The report was not printed");
+            return PrintResult.Failed("The report could not be printed: the browser stopped before it had drawn the page.");
+        }
+        finally
+        {
+            if (context is not null) await CloseAsync(context);
+        }
+    }
+
+    private async Task<byte[]> PrintAsync(IBrowserContext context, PrintedReport report)
+    {
+        await sandbox.InstallAsync(context);
+        await context.AddInitScriptAsync(InitScript(report));
+
+        var page = await context.NewPageAsync();
+        var millis = (float)bound.TotalMilliseconds;
+        await page.GotoAsync(PrintSandbox.Origin + PrintSandbox.PagePath, new() { Timeout = millis });
+        await page.WaitForSelectorAsync(ReadySelector, new() { State = WaitForSelectorState.Attached, Timeout = millis });
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+
+        return await page.PdfAsync(new()
+        {
+            Format = "Letter",
+            Margin = new() { Top = Margin, Right = Margin, Bottom = Margin, Left = Margin },
+            PrintBackground = true,
+            DisplayHeaderFooter = true,
+            HeaderTemplate = HeaderTemplate,
+            FooterTemplate = FooterTemplate,
+        });
+    }
+
+    /// <summary>Closing a context that the browser has already lost is not worth a second failure.</summary>
+    private async Task CloseAsync(IBrowserContext context)
+    {
+        try
+        {
+            await context.CloseAsync();
+        }
+        catch (Exception e)
+        {
+            logger.LogDebug(e, "The print view's page did not close cleanly");
+        }
+    }
+
+    /// <summary>
+    /// The browser, launched the first time and kept. Null where it will not start,
+    /// and then not asked for again for <see cref="LaunchRetryAfter"/>.
+    /// </summary>
+    private async Task<IBrowser?> BrowserAsync()
+    {
+        await launching.WaitAsync();
+        try
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            if (browser is { IsConnected: true }) return browser;
+
+            if (failedAt is { } failed && time.GetUtcNow() - failed < LaunchRetryAfter) return null;
+
+            await ReleaseAsync();
+            try
+            {
+                LaunchAttempts++;
+                playwright = await startDriver();
+                browser = await playwright.Chromium.LaunchAsync(new()
+                {
+                    Headless = true,
+                });
+                failedAt = null;
+                return browser;
+            }
+            catch (PlaywrightException e)
+            {
+                logger.LogWarning(e, "No browser could be started to print the report; it is not tried again for {Seconds} seconds", LaunchRetryAfter.TotalSeconds);
+                failedAt = time.GetUtcNow();
+                await ReleaseAsync();
+                return null;
+            }
+        }
+        finally
+        {
+            launching.Release();
+        }
+    }
+
+    private async Task ReleaseAsync()
+    {
+        var closing = browser;
+        var driver = playwright;
+        browser = null;
+        playwright = null;
+
+        try
+        {
+            if (closing is not null) await closing.CloseAsync();
+        }
+        catch (Exception e)
+        {
+            logger.LogDebug(e, "The print view's browser did not close cleanly");
+        }
+
+        driver?.Dispose();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await launching.WaitAsync();
+        try
+        {
+            disposed = true;
+            await ReleaseAsync();
+        }
+        finally
+        {
+            launching.Release();
+        }
+    }
+}
