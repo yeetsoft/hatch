@@ -978,8 +978,8 @@ the refusal puts as the other issue "is already waiting on this issue".
 
 ```
 hatch capability list <ambition>
-hatch capability add <ambition> "<statement>" --how "<how to tell>" [--at <position>]
-hatch capability edit <ambition> <id> [--statement "..."] [--how "..."]
+hatch capability add <ambition> "<statement>" --how "<how to tell>" [--name "<short name>"] [--at <position>]
+hatch capability edit <ambition> <id> [--statement "..."] [--how "..."] [--name "..."]
 hatch capability move <ambition> <id> <position>
 hatch capability remove <ambition> <id>
 hatch capability judge <ambition> <id> holds|does_not_hold|cannot_tell --looked-at "..." [--sha <sha>]
@@ -992,16 +992,21 @@ number, a position under 1, or a missing required flag is refused before
 anything is sent.
 
 - `list` prints each capability on one line, `<position>  #<id>  <state>
-  <statement>`, and under it, indented, `how to tell:`, the newest verdict
+  <statement>`, and under it, indented, `name:` where one was written,
+  `how to tell:`, the newest verdict
   (`verdict: holds at <sha> by <who>, <date> - <what was looked at>`, or
   `verdict: none yet`) and `served by:` with the epics that serve it, or `no
   epic`. An ambition with none says `<key> has no capabilities`. A state is the
   newest verdict's word, or `not_checked`.
 - `add` takes the statement and, in `--how`, the line saying how anyone would
-  tell; both are required. `--at <position>` puts it at a position, 1 to one
-  past the last, and left out it goes at the end. It prints the new line.
-- `edit` changes `--statement`, `--how` or both, and sends only what it is
-  given. At least one is required. It prints the line.
+  tell; both are required. `--name` gives it a short name, 60 characters at
+  most, which the server refuses beyond and the refusal prints as it came.
+  `--at <position>` puts it at a position, 1 to one past the last, and left
+  out it goes at the end. It prints the new line.
+- `edit` changes `--statement`, `--how`, `--name` or any of them, and sends
+  only what it is given. At least one is required. It prints the line. A name
+  is cleared on the ambition's page or with `hatch api PATCH`, since the CLI
+  refuses a blank value.
 - `move` puts a capability at a position and the others close up around it. The
   server has no move of its own, so this reads the list, takes the id out,
   puts it back and sends the whole order. An id the ambition does not have, or
