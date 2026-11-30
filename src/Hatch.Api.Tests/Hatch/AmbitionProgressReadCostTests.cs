@@ -132,6 +132,13 @@ public class AmbitionProgressReadCostTests
             Event(EfHatchIssueEvent.CapabilityJudged, -4, ids[1], EfHatchCapabilityVerdict.Holds);
             Event(EfHatchIssueEvent.CapabilityRemoved, -3, ids[2]);
 
+            // The verdict rows the stage reads: capabilities one and two hold now.
+            foreach (var id in ids.Take(2))
+                db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
+                {
+                    CapabilityId = id, Verdict = EfHatchCapabilityVerdict.Holds, LookedAt = "looked", Sha = "abc", Author = "operator", CreatedAt = Now.AddDays(-4),
+                });
+
             // The row a read of the bar would find; the removed capability's row is gone with it.
             db.Capabilities.RemoveRange(db.Capabilities.Local.Where(c => c.Id == ids[2]));
             await db.SaveChangesAsync();
