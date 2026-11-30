@@ -11,8 +11,8 @@ import type { AmbitionReport, Me, Project, ProjectNote, ProjectReportNote } from
 export const NOTE_MAX = 1000;
 
 /** A project and the note it has in the report's period. */
-export interface ReportNoteEntry {
-  project: Project;
+export interface ReportNoteEntry<P extends { key: string } = Project> {
+  project: P;
   note: ProjectNote;
 }
 
@@ -23,7 +23,10 @@ export interface ReportNoteEntry {
  * (the note belongs to a project the page does not name); a note written
  * outside the period is on no row, so it is not here.
  */
-export function reportNotes(report: AmbitionReport | null, projects: Project[]): ReportNoteEntry[] {
+export function reportNotes<P extends { key: string }>(
+  report: AmbitionReport | null,
+  projects: P[],
+): ReportNoteEntry<P>[] {
   if (report === null) return [];
 
   const byKey = new Map<string, ProjectNote>();
@@ -31,7 +34,7 @@ export function reportNotes(report: AmbitionReport | null, projects: Project[]):
     if (progress.projectNote && !byKey.has(progress.projectKey)) byKey.set(progress.projectKey, progress.projectNote);
   }
 
-  const entries: ReportNoteEntry[] = [];
+  const entries: ReportNoteEntry<P>[] = [];
   for (const project of projects) {
     const note = byKey.get(project.key);
     if (note) entries.push({ project, note });

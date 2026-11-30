@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { Menu, TopBar } from '@hatch/ui';
 import './App.css';
 import { AttentionProvider } from './components/AttentionProvider';
@@ -16,6 +16,7 @@ import { ScopeControl } from './components/ScopeControl';
 import { DesignIndexPage, DesignPage } from './design/DesignPage';
 import { HomeRoute } from './pages/HomeRoute';
 import { AmbitionsPage } from './pages/AmbitionsPage';
+import { AmbitionsPrintPage } from './pages/AmbitionsPrintPage';
 import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
 import { PlanPage } from './pages/PlanPage';
@@ -53,6 +54,13 @@ import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
 export function App() {
+  const { pathname } = useLocation();
+
+  /* The progress report on paper is drawn alone: above every provider the shell
+     is made of, so none of what they read is asked for, and with no chrome. It
+     is no <Route> below, since it is never drawn inside the shell. */
+  if (matchPath('/ambitions/print', pathname)) return <AmbitionsPrintPage />;
+
   return (
     <MeProvider>
       <AttentionProvider>

@@ -14,16 +14,21 @@ import type { AmbitionReport } from '../types';
  * to say, and it does not depend on any ambition running: the server fills the
  * list whether or not the period holds one. A title links to the ambition's own
  * page, keeping the tab's scope, and the Client view shows no key as text.
+ *
+ * On paper it is a short list: each title as plain words, with no count and no
+ * summary.
  */
 export function ReportComingUp({
   report,
   reader,
   scopeKeys = [],
+  paper = false,
 }: {
   report: AmbitionReport | null;
   reader: Reader;
   /** The projects the tab is narrowed to, kept on every link. */
   scopeKeys?: string[];
+  paper?: boolean;
 }) {
   const headingId = useId();
   const runs = report === null ? [] : comingRuns(report, reader);
@@ -41,13 +46,17 @@ export function ReportComingUp({
             {run.items.map((item) => (
               <li className="hatch-ambition-coming__item" key={item.key}>
                 <p className="hatch-ambition-coming__title">
-                  <Link className="hatch-ambition-coming__link" to={scopedPath(`/issues/${item.key}`, scopeKeys)}>
-                    {item.title}
-                  </Link>
+                  {paper ? (
+                    item.title
+                  ) : (
+                    <Link className="hatch-ambition-coming__link" to={scopedPath(`/issues/${item.key}`, scopeKeys)}>
+                      {item.title}
+                    </Link>
+                  )}
                   {item.showKey && <span className="hatch-ambition-lane__key"> {item.key}</span>}
-                  {item.count !== null && <span className="hatch-ambition-coming__count"> · {item.count}</span>}
+                  {!paper && item.count !== null && <span className="hatch-ambition-coming__count"> · {item.count}</span>}
                 </p>
-                {item.summary !== '' && <p className="hatch-ambition-coming__summary">{item.summary}</p>}
+                {!paper && item.summary !== '' && <p className="hatch-ambition-coming__summary">{item.summary}</p>}
               </li>
             ))}
           </ul>

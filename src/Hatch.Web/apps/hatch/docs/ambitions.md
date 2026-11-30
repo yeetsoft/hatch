@@ -906,6 +906,15 @@ Changing the period or who it is written for replaces the address and adds no
 history entry, so one press of the back button still leaves Report mode. (A
 change of mode, by contrast, is a new entry.) Download PDF is not drawn yet.
 
+The report also has a print view, at `/ambitions/print`, and it is what the PDF
+prints. A person may open it: it takes the same `scope`, `covering` and `for`,
+draws the report laid out for Letter paper in the light theme, and has no menu
+and nothing to press. It starts with the masthead, the summary, the note, the
+figures, the chart without its open-epic rows, the epics that shipped and what
+**Delivered** (Team: **Holds**) and **Likely done** mean. A new page then holds
+the cards, every story that landed and the titles of what is coming up. A long
+report runs on to more pages.
+
 The head of the sheet reads **Progress report** over a title:
 
 - With one project in the tab's scope, that project's name, after its logo where

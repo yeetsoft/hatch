@@ -48,6 +48,13 @@ export function reportDefinitions(reader: Reader): Definition[] {
   ];
 }
 
+/** The definitions the print view carries: what the report counts as done, and
+    the likely finish. How far that moved is said in words on the chart and the
+    cards. */
+export function paperDefinitions(reader: Reader): Definition[] {
+  return reportDefinitions(reader).slice(0, 2);
+}
+
 const two = (n: number): string => String(n).padStart(2, '0');
 
 /** When the board was read, on the reader's own clock: "Board read on 15 January

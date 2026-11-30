@@ -2025,11 +2025,11 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
     // ---- What landed (HA-2872) ----
 
     private const string Landed = ".hatch-ambition-landed";
-    private const string TitlePaying = "Orders paid by card";
-    private const string TitleIdle = "Same day quotes";
+    internal const string TitlePaying = "Orders paid by card";
+    internal const string TitleIdle = "Same day quotes";
     private const string ShippedNoted = "Card form at checkout";
     private const string ShippedBare = "Card receipts";
-    private const string OpenRefunds = "Refunds without a phone call, from the order page or from the receipt a customer was sent";
+    internal const string OpenRefunds = "Refunds without a phone call, from the order page or from the receipt a customer was sent";
     private const string StoryType = "A customer types a card";
     private const string StorySave = "A customer saves a card";
     private const string StoryRefund = "A clerk refunds a sale";
@@ -2352,7 +2352,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
     }
 
     /// <summary>What the landed case filed: the instant every date was put back from, each title's key, a story's key and the open epic's column.</summary>
-    private sealed record LandedSeed(DateTimeOffset Now, Dictionary<string, string> Keys, string TypeKey, string Implementation);
+    internal sealed record LandedSeed(DateTimeOffset Now, Dictionary<string, string> Keys, string TypeKey, string Implementation);
 
     /// <summary>
     /// An ambition under way with sixteen capabilities, the first of them holding.
@@ -2361,7 +2361,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
     /// no note and no story; and an open epic serving the other fourteen, with a
     /// story landed 2 days ago. A second ambition under way has nothing landed.
     /// </summary>
-    private static async Task<LandedSeed> SeedLandedAsync(string baseUrl, IServiceProvider services)
+    internal static async Task<LandedSeed> SeedLandedAsync(string baseUrl, IServiceProvider services)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 

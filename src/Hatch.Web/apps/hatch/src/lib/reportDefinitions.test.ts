@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { boardReadLine, reportDefinitions } from './reportDefinitions';
+import { boardReadLine, paperDefinitions, reportDefinitions } from './reportDefinitions';
 
 /* Dates are built from local parts, so the test does not depend on the time
    zone of the machine it runs on. */
 const NOW = new Date(2026, 0, 20, 12, 0);
 const iso = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString();
+
+describe('the definitions on paper', () => {
+  it.each([
+    ['client', ['Delivered', 'Likely done']],
+    ['team', ['Holds', 'Likely done']],
+  ] as const)('are the first two for the %s, word for word', (reader, terms) => {
+    expect(paperDefinitions(reader).map((d) => d.term)).toEqual(terms);
+    expect(paperDefinitions(reader)).toEqual(reportDefinitions(reader).slice(0, 2));
+  });
+});
 
 describe('the definitions for the client', () => {
   const definitions = reportDefinitions('client');

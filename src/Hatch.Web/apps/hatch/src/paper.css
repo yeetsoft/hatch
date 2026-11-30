@@ -1,0 +1,279 @@
+/* The progress report on paper: /ambitions/print, and the PDF printed from it.
+   The page puts this sheet in the document itself and takes it out when it
+   leaves, so nothing here reaches another screen. It dresses the report's own
+   classes (App.css, "The progress report") under .hatch-paper. */
+
+@page {
+  size: Letter;
+  margin: 0.75in;
+}
+
+/* The document is as long as the report, and its ground is the sheet's. */
+html,
+body,
+#root {
+  height: auto;
+  min-height: 0;
+  background: var(--card);
+}
+
+/* Paper is read at arm's length, so the type ladder is restated in points: body
+   text at 12 or more and the smallest caption at 9. Every section takes its
+   sizes from these tokens, so each rescales with no rule of its own. */
+.hatch-paper {
+  --t-title: 22pt;
+  --t-heading: 18pt;
+  --t-subhead: 13pt;
+  --t-section: 14pt;
+  --t-meta: 12pt;
+  --t-body: 12pt;
+  --t-label: 9pt;
+  --t-micro: 9pt;
+  --lh-body: 1.35;
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+}
+
+/* The sections stand closer than on a screen, so the first page carries as much
+   as it can without a smaller face. */
+.hatch-paper .hatch-ambition-report-summary,
+.hatch-paper .hatch-ambition-report-note,
+.hatch-paper .hatch-ambition-report-figures {
+  margin-top: var(--sp-3);
+}
+
+.hatch-paper .hatch-ambition-report-note {
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.hatch-paper .hatch-ambition-lanes,
+.hatch-paper .hatch-ambition-cards,
+.hatch-paper .hatch-ambition-landed,
+.hatch-paper .hatch-ambition-coming,
+.hatch-paper .hatch-ambition-report-definitions {
+  margin-top: var(--sp-4);
+}
+
+.hatch-paper .hatch-ambition-report-definitions {
+  padding-top: var(--sp-2);
+}
+
+.hatch-paper .hatch-ambition-lane {
+  padding: var(--sp-1) 0;
+}
+
+.hatch-paper .hatch-ambition-landed__epic {
+  margin-top: var(--sp-2);
+}
+
+.hatch-paper .hatch-ambition-landed__group {
+  padding: var(--sp-2) 0;
+}
+
+.hatch-paper .hatch-ambition-landed__group > .hatch-ambition-landed__stories {
+  margin-top: var(--sp-2);
+}
+
+/* The grounds the words stand on, and the marks they name, are printed. */
+.hatch-paper,
+.hatch-paper * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* The text width of Letter inside its margins. No card around it: no shadow, no
+   rounded corner and no band. It must not clip, or it could not run on to a
+   second page. */
+.hatch-paper.hatch-ambition-report-sheet {
+  box-sizing: border-box;
+  width: 7in;
+  margin: 0 auto;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.hatch-paper.hatch-ambition-report-sheet::before {
+  content: none;
+}
+
+.hatch-paper__message {
+  margin: 0.75in;
+}
+
+/* On a screen the margins are drawn, so the page reads as the paper will. */
+@media screen {
+  .hatch-paper.hatch-ambition-report-sheet {
+    margin: 0.75in auto;
+  }
+
+  .hatch-paper__page--next {
+    margin-top: 1.5in;
+  }
+}
+
+.hatch-paper__page--next {
+  break-before: page;
+}
+
+.hatch-paper__page:empty {
+  display: none;
+}
+
+@media print {
+  .hatch-paper__page--next > :first-child {
+    margin-top: 0;
+  }
+}
+
+/* A heading stays with what it heads, and a card, an epic or a figure is never
+   cut across two sheets. A long report runs on to more of them. */
+.hatch-paper h3,
+.hatch-paper h4,
+.hatch-paper h5,
+.hatch-paper .hatch-ambition-landed__head {
+  break-after: avoid;
+}
+
+.hatch-paper .hatch-ambition-report-note__heading,
+.hatch-paper .hatch-ambition-report-figures,
+.hatch-paper .hatch-ambition-lane,
+.hatch-paper .hatch-ambition-cards > li,
+.hatch-paper .hatch-ambition-card,
+.hatch-paper .hatch-ambition-landed__epic,
+.hatch-paper .hatch-ambition-landed__story,
+.hatch-paper .hatch-ambition-coming__run,
+.hatch-paper .hatch-ambition-report-definitions {
+  break-inside: avoid;
+}
+
+.hatch-paper__page--next .hatch-ambition-landed__group {
+  break-inside: avoid;
+}
+
+.hatch-paper .hatch-ambition-report-figures {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+/* The team's fifth figure takes a row of its own, five being too many for the
+   width, and reads along it so that it costs the first page little. */
+.hatch-paper .hatch-ambition-report-cell--spent {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-3);
+}
+
+.hatch-paper .hatch-ambition-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Half the sheet is too narrow for three facts side by side. */
+.hatch-paper .hatch-ambition-card__facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-1);
+}
+
+.hatch-paper .hatch-ambition-card__fact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+}
+
+.hatch-paper .hatch-ambition-report-definitions__list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* A chip's words wrap before they push past a card. */
+.hatch-paper .hatch-ambition-chip {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* Nothing scrolls on paper: a wide table or a long line of code wraps. */
+.hatch-paper .hatch-ambition-landed__note {
+  max-width: none;
+  overflow: visible;
+}
+
+.hatch-paper .hatch-markdown pre {
+  overflow: visible;
+  /* Not pre-wrap, whose spaces at the end of a line hang past it. */
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
+.hatch-paper .hatch-ambition-landed__note table {
+  width: 100%;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.hatch-paper a {
+  color: inherit;
+}
+
+/* A badge's statement stands beside it, one to a line. */
+.hatch-paper .hatch-ambition-landed__badges {
+  flex-direction: column;
+}
+
+.hatch-paper .hatch-ambition-landed__badges > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.hatch-paper .hatch-ambition-landed__badge-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-paper .hatch-ambition-card__dots li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+/* A waiting dot's ring is doubled, which grayscale keeps. */
+.hatch-paper .hatch-ambition-card__dot--waiting {
+  border: 4px double var(--capability-waiting);
+}
+
+.hatch-paper .hatch-ambition-card__dot-word {
+  font-size: var(--t-label);
+  color: var(--warn-ink);
+}
+
+/* In grayscale the four states of the capability bar are told apart by shape:
+   delivered is filled, in progress is hollow, waiting is doubled and not started
+   is dashed. */
+.hatch-paper .hatch-ambition-swatch {
+  box-sizing: border-box;
+  width: var(--sp-3);
+  height: var(--sp-3);
+}
+
+.hatch-paper .hatch-ambition-segment.hatch-ambition-in-flight,
+.hatch-paper .hatch-ambition-swatch.hatch-ambition-in-flight {
+  border: 2px solid var(--capability-in-flight);
+  background: var(--card);
+}
+
+.hatch-paper .hatch-ambition-segment.hatch-ambition-waiting,
+.hatch-paper .hatch-ambition-swatch.hatch-ambition-waiting {
+  border: 4px double var(--capability-waiting);
+  background: var(--card);
+}
+
+.hatch-paper .hatch-ambition-segment.hatch-ambition-not-started,
+.hatch-paper .hatch-ambition-swatch.hatch-ambition-not-started {
+  border: 2px dashed var(--muted);
+  background: var(--card);
+}
