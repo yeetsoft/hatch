@@ -80,6 +80,7 @@ describe('tokens.css', () => {
   it('declares the lane tokens in every block, the number in the dot clearing 4.5:1 on the green', () => {
     for (const block of [light, darkAttr, darkMedia]) {
       expect(block).toHaveProperty('--lane-run');
+      expect(block).toHaveProperty('--lane-likely');
       expect(block['--capability-holds']).toBe('var(--success-fill)');
       expect(block['--on-capability-holds']).toBe('var(--on-accent)');
     }

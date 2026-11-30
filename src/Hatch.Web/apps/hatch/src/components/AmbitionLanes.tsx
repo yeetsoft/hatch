@@ -1,11 +1,21 @@
 import { useId, useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
 import { Callout, useCallout } from '@hatch/ui';
+import { ForecastChip, ForecastDates, ForecastMarks, ForecastMove, Marked } from './AmbitionForecast';
 import { CapabilityBar } from './AmbitionHeader';
+import {
+  CAPSULE_MIN_PX,
+  forecastLine,
+  forecastSentence,
+  isCut,
+  laneForecast,
+  phoneLine,
+} from '../lib/ambitionForecast';
 import {
   countWords,
   DOT_ROOM_PX,
   dotName,
   dotTip,
+  drawnRanges,
   FINISHED_ROOM_PX,
   finishedWords,
   finishedX,
@@ -20,7 +30,6 @@ import {
   nowX,
   runBar,
   type LaneDot,
-  type RunBar,
 } from '../lib/ambitionLanes';
 import type { Reader } from '../lib/reportSettings';
 import type { Scale } from '../lib/timeline';
@@ -55,7 +64,8 @@ function useWidth(fallback: number): [(element: HTMLElement | null) => void, num
 
 /**
  * One lane for each ambition the report counts, on one time axis: where each
- * started, the run since, and a dot for each day capabilities were delivered.
+ * started, the run since, a dot for each day capabilities were delivered, and
+ * past today when it is likely to finish.
  * Under the figures, which say why there is nothing where there is nothing, so
  * this draws nothing for a report that is on its way, failed or empty.
  *
@@ -119,7 +129,16 @@ export function AmbitionLanesBody({
   const scale = laneAxis(rows, now, offsetMinutes);
   const drawn: Drawn = { reader, now, offsetMinutes, scale, width };
   const today = nowX(scale, now);
-  const finished = !phone && rows.some((row) => row.finishedOn !== null);
+  /* The gutter past the lanes, for the day a finished ambition finished, or the
+     end date of a range cut at the edge. */
+  const after =
+    !phone &&
+    rows.some((row) => {
+      const { likely } = drawnRanges(row);
+
+      return row.finishedOn !== null || (likely !== null && isCut(likely, scale));
+    });
+  const outlined = rows.some((row) => drawnRanges(row).was !== null);
 
   return (
     <section className="hatch-ambition-lanes" aria-labelledby={headingId}>
@@ -133,7 +152,7 @@ export function AmbitionLanesBody({
           className={
             phone
               ? 'hatch-ambition-lanes__blocks'
-              : `hatch-ambition-lanes__chart${finished ? ' hatch-ambition-lanes__chart--finished' : ''}`
+              : `hatch-ambition-lanes__chart${after ? ' hatch-ambition-lanes__chart--after' : ''}`
           }
         >
           {!phone && (
@@ -144,9 +163,11 @@ export function AmbitionLanesBody({
           <ul className="hatch-ambition-lanes__list">
             {rows.map((row, i) => {
               const { progress } = row;
-              const sentence = (
-                <p className="hatch-visually-hidden">{laneSentence(row, reader, now, offsetMinutes)}</p>
-              );
+              const spoken = [
+                laneSentence(row, reader, now, offsetMinutes),
+                forecastSentence(row, reader, now, offsetMinutes),
+              ];
+              const sentence = <p className="hatch-visually-hidden">{spoken.filter(Boolean).join(' ')}</p>;
               /* The sentence says all of these, so they are not said twice. */
               const title = (
                 <p className="hatch-ambition-lane__title" aria-hidden="true">
@@ -154,22 +175,24 @@ export function AmbitionLanesBody({
                   {reader === 'team' && <span className="hatch-ambition-lane__key"> {progress.key}</span>}
                 </p>
               );
-              const ended = finishedWords(row, now, offsetMinutes);
+              const line = forecastLine(row, reader, now, offsetMinutes);
 
               return phone ? (
                 <li key={progress.key} className="hatch-ambition-lane">
                   {sentence}
-                  {title}
+                  <div className="hatch-ambition-lane__head">
+                    {title}
+                    <ForecastChip row={row} />
+                  </div>
                   <div className="hatch-ambition-lane__plot">
                     <div aria-hidden="true">
                       <Axis ref={i === 0 ? measured : undefined} today={today} {...drawn} />
                     </div>
-                    <Track row={row} {...drawn} />
+                    <Track row={row} phone {...drawn} />
                     <TodayLine x={today} />
                   </div>
                   <p className="hatch-ambition-lane__count" aria-hidden="true">
-                    {countWords(row, reader)}
-                    {ended && ` · ${ended}`}
+                    {phoneLine(row, reader, now, offsetMinutes)}
                   </p>
                 </li>
               ) : (
@@ -181,8 +204,14 @@ export function AmbitionLanesBody({
                       <CapabilityBar counts={row.capabilities} reader={reader} legend={false} />
                       <p className="hatch-ambition-lane__count">{countWords(row, reader)}</p>
                     </div>
+                    <ForecastChip row={row} />
+                    {line && (
+                      <p className="hatch-ambition-lane__likely-line" aria-hidden="true">
+                        {line}
+                      </p>
+                    )}
                   </div>
-                  <Track row={row} ended={ended} {...drawn} />
+                  <Track row={row} ended={finishedWords(row, now, offsetMinutes)} {...drawn} />
                 </li>
               );
             })}
@@ -192,7 +221,7 @@ export function AmbitionLanesBody({
       </Callout.Group>
 
       <ul className="hatch-ambition-lanes__legend" aria-label="Legend">
-        {LEGEND.map(({ mark, words }) => (
+        {LEGEND.filter(({ mark }) => mark !== 'was' || outlined).map(({ mark, words }) => (
           <li key={mark}>
             <span
               className={`hatch-ambition-lanes__mark hatch-ambition-lanes__mark--${mark}`}
@@ -243,56 +272,51 @@ function TodayLine({ x }: { x: number }) {
   );
 }
 
-/** One lane's pane: the run so far, its dots, and on a desk the day it finished
-    after the bar. */
+/** One lane's pane: the run so far, its dots and the likely finish past today.
+    On a desk it also says the day it finished after the bar, the range's dates
+    over the marks and how far it moved under them; a phone's draws the marks
+    alone. */
 function Track({
   row,
   ended = null,
+  phone = false,
   reader,
   now,
   offsetMinutes,
   scale,
   width,
-}: Drawn & { row: AmbitionReportRow; ended?: string | null }) {
+}: Drawn & { row: AmbitionReportRow; ended?: string | null; phone?: boolean }) {
   const bar = runBar(row, scale, now, offsetMinutes);
   const dots = laneDots(row.progress.deliveries, scale, now, offsetMinutes, inUnits(DOT_ROOM_PX, width));
+  const forecast = laneForecast(row, reader, scale, now, offsetMinutes, inUnits(CAPSULE_MIN_PX, width));
   /* After the bar, or after the last dot where one stands further on. */
   const end = Math.max(bar ? bar.x + bar.width : 0, ...dots.map((dot) => dot.x));
   const endedX = finishedX(end, nowX(scale, now), inUnits(FINISHED_ROOM_PX, width));
 
   return (
     <div className="hatch-ambition-lane__track">
-      {bar && <Run bar={bar} />}
-      {dots.map((dot) => (
-        <Dot key={dot.days[0].day} dot={dot} reader={reader} now={now} offsetMinutes={offsetMinutes} />
-      ))}
-      {ended && (
-        <span className="hatch-ambition-lane__finished" style={{ left: `${endedX}%` }} aria-hidden="true">
-          {ended}
-        </span>
-      )}
+      {!phone && <ForecastDates forecast={forecast} />}
+      <div className="hatch-ambition-lane__marks">
+        {/* The run and its dots come first, and so take focus first. */}
+        {bar && (
+          <Marked
+            className="hatch-ambition-lane__run"
+            style={{ left: `${bar.x}%`, width: `${bar.width}%` }}
+            words={bar.words}
+          />
+        )}
+        {dots.map((dot) => (
+          <Dot key={dot.days[0].day} dot={dot} reader={reader} now={now} offsetMinutes={offsetMinutes} />
+        ))}
+        <ForecastMarks forecast={forecast} end={!phone} />
+        {ended && (
+          <span className="hatch-ambition-lane__finished" style={{ left: `${endedX}%` }} aria-hidden="true">
+            {ended}
+          </span>
+        )}
+      </div>
+      {!phone && <ForecastMove forecast={forecast} />}
     </div>
-  );
-}
-
-/** The pale bar. It takes focus, so its tooltip opens from a keyboard too. */
-function Run({ bar }: { bar: RunBar }) {
-  const { id, open, anchorRef, hover, focus } = useCallout();
-
-  return (
-    <>
-      <span
-        className="hatch-ambition-lane__run"
-        style={{ left: `${bar.x}%`, width: `${bar.width}%` }}
-        ref={anchorRef as RefObject<HTMLSpanElement>}
-        tabIndex={0}
-        role="img"
-        aria-label={bar.words}
-        {...hover}
-        {...focus}
-      />
-      <Callout id={id} anchor={anchorRef} open={open} heading={bar.words} />
-    </>
   );
 }
 

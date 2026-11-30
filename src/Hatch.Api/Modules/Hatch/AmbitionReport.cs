@@ -40,6 +40,22 @@ public static class AmbitionReport
     }
 
     /// <summary>
+    /// <paramref name="row"/> with no likely range at its start, for a report read since each ambition
+    /// started: verdicts recorded before a start can give one there, and a move measured from it would be
+    /// a move since before the ambition began. <c>AtStart</c> becomes the figures with nothing recorded
+    /// and <c>Moved</c> is measured from those, so it is <c>first</c>, or null where there is no range
+    /// now. A row with no range at its start is returned as it is.
+    /// </summary>
+    public static AmbitionProgressDto WithNoRangeAtStart(AmbitionProgressDto row)
+    {
+        if (row.AtStart.Likely is null) return row;
+
+        var atStart = AmbitionProgress.At([], row.StartedAt, row.From);
+
+        return row with { AtStart = atStart, Moved = AmbitionProgress.Moved(atStart, row.Now) };
+    }
+
+    /// <summary>
     /// The words for the period, read from the range alone: <c>since each ambition started</c> where
     /// the range is <c>from=start</c>, <c>in these two weeks</c> for fourteen days, <c>in these four
     /// weeks</c> for twenty-eight, and <c>in this period</c> for any other. A day and a tenth of slack

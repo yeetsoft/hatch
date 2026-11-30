@@ -31,6 +31,41 @@ public class AmbitionReportSummaryTests
             new IssueBudgetDto(null, 0m, 0, false), "building", reason);
     }
 
+    // ---- No range at the start, under "since each ambition started" (HA-2890) ----
+
+    [Fact]
+    public void ARangeAtStart_IsDropped_AndTheMoveBecomesTheFirstForecast()
+    {
+        var row = Row("AER-12", "Stock counts", total: 9, holds: 3, likelyTo: At(2027, 1, 30), moved: new("later", 10)).Progress;
+
+        var read = AmbitionReport.WithNoRangeAtStart(row);
+
+        Assert.Null(read.AtStart.Likely);
+        Assert.Equal((0, 0), (read.AtStart.Scope, read.AtStart.Delivered));
+        Assert.Equal(new AmbitionMovedDto("first", 0), read.Moved);
+        Assert.Equal(row.Now, read.Now);
+    }
+
+    [Fact]
+    public void ARangeAtStart_IsDropped_AndThereIsNoMove_WhereThereIsNoRangeNow()
+    {
+        var then = Row("AER-12", "Stock counts", likelyTo: At(2027, 1, 30)).Progress;
+        var row = Row("AER-12", "Stock counts").Progress with { AtStart = then.Now };
+
+        var read = AmbitionReport.WithNoRangeAtStart(row);
+
+        Assert.Null(read.AtStart.Likely);
+        Assert.Null(read.Moved);
+    }
+
+    [Fact]
+    public void ARowWithNoRangeAtStart_IsReturnedAsItIs()
+    {
+        var row = Row("AER-12", "Stock counts").Progress;
+
+        Assert.Same(row, AmbitionReport.WithNoRangeAtStart(row));
+    }
+
     private static AmbitionReportSummaryDto Summary(
         IReadOnlyList<AmbitionReportRowDto> rows, int deliveredInPeriod = 0, string period = TwoWeeks, DateOnly? today = null, int offset = 0)
     {

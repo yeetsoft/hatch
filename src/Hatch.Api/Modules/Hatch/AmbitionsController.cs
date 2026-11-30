@@ -687,7 +687,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// sentence, so it does not read the queue's gate. The answer's <c>Summary</c> is composed by
     /// <see cref="AmbitionReport.Summary"/> from the totals and the rows alone, in both wordings, and
     /// each row's <c>Reason</c> by <see cref="AmbitionReport.Reason"/>; the period words are read
-    /// from the range, with no parameter of their own.
+    /// from the range, with no parameter of their own. Under <c>from=start</c> no row has a likely
+    /// range at its start, whatever was recorded before the ambition began, so <c>Moved</c> is
+    /// <c>first</c> or null and the summary names no move
+    /// (<see cref="AmbitionReport.WithNoRangeAtStart"/>).
     /// </remarks>
     [HttpGet("report")]
     public async Task<ActionResult<AmbitionReportDto>> GetReport(
@@ -756,6 +759,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         for (var n = 0; n < ambitions.Count; n++)
         {
             var a = ambitions[n];
+            var progress = sinceStart ? AmbitionReport.WithNoRangeAtStart(read.Rows[n]) : read.Rows[n];
             var status = statusById[a.StatusId];
             var counts = CountCapabilities(capabilitiesOf[a.Id].ToList(), read.OpenEpics[a.Id].ToList(), read.Newest);
             var budget = AmbitionBudget.Of(a.BudgetUsd, spent[a.Id]);
@@ -768,12 +772,12 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 passFold: null);
 
             rows.Add(new AmbitionReportRowDto(
-                read.Rows[n],
+                progress,
                 status.IsTerminal && a.ClosedAt is { } closed ? AmbitionProgress.DayOf(closed, offsetMinutes) : null,
                 counts,
                 budget,
                 stage,
-                AmbitionReport.Reason(read.Rows[n].Because, period, today)));
+                AmbitionReport.Reason(progress.Because, period, today)));
         }
 
         var totals = AmbitionReport.Totals(rows);

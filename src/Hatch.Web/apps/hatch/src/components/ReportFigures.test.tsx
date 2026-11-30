@@ -39,7 +39,15 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
     { length: rows },
     (_, i) =>
       ({
-        progress: { key: `HA-${i + 1}`, title: 'Pay by card', startedAt: null, deliveries: [] },
+        progress: {
+          key: `HA-${i + 1}`,
+          title: 'Pay by card',
+          startedAt: null,
+          deliveries: [],
+          now: { likely: null, reason: 'too-early', needs: 3 },
+          atStart: { likely: null },
+          moved: null,
+        },
         finishedOn: null,
         capabilities: { total: 1, holds: 0, inFlight: 0, waitsOnPerson: 0, notStarted: 1 },
       }) as unknown as AmbitionReport['ambitions'][number],

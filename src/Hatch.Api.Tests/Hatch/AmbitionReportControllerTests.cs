@@ -263,6 +263,33 @@ public class AmbitionReportControllerTests
         Assert.Equal([h.Key(shippedAfter)], row.Progress.Period.Epics.Select(e => e.Key));
     }
 
+    [Fact]
+    public async Task FromStart_ReadsNoRangeAtStart_SoNoMoveIsNamed_ThoughTheProgressReadStillHasOne()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("Stock counts", statusId: h.Doing, startedAt: Now.AddDays(5));
+        var capabilities = new List<long>();
+        for (var n = 1; n <= 9; n++) capabilities.Add(await h.AddAsync(ambition, $"it works {n}"));
+        // Three hold before the day it started, so the start has a range of its own.
+        foreach (var capability in capabilities.Take(3)) await h.JudgeAsync(ambition, capability, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(30));
+        await h.JudgeAsync(ambition, capabilities[3], EfHatchCapabilityVerdict.Holds);
+
+        var report = await h.ReportAsync(from: "start", to: Iso(h.Time.GetUtcNow()));
+        var row = Assert.Single(report.Ambitions);
+
+        Assert.NotNull(row.Progress.Now.Likely);
+        Assert.Null(row.Progress.AtStart.Likely);
+        Assert.Equal("first", row.Progress.Moved!.Kind);
+        Assert.DoesNotContain("is now likely to finish", report.Summary!.Client);
+        Assert.DoesNotContain("is now likely to finish", report.Summary.Team);
+
+        var progress = Assert.Single(await h.ProgressAsync(
+            key: row.Progress.Key, from: Iso(row.Progress.From), to: Iso(row.Progress.To)));
+        Assert.NotNull(progress.AtStart.Likely);
+        Assert.NotEqual("first", progress.Moved!.Kind);
+    }
+
     // ---- Agreement with the two older reads ----
 
     [Theory]
