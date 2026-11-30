@@ -331,6 +331,15 @@
   --capability-in-flight: var(--primary);
   --capability-waiting: var(--warn);
   --capability-not-started: var(--line-strong);
+  /* The report's lanes: the pale bar of a run so far, opaque so today's line and
+     a dot sit on it cleanly, and the number inside a green dot, whose ground is
+     --capability-holds. Contrast is WCAG, ink on its fill:
+       --on-capability-holds   5.1:1 light, 7.4:1 dark   (on --success-fill)
+     It is the accent ink under its own name, so a re-themed palette's fill guard
+     keeps the pair readable: white in light, and dark on the dark green, where
+     white would be 2.4:1. */
+  --lane-run: color-mix(in srgb, var(--success-fill) 22%, var(--card));
+  --on-capability-holds: var(--on-accent);
   --type-task: #0a97a8;
   --type-bug: var(--danger);
   --type-reflection: #b97a00;
@@ -442,6 +451,8 @@
     --capability-in-flight: var(--primary);
     --capability-waiting: var(--warn);
     --capability-not-started: var(--line-strong);
+    --lane-run: color-mix(in srgb, var(--success-fill) 28%, var(--card));
+    --on-capability-holds: var(--on-accent);
     --type-task: #4fd3d9;
     --type-bug: var(--danger);
     --type-reflection: #f0b93a;
@@ -529,6 +540,8 @@
   --capability-in-flight: var(--primary);
   --capability-waiting: var(--warn);
   --capability-not-started: var(--line-strong);
+  --lane-run: color-mix(in srgb, var(--success-fill) 28%, var(--card));
+  --on-capability-holds: var(--on-accent);
   --type-task: #4fd3d9;
   --type-bug: var(--danger);
   --type-reflection: #f0b93a;

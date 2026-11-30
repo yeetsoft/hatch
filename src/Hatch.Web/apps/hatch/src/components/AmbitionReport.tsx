@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { ProjectMark } from '@hatch/ui';
 import { getAmbitionReport } from '../api/client';
+import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportFigures } from './ReportFigures';
 import { ReportSummary } from './ReportSummary';
@@ -88,8 +89,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 }
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
-    the sheet - the masthead, under it the summary paragraph, and under that the
-    figures. */
+    the sheet - the masthead, under it the summary paragraph, under that the
+    figures, and under those a lane for each ambition. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -132,6 +133,8 @@ export function AmbitionReportBody({
         <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
         <ReportSummary report={report} reader={reader} />
         <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
+        {/* The offset the read was made at, so a day falls where the server cut it. */}
+        <AmbitionLanes report={report} reader={reader} now={now} offsetMinutes={-now.getTimezoneOffset()} />
       </article>
     </div>
   );

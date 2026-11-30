@@ -28,7 +28,8 @@ namespace Hatch.Api.Tests.E2e;
 ///
 /// <para>HA-2886 adds the toolbar's own cases (<c>TheToolbar_*</c>), and HA-2907
 /// the figures' (<c>TheFigures_*</c>), which do not hold the clock: the
-/// server's is real, so what they seed is dated back from it.</para>
+/// server's is real, so what they seed is dated back from it. HA-2889 adds the
+/// lanes' (<c>TheLanes_*</c>), dated the same way.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -797,6 +798,499 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             IssueType = "ambition", PlaybookFromStatusId = statusId, PlaybookToStatusId = statusId, Outcome = ClaimOutcomes.Worked,
             Title = "a session", Summary = "what it did", CostUsd = costUsd,
         };
+
+    private const string Lanes = ".hatch-ambition-lanes";
+    private const string FirstLane = ".hatch-ambition-lane:nth-child(1)";
+    private const string Callout = ".hatch-callout";
+    private const string TitleEpic = "A partner order form";
+
+    /// <summary>Every lane with its words, its marks and where they lie, the shared axis, today's line, the legend and the colours each is meant to read, in one script so they are one moment.</summary>
+    private const string LanesScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const fill = (value) => {
+            const probe = document.body.appendChild(document.createElement('span'));
+            probe.style.backgroundColor = value;
+            const read = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return read;
+          };
+          const text = (el, selector) => el?.querySelector(selector)?.textContent ?? null;
+          const section = document.querySelector('.hatch-ambition-lanes');
+          const page = document.querySelector('.hatch-page');
+          const line = (el) => {
+            const span = el?.querySelector('.hatch-ambition-lanes__today > span');
+            return span ? { box: box(span), colour: getComputedStyle(span).borderLeftColor } : null;
+          };
+          const axis = (el) => (el ? {
+            box: box(el.querySelector('.hatch-ambition-lanes__axis')),
+            months: [...el.querySelectorAll('.hatch-ambition-lanes__month')].map((m) => ({ text: m.textContent, box: box(m) })),
+            pill: text(el, '.hatch-ambition-lanes__pill'),
+            pillBox: box(el.querySelector('.hatch-ambition-lanes__pill')),
+          } : null);
+          const lanes = [...(section?.querySelectorAll('.hatch-ambition-lane') ?? [])].map((li) => {
+            const run = li.querySelector('.hatch-ambition-lane__run');
+            return {
+              box: box(li),
+              sentence: text(li, '.hatch-visually-hidden'),
+              title: text(li, '.hatch-ambition-lane__title'),
+              titleBox: box(li.querySelector('.hatch-ambition-lane__title')),
+              count: text(li, '.hatch-ambition-lane__count'),
+              countBox: box(li.querySelector('.hatch-ambition-lane__count')),
+              capabilityBar: box(li.querySelector('.hatch-ambition-bar')),
+              finished: text(li, '.hatch-ambition-lane__finished'),
+              finishedBox: box(li.querySelector('.hatch-ambition-lane__finished')),
+              track: box(li.querySelector('.hatch-ambition-lane__track')),
+              axis: li.querySelector('.hatch-ambition-lanes__axis') ? axis(li) : null,
+              today: line(li),
+              run: run ? { box: box(run), words: run.getAttribute('aria-label'), colour: getComputedStyle(run).backgroundColor } : null,
+              dots: [...li.querySelectorAll('.hatch-ambition-lane__dot')].map((d) => ({
+                text: d.textContent,
+                words: d.getAttribute('aria-label'),
+                box: box(d),
+                scrollWidth: d.scrollWidth,
+                clientWidth: d.clientWidth,
+                ground: getComputedStyle(d).backgroundColor,
+                ink: getComputedStyle(d).color,
+              })),
+            };
+          });
+          return {
+            theme: document.documentElement.getAttribute('data-theme'),
+            heading: text(section, 'h3'),
+            section: box(section),
+            figures: box(document.querySelector('.hatch-ambition-report-figures')),
+            sheet: box(document.querySelector('.hatch-ambition-report-sheet')),
+            axis: axis(section?.querySelector('.hatch-ambition-lanes__top')),
+            today: line(section?.querySelector('.hatch-ambition-lanes__chart')),
+            lanes,
+            legend: [...(section?.querySelectorAll('.hatch-ambition-lanes__legend li') ?? [])].map((li) => li.textContent),
+            legendBox: box(section?.querySelector('.hatch-ambition-lanes__legend')),
+            nativeTooltips: section?.querySelectorAll('[title]').length ?? -1,
+            ink: fill('var(--ink)'),
+            green: fill('var(--success-fill)'),
+            onGreen: fill('var(--on-capability-holds)'),
+            pale: fill('var(--lane-run)'),
+            card: fill('var(--card)'),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+        }
+        """;
+
+    /// <summary>The open tooltip: its words, line by line, what has the focus, and whether the tooltip lies inside the viewport.</summary>
+    private const string CalloutScript = """
+        () => {
+          const all = [...document.querySelectorAll('.hatch-callout')];
+          const el = all[0];
+          const r = el.getBoundingClientRect();
+          return {
+            open: all.length,
+            heading: el.querySelector('.hatch-callout__heading')?.textContent ?? null,
+            dates: [...el.querySelectorAll('.hatch-ambition-lanes__tip-date')].map((p) => p.textContent),
+            items: [...el.querySelectorAll('li')].map((li) => li.textContent),
+            landed: [...el.querySelectorAll('.hatch-ambition-lanes__tip-landed')].map((p) => p.textContent),
+            focused: document.activeElement?.getAttribute('aria-label') ?? null,
+            describedBy: document.activeElement?.getAttribute('aria-describedby') ?? null,
+            id: el.id,
+            inside: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLanes_ReadAtTheDesktopProfile() => RunLanesAsync("AmbitionLanesDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLanes_ReadAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunLanesAsync("AmbitionLanesPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2889's page criteria, rendered: <c>Where each ambition stands</c> under
+    /// the figures. One ambition under way and one finished, both started in the
+    /// past, with verdicts put back to days that leave dots apart, two days close
+    /// enough to be drawn as one dot, and one day of twelve. The lanes, the axis,
+    /// today's line, the dots, their colours and the legend are read in light
+    /// and in dark. On a desk a tooltip is opened by the pointer and then, on
+    /// the run bar and a merged dot, by the keyboard, for the client and for the
+    /// team. At the <c>iPhone 14 Pro</c> profile each lane is a block with its own
+    /// months, and nothing scrolls sideways.
+    /// </summary>
+    private async Task RunLanesAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing the ambitions and back-dating them", () => SeedLanesAsync(baseUrl, harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, $"{Lanes} {FirstLane} .hatch-ambition-lane__dot >> nth=0");
+            // The app scrolls its own box, so a desk screenshot holds both lanes and the legend only in a tall window.
+            if (!phone) await harness.SetViewportAsync(deadline, 1280, 1100);
+
+            // Each day as the page's own browser says it, by how many days ago it was.
+            var words = new Dictionary<int, string>();
+            foreach (var ago in new[] { 60, 40, 39, 30, 20, 5, 4 })
+            {
+                var day = await harness.EvaluateAsync<JsonElement>(
+                    deadline, $"reading the day {ago} days ago",
+                    "(at) => { const d = new Date(at); return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear(), thisYear: new Date().getFullYear() }; }",
+                    seeded.Now.AddDays(-ago).ToString("O"));
+                words[ago] = $"{day.GetProperty("day").GetInt32()} {Months[day.GetProperty("month").GetInt32()]}"
+                    + (day.GetProperty("year").GetInt32() == day.GetProperty("thisYear").GetInt32() ? "" : $" {day.GetProperty("year").GetInt32()}");
+            }
+
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                await SetThemeAsync(harness, deadline, theme);
+                var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the lanes, {theme}", LanesScript);
+                output.WriteLine($"{profileName} {theme}: {m}");
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-lanes-{profileName}-{theme}")}");
+
+                AssertLanes(m, words, phone);
+                var contrast = Contrast(m.GetProperty("onGreen").GetString()!, m.GetProperty("green").GetString()!);
+                output.WriteLine($"{profileName} {theme}: the number on the green is {contrast.ToString("0.00", CultureInfo.InvariantCulture)}:1");
+                Assert.True(contrast >= 4.5, $"the number in a dot is {contrast:0.00}:1 on the green in {theme}");
+            }
+
+            if (!phone) await ReadTooltipsAsync(harness, deadline, seeded, words);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The lanes as a reader sees them on this profile.</summary>
+    private static void AssertLanes(JsonElement m, Dictionary<int, string> words, bool phone)
+    {
+        static double Of(JsonElement el, string box, string side) => el.GetProperty(box).GetProperty(side).GetDouble();
+        static List<string?> Said(JsonElement el, string property) => el.EnumerateArray().Select(v => v.GetProperty(property).GetString()).ToList();
+
+        Assert.Equal("Where each ambition stands", m.GetProperty("heading").GetString());
+        Assert.True(Of(m, "section", "top") >= Of(m, "figures", "bottom") - Tolerance, $"the lanes are not under the figures: {m}");
+        Assert.Equal(
+            ["The run so far", "A day capabilities were delivered", "Today"],
+            m.GetProperty("legend").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal(0, m.GetProperty("nativeTooltips").GetInt32());
+
+        var lanes = m.GetProperty("lanes").EnumerateArray().ToList();
+        Assert.Equal(2, lanes.Count);
+        var (running, finished) = (lanes[0], lanes[1]);
+        Assert.True(Of(m, "legendBox", "top") >= Of(finished, "box", "bottom") - Tolerance, $"the legend is not under the chart: {m}");
+
+        Assert.Equal(TitleRunning, running.GetProperty("title").GetString());
+        Assert.Equal(TitleDone, finished.GetProperty("title").GetString());
+        Assert.Equal(
+            $"{TitleRunning}. 15 of 16 capabilities delivered. Started {words[60]}. Capabilities were delivered on 4 days.",
+            running.GetProperty("sentence").GetString());
+        Assert.Equal(
+            $"{TitleDone}. 2 of 3 capabilities delivered. Started {words[30]}, finished {words[4]}. Capabilities were delivered on 2 days.",
+            finished.GetProperty("sentence").GetString());
+
+        // Two days a day apart are one dot on either width, and the day of twelve says twelve.
+        var dots = running.GetProperty("dots");
+        Assert.Equal(["2", "12", "1"], Said(dots, "text"));
+        Assert.Equal(
+            [
+                $"2 capabilities delivered on 2 days, {words[40]} to {words[39]}",
+                $"12 capabilities delivered on {words[20]}",
+                $"1 capability delivered on {words[5]}",
+            ],
+            Said(dots, "words"));
+        Assert.Equal(["2"], Said(finished.GetProperty("dots"), "text"));
+
+        Assert.Equal($"Started {words[60]}, 60 days so far", running.GetProperty("run").GetProperty("words").GetString());
+        Assert.Equal($"Started {words[30]}, finished {words[4]}, 26 days", finished.GetProperty("run").GetProperty("words").GetString());
+
+        var ink = m.GetProperty("ink").GetString();
+        var green = m.GetProperty("green").GetString();
+        var pale = m.GetProperty("pale").GetString();
+        Assert.NotEqual(green, pale);
+        Assert.NotEqual(m.GetProperty("card").GetString(), pale);
+        Assert.NotEqual("rgba(0, 0, 0, 0)", pale);
+
+        foreach (var lane in lanes)
+        {
+            // Today's line is the shared one on a desk and the block's own on a phone.
+            var today = phone ? lane.GetProperty("today") : m.GetProperty("today");
+            Assert.Equal(ink, today.GetProperty("colour").GetString());
+            var at = Of(today, "box", "left") + Of(today, "box", "width") / 2;
+            Assert.True(at > Of(lane, "track", "left") && at < Of(lane, "track", "right"), $"today's line is not on the lane: {m}");
+            Assert.True(
+                Of(today, "box", "top") <= Of(lane, "track", "top") + Tolerance && Of(today, "box", "bottom") >= Of(lane, "track", "bottom") - Tolerance,
+                $"today's line does not cross the lane: {m}");
+
+            Assert.Equal(pale, lane.GetProperty("run").GetProperty("colour").GetString());
+            var own = lane.GetProperty("dots").EnumerateArray().ToList();
+            for (var i = 0; i < own.Count; i++)
+            {
+                Assert.Equal(green, own[i].GetProperty("ground").GetString());
+                Assert.Equal(m.GetProperty("onGreen").GetString(), own[i].GetProperty("ink").GetString());
+                Assert.True(
+                    own[i].GetProperty("scrollWidth").GetDouble() <= own[i].GetProperty("clientWidth").GetDouble() + Tolerance,
+                    $"a number runs past its dot: {own[i]}");
+                if (i > 0) Assert.True(Of(own[i], "box", "left") >= Of(own[i - 1], "box", "right") - Tolerance, $"two dots overlap: {m}");
+            }
+        }
+
+        // The run under way ends at today's line; the finished one short of it.
+        var runningToday = phone ? running.GetProperty("today") : m.GetProperty("today");
+        var runEnd = running.GetProperty("run").GetProperty("box").GetProperty("right").GetDouble();
+        Assert.True(Math.Abs(runEnd - (Of(runningToday, "box", "left") + 1)) <= 2, $"the run does not reach today: {m}");
+        var finishedToday = phone ? finished.GetProperty("today") : m.GetProperty("today");
+        var finishedEnd = finished.GetProperty("run").GetProperty("box").GetProperty("right").GetDouble();
+        Assert.True(finishedEnd < Of(finishedToday, "box", "left"), $"the finished run reaches today: {m}");
+
+        // The months run along the top, apart from one another, with the pill under them.
+        foreach (var axis in phone ? lanes.Select(l => l.GetProperty("axis")).ToList() : [m.GetProperty("axis")])
+        {
+            Assert.Equal("Today", axis.GetProperty("pill").GetString());
+            var months = axis.GetProperty("months").EnumerateArray().ToList();
+            Assert.NotEmpty(months);
+            for (var i = 1; i < months.Count; i++)
+                Assert.True(Of(months[i], "box", "left") >= Of(months[i - 1], "box", "right") - Tolerance, $"two months run together: {axis}");
+            Assert.True(Of(axis, "pillBox", "top") >= Of(months[0], "box", "bottom") - 2, $"the pill is not under the months: {axis}");
+            Assert.True(Of(axis, "pillBox", "right") <= Of(axis, "box", "right") + Tolerance, $"the pill runs past the axis: {axis}");
+            // Centred on today's line, or held against an end where today is nearer than half a pill.
+            var line = phone ? lanes[0].GetProperty("today") : m.GetProperty("today");
+            var at = Of(line, "box", "left") + Of(line, "box", "width") / 2;
+            var centre = Of(axis, "pillBox", "left") + Of(axis, "pillBox", "width") / 2;
+            var held = Math.Abs(Of(axis, "pillBox", "right") - Of(axis, "box", "right")) <= Tolerance;
+            Assert.True(Math.Abs(centre - at) <= 1 || (held && at > centre), $"the pill does not head today's line: {m}");
+        }
+
+        Assert.Equal("15 of 16 delivered", running.GetProperty("count").GetString());
+        if (!phone)
+        {
+            Assert.Equal($"Finished {words[4]}", finished.GetProperty("finished").GetString());
+            Assert.True(Of(finished, "finishedBox", "left") >= finishedEnd - Tolerance, $"the finishing day is not after the bar: {m}");
+            Assert.True(
+                Of(finished, "finishedBox", "left") >= Of(finishedToday, "box", "right") || Of(finished, "finishedBox", "right") <= Of(finishedToday, "box", "left"),
+                $"the finishing day runs across today's line: {m}");
+            Assert.True(Of(finished, "finishedBox", "right") <= Of(m, "sheet", "right") + Tolerance, $"the finishing day runs past the sheet: {m}");
+            foreach (var lane in lanes)
+            {
+                Assert.True(Of(lane, "titleBox", "right") <= Of(lane, "track", "left") + Tolerance, $"the title is not left of the lane: {m}");
+                Assert.True(Of(lane, "capabilityBar", "width") > 0, $"a lane has no capability bar: {m}");
+                // One axis: every lane's pane stands where the months do.
+                var axis = m.GetProperty("axis");
+                Assert.True(Math.Abs(Of(lane, "track", "left") - Of(axis, "box", "left")) <= Tolerance, $"a lane is off the axis: {m}");
+                Assert.True(Math.Abs(Of(lane, "track", "width") - Of(axis, "box", "width")) <= Tolerance, $"a lane is not as wide as the axis: {m}");
+            }
+        }
+        else
+        {
+            Assert.Equal($"2 of 3 delivered · Finished {words[4]}", finished.GetProperty("count").GetString());
+            foreach (var lane in lanes)
+            {
+                Assert.True(Of(lane.GetProperty("axis"), "box", "top") >= Of(lane, "titleBox", "bottom") - Tolerance, $"the months are not under the title: {m}");
+                Assert.True(Of(lane, "track", "top") >= Of(lane.GetProperty("axis"), "box", "bottom") - Tolerance, $"the lane is not under its months: {m}");
+                Assert.True(Of(lane, "countBox", "top") >= Of(lane, "track", "bottom") - Tolerance, $"the count is not under the lane: {m}");
+                Assert.True(Math.Abs(Of(lane, "track", "width") - Of(lane, "box", "width")) <= Tolerance, $"the lane is not the block's width: {m}");
+            }
+        }
+
+        AssertFits(m);
+    }
+
+    /// <summary>A tooltip by the pointer, then by the keyboard alone, and then in the team's words.</summary>
+    private async Task ReadTooltipsAsync(E2eHarness harness, Deadline deadline, LaneSeed s, Dictionary<int, string> words)
+    {
+        var page = harness.Page!;
+        var twelve = $"{FirstLane} .hatch-ambition-lane__dot:text-is(\"12\")";
+        var statements = Enumerable.Range(3, 12).Select(i => $"{TitleRunning}, part {i}").ToList();
+        await SetThemeAsync(harness, deadline, "light");
+
+        async Task<JsonElement> CalloutAsync(string label, string heading)
+        {
+            await harness.WaitForFunctionAsync(
+                deadline, $"waiting for the tooltip: {label}",
+                "(heading) => document.querySelector('.hatch-callout__heading')?.textContent === heading", heading);
+            var read = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the tooltip: {label}", CalloutScript);
+            output.WriteLine($"tooltip {label}: {read}");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-lanes-tooltip-{label}")}");
+            Assert.Equal(1, read.GetProperty("open").GetInt32());
+            Assert.True(read.GetProperty("inside").GetBoolean(), $"the tooltip leaves the viewport: {read}");
+            return read;
+        }
+
+        static List<string?> List(JsonElement el, string property) => el.GetProperty(property).EnumerateArray().Select(v => v.GetString()).ToList();
+
+        // The pointer, on the day of twelve: the day, each statement and the epic by its title, with no key.
+        await deadline.BoundAsync("resting on the dot of twelve", () => page.Locator(twelve).HoverAsync());
+        var hovered = await CalloutAsync("hover", words[20]);
+        Assert.Equal([.. statements, TitleEpic], List(hovered, "items"));
+        Assert.Equal(["Landed"], List(hovered, "landed"));
+        await deadline.BoundAsync("moving off", () => page.Mouse.MoveAsync(0, 0));
+        await harness.WaitForHiddenAsync(deadline, Callout);
+
+        // The keyboard: from Share, the next stop is the first lane's bar, then its first dot.
+        await deadline.BoundAsync("focusing Share", () => page.Locator(".hatch-ambition-report-share .hatch-menu__trigger").FocusAsync());
+        await harness.PressKeyAsync(deadline, "Tab");
+        var ran = $"Started {words[60]}, 60 days so far";
+        var bar = await CalloutAsync("keyboard-bar", ran);
+        Assert.Equal(ran, bar.GetProperty("focused").GetString());
+
+        await harness.PressKeyAsync(deadline, "Tab");
+        var merged = await CalloutAsync("keyboard-merged", "2 delivered on 2 days");
+        Assert.Equal([words[40], words[39]], List(merged, "dates"));
+        Assert.Equal([$"{TitleRunning}, part 1", $"{TitleRunning}, part 2"], List(merged, "items"));
+        Assert.Equal(merged.GetProperty("id").GetString(), merged.GetProperty("describedBy").GetString());
+
+        await harness.PressKeyAsync(deadline, "Escape");
+        await harness.WaitForHiddenAsync(deadline, Callout);
+
+        // The team reads the key beside the epic's title, and beside the ambition's.
+        await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+        await WaitForReaderAsync(harness, deadline, "Team");
+        await deadline.BoundAsync("resting on the dot of twelve again", () => page.Locator(twelve).HoverAsync());
+        var team = await CalloutAsync("team", words[20]);
+        Assert.Equal($"{TitleEpic} {s.EpicKey}", List(team, "items")[^1]);
+
+        var m = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the lanes for the team", LanesScript);
+        output.WriteLine($"team: {m}");
+        output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, "ambition-lanes-desktop-team")}");
+        var first = m.GetProperty("lanes").EnumerateArray().First();
+        Assert.Equal($"{TitleRunning} {s.AmbitionKey}", first.GetProperty("title").GetString());
+        Assert.Equal("15 of 16 hold", first.GetProperty("count").GetString());
+    }
+
+    /// <summary>The WCAG contrast of two <c>rgb(...)</c> colours as the browser computed them.</summary>
+    private static double Contrast(string a, string b)
+    {
+        static double Luminance(string colour)
+        {
+            var c = colour[(colour.IndexOf('(') + 1)..colour.IndexOf(')')]
+                .Split(',')
+                .Take(3)
+                .Select(part => double.Parse(part, CultureInfo.InvariantCulture) / 255)
+                .Select(v => v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4))
+                .ToArray();
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        }
+
+        var (one, two) = (Luminance(a), Luminance(b));
+        return (Math.Max(one, two) + 0.05) / (Math.Min(one, two) + 0.05);
+    }
+
+    /// <summary>What the lanes case filed, and the instant every date was put back from.</summary>
+    private sealed record LaneSeed(DateTimeOffset Now, string AmbitionKey, string EpicKey);
+
+    /// <summary>
+    /// Two ambitions started in the past. The first, 60 days ago and under way,
+    /// with sixteen capabilities: one held 40 days ago and one 39, twelve held 20
+    /// days ago - the day the epic under it closed - and one 5 days ago. The
+    /// second, started 30 days ago and finished 4 days ago, with three, two of
+    /// them held 12 and 10 days ago.
+    /// </summary>
+    private static async Task<LaneSeed> SeedLanesAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board[board.IndexOf(terminal) - 2];
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+        var now = DateTimeOffset.UtcNow;
+        var delivered = new Dictionary<long, DateTimeOffset>();
+
+        async Task<IssueDto> FileAmbitionAsync(string title, int capabilities, int[] heldDaysAgo)
+        {
+            var ambition = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "ambition", title, null, null, null, null));
+            for (var i = 0; i < capabilities; i++)
+            {
+                var capability = (await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i + 1}", "Look at it and count"))).Id;
+                if (i >= heldDaysAgo.Length) continue;
+
+                await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities/{capability}/verdicts", new("holds", "the staging flow", "aaa1111"));
+                delivered[capability] = now.AddDays(-heldDaysAgo[i]);
+            }
+
+            return ambition;
+        }
+
+        var running = await FileAmbitionAsync(TitleRunning, 16, [40, 39, .. Enumerable.Repeat(20, 12), 5]);
+        var done = await FileAmbitionAsync(TitleDone, 3, [12, 10]);
+        var epic = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "epic", TitleEpic, null, running.Key, null, null));
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        async Task<EfHatchIssue> IssueAsync(IssueDto dto)
+        {
+            Assert.True(IssueKey.TryParse(dto.Key, out var projectKey, out var number));
+            return await db.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        var runningIssue = await IssueAsync(running);
+        runningIssue.StatusId = implementation.Id;
+        runningIssue.StartedAt = now.AddDays(-60);
+        var doneIssue = await IssueAsync(done);
+        doneIssue.StatusId = terminal.Id;
+        doneIssue.StartedAt = now.AddDays(-30);
+        doneIssue.ClosedAt = now.AddDays(-4);
+        var landed = await IssueAsync(epic);
+        landed.StatusId = terminal.Id;
+        landed.ClosedAt = now.AddDays(-20);
+
+        foreach (var issue in new[] { runningIssue, doneIssue })
+        {
+            var events = await db.IssueEvents
+                .Where(e => e.IssueId == issue.Id && (e.Kind == EfHatchIssueEvent.CapabilityAdded || e.Kind == EfHatchIssueEvent.CapabilityJudged))
+                .ToListAsync();
+            foreach (var e in events)
+            {
+                if (e.Kind == EfHatchIssueEvent.CapabilityAdded)
+                {
+                    e.At = issue.StartedAt!.Value;
+                    continue;
+                }
+
+                using var payload = JsonDocument.Parse(e.Payload!);
+                e.At = delivered[payload.RootElement.GetProperty("id").GetInt64()];
+            }
+        }
+
+        foreach (var verdict in await db.CapabilityVerdicts.Where(v => delivered.Keys.Contains(v.CapabilityId)).ToListAsync())
+            verdict.CreatedAt = delivered[verdict.CapabilityId];
+
+        await db.SaveChangesAsync();
+
+        return new LaneSeed(now, running.Key, epic.Key);
+    }
 
     /// <summary>The toolbar, its three controls and their sizes, the reader the browser remembers, and the clipboard's last write, read in one script so they are one moment.</summary>
     private const string ToolbarScript = """

@@ -958,6 +958,54 @@ The figures, each in the words of the reader the report is written for:
 Client view shows no money and no key anywhere. On a phone the cells go two by
 two and the fifth takes a row of its own; nothing scrolls sideways.
 
+#### Reading a lane
+
+Under the figures, **Where each ambition stands** draws one lane for each
+ambition the report counts, in the same order. It comes from the same read as
+the figures, and draws nothing while that read is on its way, where it failed or
+where no ambition is counted.
+
+On the left of a lane are the ambition's title, a small capability bar and "7 of
+9 delivered". Written for the team it reads "7 of 9 hold", with the ambition's
+key beside the title.
+
+One time axis serves every lane. It runs from a week before the earliest start
+to a week past today, with the months along the top. On a long axis only every
+second month, or every third and so on, is named, so the names do not run
+together. An axis that crosses a year says the year on its first name and on
+each January. Today is the dark line down the lanes, under the **Today** pill.
+Every day is your own day, not the server's.
+
+- **The pale bar** is the run so far, from the day the ambition started to
+  today. A finished ambition's bar ends on the day it finished, and "Finished 12
+  Jan" follows it, past today's line where the bar ends close to it. An ambition
+  with no recorded start has no bar.
+- **A green dot** sits on each day capabilities were delivered, with the number
+  inside it. The days are those of the whole run, not only the period
+  **Covering** names. Days whose dots would overlap are drawn as one dot holding
+  the sum, so a narrower window merges more of them. A day before the axis
+  begins, such as a verdict recorded well before the start, sits at the left
+  edge.
+
+Both have a tooltip, which opens when the pointer rests on the mark or when the
+keyboard reaches it: **Tab** moves from mark to mark, and **Escape** closes the
+tooltip. A touch does not open one. The bar's says "Started 3 Nov, 26 days so
+far", or the start, the finish and the days between. A dot's says the day, each
+capability delivered that day by its statement, and under **Landed** each epic
+that reached a closing column that day, by its title; the team also reads the
+epic's key. A merged dot lists each of its days.
+
+A screen reader hears each lane as a sentence: its title, how many capabilities
+are delivered, the day it started and on how many days capabilities were
+delivered.
+
+The legend under the chart names **The run so far**, **A day capabilities were
+delivered** and **Today**.
+
+On a phone each lane is a block: the title, a lane across the page with its own
+months and today's line, then "5 of 17 delivered", followed by the finishing day
+where there is one. Nothing scrolls sideways.
+
 ## Principles
 
 An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it. That heading, on an ambition's own description, is the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.

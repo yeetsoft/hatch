@@ -289,6 +289,29 @@ export function ticks(scale: Scale, offsetMinutes: number, locale?: string): Tic
   });
 }
 
+/** A month that begins inside a window, at its `x`, with the reader's year and
+    month (0 is January). */
+export interface MonthStart {
+  x: number;
+  year: number;
+  month: number;
+}
+
+/** Every 1st inside `[from, to]` at the reader's offset, whatever the width:
+    {@link ticks} picks days or weeks for a short window, and a chart that
+    always reads in months asks this. The caller words them. */
+export function monthStarts(scale: Scale, offsetMinutes: number): MonthStart[] {
+  if (!(scale.to > scale.from)) return [];
+
+  const shift = offsetMinutes * MINUTE_MS;
+
+  return boundaries('month', scale.from + shift, scale.to + shift).map((shifted) => {
+    const date = new Date(shifted);
+
+    return { x: xOf(scale, shifted - shift), year: date.getUTCFullYear(), month: date.getUTCMonth() };
+  });
+}
+
 /** Where now sits, or null when now is outside the window: `from` inclusive and
     `to` exclusive, so a window ending at the next midnight shows the marker
     right up to it and no marker is drawn on the edge of a finished window. */
