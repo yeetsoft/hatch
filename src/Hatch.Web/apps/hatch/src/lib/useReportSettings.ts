@@ -2,8 +2,11 @@ import { useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   coveringPeriod,
+  coveringRange,
   coveringWords,
+  periodName,
   readCovering,
+  readDates,
   readReader,
   readStoredReader,
   withCovering,
@@ -20,9 +23,11 @@ import { scopeSearch } from './scope';
  * none of them reads the address itself.
  *
  * `period` is the days it covers (`from` is null for "since each ambition
- * started", which has no one start), `covering` says which of the three choices
- * it is, `words` is how a section says it ("in these two weeks"), and `reader`
- * is Client or Team.
+ * started", which has no one start), `covering` says which choice it is - the
+ * fourth, `dates`, only where the address names two instants - `dates` holds
+ * those instants and `datesName` the period as that choice is labelled, `range`
+ * is what the read is asked with, `words` is how a section says it ("in these
+ * two weeks"), and `reader` is Client or Team.
  *
  * A press replaces the address and adds no history entry, so one Back still
  * leaves Report mode. The search is written by `scopeSearch`, so the scope
@@ -43,8 +48,12 @@ export function useReportSettings() {
   const search = params.toString();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `search` is the key; `now` is read inside
   const now = useMemo(() => new Date(), [search]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `search` is the key; the dates are read inside
+  const dates = useMemo(() => readDates(params), [search]);
 
-  const period = useMemo(() => coveringPeriod(now, covering), [now, covering]);
+  const period = useMemo(() => coveringPeriod(now, covering, dates), [now, covering, dates]);
+  const range = useMemo(() => coveringRange(period, covering, dates), [period, covering, dates]);
+  const datesName = covering === 'dates' && period.from !== null ? periodName({ from: period.from, to: period.to }, now) : null;
 
   /* A press that would write the address it already has writes nothing. */
   const write = (next: URLSearchParams) => {
@@ -62,7 +71,7 @@ export function useReportSettings() {
     write(withReader(params, next));
   };
 
-  return { now, covering, reader, period, words: coveringWords(covering), setCovering, setReader };
+  return { now, covering, reader, period, range, dates, datesName, words: coveringWords(period), setCovering, setReader };
 }
 
 export type ReportSettings = ReturnType<typeof useReportSettings>;

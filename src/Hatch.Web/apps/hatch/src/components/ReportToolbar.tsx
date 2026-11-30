@@ -12,8 +12,10 @@ const READERS: readonly { value: Reader; label: string }[] = [
   { value: 'team', label: 'Team' },
 ];
 
-/** Whether `value` is one of the periods this toolbar offers. */
-const isCovering = (value: string): value is Covering => PERIODS.some((period) => period.value === value);
+/** Whether `value` is one of the periods this toolbar offers, the named one
+    included. */
+const isCovering = (value: string): value is Covering =>
+  value === 'dates' || PERIODS.some((period) => period.value === value);
 
 /**
  * The row between the heading and the sheet in Report mode: Covering, Written
@@ -28,6 +30,7 @@ export function ReportToolbar({
   onCovering,
   onReader,
   link,
+  datesName = null,
 }: {
   covering: Covering;
   reader: Reader;
@@ -35,6 +38,9 @@ export function ReportToolbar({
   onReader: (reader: Reader) => void;
   /** The address Copy link copies, read when it is pressed. */
   link: () => string;
+  /** The period an address named by two instants, as the fourth choice reads it
+      ("2 – 15 January"). Where there is none the choice is not drawn. */
+  datesName?: string | null;
 }) {
   const { message, copy } = useCopyAnnounce();
 
@@ -54,6 +60,7 @@ export function ReportToolbar({
               {period.label}
             </option>
           ))}
+          {datesName !== null && <option value="dates">{datesName}</option>}
         </select>
       </label>
 

@@ -11,10 +11,12 @@ import { ReportLanded } from '../components/ReportLanded';
 import { ReportMasthead } from '../components/ReportMasthead';
 import { ReportNotes } from '../components/ReportNote';
 import { ReportSummary } from '../components/ReportSummary';
+import { isoDay } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { readInjected, type PrintedReport } from '../lib/printedReport';
 import { failedFigures, LOADING } from '../lib/reportFigures';
 import { reportNotes } from '../lib/reportNote';
+import { coveringPeriod, coveringWords } from '../lib/reportSettings';
 import { useAmbitionReportRead } from '../lib/useAmbitionReportRead';
 import { useLoaded } from '../lib/useLoaded';
 import { useReadyMark } from '../lib/useReadyMark';
@@ -24,8 +26,9 @@ import type { Status } from '../types';
 
 /**
  * `/ambitions/print`: the progress report laid out for Letter paper, which is
- * what the PDF prints. It takes Report mode's address - `scope`, `covering` and
- * `for` - and draws Report mode's own components, with none of the app's chrome.
+ * what the PDF prints. It takes Report mode's address - `scope`, `covering` or
+ * the dates `from` and `to`, and `for` - and draws Report mode's own
+ * components, with none of the app's chrome.
  *
  * A report put on the window is drawn as it is and nothing is read. With none,
  * the page reads what Report mode reads, as the signed-in person.
@@ -68,7 +71,7 @@ function useLightPage() {
 function ReadSheet() {
   const scope = useScope();
   const settings = useReportSettings();
-  const { report, error } = useAmbitionReportRead(settings.period.from);
+  const { report, error } = useAmbitionReportRead(settings.range);
   /* A read that fails leaves the open epics' columns unsaid, as in Report mode. */
   const columns = useLoaded<Status[]>(getStatuses);
 
@@ -91,6 +94,7 @@ function ReadSheet() {
         isScoped: scope.isScoped,
         scopeKeys: scope.keys,
         covering: settings.covering,
+        dates: settings.dates && { from: settings.dates.from.toISOString(), to: settings.dates.to.toISOString() },
         reader: settings.reader,
         written: settings.now.toISOString(),
         offsetMinutes: -settings.now.getTimezoneOffset(),
@@ -109,6 +113,11 @@ function ReadSheet() {
 export function PrintedSheet({ data }: { data: PrintedReport }) {
   const { report, statuses, projects, isScoped, scopeKeys, covering, reader, offsetMinutes } = data;
   const now = new Date(data.written);
+  const dates = data.dates ? { from: new Date(data.dates.from), to: new Date(data.dates.to) } : null;
+  /* The period, its words and the day the masthead gives, as Report mode makes them. */
+  const period = coveringPeriod(now, covering, dates);
+  const words = coveringWords(period);
+  const day = isoDay(period.to) < isoDay(now) ? period.to : now;
   const [sheet, ready] = useReadyMark();
 
   return (
@@ -122,8 +131,8 @@ export function PrintedSheet({ data }: { data: PrintedReport }) {
         <ReportMasthead
           projects={projects.map(({ logo, ...project }) => ({ ...project, logoUrl: logo }))}
           isScoped={isScoped}
-          now={now}
-          covering={covering}
+          day={day}
+          period={period}
         />
         <ReportSummary report={report} reader={reader} />
         <ReportNotes
@@ -133,7 +142,7 @@ export function PrintedSheet({ data }: { data: PrintedReport }) {
           now={now}
           canEdit={false}
         />
-        <ReportFigures report={report} error={null} reader={reader} covering={covering} now={now} />
+        <ReportFigures report={report} error={null} reader={reader} words={words} now={now} />
         {/* With no columns the chart draws no open-epic row: the cards say what is open. */}
         <AmbitionLanes report={report} reader={reader} now={now} offsetMinutes={offsetMinutes} statuses={[]} paper />
         <ReportLanded
@@ -142,6 +151,7 @@ export function PrintedSheet({ data }: { data: PrintedReport }) {
           now={now}
           offsetMinutes={offsetMinutes}
           statuses={statuses}
+          words={words}
           part="shipped"
         />
         <ReportDefinitions report={report} reader={reader} now={now} paper />
@@ -163,6 +173,7 @@ export function PrintedSheet({ data }: { data: PrintedReport }) {
           now={now}
           offsetMinutes={offsetMinutes}
           statuses={statuses}
+          words={words}
           part="stories"
         />
         <ReportComingUp report={report} reader={reader} paper />

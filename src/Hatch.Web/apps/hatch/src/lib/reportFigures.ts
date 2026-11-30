@@ -8,7 +8,7 @@
 
 import { shortDay } from './ambitionReport';
 import { unpricedLine } from './budget';
-import { coveringWords, type Covering, type Reader } from './reportSettings';
+import type { Reader } from './reportSettings';
 import { moneyPhrase } from './workLog';
 import type { AmbitionReport } from '../types';
 
@@ -84,12 +84,11 @@ export interface ReportCells {
 /** The figures of a report in words, or null where no ambition is counted and
     the sheet says one sentence instead. `now` is the reader's own moment: the
     year a date is said without. */
-export function reportCells(report: AmbitionReport, reader: Reader, covering: Covering, now: Date): ReportCells | null {
+export function reportCells(report: AmbitionReport, reader: Reader, words: string, now: Date): ReportCells | null {
   if (report.ambitions.length === 0) return null;
 
   const { totals } = report;
   const team = reader === 'team';
-  const period = coveringWords(covering);
   const counts = totals.capabilities;
 
   const waiting = counts.waitsOnPerson;
@@ -102,7 +101,7 @@ export function reportCells(report: AmbitionReport, reader: Reader, covering: Co
     delivered: {
       label: team ? 'Capabilities that hold' : 'Capabilities delivered',
       figure: `${counts.holds} of ${counts.total}`,
-      change: `+${totals.deliveredInPeriod} ${period}`,
+      change: `+${totals.deliveredInPeriod} ${words}`,
     },
     inProgress: {
       label: team ? 'In flight' : 'In progress',
@@ -110,7 +109,7 @@ export function reportCells(report: AmbitionReport, reader: Reader, covering: Co
       under: waiting > 0 ? `${epics} · ${stillWaiting}` : epics,
     },
     shipped: {
-      label: `Shipped ${period}`,
+      label: `Shipped ${words}`,
       figure: plural(totals.shippedEpics, 'epic', 'epics'),
       under: plural(totals.shippedStories, 'story', 'stories'),
     },

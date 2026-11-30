@@ -12,10 +12,12 @@ import { ReportNotes } from './ReportNote';
 import { ReportNoteDialog } from './ReportNoteDialog';
 import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
-import type { AmbitionsMode } from '../lib/ambitionReport';
+import { isoDay, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { canEditNote, reportNotes, writableProjects } from '../lib/reportNote';
 import {
+  coveringPeriod,
+  pastPeriodLine,
   DEFAULT_COVERING,
   DEFAULT_READER,
   reportLink,
@@ -44,7 +46,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
   const scope = useScope();
   const settings = useReportSettings();
 
-  const { report, error, reload } = useAmbitionReportRead(settings.period.from);
+  const { report, error, reload } = useAmbitionReportRead(settings.range);
   const { me } = useMe();
   /* The columns say where each open epic stands. A read that fails or is still
      on its way leaves the epic rows out and the rest of the report as it is. */
@@ -60,6 +62,9 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
       isScoped={scope.isScoped}
       now={settings.now}
       covering={settings.covering}
+      period={settings.period}
+      datesName={settings.datesName}
+      words={settings.words}
       reader={settings.reader}
       onCovering={settings.setCovering}
       onReader={settings.setReader}
@@ -70,6 +75,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
           settings.covering,
           settings.reader,
           scope.keys,
+          settings.dates,
         )
       }
       report={report}
@@ -94,6 +100,9 @@ export function AmbitionReportBody({
   isScoped,
   now,
   covering = DEFAULT_COVERING,
+  period = null,
+  datesName = null,
+  words = 'in these two weeks',
   reader = DEFAULT_READER,
   onCovering = () => {},
   onReader = () => {},
@@ -115,6 +124,13 @@ export function AmbitionReportBody({
   /** The period and the reader the toolbar shows. Two weeks and Client where
       left off. */
   covering?: Covering;
+  /** The days the report covers, and the period as the fourth Covering choice
+      is labelled where the address named two instants. Left off, the period is
+      the last two weeks ending on `now`. */
+  period?: { from: Date | null; to: Date } | null;
+  datesName?: string | null;
+  /** The period in words, as every section says it: "in these two weeks". */
+  words?: string;
   reader?: Reader;
   onCovering?: (covering: Covering) => void;
   onReader?: (reader: Reader) => void;
@@ -141,6 +157,9 @@ export function AmbitionReportBody({
   /* The project the note dialog is open for: null to pick one, nothing while shut. */
   const [editing, setEditing] = useState<{ projectId: number | null } | null>(null);
   const notes = reportNotes(report, projects);
+  const days = period ?? coveringPeriod(now, covering);
+  /* The last day the report covers is before today where the period has ended. */
+  const past = isoDay(days.to) < isoDay(now);
   const writable = writableProjects(report, projects);
 
   return (
@@ -148,14 +167,23 @@ export function AmbitionReportBody({
       <div className="hatch-page">
         <AmbitionsHeader mode="report" onView={onView} />
 
-        <ReportToolbar covering={covering} reader={reader} onCovering={onCovering} onReader={onReader} link={link} />
+        <ReportToolbar
+          covering={covering}
+          reader={reader}
+          onCovering={onCovering}
+          onReader={onReader}
+          link={link}
+          datesName={datesName}
+        />
+
+        {past && <p className="hatch-ambition-report-past text-muted">{pastPeriodLine(reader)}</p>}
 
         <article className="hatch-ambition-report-sheet" aria-label="Progress report">
           <ReportMasthead
             projects={projects.map((project) => ({ ...project, logoUrl: projectLogoUrl(project) }))}
             isScoped={isScoped}
-            now={now}
-            covering={covering}
+            day={past ? days.to : now}
+            period={days}
           />
           <ReportSummary report={report} reader={reader} />
           <ReportNotes
@@ -167,7 +195,7 @@ export function AmbitionReportBody({
             canEdit={canEdit}
             onEdit={(projectId) => setEditing({ projectId })}
           />
-          <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
+          <ReportFigures report={report} error={reportError} reader={reader} words={words} now={now} />
           {/* The offset the read was made at, so a day falls where the server cut it. */}
           <AmbitionLanes
             report={report}
@@ -190,6 +218,7 @@ export function AmbitionReportBody({
             now={now}
             offsetMinutes={-now.getTimezoneOffset()}
             statuses={statuses}
+            words={words}
           />
           <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
           <ReportDefinitions report={report} reader={reader} now={now} />

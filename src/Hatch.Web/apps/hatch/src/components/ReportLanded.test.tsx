@@ -98,7 +98,7 @@ describe('what landed, written for the client', () => {
   const html = render(report([PAY, QUIET]));
 
   it('is a section headed What landed, with a group for the ambition that landed something', () => {
-    expect(html).toMatch(/<section class="hatch-ambition-landed" aria-labelledby="[^"]+"><h3[^>]*>What landed<\/h3>/);
+    expect(html).toMatch(/<section class="hatch-ambition-landed" aria-labelledby="[^"]+"><h3[^>]*>Landed in these two weeks<\/h3>/);
     expect(count(html, 'class="hatch-ambition-landed__group"')).toBe(1);
     expect(html).not.toContain('Nothing yet');
     expect(text(html)).toContain('|Pay by card|2 epics shipped, 2 stories landed|');
@@ -175,7 +175,7 @@ describe('where there is little to draw', () => {
   it('says nothing landed in the period', () => {
     const html = render(report([QUIET]));
 
-    expect(text(html)).toContain('|What landed|Nothing landed in this period.|');
+    expect(text(html)).toContain('|Landed in these two weeks|Nothing landed in this period.|');
     expect(html).not.toContain('hatch-ambition-landed__group');
   });
 

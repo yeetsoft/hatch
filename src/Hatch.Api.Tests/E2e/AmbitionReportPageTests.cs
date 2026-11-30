@@ -32,7 +32,8 @@ namespace Hatch.Api.Tests.E2e;
 /// lanes' (<c>TheLanes_*</c>), dated the same way, and HA-2890 the likely
 /// finish's on them (<c>TheForecast_*</c>). HA-2871 adds the cards'
 /// (<c>TheCards_*</c>), seeded the same way, and HA-2872 the cases for what
-/// landed, under the cards (<c>TheLanded_*</c>).</para>
+/// landed, under the cards (<c>TheLanded_*</c>). HA-2899 adds the one for a link
+/// that names its dates (<c>TheDates_*</c>).</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -471,6 +472,226 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 deadline, "waiting for the fifth cell to go", "() => document.querySelectorAll('.hatch-ambition-report-cell').length === 4");
             await Task.Delay(500);
             lock (reads) Assert.Equal(asked, reads.Count);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheDates_ReadAtTheDeskProfile() => RunDatesAsync("AmbitionDatesDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheDates_ReadAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunDatesAsync("AmbitionDatesPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    private static readonly string[] FullMonths =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+    /// <summary>The window a link names, in the page's own days: fourteen of them, ending yesterday at 09:00 local. Read from the page, so it holds in whatever zone the browser is in.</summary>
+    private const string DatesWindowScript = """
+        () => {
+          const iso = (d) => d.toISOString().replace(/\.\d+Z$/, 'Z');
+          const to = new Date();
+          to.setDate(to.getDate() - 1);
+          to.setHours(9, 0, 0, 0);
+          const from = new Date(to);
+          from.setDate(from.getDate() - 14);
+          const first = new Date(from);
+          first.setDate(first.getDate() + 1);
+          const day = (d) => ({ day: d.getDate(), month: d.getMonth(), year: d.getFullYear() });
+          return { from: iso(from), to: iso(to), first: day(first), last: day(to), thisYear: new Date().getFullYear() };
+        }
+        """;
+
+    /// <summary>The masthead, the words in one figure, the summary, the landed heading, the past-period line, the Covering choices and the page's width, read in one script so they are one moment.</summary>
+    private const string DatesScript = """
+        () => {
+          const text = (selector) => document.querySelector(selector)?.textContent ?? null;
+          const cells = [...document.querySelectorAll('.hatch-ambition-report-cell')];
+          const select = document.querySelector('.hatch-ambition-report-control select');
+          const toolbar = document.querySelector('.hatch-ambition-report-toolbar');
+          const right = (el) => (el ? el.getBoundingClientRect().right : null);
+          return {
+            search: location.search,
+            date: text('.hatch-ambition-report-date'),
+            period: text('.hatch-ambition-report-period'),
+            summary: text('.hatch-ambition-report-summary'),
+            shipped: cells[2]?.querySelector('.hatch-ambition-report-cell__label')?.textContent ?? null,
+            change: cells[0]?.querySelector('.hatch-ambition-report-cell__under')?.textContent ?? null,
+            landed: text('.hatch-ambition-landed__heading'),
+            past: text('.hatch-ambition-report-past'),
+            value: select?.value ?? null,
+            options: [...(select?.options ?? [])].map((o) => ({ value: o.value, text: o.textContent, selected: o.selected })),
+            selectRight: right(select),
+            toolbarRight: right(toolbar),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+          };
+        }
+        """;
+
+    /// <summary>"2 – 15 January 2027", the masthead's way: the year always.</summary>
+    private static string DatesRange(JsonElement first, JsonElement last)
+    {
+        string Part(JsonElement d, bool month, bool year) =>
+            $"{d.GetProperty("day").GetInt32()}{(month ? " " + FullMonths[d.GetProperty("month").GetInt32()] : "")}{(year ? " " + d.GetProperty("year").GetInt32() : "")}";
+
+        var sameYear = first.GetProperty("year").GetInt32() == last.GetProperty("year").GetInt32();
+        var sameMonth = first.GetProperty("month").GetInt32() == last.GetProperty("month").GetInt32();
+
+        return $"{Part(first, !sameYear || !sameMonth, !sameYear)} – {Part(last, true, true)}";
+    }
+
+    /// <summary>The same period as the Covering choice is labelled: a year only on an end that is not in this year.</summary>
+    private static string DatesLabel(JsonElement first, JsonElement last, int thisYear)
+    {
+        string Part(JsonElement d, bool month, bool year) =>
+            $"{d.GetProperty("day").GetInt32()}{(month ? " " + FullMonths[d.GetProperty("month").GetInt32()] : "")}{(year ? " " + d.GetProperty("year").GetInt32() : "")}";
+
+        var (firstYear, lastYear) = (first.GetProperty("year").GetInt32(), last.GetProperty("year").GetInt32());
+        if (firstYear != lastYear) return $"{Part(first, true, firstYear != thisYear)} – {Part(last, true, lastYear != thisYear)}";
+
+        var sameMonth = first.GetProperty("month").GetInt32() == last.GetProperty("month").GetInt32();
+
+        return $"{Part(first, !sameMonth, false)} – {Part(last, true, lastYear != thisYear)}";
+    }
+
+    /// <summary>
+    /// HA-2899's page criteria, rendered: a report link that names two dates.
+    /// The figures' seed, then a link whose <c>from</c> and <c>to</c> are
+    /// fourteen days ending yesterday at 09:00 in the page's own zone, opened in
+    /// both themes. The masthead, the words in one figure, the summary and the
+    /// landed heading are read in one script and each says "in these two weeks";
+    /// the past-period line and the fourth Covering choice are there; the read
+    /// was asked with exactly the two instants. Pressing Written for keeps the
+    /// dates, and pressing "Last 2 weeks" takes them out of the address. At the
+    /// phone profile the choice fits its row and nothing scrolls sideways.
+    /// </summary>
+    private async Task RunDatesAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the ambitions and back-dating them", () => SeedFiguresAsync(baseUrl, harness.Services));
+
+            var asked = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", context =>
+            {
+                context.Request += (_, request) =>
+                {
+                    if (new Uri(request.Url).AbsolutePath == "/api/ambitions/report") lock (asked) asked.Add(request.Url);
+                };
+                return Task.CompletedTask;
+            }, reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, FiguresGroup);
+
+            var window = await harness.EvaluateAsync<JsonElement>(deadline, "working out the dates in the page's own days", DatesWindowScript);
+            var (from, to) = (window.GetProperty("from").GetString()!, window.GetProperty("to").GetString()!);
+            var (first, last, thisYear) = (window.GetProperty("first"), window.GetProperty("last"), window.GetProperty("thisYear").GetInt32());
+            var masthead = $"Covering {DatesRange(first, last)}";
+            var label = DatesLabel(first, last, thisYear);
+            var lastDay = $"{last.GetProperty("day").GetInt32()} {FullMonths[last.GetProperty("month").GetInt32()]} {last.GetProperty("year").GetInt32()}";
+            output.WriteLine($"{profileName}: from {from} to {to}, named {label}");
+
+            lock (asked) asked.Clear();
+            await harness.GoToAsync(deadline, $"ambitions?view=report&from={Uri.EscapeDataString(from)}&to={Uri.EscapeDataString(to)}");
+            await harness.WaitForVisibleAsync(deadline, FiguresGroup);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-landed__heading");
+            await UntilAsync(deadline, "waiting for the report's answer", () => { lock (asked) return asked.Count > 0; });
+
+            // The read was asked with exactly the two instants.
+            string read;
+            lock (asked) read = asked[^1];
+            var query = System.Web.HttpUtility.ParseQueryString(new Uri(read).Query);
+            Assert.Equal(DateTimeOffset.Parse(from, CultureInfo.InvariantCulture), DateTimeOffset.Parse(query["from"]!, CultureInfo.InvariantCulture));
+            Assert.Equal(DateTimeOffset.Parse(to, CultureInfo.InvariantCulture), DateTimeOffset.Parse(query["to"]!, CultureInfo.InvariantCulture));
+
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                await SetThemeAsync(harness, deadline, theme);
+                var m = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the dates, {profileName} {theme}", DatesScript);
+                output.WriteLine($"{profileName} {theme}: {m}");
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-dates-{profileName}-{theme}")}");
+
+                // The masthead gives the day the period ended in, and names it; every place the words appear says them.
+                Assert.Equal(lastDay, m.GetProperty("date").GetString());
+                Assert.Equal(masthead, m.GetProperty("period").GetString());
+                Assert.Equal("Shipped in these two weeks", m.GetProperty("shipped").GetString());
+                Assert.EndsWith(" in these two weeks", m.GetProperty("change").GetString());
+                Assert.Contains("finished in these two weeks", m.GetProperty("summary").GetString());
+                Assert.Equal("Landed in these two weeks", m.GetProperty("landed").GetString());
+
+                // One line says it covers a past period, and which parts are as they stand today.
+                var past = m.GetProperty("past").GetString()!;
+                Assert.StartsWith("This report covers a past period.", past);
+                Assert.Contains("as they stand today", past);
+
+                // The fourth choice is last, named for the period, and the one chosen.
+                var options = m.GetProperty("options").EnumerateArray().ToList();
+                Assert.Equal(
+                    ["Last 2 weeks", "Last 4 weeks", "Since each ambition started", label],
+                    options.Select(o => o.GetProperty("text").GetString()!).ToList());
+                Assert.Equal("dates", m.GetProperty("value").GetString());
+                Assert.True(options[^1].GetProperty("selected").GetBoolean(), $"the fourth choice is not the one chosen: {m}");
+
+                // Nothing scrolls sideways, and the choice fits its row.
+                Assert.True(m.GetProperty("scrollWidth").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + Tolerance, $"the document scrolls sideways: {m}");
+                Assert.True(m.GetProperty("selectRight").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + Tolerance, $"the Covering choice runs off the screen: {m}");
+                if (phone)
+                    Assert.True(m.GetProperty("toolbarRight").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + Tolerance, $"the toolbar runs off the screen: {m}");
+            }
+
+            // Written for keeps the dates.
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+            await WaitForReaderAsync(harness, deadline, "Team");
+            var kept = await SearchAsync(harness, deadline);
+            Assert.Contains("from=", kept);
+            Assert.Contains("to=", kept);
+            Assert.Contains("for=team", kept);
+
+            // Picking Last 2 weeks takes both out of the address, and the fourth choice goes with them.
+            await harness.SelectOptionAsync(deadline, ".hatch-ambition-report-control select", "2w");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the dates to leave the address",
+                "() => !new URLSearchParams(location.search).has('from') && !new URLSearchParams(location.search).has('to')");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the fourth choice to go",
+                "() => ![...document.querySelectorAll('.hatch-ambition-report-control select option')].some((o) => o.value === 'dates')");
+            var after = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the report after {profileName}'s pick", DatesScript);
+            output.WriteLine($"{profileName} after: {after}");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-dates-{profileName}-after")}");
+            var search = after.GetProperty("search").GetString()!;
+            Assert.DoesNotContain("from=", search);
+            Assert.DoesNotContain("to=", search);
+            Assert.Contains("view=report", search);
+            Assert.Equal("2w", after.GetProperty("value").GetString());
+            Assert.Equal(JsonValueKind.Null, after.GetProperty("past").ValueKind);
+            Assert.StartsWith("Covering ", after.GetProperty("period").GetString());
+            Assert.NotEqual(masthead, after.GetProperty("period").GetString());
 
             harness.AssertNoPageErrors();
         }

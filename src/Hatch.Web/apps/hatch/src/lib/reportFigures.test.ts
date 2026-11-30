@@ -33,8 +33,8 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
   summary: rows === 0 ? null : SUMMARY,
 });
 
-const cells = (r: AmbitionReport, reader: 'client' | 'team', covering: '2w' | '4w' | 'start' = '2w') => {
-  const out = reportCells(r, reader, covering, NOW);
+const cells = (r: AmbitionReport, reader: 'client' | 'team', words = 'in these two weeks') => {
+  const out = reportCells(r, reader, words, NOW);
   if (out === null) throw new Error('expected cells');
   return out;
 };
@@ -53,10 +53,11 @@ describe('the first cell', () => {
   });
 
   it.each([
-    ['4w', '+11 in these four weeks'],
-    ['start', '+11 since each ambition started'],
-  ] as const)('follows Covering: %s', (covering, words) => {
-    expect(cells(report(), 'client', covering).delivered.change).toBe(words);
+    ['in these four weeks', '+11 in these four weeks'],
+    ['since each ambition started', '+11 since each ambition started'],
+    ['from 2 to 15 January', '+11 from 2 to 15 January'],
+  ] as const)('says the words it is given: %s', (period, change) => {
+    expect(cells(report(), 'client', period).delivered.change).toBe(change);
   });
 });
 
@@ -98,13 +99,13 @@ describe('the third cell', () => {
   });
 
   it('reads one in the singular, and since-start in its own words', () => {
-    const one = cells(report({ shippedEpics: 1, shippedStories: 1 }), 'client', 'start').shipped;
+    const one = cells(report({ shippedEpics: 1, shippedStories: 1 }), 'client', 'since each ambition started').shipped;
 
     expect(one).toEqual({ label: 'Shipped since each ambition started', figure: '1 epic', under: '1 story' });
   });
 
   it('reads none as zero', () => {
-    const none = cells(report({ shippedEpics: 0, shippedStories: 0 }), 'client', '4w').shipped;
+    const none = cells(report({ shippedEpics: 0, shippedStories: 0 }), 'client', 'in these four weeks').shipped;
 
     expect(none).toEqual({ label: 'Shipped in these four weeks', figure: '0 epics', under: '0 stories' });
   });

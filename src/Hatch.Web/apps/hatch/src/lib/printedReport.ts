@@ -30,6 +30,9 @@ export interface PrintedReport {
   isScoped: boolean;
   scopeKeys: string[];
   covering: Covering;
+  /** The two instants the address named the period by, ISO 8601, where
+      `covering` is `dates`; null or left off otherwise. */
+  dates?: { from: string; to: string } | null;
   reader: Reader;
   /** The instant the report is written at, ISO 8601: Report mode's `now`. */
   written: string;

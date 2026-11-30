@@ -253,6 +253,24 @@ describe.each(['client', 'team'] as const)('the sheet on paper, written for the 
   });
 });
 
+describe('a report that names its dates', () => {
+  const html = draw('client', {
+    covering: 'dates',
+    dates: { from: new Date(2026, 9, 1, 9, 0).toISOString(), to: new Date(2026, 9, 11, 9, 0).toISOString() },
+  });
+  const [first, next] = pages(html);
+
+  it('dates the masthead with the day the period ended in, and names the period', () => {
+    expect(text(first)).toContain('|Progress report|Alpha|11 October 2026|Covering 2 – 11 October 2026|');
+  });
+
+  it('says the period in its own words on both pages', () => {
+    expect(text(first)).toContain('|Shipped from 2 to 11 October|');
+    expect(text(first)).toContain('|Landed from 2 to 11 October|');
+    expect(text(next)).toContain('|Landed from 2 to 11 October|');
+  });
+});
+
 describe('a report with nothing for page 2', () => {
   it('leaves that page empty, so it takes no sheet', () => {
     const empty = { ...REPORT, ambitions: [], comingUp: [] } as AmbitionReport;

@@ -1,6 +1,6 @@
 import { ProjectMark } from '@hatch/ui';
 import { isoDay, reportDate, reportTitle } from '../lib/ambitionReport';
-import { coveringMasthead, type Covering } from '../lib/reportSettings';
+import { coveringMasthead } from '../lib/reportSettings';
 
 /** What the masthead says of a project. */
 export interface MastheadProject {
@@ -16,13 +16,15 @@ export interface MastheadProject {
 export function ReportMasthead({
   projects,
   isScoped,
-  now,
-  covering,
+  day,
+  period,
 }: {
   projects: MastheadProject[];
   isScoped: boolean;
-  now: Date;
-  covering: Covering;
+  /** The day the masthead dates the report: today, or where the period ended
+      before today, the day it ended in. */
+  day: Date;
+  period: { from: Date | null; to: Date };
 }) {
   const { title, only } = reportTitle(projects, isScoped);
 
@@ -41,10 +43,10 @@ export function ReportMasthead({
         </h2>
       </div>
       <div className="hatch-ambition-report-when">
-        <time className="hatch-ambition-report-date" dateTime={isoDay(now)}>
-          {reportDate(now)}
+        <time className="hatch-ambition-report-date" dateTime={isoDay(day)}>
+          {reportDate(day)}
         </time>
-        <p className="hatch-ambition-report-period">{coveringMasthead(now, covering)}</p>
+        <p className="hatch-ambition-report-period">{coveringMasthead(period)}</p>
       </div>
     </header>
   );

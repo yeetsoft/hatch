@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AmbitionReportBody } from './AmbitionReport';
 import { ReportFigures } from './ReportFigures';
-import type { Covering, Reader } from '../lib/reportSettings';
+import type { Reader } from '../lib/reportSettings';
 import type { AmbitionReport, AmbitionReportTotals, Project } from '../types';
 
 /* No DOM runner: the figures are rendered from props, so what each state and
@@ -69,8 +69,8 @@ const figures = (
   read: AmbitionReport | null,
   reader: Reader = 'client',
   error: string | null = null,
-  covering: Covering = '2w',
-) => renderToStaticMarkup(<ReportFigures report={read} error={error} reader={reader} covering={covering} now={NOW} />);
+  words = 'in these two weeks',
+) => renderToStaticMarkup(<ReportFigures report={read} error={error} reader={reader} words={words} now={NOW} />);
 
 const text = (html: string) => html.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
 
@@ -156,10 +156,12 @@ describe('the spent cell', () => {
 
 describe('the period', () => {
   it.each([
-    ['4w', 'Shipped in these four weeks', '+11 in these four weeks'],
-    ['start', 'Shipped since each ambition started', '+11 since each ambition started'],
-  ] as const)('reads %s in its own words', (covering, shipped, change) => {
-    const words = text(figures(report(), 'client', null, covering));
+    ['in these four weeks', 'Shipped in these four weeks', '+11 in these four weeks'],
+    ['since each ambition started', 'Shipped since each ambition started', '+11 since each ambition started'],
+    ['from 2 to 15 January', 'Shipped from 2 to 15 January', '+11 from 2 to 15 January'],
+    ['on 29 January', 'Shipped on 29 January', '+11 on 29 January'],
+  ] as const)('says %s where the sheet is given it', (period, shipped, change) => {
+    const words = text(figures(report(), 'client', null, period));
 
     expect(words).toContain(shipped);
     expect(words).toContain(change);
