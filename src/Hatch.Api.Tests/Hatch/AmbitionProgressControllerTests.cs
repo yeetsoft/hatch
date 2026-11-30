@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,11 @@ public class AmbitionProgressControllerTests
         Assert.Equal(plain.Now, offset.Now);
         Assert.Equal(plain.ScopeSteps, offset.ScopeSteps);
         Assert.Equal(plain.AtStart, offset.AtStart);
+        // A record compares its lists by reference, so they are compared apart. The offset moves
+        // the day a Because entry is dated and nothing else.
+        Assert.Equal(4, Assert.Single(plain.Because).Added);
+        Assert.Equal(4, Assert.Single(offset.Because).Added);
+        Assert.Equal(JsonSerializer.Serialize(plain.Period), JsonSerializer.Serialize(offset.Period));
     }
 
     [Fact]
@@ -88,6 +94,7 @@ public class AmbitionProgressControllerTests
         Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 1), 1, 0)], east.Because);
         Assert.Equal(plain.Now, east.Now);
         Assert.Equal(plain.AtStart, east.AtStart);
+        Assert.Equal(JsonSerializer.Serialize(plain.Period), JsonSerializer.Serialize(east.Period));
     }
 
     [Fact]
@@ -382,7 +389,7 @@ public class AmbitionProgressControllerTests
         var row = Assert.Single(await h.ProgressAsync());
 
         Assert.Equal(
-            [new AmbitionLandedEpicDto(h.Key(first), "first"), new AmbitionLandedEpicDto(h.Key(last), "last")],
+            [new AmbitionDeliveryEpicDto(h.Key(first), "first"), new AmbitionDeliveryEpicDto(h.Key(last), "last")],
             Assert.Single(row.Deliveries).Landed);
     }
 

@@ -7,9 +7,9 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// The progress read sends the same statements for two ambitions as for twenty (HA-2864,
-/// HA-2866): the ambitions, their events, capabilities, open epics, links and closed epics
-/// are each read once, whatever the scope. Counted on Postgres, the way
-/// <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
+/// HA-2866, HA-2867): the ambitions, their events, capabilities, open epics, links, closed
+/// epics, stories and newest verdicts are each read once, whatever the scope. Counted on
+/// Postgres, the way <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
 ///
 /// <para>Both seeds give every ambition capabilities that were added, judged to hold, judged
 /// not to hold, held again and removed, as events, an open epic that serves one of them and
@@ -58,14 +58,17 @@ public class AmbitionProgressReadCostTests
             // Three capabilities were added, one removed after it held and one broke and held again:
             // two in scope, both delivered.
             Assert.All(rows, r => Assert.Equal((2, 2, 0), (r.Now.Scope, r.Now.Delivered, r.Now.Remaining)));
+            // Both of those began holding inside the default fortnight. One epic shipped in it, and its
+            // story and the open epic's story landed in it.
+            Assert.All(rows, r => Assert.Equal((2, 1, 2), (r.Period.Delivered.Count, r.Period.Epics.Count, r.Period.Stories.Count)));
             // The start of the period is read from the events already in hand: no statement more.
             // Every event falls inside the default fourteen days, so scope was empty at the start,
             // and the three adds and the one removal are two days of change.
             Assert.All(rows, r => Assert.Equal(0, r.AtStart.Scope));
             Assert.All(rows, r => Assert.Equal(
                 [new AmbitionScopeChangeDto(new DateOnly(2026, 1, 22), 3, 0), new AmbitionScopeChangeDto(new DateOnly(2026, 1, 28), 0, 1)], r.Because));
-            // Delivered on two days, with the closed epic on the first; the open epic serves one.
-            Assert.All(rows, r => Assert.Equal([1, 0], r.Deliveries.Select(d => d.Landed.Count)));
+            // Delivered on two days, with the closed epic on the second; the open epic serves one.
+            Assert.All(rows, r => Assert.Equal([0, 1], r.Deliveries.Select(d => d.Landed.Count)));
             Assert.All(rows, r => Assert.Equal([1], Assert.Single(r.OpenEpics).Serves));
         });
 
@@ -131,18 +134,30 @@ public class AmbitionProgressReadCostTests
             db.Capabilities.RemoveRange(db.Capabilities.Local.Where(c => c.Id == ids[2]));
             await db.SaveChangesAsync();
 
-            EfHatchIssue Epic(int number, int statusId, DateTimeOffset? closedAt) => new()
+            // A shipped epic that serves capability one, closed on the day capability two began holding,
+            // with a story that landed under it, and an open epic that serves capability one too, with a closed story.
+            // Their numbers follow the ambitions', so every key is unique.
+            async Task<EfHatchIssue> FileAsync(string type, int number, EfHatchIssue parent, int statusId, DateTimeOffset? closedAt)
             {
-                ProjectId = project.Id, Number = number, Type = "epic", Title = $"epic {number}", Description = "",
-                ParentId = ambition.Id, StatusId = statusId, Rank = number, ClosedAt = closedAt,
-                CreatedBy = "operator", CreatedAt = Now.AddDays(-9), UpdatedAt = Now,
-            };
+                var issue = new EfHatchIssue
+                {
+                    ProjectId = project.Id, Number = number, Type = type, Title = $"{type} {number}", Description = "",
+                    ParentId = parent.Id, StatusId = statusId, Rank = 1, ClosedAt = closedAt, ReleaseNote = closedAt is null ? null : "It landed.",
+                    CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+                };
+                db.Issues.Add(issue);
+                await db.SaveChangesAsync();
+                return issue;
+            }
 
-            var open = Epic(1000 + n, doing.Id, null);
-            db.Issues.AddRange(open, Epic(2000 + n, done.Id, Now.AddDays(-8)));
-            await db.SaveChangesAsync();
+            var first = ambitions + (n - 1) * 4 + 1;
+            var shipped = await FileAsync("epic", first, ambition, done.Id, Now.AddDays(-4));
+            await FileAsync("story", first + 1, shipped, done.Id, Now.AddDays(-5));
+            var open = await FileAsync("epic", first + 2, ambition, doing.Id, null);
+            await FileAsync("story", first + 3, open, done.Id, Now.AddDays(-2));
 
-            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = open.Id, Actor = "operator", At = Now.AddDays(-9) });
+            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = shipped.Id, Actor = "operator", At = Now.AddDays(-5) });
+            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = open.Id, Actor = "operator", At = Now.AddDays(-5) });
             await db.SaveChangesAsync();
         }
     }

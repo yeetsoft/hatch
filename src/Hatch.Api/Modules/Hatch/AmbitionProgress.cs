@@ -104,6 +104,18 @@ public static class AmbitionProgress
     }
 
     /// <summary>
+    /// The capabilities in scope and holding at <paramref name="instant"/>, each with the instant
+    /// its unbroken run of holds began: capability id to run start. A capability that held,
+    /// broke and held again is dated the second hold.
+    /// </summary>
+    public static Dictionary<long, DateTimeOffset> DeliveredRuns(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
+    {
+        var (scope, runs) = Replay(events, instant);
+
+        return Delivered(scope, runs).ToDictionary(r => r.CapabilityId, r => r.Since);
+    }
+
+    /// <summary>
     /// Each capability in scope and delivered at <paramref name="instant"/>, with the instant
     /// its unbroken run of holds began. In no particular order.
     /// </summary>
