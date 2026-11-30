@@ -1171,6 +1171,91 @@ export interface AmbitionRow {
   startStatusName: string | null;
 }
 
+/** How far a capability's work has got, the first that is true: `delivered`
+    (its newest verdict holds), `not_started` (no open epic serves it),
+    `in_review` (an open epic serving it is in the review column or right of
+    it), `building` (one is in the implementation column or right of it),
+    else `planned`. */
+export type CapabilityStage = 'delivered' | 'not_started' | 'planned' | 'building' | 'in_review';
+
+/** One capability of an ambition and the stage its work has reached, as
+    `GET /ambitions/progress` draws it. */
+export interface AmbitionProgressCapability {
+  id: number;
+  position: number;
+  /** Its written name, or the start of its statement where it has none. */
+  shortName: string;
+  stage: CapabilityStage;
+  /** It does not hold, open epics serve it, and every one of them waits on a person. */
+  waitsOnPerson: boolean;
+  /** The keys of the open epics serving it, each one of the row's `openEpics`, in that order. */
+  epicKeys: string[];
+}
+
+/** An ambition's figures at one instant. */
+export interface AmbitionProgressNow {
+  scope: number;
+  delivered: number;
+  remaining: number;
+  paceSinceStart: number | null;
+  paceRecent: number;
+  likely: { from: string; to: string; basis: 'both' | 'since-start' | 'recent' } | null;
+  /** `complete`, `too-early` or `no-pace`, where `likely` is null. */
+  reason: string | null;
+  /** With `too-early`, how many more must be delivered. */
+  needs: number | null;
+}
+
+/** One epic open beneath an ambition, as `GET /ambitions/progress` draws it. */
+export interface AmbitionProgressEpic {
+  key: string;
+  title: string;
+  /** The day it was filed, `YYYY-MM-DD`, as the reader's offset draws it. */
+  filedOn: string;
+  statusId: number;
+  statusName: string;
+  waitsOnPerson: boolean;
+  why: string | null;
+  serves: number[];
+}
+
+/** How far along one ambition is, and when it is likely done at the pace so far. */
+export interface AmbitionProgress {
+  key: string;
+  projectKey: string;
+  title: string;
+  startedAt: string | null;
+  from: string;
+  to: string;
+  now: AmbitionProgressNow;
+  atStart: AmbitionProgressNow;
+  /** Null where `now.likely` is null. `days` is signed: positive is later. */
+  moved: { kind: 'first' | 'steady' | 'sooner' | 'later'; days: number } | null;
+  because: { day: string; added: number; removed: number }[];
+  period: {
+    delivered: { id: number; position: number; statement: string; day: string }[];
+    epics: {
+      key: string;
+      title: string;
+      closedAt: string;
+      releaseNote: string | null;
+      serves: number[];
+      servesHolding: number[];
+    }[];
+    stories: { key: string; title: string; closedAt: string; epicKey: string; releaseNote: string | null }[];
+  };
+  deliveries: {
+    day: string;
+    count: number;
+    capabilities: { id: number; position: number; statement: string }[];
+    landed: { key: string; title: string }[];
+  }[];
+  scopeSteps: { at: string; scope: number }[];
+  openEpics: AmbitionProgressEpic[];
+  /** One entry per capability the ambition has now, in position order. */
+  capabilities: AmbitionProgressCapability[];
+}
+
 /** One thing that changed under an ambition, as `GET /ambitions/changes` tells
     it. A field a kind has no use for is null. */
 export interface AmbitionChangeLine {

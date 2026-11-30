@@ -476,11 +476,163 @@ public class AmbitionProgressControllerTests
         Assert.Equal([0, 2], epics.Select(e => e.Serves.Count));
     }
 
+    // ---- The stage of each capability ----
+
+    /// <summary>
+    /// An ambition with a capability in each stage: one that holds while an epic in review also serves it, one served by
+    /// an epic in review, one by an epic in implementation, one by an epic in todo, one by a held epic alone, and one
+    /// by a closed epic alone. Returns the ambition and the capabilities in that order.
+    /// </summary>
+    private static async Task<(EfHatchIssue Ambition, long[] Capabilities)> FileEveryStageAsync(Harness h)
+    {
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        long[] c = [
+            await h.AddAsync(ambition, "delivered"), await h.AddAsync(ambition, "in review"), await h.AddAsync(ambition, "building"),
+            await h.AddAsync(ambition, "planned"), await h.AddAsync(ambition, "waiting"), await h.AddAsync(ambition, "not started")];
+        await h.JudgeAsync(ambition, c[0], EfHatchCapabilityVerdict.Holds);
+
+        var reviewing = await h.FileEpicAsync(ambition, "reviewing", h.Review, rank: 1);
+        var building = await h.FileEpicAsync(ambition, "building", h.Doing, rank: 2);
+        var planned = await h.FileEpicAsync(ambition, "planned", h.Todo, rank: 3);
+        var waiting = await h.FileEpicAsync(ambition, "waiting", h.Todo, rank: 4, held: true);
+        var closed = await h.FileEpicAsync(ambition, "closed", h.Done, closedAt: Now, rank: 5);
+        await h.LinkAsync(reviewing, c[0]);
+        await h.LinkAsync(reviewing, c[1]);
+        await h.LinkAsync(building, c[2]);
+        await h.LinkAsync(planned, c[3]);
+        await h.LinkAsync(waiting, c[4]);
+        await h.LinkAsync(closed, c[5]);
+
+        return (ambition, c);
+    }
+
+    [Fact]
+    public async Task EachCapability_CarriesItsStage_InPositionOrder()
+    {
+        var h = await NewAsync();
+        var (_, c) = await FileEveryStageAsync(h);
+
+        var entries = Assert.Single(await h.ProgressAsync()).Capabilities;
+
+        Assert.Equal(c, entries.Select(e => e.Id));
+        Assert.Equal([1, 2, 3, 4, 5, 6], entries.Select(e => e.Position));
+        Assert.Equal(
+            ["delivered", "in_review", "building", "planned", "planned", "not_started"],
+            entries.Select(e => e.Stage));
+        Assert.Equal([false, false, false, false, true, false], entries.Select(e => e.WaitsOnPerson));
+        Assert.Equal(
+            ["delivered", "in review", "building", "planned", "waiting", "not started"],
+            entries.Select(e => e.ShortName));
+    }
+
+    [Fact]
+    public async Task TheStages_AgreeWithTheAmbitionsRowsFourCounts_AndNameOnlyItsOpenEpics()
+    {
+        var h = await NewAsync();
+        var (ambition, c) = await FileEveryStageAsync(h);
+        // A second epic serving the planned capability and the building one: the furthest along decides.
+        var both = await h.FileEpicAsync(ambition, "both", h.Todo, rank: 6);
+        await h.LinkAsync(both, c[2]);
+        await h.LinkAsync(both, c[3]);
+
+        var row = Assert.Single(await h.AmbitionsAsync());
+        var progress = Assert.Single(await h.ProgressAsync());
+        var entries = progress.Capabilities;
+
+        Assert.Equal((1, 1, 4, 1), (row.Holds, row.NotStarted, row.InFlight + row.WaitsOnPerson, row.WaitsOnPerson));
+        Assert.Equal(row.Holds, entries.Count(e => e.Stage == "delivered"));
+        Assert.Equal(row.NotStarted, entries.Count(e => e.Stage == "not_started"));
+        Assert.Equal(
+            row.InFlight + row.WaitsOnPerson,
+            entries.Count(e => e.Stage is "planned" or "building" or "in_review"));
+        Assert.Equal(row.WaitsOnPerson, entries.Count(e => e.WaitsOnPerson));
+
+        // Each key is one of the row's own open epics, in that order.
+        var open = progress.OpenEpics.Select(e => e.Key).ToList();
+        Assert.All(entries, e => Assert.Equal(open.Where(e.EpicKeys.Contains), e.EpicKeys));
+        Assert.Empty(entries[5].EpicKeys);
+        Assert.Equal(2, entries[3].EpicKeys.Count);
+        Assert.Equal("building", entries[2].Stage);
+        Assert.Equal("planned", entries[3].Stage);
+    }
+
+    [Fact]
+    public async Task RenamingEveryColumn_ReadsTheSameStages()
+    {
+        var h = await NewAsync();
+        await FileEveryStageAsync(h);
+        var before = Assert.Single(await h.ProgressAsync()).Capabilities.Select(e => e.Stage).ToList();
+
+        foreach (var status in await h.Db.Statuses.ToListAsync()) status.Name = $"column {status.Id * 7}";
+        await h.Db.SaveChangesAsync();
+
+        var after = Assert.Single(await h.ProgressAsync()).Capabilities.Select(e => e.Stage).ToList();
+
+        Assert.Equal(["delivered", "in_review", "building", "planned", "planned", "not_started"], before);
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public async Task FromAndTo_MoveNoEntry()
+    {
+        var h = await NewAsync();
+        await FileEveryStageAsync(h);
+
+        var now = Assert.Single(await h.ProgressAsync()).Capabilities;
+        var then = Assert.Single(await h.ProgressAsync(from: Now.AddDays(-60).ToString("O"), to: Now.AddDays(-30).ToString("O"))).Capabilities;
+
+        Assert.Equal(JsonSerializer.Serialize(now), JsonSerializer.Serialize(then));
+    }
+
+    [Fact]
+    public async Task AShortName_IsTheWrittenOne_OrTheStartOfTheStatement()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var statement = string.Join(" ", Enumerable.Repeat("a long statement", 8));
+        await h.AddAsync(ambition, "its statement", name: "Its name");
+        await h.AddAsync(ambition, "short and whole");
+        await h.AddAsync(ambition, statement);
+
+        var names = Assert.Single(await h.ProgressAsync()).Capabilities.Select(e => e.ShortName).ToList();
+
+        Assert.Equal("Its name", names[0]);
+        Assert.Equal("short and whole", names[1]);
+        Assert.True(names[2].Length <= 60);
+        Assert.EndsWith("…", names[2]);
+        Assert.StartsWith("a long statement", names[2]);
+    }
+
+    [Fact]
+    public async Task AnEpicTheReadersScopeHides_IsNotNamed_AndLeavesItsCapabilityNotStarted()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var capability = await h.AddAsync(ambition, "served from elsewhere");
+        var hidden = await h.FileEpicAsync(ambition, "hidden", h.Doing, project: h.Other);
+        await h.LinkAsync(hidden, capability);
+
+        var seen = Assert.Single(Assert.Single(await h.ProgressAsync()).Capabilities);
+        Assert.Equal("building", seen.Stage);
+        Assert.Equal([h.Key(hidden)], seen.EpicKeys);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var controller = new AmbitionsController(scoped, new StubActorDirectory(), new MeScopeTests.StubCaller(null, null, null), h.Time);
+        var row = Assert.Single(Assert.IsType<AmbitionProgressDto[]>((await controller.GetProgress(null, null, null, null, 0, default)).Value));
+
+        Assert.Empty(row.OpenEpics);
+        var entry = Assert.Single(row.Capabilities);
+        Assert.Equal("not_started", entry.Stage);
+        Assert.Empty(entry.EpicKeys);
+        Assert.False(entry.WaitsOnPerson);
+    }
+
     // ---- The harness ----
 
     internal sealed class Harness
     {
         public required HatchContext Db { get; init; }
+        public required DbContextOptions<HatchContext> Options { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required AmbitionsController Ambitions { get; init; }
         public required IssueCapabilitiesController Capabilities { get; init; }
@@ -488,6 +640,7 @@ public class AmbitionProgressControllerTests
         public required int Other { get; init; }
         public required int Todo { get; init; }
         public required int Doing { get; init; }
+        public required int Review { get; init; }
         public required int Done { get; init; }
 
         private int next = 1;
@@ -495,9 +648,9 @@ public class AmbitionProgressControllerTests
         /// <summary>An issue under another, filed at <see cref="Now"/>: an epic unless a type is named.</summary>
         public async Task<EfHatchIssue> FileEpicAsync(
             EfHatchIssue parent, string title, int statusId, DateTimeOffset? closedAt = null, int rank = 1,
-            bool held = false, string type = "epic")
+            bool held = false, string type = "epic", int? project = null)
         {
-            var epic = await FileAsync(type, title, statusId, rank: rank);
+            var epic = await FileAsync(type, title, statusId, project, rank);
             epic.ParentId = parent.Id;
             epic.ClosedAt = closedAt;
             epic.Held = held;
@@ -551,9 +704,9 @@ public class AmbitionProgressControllerTests
 
         public string Key(EfHatchIssue issue) => IssueKey.Format(issue.ProjectId == ProjectId ? "AER" : "OPS", issue.Number);
 
-        public async Task<long> AddAsync(EfHatchIssue ambition, string statement)
+        public async Task<long> AddAsync(EfHatchIssue ambition, string statement, string? name = null)
         {
-            var result = await Capabilities.PostCapability(Key(ambition), new CapabilityCreateRequest(statement, "look"), default);
+            var result = await Capabilities.PostCapability(Key(ambition), new CapabilityCreateRequest(statement, "look", Name: name), default);
             return ((CapabilityDto)Assert.IsType<CreatedAtActionResult>(result.Result).Value!).Id;
         }
 
@@ -575,14 +728,16 @@ public class AmbitionProgressControllerTests
 
     internal static async Task<Harness> NewAsync()
     {
-        var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
 
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var other = new EfHatchProject { Key = "OPS", Name = "Operations", CreatedAt = Now };
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
         var doing = new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true };
+        var review = new EfHatchStatus { Name = "review", SortOrder = 35 };
         var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
-        db.AddRange(project, other, todo, doing, done);
+        db.AddRange(project, other, todo, doing, review, done);
         await db.SaveChangesAsync();
 
         var time = new FakeTimeProvider(Now);
@@ -591,6 +746,7 @@ public class AmbitionProgressControllerTests
         return new Harness
         {
             Db = db,
+            Options = options,
             Time = time,
             Ambitions = new AmbitionsController(db, new StubActorDirectory(), caller, time),
             Capabilities = new IssueCapabilitiesController(db, caller, time),
@@ -598,6 +754,7 @@ public class AmbitionProgressControllerTests
             Other = other.Id,
             Todo = todo.Id,
             Doing = doing.Id,
+            Review = review.Id,
             Done = done.Id,
         };
     }
