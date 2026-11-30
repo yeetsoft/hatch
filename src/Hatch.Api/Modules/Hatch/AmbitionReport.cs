@@ -56,20 +56,61 @@ public static class AmbitionReport
     }
 
     /// <summary>
-    /// The words for the period, read from the range alone: <c>since each ambition started</c> where
-    /// the range is <c>from=start</c>, <c>in these two weeks</c> for fourteen days, <c>in these four
-    /// weeks</c> for twenty-eight, and <c>in this period</c> for any other. A day and a tenth of slack
-    /// either side keeps a clock change inside the period from changing the words.
+    /// The first whole day of a range and its last, on the reader's own days (<paramref name="offsetMinutes"/>
+    /// east of UTC). The last is the day <paramref name="to"/> falls on. The first is the day
+    /// <paramref name="from"/> falls on where it is within that day's first hour, else the next day: the hour
+    /// absorbs a clock change, which would otherwise make the usual two weeks 13 days, since the page cuts
+    /// its midnight at the offset of the day it was and sends today's. Where no whole day comes before the
+    /// last, the range is the last day alone. Days are counted on the calendar, never as hours over 24.
     /// </summary>
-    public static string PeriodWords(bool sinceStart, DateTimeOffset from, DateTimeOffset to)
+    public static (DateOnly First, DateOnly Last) Days(DateTimeOffset from, DateTimeOffset to, int offsetMinutes)
+    {
+        var last = AmbitionProgress.DayOf(to, offsetMinutes);
+        var local = from.UtcDateTime.AddMinutes(offsetMinutes);
+        var first = DateOnly.FromDateTime(local);
+        if (local.TimeOfDay > TimeSpan.FromHours(1)) first = first.AddDays(1);
+
+        return (first > last ? last : first, last);
+    }
+
+    /// <summary>
+    /// The words for the period, from the days in its name (<see cref="Days"/>): <c>since each ambition
+    /// started</c> where the range is <c>from=start</c>; otherwise <see cref="WordsForDays"/>.
+    /// </summary>
+    public static string PeriodWords(bool sinceStart, DateTimeOffset from, DateTimeOffset to, int offsetMinutes)
     {
         if (sinceStart) return "since each ambition started";
 
-        var days = (to - from).TotalDays;
+        var (first, last) = Days(from, to, offsetMinutes);
 
-        return Math.Abs(days - 14) <= 1.1 ? "in these two weeks"
-            : Math.Abs(days - 28) <= 1.1 ? "in these four weeks"
-            : "in this period";
+        return WordsForDays(first, last);
+    }
+
+    /// <summary>
+    /// The words for a period from its first day to its last: <c>in this week</c> for seven days, <c>in these
+    /// two weeks</c> for fourteen, <c>in these four weeks</c> for twenty-eight, <c>on 29 January</c> for one,
+    /// and for any other <c>from 2 to 15 January</c>, <c>from 23 November to 6 December</c>. A year is said on
+    /// the first day only where it is not the last day's, as in <c>from 20 December 2026 to 2 January</c>.
+    /// The page makes the same words (<c>coveringWords</c> in <c>reportSettings.ts</c>); the schedule's Slack
+    /// post uses this one to name its period.
+    /// </summary>
+    public static string WordsForDays(DateOnly first, DateOnly last)
+    {
+        var days = last.DayNumber - first.DayNumber + 1;
+
+        switch (days)
+        {
+            case 1: return $"on {last.ToString("d MMMM", CultureInfo.InvariantCulture)}";
+            case 7: return "in this week";
+            case 14: return "in these two weeks";
+            case 28: return "in these four weeks";
+        }
+
+        var start = first.Year != last.Year ? first.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)
+            : first.Month != last.Month ? first.ToString("d MMMM", CultureInfo.InvariantCulture)
+            : first.Day.ToString(CultureInfo.InvariantCulture);
+
+        return $"from {start} to {last.ToString("d MMMM", CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>

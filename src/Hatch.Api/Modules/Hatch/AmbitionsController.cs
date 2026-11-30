@@ -816,7 +816,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .Select(c => new CapabilityAt(c.Id, c.IssueId, c.Position))
             .ToLookup(c => c.IssueId);
 
-        var period = AmbitionReport.PeriodWords(sinceStart, start, end);
+        var period = AmbitionReport.PeriodWords(sinceStart, start, end, offsetMinutes);
         var today = AmbitionProgress.DayOf(end, offsetMinutes);
 
         var rows = new List<AmbitionReportRowDto>(ambitions.Count);

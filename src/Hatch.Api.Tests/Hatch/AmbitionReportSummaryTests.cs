@@ -206,7 +206,7 @@ public class AmbitionReportSummaryTests
         var rows = new List<AmbitionReportRowDto> { Row("AER-1", "A"), Row("AER-2", "B", total: 1, holds: 1, finishedOn: new DateOnly(2027, 1, 5)) };
 
         Assert.StartsWith("1 ambition is running and 1 finished since each ambition started.", Summary(rows, period: "since each ambition started").Client);
-        Assert.StartsWith("1 ambition is running and 1 finished in this period.", Summary(rows, period: "in this period").Client);
+        Assert.StartsWith("1 ambition is running and 1 finished from 2 to 11 January.", Summary(rows, period: "from 2 to 11 January").Client);
     }
 
     // ---- The capability sentence ----
@@ -244,7 +244,7 @@ public class AmbitionReportSummaryTests
         var rows = new List<AmbitionReportRowDto> { Row("AER-1", "A", total: 10, holds: 4) };
 
         Assert.Contains("3 of them in these four weeks.", Summary(rows, 3, "in these four weeks").Client);
-        Assert.Contains("3 of them in this period.", Summary(rows, 3, "in this period").Client);
+        Assert.Contains("3 of them from 2 to 11 January.", Summary(rows, 3, "from 2 to 11 January").Client);
         Assert.Contains("3 of them since each ambition started.", Summary(rows, 3, "since each ambition started").Client);
     }
 
@@ -420,9 +420,9 @@ public class AmbitionReportSummaryTests
             new(new DateOnly(2027, 1, 2), 1, 0), new(new DateOnly(2027, 1, 3), 1, 0), new(new DateOnly(2027, 1, 4), 1, 0), new(new DateOnly(2027, 1, 5), 0, 1),
         };
 
-        Assert.Equal("7 capabilities were added in this period", AmbitionReport.Reason(added, "in this period", Today));
-        Assert.Equal("4 capabilities were removed in this period", AmbitionReport.Reason(removed, "in this period", Today));
-        Assert.Equal("3 capabilities were added and 1 was removed in this period", AmbitionReport.Reason(oneRemoved, "in this period", Today));
+        Assert.Equal("7 capabilities were added from 2 to 11 January", AmbitionReport.Reason(added, "from 2 to 11 January", Today));
+        Assert.Equal("4 capabilities were removed from 2 to 11 January", AmbitionReport.Reason(removed, "from 2 to 11 January", Today));
+        Assert.Equal("3 capabilities were added and 1 was removed from 2 to 11 January", AmbitionReport.Reason(oneRemoved, "from 2 to 11 January", Today));
     }
 
     [Fact]
@@ -451,34 +451,67 @@ public class AmbitionReportSummaryTests
 
     // ---- The period words ----
 
-    [Theory]
-    [InlineData(14, "in these two weeks")]
-    [InlineData(13.5, "in these two weeks")]
-    [InlineData(14.5, "in these two weeks")]
-    [InlineData(15.09, "in these two weeks")]
-    [InlineData(28, "in these four weeks")]
-    [InlineData(28.5, "in these four weeks")]
-    [InlineData(27.05, "in these four weeks")]
-    [InlineData(7, "in this period")]
-    [InlineData(30, "in this period")]
-    [InlineData(90, "in this period")]
-    [InlineData(21, "in this period")]
-    public void ThePeriodWords_FollowTheLengthOfTheRange(double days, string words)
-    {
-        var to = At(2027, 1, 14);
+    // From the days in the period's name: its first whole day to the day it ends in, on the reader's own days.
 
-        Assert.Equal(words, AmbitionReport.PeriodWords(false, to.AddDays(-days), to));
+    [Theory]
+    // Midnight to 09:00 two weeks on: the first whole day is the one the start falls on, or the next.
+    [InlineData("2027-01-02T00:00:00Z", "2027-01-15T09:00:00Z", "in these two weeks")]
+    [InlineData("2027-01-01T09:00:00Z", "2027-01-15T09:00:00Z", "in these two weeks")]
+    [InlineData("2026-12-18T09:00:00Z", "2027-01-01T09:00:00Z", "in these two weeks")]
+    // The first hour of a day counts as the start of it; a second past it does not.
+    [InlineData("2027-01-02T00:59:59Z", "2027-01-15T09:00:00Z", "in these two weeks")]
+    [InlineData("2027-01-02T01:00:00Z", "2027-01-15T09:00:00Z", "in these two weeks")]
+    [InlineData("2027-01-02T01:00:01Z", "2027-01-15T09:00:00Z", "from 3 to 15 January")]
+    // One, seven, twenty-eight, and any other.
+    [InlineData("2027-01-29T09:00:00Z", "2027-01-29T17:00:00Z", "on 29 January")]
+    [InlineData("2027-01-28T09:00:00Z", "2027-01-29T09:00:00Z", "on 29 January")]
+    [InlineData("2027-01-07T09:00:00Z", "2027-01-14T09:00:00Z", "in this week")]
+    [InlineData("2027-01-01T09:00:00Z", "2027-01-29T09:00:00Z", "in these four weeks")]
+    [InlineData("2027-01-01T09:00:00Z", "2027-01-11T09:00:00Z", "from 2 to 11 January")]
+    [InlineData("2027-01-01T09:00:00Z", "2027-01-31T09:00:00Z", "from 2 to 31 January")]
+    // Over a month end and a year end.
+    [InlineData("2026-11-23T09:00:00Z", "2026-12-07T09:00:00Z", "in these two weeks")]
+    [InlineData("2026-11-23T09:00:00Z", "2026-12-08T09:00:00Z", "from 24 November to 8 December")]
+    [InlineData("2026-12-19T09:00:00Z", "2027-01-05T09:00:00Z", "from 20 December 2026 to 5 January")]
+    [InlineData("2026-12-19T09:00:00Z", "2027-01-02T09:00:00Z", "in these two weeks")]
+    public void ThePeriodWords_FollowTheDaysInTheRangesName(string from, string to, string words)
+    {
+        Assert.Equal(words, AmbitionReport.PeriodWords(false, DateTimeOffset.Parse(from), DateTimeOffset.Parse(to), 0));
+    }
+
+    [Fact]
+    public void ThePeriodWords_FollowTheReadersOwnDays()
+    {
+        var from = DateTimeOffset.Parse("2027-01-01T22:00:00Z");
+        var to = DateTimeOffset.Parse("2027-01-15T09:00:00Z");
+
+        // 22:00 UTC on the 1st is 09:00 on the 2nd at +11 hours, so the first whole day is the 3rd.
+        Assert.Equal("from 3 to 15 January", AmbitionReport.PeriodWords(false, from, to, 660));
+        Assert.Equal("in these two weeks", AmbitionReport.PeriodWords(false, from, to, 0));
+        Assert.Equal((new DateOnly(2027, 1, 3), new DateOnly(2027, 1, 15)), AmbitionReport.Days(from, to, 660));
     }
 
     [Fact]
     public void ThePeriodWords_ForAClockChange_StayTheSame()
     {
-        var to = At(2027, 3, 29);
+        var to = At(2027, 3, 29, 10);
 
         // The page cuts from at local midnight and sends today's offset, so an hour can be lost or gained.
-        Assert.Equal("in these two weeks", AmbitionReport.PeriodWords(false, to.AddDays(-14).AddHours(-1), to));
-        Assert.Equal("in these two weeks", AmbitionReport.PeriodWords(false, to.AddDays(-14).AddHours(1), to));
-        Assert.Equal("in these four weeks", AmbitionReport.PeriodWords(false, to.AddDays(-28).AddHours(1), to));
+        Assert.Equal("in these two weeks", AmbitionReport.PeriodWords(false, At(2027, 3, 15, 23), to, 0));
+        Assert.Equal("in these two weeks", AmbitionReport.PeriodWords(false, At(2027, 3, 16, 1), to, 0));
+        Assert.Equal("in these four weeks", AmbitionReport.PeriodWords(false, At(2027, 3, 2, 1), to, 0));
+        Assert.Equal("in these four weeks", AmbitionReport.PeriodWords(false, At(2027, 3, 1, 23), to, 0));
+    }
+
+    [Fact]
+    public void TheDays_ForTheUsualTwoWeeks_AreFourteenWhateverTheHour()
+    {
+        for (var hour = 0; hour <= 1; hour++)
+        {
+            var (first, last) = AmbitionReport.Days(At(2027, 1, 16, hour), At(2027, 1, 29, 15), 0);
+
+            Assert.Equal(14, last.DayNumber - first.DayNumber + 1);
+        }
     }
 
     [Fact]
@@ -486,7 +519,7 @@ public class AmbitionReportSummaryTests
     {
         var to = At(2027, 1, 14);
 
-        Assert.Equal("since each ambition started", AmbitionReport.PeriodWords(true, to.AddDays(-14), to));
-        Assert.Equal("since each ambition started", AmbitionReport.PeriodWords(true, to, to));
+        Assert.Equal("since each ambition started", AmbitionReport.PeriodWords(true, to.AddDays(-14), to, 0));
+        Assert.Equal("since each ambition started", AmbitionReport.PeriodWords(true, to, to, 0));
     }
 }

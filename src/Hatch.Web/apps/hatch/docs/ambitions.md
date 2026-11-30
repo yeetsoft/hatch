@@ -889,6 +889,18 @@ under a touch screen each control is at least 44px tall.
   weeks** or **Since each ambition started**. Two weeks is what the page opens
   on. The address holds it as `covering=4w` or `covering=start`; two weeks
   writes nothing, and any other value of `covering` reads as two weeks.
+  The address may instead name two dates, `from` and `to`, as in
+  `/ambitions?view=report&from=2027-01-01T09:00:00Z&to=2027-01-15T09:00:00Z`.
+  Each is an instant, read as the server reads one: `2027-01-15T09:00:00Z`, a
+  date-time with an offset, or a bare date, which is midnight UTC. With both
+  there and in order, the report covers that period and no other, and the
+  likely-finish read is asked with exactly those two instants. With one missing,
+  either not an instant, or `to` before `from`, the report opens on the last
+  two weeks, as it does for an unknown `covering`. Dates in the address win
+  over `covering`. While the address names dates, **Covering** has a fourth
+  choice, named for the period, such as "2 – 15 January", and it is the one
+  chosen. Picking any of the other three takes `from` and `to` out of the
+  address. With no dates in the address the fourth choice is not drawn.
 - **Written for** is a switch, **Client | Team**, for whom the report is
   written. The address holds it as `for=client` or `for=team`. It is a wording,
   not a permission: anyone who can open the page can read either. Your choice
@@ -900,11 +912,14 @@ under a touch screen each control is at least 44px tall.
 - **Share** opens a menu with one item, **Copy link**. It copies the page's
   address with `view`, `covering`, `for` and the scope all written out, even
   where they are the defaults, so the link opens the same report whatever the
-  other browser remembers. The press says "Link copied" beside the menu.
+  other browser remembers. On a named period it writes `from` and `to`, to the
+  second, in place of `covering`, so the link opens that period on any day.
+  The press says "Link copied" beside the menu.
 
 Changing the period or who it is written for replaces the address and adds no
 history entry, so one press of the back button still leaves Report mode. (A
-change of mode, by contrast, is a new entry.) Download PDF is not drawn yet.
+change of mode, by contrast, is a new entry.) Changing **Written for** keeps the
+dates. Download PDF is not drawn yet.
 
 The head of the sheet reads **Progress report** over a title:
 
@@ -925,6 +940,31 @@ both, as in "23 November – 6 December 2026", and one that crosses a year names
 both years. Today is your own day, not the server's, and a date reads day then
 month in every browser, whatever its locale. On a phone the date and the period
 stack under the title.
+
+A period named by two dates is named from its first whole day to the day it
+ends in, on your own days. One from 1 January at 09:00 to 15 January at 09:00 is
+"2 – 15 January" (the masthead reads "Covering 2 – 15 January 2027"), and the
+one before it, from 18 December at 09:00, is "19 December 2026 – 1 January". A
+start in the first hour of a day counts as the start of it, so a clock change
+inside the usual two weeks does not make it 13 days. Where the period holds no
+whole day before the day it ends in, it is named for that day alone, "29
+January". The choice's label carries a year only on an end that is not in this
+year; the masthead always does.
+
+Every section says the period in one set of words, made from the days in its
+name: seven days is "in this week", fourteen "in these two weeks", twenty-eight
+"in these four weeks", one "on 29 January", and any other "from 2 to 15
+January" (or "from 23 November to 6 December", or "from 20 December 2026 to 2
+January"). The summary, the figures and the heading over what landed all use
+them.
+
+Where the period ended before today, the masthead gives the day it ended in
+where it would give today's date, and one line under the toolbar says so: "This
+report covers a past period", and which parts are as they stand today. A
+capability's state is read live, so the ambitions listed, the capability
+counts, the open epics, each stage, what comes next, the spend (Team only) and
+the team's note are as they stand today. The likely finish, what was delivered,
+what landed and why the scope moved are as they were at the end of the period.
 
 Under the masthead is one paragraph that says where the ambitions stand. It is
 built from the figures below it and from nothing else: no session writes it, so
@@ -1222,7 +1262,8 @@ it uses the board's words: holds, in flight, waiting on a person and not started
 
 #### What landed
 
-Under the cards, **What landed** lists what was delivered in the period, grouped
+Under the cards, a section headed with the period's words, such as "Landed in
+these two weeks", lists what was delivered in the period, grouped
 by ambition. It says what is behind the green dots. It comes from the same read
 as the figures, from each row's [period](#what-landed-in-the-period), and makes
 no call of its own.
@@ -1266,7 +1307,7 @@ for the page scrolls inside its note.
 
 #### Coming up
 
-Under **What landed**, a section headed **Coming up** says which ambitions come
+Under the landed section, a section headed **Coming up** says which ambitions come
 next, for a reader who asks what is next as well as what is running. It lists
 two runs, each only where it has something in it:
 

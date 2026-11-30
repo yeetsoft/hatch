@@ -12,8 +12,9 @@ import { dayOf, dayWords } from './ambitionLanes';
 import type { Reader } from './reportSettings';
 import type { AmbitionProgress, AmbitionReportRow, Status } from '../types';
 
-/** The heading over the section. */
-export const LANDED_HEADING = 'What landed';
+/** The heading over the section, in the words for the period: "Landed in these
+    two weeks". */
+export const landedHeading = (words: string): string => `Landed ${words}`;
 
 /** What the section says where no epic and no story landed. */
 export const NOTHING_LANDED = 'Nothing landed in this period.';

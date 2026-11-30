@@ -1,6 +1,6 @@
 import { CapabilityBar } from './AmbitionHeader';
 import { failedFigures, LOADING, NO_AMBITION, reportCells } from '../lib/reportFigures';
-import type { Covering, Reader } from '../lib/reportSettings';
+import type { Reader } from '../lib/reportSettings';
 import type { AmbitionReport } from '../types';
 
 /**
@@ -17,19 +17,20 @@ export function ReportFigures({
   report,
   error,
   reader,
-  covering,
+  words,
   now,
 }: {
   report: AmbitionReport | null;
   error: string | null;
   reader: Reader;
-  covering: Covering;
+  /** The period's words: "in these two weeks". */
+  words: string;
   now: Date;
 }) {
   if (error !== null) return <p className="hatch-ambition-report-message text-danger">{failedFigures(error)}</p>;
   if (report === null) return <p className="hatch-ambition-report-message text-muted">{LOADING}</p>;
 
-  const cells = reportCells(report, reader, covering, now);
+  const cells = reportCells(report, reader, words, now);
   if (cells === null) return <p className="hatch-ambition-report-message text-muted">{NO_AMBITION}</p>;
 
   const { delivered, inProgress, shipped, next, spent } = cells;

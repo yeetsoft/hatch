@@ -2,14 +2,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   coveringMasthead,
   coveringPeriod,
+  coveringRange,
   coveringWords,
+  pastPeriodLine,
+  periodDays,
+  periodName,
+  parseInstant,
   readCovering,
+  readDates,
   readReader,
   readStoredReader,
   reportLink,
   READER_STORAGE_KEY,
   withCovering,
   withReader,
+  wholeDays,
   writeStoredReader,
 } from './reportSettings';
 
@@ -144,20 +151,218 @@ describe('the days a choice covers', () => {
 
 describe('the words for a choice', () => {
   it('says each period', () => {
-    expect(coveringWords('2w')).toBe('in these two weeks');
-    expect(coveringWords('4w')).toBe('in these four weeks');
-    expect(coveringWords('start')).toBe('since each ambition started');
+    expect(coveringWords(coveringPeriod(NOW, '2w'))).toBe('in these two weeks');
+    expect(coveringWords(coveringPeriod(NOW, '4w'))).toBe('in these four weeks');
+    expect(coveringWords(coveringPeriod(NOW, 'start'))).toBe('since each ambition started');
   });
 
   it('words the masthead', () => {
-    expect(coveringMasthead(NOW, '2w')).toBe('Covering 16 – 29 November 2026');
-    expect(coveringMasthead(NOW, '4w')).toBe('Covering 2 – 29 November 2026');
-    expect(coveringMasthead(NOW, 'start')).toBe('Covering each ambition since it started');
+    expect(coveringMasthead(coveringPeriod(NOW, '2w'))).toBe('Covering 16 – 29 November 2026');
+    expect(coveringMasthead(coveringPeriod(NOW, '4w'))).toBe('Covering 2 – 29 November 2026');
+    expect(coveringMasthead(coveringPeriod(NOW, 'start'))).toBe('Covering each ambition since it started');
+  });
+});
+
+const days = (from: [number, number, number], to: [number, number, number]) => ({
+  from: new Date(from[0], from[1] - 1, from[2]),
+  to: new Date(to[0], to[1] - 1, to[2]),
+});
+
+describe('the words from the days of a period', () => {
+  it.each([
+    [days([2027, 1, 9], [2027, 1, 15]), 'in this week'],
+    [days([2027, 1, 2], [2027, 1, 15]), 'in these two weeks'],
+    [days([2027, 1, 1], [2027, 1, 28]), 'in these four weeks'],
+    [days([2027, 1, 29], [2027, 1, 29]), 'on 29 January'],
+    [days([2027, 1, 2], [2027, 1, 11]), 'from 2 to 11 January'],
+    [days([2026, 11, 23], [2026, 12, 6]), 'in these two weeks'],
+    [days([2026, 11, 23], [2026, 12, 7]), 'from 23 November to 7 December'],
+    [days([2026, 12, 20], [2027, 1, 2]), 'in these two weeks'],
+    [days([2026, 12, 20], [2027, 1, 5]), 'from 20 December 2026 to 5 January'],
+    [days([2027, 3, 20], [2027, 4, 2]), 'in these two weeks'],
+  ])('reads %j as %s', (period, words) => {
+    expect(coveringWords(period)).toBe(words);
+  });
+
+  it('counts calendar days, never hours, across a clock change', () => {
+    expect(periodDays(days([2027, 3, 15], [2027, 3, 28]))).toBe(14);
+    expect(periodDays(days([2027, 10, 18], [2027, 10, 31]))).toBe(14);
+  });
+});
+
+/* An instant is read at a stated offset, so these hold in whatever zone the runner is in. */
+describe('the whole days of a period', () => {
+  const day = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  const at = (iso: string) => new Date(iso);
+  const named = (from: string, to: string, offset = 0) => {
+    const period = wholeDays(at(from), at(to), offset);
+    return [day(period.from), day(period.to)];
+  };
+
+  it('starts from the first whole day, the day it ends in the last', () => {
+    expect(named('2027-01-01T09:00:00Z', '2027-01-15T09:00:00Z')).toEqual([
+      [2027, 1, 2],
+      [2027, 1, 15],
+    ]);
+    expect(named('2026-12-18T09:00:00Z', '2027-01-01T09:00:00Z')).toEqual([
+      [2026, 12, 19],
+      [2027, 1, 1],
+    ]);
+  });
+
+  it('counts a midnight start, and one in the first hour, as the start of that day', () => {
+    expect(named('2027-01-02T00:00:00Z', '2027-01-15T09:00:00Z')[0]).toEqual([2027, 1, 2]);
+    expect(named('2027-01-02T00:59:59Z', '2027-01-15T09:00:00Z')[0]).toEqual([2027, 1, 2]);
+    expect(named('2027-01-02T01:00:00Z', '2027-01-15T09:00:00Z')[0]).toEqual([2027, 1, 2]);
+    expect(named('2027-01-02T01:00:01Z', '2027-01-15T09:00:00Z')[0]).toEqual([2027, 1, 3]);
+  });
+
+  it('is the day it ends in alone where no whole day comes before it', () => {
+    expect(named('2027-01-29T09:00:00Z', '2027-01-29T17:00:00Z')).toEqual([
+      [2027, 1, 29],
+      [2027, 1, 29],
+    ]);
+    expect(named('2027-01-28T09:00:00Z', '2027-01-29T09:00:00Z')).toEqual([
+      [2027, 1, 29],
+      [2027, 1, 29],
+    ]);
+  });
+
+  it('cuts days at the reader own offset', () => {
+    // 22:00 UTC on the 1st is 09:00 on the 2nd at +11 hours.
+    expect(named('2027-01-01T22:00:00Z', '2027-01-15T09:00:00Z', 660)).toEqual([
+      [2027, 1, 3],
+      [2027, 1, 15],
+    ]);
+  });
+
+  it('keeps a start an hour off midnight, as a clock change leaves it, to fourteen days', () => {
+    // Midnight 13 days back, read with an offset an hour either side of the one it was cut at.
+    const to = '2027-03-29T10:00:00Z';
+    expect(periodDays(wholeDays(at('2027-03-15T23:00:00Z'), at(to), 60))).toBe(14);
+    expect(periodDays(wholeDays(at('2027-03-16T01:00:00Z'), at(to), 0))).toBe(14);
+  });
+});
+
+describe('the instants an address names', () => {
+  it.each([
+    ['2027-01-15T09:00:00Z', '2027-01-15T09:00:00.000Z'],
+    ['2027-01-15T09:00Z', '2027-01-15T09:00:00.000Z'],
+    ['2027-01-15T09:00:00', '2027-01-15T09:00:00.000Z'],
+    ['2027-01-15T10:00:00+01:00', '2027-01-15T09:00:00.000Z'],
+    ['2027-01-15T04:00:00-05:00', '2027-01-15T09:00:00.000Z'],
+    ['2027-01-15T09:00:00.987Z', '2027-01-15T09:00:00.000Z'],
+    ['2027-01-15', '2027-01-15T00:00:00.000Z'],
+  ])('reads %s', (text, iso) => {
+    expect(parseInstant(text)?.toISOString()).toBe(iso);
+  });
+
+  it.each([
+    null,
+    '',
+    'start',
+    '15 January 2027',
+    '01/15/2027',
+    '2027-02-30',
+    '2027-13-01',
+    '2027-01-15T24:00:00Z',
+    '2027-01-15 09:00:00Z',
+    '2027-01-15T09:00:00+25:00',
+  ])('does not read %j', (text) => {
+    expect(parseInstant(text)).toBeNull();
+  });
+
+  it('names a period only with both there, in order', () => {
+    expect(readDates(q('from=2027-01-01T09:00:00Z&to=2027-01-15T09:00:00Z'))).toEqual({
+      from: new Date('2027-01-01T09:00:00Z'),
+      to: new Date('2027-01-15T09:00:00Z'),
+    });
+    expect(readDates(q('from=2027-01-01&to=2027-01-01'))).not.toBeNull();
+    expect(readDates(q('from=2027-01-01'))).toBeNull();
+    expect(readDates(q('to=2027-01-01'))).toBeNull();
+    expect(readDates(q('from=2027-01-15&to=2027-01-01'))).toBeNull();
+    expect(readDates(q('from=never&to=2027-01-01'))).toBeNull();
+  });
+
+  it('beats covering, and falls back to it when no period is named', () => {
+    expect(readCovering(q('from=2027-01-01&to=2027-01-15&covering=4w'))).toBe('dates');
+    expect(readCovering(q('from=2027-01-01&covering=4w'))).toBe('4w');
+    expect(readCovering(q('from=2027-01-15&to=2027-01-01'))).toBe('2w');
+    expect(readCovering(q('from=x&to=y&covering=start'))).toBe('start');
+  });
+
+  it('is taken out of the address by any choice of the other three', () => {
+    const params = q('view=report&from=2027-01-01&to=2027-01-15&for=team');
+
+    for (const covering of ['2w', '4w', 'start'] as const) {
+      const next = withCovering(params, covering);
+      expect(next.has('from')).toBe(false);
+      expect(next.has('to')).toBe(false);
+      expect(next.get('for')).toBe('team');
+    }
+    expect(params.has('from')).toBe(true);
+  });
+
+  it('survives a change of reader', () => {
+    expect(withReader(q('from=2027-01-01&to=2027-01-15'), 'team').toString()).toBe(
+      'from=2027-01-01&to=2027-01-15&for=team',
+    );
+  });
+});
+
+describe('a named period', () => {
+  const dates = { from: new Date('2027-01-01T09:00:00Z'), to: new Date('2027-01-15T09:00:00Z') };
+  const THEN = new Date(2027, 0, 30, 12, 0);
+  const period = wholeDays(dates.from, dates.to, 0);
+
+  it('is the first whole day to the day it ends in', () => {
+    expect(coveringWords(period)).toBe('in these two weeks');
+    expect(coveringMasthead(period)).toBe('Covering 2 – 15 January 2027');
+    expect(periodName(period, THEN)).toBe('2 – 15 January');
+  });
+
+  it('says a year only on an end that is not in this year', () => {
+    expect(periodName(period, new Date(2028, 0, 3))).toBe('2 – 15 January 2027');
+    expect(periodName(days([2026, 12, 19], [2027, 1, 1]), THEN)).toBe('19 December 2026 – 1 January');
+    expect(periodName(days([2026, 11, 23], [2026, 12, 6]), THEN)).toBe('23 November – 6 December 2026');
+  });
+
+  it('names one day as that day, in the masthead too', () => {
+    const one = days([2027, 1, 29], [2027, 1, 29]);
+
+    expect(periodName(one, THEN)).toBe('29 January');
+    expect(coveringMasthead(one)).toBe('Covering 29 January 2027');
+  });
+
+  it('asks the read with exactly the two instants', () => {
+    expect(coveringRange(period, 'dates', dates)).toEqual({
+      from: '2027-01-01T09:00:00.000Z',
+      to: '2027-01-15T09:00:00.000Z',
+    });
+    expect(coveringRange(coveringPeriod(NOW, '2w'), '2w', null).to).toBeNull();
+    expect(coveringRange(coveringPeriod(NOW, 'start'), 'start', null)).toEqual({ from: 'start', to: null });
+  });
+
+  it('says which parts are as they stand today, and the spend to the team alone', () => {
+    expect(pastPeriodLine('client')).toContain('past period');
+    expect(pastPeriodLine('client')).not.toContain('spend');
+    expect(pastPeriodLine('team')).toContain('the spend');
   });
 });
 
 describe('the link that opens the same report', () => {
   const base = 'https://example.test/ambitions';
+
+  it('writes the two instants in place of covering, and covering again for the others', () => {
+    const dates = { from: new Date('2027-01-01T09:00:00Z'), to: new Date('2027-01-15T09:00:00.987Z') };
+
+    expect(reportLink(base, q('covering=4w'), 'dates', 'team', [], dates)).toBe(
+      `${base}?view=report&from=2027-01-01T09%3A00%3A00Z&to=2027-01-15T09%3A00%3A00Z&for=team`,
+    );
+    expect(reportLink(base, q('from=2027-01-01&to=2027-01-15'), '4w', 'team', [], dates)).toBe(
+      `${base}?view=report&covering=4w&for=team`,
+    );
+  });
 
   it('writes every choice out, the defaults too', () => {
     expect(reportLink(base, q(''), '2w', 'client', [])).toBe(`${base}?view=report&covering=2w&for=client`);

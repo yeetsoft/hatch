@@ -706,12 +706,14 @@ export const getAmbitions = (projectId?: number | number[]) => {
 
 /** The progress report for those ambitions: each one the report counts, and
     the totals over them. `from` is an instant, or `start` for each ambition
-    since it started; `to` is left to the server, which reads at now. The
-    reader's offset is always sent, so the days it names are theirs. */
-export const getAmbitionReport = (projectId: number | number[] | undefined, from: string) => {
+    since it started; `to` is an instant for a period that ended, and left out for
+    the server to read at now. The reader's offset is always sent, so the days
+    it names are theirs. */
+export const getAmbitionReport = (projectId: number | number[] | undefined, from: string, to: string | null = null) => {
   const params = new URLSearchParams();
   for (const id of ([] as number[]).concat(projectId ?? [])) params.append('projectId', String(id));
   params.set('from', from);
+  if (to !== null) params.set('to', to);
   params.set('offsetMinutes', String(-new Date().getTimezoneOffset()));
   return fetchJson<AmbitionReport>(`/api/ambitions/report?${params.toString()}`);
 };

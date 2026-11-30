@@ -17,6 +17,8 @@ import { projectLogoUrl } from '../lib/projectLogo';
 import { canEditNote, reportNotes, writableProjects } from '../lib/reportNote';
 import {
   coveringMasthead,
+  coveringPeriod,
+  pastPeriodLine,
   DEFAULT_COVERING,
   DEFAULT_READER,
   reportLink,
@@ -51,17 +53,18 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
   const scope = useScope();
   const settings = useReportSettings();
 
-  const from = settings.period.from?.toISOString() ?? 'start';
+  const { from, to } = settings.range;
   /* The scope in force and the period, as one string: `scope.ids` is empty until
      the provider's own project list lands, so a read made before that would be
-     unscoped, and this is what tells the two apart. */
-  const readKey = `${scope.isScoped ? scope.keys.join(',') : ''}|${from}`;
+     unscoped, and this is what tells the two apart. A new period is never drawn
+     under an old read. */
+  const readKey = `${scope.isScoped ? scope.keys.join(',') : ''}|${from}|${to ?? ''}`;
 
   const load = useCallback(async (): Promise<ReportRead | null> => {
     if (!scope.loaded) return null;
 
-    return { report: await getAmbitionReport(scope.isScoped ? scope.ids : undefined, from), readKey };
-  }, [scope.loaded, scope.isScoped, scope.ids, from, readKey]);
+    return { report: await getAmbitionReport(scope.isScoped ? scope.ids : undefined, from, to), readKey };
+  }, [scope.loaded, scope.isScoped, scope.ids, from, to, readKey]);
 
   const { data, error, reload } = useLoaded<ReportRead | null>(load);
   const { me } = useMe();
@@ -81,6 +84,9 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
       isScoped={scope.isScoped}
       now={settings.now}
       covering={settings.covering}
+      period={settings.period}
+      datesName={settings.datesName}
+      words={settings.words}
       reader={settings.reader}
       onCovering={settings.setCovering}
       onReader={settings.setReader}
@@ -91,6 +97,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
           settings.covering,
           settings.reader,
           scope.keys,
+          settings.dates,
         )
       }
       report={current ? data.report : null}
@@ -115,6 +122,9 @@ export function AmbitionReportBody({
   isScoped,
   now,
   covering = DEFAULT_COVERING,
+  period = null,
+  datesName = null,
+  words = 'in these two weeks',
   reader = DEFAULT_READER,
   onCovering = () => {},
   onReader = () => {},
@@ -136,6 +146,13 @@ export function AmbitionReportBody({
   /** The period and the reader the toolbar shows. Two weeks and Client where
       left off. */
   covering?: Covering;
+  /** The days the report covers, and the period as the fourth Covering choice
+      is labelled where the address named two instants. Left off, the period is
+      the last two weeks ending on `now`. */
+  period?: { from: Date | null; to: Date } | null;
+  datesName?: string | null;
+  /** The period in words, as every section says it: "in these two weeks". */
+  words?: string;
   reader?: Reader;
   onCovering?: (covering: Covering) => void;
   onReader?: (reader: Reader) => void;
@@ -162,6 +179,9 @@ export function AmbitionReportBody({
   /* The project the note dialog is open for: null to pick one, nothing while shut. */
   const [editing, setEditing] = useState<{ projectId: number | null } | null>(null);
   const notes = reportNotes(report, projects);
+  const days = period ?? coveringPeriod(now, covering);
+  /* The last day the report covers is before today where the period has ended. */
+  const past = isoDay(days.to) < isoDay(now);
   const writable = writableProjects(report, projects);
 
   return (
@@ -169,10 +189,19 @@ export function AmbitionReportBody({
       <div className="hatch-page">
         <AmbitionsHeader mode="report" onView={onView} />
 
-        <ReportToolbar covering={covering} reader={reader} onCovering={onCovering} onReader={onReader} link={link} />
+        <ReportToolbar
+          covering={covering}
+          reader={reader}
+          onCovering={onCovering}
+          onReader={onReader}
+          link={link}
+          datesName={datesName}
+        />
+
+        {past && <p className="hatch-ambition-report-past text-muted">{pastPeriodLine(reader)}</p>}
 
         <article className="hatch-ambition-report-sheet" aria-label="Progress report">
-          <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
+          <ReportMasthead projects={projects} isScoped={isScoped} day={past ? days.to : now} period={days} />
           <ReportSummary report={report} reader={reader} />
           <ReportNotes
             notes={notes}
@@ -183,7 +212,7 @@ export function AmbitionReportBody({
             canEdit={canEdit}
             onEdit={(projectId) => setEditing({ projectId })}
           />
-          <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
+          <ReportFigures report={report} error={reportError} reader={reader} words={words} now={now} />
           {/* The offset the read was made at, so a day falls where the server cut it. */}
           <AmbitionLanes
             report={report}
@@ -206,6 +235,7 @@ export function AmbitionReportBody({
             now={now}
             offsetMinutes={-now.getTimezoneOffset()}
             statuses={statuses}
+            words={words}
           />
           <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
           <ReportDefinitions report={report} reader={reader} now={now} />
@@ -231,13 +261,15 @@ export function AmbitionReportBody({
 function ReportMasthead({
   projects,
   isScoped,
-  now,
-  covering,
+  day,
+  period,
 }: {
   projects: Project[];
   isScoped: boolean;
-  now: Date;
-  covering: Covering;
+  /** The day the masthead dates the report: today, or where the period ended
+      before today, the day it ended in. */
+  day: Date;
+  period: { from: Date | null; to: Date };
 }) {
   const { title, only } = reportTitle(projects, isScoped);
   const logoUrl = only && projectLogoUrl(only);
@@ -257,10 +289,10 @@ function ReportMasthead({
         </h2>
       </div>
       <div className="hatch-ambition-report-when">
-        <time className="hatch-ambition-report-date" dateTime={isoDay(now)}>
-          {reportDate(now)}
+        <time className="hatch-ambition-report-date" dateTime={isoDay(day)}>
+          {reportDate(day)}
         </time>
-        <p className="hatch-ambition-report-period">{coveringMasthead(now, covering)}</p>
+        <p className="hatch-ambition-report-period">{coveringMasthead(period)}</p>
       </div>
     </header>
   );
