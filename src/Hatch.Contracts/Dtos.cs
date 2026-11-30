@@ -3446,6 +3446,7 @@ public record AmbitionRowDto(
 /// <param name="Deliveries">The reader's days on which the capabilities delivered at <paramref name="To"/> were delivered, oldest first. Not narrowed by <paramref name="From"/>.</param>
 /// <param name="ScopeSteps">Every change of the scope count up to <paramref name="To"/>, oldest first. Not narrowed by <paramref name="From"/>.</param>
 /// <param name="OpenEpics">The epics open beneath the ambition when the read is made, in rank order: <see cref="AmbitionRowDto.Open"/>'s. Not read at <paramref name="To"/>.</param>
+/// <param name="Capabilities">One entry per capability the ambition has when the read is made, in position order: the stage its work has reached and the open epics serving it. Not read at <paramref name="To"/>, and not moved by <paramref name="From"/>.</param>
 public record AmbitionProgressDto(
     string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
     DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now,
@@ -3453,7 +3454,23 @@ public record AmbitionProgressDto(
     AmbitionPeriodDto Period,
     IReadOnlyList<AmbitionDeliveryDto> Deliveries,
     IReadOnlyList<AmbitionScopeStepDto> ScopeSteps,
-    IReadOnlyList<AmbitionProgressEpicDto> OpenEpics);
+    IReadOnlyList<AmbitionProgressEpicDto> OpenEpics,
+    IReadOnlyList<AmbitionProgressCapabilityDto> Capabilities);
+
+/// <summary>One capability of an ambition and the stage its work has reached, as the progress read draws it.</summary>
+/// <param name="Id">The capability's id.</param>
+/// <param name="Position">Its number on the ambition.</param>
+/// <param name="ShortName">Its written name, or the start of its statement where it has none.</param>
+/// <param name="Stage">
+/// The first of these that is true: <c>delivered</c> - its newest verdict holds, whatever its epics say;
+/// <c>not_started</c> - no open epic serves it; <c>in_review</c> - an open epic serving it stands in the review column or right of it;
+/// <c>building</c> - one stands in the implementation column or right of it; <c>planned</c> - otherwise, which includes a board with no implementation column.
+/// An open epic is neither terminal nor deferred. No column is found by its name.
+/// </param>
+/// <param name="WaitsOnPerson">As <see cref="AmbitionRowDto.WaitsOnPerson"/> counts it: it does not hold, open epics serve it, and every one of them waits on a person.</param>
+/// <param name="EpicKeys">The keys of the open epics serving it, each one of the row's <c>OpenEpics</c>, in that order.</param>
+public record AmbitionProgressCapabilityDto(
+    long Id, int Position, string ShortName, string Stage, bool WaitsOnPerson, IReadOnlyList<string> EpicKeys);
 
 /// <summary>What one ambition delivered in a period: capabilities that came to hold, epics that shipped and stories that landed.</summary>
 /// <param name="Delivered">Capabilities in scope and holding at the period's end whose unbroken run of holds began in the period, in position order.</param>
