@@ -1325,6 +1325,19 @@ export interface AmbitionReportSummary {
   team: string;
 }
 
+/** An ambition that has not started and comes next. Mirrors AmbitionReportComingDto. */
+export interface AmbitionReportComing {
+  key: string;
+  projectKey: string;
+  title: string;
+  /** `ready` or `shaping`: the report lists no other. */
+  stage: AmbitionStage;
+  /** How many capabilities it has. */
+  capabilities: number;
+  /** The first sentence of its description; empty where it has none. */
+  summary: string;
+}
+
 /** The report in one read, as `GET /ambitions/report` answers it. Mirrors AmbitionReportDto. */
 export interface AmbitionReport {
   to: string;
@@ -1332,6 +1345,9 @@ export interface AmbitionReport {
   readAt: string;
   ambitions: AmbitionReportRow[];
   totals: AmbitionReportTotals;
+  /** The ambitions that come next, none of them among `ambitions`: those ready to
+      start and those being shaped, in board order. Read now, whatever the period. */
+  comingUp: AmbitionReportComing[];
   /** One paragraph on where the ambitions stand; null where no ambition is counted. */
   summary: AmbitionReportSummary | null;
 }

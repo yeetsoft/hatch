@@ -3512,10 +3512,21 @@ public record AmbitionProgressCapabilityDto(
 /// <param name="ReadAt">The instant the server read the board: the <c>ReadAt</c> on every row's <c>Progress</c>, and told here too so an answer with no rows still says when it was read.</param>
 /// <param name="Ambitions">One row per ambition counted, in board order.</param>
 /// <param name="Totals">What the rows add up to.</param>
+/// <param name="ComingUp">The ambitions that come next, none of them among the rows: those ready to start and those being shaped, in board order. Read now, whatever the period is.</param>
 /// <param name="Summary">One paragraph saying where the ambitions stand, built from the totals and the rows and nothing else, in both wordings; null where no ambition is counted.</param>
 public record AmbitionReportDto(
     DateTimeOffset To, DateTimeOffset ReadAt, IReadOnlyList<AmbitionReportRowDto> Ambitions, AmbitionReportTotalsDto Totals,
-    AmbitionReportSummaryDto? Summary = null);
+    IReadOnlyList<AmbitionReportComingDto> ComingUp, AmbitionReportSummaryDto? Summary = null);
+
+/// <summary>An ambition that has not started and comes next.</summary>
+/// <param name="Key">Its display key.</param>
+/// <param name="ProjectKey">The key of its project.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="Stage">Its stage, as <c>GET /api/ambitions</c> tells it: <c>ready</c> or <c>shaping</c>.</param>
+/// <param name="Capabilities">How many capabilities it has.</param>
+/// <param name="Summary">The first sentence of its description, as plain text; empty where it has none.</param>
+public record AmbitionReportComingDto(
+    string Key, string ProjectKey, string Title, string Stage, int Capabilities, string Summary);
 
 /// <summary>The report's summary paragraph, written once for each reader.</summary>
 /// <param name="Client">Written for the client: "delivered", and no key after a title.</param>

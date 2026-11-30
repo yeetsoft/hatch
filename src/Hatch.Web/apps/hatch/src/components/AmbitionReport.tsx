@@ -3,6 +3,7 @@ import { ProjectMark } from '@hatch/ui';
 import { getAmbitionReport, getStatuses } from '../api/client';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
+import { ReportComingUp } from './ReportComingUp';
 import { ReportFigures } from './ReportFigures';
 import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
@@ -85,6 +86,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
         )
       }
       report={current ? data.report : null}
+      scopeKeys={scope.keys}
       statuses={columns.data ?? undefined}
       reportError={current ? null : error}
       onView={onView}
@@ -94,7 +96,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
     the sheet - the masthead, under it the summary paragraph, under that the
-    figures, and under those a lane for each ambition. */
+    figures, under those a lane for each ambition, and last the ambitions that
+    come next. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -105,6 +108,7 @@ export function AmbitionReportBody({
   onReader = () => {},
   link = () => '',
   report = null,
+  scopeKeys = [],
   statuses = [],
   reportError = null,
   onView,
@@ -124,6 +128,8 @@ export function AmbitionReportBody({
   link?: () => string;
   /** What the report read answered, or null while it is on its way. */
   report?: AmbitionReport | null;
+  /** The projects the tab is narrowed to, kept on the links the sheet draws. */
+  scopeKeys?: string[];
   /** The board's columns, which say where each open epic stands. With none, no
       epic row is drawn. */
   statuses?: Status[];
@@ -149,6 +155,7 @@ export function AmbitionReportBody({
           offsetMinutes={-now.getTimezoneOffset()}
           statuses={statuses}
         />
+        <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
       </article>
     </div>
   );
