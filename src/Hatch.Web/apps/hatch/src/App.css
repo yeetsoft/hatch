@@ -7085,6 +7085,10 @@ input.hatch-inline-title-input {
   margin-top: var(--sp-1);
 }
 
+.hatch-capability-name {
+  font-weight: 600;
+}
+
 @media (max-width: 40rem) {
   /* Both forms, the four-column and the :has() five-column rule above - the
      second is named on its own since :has() carries its argument's own

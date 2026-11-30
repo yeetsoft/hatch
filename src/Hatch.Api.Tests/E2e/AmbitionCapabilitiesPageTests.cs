@@ -47,6 +47,11 @@ public class AmbitionCapabilitiesPageTests(ITestOutputHelper output)
     private const string EditedStatement = "An order is confirmed within a minute of being placed";
     private const string NewStatement = "Staff are told of every new order";
     private const string NewHowToTell = "Place an order and look for the notice";
+    private const string NewName = "Staff notices";
+    private const string SecondName = "Quick confirmation";
+    private const string DiscardedName = "A name nobody saved";
+
+    private const string AddNameBox = $"{Capabilities} input[aria-label=\"New capability's name, optional, up to 60 characters\"]";
 
     /// <summary>One section's text and row count, found by its title, and the page's width against the viewport's, read in one script so they are one moment.</summary>
     private const string MeasureScript = """
@@ -136,12 +141,69 @@ public class AmbitionCapabilitiesPageTests(ITestOutputHelper output)
 
             var runningNote = await harness.EvaluateOnAsync<string>(deadline, "reading the Capabilities section", Capabilities, "(el) => el.textContent");
             Assert.Contains("A session will work out what a change does to the epics in flight.", runningNote);
+            Assert.Contains("Naming a capability is not a change.", runningNote);
 
-            // Add a capability: the form puts it last, with no reload.
+            // HA-2877: a name saved alone shows on its row and adds nothing to Latest
+            // change. Counted first, before anything here makes a change of its own.
+            // The first capability stays unnamed: the reorder check below reads each
+            // row's first <p> as its statement.
+            // Both were added before the ambition ran, so the open change lists them.
+            await harness.WaitForVisibleAsync(deadline, LatestChange);
+            var before = await CountChangeEntriesAsync(harness, deadline);
+            Assert.Equal(2, before);
+
+            var editNameBox = $"input[aria-label=\"Name, up to 60 characters: {SecondStatement}\"]";
+            await harness.ClickAsync(deadline, $"{Capabilities} button[aria-label=\"Edit: {SecondStatement}\"]");
+            await harness.WaitForVisibleAsync(deadline, editNameBox);
+            Assert.Equal("", await ValueOfAsync(harness, deadline, editNameBox));
+            await ClickAndTypeAsync(harness, deadline, editNameBox, SecondName);
+            await ScrollToAsync(harness, deadline, "Capabilities");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"capabilities-name-edit-{profileName}")}");
+            await AssertNoSidewaysScrollAsync(harness, deadline, profile is not null);
+            await harness.ClickAsync(deadline, ".hatch-capability-edit button:text-is(\"Save\")");
+            await harness.WaitForVisibleAsync(deadline, $"{Capabilities} .hatch-capability-name:text-is(\"{SecondName}\")");
+            await harness.WaitForHiddenAsync(deadline, ".hatch-capability-edit");
+            await ScrollToAsync(harness, deadline, "Capabilities");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"capabilities-named-row-{profileName}")}");
+            await AssertNoSidewaysScrollAsync(harness, deadline, profile is not null);
+            // Counted after a reload: the page reads Latest change last, so a count
+            // taken as the row appears could be the one from before the write.
+            await harness.GoToAsync(deadline, $"issues/{ambition}");
+            await harness.WaitForVisibleAsync(deadline, $"{Capabilities} .hatch-capability-name:text-is(\"{SecondName}\")");
+            await harness.WaitForVisibleAsync(deadline, LatestChange);
+            Assert.Equal(before, await CountChangeEntriesAsync(harness, deadline));
+
+            // From the keyboard: Edit opens the written name, Tab goes on to the
+            // statement, and Escape leaves the row as it was.
+            await harness.ClickAsync(deadline, $"{Capabilities} button[aria-label=\"Edit: {SecondStatement}\"]");
+            await harness.WaitForVisibleAsync(deadline, editNameBox);
+            Assert.Equal(SecondName, await ValueOfAsync(harness, deadline, editNameBox));
+            await ClickAndTypeAsync(harness, deadline, editNameBox, DiscardedName);
+            await harness.PressKeyAsync(deadline, "Tab");
+            Assert.Equal(
+                $"Statement: {SecondStatement}",
+                await harness.EvaluateAsync<string>(
+                    deadline, "reading what holds focus", "() => document.activeElement?.getAttribute('aria-label') ?? ''"));
+            await harness.PressKeyAsync(deadline, "Escape");
+            await harness.WaitForHiddenAsync(deadline, ".hatch-capability-edit");
+            await harness.WaitForVisibleAsync(deadline, $"{Capabilities} .hatch-capability-name:text-is(\"{SecondName}\")");
+            var restored = await harness.EvaluateOnAsync<string>(deadline, "reading the restored section", Capabilities, "(el) => el.textContent");
+            Assert.DoesNotContain(DiscardedName, restored);
+
+            // Add a capability with a name: the form puts it last, with no reload,
+            // and empties all three fields.
+            await ClickAndTypeAsync(harness, deadline, AddNameBox, NewName);
             await ClickAndTypeAsync(harness, deadline, $"{Capabilities} input[aria-label=\"New capability's statement\"]", NewStatement);
             await ClickAndTypeAsync(harness, deadline, $"{Capabilities} input[aria-label=\"New capability's how-to-tell line\"]", NewHowToTell);
             await harness.ClickAsync(deadline, $"{Capabilities} button:text-is(\"Add a capability\")");
             await harness.WaitForVisibleAsync(deadline, $"{Capabilities} .hatch-capability-row:has-text(\"{NewStatement}\")");
+            await harness.WaitForVisibleAsync(deadline, $"{Capabilities} .hatch-capability-name:text-is(\"{NewName}\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for the add form to empty", """
+                () => {
+                  const boxes = [...document.querySelectorAll('.hatch-capability-add input')];
+                  return boxes.length === 3 && boxes.every((b) => b.value === '');
+                }
+                """);
 
             // Edit the second capability's statement in place.
             await harness.ClickAsync(deadline, $"{Capabilities} button[aria-label=\"Edit: {SecondStatement}\"]");
@@ -199,6 +261,18 @@ public class AmbitionCapabilitiesPageTests(ITestOutputHelper output)
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"capabilities-refusal-{profileName}")}");
             await harness.ClickAsync(deadline, ".hatch-capability-edit button:text-is(\"Cancel\")");
 
+            // A name past the limit is refused the same way.
+            var longName = new string('n', 61);
+            var newNameBox = $"input[aria-label=\"Name, up to 60 characters: {NewStatement}\"]";
+            await harness.ClickAsync(deadline, $"{Capabilities} button[aria-label=\"Edit: {NewStatement}\"]");
+            await harness.SetValuePastMaxLengthAsync(deadline, newNameBox, longName);
+            await harness.ClickAsync(deadline, ".hatch-capability-edit button:text-is(\"Save\")");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-capability-edit .text-danger");
+            var nameRefusal = await harness.EvaluateOnAsync<string>(deadline, "reading the name's refusal", ".hatch-capability-edit .text-danger", "(el) => el.textContent");
+            Assert.Contains("a name is one line of at most 60 characters", nameRefusal);
+            Assert.Equal(longName, await ValueOfAsync(harness, deadline, newNameBox));
+            await harness.ClickAsync(deadline, ".hatch-capability-edit button:text-is(\"Cancel\")");
+
             // Latest change shows the add, the edit and the remove - one change, not worked
             // out yet, since nothing here ran a session - with no reload.
             await harness.WaitForVisibleAsync(deadline, LatestChange);
@@ -222,6 +296,19 @@ public class AmbitionCapabilitiesPageTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    private static Task<string> ValueOfAsync(E2eHarness harness, Deadline deadline, string box) =>
+        harness.EvaluateOnAsync<string>(deadline, $"reading {box}", box, "(el) => el.value");
+
+    /// <summary>How many entries Latest change lists. The section draws only once its own read has answered.</summary>
+    private static Task<int> CountChangeEntriesAsync(E2eHarness harness, Deadline deadline) =>
+        harness.EvaluateOnAsync<int>(
+            deadline, "counting Latest change's entries", LatestChange, "(el) => el.querySelectorAll('.hatch-change-entry').length");
+
+    private static async Task AssertNoSidewaysScrollAsync(E2eHarness harness, Deadline deadline, bool phone) =>
+        AssertFits(
+            await harness.EvaluateAsync<JsonElement>(deadline, "measuring the Capabilities section", MeasureScript, "Capabilities"),
+            phone);
 
     /// <summary>Replaces what the box holds with <paramref name="text"/>, firing the events a person's typing would.</summary>
     private static async Task ClickAndTypeAsync(E2eHarness harness, Deadline deadline, string box, string text)

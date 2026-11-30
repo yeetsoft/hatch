@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { Capabilities, EpicsInFlight, Serves, type ServableCapabilities } from './IssuePage';
+import { CapabilityEditForm } from '../components/CapabilityEditor';
 import { DatedAt } from '../components/DatedAt';
 import type { Board, Capability, ChildRollup, Issue, IssueCard, IssueRollup, ServedCapability, Status } from '../types';
 
@@ -124,6 +125,19 @@ describe('Capabilities', () => {
     expect(html).not.toContain('<time');
   });
 
+  it('shows a written name above the statement', () => {
+    const html = renderCapabilities([capability({ statement: 'alpha', name: 'Ordering', shortName: 'Ordering' })]);
+
+    expect(html).toContain('<p class="hatch-capability-name">Ordering</p><p>alpha</p>');
+  });
+
+  it('draws no name line for a capability with none, whatever its short name', () => {
+    const html = renderCapabilities([capability({ statement: 'alpha', name: null, shortName: 'stand-in' })]);
+
+    expect(html).not.toContain('hatch-capability-name');
+    expect(html).not.toContain('stand-in');
+  });
+
   it('links an epic serving it with its status pill, and bare-keys one off the board', () => {
     const html = renderCapabilities(
       [capability({ servedBy: ['AER-2', 'AER-3'] })],
@@ -173,6 +187,25 @@ describe('Capabilities, editable', () => {
     expect(html).not.toContain('aria-label="Move down: beta"');
   });
 
+  it('shows the name and no control with canEdit false', () => {
+    const html = renderEditable([capability({ statement: 'alpha', name: 'Ordering' })], { canEdit: false });
+
+    expect(html).toContain('Ordering');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<input');
+  });
+
+  it('opens the add form with an optional name, ahead of the statement, held to 60 characters', () => {
+    const html = renderEditable([], { canEdit: true });
+
+    expect(html).toContain('Name (optional, up to 60 characters)');
+    const inputs = html.match(/<input[^>]*>/g) ?? [];
+    expect(inputs).toHaveLength(3);
+    expect(inputs[0]).toContain('aria-label="New capability&#x27;s name, optional, up to 60 characters"');
+    expect(inputs[0]).toContain('maxLength="60"');
+    expect(inputs[1]).toContain('statement');
+  });
+
   it('draws the add form in place of the CLI command with no capabilities', () => {
     const html = renderEditable([], { canEdit: true });
     expect(html).toContain('Add a capability');
@@ -197,6 +230,30 @@ describe('Capabilities, editable', () => {
   it('says nothing about a session for a key or a browser nobody signed into, even running', () => {
     const html = renderEditable([capability({ id: 1 })], { canEdit: false, running: true });
     expect(html).not.toContain('A session will work out');
+  });
+});
+
+describe('CapabilityEditForm', () => {
+  const renderForm = (over: Partial<Capability>): string[] =>
+    renderToStaticMarkup(
+      <CapabilityEditForm issueKey="AER-1" capability={capability(over)} onSaved={async () => {}} onCancel={() => {}} />,
+    ).match(/<input[^>]*>/g) ?? [];
+
+  it('holds the written name, first, held to 60 characters and named for its capability', () => {
+    const inputs = renderForm({ statement: 'alpha', name: 'Ordering', shortName: 'Ordering' });
+
+    expect(inputs).toHaveLength(3);
+    expect(inputs[0]).toContain('aria-label="Name, up to 60 characters: alpha"');
+    expect(inputs[0]).toContain('maxLength="60"');
+    expect(inputs[0]).toContain('value="Ordering"');
+    expect(inputs[1]).toContain('aria-label="Statement: alpha"');
+  });
+
+  it('is empty with no written name, even with a short name standing in', () => {
+    const inputs = renderForm({ statement: 'alpha', name: null, shortName: 'stand-in' });
+
+    expect(inputs[0]).toContain('value=""');
+    expect(inputs[0]).not.toContain('stand-in');
   });
 });
 
