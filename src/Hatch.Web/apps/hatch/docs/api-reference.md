@@ -766,6 +766,7 @@ not, writes nothing and answers the issue unchanged - no error either way.
 | GET | `/ambitions/changes` | What changed under the caller's ambitions since an instant: capabilities that now hold, epics carved, decisions made without a person, hold questions still open; takes `since` and a repeatable `projectId` |
 | GET | `/ambitions/progress` | How far along every ambition is and when it is likely done at the pace so far, one row each in board order; takes a repeatable `projectId`, one ambition's `key`, `from`, `to` and `offsetMinutes` |
 | GET | `/ambitions/report` | Every ambition that is running now or finished in the range, each with its progress row, the day it finished, its capabilities counted four ways, its budget and its stage, and totals over them, and a `ComingUp` list of the ambitions ready to start or being shaped; takes a repeatable `projectId`, `from` (an instant, or `start`), `to` and `offsetMinutes` |
+| GET | `/ambitions/report.pdf` | The same report as a Letter-size PDF, as an attachment named for its project and the last day of the period; takes what `/ambitions/report` takes and `written` (`client` or `team`); a `503` with a sentence where it cannot print |
 | GET | `/assignees` | Everybody an issue could belong to, plus who the caller is |
 
 All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
@@ -1099,6 +1100,27 @@ twenty-eight "in these four weeks", one "on 29 January", and any other "from 2 t
 December 2026 to 2 January", with the year, where the first day's is not the
 last's). The first hour keeps a clock change from altering them. A date reads day then month in full on the reader's own day,
 and carries its year only where that is not the year of `to`.
+
+`/ambitions/report.pdf` is that report printed: a Letter-size PDF of what the
+caller's Report mode shows, with each project's note where one was written inside
+the period. A key may read it. It takes what `/ambitions/report` takes (`projectId`,
+repeatable, `from` an instant or `start`, `to` and `offsetMinutes`), with the same
+400s in the same words, and `written`, which is `client` or `team` in any case and
+`client` where left out; any other value is a 400, `written is client or team - not
+"x"`. With neither `from` nor `to` the period is the page's two weeks: the reader's
+today and the 13 days before it, from the start of that day, not the fourteen days
+before now that `/ambitions/report` reads. The file is the caller's own read, so a
+project the caller cannot see is not in its rows, its projects, its notes or its name.
+The answer is `application/pdf` with `Content-Disposition: attachment`. The file
+name is the masthead's title words, a space, `progress`, a space, the period's last
+day as `yyyy-MM-dd` in the caller's offset, and `.pdf`. The title words are the one
+project's name where one project is in scope, the names joined as a sentence lists
+them (`A and B`, `A, B and C`) where several are chosen, and `Every project` where
+none is chosen and more than one is visible. A character a file system refuses
+(` / : * ? " < > |` and control characters) becomes a hyphen, the same on every
+platform. Where the report cannot be printed - no browser is installed, the web
+bundle is not built, or the page does not finish in time - the answer is a `503`
+whose body is the sentence saying why, and the server logs it once as a warning.
 
 ## Attachments, images and import
 
