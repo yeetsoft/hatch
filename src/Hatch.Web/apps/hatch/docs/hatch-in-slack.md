@@ -241,6 +241,47 @@ look the same way, and are described under [Goose findings](#goose-findings),
 [Trunk build messages](#trunk-build-messages). So is a runner that cannot do
 something, under [Runner failure messages](#runner-failure-messages).
 
+### A progress report
+
+A room with a [schedule](#the-progress-report) hears the progress report. The
+title names the project and the period, the body is the report's opening, there
+is a line for each ambition, then what landed, then the project's note if one was
+written. Written for the client it looks like this:
+
+```
+Demo progress report · 2 – 15 January
+2 ambitions are running. 8 of 12 capabilities are delivered, 3 of them in these two weeks.
+▰▰▰▰▰▰▰▰▱▱ Weave · 7 of 9 · likely 25 – 30 Jan · 12 days sooner
+▰▰▰▱▱▱▱▱▱▱ The Vault · 1 of 3 · too early to say · needs 2 delivered
+Landed in these two weeks
+• The chat never sees a vault value (The Vault)
+And 13 stories inside them and inside epics still in flight.
+A note from the team: Freeze starts on the 20th.
+Open the report
+```
+
+Written for the team it says "hold" where the client's says "delivered", and puts
+each ambition's key after its title:
+
+```
+Demo progress report · 2 – 15 January
+2 ambitions are running. 8 of 12 capabilities hold, 3 of them in these two weeks.
+▰▰▰▰▰▰▰▰▱▱ Weave (DEMO-12) · 7 of 9 · likely 25 – 30 Jan · 12 days sooner
+▰▰▰▱▱▱▱▱▱▱ The Vault (DEMO-13) · 1 of 3 · too early to say · needs 2 to hold
+Landed in these two weeks
+• The chat never sees a vault value (The Vault)
+And 13 stories inside them and inside epics still in flight.
+A note from the team: Freeze starts on the 20th.
+Open the report
+```
+
+**Open the report** goes to the report page, on the same period, the same
+projects and the same wording. In a workspace with an
+[app-level token](#turn-answering-on) it is a button under the message. In one
+without, it is a link on the last line, as in the examples. Where Hatch has no
+address to link to, there is neither. [What the message holds](#what-the-message-holds)
+says what each line is.
+
 ## When something is wrong
 
 Each of these is what you see, then what to do.
@@ -755,8 +796,9 @@ A room holds at most one. Two rooms give a client's copy and a team's. Removing
 the room removes its schedule.
 
 Nothing posts yet. A schedule is stored and served, and Hatch works out when it
-next posts. The job that posts, the **Share** dialog and the line on a room's
-card come after it.
+next posts. The message it will post is written ([what the message
+holds](#what-the-message-holds)). The job that posts it, the **Share** dialog and
+the line on a room's card come after it.
 
 ### Who may set one
 
@@ -806,6 +848,70 @@ days before the post's day: a week, two or four, counting the post's own day.
 The dialog's "Next post" line comes from the server and from nothing else, so the
 line and the post are one reckoning. See
 [the API reference](api-reference#chat) for the routes and what each refuses.
+
+### What the message holds
+
+The message is made from the same read as the report page and the PDF, so a
+number in the room is the number on the page. It holds no money, in either
+wording, and for the client no issue key anywhere. Each part, in the order it
+appears:
+
+1. **The title.** The project's name, then "progress report", then the period:
+   "Demo progress report · 2 – 15 January". Several projects are listed,
+   "Alpha, Beta and Gamma"; with none chosen it reads "Every project". The
+   period is the first whole day to the day it ends in, in the schedule's zone.
+   One day is that day alone. A year follows an end only where it is not this
+   year, and both ends carry one where they differ: "28 December 2026 – 4 January".
+   For a report read since each ambition started, the period is those words.
+2. **The summary.** The report's first two sentences and nothing more: how many
+   ambitions are running, complete and finished, then how many capabilities are
+   delivered ("hold", for the team) and how many of those in the period. The
+   rest of the report's paragraph is on the page.
+3. **One line for each ambition**, in the report's order. It reads: a bar, the
+   title, how many capabilities are delivered out of how many, then where it
+   stands.
+   - **The bar** is ten characters, `▰` for filled and `▱` for empty. Filled is
+     delivered over the total, times ten, rounded to the nearest and up at a
+     half: 7 of 9 is 8. It shows at least one once one is delivered, and ten only
+     when all are, so it never says nothing has happened or that all is done
+     when it has not. With no capabilities it is empty.
+   - **The likely finish** is a range of days, "25 – 30 Jan", with the year added
+     where it is not this year.
+   - **How far it moved** is the chip's words in lower case: "12 days sooner",
+     "10 days later", "steady" or "first forecast". The reason follows after a
+     comma: "10 days later, 2 capabilities were added on 8 January".
+   - **With no range yet** it says "too early to say", and what it needs:
+     "needs 3 delivered", or "needs 3 to hold" for the team. With nothing
+     needed it says only "too early to say".
+   - **With every capability in**, "complete". **Closed**, "finished 12 Jan".
+   - **For the team** the key follows the title in brackets: "Weave (DEMO-12)".
+4. **What landed.** A line, "Landed in these two weeks", then each epic that
+   shipped in the period, newest first across every ambition: the epic's title,
+   then its ambition's in brackets. Then the stories: "And 13 stories inside them
+   and inside epics still in flight." Where no epic landed it reads "13 stories
+   landed inside epics still in flight." Where neither did, the section is left
+   out.
+5. **The note.** "A note from the team: …", for each project that has a note
+   written in the period. With several projects in the message each says which:
+   "A note from the team on Alpha: …". A note is shown as it was written.
+6. **Open the report**, as above.
+
+A report with no ambitions is a title and the link, and nothing else.
+
+#### When it is too long
+
+A Slack block holds 3,000 characters, and the message is held to that, counting
+the link. If it would run over, epics drop from the last and the list ends "and 7
+more epics". If that is not enough, ambitions drop from the last and it ends "and
+4 more ambitions". The title, the summary, the count of stories, the note and the
+link are never dropped.
+
+#### What the notification says
+
+A notification shows the text and none of the layout, so every line is in it, and
+the bar is followed by its count: "▰▰▰▰▰▰▰▰▱▱ Weave · 7 of 9". Nothing in a
+title or a note is read as Slack markup: `<@U1>`, `<!channel>` and `&` show as
+written and mention no one.
 
 ## Remove a workspace
 

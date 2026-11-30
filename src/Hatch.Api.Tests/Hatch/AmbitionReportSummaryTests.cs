@@ -522,4 +522,99 @@ public class AmbitionReportSummaryTests
         Assert.Equal("since each ambition started", AmbitionReport.PeriodWords(true, to.AddDays(-14), to, 0));
         Assert.Equal("since each ambition started", AmbitionReport.PeriodWords(true, to, to, 0));
     }
+
+    // ---- The opening, on its own (HA-2913) ----
+
+    private static string Opening(IReadOnlyList<AmbitionReportRowDto> rows, int deliveredInPeriod, bool team, string period = TwoWeeks)
+    {
+        var totals = AmbitionReport.Totals(rows) with { DeliveredInPeriod = deliveredInPeriod };
+
+        return AmbitionReport.SummaryOpening(rows, totals, period, team);
+    }
+
+    [Fact]
+    public void TheOpening_IsTheFirstTwoSentences_OfTheParagraph_InBothWordings()
+    {
+        var rows = TheTicketsRows();
+        var summary = Summary(rows, deliveredInPeriod: 11);
+
+        Assert.Equal(
+            "3 ambitions are running, 1 is complete and 1 finished in these two weeks. "
+            + "21 of 52 capabilities are delivered, 11 of them in these two weeks.",
+            Opening(rows, 11, team: false));
+        Assert.Equal(
+            "3 ambitions are running, 1 is complete and 1 finished in these two weeks. "
+            + "21 of 52 capabilities hold, 11 of them in these two weeks.",
+            Opening(rows, 11, team: true));
+
+        // The paragraph is built from the same two sentences, so the wire answer is what it was.
+        Assert.StartsWith(Opening(rows, 11, team: false) + " ", summary.Client);
+        Assert.StartsWith(Opening(rows, 11, team: true) + " ", summary.Team);
+    }
+
+    [Fact]
+    public void TheOpening_LeavesOutWhatHasNothingToSay()
+    {
+        // No delivery in the period: no "of them" part. No capabilities: no second sentence.
+        var one = new List<AmbitionReportRowDto> { Row("AER-12", "Stock counts", total: 1, holds: 0) };
+        var none = new List<AmbitionReportRowDto> { Row("AER-12", "Stock counts", total: 0, holds: 0) };
+
+        Assert.Equal("1 ambition is running. 0 of 1 capability is delivered.", Opening(one, 0, team: false));
+        Assert.Equal("1 ambition is running. 0 of 1 capability holds.", Opening(one, 0, team: true));
+        Assert.Equal("1 ambition is running.", Opening(none, 0, team: false));
+    }
+
+    [Fact]
+    public void TheOpening_SaysThePeriodItWasGiven()
+    {
+        var rows = new List<AmbitionReportRowDto>
+        {
+            Row("AER-12", "Stock counts", total: 4, holds: 4, finishedOn: new DateOnly(2027, 1, 6)),
+        };
+
+        Assert.Equal(
+            "1 ambition finished since each ambition started. 4 of 4 capabilities are delivered, 2 of them since each ambition started.",
+            Opening(rows, 2, team: false, period: "since each ambition started"));
+    }
+
+    // ---- Days as a figure says them (HA-2913) ----
+
+    [Theory]
+    [InlineData(2027, 1, 30, 2027, "30 Jan")]
+    [InlineData(2027, 1, 5, 2027, "5 Jan")]
+    [InlineData(2028, 1, 30, 2027, "30 Jan 2028")]
+    [InlineData(2026, 12, 31, 2027, "31 Dec 2026")]
+    public void AShortDay_SaysItsYearOnlyWhereItIsNotThisYears(int year, int month, int day, int thisYear, string expected)
+    {
+        Assert.Equal(expected, AmbitionReport.ShortDay(new DateOnly(year, month, day), new DateOnly(thisYear, 6, 1)));
+    }
+
+    [Theory]
+    [InlineData("2027-01-30", "2027-01-30", 2027, "30 Jan")]
+    [InlineData("2027-01-25", "2027-01-30", 2027, "25 – 30 Jan")]
+    [InlineData("2027-04-09", "2027-05-05", 2027, "9 Apr – 5 May")]
+    [InlineData("2026-12-28", "2027-01-04", 2026, "28 Dec – 4 Jan 2027")]
+    [InlineData("2026-12-28", "2027-01-04", 2027, "28 Dec 2026 – 4 Jan")]
+    [InlineData("2027-12-28", "2028-01-04", 2026, "28 Dec 2027 – 4 Jan 2028")]
+    [InlineData("2028-01-25", "2028-01-30", 2027, "25 – 30 Jan 2028")]
+    // Same month in another year is not the same month.
+    [InlineData("2026-01-25", "2027-01-30", 2027, "25 Jan 2026 – 30 Jan")]
+    public void AShortRange_SaysOnceWhatBothEndsShare(string first, string last, int thisYear, string expected)
+    {
+        Assert.Equal(expected, AmbitionReport.ShortRange(DateOnly.Parse(first), DateOnly.Parse(last), new DateOnly(thisYear, 6, 1)));
+    }
+
+    [Theory]
+    [InlineData("2027-01-02", "2027-01-15", 2027, "2 – 15 January")]
+    [InlineData("2027-01-29", "2027-01-29", 2027, "29 January")]
+    [InlineData("2027-01-20", "2027-02-02", 2027, "20 January – 2 February")]
+    [InlineData("2026-12-28", "2027-01-04", 2027, "28 December 2026 – 4 January")]
+    [InlineData("2026-12-28", "2027-01-04", 2026, "28 December – 4 January 2027")]
+    [InlineData("2026-12-02", "2026-12-15", 2027, "2 – 15 December 2026")]
+    [InlineData("2026-11-30", "2026-12-13", 2027, "30 November – 13 December 2026")]
+    [InlineData("2026-12-15", "2026-12-15", 2027, "15 December 2026")]
+    public void APeriodsName_FollowsAnEndOnlyWhereTheYearIsNotThisYears(string first, string last, int thisYear, string expected)
+    {
+        Assert.Equal(expected, AmbitionReport.PeriodName(DateOnly.Parse(first), DateOnly.Parse(last), new DateOnly(thisYear, 6, 1)));
+    }
 }

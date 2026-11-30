@@ -740,6 +740,47 @@ public class ChatSendJobTests
         Assert.Equal(["hatch.answer:7:0"], actions!.Select(a => a.Id));
     }
 
+    private const string ReportUrl = "https://hatch.example.test/ambitions?view=report&for=client";
+
+    /// <summary>A message with a link and a button that go to the same address, as the report's does (HA-2913).</summary>
+    private static ChatMessageContent WithLinkAndOpenButton() =>
+        new(
+            "Progress report", null, ["a line"],
+            [new ChatLink("Open the report", ReportUrl), new ChatLink("Somewhere else", "https://hatch.example.test/ballot")],
+            [new ChatAction("hatch.report.open", "Open the report", Primary: true, Url: ReportUrl)]);
+
+    [Fact]
+    public async Task AWorkspaceWithAnAppToken_GetsTheButton_AndNotTheLinkTheButtonStandsFor()
+    {
+        var h = await WithOneRoomAsync();
+        (await h.Db.ChatWorkspaces.SingleAsync()).AppToken = "sealed";
+        await QueueButtonsAsync(h, "Progress report", WithLinkAndOpenButton());
+
+        await h.TickAsync();
+
+        var sent = Assert.Single(h.Provider.Sends).Content;
+        Assert.Equal(ReportUrl, Assert.Single(sent.Actions!).Url);
+        // Only the link with the button's address is dropped.
+        Assert.Equal(["Somewhere else"], sent.Links.Select(l => l.Label));
+    }
+
+    [Fact]
+    public async Task AWorkspaceWithNoAppToken_GetsTheLink_AndNoButton()
+    {
+        var h = await WithOneRoomAsync();
+        await QueueButtonsAsync(h, "Progress report", WithLinkAndOpenButton());
+
+        await h.TickAsync();
+
+        var sent = Assert.Single(h.Provider.Sends).Content;
+        Assert.Null(sent.Actions);
+        Assert.Equal(["Open the report", "Somewhere else"], sent.Links.Select(l => l.Label));
+        // The stored copy is left whole, so a token set later gives the next edit its button.
+        var stored = ChatMessageContent.Read((await h.OnlyRowAsync()).Content)!;
+        Assert.Equal(ReportUrl, Assert.Single(stored.Actions!).Url);
+        Assert.Equal(2, stored.Links.Count);
+    }
+
     [Fact]
     public async Task AnAnswersEdit_HasNoButtons_EvenWithAnAppToken()
     {

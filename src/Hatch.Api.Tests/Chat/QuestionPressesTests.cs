@@ -73,6 +73,22 @@ public class QuestionPressesTests
     }
 
     [Fact]
+    public async Task APressOnTheReportsOpenButton_IsAcknowledgedAndIgnored()
+    {
+        // Slack sends a press for a button that opens an address, too (HA-2913). It is not a question's.
+        Assert.Null(ChatPressAction.Read(ReportMessage.OpenId));
+
+        var (db, appDb, w) = await NewAsync();
+        var snapshot = await PressWorld.SnapshotAsync(db);
+        var press = w.Press() with { ActionId = ReportMessage.OpenId };
+
+        var outcome = await PressWorld.Presses(db, appDb).AnswerAsync(w.WorkspaceId, press, default);
+
+        Assert.Equal(PressCase.Ignored, outcome.Case);
+        Assert.Equal(snapshot, await PressWorld.SnapshotAsync(db));
+    }
+
+    [Fact]
     public async Task ANoteOnTheValue_IsNeverTheAnswer()
     {
         var (db, appDb, w) = await NewAsync();

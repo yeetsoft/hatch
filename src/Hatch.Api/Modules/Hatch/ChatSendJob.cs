@@ -239,6 +239,9 @@ public class ChatSendJob(
         // row is left as it is, so a token set later gives the next edit its buttons, and setting one
         // sends nothing again.
         if (string.IsNullOrEmpty(workspace.AppToken)) content = content with { Actions = null };
+        // Where the buttons stay, a link to the address a button opens is said twice: the button has it.
+        else if (content.Actions is { Count: > 0 } buttons)
+            content = content with { Links = content.Links.Where(l => l.Url is null || !buttons.Any(b => b.Url == l.Url)).ToList() };
 
         // The revision as read: a change that lands while the send is out leaves
         // a revision above this one, and goes next tick.

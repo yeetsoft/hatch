@@ -849,6 +849,9 @@ public class SlackChatProvider(
                 ["action_id"] = a.Id,
             };
             if (a.Primary) button["style"] = "primary";
+            // A button that opens an address: Slack still sends the press over the socket, which is
+            // acknowledged and ignored.
+            if (a.Url is { } url && IsSafeUrl(url)) button["url"] = url;
             return button;
         }).ToList();
 
