@@ -26,6 +26,7 @@ public class ChatReportScheduleKeyRefusalTests
         ("DeleteReportSchedule", PersonRole.Admin, false),
         ("GetNextPost", PersonRole.Admin, false),
         ("GetReportSchedules", PersonRole.User, true),
+        ("PostReport", PersonRole.Admin, false),
         ("PutReportSchedule", PersonRole.Admin, false),
     ];
 
@@ -79,6 +80,7 @@ public class ChatReportScheduleKeyRefusalTests
             (HttpMethod.Put, $"/api/chat/rooms/{room}/report-schedule", """{"every":1,"weekday":"friday","at":"09:00","timeZone":"Europe/Berlin","writtenFor":"client"}"""),
             (HttpMethod.Delete, $"/api/chat/rooms/{room}/report-schedule", null),
             (HttpMethod.Get, $"/api/chat/rooms/{room}/report-schedule/next?every=1&weekday=friday&at=09:00&timeZone=Europe/Berlin", null),
+            (HttpMethod.Post, $"/api/chat/rooms/{room}/report", """{"writtenFor":"client","every":1,"timeZone":"Europe/Berlin"}"""),
         };
 
         async Task<(HttpStatusCode Status, string Body)> SendAsync(HttpClient client, string label, (HttpMethod Method, string Path, string? Json) route)
@@ -94,7 +96,7 @@ public class ChatReportScheduleKeyRefusalTests
         var failures = new List<string>();
 
         // An admin's own key: the role is the person's, so only the route's
-        // refusal of keys can be what answers on the three.
+        // refusal of keys can be what answers on the four.
         using var key = await host.AsKeyAsync(await host.MintKeyAsync("schedule-key", host.Some));
         var (keyRead, keyBody) = await SendAsync(key, "a key", read);
         if (keyRead != HttpStatusCode.OK) failures.Add($"a key reading answered {(int)keyRead} {keyBody}, expected 200");
@@ -106,7 +108,7 @@ public class ChatReportScheduleKeyRefusalTests
                 failures.Add($"a key: {route.Method} {route.Path} answered {(int)status} {body}, expected 403 {RoleDecision.KeyNotAccepted}");
         }
 
-        // A person who is not an admin reads, and is refused the same three.
+        // A person who is not an admin reads, and is refused the same four.
         using var user = await host.AsPersonAsync(host.All);
         var (userRead, userBody) = await SendAsync(user, "a user", read);
         if (userRead != HttpStatusCode.OK) failures.Add($"a person who is not an admin reading answered {(int)userRead} {userBody}, expected 200");
@@ -120,10 +122,10 @@ public class ChatReportScheduleKeyRefusalTests
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
 
-        // The control: the same wall lets an admin through on all three, so the
+        // The control: the same wall lets an admin through on all four, so the
         // 403s above were the key's and the person's, and not routes nothing can reach.
         using var admin = await host.AsPersonAsync(host.Some);
-        var expected = new[] { HttpStatusCode.OK, HttpStatusCode.NoContent, HttpStatusCode.OK };
+        var expected = new[] { HttpStatusCode.OK, HttpStatusCode.NoContent, HttpStatusCode.OK, HttpStatusCode.OK };
         for (var i = 0; i < closed.Length; i++)
         {
             var (status, body) = await SendAsync(admin, "an admin", closed[i]);

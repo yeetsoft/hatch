@@ -55,6 +55,45 @@ public class ChatOutboxTests
     }
 
     [Fact]
+    public async Task AReport_GoesToTheOneRoomNamed_WhateverItsSwitchesSay_AndSavesNothing()
+    {
+        var h = NewHarness();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        var quiet = await h.Seed.RoomAsync(workspace, "C1");
+        await h.Seed.RoomAsync(workspace, "C2", changelog: true, questions: true, problems: true);
+        var before = h.Db.ChatMessages.Count();
+
+        await h.Outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:a", quiet, Content("Progress"), default);
+
+        Assert.Equal(before, await h.Db.ChatMessages.CountAsync());
+        await h.Db.SaveChangesAsync();
+        var row = Assert.Single(h.Db.ChatMessages);
+        Assert.Equal((quiet, workspace, (int?)null, "report", "report:now:1:a"), (row.RoomId, row.WorkspaceId, row.ProjectId, row.Kind, row.Subject));
+        Assert.Null(row.LinkId);
+        Assert.Equal(("report", "report:now:1:a"), (Assert.Single(h.Db.ChatSubjects).Kind, Assert.Single(h.Db.ChatSubjects).Subject));
+    }
+
+    [Fact]
+    public async Task AReport_IsNotChosenByTheSwitches_AndOnlyAReportGoesToARoom()
+    {
+        var h = NewHarness();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        var room = await h.Seed.RoomAsync(workspace, "C1", changelog: true, questions: true, problems: true, unownedProblems: true);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueAsync(ChatMessageKind.Report, "report:1", project, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueAsync(ChatMessageKind.Report, "report:1", null, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueForProjectsAsync(ChatMessageKind.Report, "report:1", [project], Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueToRoomAsync(ChatMessageKind.Changelog, "issue:1", room, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:1", room + 100, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueToRoomAsync(ChatMessageKind.Report, new string('r', 65), room, Content("x"), default));
+
+        Assert.Empty(h.Db.ChatMessages.Local);
+        Assert.Empty(h.Db.ChatSubjects.Local);
+    }
+
+    [Fact]
     public async Task ARoomInAWorkspaceNotBoundToTheProject_GetsNothing_AllProjectsOrChosen()
     {
         var h = NewHarness();

@@ -524,7 +524,7 @@ public class ChatReportSchedulesControllerTests
             Options = options,
             Time = time,
             Actor = actor,
-            Schedules = Controller(db, time, actor),
+            Schedules = Controller(db, options, time, actor),
             Chat = new ChatController(db, new FakeChatProvider(), new StubCaller("Root"), time, protector, links, RosterSeed.For(db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -532,8 +532,8 @@ public class ChatReportSchedulesControllerTests
         };
     }
 
-    private static ChatReportSchedulesController Controller(HatchContext db, TimeProvider time, string actor) =>
-        new(db, new StubCaller(actor), time, NullLogger<ChatReportSchedulesController>.Instance)
+    private static ChatReportSchedulesController Controller(HatchContext db, DbContextOptions<HatchContext> options, TimeProvider time, string actor) =>
+        new(db, new StubCaller(actor), time, new ChatOutbox(db, time), new ChatLinks(Options.Create(new HatchOptions())), new StubActorDirectory(), options, NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -550,7 +550,7 @@ public class ChatReportSchedulesControllerTests
 
         /// <summary>A second controller over the same database, scoped as <paramref name="visible"/> sees it.</summary>
         public ChatReportSchedulesController ScopedSchedules(VisibleProjects visible) =>
-            Controller(ScopeSeed.Request(Options, visible), Time, Actor);
+            Controller(ScopeSeed.Request(Options, visible), Options, Time, Actor);
     }
 
     private sealed class StubCaller(string name) : ICallerIdentity
