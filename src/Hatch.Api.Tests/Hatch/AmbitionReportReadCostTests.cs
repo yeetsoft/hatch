@@ -53,9 +53,9 @@ public class AmbitionReportReadCostTests
 
             var report = result.Value ?? throw new InvalidOperationException("the read was refused");
             Assert.Equal(ambitions, report.Ambitions.Count);
-            // Three capabilities were added and one removed after it held: two live rows. The seed writes
-            // events and no verdict rows, so none holds now; an open epic serves the first.
-            Assert.All(report.Ambitions, r => Assert.Equal(new AmbitionCapabilityCountsDto(2, 0, 1, 0, 1), r.Capabilities));
+            // Three capabilities were added and one removed after it held: two live rows. The seed gives
+            // both a holds verdict row, so both hold now.
+            Assert.All(report.Ambitions, r => Assert.Equal(new AmbitionCapabilityCountsDto(2, 2, 0, 0, 0), r.Capabilities));
             Assert.All(report.Ambitions, r => Assert.Equal((2, 2, 0), (r.Progress.Now.Scope, r.Progress.Now.Delivered, r.Progress.Now.Remaining)));
             // The seed's ambitions started ten days before the read, so both ranges reach every one of
             // its events, and the shipped epic and the two stories fall inside them.
