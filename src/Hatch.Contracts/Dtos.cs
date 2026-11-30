@@ -3437,10 +3437,15 @@ public record AmbitionRowDto(
 /// <param name="From">The start of the range the read was asked about.</param>
 /// <param name="To">The end of the range, which is the instant <paramref name="Now"/> is read at.</param>
 /// <param name="Now">The figures at <paramref name="To"/>.</param>
+/// <param name="AtStart">The figures as they stood at <paramref name="From"/>, worked out from the same history by the same rules as <paramref name="Now"/>.</param>
+/// <param name="Moved">How far the middle of the likely range moved between <paramref name="AtStart"/> and <paramref name="Now"/>; null where <c>Now.Likely</c> is null.</param>
+/// <param name="Because">Every change of scope after <paramref name="From"/> and up to <paramref name="To"/>, one entry per reader's day with a change, oldest first; empty where scope did not change.</param>
 /// <param name="Period">What landed at or after <paramref name="From"/> and before <paramref name="To"/>.</param>
 public record AmbitionProgressDto(
     string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
-    DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now, AmbitionPeriodDto Period);
+    DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now,
+    AmbitionNowDto AtStart, AmbitionMovedDto? Moved, IReadOnlyList<AmbitionScopeChangeDto> Because,
+    AmbitionPeriodDto Period);
 
 /// <summary>What one ambition delivered in a period: capabilities that came to hold, epics that shipped and stories that landed.</summary>
 /// <param name="Delivered">Capabilities in scope and holding at the period's end whose unbroken run of holds began in the period, in position order.</param>
@@ -3476,6 +3481,17 @@ public record AmbitionLandedEpicDto(
 /// <param name="EpicKey">The key of the epic it is directly under.</param>
 /// <param name="ReleaseNote">Its release note, or null where it has none.</param>
 public record AmbitionLandedStoryDto(string Key, string Title, DateTimeOffset ClosedAt, string EpicKey, string? ReleaseNote);
+
+/// <summary>How far an ambition's likely finish moved over a period.</summary>
+/// <param name="Kind"><c>first</c> where there was no range at the start, so this is the first forecast; <c>steady</c> where the middles of the two ranges are within three days; otherwise <c>sooner</c> or <c>later</c>.</param>
+/// <param name="Days">Whole days between the middles, rounded to the nearest: positive is later, negative is sooner, 0 for <c>first</c>.</param>
+public record AmbitionMovedDto(string Kind, int Days);
+
+/// <summary>The capabilities added to and removed from an ambition on one day.</summary>
+/// <param name="Day">The day in the reader's own offset.</param>
+/// <param name="Added">How many capabilities were added that day.</param>
+/// <param name="Removed">How many were removed that day.</param>
+public record AmbitionScopeChangeDto(DateOnly Day, int Added, int Removed);
 
 /// <summary>An ambition's figures at one instant.</summary>
 /// <param name="Scope">Capabilities added at or before the instant and not removed at or before it.</param>

@@ -260,15 +260,16 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <param name="to">The instant the figures are read at. Defaults to now.</param>
     /// <param name="offsetMinutes">
     /// Minutes east of UTC, between -1440 and 1440, as <c>/api/reports/changelog</c> takes it.
-    /// Checked, and it decides the day each delivered capability is dated: <c>Likely</c> is
-    /// instants, and the days of a chart are drawn by the client.
+    /// Checked, and it decides the day each <c>Because</c> entry and each delivered capability in
+    /// <c>Period</c> is dated: <c>Likely</c> is instants, and the days of the range are drawn by the client.
     /// </param>
     /// <remarks>
     /// The figures are <see cref="AmbitionProgress.At"/>'s, read from the ambition's own
-    /// capability events, and <c>Period</c> is <see cref="AmbitionPeriod.Of"/>'s. Seven reads
-    /// serve the whole scope - the ambitions, every one's events, then the capabilities, the
-    /// epics, the stories, the epics' links and the newest verdicts - so the cost does not
-    /// grow with the number of ambitions.
+    /// capability events, at <paramref name="to"/> and again at <paramref name="from"/> from the
+    /// same events, with <see cref="AmbitionProgress.Moved"/> and <see cref="AmbitionProgress.Because"/>.
+    /// <c>Period</c> is <see cref="AmbitionPeriod.Of"/>'s. Seven reads serve the whole scope - the
+    /// ambitions, every one's events, then the capabilities, the epics, the stories, the epics' links
+    /// and the newest verdicts - so the cost does not grow with the number of ambitions.
     /// </remarks>
     [HttpGet("progress")]
     public async Task<ActionResult<AmbitionProgressDto[]>> GetProgress(
@@ -315,14 +316,16 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         return ambitions
             .Select(a =>
             {
-                var own = events[a.Id].ToList();
+                var list = events[a.Id].ToList();
+                var now = AmbitionProgress.At(list, a.StartedAt, end);
+                var atStart = AmbitionProgress.At(list, a.StartedAt, start);
 
                 return new AmbitionProgressDto(
                     IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.StartedAt, start, end,
-                    AmbitionProgress.At(own, a.StartedAt, end),
+                    now, atStart, AmbitionProgress.Moved(atStart, now), AmbitionProgress.Because(list, start, end, offsetMinutes),
                     AmbitionPeriod.Of(
                         landed.Capabilities.GetValueOrDefault(a.Id) ?? [],
-                        AmbitionProgress.DeliveredRuns(own, end),
+                        AmbitionProgress.DeliveredRuns(list, end),
                         landed.Holding, start, end, offsetMinutes,
                         landed.Epics.GetValueOrDefault(a.Id) ?? [],
                         landed.Stories.GetValueOrDefault(a.Id) ?? []));

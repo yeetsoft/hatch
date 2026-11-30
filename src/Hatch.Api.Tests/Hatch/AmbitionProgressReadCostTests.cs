@@ -60,6 +60,12 @@ public class AmbitionProgressReadCostTests
             // Both of those began holding inside the default fortnight. One epic shipped in it, and its
             // story and the open epic's story landed in it.
             Assert.All(rows, r => Assert.Equal((2, 1, 2), (r.Period.Delivered.Count, r.Period.Epics.Count, r.Period.Stories.Count)));
+            // The start of the period is read from the events already in hand: no statement more.
+            // Every event falls inside the default fourteen days, so scope was empty at the start,
+            // and the three adds and the one removal are two days of change.
+            Assert.All(rows, r => Assert.Equal(0, r.AtStart.Scope));
+            Assert.All(rows, r => Assert.Equal(
+                [new AmbitionScopeChangeDto(new DateOnly(2026, 1, 22), 3, 0), new AmbitionScopeChangeDto(new DateOnly(2026, 1, 28), 0, 1)], r.Because));
         });
 
         return measured.Statements;
