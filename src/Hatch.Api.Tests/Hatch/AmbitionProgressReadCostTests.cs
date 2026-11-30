@@ -7,7 +7,8 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// The progress read sends the same statements for two ambitions as for twenty (HA-2864):
-/// the ambitions are one read and their events another, whatever the scope. Counted on
+/// the ambitions are one read and their events another, and what landed in the period (HA-2867) is
+/// five more, whatever the scope. Counted on
 /// Postgres, the way <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
 ///
 /// <para>Both seeds give every ambition capabilities that were added, judged to hold, judged
@@ -56,6 +57,9 @@ public class AmbitionProgressReadCostTests
             // Three capabilities were added, one removed after it held and one broke and held again:
             // two in scope, both delivered.
             Assert.All(rows, r => Assert.Equal((2, 2, 0), (r.Now.Scope, r.Now.Delivered, r.Now.Remaining)));
+            // Both of those began holding inside the default fortnight. One epic shipped in it, and its
+            // story and the open epic's story landed in it.
+            Assert.All(rows, r => Assert.Equal((2, 1, 2), (r.Period.Delivered.Count, r.Period.Epics.Count, r.Period.Stories.Count)));
             // The start of the period is read from the events already in hand: no statement more.
             // Every event falls inside the default fourteen days, so scope was empty at the start,
             // and the three adds and the one removal are two days of change.
@@ -78,7 +82,8 @@ public class AmbitionProgressReadCostTests
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
         var doing = new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true };
-        db.AddRange(project, todo, doing);
+        var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
+        db.AddRange(project, todo, doing, done);
         await db.SaveChangesAsync();
 
         for (var n = 1; n <= ambitions; n++)
@@ -123,6 +128,30 @@ public class AmbitionProgressReadCostTests
 
             // The row a read of the bar would find; the removed capability's row is gone with it.
             db.Capabilities.RemoveRange(db.Capabilities.Local.Where(c => c.Id == ids[2]));
+            await db.SaveChangesAsync();
+
+            // A shipped epic that serves capability one, with a story that landed under it, and an open
+            // epic with a closed story. Their numbers follow the ambitions', so every key is unique.
+            async Task<EfHatchIssue> FileAsync(string type, int number, EfHatchIssue parent, int statusId, DateTimeOffset? closedAt)
+            {
+                var issue = new EfHatchIssue
+                {
+                    ProjectId = project.Id, Number = number, Type = type, Title = $"{type} {number}", Description = "",
+                    ParentId = parent.Id, StatusId = statusId, Rank = 1, ClosedAt = closedAt, ReleaseNote = closedAt is null ? null : "It landed.",
+                    CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+                };
+                db.Issues.Add(issue);
+                await db.SaveChangesAsync();
+                return issue;
+            }
+
+            var first = ambitions + (n - 1) * 4 + 1;
+            var shipped = await FileAsync("epic", first, ambition, done.Id, Now.AddDays(-5));
+            await FileAsync("story", first + 1, shipped, done.Id, Now.AddDays(-5));
+            var open = await FileAsync("epic", first + 2, ambition, doing.Id, null);
+            await FileAsync("story", first + 3, open, done.Id, Now.AddDays(-2));
+
+            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = shipped.Id, Actor = "operator", At = Now.AddDays(-5) });
             await db.SaveChangesAsync();
         }
     }

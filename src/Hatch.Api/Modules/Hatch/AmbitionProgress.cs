@@ -88,6 +88,40 @@ public static class AmbitionProgress
     /// <summary>The ambition's figures at <paramref name="instant"/>.</summary>
     public static AmbitionNowDto At(IReadOnlyList<ProgressEvent> events, DateTimeOffset? startedAt, DateTimeOffset instant)
     {
+        var (scope, runs) = Walk(events, instant);
+
+        // A removed capability's verdicts stay in the events but count for nothing.
+        var delivered = runs.Where(r => scope.Contains(r.Key) && r.Value is not null).Select(r => r.Value!.Value).ToList();
+        var remaining = scope.Count - delivered.Count;
+
+        double? sinceStart = startedAt is { } started
+            ? delivered.Count / Math.Max(1.0, (instant - started).TotalDays)
+            : null;
+        var recentFrom = instant - TimeSpan.FromDays(RecentDays);
+        var recent = delivered.Count(at => at >= recentFrom) / (double)RecentDays;
+
+        var (likely, reason, needs) = Forecast(scope.Count, delivered.Count, remaining, sinceStart, recent, instant);
+
+        return new AmbitionNowDto(scope.Count, delivered.Count, remaining, sinceStart, recent, likely, reason, needs);
+    }
+
+    /// <summary>
+    /// The capabilities in scope and holding at <paramref name="instant"/>, each with the instant
+    /// its unbroken run of holds began: capability id to run start. A capability that held,
+    /// broke and held again is dated the second hold.
+    /// </summary>
+    public static Dictionary<long, DateTimeOffset> DeliveredRuns(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
+    {
+        var (scope, runs) = Walk(events, instant);
+
+        return runs
+            .Where(r => scope.Contains(r.Key) && r.Value is not null)
+            .ToDictionary(r => r.Key, r => r.Value!.Value);
+    }
+
+    /// <summary>Replays the events at or before the instant: the scope, and each capability's open run, if it has one.</summary>
+    private static (HashSet<long> Scope, Dictionary<long, DateTimeOffset?> Runs) Walk(IReadOnlyList<ProgressEvent> events, DateTimeOffset instant)
+    {
         var scope = new HashSet<long>();
         var runs = new Dictionary<long, DateTimeOffset?>();
 
@@ -111,19 +145,7 @@ public static class AmbitionProgress
             }
         }
 
-        // A removed capability's verdicts stay in the events but count for nothing.
-        var delivered = runs.Where(r => scope.Contains(r.Key) && r.Value is not null).Select(r => r.Value!.Value).ToList();
-        var remaining = scope.Count - delivered.Count;
-
-        double? sinceStart = startedAt is { } started
-            ? delivered.Count / Math.Max(1.0, (instant - started).TotalDays)
-            : null;
-        var recentFrom = instant - TimeSpan.FromDays(RecentDays);
-        var recent = delivered.Count(at => at >= recentFrom) / (double)RecentDays;
-
-        var (likely, reason, needs) = Forecast(scope.Count, delivered.Count, remaining, sinceStart, recent, instant);
-
-        return new AmbitionNowDto(scope.Count, delivered.Count, remaining, sinceStart, recent, likely, reason, needs);
+        return (scope, runs);
     }
 
     private static (AmbitionLikelyDto? Likely, string? Reason, int? Needs) Forecast(

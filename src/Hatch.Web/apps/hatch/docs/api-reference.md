@@ -874,11 +874,11 @@ and `key` as `/ambitions` does, `from` and `to` as instants, and
 `Now` is read at `to`. A bound that is not an instant, or a range that ends
 before it begins, is a 400, and so is an `offsetMinutes` outside -1440 to 1440
 or a `key` that is not an issue key. `offsetMinutes` decides the day each
-`Because` entry is dated and nothing else: `Likely` is instants, and the client
-draws days with it. Each row carries `Key`, `ProjectKey`, `Title`, `StartedAt`
-(null until the ambition has started), `From`, `To`, `Now`, `AtStart`, `Moved`
-and `Because`. `Now` is `Scope`
-(capabilities added and not removed by `to`), `Delivered` (those whose newest
+`Because` entry and each delivered capability in `Period` is dated and nothing
+else: `Likely` is instants, and the client draws days with it. Each row carries
+`Key`, `ProjectKey`, `Title`, `StartedAt` (null until the ambition has
+started), `From`, `To`, `Now`, `AtStart`, `Moved`, `Because` and `Period`. `Now`
+is `Scope` (capabilities added and not removed by `to`), `Delivered` (those whose newest
 verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
 since `StartedAt`, the days read as one until a day has passed; null where
 `StartedAt` is null), `PaceRecent` (delivered per day over the 21 days to `to`,
@@ -899,6 +899,20 @@ that had a change, oldest first, each `Day` (a date), `Added` and `Removed`;
 it is empty where scope did not change. It is worked out on read from
 the ambition's capability events; see [the likely
 finish](ambitions#the-likely-finish) for the arithmetic.
+
+`Period` is what landed at or after `From` and before `To`: `Delivered`, `Epics`
+and `Stories`, each an empty list where there is nothing. `Delivered` lists each
+capability in scope and holding at `to` whose unbroken run of holds began in the
+period, in position order, as `Id`, `Position`, `Statement` and `Day`, the day
+the run began by `offsetMinutes`. `Epics` lists each epic directly under the
+ambition that stands in a terminal column now and closed in the period, newest
+first, as `Key`, `Title`, `ClosedAt`, `ReleaseNote`, `Serves` (the positions of
+the ambition's capabilities it serves) and `ServesHolding` (those of them whose
+newest verdict holds now). `Stories` lists each story in a terminal column that
+closed in the period, directly under a listed epic or an open epic of the
+ambition, newest first, as `Key`, `Title`, `ClosedAt`, `EpicKey` and
+`ReleaseNote`. See [what landed in the
+period](ambitions#what-landed-in-the-period) for what is left out.
 
 ## Attachments, images and import
 

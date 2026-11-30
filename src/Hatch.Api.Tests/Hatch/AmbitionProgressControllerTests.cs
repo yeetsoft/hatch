@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -58,7 +59,8 @@ public class AmbitionProgressControllerTests
         // A record compares its lists by reference, so the lists are compared apart.
         Assert.Empty(plain.Because);
         Assert.Empty(offset.Because);
-        Assert.Equal(plain with { Because = offset.Because }, offset);
+        Assert.Equal(JsonSerializer.Serialize(plain.Period), JsonSerializer.Serialize(offset.Period));
+        Assert.Equal(plain with { Because = offset.Because, Period = offset.Period }, offset);
     }
 
     [Fact]
@@ -79,7 +81,8 @@ public class AmbitionProgressControllerTests
         Assert.Equal(Now.AddHours(11), added);
         Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 11, 30), 1, 0)], plain.Because);
         Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 1), 1, 0)], east.Because);
-        Assert.Equal(plain with { Because = east.Because }, east);
+        Assert.Equal(JsonSerializer.Serialize(plain.Period), JsonSerializer.Serialize(east.Period));
+        Assert.Equal(plain with { Because = east.Because, Period = east.Period }, east);
     }
 
     [Fact]

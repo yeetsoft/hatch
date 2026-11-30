@@ -3440,10 +3440,47 @@ public record AmbitionRowDto(
 /// <param name="AtStart">The figures as they stood at <paramref name="From"/>, worked out from the same history by the same rules as <paramref name="Now"/>.</param>
 /// <param name="Moved">How far the middle of the likely range moved between <paramref name="AtStart"/> and <paramref name="Now"/>; null where <c>Now.Likely</c> is null.</param>
 /// <param name="Because">Every change of scope after <paramref name="From"/> and up to <paramref name="To"/>, one entry per reader's day with a change, oldest first; empty where scope did not change.</param>
+/// <param name="Period">What landed at or after <paramref name="From"/> and before <paramref name="To"/>.</param>
 public record AmbitionProgressDto(
     string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
     DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now,
-    AmbitionNowDto AtStart, AmbitionMovedDto? Moved, IReadOnlyList<AmbitionScopeChangeDto> Because);
+    AmbitionNowDto AtStart, AmbitionMovedDto? Moved, IReadOnlyList<AmbitionScopeChangeDto> Because,
+    AmbitionPeriodDto Period);
+
+/// <summary>What one ambition delivered in a period: capabilities that came to hold, epics that shipped and stories that landed.</summary>
+/// <param name="Delivered">Capabilities in scope and holding at the period's end whose unbroken run of holds began in the period, in position order.</param>
+/// <param name="Epics">Epics directly under the ambition that stand in a terminal column and closed in the period, newest first.</param>
+/// <param name="Stories">Stories in a terminal column that closed in the period under a listed epic or an open one, newest first.</param>
+public record AmbitionPeriodDto(
+    IReadOnlyList<AmbitionLandedCapabilityDto> Delivered,
+    IReadOnlyList<AmbitionLandedEpicDto> Epics,
+    IReadOnlyList<AmbitionLandedStoryDto> Stories);
+
+/// <summary>A capability that came to hold in a period.</summary>
+/// <param name="Id">The capability's id.</param>
+/// <param name="Position">Its position in the ambition, from one.</param>
+/// <param name="Statement">What it says is true.</param>
+/// <param name="Day">The day its run of holds began, in the reader's offset.</param>
+public record AmbitionLandedCapabilityDto(long Id, int Position, string Statement, DateOnly Day);
+
+/// <summary>An epic that shipped in a period.</summary>
+/// <param name="Key">The epic's display key.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="ClosedAt">When it last closed.</param>
+/// <param name="ReleaseNote">Its release note, or null where it has none.</param>
+/// <param name="Serves">The positions of the ambition's capabilities the epic serves.</param>
+/// <param name="ServesHolding">Of those, the positions whose newest verdict holds now.</param>
+public record AmbitionLandedEpicDto(
+    string Key, string Title, DateTimeOffset ClosedAt, string? ReleaseNote,
+    IReadOnlyList<int> Serves, IReadOnlyList<int> ServesHolding);
+
+/// <summary>A story that landed in a period.</summary>
+/// <param name="Key">The story's display key.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="ClosedAt">When it last closed.</param>
+/// <param name="EpicKey">The key of the epic it is directly under.</param>
+/// <param name="ReleaseNote">Its release note, or null where it has none.</param>
+public record AmbitionLandedStoryDto(string Key, string Title, DateTimeOffset ClosedAt, string EpicKey, string? ReleaseNote);
 
 /// <summary>How far an ambition's likely finish moved over a period.</summary>
 /// <param name="Kind"><c>first</c> where there was no range at the start, so this is the first forecast; <c>steady</c> where the middles of the two ranges are within three days; otherwise <c>sooner</c> or <c>later</c>.</param>
