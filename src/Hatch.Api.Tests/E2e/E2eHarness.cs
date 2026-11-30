@@ -346,6 +346,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             return Task.CompletedTask;
         });
 
+    /// <summary>Presses <paramref name="key"/> - <c>Tab</c>, <c>Escape</c> - on whatever holds focus.</summary>
+    public Task PressKeyAsync(Deadline deadline, string key) =>
+        deadline.BoundAsync($"pressing {key}", () => page!.Keyboard.PressAsync(key));
+
     /// <summary><see cref="AcceptNextDialogAsync"/>'s mirror: dismisses the next dialog instead.</summary>
     public Task DismissNextDialogAsync(Deadline deadline) =>
         deadline.BoundAsync("arming the next dialog to dismiss", () =>
