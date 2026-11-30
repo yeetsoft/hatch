@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isoDay, reportDate, reportPeriod, reportRange, reportTitle, reportView, withView } from './ambitionReport';
+import { isoDay, reportDate, reportPeriod, reportRange, reportTitle, reportView, shortDay, withView } from './ambitionReport';
 
 const params = (search: string) => new URLSearchParams(search);
 
@@ -80,6 +80,20 @@ describe('the period and its dates', () => {
   it('gives a date day then month, with the month in full and the year', () => {
     expect(reportDate(new Date(2026, 10, 29))).toBe('29 November 2026');
     expect(reportDate(new Date(2027, 0, 8))).toBe('8 January 2027');
+  });
+
+  it('gives a short day with the month in three letters and no year in the year of now', () => {
+    const now = new Date(2026, 10, 29);
+
+    expect(shortDay(new Date(2026, 0, 30, 23, 30), now)).toBe('30 Jan');
+    expect(shortDay(new Date(2026, 11, 8), now)).toBe('8 Dec');
+  });
+
+  it('adds the year to a short day in another year', () => {
+    const now = new Date(2026, 10, 29);
+
+    expect(shortDay(new Date(2027, 0, 30), now)).toBe('30 Jan 2027');
+    expect(shortDay(new Date(2025, 4, 1), now)).toBe('1 May 2025');
   });
 
   it('says the month and the year once inside one month', () => {

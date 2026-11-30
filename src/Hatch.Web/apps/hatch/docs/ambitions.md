@@ -888,6 +888,57 @@ both years. Today is your own day, not the server's, and a date reads day then
 month in every browser, whatever its locale. On a phone the date and the period
 stack under the title.
 
+Under the masthead are the report's figures: four cells in a row, and a fifth
+in Team view. They come from one read, `GET /api/ambitions/report`, so the
+numbers are the server's and the page only lays them out. The read is made for
+the tab's scope and the period; pressing **Client** or **Team** fetches
+nothing and only changes the words. Until it answers the sheet says "Loading…".
+If it fails, the sheet says "The figures could not be read." and why, and the
+masthead still draws.
+
+**Which ambitions are counted.** Each ambition in the implementation column,
+and each that reached a closing column inside the period. Under **Since each
+ambition started** every finished ambition is counted, each from the day it
+started, or the day it was filed where it has no start. An ambition that is
+Ready, still being shaped or only a draft is not counted, so it is not among
+"21 of 52". With none to count, the sheet says one sentence and draws no
+figure: "No ambition is under way in this scope, and none finished in this
+period."
+
+The figures, each in the words of the reader the report is written for:
+
+- **Capabilities delivered** (Team: **Capabilities that hold**) is how many
+  capabilities hold, of all of them, as in "21 of 52". Beneath it is the
+  capability bar over the same totals, with all four counts in words, zeros
+  included, and "+11 in these two weeks": how many capabilities came to hold in
+  the period, where the period reads as **Covering** does ("in these four
+  weeks", "since each ambition started"). The bar's four counts read
+  **delivered**, **in progress**, **waiting on a decision** and **not started**
+  for the client, and **hold**, **in flight**, **waiting on a person** and **not
+  started** for the team. Each has its own colour, in light and in dark, and the
+  count is always said in words, never by colour alone.
+- **In progress** (Team: **In flight**) is the bar's own in-progress count, so
+  it leaves out the capabilities that wait on a person. Beneath it is "across 5
+  open epics · 2 more waiting on a decision", or "on a person" for the team. The
+  second clause is left out where nothing waits.
+- **Shipped in these two weeks** is how many epics reached a closing column in
+  the period, as in "4 epics", with the stories that did beneath it, "17
+  stories". The label follows **Covering**.
+- **Likely next to finish** is the title of the unfinished ambition whose
+  likely range ends soonest, with "by 30 Jan" beneath it, on your own day. A date
+  in another year than this one adds the year, "by 30 Jan 2027". Team view puts
+  the ambition's key beside the title. A finished ambition is never next, even
+  one that closed with capabilities still to hold. Where no unfinished ambition
+  has a range yet, the cell reads "Too early to say" and nothing under it.
+- **Spent** is in Team view only. It reads "$412.50 of $900.00": what has been
+  spent, against the budgets added up. Where an ambition has no budget it reads
+  "$412.50 spent" instead, and a line says how many have none, "1 ambition has
+  no budget" or "2 ambitions have no budget". Where a session carried no price,
+  a line says the figure is a floor, in the words [Budget](#budget) uses.
+
+Client view shows no money and no key anywhere. On a phone the cells go two by
+two and the fifth takes a row of its own; nothing scrolls sideways.
+
 ## Principles
 
 An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it. That heading, on an ambition's own description, is the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.

@@ -1,5 +1,8 @@
+import { useCallback } from 'react';
 import { ProjectMark } from '@hatch/ui';
+import { getAmbitionReport } from '../api/client';
 import { AmbitionsHeader } from './AmbitionsHeader';
+import { ReportFigures } from './ReportFigures';
 import { ReportToolbar } from './ReportToolbar';
 import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -11,19 +14,48 @@ import {
   type Covering,
   type Reader,
 } from '../lib/reportSettings';
+import { useLoaded } from '../lib/useLoaded';
 import { useReportSettings } from '../lib/useReportSettings';
 import { useScope } from '../lib/useScope';
-import type { Project } from '../types';
+import type { AmbitionReport, Project } from '../types';
+
+/** A report with what it was read for, so one read for another scope or period
+    is never drawn under this one. */
+interface ReportRead {
+  report: AmbitionReport;
+  readKey: string;
+}
 
 /**
- * The Ambitions page in Report mode. It reads nothing of its own - the
- * masthead's words come from the project list the scope already holds, and the
- * period and the reader from `useReportSettings` - and it records no visit:
- * reading the report is not looking at what changed.
+ * The Ambitions page in Report mode. The masthead's words come from the
+ * project list the scope already holds, and the period and the reader from
+ * `useReportSettings`; the figures come from one read of
+ * `GET /api/ambitions/report`. It records no visit: reading the report is not
+ * looking at what changed.
+ *
+ * The read is made for the scope and the period, and for nothing else: the
+ * reader is not among what it depends on, so pressing Client or Team fetches
+ * nothing and only changes the words.
  */
 export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => void }) {
   const scope = useScope();
   const settings = useReportSettings();
+
+  const from = settings.period.from?.toISOString() ?? 'start';
+  /* The scope in force and the period, as one string: `scope.ids` is empty until
+     the provider's own project list lands, so a read made before that would be
+     unscoped, and this is what tells the two apart. */
+  const readKey = `${scope.isScoped ? scope.keys.join(',') : ''}|${from}`;
+
+  const load = useCallback(async (): Promise<ReportRead | null> => {
+    if (!scope.loaded) return null;
+
+    return { report: await getAmbitionReport(scope.isScoped ? scope.ids : undefined, from), readKey };
+  }, [scope.loaded, scope.isScoped, scope.ids, from, readKey]);
+
+  const { data, error } = useLoaded<ReportRead | null>(load);
+
+  const current = data !== null && data.readKey === readKey;
 
   /* Until the list lands the scope names nothing, and the title would read
      "Every project" for a moment. */
@@ -47,13 +79,15 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
           scope.keys,
         )
       }
+      report={current ? data.report : null}
+      reportError={current ? null : error}
       onView={onView}
     />
   );
 }
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
-    the sheet. */
+    the sheet - the masthead, and under it the figures. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -63,6 +97,8 @@ export function AmbitionReportBody({
   onCovering = () => {},
   onReader = () => {},
   link = () => '',
+  report = null,
+  reportError = null,
   onView,
 }: {
   /** The projects the tab is narrowed to, or every project where it is not. */
@@ -78,6 +114,10 @@ export function AmbitionReportBody({
   onReader?: (reader: Reader) => void;
   /** The address Copy link copies, read when it is pressed. */
   link?: () => string;
+  /** What the report read answered, or null while it is on its way. */
+  report?: AmbitionReport | null;
+  /** Why the read failed, said under the masthead; null while it has not. */
+  reportError?: string | null;
   onView: (mode: AmbitionsMode) => void;
 }) {
   return (
@@ -88,6 +128,7 @@ export function AmbitionReportBody({
 
       <article className="hatch-ambition-report-sheet" aria-label="Progress report">
         <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
+        <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
       </article>
     </div>
   );

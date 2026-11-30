@@ -19,22 +19,46 @@ export function StagePill({ stage }: { stage: AmbitionStage }) {
   return <span className={`hatch-stage-pill hatch-stage-${stage.replace(/ /g, '-')}`}>{stageWord(stage)}</span>;
 }
 
+/** What a bar counts: an ambition's row has these, and so do the report's totals. */
+export type CapabilityCounts = Pick<AmbitionRow, 'holds' | 'inFlight' | 'waitsOnPerson' | 'notStarted'>;
+
 /** The four counts of a bar, in the order they are drawn, each with the words
-    the legend and the `aria-label` use. */
+    the legend and the `aria-label` use: the board's own (`label`), and the
+    client's (`client`), who is not told about the board's columns. */
 export const SEGMENTS = [
-  { count: (r: AmbitionRow) => r.holds, label: 'hold', cls: 'holds' },
-  { count: (r: AmbitionRow) => r.inFlight, label: 'in flight', cls: 'in-flight' },
-  { count: (r: AmbitionRow) => r.waitsOnPerson, label: 'waiting on a person', cls: 'waiting' },
-  { count: (r: AmbitionRow) => r.notStarted, label: 'not started', cls: 'not-started' },
+  { count: (r: CapabilityCounts) => r.holds, label: 'hold', client: 'delivered', cls: 'holds' },
+  { count: (r: CapabilityCounts) => r.inFlight, label: 'in flight', client: 'in progress', cls: 'in-flight' },
+  {
+    count: (r: CapabilityCounts) => r.waitsOnPerson,
+    label: 'waiting on a person',
+    client: 'waiting on a decision',
+    cls: 'waiting',
+  },
+  { count: (r: CapabilityCounts) => r.notStarted, label: 'not started', client: 'not started', cls: 'not-started' },
 ] as const;
 
-/** An ambition's capabilities as a bar and its legend - the Ambitions row's
-    own drawing, so a row there and this page's header can never disagree
-    about what a given row's bar looks like. */
-export function CapabilityBar({ row }: { row: AmbitionRow }) {
-  const drawn = SEGMENTS.map((s) => ({ ...s, n: s.count(row) })).filter((s) => s.n > 0);
+/** Capabilities as a bar and its legend - the Ambitions row's own drawing, so a
+    row there, this page's header and the report can never disagree about what
+    a given count looks like.
 
-  if (drawn.length === 0) return <EmptyState message="This ambition has no capabilities yet." />;
+    `reader` picks the words: the board's (the default) or the client's.
+    `listAll` puts all four in the legend, zeros too, and never says there is
+    nothing to draw: the report's figure is the whole scope, and an empty bar
+    is still its answer. */
+export function CapabilityBar({
+  counts,
+  reader = 'team',
+  listAll = false,
+}: {
+  counts: CapabilityCounts;
+  reader?: 'client' | 'team';
+  listAll?: boolean;
+}) {
+  const word = (s: (typeof SEGMENTS)[number]) => (reader === 'client' ? s.client : s.label);
+  const all = SEGMENTS.map((s) => ({ ...s, n: s.count(counts), word: word(s) }));
+  const drawn = all.filter((s) => s.n > 0);
+
+  if (!listAll && drawn.length === 0) return <EmptyState message="This ambition has no capabilities yet." />;
 
   return (
     <>
@@ -43,17 +67,17 @@ export function CapabilityBar({ row }: { row: AmbitionRow }) {
       <div
         className="hatch-ambition-bar"
         role="img"
-        aria-label={SEGMENTS.map((s) => `${s.count(row)} ${s.label}`).join(', ')}
+        aria-label={all.map((s) => `${s.n} ${s.word}`).join(', ')}
       >
         {drawn.map((s) => (
           <span key={s.cls} className={`hatch-ambition-segment hatch-ambition-${s.cls}`} style={{ flexGrow: s.n }} />
         ))}
       </div>
       <ul className="hatch-ambition-legend">
-        {drawn.map((s) => (
+        {(listAll ? all : drawn).map((s) => (
           <li key={s.cls}>
             <span className={`hatch-ambition-swatch hatch-ambition-${s.cls}`} aria-hidden="true" />
-            {s.n} {s.label}
+            {s.n} {s.word}
           </li>
         ))}
       </ul>
@@ -146,7 +170,7 @@ export function AmbitionHeader({
               <p className="hatch-ambition-why">{row.stageWhy}</p>
               <AmbitionPresses row={row} onMoved={onMoved} />
             </div>
-            <CapabilityBar row={row} />
+            <CapabilityBar counts={row} />
           </>
         )
       )}
