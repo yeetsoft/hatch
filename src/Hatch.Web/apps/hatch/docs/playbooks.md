@@ -234,11 +234,11 @@ nothing but the prompt keeps a session to that. These go further:
   flag](#rows-that-work-out-changes) below.
 - **The row that shapes an ambition** carries the same denied-tools list. A
   session on it reads a draft ambition's comments and events, writes its title
-  and description in the ambition's shape, adds each capability as a row, asks
-  where the brief leaves a choice that is the person's, and records the dreams
-  it drew on. It lists no epics, files no work and never starts the ambition. It
-  sits on the reflection row's edge, and the ordinary match never returns it:
-  see [the flag](#rows-that-shape-ambitions) below.
+  and description in the ambition's shape, adds each capability as a row with a
+  short name, asks where the brief leaves a choice that is the person's, and
+  records the dreams it drew on. It lists no epics, files no work and never starts
+  the ambition. It sits on the reflection row's edge, and the ordinary match never
+  returns it: see [the flag](#rows-that-shape-ambitions) below.
 - **A check playbook** is the only kind of row that cannot move its ticket at
   all. While its claim is held, a key's move of that ticket is refused; the
   session records a verdict, pass or fail with its findings, and the runner
@@ -309,6 +309,11 @@ each capability with `hatch capability add`, asks with `hatch ask` where the
 brief leaves a choice that is the person's, and records the dreams it drew on.
 It lists no epics, files no work and never starts the ambition. It carries the
 same denied-tools list as the other judging rows, so it cannot edit the tree.
+
+It gives each capability a short name with `--name`: at most 60 characters, a few
+words that tell it apart from the others. A runner's `hatch` may be older than
+the board. Where it says `capability add` does not take `--name`, the session
+adds the capability without the name and says so in a comment on the draft.
 
 The ordinary match never returns a flagged row, whatever its types say, for the
 same reason a row that answers questions is skipped. The dispatcher sends one
