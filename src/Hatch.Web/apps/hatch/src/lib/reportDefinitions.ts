@@ -50,9 +50,26 @@ export function reportDefinitions(reader: Reader): Definition[] {
 
 /** The definitions the print view carries: what the report counts as done, and
     the likely finish. How far that moved is said in words on the chart and the
-    cards. */
+    cards. Shorter than the screen's, so that both fit under the first page's
+    figures; they mean the same, and the team's still name the newest verdict. */
 export function paperDefinitions(reader: Reader): Definition[] {
-  return reportDefinitions(reader).slice(0, 2);
+  const team = reader === 'team';
+
+  return [
+    team
+      ? {
+          term: 'Holds',
+          text: 'A capability holds when its newest verdict is "holds". A later "does not hold" or "cannot tell" ends the run.',
+        }
+      : {
+          term: 'Delivered',
+          text: 'A capability is delivered when the finished work has been checked and does what it says.',
+        },
+    {
+      term: 'Likely done',
+      text: `A range of dates from the pace so far. A forecast, not a promise, shown once three capabilities ${team ? 'hold' : 'are delivered'}.`,
+    },
+  ];
 }
 
 const two = (n: number): string => String(n).padStart(2, '0');

@@ -6,6 +6,7 @@ import { ThemeProvider } from '@hatch/ui';
 import { App } from '../App';
 import { AmbitionReportBody } from '../components/AmbitionReport';
 import type { PrintedReport } from '../lib/printedReport';
+import { paperDefinitions } from '../lib/reportDefinitions';
 import type { Reader } from '../lib/reportSettings';
 import type { AmbitionReport, AmbitionReportRow, Project, Status } from '../types';
 import { PrintedSheet } from './AmbitionsPrintPage';
@@ -157,7 +158,6 @@ describe.each(['client', 'team'] as const)('the sheet on paper, written for the 
       '<strong>pay by card</strong>',
       'How to read this report',
       'Board read on',
-      'Prepared with Hatch',
     );
     expect(first).not.toContain('Type a card');
     expect(first).not.toContain('hatch-ambition-card__');
@@ -248,8 +248,13 @@ describe.each(['client', 'team'] as const)('the sheet on paper, written for the 
     /* A badge's statement and a waiting dot's state are words the screen says
        in a tooltip, which a static render leaves out. */
     const fromATooltip = ['A customer pays by card', `Waiting on a ${reader === 'team' ? 'person' : 'decision'}`];
+    /* The two definitions are the paper's own, shorter than the screen's: the same
+       meaning in fewer words, so that the first page can hold them. */
+    const shorter = paperDefinitions(reader).map(({ text }) => text.replace(/"/g, '&quot;'));
 
-    expect([...said(html)].filter((words) => !onScreen.has(words) && !fromATooltip.includes(words))).toEqual([]);
+    expect(
+      [...said(html)].filter((words) => !onScreen.has(words) && !fromATooltip.includes(words) && !shorter.includes(words)),
+    ).toEqual([]);
   });
 });
 
@@ -296,7 +301,8 @@ describe('the address', () => {
     const html = at('/ambitions/print');
 
     expect(html).toContain('hatch-paper');
-    expect(html).toContain('Prepared with Hatch');
+    /* The printer's footer carries these words once on each sheet; the body does not. */
+    expect(html).not.toContain('Prepared with Hatch');
     expect(html).not.toContain('hatch-topbar');
     expect(html).not.toContain('hatch-app');
   });

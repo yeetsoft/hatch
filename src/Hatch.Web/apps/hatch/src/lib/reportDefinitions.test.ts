@@ -10,9 +10,25 @@ describe('the definitions on paper', () => {
   it.each([
     ['client', ['Delivered', 'Likely done']],
     ['team', ['Holds', 'Likely done']],
-  ] as const)('are the first two for the %s, word for word', (reader, terms) => {
+  ] as const)('are the first two for the %s, under the same terms', (reader, terms) => {
     expect(paperDefinitions(reader).map((d) => d.term)).toEqual(terms);
-    expect(paperDefinitions(reader)).toEqual(reportDefinitions(reader).slice(0, 2));
+    expect(paperDefinitions(reader).map((d) => d.term)).toEqual(reportDefinitions(reader).slice(0, 2).map((d) => d.term));
+  });
+
+  it.each(['client', 'team'] as const)('are short enough for the first page, for the %s', (reader) => {
+    for (const { text } of paperDefinitions(reader)) {
+      expect(text.length).toBeLessThanOrEqual(130);
+    }
+  });
+
+  it('name no column, no key and no verdict word for the client', () => {
+    const all = paperDefinitions('client').map((d) => `${d.term} ${d.text}`).join(' ');
+
+    expect(all).not.toMatch(/holds?|verdict|column|[A-Z]{2,}-d+/i);
+  });
+
+  it('name the newest verdict for the team', () => {
+    expect(paperDefinitions('team')[0]!.text).toContain('newest verdict');
   });
 });
 

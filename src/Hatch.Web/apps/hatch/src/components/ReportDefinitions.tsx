@@ -11,7 +11,8 @@ import type { AmbitionReport } from '../types';
 /**
  * The last section on the report's sheet: three definitions in the words of the
  * reader the report is written for, then when the board was read, then
- * "Prepared with Hatch".
+ * "Prepared with Hatch". On paper the last line is left out: the printer's footer
+ * carries it on every sheet, and a second copy would cost the first page a line.
  *
  * It is drawn from the read the report already made and makes no call of its
  * own, so pressing Client or Team draws other words and fetches nothing. The
@@ -53,7 +54,7 @@ export function ReportDefinitions({
           <time dateTime={report.readAt}>{read}</time>
         </p>
       )}
-      <p className="hatch-ambition-report-definitions__foot">{PREPARED_WITH}</p>
+      {!paper && <p className="hatch-ambition-report-definitions__foot">{PREPARED_WITH}</p>}
     </section>
   );
 }
