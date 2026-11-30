@@ -1,6 +1,7 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
+using Hatch.Api.Services.Printing;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -256,6 +257,15 @@ public class AmbitionPrintViewTests(ITestOutputHelper output)
     /// </summary>
     private static async Task<string> SeedAsync(string baseUrl, IServiceProvider services, string reader)
     {
+        var printed = await SeedPrintedReportAsync(baseUrl, services, reader);
+
+        // The offset is the browser's own, as the renderer gives its browser the reader's zone.
+        return $"window.__hatchReport = {{ ...{ReportPrinter.Serialize(printed)}, offsetMinutes: -new Date().getTimezoneOffset() }};";
+    }
+
+    /// <summary>The same seed as the report object itself, which <see cref="ReportPrinterTests"/> prints.</summary>
+    internal static async Task<PrintedReport> SeedPrintedReportAsync(string baseUrl, IServiceProvider services, string reader)
+    {
         var landed = await AmbitionReportPageTests.SeedLandedAsync(baseUrl, services);
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -336,21 +346,11 @@ public class AmbitionPrintViewTests(ITestOutputHelper output)
 
         var written = DateTimeOffset.UtcNow;
         var from = written.AddDays(-13).ToString("yyyy-MM-dd'T'00:00:00'Z'");
-        var report = await http.GetStringAsync($"/api/ambitions/report?projectId={alpha.Id}&from={Uri.EscapeDataString(from)}&offsetMinutes=0");
-        var statuses = await http.GetStringAsync("/api/statuses");
-        var rest = JsonSerializer.Serialize(
-            new
-            {
-                projects = new[] { new { key = alpha.Key, name = alpha.Name, color = alpha.Color, logo = $"data:image/png;base64,{OnePixelPng}" } },
-                isScoped = true,
-                scopeKeys = new[] { alpha.Key },
-                covering = "2w",
-                reader,
-                written = written.ToString("O"),
-            },
-            Web);
+        var report = await ReadAsync<AmbitionReportDto>(await http.GetAsync($"/api/ambitions/report?projectId={alpha.Id}&from={Uri.EscapeDataString(from)}&offsetMinutes=0"));
+        var statuses = await ReadAsync<StatusDto[]>(await http.GetAsync("/api/statuses"));
 
-        // The offset is the browser's own, as the renderer gives its browser the reader's zone.
-        return $"window.__hatchReport = {{ ...{rest}, report: {report}, statuses: {statuses}, offsetMinutes: -new Date().getTimezoneOffset() }};";
+        return new PrintedReport(
+            report, statuses, [new PrintedProject(alpha.Key, alpha.Name, alpha.Color, $"data:image/png;base64,{OnePixelPng}")],
+            IsScoped: true, ScopeKeys: [alpha.Key], Covering: "2w", Dates: null, reader, written.ToString("O"), OffsetMinutes: 0);
     }
 }

@@ -23,12 +23,12 @@
     -->
     <PackageReference Include="Xunit.SkippableFact" Version="1.5.85" />
     <!--
-      Drives a real browser for the e2e cases, and brings its own: the
-      package carries Chromium and WebKit rather than expecting one already
-      on the machine. `make browsers` installs them, into Playwright's own
-      per-user cache.
+      The e2e cases drive a real browser with Microsoft.Playwright, which is not
+      listed here: Hatch.Api prints the report with it, and the package, with
+      the playwright.ps1 that `make browsers` runs to install Chromium and
+      WebKit into Playwright's own per-user cache, arrives through the reference
+      below. One version in the repository.
     -->
-    <PackageReference Include="Microsoft.Playwright" Version="1.63.0" />
   </ItemGroup>
 
   <ItemGroup>

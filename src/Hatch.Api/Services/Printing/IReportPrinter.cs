@@ -1,0 +1,36 @@
+namespace Hatch.Api.Services.Printing;
+
+/// <summary>
+/// Turns a report into the bytes of a Letter-size PDF. The caller asks and gets
+/// the bytes or one sentence back, never an exception: a browser that is not
+/// installed, a page that does not finish or a bundle that is not built are all
+/// a sentence a person can act on.
+/// </summary>
+public interface IReportPrinter
+{
+    /// <summary>
+    /// Prints <paramref name="report"/>. <paramref name="timeZoneId"/> is the IANA
+    /// zone the reader's <see cref="PrintedReport.OffsetMinutes"/> came from (the
+    /// masthead and the day words are drawn in the browser's zone and the chart in
+    /// the offset, so the two must agree); <c>UTC</c> where it is left out.
+    /// </summary>
+    Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default);
+}
+
+/// <summary>The PDF's bytes, or one sentence saying why there are none.</summary>
+public sealed record PrintResult
+{
+    private PrintResult() { }
+
+    /// <summary>The printed report, where it printed.</summary>
+    public byte[]? Pdf { get; private init; }
+
+    /// <summary>Why it did not print, as one sentence, where it did not.</summary>
+    public string? Sentence { get; private init; }
+
+    public bool Printed => Pdf is not null;
+
+    public static PrintResult Of(byte[] pdf) => new() { Pdf = pdf };
+
+    public static PrintResult Failed(string sentence) => new() { Sentence = sentence };
+}

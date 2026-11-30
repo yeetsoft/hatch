@@ -129,6 +129,10 @@ builder.Services.AddSingleton<IRunnerBuilds, RunnerBuilds>();
 
 builder.Services.AddSingleton<ISiteSettingsService, SiteSettingsService>();
 
+// Prints the progress report with headless Chromium (Services/Printing). One
+// instance: it keeps the browser it launched, and the host disposes it at stop.
+builder.Services.AddSingleton<Hatch.Api.Services.Printing.IReportPrinter, Hatch.Api.Services.Printing.ReportPrinter>();
+
 // Signing in with Google. One named client covers every host Google answers on
 // - accounts.google.com and oauth2.googleapis.com - so it carries no
 // BaseAddress and the service calls absolute URLs. The explicit timeout is the

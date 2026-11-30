@@ -307,7 +307,7 @@ RUN major=${POSTGRES_VERSION%%.*} \
     [Fact]
     public void PlaywrightDefaultIsTheNuGetPackageVersion()
     {
-        var version = XDocument.Load(Repository("src/Hatch.Api.Tests/Hatch.Api.Tests.csproj"))
+        var version = XDocument.Load(Repository("src/Hatch.Api/Hatch.Api.csproj"))
             .Descendants("PackageReference")
             .Single(reference => (string?)reference.Attribute("Include") == "Microsoft.Playwright")
             .Attribute("Version")!.Value;
