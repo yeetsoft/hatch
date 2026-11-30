@@ -68,6 +68,7 @@ export type { MenuProps, MenuItemProps, MenuBarProps, MenuTriggerProps, MenuTone
    the frame first, then what goes in it, then what it says. */
 export { PageHeader } from './components/PageHeader';
 export type { PageHeaderProps, PageHeaderLevel } from './components/PageHeader';
+export { useCopyAnnounce } from './components/useCopyAnnounce';
 export { SegmentedControl } from './components/SegmentedControl';
 export type { SegmentedControlProps, SegmentedOption } from './components/SegmentedControl';
 export { Card } from './components/Card';

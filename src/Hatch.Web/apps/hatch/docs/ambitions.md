@@ -812,6 +812,31 @@ tiles, the rows and **Since you last looked** are not drawn. Opening it does not
 count as a visit: **Since you last looked** still runs from your last look at
 Steer.
 
+Between the heading and the sheet is one row of controls: **Covering**,
+**Written for** and **Share**, in that order. It wraps on a narrow screen, and
+under a touch screen each control is at least 44px tall.
+
+- **Covering** picks the period the report covers: **Last 2 weeks**, **Last 4
+  weeks** or **Since each ambition started**. Two weeks is what the page opens
+  on. The address holds it as `covering=4w` or `covering=start`; two weeks
+  writes nothing, and any other value of `covering` reads as two weeks.
+- **Written for** is a switch, **Client | Team**, for whom the report is
+  written. The address holds it as `for=client` or `for=team`. It is a wording,
+  not a permission: anyone who can open the page can read either. Your choice
+  is remembered in this browser, per browser and not per person, so a person
+  who writes for the team is not asked again on every visit. Where the address
+  has no `for`, the page opens on what the browser remembers, and on Client
+  where it remembers nothing; a `for` that is not `client` or `team` reads the
+  same as none. A `for` in the address wins over what the browser remembers.
+- **Share** opens a menu with one item, **Copy link**. It copies the page's
+  address with `view`, `covering`, `for` and the scope all written out, even
+  where they are the defaults, so the link opens the same report whatever the
+  other browser remembers. The press says "Link copied" beside the menu.
+
+Changing the period or who it is written for replaces the address and adds no
+history entry, so one press of the back button still leaves Report mode. (A
+change of mode, by contrast, is a new entry.) Download PDF is not drawn yet.
+
 The head of the sheet reads **Progress report** over a title:
 
 - With one project in the tab's scope, that project's name, after its logo where
@@ -822,8 +847,11 @@ The head of the sheet reads **Progress report** over a title:
   name instead, after its logo where it has one.
 
 Beside it are today's date and the period the report covers, such as "29
-November 2026" over "Covering 16 – 29 November 2026". The period is the last two
-weeks: today and the 13 days before it. A period that crosses a month names
+November 2026" over "Covering 16 – 29 November 2026". The period follows
+**Covering**: the last two weeks is today and the 13 days before it, and the
+last four is today and the 27 before it, as in "Covering 2 – 29 November
+2026". **Since each ambition started** has no one start, so it reads
+"Covering each ambition since it started". A period that crosses a month names
 both, as in "23 November – 6 December 2026", and one that crosses a year names
 both years. Today is your own day, not the server's, and a date reads day then
 month in every browser, whatever its locale. On a phone the date and the period

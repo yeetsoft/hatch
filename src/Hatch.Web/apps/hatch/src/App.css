@@ -6453,6 +6453,82 @@ input.hatch-inline-title-input {
   background-image: linear-gradient(90deg, var(--gradient-ink-from), var(--gradient-ink-to));
 }
 
+/* The row between the heading and the sheet: Covering, Written for, Share. It
+   wraps, so on a phone the controls stack as they must and nothing scrolls
+   sideways; Download PDF takes the last place after Share. */
+.hatch-ambition-report-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-6);
+  margin-bottom: var(--sp-4);
+}
+
+/* A label over its control. */
+.hatch-ambition-report-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hatch-ambition-report-control__label {
+  font-size: var(--t-meta);
+  color: var(--muted);
+}
+
+.hatch-ambition-report-control select {
+  max-width: 100%;
+}
+
+/* Share has no label of its own, so it sits level with the other controls
+   rather than under an empty line; its status reads beside it, outside the
+   menu, since the menu closes on a press. */
+.hatch-ambition-report-share {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.hatch-ambition-report-share .hatch-menu__trigger {
+  /* The select's own height, not the nav link's the surface trigger is sized for. */
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.hatch-ambition-report-share .hatch-menu__trigger:hover,
+.hatch-ambition-report-share .hatch-menu__trigger[aria-expanded='true'] {
+  background: var(--primary-bg);
+}
+
+/* Copy link is a button, which a menu row is not by default. */
+.hatch-ambition-report-share .hatch-menu__item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.hatch-ambition-report-share__status {
+  font-size: var(--t-meta);
+  color: var(--muted);
+}
+
+/* The same touch target, and the same literal, as Button's. */
+@media (pointer: coarse) {
+  .hatch-ambition-report-control select,
+  .hatch-ambition-report-share .hatch-menu__trigger,
+  .hatch-ambition-report-share .hatch-menu__item {
+    min-height: 44px;
+  }
+}
+
 /* What the report is of on the left, the day and the period on the right. A
    long list of names wraps inside its own side. */
 .hatch-ambition-report-masthead {
