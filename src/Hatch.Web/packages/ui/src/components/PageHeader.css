@@ -25,6 +25,18 @@
   min-width: 0;
 }
 
+/* The title and its switch on one line, where a header has a switch. */
+.hatch-page-header__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.hatch-page-header__switch {
+  display: flex;
+}
+
 .hatch-page-header__description {
   color: var(--muted);
   max-width: 68ch;
@@ -50,5 +62,14 @@
 
   .hatch-page-header__titles {
     flex: 1 1 100%;
+  }
+
+  /* The switch takes a line of its own under the title, the width of it. */
+  .hatch-page-header__switch {
+    flex: 1 1 100%;
+  }
+
+  .hatch-page-header__switch > * {
+    flex: 1;
   }
 }

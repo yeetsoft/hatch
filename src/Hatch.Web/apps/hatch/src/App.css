@@ -6430,6 +6430,105 @@ input.hatch-inline-title-input {
   }
 }
 
+/* ---- The progress report ----
+   The Ambitions page in Report mode: one sheet on the page's own ground, with
+   the ambition's gradient as a band along its top edge, and the masthead at its
+   head. The sheet has no border, so the band is the edge itself; it clips, so
+   the band takes the sheet's corners. The band is a background image, since a
+   gradient is one, and its stops are the gradient ink's own tokens. */
+.hatch-ambition-report-sheet {
+  position: relative;
+  overflow: hidden;
+  padding: var(--sp-8) var(--sp-6) var(--sp-6);
+  border-radius: var(--r);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.hatch-ambition-report-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--sp-1-5);
+  background-image: linear-gradient(90deg, var(--gradient-ink-from), var(--gradient-ink-to));
+}
+
+/* What the report is of on the left, the day and the period on the right. A
+   long list of names wraps inside its own side. */
+.hatch-ambition-report-masthead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--sp-4) var(--sp-6);
+}
+
+.hatch-ambition-report-about {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-ambition-report-kicker {
+  margin: 0;
+  font-size: var(--t-meta);
+  color: var(--muted);
+}
+
+.hatch-ambition-report-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  font-size: var(--t-title);
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-report-logo {
+  display: flex;
+  flex: none;
+}
+
+.hatch-ambition-report-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-1);
+}
+
+.hatch-ambition-report-date {
+  font-size: var(--t-section);
+  font-weight: 600;
+}
+
+.hatch-ambition-report-period {
+  margin: 0;
+  font-size: var(--t-body);
+  color: var(--muted);
+}
+
+@media (max-width: 40rem) {
+  .hatch-ambition-report-sheet {
+    padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  }
+
+  .hatch-ambition-report-masthead {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* In a column the basis would be a height. */
+  .hatch-ambition-report-about {
+    flex: none;
+  }
+
+  .hatch-ambition-report-when {
+    align-items: flex-start;
+  }
+}
+
 /* ---- Passes, on an ambition's issue page ----
 
    One entry per work-log row from the implementation column: its title or

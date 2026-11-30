@@ -84,7 +84,8 @@ function offends(property: string, value: string): boolean {
     return !/^var\(--t-[\w-]+\)$/.test(value);
   }
   if (RADIUS_PROPERTIES.has(property)) {
-    return !parts(value).every((p) => /^var\(--r-[\w-]+\)$/.test(p) || p === '50%' || p === '0');
+    // `--r` itself is the ladder's first rung, the one for a card-sized surface.
+    return !parts(value).every((p) => /^var\(--r(?:-[\w-]+)?\)$/.test(p) || p === '50%' || p === '0');
   }
   if (SPACE_PROPERTIES.test(property)) {
     return !parts(value).every((p) => /^var\(--sp-[\w-]+\)$/.test(p) || p === '0' || p === 'auto');
