@@ -21,7 +21,7 @@ Press **Shape**. Hatch files a draft ambition and opens its page. Only a person 
 
 A session picks the draft up on its own. While it works, the row on the Ambitions page reads Shaping. When it ends, the draft has a title, a description and capabilities, and stands one column on, in the column after the one that shapes it (Backlog on the stock board). The row now reads Ready, and nothing runs yet.
 
-Read all three. Does the title say what you meant? Does the description? Do the capabilities cover it? Edit the description by hand where it is wrong. To have the session try again, move the draft back to the column that shapes it (Breakdown on the stock board).
+Read all three. Does the title say what you meant? Does the description? Do the capabilities cover it? Each capability has a short name: do the names tell them apart? Edit the description by hand where it is wrong. To have the session try again, move the draft back to the column that shapes it (Breakdown on the stock board).
 
 If every session should keep to some rule, add it under a `## Principles` heading in the description, one bullet each. [Principles](#principles) says how a session reads them.
 
@@ -263,6 +263,9 @@ advance, so it ends with the draft in the row's to-column, Backlog on a stock
 board. Only a flagged row on that exact move is matched, and only for an
 ambition: an epic, a story, a task or a bug on the same move gets its own row,
 never this one. Where the project and the board each have one, the project's wins.
+The stock row tells the session to give each capability a short name of at most
+60 characters. Where the runner's `hatch` is too old to take `--name`, the
+session adds the capability without it and says so in a comment on the draft.
 
 **Where it stands after.** Once the draft stands in the to-column, nothing is
 aimed at it. It is not shaped again, and it is never sent to a pass. A draft

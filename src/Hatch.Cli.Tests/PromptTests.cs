@@ -651,7 +651,7 @@ public sealed class PromptTests
         var closing = prompt[prompt.IndexOf("## Where this increment ends", StringComparison.Ordinal)..];
         Assert.Contains("AER-12 should be in \"Backlog\" when you stop. End with these calls, in this order:", closing, StringComparison.Ordinal);
 
-        var add = closing.IndexOf("hatch capability add AER-12 \"<statement>\" --how \"<how to tell>\"", StringComparison.Ordinal);
+        var add = closing.IndexOf("hatch capability add AER-12 \"<statement>\" --how \"<how to tell>\" --name \"<short name>\"", StringComparison.Ordinal);
         var ask = closing.IndexOf("hatch ask AER-12 \"...\" --recommend \"...\" --option \"...\"", StringComparison.Ordinal);
         var dreams = closing.IndexOf("hatch api PUT /api/issues/AER-12/dreams '{\"dreamIds\":[...]}'", StringComparison.Ordinal);
         var move = closing.IndexOf("hatch move AER-12 \"Backlog\"", StringComparison.Ordinal);
