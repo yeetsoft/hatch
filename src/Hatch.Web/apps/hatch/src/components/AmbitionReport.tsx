@@ -3,6 +3,7 @@ import { ProjectMark } from '@hatch/ui';
 import { getAmbitionReport, getStatuses } from '../api/client';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
+import { ReportDefinitions } from './ReportDefinitions';
 import { ReportFigures } from './ReportFigures';
 import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
@@ -94,7 +95,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
     the sheet - the masthead, under it the summary paragraph, under that the
-    figures, and under those a lane for each ambition. */
+    figures, under those a lane for each ambition, and last the definitions and
+    when the board was read. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -149,6 +151,7 @@ export function AmbitionReportBody({
           offsetMinutes={-now.getTimezoneOffset()}
           statuses={statuses}
         />
+        <ReportDefinitions report={report} reader={reader} now={now} />
       </article>
     </div>
   );

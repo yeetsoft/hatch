@@ -683,8 +683,8 @@ leaves the delivered count with it, whatever its verdicts said.
 - *Since the start*: the capabilities delivered, over the days since the
   ambition started. Until a full day has passed the days read as one. An
   ambition that has never started has no since-start pace.
-- *Recent*: the capabilities delivered whose run began in the last 21 days,
-  over 21. A run that began exactly 21 days ago counts. Where none did, the
+- *Recent*: the capabilities delivered whose run began in the last 21 days
+  (three weeks), over 21. A run that began exactly 21 days ago counts. Where none did, the
   recent pace is 0.
 
 **The range.** What remains is the scope minus the delivered. Each pace gives
@@ -1124,6 +1124,35 @@ delivered · likely 9 Apr – 5 May". The lane draws the dotted line, the capsul
 and the outline with no words on it. With no range the line reads "5 of 17
 delivered", a complete ambition's reads "Every capability delivered", and a
 finished one's adds the day it finished. Nothing scrolls sideways.
+
+#### The foot of the report
+
+The report ends with **How to read this report**, the last section on the
+sheet. It holds three definitions, in the words of the reader **Written for**
+names:
+
+- **Client**: **Delivered**, **Likely done** and **Sooner or later**.
+- **Team**: **Holds**, which names the newest verdict, then the same **Likely
+  done** and **Sooner or later**, with "hold" where the client reads
+  "delivered".
+
+They say what [The likely finish](#the-likely-finish) works out: a capability is
+delivered when its newest verdict is "holds"; the range comes from two paces,
+since the start and over the last three weeks, and appears once three
+capabilities are delivered; and a move of three days or less is steady. The
+words are fixed text, not written by a session. Where they differ from that
+section, that section wins.
+
+Under the definitions one line says when the board was read, such as "Board read
+on 15 January at 09:02.", and under it, "Prepared with Hatch". The time is when
+the server read the board, in your own time zone, not when you opened the page:
+a report left open for a day still says when its figures were read. The year is
+added only where it is not this year.
+
+The section is drawn from the same read as the figures, so pressing **Client**
+or **Team** fetches nothing. It is not drawn while the read is on its way, after
+it fails, or where no ambition is counted. On a phone the three definitions
+stack in one column.
 
 ## Principles
 
