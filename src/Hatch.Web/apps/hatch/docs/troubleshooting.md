@@ -598,6 +598,40 @@ To fix it, either restore the right key and reload the page, or give up on the o
 value: type the secret again and press Save, which replaces it, or press Remove to
 clear it. Saving needs `HATCH_SECRET_KEY` to be set.
 
+## The report will not print
+
+Download PDF on the progress report fails, or the report's Slack attachment does
+not arrive. The PDF route answers `503`, and the answer reads:
+
+```
+The report could not be printed because no browser is installed for it: the Deployment overview page of the docs says where it comes from, and `make browsers` installs it.
+```
+
+The report is printed by a Chromium that Hatch starts for the purpose, and this
+Hatch cannot find one. Two causes are usual:
+
+- **In the image: the image is older than the Chromium.** Images built before
+  the report's PDF carry no browser, and so does a build whose browser step was
+  taken out of `src/Hatch.Api/Dockerfile.api`. Rebuild, which also fetches the
+  browser: `docker compose up -d --build`. If you run the published images
+  ([building it or pulling it](deployment-overview#building-it-or-pulling-it)),
+  `docker compose pull` and then `docker compose up -d`.
+- **Outside the image: no browser on this machine.** A Hatch started with
+  `make run` has no image to carry one. Run `make browsers` once on that
+  machine, and again whenever the `Microsoft.Playwright` package version moves.
+
+A browser that is installed but will not start gives the same answer. Hatch does
+not try it again for a minute, so a second press of Download PDF straight away
+meets the same refusal whether or not you have fixed anything. Read the log for
+the reason, and wait the minute after the fix:
+
+```
+docker compose logs api
+```
+
+Look for `No browser could be started to print the report`; the exception under
+it says what the browser could not do.
+
 ## A busy database
 
 Every dispatch scan reads the whole board, so a database that is busier than
