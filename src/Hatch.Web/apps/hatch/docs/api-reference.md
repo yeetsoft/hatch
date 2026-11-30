@@ -182,9 +182,11 @@ can see, so a hidden issue and a missing one both answer `404`.
 ## Chat
 
 The chat workspaces Hatch is connected to, the projects each is bound to, the
-channels set up as rooms, and a test message to one. Every route is an admin's
-and a person's alone: a key is refused with `403`, since a bot token can speak
-for the install. The token goes in and never comes back out: a workspace reads
+channels set up as rooms, a test message to one, and when a room's progress
+report posts. Every route but one is an admin's and a person's alone: a key is
+refused with `403`, since a bot token can speak for the install. The one is the
+read of the report schedules, which anyone who may read the board may take, a
+key included; it carries no token and no channel id. The token goes in and never comes back out: a workspace reads
 as `hasToken`, with no token field at all, and it is stored protected, never as
 written.
 
@@ -212,6 +214,21 @@ listed, counted or touched.
 | GET | `/chat/links` | **admin** | Every person's Slack links, `[{ id, personId, workspaceId, workspaceName, memberName, state, expiresAt }]`, by person name, then workspace name. `state` is `waiting` or `linked`, and `expiresAt` is null once linked. Never carries a member id, a conversation id or a secret. Links of people who have been removed are deleted first and not listed. Not narrowed to a scope: a link names no project |
 | DELETE | `/chat/links/{id}` | **admin** | Removes anybody's link, waiting or confirmed; `204`, or `404` for an unknown id. Nothing is sent to it afterwards, a waiting link's secret stops confirming, and the person can link again from Settings. An admin has no route to make or confirm a link for somebody else |
 | POST | `/chat/rooms/{id}/test` | **admin** | Sends one fixed, anonymous test message to the room's channel, `{ delivered, reason }`. `404` for an unknown room, `409` if the token cannot be read; a service refusal answers `200` with `delivered: false` and the sentence |
+| GET | `/chat/report-schedules` | **anyone** | One row for each room that carries a project the caller may see, oldest workspace first and then oldest room: `[{ roomId, channelName, workspaceId, workspaceName, projects, carriesOthers, changelog, questions, problems, schedule }]`. `projects` is the keys of the projects the room carries that the caller may see; `carriesOthers` is whether it carries more. `schedule` is `null` for a room with none, else `{ every, weekday, at, timeZone, writtenFor, setBy, setAt, nextPostAt, nextCovers: { from, to } }`. `projectId`, repeatable, keeps the rooms that carry one of those projects, as it narrows `/ambitions`; each row still lists all the projects it carries that the caller may see. A room that carries none the caller may see is left out. The row has no channel id, no token and no part of one. Open to a key |
+| PUT | `/chat/rooms/{id}/report-schedule` | **admin** | Sets a room's progress-report schedule, or replaces it; body `{ every, weekday, at, timeZone, writtenFor }`, all five needed. `every` is `1`, `2` or `4` weeks; `weekday` is an English day name, `friday`, read without regard to case and answered in lower case; `at` is `HH:mm` on the 24-hour clock in the zone; `timeZone` is a name the server knows, `Europe/Berlin`; `writtenFor` is `client` or `team`. Works out the next post afresh from now, and answers the room's row as `GET /chat/report-schedules` gives it. The room's switches and projects are left as they were. `404` for an unknown room and for a room that carries no project the caller may see, first; then `400` with one sentence for the first field that fails, in the order `every`, `weekday`, `at`, `timeZone`, `writtenFor`; the sentence for a zone names it. Refused to a key with `403` `key_not_accepted`, and to a person who is not an admin with `403` |
+| DELETE | `/chat/rooms/{id}/report-schedule` | **admin** | Removes a room's schedule and leaves the room as it was; `204`, also where there was none. `404` for an unknown room and for one that carries no project the caller may see. Refused to a key with `403` `key_not_accepted`, and to a person who is not an admin with `403` |
+| GET | `/chat/rooms/{id}/report-schedule/next` | **admin** | When a schedule that is not saved would next post, `{ nextPostAt, nextCovers: { from, to } }`; `every`, `weekday`, `at` and `timeZone` in the query, checked as the `PUT` checks them (`writtenFor` is not asked). It saves nothing. The dialog draws its "Next post" line from this and from nothing else. `404` and `403` as for the `PUT` |
+
+**Report schedules.** A room holds at most one. `nextPostAt` and every other
+instant is in UTC. The first post is the next time the weekday and the time come
+round in the zone, after now; each later one is `every` weeks after the one
+before, at the same time on the clock in the zone, so 09:00 stays 09:00 when the
+clocks change. A time the clocks skip posts at the first instant after it, and a
+time that comes twice posts at the first. `nextCovers.to` is `nextPostAt`;
+`nextCovers.from` is when the room's last scheduled post was composed, and with
+none (every room, until a report posts) the midnight in the zone that begins the
+day 6, 13 or 27 days before the post's day. Nothing posts yet. How it reads in
+use: [The progress report](hatch-in-slack#the-progress-report).
 
 ## Columns
 

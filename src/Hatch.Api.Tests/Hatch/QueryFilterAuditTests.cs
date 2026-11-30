@@ -163,6 +163,10 @@ public class QueryFilterAuditTests
             + "install's and not the writer's, so a scoped writer must queue for the same rooms as anyone else, or "
             + "the same change would reach different rooms by who made it. What leaves is a room id and its "
             + "workspace id, which become the queued row's."),
+        ["ChatReportSchedulesController.RowsAsync"] = (2,
+            "The rooms' bound and chosen project rows, read twice - once through the caller's scope, once past it - "
+            + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
+            + "never a hidden project's id or key: the keys a row names come from the scoped read alone."),
         ["QuestionPresses.AnswerAsync"] = (3,
             "The question a press names, the queued row that proves Hatch sent its message, and the answers it "
             + "already has. A press is handled by the listener with no request behind it, so the context would hide "
