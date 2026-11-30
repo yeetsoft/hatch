@@ -3429,6 +3429,37 @@ public record AmbitionRowDto(
     IReadOnlyList<AmbitionOpenEpicDto> Open, string Summary, int Decisions, IssueBudgetDto Budget, bool ChildBeyondScope = false,
     int? ShapingStatusId = null, string? ShapingStatusName = null, int? StartStatusId = null, string? StartStatusName = null);
 
+/// <summary>How far along one ambition is and when it is likely done, as <c>GET /api/ambitions/progress</c> answers it.</summary>
+/// <param name="Key">The ambition's display key, which a client matches rows by.</param>
+/// <param name="ProjectKey">The key of the project it is in.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="StartedAt">When it first crossed into the implementation column, or null where it has not.</param>
+/// <param name="From">The start of the range the read was asked about.</param>
+/// <param name="To">The end of the range, which is the instant <paramref name="Now"/> is read at.</param>
+/// <param name="Now">The figures at <paramref name="To"/>.</param>
+public record AmbitionProgressDto(
+    string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
+    DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now);
+
+/// <summary>An ambition's figures at one instant.</summary>
+/// <param name="Scope">Capabilities added at or before the instant and not removed at or before it.</param>
+/// <param name="Delivered">Of those, the ones whose newest verdict at or before the instant says holds.</param>
+/// <param name="Remaining"><paramref name="Scope"/> minus <paramref name="Delivered"/>.</param>
+/// <param name="PaceSinceStart">Capabilities delivered per day since <c>startedAt</c>, the days read as one until a day has passed; null where <c>startedAt</c> is null.</param>
+/// <param name="PaceRecent">Capabilities delivered per day over the last 21 days, counting those whose unbroken run of holds began inside them; 0 where none did.</param>
+/// <param name="Likely">The range the finish is likely to fall in, or null where there is no honest one; <paramref name="Reason"/> says why.</param>
+/// <param name="Reason">Where <paramref name="Likely"/> is null: <c>complete</c>, <c>too-early</c> or <c>no-pace</c>.</param>
+/// <param name="Needs">Where <paramref name="Reason"/> is <c>too-early</c>: how many more capabilities must be delivered before a range is drawn.</param>
+public record AmbitionNowDto(
+    int Scope, int Delivered, int Remaining, double? PaceSinceStart, double PaceRecent,
+    AmbitionLikelyDto? Likely, string? Reason, int? Needs);
+
+/// <summary>A range of instants an ambition is likely to be done in. Instants, not days: the client draws days in the reader's own offset.</summary>
+/// <param name="From">The earlier finish.</param>
+/// <param name="To">The later finish; the same instant as <paramref name="From"/> where one pace stands alone.</param>
+/// <param name="Basis"><c>both</c>, <c>since-start</c> or <c>recent</c>: the pace or paces the range rests on.</param>
+public record AmbitionLikelyDto(DateTimeOffset From, DateTimeOffset To, string Basis);
+
 /// <summary>One epic open beneath an ambition, as the Ambitions read draws it.</summary>
 /// <param name="Serves">The positions of the capabilities of its ambition that it serves, ascending.</param>
 /// <param name="WaitsOnPerson">Nothing can move on this epic until a person acts: a hold-level question, a dangerous flag over a question, or its own <c>held</c>.</param>

@@ -1,0 +1,337 @@
+using Hatch.Api.Modules.Hatch;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// The arithmetic behind <c>GET /api/ambitions/progress</c> (HA-2864), pure: events in,
+/// figures out. Every case is worked by hand, and the figures are written in the test.
+/// Days are counted from <see cref="Origin"/>, so <c>Day(30)</c> is 1 December 2026.
+/// </summary>
+public class AmbitionProgressTests
+{
+    private static readonly DateTimeOffset Origin = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static DateTimeOffset Day(double n) => Origin.AddDays(n);
+
+    /// <summary>Events in the order they are written, each with the next id.</summary>
+    private sealed class History
+    {
+        private long next;
+
+        public List<ProgressEvent> Events { get; } = [];
+
+        public History Added(long capability, double day) => Write(EfHatchIssueEvent.CapabilityAdded, day, $$"""{"id":{{capability}},"position":1}""");
+
+        public History Removed(long capability, double day) => Write(EfHatchIssueEvent.CapabilityRemoved, day, $$"""{"id":{{capability}},"position":1}""");
+
+        public History Holds(long capability, double day) => Judged(capability, EfHatchCapabilityVerdict.Holds, day);
+
+        public History DoesNotHold(long capability, double day) => Judged(capability, EfHatchCapabilityVerdict.DoesNotHold, day);
+
+        public History CannotTell(long capability, double day) => Judged(capability, EfHatchCapabilityVerdict.CannotTell, day);
+
+        public History Judged(long capability, string verdict, double day) =>
+            Write(EfHatchIssueEvent.CapabilityJudged, day, $$"""{"id":{{capability}},"position":1,"verdict":"{{verdict}}"}""");
+
+        public History Write(string kind, double day, string? payload)
+        {
+            Events.Add(new ProgressEvent(++next, kind, Day(day), payload));
+            return this;
+        }
+
+        /// <summary>Capabilities 1 to <paramref name="count"/>, all added on day 0.</summary>
+        public static History OfScope(int count)
+        {
+            var h = new History();
+            for (var id = 1; id <= count; id++) h.Added(id, 0);
+            return h;
+        }
+
+        public AmbitionNowDto At(double day, DateTimeOffset? startedAt) => AmbitionProgress.At(Events, startedAt, Day(day));
+    }
+
+    private static void AssertInstant(DateTimeOffset expected, DateTimeOffset actual) =>
+        Assert.True(Math.Abs((expected - actual).TotalSeconds) < 1, $"expected {expected:O}, got {actual:O}");
+
+    // ---- Delivered ----
+
+    [Fact]
+    public void ARunBrokenByDoesNotHold_AndRestarted_BeginsAtTheRestart()
+    {
+        // One capability. Holds on day 2, stops holding on day 5, holds again on day 8 and 9.
+        // The unbroken run that stands began on day 8, not day 2.
+        var h = History.OfScope(1).Holds(1, 2).DoesNotHold(1, 5).Holds(1, 8).Holds(1, 9);
+
+        // Read on day 28 the window is days 7 to 28: a run begun on day 8 is in it, so one
+        // delivery in 21 days. Had the run begun on day 2 it would be out, and the pace 0.
+        var now = h.At(28, startedAt: Day(0));
+
+        Assert.Equal((1, 1, 0), (now.Scope, now.Delivered, now.Remaining));
+        Assert.Equal(1 / 21.0, now.PaceRecent, 9);
+        // 1 delivered over the 28 days since the start.
+        Assert.Equal(1 / 28.0, now.PaceSinceStart!.Value, 9);
+        Assert.Equal((null, AmbitionProgress.Complete, null), (now.Likely, now.Reason, now.Needs));
+    }
+
+    [Fact]
+    public void ACannotTell_EndsARun_AsDoesNotHoldDoes()
+    {
+        // Holds on day 2, cannot tell on day 4, holds on day 20. Read on day 30 the window is
+        // days 9 to 30 and the run began on day 20, so it is recent.
+        var h = History.OfScope(1).Holds(1, 2).CannotTell(1, 4).Holds(1, 20);
+
+        Assert.Equal(1 / 21.0, h.At(30, startedAt: null).PaceRecent, 9);
+    }
+
+    [Fact]
+    public void AVerdictAfterTheInstant_IsNotRead()
+    {
+        // Holds on day 3, then stops holding on day 29. Read on day 28 it holds; read on day 30 it does not.
+        var h = History.OfScope(1).Holds(1, 3).DoesNotHold(1, 29);
+
+        Assert.Equal(1, h.At(28, null).Delivered);
+        Assert.Equal(0, h.At(30, null).Delivered);
+    }
+
+    [Fact]
+    public void AnEventAtTheInstant_IsRead()
+    {
+        var h = History.OfScope(1).Holds(1, 10);
+
+        Assert.Equal(1, h.At(10, null).Delivered);
+        Assert.Equal(0, h.At(9.999, null).Delivered);
+    }
+
+    [Fact]
+    public void TwoEventsAtOneInstant_AreReadInTheOrderTheyWereWritten()
+    {
+        // Same instant: holds, then does not hold. The later id wins, so it does not hold.
+        var h = History.OfScope(1).Holds(1, 5).DoesNotHold(1, 5);
+
+        Assert.Equal(0, h.At(10, null).Delivered);
+    }
+
+    // ---- Scope ----
+
+    [Fact]
+    public void ACapabilityRemovedAfterItHeld_LeavesTheScopeAndTheDelivered()
+    {
+        // Two capabilities, both holding from day 1. Number 2 is removed on day 3.
+        var h = History.OfScope(2).Holds(1, 1).Holds(2, 1).Removed(2, 3);
+
+        var before = h.At(2, null);
+        Assert.Equal((2, 2, 0), (before.Scope, before.Delivered, before.Remaining));
+
+        var after = h.At(10, null);
+        Assert.Equal((1, 1, 0), (after.Scope, after.Delivered, after.Remaining));
+        Assert.Equal(AmbitionProgress.Complete, after.Reason);
+    }
+
+    [Fact]
+    public void ACapabilityAddedAfterTheInstant_IsNotInScope()
+    {
+        var h = History.OfScope(1).Added(2, 20);
+
+        Assert.Equal(1, h.At(10, null).Scope);
+        Assert.Equal(2, h.At(20, null).Scope);
+    }
+
+    [Fact]
+    public void AnEventWithAPayloadThatWillNotParse_IsIgnored()
+    {
+        var h = History.OfScope(1).Write(EfHatchIssueEvent.CapabilityJudged, 2, "not json").Write(EfHatchIssueEvent.CapabilityAdded, 2, null)
+            .Write(EfHatchIssueEvent.CapabilityJudged, 3, """{"verdict":"holds"}""");
+
+        var now = h.At(10, null);
+
+        Assert.Equal((1, 0), (now.Scope, now.Delivered));
+    }
+
+    [Fact]
+    public void AnEventOfAnotherKind_IsIgnored()
+    {
+        var h = History.OfScope(1).Write(EfHatchIssueEvent.CapabilityEdited, 1, """{"id":1,"verdict":"holds"}""");
+
+        Assert.Equal(0, h.At(10, null).Delivered);
+    }
+
+    // ---- In this order ----
+
+    [Fact]
+    public void NoCapabilityInScope_IsTooEarly_NeedingThree()
+    {
+        var now = new History().At(10, Day(0));
+
+        Assert.Equal((0, 0, 0), (now.Scope, now.Delivered, now.Remaining));
+        Assert.Equal((null, AmbitionProgress.TooEarly, 3), (now.Likely, now.Reason, now.Needs));
+    }
+
+    [Fact]
+    public void EveryCapabilityDelivered_IsComplete_EvenWhenFewerThanThree()
+    {
+        // Two of two. Complete is asked before too early.
+        var h = History.OfScope(2).Holds(1, 1).Holds(2, 2);
+
+        var now = h.At(10, Day(0));
+
+        Assert.Equal((null, AmbitionProgress.Complete, null), (now.Likely, now.Reason, now.Needs));
+    }
+
+    [Fact]
+    public void TwoDeliveredOfThree_IsTooEarly_NeedingOne()
+    {
+        var h = History.OfScope(3).Holds(1, 1).Holds(2, 2);
+
+        var now = h.At(10, Day(0));
+
+        Assert.Equal((3, 2, 1), (now.Scope, now.Delivered, now.Remaining));
+        Assert.Equal((null, AmbitionProgress.TooEarly, 1), (now.Likely, now.Reason, now.Needs));
+    }
+
+    [Fact]
+    public void OneDeliveredOfFive_IsTooEarly_NeedingTwo()
+    {
+        var now = History.OfScope(5).Holds(1, 1).At(10, Day(0));
+
+        Assert.Equal((null, AmbitionProgress.TooEarly, 2), (now.Likely, now.Reason, now.Needs));
+    }
+
+    [Fact]
+    public void ThreeDeliveredButNoPace_ThatIsOldAndStartedNowhere_IsNoPace()
+    {
+        // Three delivered of six, all before the window, and no start: no since-start pace and
+        // a recent pace of 0. Nothing to rest a range on.
+        var h = History.OfScope(6).Holds(1, 1).Holds(2, 2).Holds(3, 3);
+
+        var now = h.At(30, startedAt: null);
+
+        Assert.Null(now.PaceSinceStart);
+        Assert.Equal(0, now.PaceRecent);
+        Assert.Equal((null, AmbitionProgress.NoPace, null), (now.Likely, now.Reason, now.Needs));
+    }
+
+    // ---- The range ----
+
+    [Fact]
+    public void WithNoStart_TheRangeRestsOnTheRecentPaceAlone()
+    {
+        // Six capabilities, three delivered on days 20, 22 and 25, read on day 30. Three remain.
+        // Recent pace: 3 in 21 days, 1/7 a day. Three more take 21 days: day 51, both ends.
+        var h = History.OfScope(6).Holds(1, 20).Holds(2, 22).Holds(3, 25);
+
+        var now = h.At(30, startedAt: null);
+
+        Assert.Null(now.PaceSinceStart);
+        Assert.Equal(3 / 21.0, now.PaceRecent, 9);
+        Assert.NotNull(now.Likely);
+        Assert.Equal(AmbitionProgress.Recent, now.Likely.Basis);
+        AssertInstant(Day(51), now.Likely.From);
+        AssertInstant(Day(51), now.Likely.To);
+        Assert.Null(now.Reason);
+    }
+
+    [Fact]
+    public void WithNothingDeliveredInTheLast21Days_TheRangeRestsOnTheSinceStartPaceAlone()
+    {
+        // Six capabilities, started day 0, three delivered on days 1, 2 and 3. Read on day 30 the
+        // window is days 9 to 30 and holds none of those runs: recent pace 0. Since start:
+        // 3 in 30 days, 0.1 a day. Three remain: 30 days, day 60, both ends.
+        var h = History.OfScope(6).Holds(1, 1).Holds(2, 2).Holds(3, 3);
+
+        var now = h.At(30, startedAt: Day(0));
+
+        Assert.Equal(0.1, now.PaceSinceStart!.Value, 9);
+        Assert.Equal(0, now.PaceRecent);
+        Assert.NotNull(now.Likely);
+        Assert.Equal(AmbitionProgress.SinceStart, now.Likely.Basis);
+        AssertInstant(Day(60), now.Likely.From);
+        AssertInstant(Day(60), now.Likely.To);
+    }
+
+    [Fact]
+    public void WithBothPaces_TheSinceStartPaceGivingTheEarlierFinish_IsTheFrom()
+    {
+        // Nine capabilities, started day 0, read on day 30. Days 2, 4 and 6 are before the window;
+        // days 25, 26 and 27 are in it. Six delivered, three remain.
+        //   Since start: 6 in 30 days, 0.2 a day: 3 / 0.2 = 15 days, day 45.
+        //   Recent:      3 in 21 days, 1/7 a day: 3 / (1/7) = 21 days, day 51.
+        var h = History.OfScope(9).Holds(1, 2).Holds(2, 4).Holds(3, 6).Holds(4, 25).Holds(5, 26).Holds(6, 27);
+
+        var now = h.At(30, startedAt: Day(0));
+
+        Assert.Equal(0.2, now.PaceSinceStart!.Value, 9);
+        Assert.Equal(3 / 21.0, now.PaceRecent, 9);
+        Assert.NotNull(now.Likely);
+        Assert.Equal(AmbitionProgress.Both, now.Likely.Basis);
+        AssertInstant(Day(45), now.Likely.From);
+        AssertInstant(Day(51), now.Likely.To);
+    }
+
+    [Fact]
+    public void WithBothPaces_TheRecentPaceGivingTheEarlierFinish_IsTheFrom()
+    {
+        // Nine capabilities, started day 0, three delivered on days 22, 23 and 24, read on day 30.
+        // Six remain.
+        //   Since start: 3 in 30 days, 0.1 a day: 6 / 0.1 = 60 days, day 90.
+        //   Recent:      3 in 21 days, 1/7 a day: 6 / (1/7) = 42 days, day 72.
+        var h = History.OfScope(9).Holds(1, 22).Holds(2, 23).Holds(3, 24);
+
+        var now = h.At(30, startedAt: Day(0));
+
+        Assert.Equal(AmbitionProgress.Both, now.Likely!.Basis);
+        AssertInstant(Day(72), now.Likely.From);
+        AssertInstant(Day(90), now.Likely.To);
+    }
+
+    // ---- Edges ----
+
+    [Fact]
+    public void AStartUnderADayAgo_ReadsAsOneDay()
+    {
+        // Three delivered, started six hours before the instant: the days read as one, so 3 a day.
+        var h = History.OfScope(5).Holds(1, 29.9).Holds(2, 29.9).Holds(3, 29.9);
+
+        var now = h.At(30, startedAt: Day(30).AddHours(-6));
+
+        Assert.Equal(3.0, now.PaceSinceStart!.Value, 9);
+    }
+
+    [Fact]
+    public void AStartInTheFuture_ReadsAsOneDay()
+    {
+        var h = History.OfScope(5).Holds(1, 1).Holds(2, 1).Holds(3, 1);
+
+        Assert.Equal(3.0, h.At(30, startedAt: Day(35)).PaceSinceStart!.Value, 9);
+    }
+
+    [Fact]
+    public void ARunBeginningExactly21DaysBack_CountsAsRecent()
+    {
+        // Read on day 30; day 9 is exactly 21 days back.
+        var h = History.OfScope(2).Holds(1, 9);
+
+        Assert.Equal(1 / 21.0, h.At(30, null).PaceRecent, 9);
+    }
+
+    [Fact]
+    public void ARunBeginningJustBefore21DaysBack_DoesNotCount()
+    {
+        var h = History.OfScope(2).Holds(1, 8.999);
+
+        Assert.Equal(0, h.At(30, null).PaceRecent);
+    }
+
+    [Fact]
+    public void AFinishPastTheLastInstant_HoldsAtTheLastInstant()
+    {
+        // Thirty-three capabilities, three delivered a day after the start. The start is year 1:
+        // 739,000 days of pace 3 / 739,000, and thirty remain, so about 7.4 million days - past
+        // year 9999. The finish is held at the last instant there is.
+        var h = History.OfScope(33).Holds(1, 1).Holds(2, 1).Holds(3, 1);
+
+        var now = h.At(30, startedAt: DateTimeOffset.MinValue.AddDays(1));
+
+        Assert.Equal(DateTimeOffset.MaxValue, now.Likely!.From);
+        Assert.Equal(DateTimeOffset.MaxValue, now.Likely.To);
+    }
+}

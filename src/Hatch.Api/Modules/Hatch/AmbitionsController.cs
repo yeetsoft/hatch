@@ -244,6 +244,76 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     }
 
     /// <summary>
+    /// How far along every ambition the reader may see is, and when it is likely done at the
+    /// pace so far: one row each, in board order (column sort order, then rank, then id). A
+    /// client matches rows to <see cref="GetAmbitions"/>'s by <c>Key</c>; this route does not
+    /// group by stage, which would cost the columns, the playbooks and the queue's gate.
+    /// </summary>
+    /// <param name="projectId">Whose ambitions to read, as <see cref="GetAmbitions"/> takes it.</param>
+    /// <param name="key">One ambition's display key, as <see cref="GetAmbitions"/> takes it.</param>
+    /// <param name="from">
+    /// The start of the range, an ISO 8601 instant. Defaults to fourteen days before <paramref name="to"/>.
+    /// A bound that is not an instant, or a range that ends before it begins, is a 400.
+    /// </param>
+    /// <param name="to">The instant the figures are read at. Defaults to now.</param>
+    /// <param name="offsetMinutes">
+    /// Minutes east of UTC, between -1440 and 1440, as <c>/api/reports/changelog</c> takes it.
+    /// Accepted and checked, with no effect on these figures: <c>Likely</c> is instants, and
+    /// the days are drawn by the client.
+    /// </param>
+    /// <remarks>
+    /// The figures are <see cref="AmbitionProgress.At"/>'s, read from the ambition's own
+    /// capability events. Two reads serve the whole scope - the ambitions, then every one's
+    /// events - so the cost does not grow with the number of ambitions.
+    /// </remarks>
+    [HttpGet("progress")]
+    public async Task<ActionResult<AmbitionProgressDto[]>> GetProgress(
+        [FromQuery] List<int>? projectId, [FromQuery] string? key,
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
+        CancellationToken ct = default)
+    {
+        if (RangeBounds.Resolve(from, to, time.GetUtcNow(), TimeSpan.FromDays(14), out var start, out var end) is { } refusal)
+            return BadRequest(refusal);
+
+        if (offsetMinutes is < -1440 or > 1440)
+            return BadRequest($"an offset from UTC is minutes between -1440 and 1440 - not {offsetMinutes}");
+
+        var projectIds = (projectId ?? []).Distinct().ToList();
+        var ambitionsQuery = InProject(db.Issues.AsNoTracking().Where(i => i.Type == Ambition), projectIds);
+
+        if (key is not null)
+        {
+            if (!IssueKey.TryParse(key, out var keyProject, out var keyNumber))
+                return BadRequest($"key is not an issue key: {key}");
+
+            ambitionsQuery = ambitionsQuery.WithKey(keyProject, keyNumber);
+        }
+
+        var ambitions = await ambitionsQuery
+            .OrderBy(i => i.Status!.SortOrder)
+            .ThenBy(i => i.Rank)
+            .ThenBy(i => i.Id)
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, i.StartedAt })
+            .ToListAsync(ct);
+        if (ambitions.Count == 0) return Array.Empty<AmbitionProgressDto>();
+
+        var ambitionIds = ambitions.Select(a => a.Id).ToList();
+        string[] kinds = [EfHatchIssueEvent.CapabilityAdded, EfHatchIssueEvent.CapabilityRemoved, EfHatchIssueEvent.CapabilityJudged];
+
+        var events = (await db.IssueEvents.AsNoTracking()
+                .Where(e => ambitionIds.Contains(e.IssueId) && kinds.Contains(e.Kind) && e.At <= end)
+                .Select(e => new { e.IssueId, e.Id, e.Kind, e.At, e.Payload })
+                .ToListAsync(ct))
+            .ToLookup(e => e.IssueId, e => new ProgressEvent(e.Id, e.Kind, e.At, e.Payload));
+
+        return ambitions
+            .Select(a => new AmbitionProgressDto(
+                IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.StartedAt, start, end,
+                AmbitionProgress.At(events[a.Id].ToList(), a.StartedAt, end)))
+            .ToArray();
+    }
+
+    /// <summary>
     /// How many hold-level questions wait under each of these ambitions, by its id. Each issue
     /// the reader may see with an open hold question walks up its parents to the first listed
     /// ambition and adds its count there. The walk does not stop at an ancestor the reader
