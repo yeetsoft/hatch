@@ -1055,8 +1055,9 @@ refused before anything is sent. A key with neither is refused before anything
 is sent, with a sentence naming `--issue`; a person with no key, against a Hatch
 with its wall off, may give neither. An issue that does not exist, or that the
 key cannot reach, prints `hatch: no such issue <KEY>`; any other refusal prints
-the board's own sentence. A file over 25 MB, a project the key cannot reach, and
-a path that is not a file are refused, with exit code 1.
+the board's own sentence. A project the key cannot reach and a path that is not a
+file are refused, with exit code 1. So is a file over 25 MB, before anything is
+sent, with the line `hatch: That file is larger than 25 MB.`
 
 `get` saves the file under the name it was stored with, in the system temporary
 directory, in a folder of its own id so two files called `image.png` never

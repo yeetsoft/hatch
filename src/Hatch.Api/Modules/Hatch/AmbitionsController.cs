@@ -229,12 +229,14 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <param name="to">The instant the figures are read at. Defaults to now.</param>
     /// <param name="offsetMinutes">
     /// Minutes east of UTC, between -1440 and 1440, as <c>/api/reports/changelog</c> takes it.
-    /// It says which day a delivery, a closed epic and a filed epic fall on. It changes no
-    /// figure and no instant.
+    /// It decides the day a <c>Because</c> entry, a delivery, a closed epic and a filed epic
+    /// fall on. It changes no figure and no instant.
     /// </param>
     /// <remarks>
-    /// The figures are <see cref="AmbitionProgress.At"/>'s, and the delivery days and scope
-    /// steps come from the same capability events. The open epics are
+    /// The figures are <see cref="AmbitionProgress.At"/>'s, read from the ambition's own
+    /// capability events, at <paramref name="to"/> and again at <paramref name="from"/> from the
+    /// same events, with <see cref="AmbitionProgress.Moved"/> and <see cref="AmbitionProgress.Because"/>.
+    /// The delivery days and scope steps come from those events too. The open epics are
     /// <see cref="GetAmbitions"/>'s, through the same read. The ambitions, their events,
     /// their capabilities and their open and closed epics are each read once for the whole
     /// scope, so the cost does not grow with the number of ambitions.
@@ -316,9 +318,12 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                     .Select(day => new AmbitionDeliveryDto(day.Key, day.Count(), day.ToList(), landed[(a.Id, day.Key)].ToList()))
                     .ToList();
 
+                var now = AmbitionProgress.At(own, a.StartedAt, end);
+                var atStart = AmbitionProgress.At(own, a.StartedAt, start);
+
                 return new AmbitionProgressDto(
                     IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.StartedAt, start, end,
-                    AmbitionProgress.At(own, a.StartedAt, end),
+                    now, atStart, AmbitionProgress.Moved(atStart, now), AmbitionProgress.Because(own, start, end, offsetMinutes),
                     deliveries,
                     AmbitionProgress.ScopeSteps(own, end),
                     openEpics[a.Id].Select(e => new AmbitionProgressEpicDto(

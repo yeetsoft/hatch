@@ -873,11 +873,12 @@ and `key` as `/ambitions` does, `from` and `to` as instants, and
 `offsetMinutes`. `to` defaults to now and `from` to fourteen days before `to`;
 `Now` is read at `to`. A bound that is not an instant, or a range that ends
 before it begins, is a 400, and so is an `offsetMinutes` outside -1440 to 1440
-or a `key` that is not an issue key. `offsetMinutes` says which day a delivery,
-a closed epic and a filed epic fall on; it changes no figure and no instant, so
-`Likely` is instants and the client draws its days. Each row carries `Key`,
-`ProjectKey`, `Title`, `StartedAt` (null until the ambition has started),
-`From`, `To`, `Now`, `Deliveries`, `ScopeSteps` and `OpenEpics`. `Now` is `Scope`
+or a `key` that is not an issue key. `offsetMinutes` says which day a `Because`
+entry, a delivery, a closed epic and a filed epic fall on; it changes no figure
+and no instant, so `Likely` is instants and the client draws its days. Each row
+carries `Key`, `ProjectKey`, `Title`, `StartedAt` (null until the ambition has
+started), `From`, `To`, `Now`, `AtStart`, `Moved`, `Because`, `Deliveries`,
+`ScopeSteps` and `OpenEpics`. `Now` is `Scope`
 (capabilities added and not removed by `to`), `Delivered` (those whose newest
 verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
 since `StartedAt`, the days read as one until a day has passed; null where
@@ -888,7 +889,15 @@ or `recent`, the pace or paces the range rests on, with `From` and `To` the same
 instant where one pace stands alone. Where `Likely` is null, `Reason` is
 `complete` (every capability in scope is delivered), `too-early` with `Needs`,
 how many more must be delivered (three where nothing is in scope), or `no-pace`
-(three or more delivered, and no pace to go on). It is worked out on read from
+(three or more delivered, and no pace to go on). `AtStart` is the same shape as
+`Now`, read at `from` from the same history by the same rules. `Moved` is null
+where `Now.Likely` is null, and otherwise `Kind` and `Days`: `Kind` is `first`
+(there was no range at `from`, and `Days` is 0), `steady`, `sooner` or `later`,
+and `Days` is the whole days between the middles of the two ranges, signed -
+positive is later, negative is sooner. `Because` lists every change of scope
+after `from` and up to `to`, one entry per day in the `offsetMinutes` offset
+that had a change, oldest first, each `Day` (a date), `Added` and `Removed`;
+it is empty where scope did not change. It is worked out on read from
 the ambition's capability events; see [the likely
 finish](ambitions#the-likely-finish) for the arithmetic.
 
@@ -936,7 +945,9 @@ upload without it is a 400, "a key's upload names a project". It is checked
 against the caller's scope, and 404s when it names no project the caller can
 see, for a key as for a person, before the file is read. A key's upload
 records no uploader, since a key has no person to name. Upload 400s a request with
-no file, an empty file, and a file over 25 MB, and stores nothing; an image is
+no file, an empty file, and a file over 25 MB, and stores nothing. Any size over
+the limit is answered `That file is larger than 25 MB.`, and a multipart body far
+over it gets that answer before the project is looked up. An image is
 stored under its detected type whatever its size, a video in MP4, QuickTime or
 WebM is stored as `video/mp4`, `video/quicktime` or `video/webm` whatever the
 client declared, and anything else under the
@@ -949,7 +960,9 @@ not a valid type. The name is the last path segment of the one sent, cut to
 out-of-scope key is a 404 with or without a file; no file, an empty file, a file
 over 25 MB and a link that would pass the description length limit are each a
 400 with nothing stored; the change is logged as a redescribe under the
-caller's name.
+caller's name. Any size over the limit is answered
+`That file is larger than 25 MB.`, and a multipart body far over it is refused
+before the issue is looked up.
 `GET /attachments` takes `ids` as a comma-separated list: it leaves out an id
 that is unknown, repeated or not a Guid, and 400s more than 100. `DELETE`
 404s an unknown id and writes no issue event. `preview` 400s a non-`.md` filename, a file over 1 MB, or more

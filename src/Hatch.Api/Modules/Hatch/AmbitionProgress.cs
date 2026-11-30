@@ -37,6 +37,54 @@ public static class AmbitionProgress
     public const string TooEarly = "too-early";
     public const string NoPace = "no-pace";
 
+    public const string First = "first";
+    public const string Steady = "steady";
+    public const string Sooner = "sooner";
+    public const string Later = "later";
+
+    /// <summary>How many days the middle of the range may move and still be called steady.</summary>
+    public const double SteadyDays = 3;
+
+    /// <summary>
+    /// How far the middle of the likely range moved from <paramref name="atStart"/> to <paramref name="now"/>;
+    /// null where <paramref name="now"/> has no range, so there is no slip to report.
+    /// </summary>
+    public static AmbitionMovedDto? Moved(AmbitionNowDto atStart, AmbitionNowDto now)
+    {
+        if (now.Likely is not { } after) return null;
+        if (atStart.Likely is not { } before) return new AmbitionMovedDto(First, 0);
+
+        var days = (Middle(after) - Middle(before)).TotalDays;
+        var whole = (int)Math.Round(days, MidpointRounding.AwayFromZero);
+
+        if (Math.Abs(days) <= SteadyDays) return new AmbitionMovedDto(Steady, whole);
+
+        return new AmbitionMovedDto(days > 0 ? Later : Sooner, whole);
+    }
+
+    /// <summary>The instant halfway between the ends of a range.</summary>
+    private static DateTimeOffset Middle(AmbitionLikelyDto range) => range.From + (range.To - range.From) / 2;
+
+    /// <summary>
+    /// Every change of scope after <paramref name="from"/> and at or before <paramref name="to"/>, one entry per
+    /// day in the reader's offset with a change, oldest first. A judgment is not a change of scope.
+    /// </summary>
+    public static IReadOnlyList<AmbitionScopeChangeDto> Because(
+        IReadOnlyList<ProgressEvent> events, DateTimeOffset from, DateTimeOffset to, int offsetMinutes)
+    {
+        return events
+            .Where(e => e.At > from && e.At <= to
+                && e.Kind is EfHatchIssueEvent.CapabilityAdded or EfHatchIssueEvent.CapabilityRemoved
+                && TryRead(e.Payload, out _, out _))
+            .GroupBy(e => DayOf(e.At, offsetMinutes))
+            .OrderBy(g => g.Key)
+            .Select(g => new AmbitionScopeChangeDto(
+                g.Key,
+                g.Count(e => e.Kind == EfHatchIssueEvent.CapabilityAdded),
+                g.Count(e => e.Kind == EfHatchIssueEvent.CapabilityRemoved)))
+            .ToList();
+    }
+
     /// <summary>The ambition's figures at <paramref name="instant"/>.</summary>
     public static AmbitionNowDto At(IReadOnlyList<ProgressEvent> events, DateTimeOffset? startedAt, DateTimeOffset instant)
     {

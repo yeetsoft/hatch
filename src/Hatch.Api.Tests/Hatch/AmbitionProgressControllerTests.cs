@@ -65,6 +65,52 @@ public class AmbitionProgressControllerTests
         Assert.NotNull(plain.Now.Likely);
         Assert.Equal(plain.Now, offset.Now);
         Assert.Equal(plain.ScopeSteps, offset.ScopeSteps);
+        Assert.Equal(plain.AtStart, offset.AtStart);
+    }
+
+    [Fact]
+    public async Task AnOffset_DecidesTheDayABecauseEntryIsDated_AndNoFigure()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("an ambition");
+
+        // Added at 23:00 UTC on 30 November: that day at offset 0, and the next day from +60 minutes east.
+        h.Time.Advance(TimeSpan.FromHours(11));
+        await h.AddAsync(ambition, "it works");
+        var added = h.Time.GetUtcNow();
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var plain = Assert.Single(await h.ProgressAsync());
+        var east = Assert.Single(Assert.IsType<AmbitionProgressDto[]>((await h.Ambitions.GetProgress(null, null, null, null, 780, default)).Value));
+
+        Assert.Equal(Now.AddHours(11), added);
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 11, 30), 1, 0)], plain.Because);
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 1), 1, 0)], east.Because);
+        Assert.Equal(plain.Now, east.Now);
+        Assert.Equal(plain.AtStart, east.AtStart);
+    }
+
+    [Fact]
+    public async Task ARow_CarriesAtStart_Moved_AndBecause_OverTheRange()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("an ambition");
+        var a = await h.AddAsync(ambition, "a");
+
+        // Added before the range and judged inside it; a second capability is added inside it.
+        h.Time.Advance(TimeSpan.FromDays(2));
+        await h.JudgeAsync(ambition, a, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromDays(2));
+        await h.AddAsync(ambition, "b");
+
+        var row = Assert.Single(await h.ProgressAsync(from: Now.AddDays(1).ToString("O"), to: Now.AddDays(5).ToString("O")));
+
+        // At the start: a is added and not yet judged. Now: a holds and b is added.
+        Assert.Equal((1, 0, 1), (row.AtStart.Scope, row.AtStart.Delivered, row.AtStart.Remaining));
+        Assert.Equal((2, 1, 1), (row.Now.Scope, row.Now.Delivered, row.Now.Remaining));
+        // Neither read has three delivered, so there is no range and nothing moved.
+        Assert.Null(row.Moved);
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 4), 1, 0)], row.Because);
     }
 
     [Fact]
