@@ -1178,6 +1178,10 @@ export interface AmbitionRow {
     else `planned`. */
 export type CapabilityStage = 'delivered' | 'not_started' | 'planned' | 'building' | 'in_review';
 
+/** The colour of a capability's dot: `delivered` (its newest verdict holds), `waiting` (open epics serve it and
+    every one waits on a person), `in-progress` (open epics serve it and not every one waits), else `not-started`. */
+export type CapabilityState = 'delivered' | 'waiting' | 'in-progress' | 'not-started';
+
 /** One capability of an ambition and the stage its work has reached, as
     `GET /ambitions/progress` draws it. */
 export interface AmbitionProgressCapability {
@@ -1190,6 +1194,10 @@ export interface AmbitionProgressCapability {
   waitsOnPerson: boolean;
   /** The keys of the open epics serving it, each one of the row's `openEpics`, in that order. */
   epicKeys: string[];
+  /** What it says is true, as it stands now. */
+  statement: string;
+  /** The colour of its dot. `stage` is how far along the work is; this is four words, hyphenated. */
+  state: CapabilityState;
 }
 
 /** An ambition's figures at one instant. */
@@ -1254,6 +1262,10 @@ export interface AmbitionProgress {
   openEpics: AmbitionProgressEpic[];
   /** One entry per capability the ambition has now, in position order. */
   capabilities: AmbitionProgressCapability[];
+  /** The first sentence of the ambition's description; empty where there is none. */
+  summary: string;
+  /** The instant the server read the board; the same on every row, and not `to`. */
+  readAt: string;
 }
 
 /** An ambition's capabilities counted four ways, each in the first way that is
@@ -1316,6 +1328,8 @@ export interface AmbitionReportSummary {
 /** The report in one read, as `GET /ambitions/report` answers it. Mirrors AmbitionReportDto. */
 export interface AmbitionReport {
   to: string;
+  /** The instant the server read the board; the `readAt` on every row's `progress`. */
+  readAt: string;
   ambitions: AmbitionReportRow[];
   totals: AmbitionReportTotals;
   /** One paragraph on where the ambitions stand; null where no ambition is counted. */

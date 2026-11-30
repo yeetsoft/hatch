@@ -24,7 +24,7 @@ public class AmbitionReportSummaryTests
         var now = new AmbitionNowDto(total, holds, total - holds, null, 0, likely, likely is null ? "no-pace" : null, null);
         var progress = new AmbitionProgressDto(
             key, key[..key.IndexOf('-')], title, null, At(2026, 12, 31), At(2027, 1, 14), now, now, moved, [],
-            new AmbitionPeriodDto([], [], []), [], [], [], []);
+            new AmbitionPeriodDto([], [], []), [], [], [], [], "", At(2027, 1, 14));
 
         return new AmbitionReportRowDto(
             progress, finishedOn, new AmbitionCapabilityCountsDto(total, holds, 0, 0, total - holds),
