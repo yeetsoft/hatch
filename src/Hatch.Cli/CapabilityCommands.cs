@@ -30,8 +30,10 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     public static readonly string[] CapabilityUsage =
     [
         "usage: hatch capability list <ambition>",
-        "       hatch capability add <ambition> \"<statement>\" --how \"<how to tell>\" [--at <position>]",
+        "       hatch capability add <ambition> \"<statement>\" --how \"<how to tell>\"",
+        "                             [--name \"<short name>\"] [--at <position>]",
         "       hatch capability edit <ambition> <id> [--statement \"...\"] [--how \"...\"]",
+        "                              [--name \"...\"]",
         "       hatch capability move <ambition> <id> <position>",
         "       hatch capability remove <ambition> <id>",
         "       hatch capability judge <ambition> <id> holds|does_not_hold|cannot_tell",
@@ -43,9 +45,10 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         "",
         "  list    every capability: its state, how to tell, the newest verdict, and",
         "          the epics serving it",
-        "  add     --how says how anyone would tell; --at puts it at a position (1 to",
-        "          one past the last), and left out it goes at the end",
-        "  edit    changes the statement, the how-to-tell line, or both",
+        "  add     --how says how anyone would tell; --name gives it a short name; --at",
+        "          puts it at a position (1 to one past the last), and left out it goes",
+        "          at the end",
+        "  edit    changes the statement, the how-to-tell line, the name, or any of them",
         "  move    puts it at a position; the others close up around it",
         "  remove  takes it off the ambition",
         "  judge   records whether it holds as of a commit. --looked-at says what you",
@@ -114,11 +117,12 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private async Task<int> AddAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("add", args, ["ambition", "statement"], ["--how", "--at"]) is not { } given) return 1;
+        if (Parse("add", args, ["ambition", "statement"], ["--how", "--name", "--at"]) is not { } given) return 1;
         if (given.Flags.GetValueOrDefault("--how") is not { Length: > 0 } how)
             return Usage.Refuse(cli.Say, "capability add needs --how, the way anyone would tell", CapabilityUsage);
 
         var statement = given.Positional[1];
+        var name = given.Flags.GetValueOrDefault("--name");
         int? at = null;
         if (given.Flags.TryGetValue("--at", out var typed))
         {
@@ -128,23 +132,24 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         }
 
         var added = await cli.Board.AddCapabilityAsync(
-            given.Positional[0], new CapabilityCreateRequest(statement, how, at), ct);
+            given.Positional[0], new CapabilityCreateRequest(statement, how, at, name), ct);
         if (added is not null) cli.Say.Line(DrawLine(added));
         return 0;
     }
 
     private async Task<int> EditAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("edit", args, ["ambition", "id"], ["--statement", "--how"]) is not { } given) return 1;
+        if (Parse("edit", args, ["ambition", "id"], ["--statement", "--how", "--name"]) is not { } given) return 1;
         if (!Id(given.Positional[1], out var id)) return 1;
 
         var statement = given.Flags.GetValueOrDefault("--statement");
         var how = given.Flags.GetValueOrDefault("--how");
-        if (statement is null && how is null)
-            return Usage.Refuse(cli.Say, "capability edit needs --statement or --how", CapabilityUsage);
+        var name = given.Flags.GetValueOrDefault("--name");
+        if (statement is null && how is null && name is null)
+            return Usage.Refuse(cli.Say, "capability edit needs --statement, --how or --name", CapabilityUsage);
 
         var edited = await cli.Board.EditCapabilityAsync(
-            given.Positional[0], id, new CapabilityPatchRequest(statement, how), ct);
+            given.Positional[0], id, new CapabilityPatchRequest(statement, how, name), ct);
         if (edited is not null) cli.Say.Line(DrawLine(edited));
         return 0;
     }
@@ -284,13 +289,12 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
             : "verdict: none yet";
         var servedBy = c.ServedBy.Count > 0 ? string.Join(", ", c.ServedBy) : "no epic";
 
-        return
-        [
-            DrawLine(c),
-            $"    how to tell: {Folded(c.HowToTell)}",
-            $"    {verdict}",
-            $"    served by: {servedBy}",
-        ];
+        var lines = new List<string> { DrawLine(c) };
+        if (!string.IsNullOrWhiteSpace(c.Name)) lines.Add($"    name: {Folded(c.Name)}");
+        lines.Add($"    how to tell: {Folded(c.HowToTell)}");
+        lines.Add($"    {verdict}");
+        lines.Add($"    served by: {servedBy}");
+        return lines;
     }
 
     /// <summary>
