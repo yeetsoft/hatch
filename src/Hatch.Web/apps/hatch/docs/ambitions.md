@@ -1214,11 +1214,55 @@ Written for the client a card uses the words Delivered, In progress, Waiting on
 a decision and Not started, and shows no key and no money. Written for the team
 it uses the board's words: holds, in flight, waiting on a person and not started.
 
+#### What landed
+
+Under the cards, **What landed** lists what was delivered in the period, grouped
+by ambition. It says what is behind the green dots. It comes from the same read
+as the figures, from each row's [period](#what-landed-in-the-period), and makes
+no call of its own.
+
+There is one group for each ambition with an epic or a story that reached a
+closing column in the period, in the lanes' order. An ambition with nothing
+landed has no group. With nothing landed at all, the section says "Nothing
+landed in this period."
+
+A group is headed by the ambition's title and a count, such as "1 epic shipped,
+4 stories landed". A part that counts none is left out. The count is of what the
+group draws.
+
+- **Shipped epics** come first, newest first. Each has a green tick, which a
+  screen reader hears as "Shipped", the day it closed and its title. Under the
+  title is the epic's line: its release note, whole and rendered as markdown,
+  as an issue's description is. An epic with no release note shows its title
+  alone. Then come green badges, one for each capability it serves that holds
+  now.
+- **Their stories** that landed in the period are listed under each epic, newest
+  first, each with its day.
+- **Open epics** with a story that landed follow, in board order. Each has its
+  title, the same chip the lanes give it, blue badges for every capability it
+  serves, whether or not that one holds yet, and those stories, each with its
+  day. They are drawn once the board's columns have been read, since the chip
+  says where an epic stands among them.
+
+A badge shows the capability's number. Resting the pointer on it, or focusing
+it, shows what the capability says is true, and **Delivered** or **In
+progress** (written for the team, **holds** or **in flight**). A touch screen's
+tap opens no tooltip.
+
+Stories are listed by title for both readers. Written for the client a title is
+plain text, with no key and no link. Written for the team each key stands beside
+its title, and the two link to the issue under the tab's scope. A release note
+is shown as it was written, so a link or a key typed into one is there for both.
+
+Days are worded as the lanes word them, in your own time zone. On a phone a row
+of badges wraps and nothing scrolls sideways; a table or a code block too wide
+for the page scrolls inside its note.
+
 #### Coming up
 
-Under the cards, a section headed **Coming up** says which ambitions come next,
-for a reader who asks what is next as well as what is running. It lists two
-runs, each only where it has something in it:
+Under **What landed**, a section headed **Coming up** says which ambitions come
+next, for a reader who asks what is next as well as what is running. It lists
+two runs, each only where it has something in it:
 
 - Ready ambitions: each with its title, how many capabilities it has ("9
   capabilities", "1 capability") and the first sentence of its description.

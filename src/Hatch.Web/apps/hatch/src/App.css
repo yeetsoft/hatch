@@ -7565,6 +7565,223 @@ input.hatch-inline-title-input {
   }
 }
 
+/* ---- What landed ----
+   Under the cards, a group for each ambition: its shipped epics, each with its
+   release note, the capabilities it serves and its stories, then the open epics
+   with a story that landed. Titles and notes are as long as their authors made
+   them, so each shrinks and wraps rather than widening the sheet. */
+.hatch-ambition-landed {
+  margin-top: var(--sp-8);
+}
+
+.hatch-ambition-landed__heading {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--t-section);
+  font-weight: 600;
+}
+
+.hatch-ambition-landed__none {
+  margin: 0;
+  color: var(--muted);
+}
+
+.hatch-ambition-landed__group {
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.hatch-ambition-landed__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.hatch-ambition-landed__ambition {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-subhead);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-landed__count {
+  margin: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-ambition-landed__epics,
+.hatch-ambition-landed__stories,
+.hatch-ambition-landed__badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-ambition-landed__epic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin-top: var(--sp-4);
+}
+
+/* The tick and the day before a title, or the chip after it. */
+.hatch-ambition-landed__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-ambition-landed__tick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sp-5);
+  height: var(--sp-5);
+  border-radius: 50%;
+  background: var(--capability-holds);
+  color: var(--on-capability-holds);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hatch-ambition-landed__day {
+  flex: none;
+  font-size: var(--t-label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The rest of the line; on a narrow one it drops under the day and takes the
+   whole width. */
+.hatch-ambition-landed__title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* An open epic's chip stands beside its title, not at the far edge. */
+.hatch-ambition-landed__title--open {
+  flex: 0 1 auto;
+}
+
+.hatch-ambition-landed__line .hatch-ambition-chip {
+  align-self: center;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.hatch-ambition-landed__link {
+  color: inherit;
+}
+
+/* A wide table scrolls inside the note; a picture and a code block are held by
+   .hatch-markdown's own rules. */
+.hatch-ambition-landed__note {
+  min-width: 0;
+  max-width: 72ch;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+}
+
+/* A table scrolls rather than breaking its words to fit. */
+.hatch-ambition-landed__note table {
+  overflow-wrap: normal;
+}
+
+.hatch-ambition-landed__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1-5);
+}
+
+/* The part that takes focus. The number inside it is the part drawn, so a touch
+   screen's larger target does not enlarge the circle. */
+.hatch-ambition-landed__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-pill);
+}
+
+.hatch-ambition-landed__number {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--sp-6);
+  height: var(--sp-6);
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-pill);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hatch-ambition-landed__badge--holds .hatch-ambition-landed__number {
+  background: var(--capability-holds);
+  color: var(--on-capability-holds);
+}
+
+.hatch-ambition-landed__badge--flight .hatch-ambition-landed__number {
+  background: var(--capability-in-flight);
+  color: var(--on-accent);
+}
+
+.hatch-ambition-landed__badge:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hatch-ambition-landed__tip {
+  margin: 0;
+}
+
+.hatch-ambition-landed__tip-state {
+  color: var(--muted);
+}
+
+/* Set in from the epic they are under. */
+.hatch-ambition-landed__stories {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: 0 0 0 var(--sp-3);
+  border-left: 2px solid var(--line);
+}
+
+.hatch-ambition-landed__story {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-ambition-landed__story-title {
+  min-width: 0;
+  font-size: var(--t-body);
+  overflow-wrap: anywhere;
+}
+
+/* The same touch target, and the same literal, as Button's. */
+@media (pointer: coarse) {
+  .hatch-ambition-landed__badge {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 40rem) {
   .hatch-ambition-report-figures,
   .hatch-ambition-report-figures--team {

@@ -7,6 +7,7 @@ import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportComingUp } from './ReportComingUp';
 import { ReportDefinitions } from './ReportDefinitions';
 import { ReportFigures } from './ReportFigures';
+import { ReportLanded } from './ReportLanded';
 import { ReportNotes } from './ReportNote';
 import { ReportNoteDialog } from './ReportNoteDialog';
 import { ReportSummary } from './ReportSummary';
@@ -107,8 +108,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
     the sheet - the masthead, under it the summary paragraph, under that the
     figures, under those a lane for each ambition, under the lanes a card for
-    each, then the ambitions that come next, and last the definitions and when
-    the board was read. */
+    each, then what landed, then the ambitions that come next, and last the
+    definitions and when the board was read. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -195,6 +196,13 @@ export function AmbitionReportBody({
           offsetMinutes={-now.getTimezoneOffset()}
           statuses={statuses}
           scopeKeys={scopeKeys}
+        />
+        <ReportLanded
+          report={report}
+          reader={reader}
+          now={now}
+          offsetMinutes={-now.getTimezoneOffset()}
+          statuses={statuses}
         />
         <ReportComingUp report={report} reader={reader} scopeKeys={scopeKeys} />
         <ReportDefinitions report={report} reader={reader} now={now} />

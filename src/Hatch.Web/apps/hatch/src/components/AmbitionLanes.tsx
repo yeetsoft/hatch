@@ -10,6 +10,7 @@ import {
   epicServes,
   epicStacked,
   epicStand,
+  type EpicStand,
 } from '../lib/ambitionEpics';
 import {
   CAPSULE_MIN_PX,
@@ -387,14 +388,7 @@ function Epics({
                 style={{ '--today': `${today}%` } as CSSProperties}
                 aria-hidden="true"
               >
-                <span className="hatch-ambition-chip">
-                  <span
-                    className={`hatch-ambition-chip__dot ${
-                      stand === 'waiting' ? 'hatch-ambition-waiting' : 'hatch-ambition-lane__epic-dot'
-                    }`}
-                  />
-                  {epicChip(epic, stand, reader)}
-                </span>
+                <EpicChip stand={stand} words={epicChip(epic, stand, reader)} />
                 {serves && <span className="hatch-ambition-lane__serves">{serves}</span>}
               </div>
             </div>
@@ -402,6 +396,22 @@ function Epics({
         );
       })}
     </ul>
+  );
+}
+
+/** Where an open epic stands, as a chip: a dot in the waiting colour or the
+    epic violet, and the words. The lanes and the report's landed list both draw
+    it, so the two cannot drift. */
+export function EpicChip({ stand, words }: { stand: EpicStand; words: string }) {
+  return (
+    <span className="hatch-ambition-chip">
+      <span
+        className={`hatch-ambition-chip__dot ${
+          stand === 'waiting' ? 'hatch-ambition-waiting' : 'hatch-ambition-lane__epic-dot'
+        }`}
+      />
+      {words}
+    </span>
   );
 }
 
