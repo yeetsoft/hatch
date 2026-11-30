@@ -1,30 +1,68 @@
 import { ProjectMark } from '@hatch/ui';
 import { AmbitionsHeader } from './AmbitionsHeader';
-import { isoDay, reportDate, reportPeriod, reportRange, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
+import { ReportToolbar } from './ReportToolbar';
+import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
+import {
+  coveringMasthead,
+  DEFAULT_COVERING,
+  DEFAULT_READER,
+  reportLink,
+  type Covering,
+  type Reader,
+} from '../lib/reportSettings';
+import { useReportSettings } from '../lib/useReportSettings';
 import { useScope } from '../lib/useScope';
 import type { Project } from '../types';
 
 /**
  * The Ambitions page in Report mode. It reads nothing of its own - the
- * masthead's words come from the project list the scope already holds - and it
- * records no visit: reading the report is not looking at what changed.
+ * masthead's words come from the project list the scope already holds, and the
+ * period and the reader from `useReportSettings` - and it records no visit:
+ * reading the report is not looking at what changed.
  */
 export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => void }) {
   const scope = useScope();
+  const settings = useReportSettings();
 
   /* Until the list lands the scope names nothing, and the title would read
      "Every project" for a moment. */
   if (!scope.loaded) return <p className="text-muted">Loading…</p>;
 
-  return <AmbitionReportBody projects={scope.projects} isScoped={scope.isScoped} now={new Date()} onView={onView} />;
+  return (
+    <AmbitionReportBody
+      projects={scope.projects}
+      isScoped={scope.isScoped}
+      now={settings.now}
+      covering={settings.covering}
+      reader={settings.reader}
+      onCovering={settings.setCovering}
+      onReader={settings.setReader}
+      link={() =>
+        reportLink(
+          window.location.origin + window.location.pathname,
+          new URLSearchParams(window.location.search),
+          settings.covering,
+          settings.reader,
+          scope.keys,
+        )
+      }
+      onView={onView}
+    />
+  );
 }
 
-/** Report mode drawn from props: the heading with its switch, then the sheet. */
+/** Report mode drawn from props: the heading with its switch, the toolbar, then
+    the sheet. */
 export function AmbitionReportBody({
   projects,
   isScoped,
   now,
+  covering = DEFAULT_COVERING,
+  reader = DEFAULT_READER,
+  onCovering = () => {},
+  onReader = () => {},
+  link = () => '',
   onView,
 }: {
   /** The projects the tab is narrowed to, or every project where it is not. */
@@ -32,14 +70,24 @@ export function AmbitionReportBody({
   isScoped: boolean;
   /** The reader's own moment: the masthead's date and the period run from it. */
   now: Date;
+  /** The period and the reader the toolbar shows. Two weeks and Client where
+      left off. */
+  covering?: Covering;
+  reader?: Reader;
+  onCovering?: (covering: Covering) => void;
+  onReader?: (reader: Reader) => void;
+  /** The address Copy link copies, read when it is pressed. */
+  link?: () => string;
   onView: (mode: AmbitionsMode) => void;
 }) {
   return (
     <div className="hatch-page">
       <AmbitionsHeader mode="report" onView={onView} />
 
+      <ReportToolbar covering={covering} reader={reader} onCovering={onCovering} onReader={onReader} link={link} />
+
       <article className="hatch-ambition-report-sheet" aria-label="Progress report">
-        <ReportMasthead projects={projects} isScoped={isScoped} now={now} />
+        <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
       </article>
     </div>
   );
@@ -47,7 +95,17 @@ export function AmbitionReportBody({
 
 /** The head of the sheet: what the report is of, then the day it was read and
     the period it covers. */
-function ReportMasthead({ projects, isScoped, now }: { projects: Project[]; isScoped: boolean; now: Date }) {
+function ReportMasthead({
+  projects,
+  isScoped,
+  now,
+  covering,
+}: {
+  projects: Project[];
+  isScoped: boolean;
+  now: Date;
+  covering: Covering;
+}) {
   const { title, only } = reportTitle(projects, isScoped);
   const logoUrl = only && projectLogoUrl(only);
 
@@ -69,7 +127,7 @@ function ReportMasthead({ projects, isScoped, now }: { projects: Project[]; isSc
         <time className="hatch-ambition-report-date" dateTime={isoDay(now)}>
           {reportDate(now)}
         </time>
-        <p className="hatch-ambition-report-period">Covering {reportRange(reportPeriod(now))}</p>
+        <p className="hatch-ambition-report-period">{coveringMasthead(now, covering)}</p>
       </div>
     </header>
   );

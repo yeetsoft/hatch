@@ -21,8 +21,8 @@ namespace Hatch.Api.Tests.E2e;
 /// sideways. The browser's clock is held at one instant, so the masthead's
 /// dates are fixed words.
 ///
-/// <para>The stories after this one, which fill the sheet, add to this
-/// file.</para>
+/// <para>HA-2886 adds the toolbar's own cases (<c>TheToolbar_*</c>); the stories
+/// after it, which fill the sheet, add to this file too.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -258,6 +258,307 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>The toolbar, its three controls and their sizes, the reader the browser remembers, and the clipboard's last write, read in one script so they are one moment.</summary>
+    private const string ToolbarScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const bar = document.querySelector('.hatch-ambition-report-toolbar');
+          const select = bar?.querySelector('select');
+          const group = bar?.querySelector('[role=group][aria-label="Written for"]');
+          const share = bar?.querySelector('.hatch-menu__trigger');
+          const item = [...document.querySelectorAll('.hatch-menu__item')].find((i) => i.textContent === 'Copy link');
+          return {
+            search: location.search,
+            bar: box(bar),
+            header: box(document.querySelector('.hatch-page-header')),
+            sheet: box(document.querySelector('.hatch-ambition-report-sheet')),
+            labels: [...(bar?.querySelectorAll('.hatch-ambition-report-control') ?? [])].map(
+              (c) => c.querySelector('.hatch-ambition-report-control__label')?.textContent ?? c.querySelector('.hatch-menu__trigger')?.textContent?.trim() ?? null),
+            period: document.querySelector('.hatch-ambition-report-period')?.textContent ?? null,
+            select: box(select),
+            selected: select?.value ?? null,
+            options: [...(select?.options ?? [])].map((o) => ({ value: o.value, text: o.textContent })),
+            group: box(group),
+            parts: [...(group?.querySelectorAll('button') ?? [])].map((b) => ({ word: b.textContent, pressed: b.getAttribute('aria-pressed'), height: b.getBoundingClientRect().height })),
+            share: box(share),
+            item: box(item),
+            status: bar?.querySelector('[role=status]')?.textContent ?? null,
+            buttons: [...document.querySelectorAll('button, a')].map((e) => e.textContent?.trim()),
+            remembered: localStorage.getItem('hatch.report.reader'),
+            copied: window.__copied ?? null,
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+          };
+        }
+        """;
+
+    /// <summary>Stands in for the clipboard, in every page the context opens, and keeps the last text written: a headless browser has no clipboard to read back, and the case asks what the page wrote, not what the system holds.</summary>
+    private const string ClipboardStub = """
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async (text) => { window.__copied = text; } },
+        });
+        """;
+
+    private const string ToolbarSelect = ".hatch-ambition-report-toolbar select";
+    private const string ToolbarGroup = ".hatch-ambition-report-toolbar [role=group][aria-label=\"Written for\"]";
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheToolbar_WorksAtTheDesktopProfile() => RunToolbarAsync("AmbitionToolbarDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheToolbar_WorksAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunToolbarAsync("AmbitionToolbarPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2886's acceptance, rendered: the row of controls between the heading
+    /// and the sheet. Each period is chosen and the masthead and the address are
+    /// read; Team is pressed and survives a load with no <c>for</c> in the
+    /// address; Copy link is pressed and what it wrote is read; and Back leaves
+    /// Report mode in one press. On the phone every control is read for its
+    /// height under a touch pointer, and nothing scrolls sideways.
+    /// </summary>
+    private async Task RunToolbarAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("seeding the projects and an ambition", () => SeedAsync(baseUrl));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", async context =>
+            {
+                await context.Clock.SetFixedTimeAsync(Now);
+                await context.AddInitScriptAsync(ClipboardStub);
+            }, reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+
+            // Both themes: the defaults, then each period in turn, the masthead following it.
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                await SetThemeAsync(harness, deadline, theme);
+                var t = await ToolbarAsync(harness, deadline, $"{profileName} {theme} defaults");
+                AssertToolbar(t, phone);
+                Assert.Equal("?view=report", t.GetProperty("search").GetString());
+                Assert.Equal("2w", t.GetProperty("selected").GetString());
+                Assert.Equal("Covering 16 – 29 November 2026", t.GetProperty("period").GetString());
+                AssertReader(t, "Client");
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-toolbar-{profileName}-{theme}-2w")}");
+
+                foreach (var (value, words, search) in new[]
+                {
+                    ("4w", "Covering 2 – 29 November 2026", "?view=report&covering=4w"),
+                    ("start", "Covering each ambition since it started", "?view=report&covering=start"),
+                    ("2w", "Covering 16 – 29 November 2026", "?view=report"),
+                })
+                {
+                    await harness.SelectOptionAsync(deadline, ToolbarSelect, value);
+                    await harness.WaitForFunctionAsync(deadline, $"waiting for {words}", "(words) => document.querySelector('.hatch-ambition-report-period')?.textContent === words", words);
+                    var chosen = await ToolbarAsync(harness, deadline, $"{profileName} {theme} {value}");
+                    Assert.Equal(search, chosen.GetProperty("search").GetString());
+                    Assert.Equal(value, chosen.GetProperty("selected").GetString());
+                    AssertToolbar(chosen, phone);
+                    if (value != "2w") output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-toolbar-{profileName}-{theme}-{value}")}");
+                }
+            }
+
+            // Team: written to the address and remembered; a load with no `for` opens on it, and so does one with a `for` it does not know.
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for for=team", "() => location.search.includes('for=team')");
+            await WaitForReaderAsync(harness, deadline, "Team");
+            var team = await ToolbarAsync(harness, deadline, $"{profileName} Team");
+            AssertReader(team, "Team");
+            Assert.Equal("team", team.GetProperty("remembered").GetString());
+            Assert.Equal("?view=report&for=team", team.GetProperty("search").GetString());
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-toolbar-{profileName}-team")}");
+
+            foreach (var address in new[] { "ambitions?view=report", "ambitions?view=report&for=everyone" })
+            {
+                await harness.GoToAsync(deadline, address);
+                await harness.WaitForVisibleAsync(deadline, Sheet);
+                var reloaded = await ToolbarAsync(harness, deadline, $"{profileName} {address}");
+                AssertReader(reloaded, "Team");
+                Assert.Equal(address[address.IndexOf('?')..], reloaded.GetProperty("search").GetString());
+            }
+
+            // The address wins over what the browser remembers, and Client is remembered when pressed.
+            await harness.GoToAsync(deadline, "ambitions?view=report&for=client");
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            AssertReader(await ToolbarAsync(harness, deadline, $"{profileName} for=client"), "Client");
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Client\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for Client to be remembered", "() => localStorage.getItem('hatch.report.reader') === 'client'");
+            await WaitForReaderAsync(harness, deadline, "Client");
+            await harness.GoToAsync(deadline, "ambitions?view=report");
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            AssertReader(await ToolbarAsync(harness, deadline, $"{profileName} Client remembered"), "Client");
+
+            // Copy link: every choice written out, the defaults too, and the scope with its commas.
+            await harness.GoToAsync(deadline, "ambitions?scope=ALP,BET&view=report");
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            await harness.SelectOptionAsync(deadline, ToolbarSelect, "4w");
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for the address", "() => location.search.includes('for=team') && location.search.includes('covering=4w')");
+            await WaitForReaderAsync(harness, deadline, "Team");
+            var link = await CopyLinkAsync(harness, deadline, $"{profileName} copy with choices", phone);
+            AssertLink(link, baseUrl, "4w", "team", "ALP,BET");
+
+            await harness.GoToAsync(deadline, "ambitions?view=report");
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Client\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for for=client", "() => location.search.includes('for=client')");
+            await WaitForReaderAsync(harness, deadline, "Client");
+            var plain = await CopyLinkAsync(harness, deadline, $"{profileName} copy with defaults", phone);
+            AssertLink(plain, baseUrl, "2w", "client", null);
+
+            // The link opens the same report whatever the browser remembers: Team is remembered, the link says Client.
+            await harness.EvaluateAsync<bool>(deadline, "remembering Team", "() => { localStorage.setItem('hatch.report.reader', 'team'); return true; }");
+            await harness.GoToAsync(deadline, plain[baseUrl.TrimEnd('/').Length..]);
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            AssertReader(await ToolbarAsync(harness, deadline, $"{profileName} the link opened"), "Client");
+
+            // Back leaves Report mode in one press, however many periods and readers were chosen.
+            await harness.GoToAsync(deadline, "ambitions");
+            await harness.WaitForVisibleAsync(deadline, Row);
+            await PressAsync(harness, deadline, "Report");
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            await harness.SelectOptionAsync(deadline, ToolbarSelect, "start");
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+            await harness.SelectOptionAsync(deadline, ToolbarSelect, "4w");
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Client\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for the choices", "() => location.search.includes('for=client') && location.search.includes('covering=4w')");
+            await WaitForReaderAsync(harness, deadline, "Client");
+            await BackAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, Row);
+            Assert.Equal("", await SearchAsync(harness, deadline));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The row in its place, in its order, with its words, without Download PDF, and at the size the profile asks of a control.</summary>
+    private static void AssertToolbar(JsonElement m, bool phone)
+    {
+        Assert.Equal(["Covering", "Written for", "Share"], m.GetProperty("labels").EnumerateArray().Select(l => l.GetString()));
+        Assert.Equal(
+            ["Last 2 weeks", "Last 4 weeks", "Since each ambition started"],
+            m.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("text").GetString()));
+        Assert.Equal(["2w", "4w", "start"], m.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("value").GetString()));
+        Assert.Equal(["Client", "Team"], m.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("word").GetString()));
+        Assert.DoesNotContain(m.GetProperty("buttons").EnumerateArray(), b => b.GetString()!.Contains("Download PDF", StringComparison.Ordinal));
+
+        // Between the heading and the sheet.
+        Assert.True(At(m, "bar", "top") >= At(m, "header", "bottom") - Tolerance, $"the toolbar is not under the heading: {m}");
+        Assert.True(At(m, "bar", "bottom") <= At(m, "sheet", "top") + Tolerance, $"the toolbar is not above the sheet: {m}");
+
+        // Left to right, and top to bottom where it wraps: each starts after the one before it.
+        var covering = (Top: At(m, "select", "top"), Left: At(m, "select", "left"));
+        var written = (Top: At(m, "group", "top"), Left: At(m, "group", "left"));
+        var share = (Top: At(m, "share", "top"), Left: At(m, "share", "left"));
+        Assert.True(Follows(written, covering) && Follows(share, written), $"the controls are out of order: {m}");
+
+        if (phone)
+        {
+            Assert.True(At(m, "select", "height") >= 44 - Tolerance, $"Covering is under 44px: {m}");
+            Assert.True(At(m, "share", "height") >= 44 - Tolerance, $"Share is under 44px: {m}");
+            foreach (var part in m.GetProperty("parts").EnumerateArray())
+                Assert.True(part.GetProperty("height").GetDouble() >= 44 - Tolerance, $"{part.GetProperty("word")} is under 44px: {m}");
+        }
+
+        Assert.True(
+            m.GetProperty("scrollWidth").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + Tolerance,
+            $"the document scrolls sideways: {m}");
+        Assert.True(At(m, "bar", "right") <= m.GetProperty("innerWidth").GetDouble() + Tolerance, $"the toolbar runs off the screen: {m}");
+    }
+
+    /// <summary>On a later row, or on the same row and further along.</summary>
+    private static bool Follows((double Top, double Left) next, (double Top, double Left) first) =>
+        next.Top >= first.Top + Tolerance || next.Left >= first.Left + Tolerance;
+
+    /// <summary>Waits for the switch itself to be drawn with this part pressed: the address changes a moment before the page is redrawn from it.</summary>
+    private static Task WaitForReaderAsync(E2eHarness harness, Deadline deadline, string reader) =>
+        harness.WaitForFunctionAsync(
+            deadline, $"waiting for {reader} to be pressed",
+            "(word) => [...document.querySelectorAll('.hatch-ambition-report-toolbar [role=group][aria-label=\"Written for\"] button')].some((b) => b.textContent === word && b.getAttribute('aria-pressed') === 'true')",
+            reader);
+
+    private static void AssertReader(JsonElement m, string pressed)
+    {
+        foreach (var part in m.GetProperty("parts").EnumerateArray())
+        {
+            var word = part.GetProperty("word").GetString();
+            Assert.Equal(word == pressed ? "true" : "false", part.GetProperty("pressed").GetString());
+        }
+    }
+
+    /// <summary>The page's address, with <c>view</c>, <c>covering</c>, <c>for</c> and the scope all written out - the order they come in does not matter, that they are all there does.</summary>
+    private static void AssertLink(string link, string baseUrl, string covering, string reader, string? scope)
+    {
+        var uri = new Uri(link);
+        Assert.Equal(new Uri(baseUrl).GetLeftPart(UriPartial.Authority) + "/ambitions", uri.GetLeftPart(UriPartial.Path));
+
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);
+        Assert.Equal("report", query["view"]);
+        Assert.Equal(covering, query["covering"]);
+        Assert.Equal(reader, query["for"]);
+        if (scope is null) Assert.False(query.ContainsKey("scope"), $"the link holds a scope: {link}");
+        else Assert.Equal(scope, query["scope"]);
+        Assert.DoesNotContain("%2C", link, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(scope is null ? 3 : 4, query.Count);
+    }
+
+    /// <summary>Opens Share, presses Copy link, and reads what the page wrote and what it said; the menu closes on the press.</summary>
+    private async Task<string> CopyLinkAsync(E2eHarness harness, Deadline deadline, string label, bool phone)
+    {
+        await harness.ClickAsync(deadline, ".hatch-ambition-report-share .hatch-menu__trigger");
+        await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-share .hatch-menu__item");
+        var open = await ToolbarAsync(harness, deadline, $"{label} menu open");
+        Assert.Equal(1, await harness.Page!.Locator(".hatch-ambition-report-share .hatch-menu__item").CountAsync());
+        if (phone) Assert.True(At(open, "item", "height") >= 44 - Tolerance, $"Copy link is under 44px: {open}");
+        output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-toolbar-{(phone ? "phone" : "desktop")}-menu-open")}");
+
+        await harness.ClickAsync(deadline, ".hatch-ambition-report-share .hatch-menu__item");
+        await harness.WaitForFunctionAsync(deadline, "waiting for Link copied", "() => document.querySelector('.hatch-ambition-report-toolbar [role=status]')?.textContent === 'Link copied'");
+        var copied = await ToolbarAsync(harness, deadline, $"{label} copied");
+        return copied.GetProperty("copied").GetString()!;
+    }
+
+    private async Task<JsonElement> ToolbarAsync(E2eHarness harness, Deadline deadline, string label)
+    {
+        var measured = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring {label}", ToolbarScript);
+        output.WriteLine($"{label}: {measured}");
+        return measured;
     }
 
     /// <summary>Report mode as drawn: the switch, nothing of Steer, the sheet and its band, and the masthead, laid out for the profile.</summary>
