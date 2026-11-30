@@ -8,6 +8,7 @@ import { SeriesPage } from './pages/SeriesPage';
 import { TopBarPage } from './pages/TopBarPage';
 import { MenuPage } from './pages/MenuPage';
 import { PageHeaderPage } from './pages/PageHeaderPage';
+import { SegmentedControlPage } from './pages/SegmentedControlPage';
 import { CardPage } from './pages/CardPage';
 import { GridPage } from './pages/GridPage';
 import { TablePage } from './pages/TablePage';
@@ -59,6 +60,7 @@ export const SECTIONS: Section[] = [
   { group: 'Components', slug: 'top-bar', title: 'Top bar', Page: TopBarPage },
   { group: 'Components', slug: 'menu', title: 'Menu', Page: MenuPage },
   { group: 'Components', slug: 'page-header', title: 'Page header', Page: PageHeaderPage },
+  { group: 'Components', slug: 'segmented-control', title: 'Segmented control', Page: SegmentedControlPage },
   { group: 'Components', slug: 'card', title: 'Card', Page: CardPage },
   { group: 'Components', slug: 'grid', title: 'Grid', Page: GridPage },
   { group: 'Components', slug: 'table', title: 'Table', Page: TablePage },

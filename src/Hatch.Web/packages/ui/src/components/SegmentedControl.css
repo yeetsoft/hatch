@@ -1,0 +1,61 @@
+/* The theme switch's look, on buttons: a sunken track, and the part in force
+   raised out of it on the card's own ground. The two literals are optical, as
+   they are there: a 1px hairline, and the 2px of padding and focus offset.
+
+   Each part dresses itself in full, so the control renders in an app that took
+   the tokens and not the document layer. */
+
+.hatch-segmented {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+}
+
+/* The parts share the width evenly, so a control stretched across a phone
+   cuts into equal targets. */
+.hatch-segmented__part {
+  flex: 1 1 0;
+  padding: var(--sp-1) var(--sp-3);
+  border: none;
+  border-radius: var(--r-in);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--t-body);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.hatch-segmented__part:hover {
+  color: var(--ink);
+}
+
+.hatch-segmented__part[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.hatch-segmented__part:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The same touch target, and the same literal, as Button's. */
+@media (pointer: coarse) {
+  .hatch-segmented__part {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatch-segmented__part {
+    transition: none;
+  }
+}

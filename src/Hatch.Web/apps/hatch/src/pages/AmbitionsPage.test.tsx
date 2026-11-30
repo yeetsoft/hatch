@@ -758,4 +758,18 @@ describe('holdQuestions', () => {
     expect(body()).not.toContain('New ambition');
     expect(body()).not.toContain('hatch-page-header__actions');
   });
+
+  it('draws the switch with Steer pressed given onView, and no switch without', () => {
+    const body = (onView?: () => void) =>
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <AmbitionsBody data={view({ ballot: tree() })} scopeKeys={[]} now={NOW} onView={onView} onMoved={() => {}} />
+        </MemoryRouter>,
+      );
+
+    expect(body(() => {})).toContain('aria-pressed="true">Steer</button>');
+    expect(body(() => {})).toContain('aria-pressed="false">Report</button>');
+    expect(body()).not.toContain('aria-pressed');
+    expect(body()).not.toContain('hatch-page-header__switch');
+  });
 });

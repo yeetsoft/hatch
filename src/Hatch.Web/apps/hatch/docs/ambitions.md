@@ -448,7 +448,8 @@ but cannot change it - `PUT /me/home` takes a person only. See [the board
 and its columns](the-board-and-its-columns) and
 [the API reference](api-reference).
 
-The heading has a primary press, **New ambition**, on both profiles. It opens a
+In Steer, which is [what the page opens in](#report-mode), the heading has a
+primary press, **New ambition**, on both profiles. It opens a
 dialog of the same name, holding a project picker, a box for the words and
 **Add images or videos**; the project is already picked where the tab's scope
 names exactly one, or where the board has only one. **Shape** files the draft
@@ -639,7 +640,8 @@ scope it is not drawn, though opening the page still counts as looking. Where
 what changed cannot be read, the section says so in a sentence and the rest of
 the page still draws.
 
-Opening the page is what counts as looking: there is no press to mark the
+Opening the page in Steer is what counts as looking; opening it in
+[Report mode](#report-mode) does not. There is no press to mark the
 lines as read. The visit is recorded once the section has been read and drawn,
 and only once for each time you open the page, so changing the scope or coming
 back to the tab keeps the lines running from the same instant. A failed read
@@ -790,6 +792,42 @@ happened exactly at `to` is not in it.
 story whose epic closed after `to` is not listed, and a capability an epic
 serves shows as holding if its newest verdict holds today. Capabilities
 delivered in the period, though, are the ones that held at `to`.
+
+### Report mode
+
+The switch beside the title, **Steer | Report**, picks what the page shows.
+**Steer** is the page as the rest of this section describes it, and what the
+page opens in. **Report** is a progress report to read or to show. The part in
+force reads as pressed. On a phone the switch spans the page's width, under the
+title.
+
+The address holds the choice. Report mode adds `view=report`, as in
+`/ambitions?view=report`, and pressing **Steer** takes it out. Any other value
+of `view` opens Steer. The tab's project scope stays in the address either way.
+Each press is a new history entry, so the back button returns to the mode
+before, and a copied link opens in the mode it was copied in.
+
+Report mode draws one sheet. The heading has no **New ambition**, and the
+tiles, the rows and **Since you last looked** are not drawn. Opening it does not
+count as a visit: **Since you last looked** still runs from your last look at
+Steer.
+
+The head of the sheet reads **Progress report** over a title:
+
+- With one project in the tab's scope, that project's name, after its logo where
+  it has one.
+- With several in scope, their names, such as "Alpha, Beta and Gamma", and no
+  logo.
+- With no scope chosen, "Every project". Where Hatch holds only one project, its
+  name instead, after its logo where it has one.
+
+Beside it are today's date and the period the report covers, such as "29
+November 2026" over "Covering 16 – 29 November 2026". The period is the last two
+weeks: today and the 13 days before it. A period that crosses a month names
+both, as in "23 November – 6 December 2026", and one that crosses a year names
+both years. Today is your own day, not the server's, and a date reads day then
+month in every browser, whatever its locale. On a phone the date and the period
+stack under the title.
 
 ## Principles
 

@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, EmptyState, PageHeader } from '@hatch/ui';
+import { Button, Card, EmptyState } from '@hatch/ui';
 import { getAmbitionChanges, getAmbitions, getBallot, getStatuses, putAmbitionsVisit } from '../api/client';
 import { AmbitionChangesSection } from '../components/AmbitionChanges';
 import { CapabilityBar, StagePill, stageWord } from '../components/AmbitionHeader';
 import { AmbitionPresses } from '../components/AmbitionPresses';
+import { AmbitionsReport } from '../components/AmbitionReport';
+import { AmbitionsHeader } from '../components/AmbitionsHeader';
 import { NewAmbitionDialog } from '../components/NewAmbitionDialog';
 import { ScopeGate } from '../components/ScopeGate';
 import { StatusPill } from '../components/StatusPill';
+import type { AmbitionsMode } from '../lib/ambitionReport';
 import { holdFirstRead, shouldRecord, shownBasis, sinceToSend, type HeldVisit } from '../lib/ambitionVisit';
 import { waitedWords } from '../lib/attention';
 import { firstLine } from '../lib/dreams';
 import { rowBudgetLine } from '../lib/budget';
 import { message } from '../lib/errors';
+import { useAmbitionsMode } from '../lib/useAmbitionsMode';
 import { scopedPath } from '../lib/scope';
 import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
@@ -41,16 +45,28 @@ export interface AmbitionsView {
  *
  * It narrows to the tab's scope as `PlanPage` does, and draws only a fetch made
  * for the scope now in force.
+ *
+ * The address picks the mode: Steer is this page, and `?view=report` is the
+ * progress report in its place.
  */
 export function AmbitionsPage() {
   return (
     <ScopeGate>
-      <AmbitionsContent />
+      <AmbitionsModes />
     </ScopeGate>
   );
 }
 
-function AmbitionsContent() {
+/* Two components rather than a branch inside one, so Report mode makes none of
+   Steer's reads and never records a visit. Coming back to Steer mounts it
+   afresh, which is a visit like any other. */
+function AmbitionsModes() {
+  const [mode, onView] = useAmbitionsMode();
+
+  return mode === 'report' ? <AmbitionsReport onView={onView} /> : <AmbitionsContent onView={onView} />;
+}
+
+function AmbitionsContent({ onView }: { onView: (mode: AmbitionsMode) => void }) {
   const scope = useScope();
   const { me } = useMe();
   const [shaping, setShaping] = useState(false);
@@ -125,13 +141,14 @@ function AmbitionsContent() {
         error={error}
         onNew={onNew}
         onMoved={reload}
+        onView={onView}
       />
       <NewAmbitionDialog open={shaping} projects={scope.projects} onClose={() => setShaping(false)} />
     </>
   );
 }
 
-/** The page under its gate: the header, the two tiles, the rows, then what changed. Apart from the loading so a test can draw it from props. */
+/** Steer under its gate: the header, the two tiles, the rows, then what changed. Apart from the loading so a test can draw it from props. */
 export function AmbitionsBody({
   data,
   scopeKeys,
@@ -139,6 +156,7 @@ export function AmbitionsBody({
   error = null,
   onNew,
   onMoved,
+  onView,
 }: {
   data: AmbitionsView;
   scopeKeys: string[];
@@ -148,21 +166,12 @@ export function AmbitionsBody({
   onNew?: () => void;
   /** Reloads the page after Shape it or Start it moves a row. */
   onMoved: () => void;
+  /** Changes the page's mode; left off, no switch is drawn. */
+  onView?: (mode: AmbitionsMode) => void;
 }) {
   return (
     <div className="hatch-page">
-      <PageHeader
-        title="Ambitions"
-        description={
-          <>
-            What you are driving at, across every project, each checked against the trunk on every pass.{' '}
-            <Link to="/docs/ambitions" className="hatch-ambition-docs-link">
-              How ambitions work
-            </Link>
-          </>
-        }
-        actions={onNew && <NewAmbitionButton onClick={onNew} />}
-      />
+      <AmbitionsHeader mode="steer" onView={onView} actions={onNew && <NewAmbitionButton onClick={onNew} />} />
 
       {error && <p className="text-danger">{error}</p>}
 
