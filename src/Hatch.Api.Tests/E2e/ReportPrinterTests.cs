@@ -91,6 +91,19 @@ public class ReportPrinterTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// Skips the case where no Chromium is installed (CI's api job has none, and
+    /// builds no SPA either), then fails it where one is but the bundle is not built:
+    /// the same order the other browser cases keep, so a missing bundle is only ever
+    /// news on a machine that could have used it.
+    /// </summary>
+    private static async Task RequireChromiumAndBundleAsync()
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await LaunchAsync(playwright);
+        AssertBundleBuilt();
+    }
+
     /// <summary>The page as the printer opens it, drawn on screen for the eye, saved under the case's name.</summary>
     private async Task<string> ScreenshotAsync(string name, PrintedReport report)
     {
@@ -115,7 +128,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
     public async Task ASeededReport_PrintsOnLetterSheetsWithinTheBound()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
-        AssertBundleBuilt();
+        await RequireChromiumAndBundleAsync();
 
         var harness = new E2eHarness("ReportPrinter");
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
@@ -162,7 +175,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task AReportWithNoProjects_StillPrints()
     {
-        AssertBundleBuilt();
+        await RequireChromiumAndBundleAsync();
 
         var logs = new CapturedLogs();
         await using var printer = Printer(logs);
@@ -185,7 +198,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task APageThatRequestsTheApi_IsRefusedAndTheRefusalIsLogged()
     {
-        AssertBundleBuilt();
+        await RequireChromiumAndBundleAsync();
 
         var logs = new CapturedLogs();
         using var playwright = await Playwright.CreateAsync();
@@ -221,14 +234,16 @@ public class ReportPrinterTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task WithNoChromiumInstalled_TheAnswerIsASentenceRememberedForAMinute()
     {
-        AssertBundleBuilt();
-
+        // Needs the driver and no browser, and so no built SPA either: a stub index.html is a bundle enough.
         var empty = Directory.CreateTempSubdirectory("no-browsers-").FullName;
+        var stub = Directory.CreateTempSubdirectory("stub-bundle-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(stub, "index.html"), "<!doctype html>");
         try
         {
             var time = new FakeTimeProvider();
             var logs = new CapturedLogs();
-            await using var printer = Printer(logs, time, startDriver: () => StartDriverWithBrowsersAtAsync(empty));
+            await using var printer = new ReportPrinter(
+                stub, ReportPrinter.DefaultPrintSeconds, logs.CreateLogger("ReportPrinter"), time, () => StartDriverWithBrowsersAtAsync(empty));
 
             var first = await printer.RenderAsync(EmptyReport());
             Assert.False(first.Printed);
@@ -249,13 +264,14 @@ public class ReportPrinterTests(ITestOutputHelper output)
         finally
         {
             Directory.Delete(empty, recursive: true);
+            Directory.Delete(stub, recursive: true);
         }
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task ARenderNotFinishedInTheBound_AnswersASentence()
     {
-        AssertBundleBuilt();
+        await RequireChromiumAndBundleAsync();
 
         var logs = new CapturedLogs();
         await using var printer = Printer(logs, seconds: 0.05);
