@@ -1,6 +1,5 @@
-import { useCallback, useState } from 'react';
-import { ProjectMark } from '@hatch/ui';
-import { getAmbitionReport, getStatuses } from '../api/client';
+import { useState } from 'react';
+import { getStatuses } from '../api/client';
 import { AmbitionCards } from './AmbitionCards';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
@@ -8,15 +7,15 @@ import { ReportComingUp } from './ReportComingUp';
 import { ReportDefinitions } from './ReportDefinitions';
 import { ReportFigures } from './ReportFigures';
 import { ReportLanded } from './ReportLanded';
+import { ReportMasthead } from './ReportMasthead';
 import { ReportNotes } from './ReportNote';
 import { ReportNoteDialog } from './ReportNoteDialog';
 import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
-import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
+import { isoDay, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { canEditNote, reportNotes, writableProjects } from '../lib/reportNote';
 import {
-  coveringMasthead,
   coveringPeriod,
   pastPeriodLine,
   DEFAULT_COVERING,
@@ -25,18 +24,12 @@ import {
   type Covering,
   type Reader,
 } from '../lib/reportSettings';
+import { useAmbitionReportRead } from '../lib/useAmbitionReportRead';
 import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
 import { useReportSettings } from '../lib/useReportSettings';
 import { useScope } from '../lib/useScope';
 import type { AmbitionReport, Project, Status } from '../types';
-
-/** A report with what it was read for, so one read for another scope or period
-    is never drawn under this one. */
-interface ReportRead {
-  report: AmbitionReport;
-  readKey: string;
-}
 
 /**
  * The Ambitions page in Report mode. The masthead's words come from the
@@ -53,26 +46,11 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
   const scope = useScope();
   const settings = useReportSettings();
 
-  const { from, to } = settings.range;
-  /* The scope in force and the period, as one string: `scope.ids` is empty until
-     the provider's own project list lands, so a read made before that would be
-     unscoped, and this is what tells the two apart. A new period is never drawn
-     under an old read. */
-  const readKey = `${scope.isScoped ? scope.keys.join(',') : ''}|${from}|${to ?? ''}`;
-
-  const load = useCallback(async (): Promise<ReportRead | null> => {
-    if (!scope.loaded) return null;
-
-    return { report: await getAmbitionReport(scope.isScoped ? scope.ids : undefined, from, to), readKey };
-  }, [scope.loaded, scope.isScoped, scope.ids, from, to, readKey]);
-
-  const { data, error, reload } = useLoaded<ReportRead | null>(load);
+  const { report, error, reload } = useAmbitionReportRead(settings.range);
   const { me } = useMe();
   /* The columns say where each open epic stands. A read that fails or is still
      on its way leaves the epic rows out and the rest of the report as it is. */
   const columns = useLoaded<Status[]>(getStatuses);
-
-  const current = data !== null && data.readKey === readKey;
 
   /* Until the list lands the scope names nothing, and the title would read
      "Every project" for a moment. */
@@ -100,10 +78,10 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
           settings.dates,
         )
       }
-      report={current ? data.report : null}
+      report={report}
       scopeKeys={scope.keys}
       statuses={columns.data ?? undefined}
-      reportError={current ? null : error}
+      reportError={error}
       periodFrom={settings.period.from}
       canEdit={canEditNote(me)}
       onSaved={() => void reload()}
@@ -201,7 +179,12 @@ export function AmbitionReportBody({
         {past && <p className="hatch-ambition-report-past text-muted">{pastPeriodLine(reader)}</p>}
 
         <article className="hatch-ambition-report-sheet" aria-label="Progress report">
-          <ReportMasthead projects={projects} isScoped={isScoped} day={past ? days.to : now} period={days} />
+          <ReportMasthead
+            projects={projects.map((project) => ({ ...project, logoUrl: projectLogoUrl(project) }))}
+            isScoped={isScoped}
+            day={past ? days.to : now}
+            period={days}
+          />
           <ReportSummary report={report} reader={reader} />
           <ReportNotes
             notes={notes}
@@ -253,47 +236,5 @@ export function AmbitionReportBody({
         onSaved={onSaved}
       />
     </>
-  );
-}
-
-/** The head of the sheet: what the report is of, then the day it was read and
-    the period it covers. */
-function ReportMasthead({
-  projects,
-  isScoped,
-  day,
-  period,
-}: {
-  projects: Project[];
-  isScoped: boolean;
-  /** The day the masthead dates the report: today, or where the period ended
-      before today, the day it ended in. */
-  day: Date;
-  period: { from: Date | null; to: Date };
-}) {
-  const { title, only } = reportTitle(projects, isScoped);
-  const logoUrl = only && projectLogoUrl(only);
-
-  return (
-    <header className="hatch-ambition-report-masthead">
-      <div className="hatch-ambition-report-about">
-        <p className="hatch-ambition-report-kicker">Progress report</p>
-        <h2 className="hatch-ambition-report-title">
-          {only && logoUrl && (
-            /* The heading says the name; the logo beside it adds nothing to hear. */
-            <span className="hatch-ambition-report-logo" aria-hidden="true">
-              <ProjectMark letters={only.key} color={only.color} logoUrl={logoUrl} size="lg" title={only.name} />
-            </span>
-          )}
-          <span>{title}</span>
-        </h2>
-      </div>
-      <div className="hatch-ambition-report-when">
-        <time className="hatch-ambition-report-date" dateTime={isoDay(day)}>
-          {reportDate(day)}
-        </time>
-        <p className="hatch-ambition-report-period">{coveringMasthead(period)}</p>
-      </div>
-    </header>
   );
 }

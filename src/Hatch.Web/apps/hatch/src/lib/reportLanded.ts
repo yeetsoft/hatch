@@ -100,6 +100,35 @@ export function hasLanded(rows: readonly AmbitionReportRow[]): boolean {
   });
 }
 
+/** An ambition's landed stories in one list, whichever epic each is under. */
+export interface StoryGroup {
+  id: string;
+  key: string | null;
+  title: string;
+  header: string;
+  stories: LandedStory[];
+}
+
+/** The groups with an epic that shipped, each epic without the stories under
+    it: the first part of the print view's list. A group keeps its whole count. */
+export function shippedGroups(groups: readonly LandedGroup[]): LandedGroup[] {
+  return groups
+    .filter((group) => group.shipped.length > 0)
+    .map((group) => ({ ...group, shipped: group.shipped.map((epic) => ({ ...epic, stories: [] })), open: [] }));
+}
+
+/** Every story of each group, under whichever epic, newest day first as an
+    epic's own are. A group with none is left out. */
+export function storyGroups(groups: readonly LandedGroup[]): StoryGroup[] {
+  return groups.flatMap(({ id, key, title, header, shipped, open }) => {
+    const stories = [...shipped, ...open]
+      .flatMap((epic) => epic.stories)
+      .sort((a, b) => b.day.localeCompare(a.day));
+
+    return stories.length === 0 ? [] : [{ id, key, title, header, stories }];
+  });
+}
+
 type Capability = AmbitionProgress['capabilities'][number];
 
 function stateWords(capability: Capability, reader: Reader): string {

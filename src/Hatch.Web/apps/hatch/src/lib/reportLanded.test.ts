@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasLanded, landedGroups, landedHeader } from './reportLanded';
+import { hasLanded, landedGroups, landedHeader, shippedGroups, storyGroups } from './reportLanded';
 import type { Reader } from './reportSettings';
 import type { AmbitionProgress, AmbitionProgressEpic, AmbitionReportRow, Status } from '../types';
 
@@ -94,6 +94,48 @@ describe('a group’s header', () => {
     ]);
 
     expect(group.header).toBe('1 epic shipped, 2 stories landed');
+  });
+});
+
+describe('the two parts the print view draws', () => {
+  const groups = draw([
+    row('HA-1', 'Pay', {
+      epics: [shipped('HA-10', 'Cards', { releaseNote: 'Pay by card.' })],
+      openEpics: [open('HA-20', 'Refunds')],
+      stories: [
+        story('HA-21', 'under the open one', 'HA-20', '2026-11-21T12:00:00Z'),
+        story('HA-11', 'under the shipped one', 'HA-10', '2026-11-19T12:00:00Z'),
+        story('HA-12', 'the newest', 'HA-10', '2026-11-22T12:00:00Z'),
+      ],
+    }),
+    row('HA-2', 'Open only', { openEpics: [open('HA-30', 'Stock')], stories: [story('HA-31', 'c', 'HA-30')] }),
+    row('HA-3', 'Shipped only', { epics: [shipped('HA-40', 'Bare')] }),
+  ]);
+
+  it('gives the shipped part the groups that shipped, with no story and no open epic', () => {
+    const drawn = shippedGroups(groups);
+
+    expect(drawn.map((g) => g.title)).toEqual(['Pay', 'Shipped only']);
+    expect(drawn[0].shipped.map((e) => [e.title, e.note, e.stories])).toEqual([['Cards', 'Pay by card.', []]]);
+    expect(drawn[0].open).toEqual([]);
+    expect(drawn[0].header).toBe('1 epic shipped, 3 stories landed');
+  });
+
+  it('gives the story part every story of a group in one list, newest first', () => {
+    const drawn = storyGroups(groups);
+
+    expect(drawn.map((g) => [g.title, g.stories.map((s) => s.title)])).toEqual([
+      ['Pay', ['the newest', 'under the open one', 'under the shipped one']],
+      ['Open only', ['c']],
+    ]);
+    expect(drawn[0].header).toBe('1 epic shipped, 3 stories landed');
+  });
+
+  it('changes nothing in the groups it was given', () => {
+    shippedGroups(groups);
+    storyGroups(groups);
+
+    expect(groups[0].shipped[0].stories.map((s) => s.title)).toEqual(['under the shipped one', 'the newest']);
   });
 });
 

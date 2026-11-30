@@ -26,6 +26,10 @@ import type { AmbitionReport, AmbitionReportRow, Status } from '../types';
  * Which words each part says are `lib/ambitionCards`'s answers; this places
  * them. Under the figures, which say why there is nothing where there is
  * nothing, this draws nothing for a report that is on its way, failed or empty.
+ *
+ * On paper there is nothing to press or hover: a title is plain words, and the
+ * capabilities that wait on a decision say so after their dots, once for each
+ * run of them, so that a card with many still fits on a sheet.
  */
 export function AmbitionCards({
   report,
@@ -34,6 +38,7 @@ export function AmbitionCards({
   offsetMinutes,
   statuses = [],
   scopeKeys = [],
+  paper = false,
 }: {
   report: AmbitionReport | null;
   reader: Reader;
@@ -43,6 +48,7 @@ export function AmbitionCards({
   statuses?: Status[];
   /** The projects the tab is narrowed to, kept on the link to an ambition. */
   scopeKeys?: string[];
+  paper?: boolean;
 }) {
   if (report === null || report.ambitions.length === 0) return null;
 
@@ -59,6 +65,7 @@ export function AmbitionCards({
               offsetMinutes={offsetMinutes}
               statuses={statuses}
               scopeKeys={scopeKeys}
+              paper={paper}
             />
           </li>
         ))}
@@ -74,6 +81,7 @@ function Card({
   offsetMinutes,
   statuses,
   scopeKeys,
+  paper,
 }: {
   row: AmbitionReportRow;
   reader: Reader;
@@ -81,6 +89,7 @@ function Card({
   offsetMinutes: number;
   statuses: Status[];
   scopeKeys: string[];
+  paper: boolean;
 }) {
   const titleId = useId();
   const { progress } = row;
@@ -97,7 +106,11 @@ function Card({
     <article className="hatch-ambition-card" aria-labelledby={titleId}>
       <div className="hatch-ambition-card__head">
         <h4 className="hatch-ambition-card__title" id={titleId}>
-          <Link to={scopedPath(`/issues/${progress.key}`, scopeKeys)}>{progress.title}</Link>
+          {paper ? (
+            progress.title
+          ) : (
+            <Link to={scopedPath(`/issues/${progress.key}`, scopeKeys)}>{progress.title}</Link>
+          )}
           {reader === 'team' && <span className="hatch-ambition-lane__key"> {progress.key}</span>}
         </h4>
         {chip && <Chip words={chip.words} tone={chip.tone} spoken />}
@@ -107,9 +120,15 @@ function Card({
 
       {dots.length > 0 && (
         <ul className="hatch-ambition-card__dots" aria-label="Capabilities">
-          {dots.map((dot) => (
+          {dots.map((dot, i) => (
             <li key={dot.id}>
               <Dot dot={dot} />
+              {paper && dot.state === 'waiting' && dots[i + 1]?.state !== 'waiting' && (
+                /* The dot's own name says it to a screen reader. */
+                <span className="hatch-ambition-card__dot-word" aria-hidden="true">
+                  {dot.stateWords}
+                </span>
+              )}
             </li>
           ))}
         </ul>

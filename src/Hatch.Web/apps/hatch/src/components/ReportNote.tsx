@@ -1,7 +1,6 @@
 import { Button } from '@hatch/ui';
 import { noteFoot, type ReportNoteEntry } from '../lib/reportNote';
 import type { Reader } from '../lib/reportSettings';
-import type { Project } from '../types';
 
 /**
  * The team's note under the report's summary, drawn from props.
@@ -18,25 +17,28 @@ import type { Project } from '../types';
  * only where some project is in `writable`, so no button takes words the report
  * cannot draw. Pressing it says which project, or `null` where the dialog should
  * ask.
+ *
+ * A project is told apart by its key, so the print view, whose projects carry
+ * no id and take no edit, draws the same blocks.
  */
-export function ReportNotes({
+export function ReportNotes<P extends { key: string; name: string; id?: number }>({
   notes,
   projects,
-  writable,
+  writable = [],
   reader,
   now,
   canEdit,
-  onEdit,
+  onEdit = () => {},
 }: {
-  notes: ReportNoteEntry[];
+  notes: ReportNoteEntry<P>[];
   /** The projects the report covers. */
-  projects: Project[];
+  projects: P[];
   /** Those of them a saved note would be drawn for: the ones with a row. */
-  writable: Project[];
+  writable?: P[];
   reader: Reader;
   now: Date;
   canEdit: boolean;
-  onEdit: (projectId: number | null) => void;
+  onEdit?: (projectId: number | null) => void;
 }) {
   const several = projects.length > 1;
   const editable = canEdit && reader === 'team';
@@ -49,7 +51,7 @@ export function ReportNotes({
   return (
     <>
       {notes.map(({ project, note }) => (
-        <section key={project.id} className="hatch-ambition-report-note" aria-label={`A note from the team, ${project.name}`}>
+        <section key={project.key} className="hatch-ambition-report-note" aria-label={`A note from the team, ${project.name}`}>
           <h3 className="hatch-ambition-report-note__heading">
             A note from the team
             {several && <span className="hatch-ambition-report-note__project"> · {project.name}</span>}
@@ -58,7 +60,7 @@ export function ReportNotes({
           {reader === 'team' && <p className="hatch-ambition-report-note__foot">{noteFoot(note, now)}</p>}
           {editable && (
             <div className="hatch-ambition-report-note__actions">
-              <Button aria-label={several ? `Edit note for ${project.name}` : undefined} onClick={() => onEdit(project.id)}>
+              <Button aria-label={several ? `Edit note for ${project.name}` : undefined} onClick={() => onEdit(project.id ?? null)}>
                 Edit note
               </Button>
             </div>
@@ -67,7 +69,7 @@ export function ReportNotes({
       ))}
       {alone && (
         <div className="hatch-ambition-report-note__alone">
-          <Button onClick={() => onEdit(several ? null : writable[0].id)}>Edit note</Button>
+          <Button onClick={() => onEdit(several ? null : (writable[0].id ?? null))}>Edit note</Button>
         </div>
       )}
     </>

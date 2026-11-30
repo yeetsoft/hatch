@@ -88,6 +88,7 @@ export function AmbitionLanes({
   now,
   offsetMinutes,
   statuses = [],
+  paper = false,
 }: {
   report: AmbitionReport | null;
   reader: Reader;
@@ -96,6 +97,8 @@ export function AmbitionLanes({
   /** The board's columns, which say where each open epic stands. Until they
       land, or where the read fails, no epic row is drawn. */
   statuses?: Status[];
+  /** On paper the chart is the desk's, whatever the window is wide. */
+  paper?: boolean;
 }) {
   const phone = usePhone();
 
@@ -107,7 +110,7 @@ export function AmbitionLanes({
       reader={reader}
       now={now}
       offsetMinutes={offsetMinutes}
-      phone={phone}
+      phone={phone && !paper}
       statuses={statuses}
     />
   );
