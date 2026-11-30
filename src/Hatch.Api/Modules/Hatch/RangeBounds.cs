@@ -11,6 +11,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 public static class RangeBounds
 {
+    /// <summary>The sentence refusing a range whose start is after its end.</summary>
+    public const string EndsBeforeItBegins = "a range ends before it begins";
+
     /// <summary>A bound as it was typed, or the default when nothing was.</summary>
     public static bool TryBound(string? text, DateTimeOffset fallback, out DateTimeOffset at)
     {
@@ -62,6 +65,6 @@ public static class RangeBounds
 
         // Equal is legal - one bucket next door, an empty list here. Inverted is
         // not a range at all.
-        return start > end ? "a range ends before it begins" : null;
+        return start > end ? EndsBeforeItBegins : null;
     }
 }

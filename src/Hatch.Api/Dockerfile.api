@@ -78,7 +78,12 @@ COPY --from=web-build /repo/src/Hatch.Api/wwwroot/apps ./src/Hatch.Api/wwwroot/a
 # is a use that has to trust it (see Services/HatchRevision.cs).
 ARG HATCH_REVISION
 ARG HATCH_SEQUENCE
-RUN dotnet publish src/Hatch.Api/Hatch.Api.csproj -c Release -o out -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SourceRevisionId=$HATCH_REVISION -p:HatchSequence=$HATCH_SEQUENCE
+#
+# The Playwright driver is then moved out of the publish output to /driver, so
+# the runtime stage can install Chromium from it ahead of the code copy: see
+# "Chromium" below.
+RUN dotnet publish src/Hatch.Api/Hatch.Api.csproj -c Release -o out -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SourceRevisionId=$HATCH_REVISION -p:HatchSequence=$HATCH_SEQUENCE \
+ && mv out/.playwright /driver
 
 # The runner, one self-contained binary per platform this house supports, so a
 # friend downloads a program rather than an SDK. Built from this same commit,
@@ -202,6 +207,43 @@ RUN ok= ; for attempt in 1 2 3 4 5 6; do \
     done; \
     [ -n "$ok2" ] \
  && rm -rf /var/lib/apt/lists/*
+
+# Chromium, so the progress report's Download PDF and its Slack attachment work
+# from the image with nothing for the operator to install: ReportPrinter
+# (Services/Printing) launches Playwright's Chromium headless, and finds it
+# through PLAYWRIGHT_BROWSERS_PATH, which is the only configuration it needs.
+#
+# Chromium alone. The printer asks for nothing else, and WebKit and Firefox
+# would each add their own browser and libraries to an image for nothing.
+#
+# The driver is the one Microsoft.Playwright puts in the publish output. The
+# package copies one Node into it, the build machine's own (node/linux-x64 or
+# node/linux-arm64, and `docker compose` builds for the operator's machine), so
+# the install takes whichever one is there rather than naming a platform. It
+# installs the browser build that package version pins, so this file names no
+# version: a second number for the same browser would drift from the first.
+#
+# The driver is copied in from /driver, where the publish stage left it, and
+# this runs *before* `COPY --from=build-env /App/out .`. Installed after the
+# code copy, apt and the Chromium download would run again for every commit.
+# Here the layer's input is the driver alone, so it is rebuilt only when the
+# package version moves - which is also when the browser build must.
+#
+# The install is retried as a whole, six attempts 50s apart, as the apt steps
+# above are. `--with-deps` runs its own apt-get update. The browser is opened to
+# every user: this image runs as root, but a deployment that sets a user is not
+# locked out of it.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+COPY --from=build-env /driver ./.playwright
+RUN node=$(ls .playwright/node/*/node) || exit 1; \
+    ok= ; for attempt in 1 2 3 4 5 6; do \
+      if "$node" .playwright/package/cli.js install --with-deps chromium; then ok=1; break; fi; \
+      echo "playwright: attempt $attempt failed" >&2; \
+      [ "$attempt" -lt 6 ] && sleep 50; \
+    done; \
+    [ -n "$ok" ] \
+ && rm -rf /var/lib/apt/lists/* \
+ && chmod -R a+rX /ms-playwright
 
 COPY --from=build-env /App/out .
 # The four platform binaries RunnerController serves. Beside wwwroot/apps
