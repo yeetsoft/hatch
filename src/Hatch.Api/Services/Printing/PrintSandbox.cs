@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Playwright;
 
@@ -37,20 +38,42 @@ internal sealed class PrintSandbox(string bundleDirectory, ILogger logger)
 
     private static readonly string OriginHost = new Uri(Origin).Host;
 
+    /// <summary>The one API path the sandbox answers: a picture the server read for this render.</summary>
+    private static readonly Regex ImagePath = new(
+        "^/api/images/(?<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+
     private readonly string root = Path.GetFullPath(bundleDirectory);
 
     public bool BundleBuilt => File.Exists(Path.Combine(root, "index.html"));
 
-    /// <summary>Answers every request the context makes.</summary>
-    public Task InstallAsync(IBrowserContext context) => context.RouteAsync("**/*", HandleAsync);
+    /// <summary>
+    /// Answers every request the context makes. <paramref name="images"/> are the pictures the page may
+    /// ask for at <c>/api/images/&lt;id&gt;</c>, answered from memory: nothing else under <c>/api</c> is.
+    /// They belong to this context's render alone, since one sandbox serves every render.
+    /// </summary>
+    public Task InstallAsync(IBrowserContext context, IReadOnlyDictionary<Guid, PrintedImage>? images = null) =>
+        context.RouteAsync("**/*", route => HandleAsync(route, images));
 
-    private async Task HandleAsync(IRoute route)
+    private async Task HandleAsync(IRoute route, IReadOnlyDictionary<Guid, PrintedImage>? images)
     {
         var url = new Uri(route.Request.Url);
         var path = url.AbsolutePath;
 
         if (string.Equals(url.Host, OriginHost, StringComparison.OrdinalIgnoreCase))
         {
+            if (ImageFor(images, path) is { } image)
+            {
+                await route.FulfillAsync(new()
+                {
+                    Status = 200,
+                    ContentType = image.ContentType,
+                    Headers = new Dictionary<string, string> { ["X-Content-Type-Options"] = "nosniff" },
+                    BodyBytes = image.Bytes,
+                });
+                return;
+            }
+
             var served = Serve(path);
             if (served is not null)
             {
@@ -70,6 +93,17 @@ internal sealed class PrintSandbox(string bundleDirectory, ILogger logger)
             logger.LogWarning("The print view asked for {Path}, which is refused: it may fetch nothing", path);
 
         await route.FulfillAsync(new() { Status = 404, ContentType = "text/plain", Body = "Not found" });
+    }
+
+    /// <summary>The picture for <paramref name="path"/>, where it is <c>/api/images/&lt;id&gt;</c> and the id is one this render holds.</summary>
+    private static PrintedImage? ImageFor(IReadOnlyDictionary<Guid, PrintedImage>? images, string path)
+    {
+        if (images is null || images.Count == 0) return null;
+
+        var match = ImagePath.Match(path);
+        return match.Success && Guid.TryParse(match.Groups["id"].Value, out var id) && images.TryGetValue(id, out var image)
+            ? image
+            : null;
     }
 
     /// <summary>
