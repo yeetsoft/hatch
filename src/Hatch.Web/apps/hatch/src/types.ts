@@ -1247,7 +1247,7 @@ export interface AmbitionProgress {
   deliveries: {
     day: string;
     count: number;
-    capabilities: { id: number; position: number; statement: string }[];
+    capabilities: { id: number; position: number; statement: string; name: string | null }[];
     landed: { key: string; title: string }[];
   }[];
   scopeSteps: { at: string; scope: number }[];

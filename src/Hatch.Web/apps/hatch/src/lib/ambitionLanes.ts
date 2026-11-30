@@ -308,8 +308,8 @@ export function dotName(dot: LaneDot, now: Date, offsetMinutes: number): string 
 /** One day inside a dot's tooltip. */
 export interface TipDay {
   day: string;
-  /** What was delivered, each by its statement. */
-  capabilities: { id: number; statement: string }[];
+  /** What was delivered: each by its statement, and its written name where it has one. */
+  capabilities: { id: number; name: string | null; statement: string }[];
   /** The epics that landed that day, by title; `key` is the team's alone. */
   landed: { id: string; title: string; key: string | null }[];
 }
@@ -325,7 +325,7 @@ export function dotTip(
   const today = dayOf(now.getTime(), offsetMinutes);
   const days = dot.days.map((delivery) => ({
     day: dayWords(delivery.day, today),
-    capabilities: delivery.capabilities.map(({ id, statement }) => ({ id, statement })),
+    capabilities: delivery.capabilities.map(({ id, name, statement }) => ({ id, name, statement })),
     landed: delivery.landed.map(({ key, title }) => ({ id: key, title, key: reader === 'team' ? key : null })),
   }));
 
