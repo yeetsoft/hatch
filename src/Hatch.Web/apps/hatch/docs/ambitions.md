@@ -27,7 +27,7 @@ If every session should keep to some rule, add it under a `## Principles` headin
 
 ### Make each capability checkable
 
-On the ambition's page, the Capabilities section lists each capability as two lines: what has to be true, and how anyone would tell. Press **Add a capability** to add one, and use the controls on a row to edit, reorder or remove it.
+On the ambition's page, the Capabilities section lists each capability as two lines: what has to be true, and how anyone would tell. You can also give one a short name, which is optional and shows above the two lines. Press **Add a capability** to add one, and use the controls on a row to edit, name, reorder or remove it.
 
 A good capability is one a stranger could settle by looking at the trunk and saying yes or no. "Search is fast" cannot be settled. "A search over ten thousand issues returns in under a second, and the benchmark test in the repository shows it" can. If the second line reads like a hope, change it until it reads like a check. [Capabilities](#capabilities) has the limits and the rules.
 
@@ -169,9 +169,13 @@ same on Serves, on each verdict in Passes and for the outcome in Latest change.
 A person signed in, or working at the console with the wall off, can add, edit,
 reorder and remove a capability from the Capabilities section itself — a key,
 or a browser nobody has signed into, sees the section exactly as above, with no
-control on it. **Add a capability** takes a statement and a how-to-tell line and
-puts the new row last. **Edit**, on a row, opens both lines in place; **Save**
-writes them and **Cancel**, or Escape, restores the row untouched. **Remove**
+control on it. **Add a capability** takes a name, a statement and a how-to-tell
+line, and puts the new row last. The name is optional and takes up to 60
+characters. **Edit**, on a row, opens all three in place; **Save** writes them
+and **Cancel**, or Escape, restores the row untouched. Emptying the Name field
+and saving clears the name. A row with a name shows it above the statement, and
+everyone who reads the page sees it, a key or a signed-out browser included; a
+row with none shows the statement and how-to-tell line alone. **Remove**
 asks first, naming the epics that serve the capability — removing it unlinks
 them — and removes it once confirmed. **Move up** and **Move down** write the
 new order at once; the first row has no Move up and the last no Move down.
@@ -182,9 +186,10 @@ writes no event an ambition's History shows as a change — only an add, an edit
 or a remove does — so moving a row is never something a running ambition's
 session has to work out the consequences of. On an ambition that has reached
 the implementation column, the section says once that a session will work out
-what a change does to the epics in flight; the Latest change section below it
-shows that change the moment the write lands, with no reload needed. The CLI
-door — `hatch capability add` — stays, and is what an ambition with no
+what a change does to the epics in flight, and that naming a capability is not a
+change: a name saved alone adds nothing to Latest change. The Latest change
+section below shows a change the moment the write lands, with no reload needed.
+The CLI door — `hatch capability add` — stays, and is what an ambition with no
 capabilities yet shows in place of the form to a key or a signed-out browser.
 
 An ambition's page also draws Epics in flight, between Capabilities and

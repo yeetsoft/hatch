@@ -5,6 +5,7 @@ import {
   canMoveDown,
   canMoveUp,
   draftOk,
+  NAME_MAX,
   implementationNote,
   removeSentence,
   reordered,
@@ -112,42 +113,66 @@ describe('removeSentence', () => {
 });
 
 describe('implementationNote', () => {
-  it('says a session works out the consequences', () => {
-    expect(implementationNote).toBe('A session will work out what a change does to the epics in flight.');
+  it('says a session works out the consequences, and that a name is not a change', () => {
+    expect(implementationNote).toBe(
+      'A session will work out what a change does to the epics in flight. Naming a capability is not a change.',
+    );
+  });
+});
+
+describe('NAME_MAX', () => {
+  it('is the 60 characters the server allows', () => {
+    expect(NAME_MAX).toBe(60);
   });
 });
 
 describe('writeAddCapability', () => {
-  it('trims both lines and answers null on success', async () => {
+  it('trims both lines and the name, and answers null on success', async () => {
     vi.mocked(addCapability).mockResolvedValueOnce({} as never);
 
-    await expect(writeAddCapability('AER-1', ' a ', ' b ')).resolves.toBeNull();
+    await expect(writeAddCapability('AER-1', ' a ', ' b ', ' c ')).resolves.toBeNull();
 
-    expect(addCapability).toHaveBeenCalledWith('AER-1', { statement: 'a', howToTell: 'b' });
+    expect(addCapability).toHaveBeenCalledWith('AER-1', { statement: 'a', howToTell: 'b', name: 'c' });
+  });
+
+  it('sends an empty name, which means none', async () => {
+    vi.mocked(addCapability).mockResolvedValueOnce({} as never);
+
+    await expect(writeAddCapability('AER-1', 'a', 'b', '   ')).resolves.toBeNull();
+
+    expect(addCapability).toHaveBeenLastCalledWith('AER-1', { statement: 'a', howToTell: 'b', name: '' });
   });
 
   it('answers the server refusal instead of throwing', async () => {
     vi.mocked(addCapability).mockRejectedValueOnce(new Error('a capability needs a statement and a how-to-tell line'));
 
-    await expect(writeAddCapability('AER-1', '', '')).resolves.toBe(
+    await expect(writeAddCapability('AER-1', '', '', '')).resolves.toBe(
       'a capability needs a statement and a how-to-tell line',
     );
   });
 });
 
 describe('writeEditCapability', () => {
-  it('trims both lines and answers null on success', async () => {
+  it('trims both lines and the name, and answers null on success', async () => {
     vi.mocked(editCapability).mockResolvedValueOnce({} as never);
 
-    await expect(writeEditCapability('AER-1', 5, ' a ', ' b ')).resolves.toBeNull();
+    await expect(writeEditCapability('AER-1', 5, ' a ', ' b ', ' c ')).resolves.toBeNull();
 
-    expect(editCapability).toHaveBeenCalledWith('AER-1', 5, { statement: 'a', howToTell: 'b' });
+    expect(editCapability).toHaveBeenCalledWith('AER-1', 5, { statement: 'a', howToTell: 'b', name: 'c' });
+  });
+
+  it('sends an emptied name, which clears it', async () => {
+    vi.mocked(editCapability).mockResolvedValueOnce({} as never);
+
+    await expect(writeEditCapability('AER-1', 5, 'a', 'b', ' ')).resolves.toBeNull();
+
+    expect(editCapability).toHaveBeenLastCalledWith('AER-1', 5, { statement: 'a', howToTell: 'b', name: '' });
   });
 
   it('answers the server refusal instead of throwing', async () => {
     vi.mocked(editCapability).mockRejectedValueOnce(new Error('a statement is at most 500 characters'));
 
-    await expect(writeEditCapability('AER-1', 5, 'a', 'b')).resolves.toBe('a statement is at most 500 characters');
+    await expect(writeEditCapability('AER-1', 5, 'a', 'b', '')).resolves.toBe('a statement is at most 500 characters');
   });
 });
 
