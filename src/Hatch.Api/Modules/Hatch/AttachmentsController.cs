@@ -68,17 +68,35 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
         // extra check needed.
         if (projectId is not null && !await db.Projects.AnyAsync(p => p.Id == projectId, ct)) return NotFound();
 
-        if (file is null) return BadRequest("no file was uploaded");
-        if (file.Length == 0) return BadRequest("that file is empty");
-        if (file.Length > MaxBytes) return BadRequest($"That file is larger than {MaxBytes / (1024 * 1024)} MB.");
+        var (row, refusal) = await ReadAsync(file, projectId, await caller.PersonIdAsync(ct), time.GetUtcNow(), ct);
+        if (row is null) return BadRequest(refusal);
+
+        db.Attachments.Add(row);
+        await db.SaveChangesAsync(ct);
+
+        return ToDto(row);
+    }
+
+    /// <summary>
+    /// Reads an uploaded file into a row, or says in one sentence why it cannot.
+    /// Adds and saves nothing: the caller decides when the row is stored, so
+    /// <see cref="IssueAttachmentsController"/> can store it in the same save
+    /// as the link it writes into the description.
+    /// </summary>
+    internal static async Task<(EfHatchAttachment? Row, string? Refusal)> ReadAsync(
+        IFormFile? file, int? projectId, Guid? createdById, DateTimeOffset now, CancellationToken ct)
+    {
+        if (file is null) return (null, "no file was uploaded");
+        if (file.Length == 0) return (null, "that file is empty");
+        if (file.Length > MaxBytes) return (null, $"That file is larger than {MaxBytes / (1024 * 1024)} MB.");
 
         using var buffer = new MemoryStream((int)file.Length);
         await using (var source = file.OpenReadStream()) await source.CopyToAsync(buffer, ct);
         var bytes = buffer.ToArray();
 
         // The length was the client's claim; the bytes are what arrived.
-        if (bytes.Length == 0) return BadRequest("that file is empty");
-        if (bytes.Length > MaxBytes) return BadRequest($"That file is larger than {MaxBytes / (1024 * 1024)} MB.");
+        if (bytes.Length == 0) return (null, "that file is empty");
+        if (bytes.Length > MaxBytes) return (null, $"That file is larger than {MaxBytes / (1024 * 1024)} MB.");
 
         // Image first, then video, then what the client said.
         var contentType = PersonPhoto.TryDetectContentType(bytes.AsSpan(0, Math.Min(bytes.Length, SniffBytes)), out var sniffed, out _)
@@ -87,22 +105,20 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
                 ? video
                 : DeclaredOrDefault(file.ContentType);
 
-        var attachment = new EfHatchAttachment
+        return (new EfHatchAttachment
         {
             Id = Guid.NewGuid(),
             Bytes = bytes,
             ContentType = contentType,
             FileName = NameOf(file.FileName),
             Size = bytes.Length,
-            CreatedById = await caller.PersonIdAsync(ct),
+            CreatedById = createdById,
             ProjectId = projectId,
-            CreatedAt = time.GetUtcNow(),
-        };
-        db.Attachments.Add(attachment);
-        await db.SaveChangesAsync(ct);
-
-        return new AttachmentDto(attachment.Id, attachment.FileName, attachment.ContentType, attachment.Size, attachment.CreatedAt);
+            CreatedAt = now,
+        }, null);
     }
+
+    internal static AttachmentDto ToDto(EfHatchAttachment a) => new(a.Id, a.FileName, a.ContentType, a.Size, a.CreatedAt);
 
     /// <summary>
     /// Always a download: the third argument to <see cref="ControllerBase.File(byte[], string, string)"/>

@@ -633,8 +633,10 @@ dropped or pasted belongs to the project the issue, or the New issue dialog,
 is in; one dropped before this landed, or dropped anywhere else, stays
 unlinked.
 
-A session can attach a file too: it uploads with its key, naming a project,
-and links what comes back from a comment or a description. An MP4,
+A session can attach a file too: it uploads with its key to the issue it names,
+and the board stores the file under that issue's project and links it at the end
+of the description (`POST /api/attachments` with a project still works, and
+the session links what comes back itself). An MP4,
 QuickTime or WebM video is stored as a video whatever type it was sent with.
 
 A PNG, JPEG, GIF or WebP becomes an inline image; anything else becomes a

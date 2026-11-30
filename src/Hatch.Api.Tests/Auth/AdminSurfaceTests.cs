@@ -427,6 +427,10 @@ public class AdminSurfaceTests
         "IssueDreamsController.PutIssueDreams",
         "IssueDreamsController.GetIssueDreams",
 
+        // A file put onto an issue: stored under its project, linked at the end
+        // of its description. Key-accepting - see IssueAttachmentsController.
+        "IssueAttachmentsController.PostIssueAttachment",
+
         // An ambition's capabilities. Key-accepting like the module around it,
         // with the write refused in the action once the ambition has reached
         // the implementation column - see IssueCapabilitiesController.
@@ -1044,6 +1048,7 @@ public class AdminSurfaceTests
         "IssueDependenciesController.RemoveDependency",
         "IssueDreamsController.GetIssueDreams",
         "IssueDreamsController.PutIssueDreams",
+        "IssueAttachmentsController.PostIssueAttachment",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
         "IssueMessagesController.Deliver",
