@@ -258,9 +258,11 @@
   --chrome-glow: #f0edff;
 
   /* The gradient ink: page text set in a blue-to-violet gradient (App.css,
-     .hatch-gradient-ink), and one fill: the ambition's tile (TypeGlyph.tsx,
-     AmbitionTile), whose ink is --on-accent. Nothing else paints with it; a
-     new fill would need an ink of its own on top.
+     .hatch-gradient-ink), and two fills: the ambition's tile (TypeGlyph.tsx,
+     AmbitionTile), whose ink is --on-accent, and the 6px band along the top of
+     the progress report's sheet (App.css, .hatch-ambition-report-sheet), which
+     carries no ink. Nothing else paints with it; a new fill with words on it
+     would need an ink of its own on top.
 
      Hex, not var(--chrome) aliases, so the stops stay pinned to the figures
      below and nothing that moves --chrome can change them unmeasured. Light

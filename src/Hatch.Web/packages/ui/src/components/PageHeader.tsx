@@ -13,6 +13,10 @@ export interface PageHeaderProps {
   description?: ReactNode;
   /** The page's actions, right-aligned on the title's line. */
   actions?: ReactNode;
+  /** A control that picks what the page shows, such as a SegmentedControl,
+      beside the title. It stands outside the heading, so a screen reader does
+      not read it as part of the page's name. */
+  switcher?: ReactNode;
   level?: PageHeaderLevel;
   className?: string;
 }
@@ -32,7 +36,7 @@ export interface PageHeaderProps {
  * The header does not draw a rule under itself and does not repeat the app
  * name. The bar above says where you are; this says what is on the page.
  */
-export function PageHeader({ title, description, actions, level = 1, className }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, switcher, level = 1, className }: PageHeaderProps) {
   const Heading = level === 1 ? 'h1' : 'h2';
   const classes = ['hatch-page-header'];
   if (description) classes.push('hatch-page-header--described');
@@ -41,7 +45,14 @@ export function PageHeader({ title, description, actions, level = 1, className }
   return (
     <header className={classes.join(' ')}>
       <div className="hatch-page-header__titles">
-        <Heading>{title}</Heading>
+        {switcher ? (
+          <div className="hatch-page-header__heading">
+            <Heading>{title}</Heading>
+            <div className="hatch-page-header__switch">{switcher}</div>
+          </div>
+        ) : (
+          <Heading>{title}</Heading>
+        )}
         {description ? <p className="hatch-page-header__description">{description}</p> : null}
       </div>
       {actions ? <div className="hatch-page-header__actions">{actions}</div> : null}

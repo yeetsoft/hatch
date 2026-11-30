@@ -1,4 +1,5 @@
-import { Button, Card, PageHeader, Text } from '@hatch/ui';
+import { useState } from 'react';
+import { Button, Card, PageHeader, SegmentedControl, Text } from '@hatch/ui';
 import { GalleryPage, GallerySection } from '../components/Gallery';
 
 /* The headers on this page render <h1>. So does the gallery page around them,
@@ -6,6 +7,8 @@ import { GalleryPage, GallerySection } from '../components/Gallery';
    correct, because the specimens are what the page is about. */
 
 export function PageHeaderPage() {
+  const [view, setView] = useState('steer');
+
   return (
     <GalleryPage
       title="Page header"
@@ -39,6 +42,30 @@ export function PageHeaderPage() {
             title="Revisions"
             description="Which commit each part of the system is running. Refreshes every 15s."
             actions={<Button>Refresh</Button>}
+          />
+        </Card>
+      </GallerySection>
+
+      <GallerySection
+        title="With a switch"
+        note="A control that picks what the page shows sits beside the title and outside the heading, so the page's name is still read as its name. On a phone it takes the width, under the title."
+      >
+        <Card>
+          <PageHeader
+            title="Ambitions"
+            switcher={
+              <SegmentedControl
+                label="View"
+                options={[
+                  { value: 'steer', label: 'Steer' },
+                  { value: 'report', label: 'Report' },
+                ]}
+                value={view}
+                onSelect={setView}
+              />
+            }
+            description="What you are driving at."
+            actions={<Button variant="primary">New ambition</Button>}
           />
         </Card>
       </GallerySection>
