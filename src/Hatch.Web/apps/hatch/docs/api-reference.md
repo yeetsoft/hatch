@@ -872,6 +872,7 @@ the list rather than 404ing, true of each id when several are given.
 | GET | `/attachments` | key | Describes the files named in `ids`, in the order asked |
 | GET | `/attachments/{id}` | key | Downloads one, always as a file under its stored name |
 | POST | `/attachments` | key | Uploads one file (multipart `file`, up to 25 MB), linked to a project with `projectId`; a key's upload must name one |
+| POST | `/issues/{key}/attachments` | key | Uploads one file (multipart `file`, up to 25 MB) onto the issue: stored under its project, linked at the end of its description |
 | DELETE | `/attachments/{id}` | **person** | Removes one |
 | GET | `/images/{id}` | key | The inline view of an attachment that is an image |
 | POST | `/import/preview` | key | What uploaded `.md` files would become; reads/writes nothing |
@@ -903,6 +904,11 @@ not a valid type. The name is the last path segment of the one sent, cut to
 255 characters, or `attachment` when nothing is left. `GET /attachments/{id}`
 404s an unknown id and answers `Content-Disposition: attachment` with
 `nosniff`, so a file labelled `text/html` is saved and never rendered.
+`POST /issues/{key}/attachments` looks the issue up first, so an unknown or
+out-of-scope key is a 404 with or without a file; no file, an empty file, a file
+over 25 MB and a link that would pass the description length limit are each a
+400 with nothing stored; the change is logged as a redescribe under the
+caller's name.
 `GET /attachments` takes `ids` as a comma-separated list: it leaves out an id
 that is unknown, repeated or not a Guid, and 400s more than 100. `DELETE`
 404s an unknown id and writes no issue event. `preview` 400s a non-`.md` filename, a file over 1 MB, or more

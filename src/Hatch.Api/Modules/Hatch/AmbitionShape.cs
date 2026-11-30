@@ -68,7 +68,7 @@ public static partial class AmbitionShape
     /// serves, link syntax for everything else. Must agree with
     /// <c>attachmentMarkdown</c> in the web app's <c>lib/descriptionImage.ts</c>.
     /// </summary>
-    private static string Link(ShapeFile file)
+    internal static string Link(ShapeFile file)
     {
         var isImage = ImagesController.ImageContentTypes.Contains(file.ContentType);
         var escaped = file.FileName.Replace("\\", "\\\\").Replace("[", "\\[").Replace("]", "\\]");

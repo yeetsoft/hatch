@@ -195,7 +195,7 @@ public class ScopeRouteMatrixTests
         public string Key => $"{ProjectKey}-1";
     }
 
-    private sealed record Req(HttpMethod Method, string Path, string? Json = null, byte[]? Raw = null);
+    private sealed record Req(HttpMethod Method, string Path, string? Json = null, byte[]? Raw = null, byte[]? File = null);
 
     /// <summary>
     /// What to send, and what is special about it. A lookup has one builder; a
@@ -372,6 +372,7 @@ public class ScopeRouteMatrixTests
 
         ("IssueDreamsController.GetIssueDreams", Lookup(t => Get($"/api/issues/{t.Key}/dreams"))),
         ("IssueDreamsController.PutIssueDreams", Lookup(t => Put($"/api/issues/{t.Key}/dreams", new { dreamIds = Array.Empty<long>() }))),
+        ("IssueAttachmentsController.PostIssueAttachment", Lookup(t => new Req(HttpMethod.Post, $"/api/issues/{t.Key}/attachments", File: PngSignature))),
         ("IssueServesController.GetServes", Lookup(t => Get($"/api/issues/{t.Key}/serves"))),
         ("IssueServesController.PutServes", Lookup(t => Put($"/api/issues/{t.Key}/serves", new { capabilityIds = Array.Empty<long>() }))),
         ("IssueCapabilitiesController.GetCapabilities", Lookup(t => Get($"/api/issues/{t.Key}/capabilities"))),
@@ -621,6 +622,7 @@ public class ScopeRouteMatrixTests
             using var message = new HttpRequestMessage(req.Method, req.Path);
             if (req.Json is not null) message.Content = new StringContent(req.Json, Encoding.UTF8, "application/json");
             if (req.Raw is not null) message.Content = new ByteArrayContent(req.Raw);
+            if (req.File is not null) message.Content = new MultipartFormDataContent { { new ByteArrayContent(req.File), "file", "probe.png" } };
 
             using var response = await deadline.BoundAsync(phase, () => client.SendAsync(message));
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
