@@ -873,10 +873,11 @@ and `key` as `/ambitions` does, `from` and `to` as instants, and
 `offsetMinutes`. `to` defaults to now and `from` to fourteen days before `to`;
 `Now` is read at `to`. A bound that is not an instant, or a range that ends
 before it begins, is a 400, and so is an `offsetMinutes` outside -1440 to 1440
-or a `key` that is not an issue key. `offsetMinutes` is accepted and checked and
-changes none of these figures: `Likely` is instants, and the client draws days
-with it. Each row carries `Key`, `ProjectKey`, `Title`, `StartedAt` (null until
-the ambition has started), `From`, `To` and `Now`. `Now` is `Scope`
+or a `key` that is not an issue key. `offsetMinutes` decides the day each
+`Because` entry is dated and nothing else: `Likely` is instants, and the client
+draws days with it. Each row carries `Key`, `ProjectKey`, `Title`, `StartedAt`
+(null until the ambition has started), `From`, `To`, `Now`, `AtStart`, `Moved`
+and `Because`. `Now` is `Scope`
 (capabilities added and not removed by `to`), `Delivered` (those whose newest
 verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
 since `StartedAt`, the days read as one until a day has passed; null where
@@ -887,7 +888,15 @@ or `recent`, the pace or paces the range rests on, with `From` and `To` the same
 instant where one pace stands alone. Where `Likely` is null, `Reason` is
 `complete` (every capability in scope is delivered), `too-early` with `Needs`,
 how many more must be delivered (three where nothing is in scope), or `no-pace`
-(three or more delivered, and no pace to go on). It is worked out on read from
+(three or more delivered, and no pace to go on). `AtStart` is the same shape as
+`Now`, read at `from` from the same history by the same rules. `Moved` is null
+where `Now.Likely` is null, and otherwise `Kind` and `Days`: `Kind` is `first`
+(there was no range at `from`, and `Days` is 0), `steady`, `sooner` or `later`,
+and `Days` is the whole days between the middles of the two ranges, signed -
+positive is later, negative is sooner. `Because` lists every change of scope
+after `from` and up to `to`, one entry per day in the `offsetMinutes` offset
+that had a change, oldest first, each `Day` (a date), `Added` and `Removed`;
+it is empty where scope did not change. It is worked out on read from
 the ambition's capability events; see [the likely
 finish](ambitions#the-likely-finish) for the arithmetic.
 

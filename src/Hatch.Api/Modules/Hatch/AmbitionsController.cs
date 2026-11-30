@@ -258,12 +258,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <param name="to">The instant the figures are read at. Defaults to now.</param>
     /// <param name="offsetMinutes">
     /// Minutes east of UTC, between -1440 and 1440, as <c>/api/reports/changelog</c> takes it.
-    /// Accepted and checked, with no effect on these figures: <c>Likely</c> is instants, and
-    /// the days are drawn by the client.
+    /// Checked, and it decides only the day each <c>Because</c> entry is dated: <c>Likely</c> is
+    /// instants, and the days of the range are drawn by the client.
     /// </param>
     /// <remarks>
     /// The figures are <see cref="AmbitionProgress.At"/>'s, read from the ambition's own
-    /// capability events. Two reads serve the whole scope - the ambitions, then every one's
+    /// capability events, at <paramref name="to"/> and again at <paramref name="from"/> from the
+    /// same events, with <see cref="AmbitionProgress.Moved"/> and <see cref="AmbitionProgress.Because"/>. Two reads serve the whole scope - the ambitions, then every one's
     /// events - so the cost does not grow with the number of ambitions.
     /// </remarks>
     [HttpGet("progress")]
@@ -307,9 +308,16 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .ToLookup(e => e.IssueId, e => new ProgressEvent(e.Id, e.Kind, e.At, e.Payload));
 
         return ambitions
-            .Select(a => new AmbitionProgressDto(
-                IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.StartedAt, start, end,
-                AmbitionProgress.At(events[a.Id].ToList(), a.StartedAt, end)))
+            .Select(a =>
+            {
+                var list = events[a.Id].ToList();
+                var now = AmbitionProgress.At(list, a.StartedAt, end);
+                var atStart = AmbitionProgress.At(list, a.StartedAt, start);
+
+                return new AmbitionProgressDto(
+                    IssueKey.Format(a.ProjectKey, a.Number), a.ProjectKey, a.Title, a.StartedAt, start, end,
+                    now, atStart, AmbitionProgress.Moved(atStart, now), AmbitionProgress.Because(list, start, end, offsetMinutes));
+            })
             .ToArray();
     }
 

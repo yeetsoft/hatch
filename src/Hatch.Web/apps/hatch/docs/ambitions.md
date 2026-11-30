@@ -703,6 +703,35 @@ The likely range is 11 to 15 December, resting on both paces. Had nothing been
 delivered since 10 November, the recent pace would be 0 and the range would be
 11 December alone, resting on the since-start pace.
 
+**How far the range moved.** The same arithmetic, handed the same history and
+the start of the period instead of its end, gives the ambition as it stood
+then: `AtStart`, beside `Now`. Nothing is stored, so nothing is looked up. Where
+both reads have a range, the report compares the middle of each, the instant
+halfway between its ends, and says how far apart they are in whole days,
+rounded to the nearest. A middle that moved by three days or fewer is
+**steady**: a little drift is not news. Anything further is **sooner** or
+**later**, and the number of days says which way (negative is sooner). Where
+there was no range at the start of the period, because fewer than three
+capabilities were delivered, this is the **first** forecast and there is
+nothing to compare it with. Where there is no range now - the ambition is
+complete, or too early to say - nothing is reported as moved, since there is no
+slip to report.
+
+**Why it moved.** A move comes from one of two things: capabilities delivered,
+which bring the finish closer, or capabilities added to scope, which push it
+out. `Because` names the second: every change of scope after the start of the
+period and up to its end, one entry for each day on which scope changed, oldest
+first, with how many capabilities were added and how many removed that day. A
+day is the reader's day, in the offset the client sends. A verdict is not a
+change of scope and is not listed. A report can read an entry as "2
+capabilities added on 8 January". It is empty where scope did not change.
+
+**A move, worked.** Read over the fortnight to 8 January, an ambition had a
+likely range whose middle was 20 February at the start. On 8 January two
+capabilities were added. Now the middle is 8 March: 16 days later, so the move
+is **later** by 16, and `Because` holds one entry, 8 January, 2 added. Had the
+middle been 22 February instead, two days on, the move would be **steady**.
+
 ## Principles
 
 An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it. That heading, on an ambition's own description, is the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.

@@ -334,4 +334,167 @@ public class AmbitionProgressTests
         Assert.Equal(DateTimeOffset.MaxValue, now.Likely!.From);
         Assert.Equal(DateTimeOffset.MaxValue, now.Likely.To);
     }
+
+    // ---- How far the range moved ----
+
+    private static (AmbitionNowDto AtStart, AmbitionNowDto Now, AmbitionMovedDto? Moved, IReadOnlyList<AmbitionScopeChangeDto> Because) Period(
+        History h, double from, double to)
+    {
+        var atStart = h.At(from, null);
+        var now = h.At(to, null);
+        return (atStart, now, AmbitionProgress.Moved(atStart, now), AmbitionProgress.Because(h.Events, Day(from), Day(to), 0));
+    }
+
+    private static AmbitionNowDto Reading(double middleDay, double spreadDays = 0) =>
+        new(1, 0, 1, null, 0, new AmbitionLikelyDto(Day(middleDay - spreadDays), Day(middleDay + spreadDays), AmbitionProgress.Both), null, null);
+
+    [Fact]
+    public void AMiddleThatMovedTwoDays_IsSteady()
+    {
+        // Scope 6, three hold on days 20, 22 and 25. Read on day 30 and day 32, three delivered
+        // and three left both times, at 3 / 21 a day: 21 days on. Finish day 51, then day 53.
+        var h = History.OfScope(6).Holds(1, 20).Holds(2, 22).Holds(3, 25);
+
+        var (atStart, now, moved, because) = Period(h, 30, 32);
+
+        AssertInstant(Day(51), atStart.Likely!.From);
+        AssertInstant(Day(53), now.Likely!.From);
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Steady, 2), moved);
+        Assert.Empty(because);
+    }
+
+    [Fact]
+    public void TwoCapabilitiesAdded_MoveTheFinishLater_AndBecauseNamesTheDay()
+    {
+        // The same history, and scope 7 and 8 added on day 31, which is 2 December. At day 32
+        // scope is 8 and five are left: 5 / (3 / 21) = 35 days, so day 67 against day 51.
+        var h = History.OfScope(6).Holds(1, 20).Holds(2, 22).Holds(3, 25).Added(7, 31).Added(8, 31);
+
+        var (_, now, moved, because) = Period(h, 30, 32);
+
+        AssertInstant(Day(67), now.Likely!.From);
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Later, 16), moved);
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 2), 2, 0)], because);
+    }
+
+    [Fact]
+    public void ThreeDeliveredInThePeriod_MoveTheFinishSooner()
+    {
+        // Scope 10. At day 30 three are delivered: seven left at 3 / 21 a day, so 49 days, day 79.
+        // Three more hold on days 33, 35 and 37. At day 40 all six are in the window, so 6 / 21 a day
+        // with four left: 14 days, day 54. 25 days sooner.
+        var h = History.OfScope(10).Holds(1, 20).Holds(2, 22).Holds(3, 25).Holds(4, 33).Holds(5, 35).Holds(6, 37);
+
+        var (atStart, now, moved, because) = Period(h, 30, 40);
+
+        AssertInstant(Day(79), atStart.Likely!.From);
+        AssertInstant(Day(54), now.Likely!.From);
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Sooner, -25), moved);
+        Assert.Empty(because);
+    }
+
+    [Fact]
+    public void FewerThanThreeDeliveredAtFrom_MakesThisTheFirstForecast()
+    {
+        // Scope 6. At day 30 only two are delivered, so there is no range. By day 35 three are
+        // in the window: 3 left at 3 / 21 a day, day 56.
+        var h = History.OfScope(6).Holds(1, 28).Holds(2, 29).Holds(3, 32);
+
+        var (atStart, now, moved, _) = Period(h, 30, 35);
+
+        Assert.Null(atStart.Likely);
+        AssertInstant(Day(56), now.Likely!.From);
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.First, 0), moved);
+    }
+
+    [Fact]
+    public void ACompleteAmbition_HasNoMove()
+    {
+        var h = History.OfScope(2).Holds(1, 5).Holds(2, 6);
+
+        var (_, now, moved, _) = Period(h, 30, 35);
+
+        Assert.Equal(AmbitionProgress.Complete, now.Reason);
+        Assert.Null(moved);
+    }
+
+    [Fact]
+    public void AnAmbitionStillTooEarly_HasNoMove()
+    {
+        var h = History.OfScope(6).Holds(1, 20);
+
+        var (_, now, moved, _) = Period(h, 30, 35);
+
+        Assert.Equal(AmbitionProgress.TooEarly, now.Reason);
+        Assert.Null(moved);
+    }
+
+    [Fact]
+    public void ThreeDaysExactly_IsSteady_AndPastThemIsNot()
+    {
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Steady, 3), AmbitionProgress.Moved(Reading(50), Reading(53)));
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Steady, -3), AmbitionProgress.Moved(Reading(53), Reading(50)));
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Later, 3), AmbitionProgress.Moved(Reading(50), Reading(53.4)));
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Sooner, -3), AmbitionProgress.Moved(Reading(53.4), Reading(50)));
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Later, 4), AmbitionProgress.Moved(Reading(50), Reading(53.5)));
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Sooner, -4), AmbitionProgress.Moved(Reading(53.5), Reading(50)));
+    }
+
+    [Fact]
+    public void TheMiddleOfARange_IsHalfwayBetweenItsEnds()
+    {
+        // 40 +/- 10 and 60 +/- 1 have middles 40 and 60, however wide they are.
+        Assert.Equal(new AmbitionMovedDto(AmbitionProgress.Later, 20), AmbitionProgress.Moved(Reading(40, 10), Reading(60, 1)));
+    }
+
+    [Fact]
+    public void Because_CountsAnAddAndARemoveOnOneDay_AndAnotherDay_OldestFirst()
+    {
+        // Written out of order of day to show the sort is by day, not by arrival.
+        var h = new History()
+            .Added(1, 33.5)
+            .Added(2, 31.2)
+            .Removed(2, 31.6)
+            .Added(3, 31.8);
+
+        var because = AmbitionProgress.Because(h.Events, Day(30), Day(40), 0);
+
+        Assert.Equal(
+            [new AmbitionScopeChangeDto(new DateOnly(2026, 12, 2), 2, 1), new AmbitionScopeChangeDto(new DateOnly(2026, 12, 4), 1, 0)],
+            because);
+    }
+
+    [Fact]
+    public void Because_LeavesOutFrom_TakesTo_AndIgnoresJudgments()
+    {
+        var h = new History()
+            .Added(1, 30)
+            .Added(2, 35)
+            .Holds(2, 32)
+            .DoesNotHold(2, 33)
+            .Added(3, 35.001);
+
+        var because = AmbitionProgress.Because(h.Events, Day(30), Day(35), 0);
+
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 6), 1, 0)], because);
+    }
+
+    [Fact]
+    public void Because_IgnoresAnEventWhosePayloadWillNotParse()
+    {
+        var h = new History().Write(EfHatchIssueEvent.CapabilityAdded, 31, "not json").Added(1, 31);
+
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 2), 1, 0)], AmbitionProgress.Because(h.Events, Day(30), Day(40), 0));
+    }
+
+    [Fact]
+    public void Because_DatesADayInTheReadersOffset()
+    {
+        // 23:00 UTC on 1 December is 01:00 on 2 December two hours east, and still 1 December at UTC.
+        var h = new History().Write(EfHatchIssueEvent.CapabilityAdded, 30 + 23 / 24.0, """{"id":1}""");
+
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 2), 1, 0)], AmbitionProgress.Because(h.Events, Day(29), Day(40), 120));
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 1), 1, 0)], AmbitionProgress.Because(h.Events, Day(29), Day(40), 0));
+        Assert.Equal([new AmbitionScopeChangeDto(new DateOnly(2026, 12, 1), 1, 0)], AmbitionProgress.Because(h.Events, Day(29), Day(40), -120));
+    }
 }
