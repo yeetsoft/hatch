@@ -35,7 +35,8 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
   to: NOW.toISOString(),
   readAt: NOW.toISOString(),
   /* The figures only count the rows; the sheet's lanes under them read each
-     one, so a row holds the least a lane is drawn from. */
+     one, and the cards under those, so a row holds the least a lane and a card
+     are drawn from. */
   ambitions: Array.from(
     { length: rows },
     (_, i) =>
@@ -49,8 +50,13 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
           now: { likely: null, reason: 'too-early', needs: 3 },
           atStart: { likely: null },
           moved: null,
+          openEpics: [],
+          capabilities: [],
+          summary: '',
         },
         finishedOn: null,
+        budget: { budgetUsd: null, spentUsd: 0, unpricedSessions: 0, spent: false },
+        reason: null,
         capabilities: { total: 1, holds: 0, inFlight: 0, waitsOnPerson: 0, notStarted: 1 },
       }) as unknown as AmbitionReport['ambitions'][number],
   ),

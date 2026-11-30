@@ -205,9 +205,13 @@ describe('the foot of the report', () => {
               now: { likely: null, reason: 'too-early', needs: 3 },
               atStart: { likely: null },
               moved: null,
+              summary: '',
+              openEpics: [],
+              capabilities: [],
             },
             finishedOn: null,
             capabilities: { total: 1, holds: 0, inFlight: 0, waitsOnPerson: 0, notStarted: 1 },
+            budget: { budgetUsd: null, spentUsd: 0, unpricedSessions: 0, spent: false },
           }) as unknown as AmbitionReport['ambitions'][number],
       ),
       totals: {

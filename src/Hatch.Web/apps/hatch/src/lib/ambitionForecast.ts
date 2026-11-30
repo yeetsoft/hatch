@@ -50,7 +50,7 @@ function rangeWords(
 }
 
 /** A range as the lanes write it: "25 – 30 Jan". */
-const shortRange = (range: Likely, now: Date, offsetMinutes: number): string =>
+export const shortRange = (range: Likely, now: Date, offsetMinutes: number): string =>
   rangeWords(daysOf(range, offsetMinutes), todayOf(now, offsetMinutes), shortDay, ' – ');
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -58,7 +58,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const completeWords = (reader: Reader): string =>
   reader === 'client' ? 'Every capability delivered' : 'Every capability holds';
 
-const isComplete = (row: AmbitionReportRow): boolean => row.progress.now.reason === 'complete';
+export const isComplete = (row: AmbitionReportRow): boolean => row.progress.now.reason === 'complete';
 
 /** The capability bar's four colours, one of which a chip takes. */
 export type ChipTone = 'holds' | 'in-flight' | 'waiting' | 'not-started';
