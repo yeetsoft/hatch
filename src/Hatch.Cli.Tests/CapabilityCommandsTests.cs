@@ -12,8 +12,8 @@ public sealed class CapabilityCommandsTests : RepoFixture
 
     private static CapabilityDto Cap(
         long id, int position, string statement = "It works", string how = "Run it",
-        CapabilityVerdictDto? verdict = null, string[]? servedBy = null) =>
-        new(id, position, statement, how, null, statement, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+        CapabilityVerdictDto? verdict = null, string[]? servedBy = null, string? name = null) =>
+        new(id, position, statement, how, name, name ?? statement, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
             verdict?.Verdict ?? "not_checked", verdict, servedBy ?? []);
 
     private static CapabilityVerdictDto Verdict(string word = "holds", string sha = "0123456789abcdef0123456789abcdef01234567") =>
@@ -61,6 +61,33 @@ public sealed class CapabilityCommandsTests : RepoFixture
     }
 
     [Fact]
+    public async Task List_prints_the_name_where_one_was_written()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", Caps, new[]
+        {
+            Cap(7, 1, "It starts", "Start it", name: "Starting"),
+            Cap(9, 2, "It stops", "Stop it"),
+        });
+
+        Assert.Equal(0, await Capability(h, "list", "AER-1"));
+
+        Assert.Equal(
+            """
+            1  #7  not_checked  It starts
+                name: Starting
+                how to tell: Start it
+                verdict: none yet
+                served by: no epic
+            2  #9  not_checked  It stops
+                how to tell: Stop it
+                verdict: none yet
+                served by: no epic
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
     public async Task List_of_an_ambition_with_none_says_so()
     {
         using var h = new CliHarness();
@@ -85,7 +112,21 @@ public sealed class CapabilityCommandsTests : RepoFixture
         Assert.Equal("It starts", sent.Statement);
         Assert.Equal("Start it", sent.HowToTell);
         Assert.Null(sent.Position);
+        Assert.Null(sent.Name);
         Assert.Equal("3  #7  not_checked  It starts", h.Said);
+    }
+
+    [Fact]
+    public async Task Add_with_a_name_sends_it()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Caps, Cap(7, 1, "It starts", name: "Starting"));
+
+        Assert.Equal(0, await Capability(h, "add", "AER-1", "It starts", "--how", "Start it", "--name", "Starting"));
+
+        var sent = Assert.Single(h.Wire.To("POST", Caps)).Read<CapabilityCreateRequest>();
+        Assert.Equal("Starting", sent.Name);
+        Assert.Equal("Start it", sent.HowToTell);
     }
 
     [Fact]
@@ -123,6 +164,20 @@ public sealed class CapabilityCommandsTests : RepoFixture
         var body = Assert.Single(h.Wire.To("PATCH", $"{Caps}/7")).Body;
         Assert.Contains("\"howToTell\":\"Look harder\"", body);
         Assert.DoesNotContain("\"statement\"", body);
+    }
+
+    [Fact]
+    public async Task Edit_of_the_name_alone_sends_only_the_name()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", $"{Caps}/7", Cap(7, 1, name: "Starting"));
+
+        Assert.Equal(0, await Capability(h, "edit", "AER-1", "7", "--name", "Starting"));
+
+        var body = Assert.Single(h.Wire.To("PATCH", $"{Caps}/7")).Body;
+        Assert.Contains("\"name\":\"Starting\"", body);
+        Assert.DoesNotContain("\"statement\"", body);
+        Assert.DoesNotContain("howToTell", body);
     }
 
     [Fact]
@@ -284,6 +339,8 @@ public sealed class CapabilityCommandsTests : RepoFixture
     [InlineData("edit", "AER-1", "seven", "--how", "x")]
     [InlineData("edit", "AER-1", "0", "--how", "x")]
     [InlineData("edit", "AER-1", "7", "--statement", "")]
+    [InlineData("edit", "AER-1", "7", "--name", "")]
+    [InlineData("add", "AER-1", "It starts", "--how", "x", "--name", "")]
     [InlineData("move", "AER-1", "7")]
     [InlineData("move", "AER-1", "seven", "1")]
     [InlineData("move", "AER-1", "7", "first")]
