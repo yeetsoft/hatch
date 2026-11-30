@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { ProjectMark } from '@hatch/ui';
-import { getAmbitionReport } from '../api/client';
+import { getAmbitionReport, getStatuses } from '../api/client';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportFigures } from './ReportFigures';
@@ -19,7 +19,7 @@ import {
 import { useLoaded } from '../lib/useLoaded';
 import { useReportSettings } from '../lib/useReportSettings';
 import { useScope } from '../lib/useScope';
-import type { AmbitionReport, Project } from '../types';
+import type { AmbitionReport, Project, Status } from '../types';
 
 /** A report with what it was read for, so one read for another scope or period
     is never drawn under this one. */
@@ -56,6 +56,9 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
   }, [scope.loaded, scope.isScoped, scope.ids, from, readKey]);
 
   const { data, error } = useLoaded<ReportRead | null>(load);
+  /* The columns say where each open epic stands. A read that fails or is still
+     on its way leaves the epic rows out and the rest of the report as it is. */
+  const columns = useLoaded<Status[]>(getStatuses);
 
   const current = data !== null && data.readKey === readKey;
 
@@ -82,6 +85,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
         )
       }
       report={current ? data.report : null}
+      statuses={columns.data ?? undefined}
       reportError={current ? null : error}
       onView={onView}
     />
@@ -101,6 +105,7 @@ export function AmbitionReportBody({
   onReader = () => {},
   link = () => '',
   report = null,
+  statuses = [],
   reportError = null,
   onView,
 }: {
@@ -119,6 +124,9 @@ export function AmbitionReportBody({
   link?: () => string;
   /** What the report read answered, or null while it is on its way. */
   report?: AmbitionReport | null;
+  /** The board's columns, which say where each open epic stands. With none, no
+      epic row is drawn. */
+  statuses?: Status[];
   /** Why the read failed, said under the masthead; null while it has not. */
   reportError?: string | null;
   onView: (mode: AmbitionsMode) => void;
@@ -134,7 +142,13 @@ export function AmbitionReportBody({
         <ReportSummary report={report} reader={reader} />
         <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
         {/* The offset the read was made at, so a day falls where the server cut it. */}
-        <AmbitionLanes report={report} reader={reader} now={now} offsetMinutes={-now.getTimezoneOffset()} />
+        <AmbitionLanes
+          report={report}
+          reader={reader}
+          now={now}
+          offsetMinutes={-now.getTimezoneOffset()}
+          statuses={statuses}
+        />
       </article>
     </div>
   );

@@ -990,6 +990,31 @@ Every day is your own day, not the server's.
   the sum, so a narrower window merges more of them. A day before the axis
   begins, such as a verdict recorded well before the start, sits at the left
   edge.
+- **The violet bar** is an epic open under the ambition, one row for each, under
+  the lane in the order the read gives them. Its title is on the left, with the
+  key beside it written for the team. The bar runs from the day the epic was
+  filed to today, thinner than the pale bar; one filed before the axis begins is
+  cut flat at the left edge. Its tooltip says where it stands and when it was
+  filed, as in "Building Â· filed 12 Nov". After today's line a chip says where
+  the epic stands, then which capabilities it serves, as in "serves #1, #4". An
+  epic that serves none says nothing more in the client's report, and "serves no
+  capability yet" in the team's. Where too little lane is left after today for
+  the chip, it goes under the bar, against the right edge. The chip reads:
+  - **Waiting on a decision** ("Waiting on a person" for the team): the epic
+    waits on a person, whatever column it is in. It comes first because it is
+    the one you can act on. Its dot is the waiting colour.
+  - **Building**: it stands in the implementation column.
+  - **In review**: it stands in a column after the implementation column.
+  - **Up next**: it stands in a column before the implementation column, or
+    there is no implementation column.
+
+  The team's chip is the column's own name instead of those three. Which of the
+  three an epic is comes from the order of the board's columns and the column
+  ticked as the implementation column, never from a column's name, so a renamed
+  column still reads right. Landed epics are not drawn: they show as a green dot
+  and under **Landed** in the dot's tooltip. A lane with no open epic draws no
+  rows and says nothing about it, the rows wait until the board's columns have
+  loaded, and a phone leaves them out.
 
 Past today a lane says when the ambition is likely to finish. It is a range
 worked out from the pace so far, never a date somebody promised;
@@ -1046,11 +1071,14 @@ last three weeks". The outline's says "On 16 November the likely finish was 6 â€
 
 A screen reader hears each lane as a sentence: its title, how many capabilities
 are delivered, the day it started and on how many days capabilities were
-delivered, then the likely range and how far it moved.
+delivered, then the likely range and how far it moved. A sentence for each open
+epic follows it: its title, where it stands, which capabilities it serves and
+the day it was filed.
 
-The legend under the chart names **The run so far**, **A day capabilities were
-delivered**, **Today** and **The likely finish**, and **Where it stood at the
-start of the period** where a lane draws an outline.
+The legend under the chart names **The run so far**, **An open epic** where a
+lane has one, **A day capabilities were delivered**, **Today** and **The likely
+finish**, and **Where it stood at the start of the period** where a lane draws
+an outline.
 
 On a phone each lane is a block: the title with the chip beside it, a lane across
 the page with its own months and today's line, then one line, such as "5 of 17

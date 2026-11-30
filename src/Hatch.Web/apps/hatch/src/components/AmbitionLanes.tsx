@@ -3,6 +3,15 @@ import { Callout, useCallout } from '@hatch/ui';
 import { ForecastChip, ForecastDates, ForecastMarks, ForecastMove, Marked } from './AmbitionForecast';
 import { CapabilityBar } from './AmbitionHeader';
 import {
+  EPIC_ROOM_PX,
+  epicBar,
+  epicChip,
+  epicSentence,
+  epicServes,
+  epicStacked,
+  epicStand,
+} from '../lib/ambitionEpics';
+import {
   CAPSULE_MIN_PX,
   forecastLine,
   forecastSentence,
@@ -34,7 +43,7 @@ import {
 import type { Reader } from '../lib/reportSettings';
 import type { Scale } from '../lib/timeline';
 import { usePhone } from '../lib/viewport';
-import type { AmbitionReport, AmbitionReportRow } from '../types';
+import type { AmbitionProgressEpic, AmbitionReport, AmbitionReportRow, Status } from '../types';
 
 /** The width a lane is taken to be until it is measured: the first render's, and
     a static render's, which runs no effect. */
@@ -77,11 +86,15 @@ export function AmbitionLanes({
   reader,
   now,
   offsetMinutes,
+  statuses = [],
 }: {
   report: AmbitionReport | null;
   reader: Reader;
   now: Date;
   offsetMinutes: number;
+  /** The board's columns, which say where each open epic stands. Until they
+      land, or where the read fails, no epic row is drawn. */
+  statuses?: Status[];
 }) {
   const phone = usePhone();
 
@@ -94,6 +107,7 @@ export function AmbitionLanes({
       now={now}
       offsetMinutes={offsetMinutes}
       phone={phone}
+      statuses={statuses}
     />
   );
 }
@@ -117,12 +131,15 @@ export function AmbitionLanesBody({
   now,
   offsetMinutes,
   phone,
+  statuses = [],
 }: {
   rows: AmbitionReportRow[];
   reader: Reader;
   now: Date;
   offsetMinutes: number;
   phone: boolean;
+  /** The board's columns. With none, or on a phone, no epic row is drawn. */
+  statuses?: Status[];
 }) {
   const headingId = useId();
   const [measured, width] = useWidth(phone ? PHONE_WIDTH : DESK_WIDTH);
@@ -139,6 +156,10 @@ export function AmbitionLanesBody({
       return row.finishedOn !== null || (likely !== null && isCut(likely, scale));
     });
   const outlined = rows.some((row) => drawnRanges(row).was !== null);
+  /* Rows are for a desk with the columns in hand, and say nothing where no epic
+     is open. */
+  const epicRows = !phone && statuses.length > 0;
+  const withEpics = epicRows && rows.some((row) => row.progress.openEpics.length > 0);
 
   return (
     <section className="hatch-ambition-lanes" aria-labelledby={headingId}>
@@ -212,6 +233,7 @@ export function AmbitionLanesBody({
                     )}
                   </div>
                   <Track row={row} ended={finishedWords(row, now, offsetMinutes)} {...drawn} />
+                  {epicRows && <Epics epics={progress.openEpics} statuses={statuses} today={today} {...drawn} />}
                 </li>
               );
             })}
@@ -221,7 +243,7 @@ export function AmbitionLanesBody({
       </Callout.Group>
 
       <ul className="hatch-ambition-lanes__legend" aria-label="Legend">
-        {LEGEND.filter(({ mark }) => mark !== 'was' || outlined).map(({ mark, words }) => (
+        {LEGEND.filter(({ mark }) => (mark !== 'was' || outlined) && (mark !== 'epic' || withEpics)).map(({ mark, words }) => (
           <li key={mark}>
             <span
               className={`hatch-ambition-lanes__mark hatch-ambition-lanes__mark--${mark}`}
@@ -317,6 +339,69 @@ function Track({
       </div>
       {!phone && <ForecastMove forecast={forecast} />}
     </div>
+  );
+}
+
+/** The epics open under one lane, a row each in the order the read gives them.
+    Each row takes the lane's own three columns, so its bar stands under the
+    lane's marks: the title on the left, then a violet bar from the day the epic
+    was filed to today, and after today's line a chip saying where it stands and
+    which capabilities it serves. The sentence says all of it to a screen
+    reader, so the rest is hidden from one. */
+function Epics({
+  epics,
+  statuses,
+  today,
+  reader,
+  now,
+  offsetMinutes,
+  scale,
+  width,
+}: Drawn & { epics: AmbitionProgressEpic[]; statuses: Status[]; today: number }) {
+  if (epics.length === 0) return null;
+
+  const stacked = epicStacked(today, inUnits(EPIC_ROOM_PX, width));
+
+  return (
+    <ul className="hatch-ambition-lane__epics">
+      {epics.map((epic) => {
+        const stand = epicStand(epic, statuses);
+        const bar = epicBar(epic, stand, reader, scale, now, offsetMinutes);
+        const serves = epicServes(epic, reader);
+
+        return (
+          <li key={epic.key} className="hatch-ambition-lane__epic">
+            <p className="hatch-visually-hidden">{epicSentence(epic, stand, reader, now, offsetMinutes)}</p>
+            <p className="hatch-ambition-lane__title hatch-ambition-lane__epic-title" aria-hidden="true">
+              {epic.title}
+              {reader === 'team' && <span className="hatch-ambition-lane__key"> {epic.key}</span>}
+            </p>
+            <div className="hatch-ambition-lane__epic-track">
+              <Marked
+                className={`hatch-ambition-lane__epic-bar${bar.cut ? ' hatch-ambition-lane__epic-bar--cut' : ''}`}
+                style={{ left: `${bar.x}%`, width: `${bar.width}%` }}
+                words={bar.words}
+              />
+              <div
+                className={`hatch-ambition-lane__epic-stand${stacked ? ' hatch-ambition-lane__epic-stand--under' : ''}`}
+                style={{ '--today': `${today}%` } as CSSProperties}
+                aria-hidden="true"
+              >
+                <span className="hatch-ambition-chip">
+                  <span
+                    className={`hatch-ambition-chip__dot ${
+                      stand === 'waiting' ? 'hatch-ambition-waiting' : 'hatch-ambition-lane__epic-dot'
+                    }`}
+                  />
+                  {epicChip(epic, stand, reader)}
+                </span>
+                {serves && <span className="hatch-ambition-lane__serves">{serves}</span>}
+              </div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

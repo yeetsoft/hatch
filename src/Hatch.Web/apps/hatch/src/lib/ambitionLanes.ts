@@ -21,6 +21,7 @@ export const LANES_HEADING = 'Where each ambition stands';
 /** What the legend names, in the order it names it. */
 export const LEGEND = [
   { mark: 'run', words: 'The run so far' },
+  { mark: 'epic', words: 'An open epic' },
   { mark: 'dot', words: 'A day capabilities were delivered' },
   { mark: 'today', words: 'Today' },
   { mark: 'likely', words: 'The likely finish' },
@@ -69,7 +70,7 @@ export function localDay(day: string): Date {
 }
 
 /** A day as the lanes say it: "12 Jan", with the year where it is not today's. */
-function dayWords(day: string, today: string): string {
+export function dayWords(day: string, today: string): string {
   return shortDay(localDay(day), localDay(today));
 }
 

@@ -1301,6 +1301,409 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         return new LaneSeed(now, running.Key, epic.Key);
     }
 
+    // ---- The open epics under each lane (HA-2891) ----
+
+    private const string TitleStanding = "Orders by phone";
+    private const string EpicBefore = "Phone order form";
+    private const string EpicIn = "Order status page";
+    private const string EpicAfter = "Order receipts";
+    private const string EpicWaiting = "Refund policy";
+    private const string EpicOld = "Old catalog import";
+
+    /// <summary>How many days ago each epic was filed, in the order they are filed: the last is before the axis begins.</summary>
+    private static readonly int[] EpicFiledAgo = [10, 5, 3, 7, 100];
+
+    /// <summary>The lane's epic rows with their words, bars, chips and where they lie, the legend and the colours each is meant to read, in one script so they are one moment.</summary>
+    private const string EpicsScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const fill = (value) => {
+            const probe = document.body.appendChild(document.createElement('span'));
+            probe.style.backgroundColor = value;
+            const read = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return read;
+          };
+          const section = document.querySelector('.hatch-ambition-lanes');
+          const page = document.querySelector('.hatch-page');
+          const lane = section?.querySelector('.hatch-ambition-lane');
+          const run = lane?.querySelector('.hatch-ambition-lane__run');
+          const rows = [...(section?.querySelectorAll('.hatch-ambition-lane__epic') ?? [])].map((li) => {
+            const bar = li.querySelector('.hatch-ambition-lane__epic-bar');
+            const chip = li.querySelector('.hatch-ambition-chip');
+            const serves = li.querySelector('.hatch-ambition-lane__serves');
+            const barStyle = bar ? getComputedStyle(bar) : null;
+            return {
+              title: li.querySelector('.hatch-ambition-lane__epic-title')?.textContent ?? null,
+              titleBox: box(li.querySelector('.hatch-ambition-lane__epic-title')),
+              sentence: li.querySelector('p.hatch-visually-hidden')?.textContent ?? null,
+              box: box(li),
+              track: box(li.querySelector('.hatch-ambition-lane__epic-track')),
+              stand: box(li.querySelector('.hatch-ambition-lane__epic-stand')),
+              under: li.querySelector('.hatch-ambition-lane__epic-stand--under') !== null,
+              bar: bar ? {
+                box: box(bar),
+                words: bar.getAttribute('aria-label'),
+                cut: bar.classList.contains('hatch-ambition-lane__epic-bar--cut'),
+                ground: barStyle.backgroundColor,
+                leftRadius: barStyle.borderTopLeftRadius,
+                rightRadius: barStyle.borderTopRightRadius,
+                focusable: bar.tabIndex === 0,
+              } : null,
+              chip: chip ? {
+                text: chip.textContent,
+                box: box(chip),
+                dot: getComputedStyle(chip.querySelector('.hatch-ambition-chip__dot')).backgroundColor,
+                hidden: chip.closest('[aria-hidden="true"]') !== null,
+                scrollWidth: chip.scrollWidth,
+                clientWidth: chip.clientWidth,
+              } : null,
+              serves: serves ? { text: serves.textContent, box: box(serves) } : null,
+            };
+          });
+          const mark = section?.querySelector('.hatch-ambition-lanes__mark--epic');
+          return {
+            rows,
+            hidden: [...(lane?.querySelectorAll('p.hatch-visually-hidden') ?? [])].map((p) => p.textContent),
+            lane: box(lane),
+            track: box(lane?.querySelector('.hatch-ambition-lane__track')),
+            run: run ? { box: box(run), ground: getComputedStyle(run).backgroundColor } : null,
+            today: box(section?.querySelector('.hatch-ambition-lanes__chart > .hatch-ambition-lanes__today > span')),
+            legend: [...(section?.querySelectorAll('.hatch-ambition-lanes__legend li') ?? [])].map((li) => li.textContent),
+            legendMark: mark ? getComputedStyle(mark).backgroundColor : null,
+            sheet: box(document.querySelector('.hatch-ambition-report-sheet')),
+            violet: fill('var(--type-epic)'),
+            waiting: fill('var(--capability-waiting)'),
+            card: fill('var(--card)'),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheEpics_ReadAtTheDesktopProfile() => RunEpicsAsync("AmbitionEpicsDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheEpics_ReadAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunEpicsAsync("AmbitionEpicsPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2891's page criteria, rendered: the epics open under a lane. One
+    /// ambition under way with five epics - one before the implementation
+    /// column, one in it, one after it, one in it that waits on a person (a
+    /// question held at hold level), and one filed before the axis begins. At
+    /// the desk profile the rows, their bars, chips and serves words are read in
+    /// light and in dark, written for the client and for the team, and the
+    /// building epic's tooltip is opened by the pointer. At the
+    /// <c>iPhone 14 Pro</c> profile no row is drawn, the legend has no entry for
+    /// them and nothing scrolls sideways.
+    /// </summary>
+    private async Task RunEpicsAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing the ambition and its epics", () => SeedEpicsAsync(baseUrl, harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, $"{Lanes} .hatch-ambition-lane__run");
+            if (!phone)
+            {
+                await harness.WaitForVisibleAsync(deadline, $"{Lanes} .hatch-ambition-lane__epic >> nth=0");
+                // The app scrolls its own box, so a desk screenshot holds the rows and the legend only in a tall window.
+                await harness.SetViewportAsync(deadline, 1280, 1100);
+            }
+            else
+            {
+                // Nothing is drawn to wait for, so wait for the columns' read to be answered.
+                await deadline.BoundAsync("waiting for the page to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
+            }
+
+            // Each day as the page's own browser says it, by how many days ago it was.
+            var words = new Dictionary<int, string>();
+            foreach (var ago in EpicFiledAgo)
+            {
+                var day = await harness.EvaluateAsync<JsonElement>(
+                    deadline, $"reading the day {ago} days ago",
+                    "(at) => { const d = new Date(at); return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear(), thisYear: new Date().getFullYear() }; }",
+                    seeded.Now.AddDays(-ago).ToString("O"));
+                words[ago] = $"{day.GetProperty("day").GetInt32()} {Months[day.GetProperty("month").GetInt32()]}"
+                    + (day.GetProperty("year").GetInt32() == day.GetProperty("thisYear").GetInt32() ? "" : $" {day.GetProperty("year").GetInt32()}");
+            }
+
+            var violets = new Dictionary<string, string>();
+            foreach (var reader in phone ? new[] { "Client" } : new[] { "Client", "Team" })
+            {
+                if (reader == "Team")
+                {
+                    await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+                    await WaitForReaderAsync(harness, deadline, "Team");
+                }
+
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    await SetThemeAsync(harness, deadline, theme);
+                    var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the epics, {reader} {theme}", EpicsScript);
+                    output.WriteLine($"{profileName} {reader} {theme}: {m}");
+                    output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-epics-{profileName}-{reader.ToLowerInvariant()}-{theme}")}");
+
+                    AssertEpics(m, seeded, words, reader == "Team", phone);
+                    violets[theme] = m.GetProperty("violet").GetString()!;
+
+                    if (phone) continue;
+                    var contrast = Contrast(m.GetProperty("violet").GetString()!, m.GetProperty("card").GetString()!);
+                    output.WriteLine($"{profileName} {reader} {theme}: the violet on the sheet is {contrast.ToString("0.00", CultureInfo.InvariantCulture)}:1");
+                    Assert.True(contrast >= 3, $"the violet bar is {contrast:0.00}:1 on the sheet in {theme}");
+                }
+            }
+
+            Assert.NotEqual(violets["light"], violets["dark"]);
+
+            if (!phone) await ReadEpicTooltipAsync(harness, deadline, seeded, words);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The epic rows as a reader sees them on this profile.</summary>
+    private static void AssertEpics(JsonElement m, EpicsSeed s, Dictionary<int, string> words, bool team, bool phone)
+    {
+        static double Of(JsonElement el, string box, string side) => el.GetProperty(box).GetProperty(side).GetDouble();
+
+        var rows = m.GetProperty("rows").EnumerateArray().ToList();
+        var legend = m.GetProperty("legend").EnumerateArray().Select(v => v.GetString()).ToList();
+
+        if (phone)
+        {
+            // A phone leaves the rows out, the legend's entry for them, and their sentences.
+            Assert.Empty(rows);
+            Assert.DoesNotContain("An open epic", legend);
+            Assert.Equal(JsonValueKind.Null, m.GetProperty("legendMark").ValueKind);
+            Assert.Single(m.GetProperty("hidden").EnumerateArray());
+            AssertFits(m);
+            return;
+        }
+
+        Assert.Equal([EpicBefore, EpicIn, EpicAfter, EpicWaiting, EpicOld], s.Titles);
+        Assert.Equal(5, rows.Count);
+        // The key sits beside the title for the team alone.
+        Assert.Equal(
+            s.Titles.Select((t, i) => team ? $"{t} {s.Keys[i]}" : t),
+            rows.Select(r => r.GetProperty("title").GetString()));
+
+        // A chip finds its words by where the column stands among the others, or by the question; the team reads the column's own name.
+        string[] chips = team
+            ? [s.Before, s.Implementation, s.After, "Waiting on a person", s.Before]
+            : ["Up next", "Building", "In review", "Waiting on a decision", "Up next"];
+        Assert.Equal(chips, rows.Select(r => r.GetProperty("chip").GetProperty("text").GetString()));
+
+        string?[] serves = ["serves #1, #3", null, "serves #2", "serves #1", null];
+        Assert.Equal(
+            serves.Select(x => x ?? (team ? "serves no capability yet" : null)),
+            rows.Select(r => r.GetProperty("serves").ValueKind == JsonValueKind.Null ? null : r.GetProperty("serves").GetProperty("text").GetString()));
+
+        // The lane's sentence, then one for each row.
+        var hidden = m.GetProperty("hidden").EnumerateArray().Select(v => v.GetString()).ToList();
+        Assert.Equal(6, hidden.Count);
+        Assert.StartsWith($"{TitleStanding}", hidden[0]);
+        for (var i = 0; i < 5; i++)
+        {
+            var name = team ? $"{s.Titles[i]} ({s.Keys[i]})" : s.Titles[i];
+            var said = serves[i] is { } x ? $"{char.ToUpperInvariant(x[0])}{x[1..]}." : team ? "Serves no capability yet." : null;
+            Assert.Equal(
+                string.Join(" ", new[] { $"Open epic: {name}.", $"{chips[i]}.", said, $"Filed {words[EpicFiledAgo[i]]}." }.Where(p => p is not null)),
+                hidden[i + 1]);
+        }
+
+        var violet = m.GetProperty("violet").GetString();
+        var track = m.GetProperty("track");
+        var today = m.GetProperty("today");
+        var todayAt = today.GetProperty("left").GetDouble() + today.GetProperty("width").GetDouble() / 2;
+        var legendRun = legend.IndexOf("The run so far");
+        Assert.True(legendRun >= 0 && legend.IndexOf("An open epic") == legendRun + 1, $"the legend does not name an open epic after the run: {m}");
+        Assert.Equal(violet, m.GetProperty("legendMark").GetString());
+
+        var previousBottom = Of(m, "track", "bottom");
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var (bar, chip, own) = (row.GetProperty("bar"), row.GetProperty("chip"), row.GetProperty("track"));
+
+            // Under the lane, in order, on the lane's own columns.
+            Assert.True(Of(row, "box", "top") >= previousBottom - Tolerance, $"row {i} is not under the one before it: {m}");
+            previousBottom = Of(row, "box", "bottom");
+            Assert.True(Math.Abs(own.GetProperty("left").GetDouble() - track.GetProperty("left").GetDouble()) <= Tolerance, $"row {i} is off the lane's columns: {m}");
+            Assert.True(Math.Abs(own.GetProperty("width").GetDouble() - track.GetProperty("width").GetDouble()) <= Tolerance, $"row {i} is not as wide as the lane: {m}");
+            Assert.True(Of(row, "titleBox", "right") <= own.GetProperty("left").GetDouble() + Tolerance, $"row {i}'s title is not left of its bar: {m}");
+
+            // Violet, thinner than the run, focusable for its tooltip, ending at today's line; flat at the left only where cut.
+            Assert.Equal(violet, bar.GetProperty("ground").GetString());
+            Assert.True(bar.GetProperty("focusable").GetBoolean(), $"row {i}'s bar takes no focus: {m}");
+            Assert.True(Of(bar, "box", "height") < Of(m.GetProperty("run"), "box", "height"), $"row {i}'s bar is not thinner than the run: {m}");
+            Assert.True(Math.Abs(Of(bar, "box", "right") - todayAt) <= 2, $"row {i}'s bar does not reach today: {m}");
+            Assert.Equal($"{chips[i]} · filed {words[EpicFiledAgo[i]]}", bar.GetProperty("words").GetString());
+            var cut = i == 4;
+            Assert.Equal(cut, bar.GetProperty("cut").GetBoolean());
+            if (cut)
+            {
+                Assert.True(Math.Abs(Of(bar, "box", "left") - own.GetProperty("left").GetDouble()) <= Tolerance, $"the cut bar does not start at the left edge: {m}");
+                Assert.Equal("0px", bar.GetProperty("leftRadius").GetString());
+            }
+            else
+            {
+                Assert.True(Of(bar, "box", "left") > own.GetProperty("left").GetDouble(), $"row {i}'s bar starts at the edge: {m}");
+                Assert.NotEqual("0px", bar.GetProperty("leftRadius").GetString());
+            }
+
+            Assert.NotEqual("0px", bar.GetProperty("rightRadius").GetString());
+
+            // The chip's dot says it in colour as well as words: the waiting colour for the one that waits, the violet for the rest.
+            Assert.Equal(i == 3 ? m.GetProperty("waiting").GetString() : violet, chip.GetProperty("dot").GetString());
+            Assert.True(chip.GetProperty("hidden").GetBoolean());
+
+            // Whole, and inside the lane: after today's line, or under the bar where too little lane is left after it.
+            Assert.True(
+                chip.GetProperty("scrollWidth").GetDouble() <= chip.GetProperty("clientWidth").GetDouble() + 1,
+                $"row {i}'s chip words are cut: {m}");
+            Assert.True(Of(chip, "box", "right") <= Of(m, "track", "right") + Tolerance, $"row {i}'s chip runs past the lane: {m}");
+            Assert.True(Of(chip, "box", "right") <= Of(m, "sheet", "right") + Tolerance, $"row {i}'s chip runs past the sheet: {m}");
+            if (row.GetProperty("under").GetBoolean())
+                Assert.True(Of(row, "stand", "top") >= Of(bar, "box", "bottom") - Tolerance, $"row {i}'s chip is not under its bar: {m}");
+            else
+                Assert.True(Of(chip, "box", "left") >= todayAt - Tolerance, $"row {i}'s chip is not after today's line: {m}");
+            if (row.GetProperty("serves").ValueKind != JsonValueKind.Null)
+                Assert.True(Of(row.GetProperty("serves"), "box", "right") <= Of(m, "track", "right") + Tolerance, $"row {i}'s serves words run past the lane: {m}");
+        }
+
+        AssertFits(m);
+    }
+
+    /// <summary>The pointer on the building epic's bar: its tooltip says where it stands and the day it was filed.</summary>
+    private async Task ReadEpicTooltipAsync(E2eHarness harness, Deadline deadline, EpicsSeed s, Dictionary<int, string> words)
+    {
+        await SetThemeAsync(harness, deadline, "light");
+        await deadline.BoundAsync("resting on the second epic's bar", () => harness.Page!.Locator(".hatch-ambition-lane__epic-bar >> nth=1").HoverAsync());
+        var heading = $"{s.Implementation} · filed {words[EpicFiledAgo[1]]}";
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the epic's tooltip",
+            "(heading) => document.querySelector('.hatch-callout__heading')?.textContent === heading", heading);
+        output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, "ambition-epics-tooltip")}");
+        await deadline.BoundAsync("moving off", () => harness.Page!.Mouse.MoveAsync(0, 0));
+        await harness.WaitForHiddenAsync(deadline, Callout);
+    }
+
+    /// <summary>What the epics case filed: the instant every date was put back from, the epics' keys and titles in order, and the names of the columns they stand in.</summary>
+    private sealed record EpicsSeed(DateTimeOffset Now, string[] Keys, string[] Titles, string Before, string Implementation, string After);
+
+    /// <summary>
+    /// One ambition started 60 days ago and under way, with three capabilities
+    /// and none delivered, and five epics open under it in this order: before the
+    /// implementation column and serving the first and third capability; in it
+    /// and serving none; after it and serving the second; in it, serving the
+    /// first, with a question held at hold level; and filed 100 days ago, before
+    /// the axis begins, in the first column.
+    /// </summary>
+    private static async Task<EpicsSeed> SeedEpicsAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board.FirstOrDefault(s => s.IsImplementation && !s.IsTerminal) ?? board[board.IndexOf(terminal) - 2];
+        var before = board[0];
+        var after = board[board.IndexOf(implementation) + 1];
+        Assert.True(board.IndexOf(before) < board.IndexOf(implementation), "the first column is not before the implementation column");
+        Assert.False(after.IsTerminal, "the column after implementation is a closing one, so an epic there is not open");
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+        var now = DateTimeOffset.UtcNow;
+
+        var ambition = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "ambition", TitleStanding, null, null, null, null));
+        var capabilities = new List<long>();
+        for (var i = 1; i <= 3; i++)
+            capabilities.Add((await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                http, $"/api/issues/{ambition.Key}/capabilities", new($"{TitleStanding}, part {i}", "Look at it and count"))).Id);
+
+        string[] titles = [EpicBefore, EpicIn, EpicAfter, EpicWaiting, EpicOld];
+        long[][] serves = [[capabilities[0], capabilities[2]], [], [capabilities[1]], [capabilities[0]], []];
+        var epics = new List<IssueDto>();
+        foreach (var title in titles)
+            epics.Add(await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "epic", title, null, ambition.Key, null, null)));
+
+        for (var i = 0; i < epics.Count; i++)
+        {
+            if (serves[i].Length == 0) continue;
+
+            using var response = await http.PutAsJsonAsync($"/api/issues/{epics[i].Key}/serves", new IssueServesWriteRequest(serves[i]), Web);
+            Assert.True(response.IsSuccessStatusCode, $"PUT /api/issues/{epics[i].Key}/serves answered {(int)response.StatusCode}");
+        }
+
+        // The one that waits on a person: a question open on it, held at hold level.
+        var question = await PostAsync<CommentCreateRequest, CommentDto>(
+            http, $"/api/issues/{epics[3].Key}/comments",
+            new("Which provider should refunds go through?", "question", null, [new("first provider", "Cheaper", true), new("second provider", "Faster")]));
+        using (var level = await http.PutAsJsonAsync(
+                   $"/api/issues/{epics[3].Key}/questions/{question.Id}/level", new QuestionLevelRequest(QuestionLevels.HoldName), Web))
+            Assert.True(level.IsSuccessStatusCode, $"setting the question's level answered {(int)level.StatusCode}");
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        async Task<EfHatchIssue> IssueAsync(IssueDto dto)
+        {
+            Assert.True(IssueKey.TryParse(dto.Key, out var projectKey, out var number));
+            return await db.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        var running = await IssueAsync(ambition);
+        running.StatusId = implementation.Id;
+        running.StartedAt = now.AddDays(-60);
+
+        int[] columns = [before.Id, implementation.Id, after.Id, implementation.Id, before.Id];
+        for (var i = 0; i < epics.Count; i++)
+        {
+            var epic = await IssueAsync(epics[i]);
+            epic.StatusId = columns[i];
+            epic.CreatedAt = now.AddDays(-EpicFiledAgo[i]);
+        }
+
+        await db.SaveChangesAsync();
+
+        return new EpicsSeed(now, epics.Select(e => e.Key).ToArray(), titles, before.Name, implementation.Name, after.Name);
+    }
+
     // ---- The likely finish on each lane (HA-2890) ----
 
     private const string TitleSooner = "Faster stock counts";
