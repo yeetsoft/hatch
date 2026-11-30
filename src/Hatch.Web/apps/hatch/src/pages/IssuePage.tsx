@@ -6,6 +6,7 @@ import {
   addDependency,
   clearClaim,
   deleteIssue,
+  getAmbitionProgress,
   getAmbitionRow,
   getAssignees,
   getBoard,
@@ -41,6 +42,7 @@ import {
   setWipLimit,
 } from '../api/client';
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
+import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
 import { OmittedRunners } from '../components/OmittedRunners';
@@ -148,6 +150,7 @@ import type {
   AmbitionChange,
   AmbitionPass,
   AmbitionPassVerdict,
+  AmbitionProgress,
   AmbitionRow,
   AssigneeDirectory,
   AssigneeRequest,
@@ -209,6 +212,10 @@ export function IssuePage() {
      a failed read - AmbitionHeader draws rowError instead, then. */
   const [ambitionRow, setAmbitionRow] = useState<AmbitionRow | null>(null);
   const [ambitionRowError, setAmbitionRowError] = useState<string | null>(null);
+  /* The ambition's own forecast, read apart from the row so a failure of one
+     leaves the other drawn. Null off a non-ambition and while loading. */
+  const [ambitionProgress, setAmbitionProgress] = useState<AmbitionProgress | null>(null);
+  const [ambitionProgressError, setAmbitionProgressError] = useState<string | null>(null);
   const [passes, setPasses] = useState<AmbitionPass[] | null>(null);
   const [passesError, setPassesError] = useState<string | null>(null);
   const [changes, setChanges] = useState<AmbitionChange[] | null>(null);
@@ -330,6 +337,13 @@ export function IssuePage() {
       (err: unknown) => ({ loaded: null, failure: message(err) }),
     );
 
+    /* And its likely finish, on the same tolerant terms: a failure becomes the
+       Progress section's own line. */
+    const forecasting = getAmbitionProgress(key).then(
+      (loaded) => ({ loaded, failure: null as string | null }),
+      (err: unknown) => ({ loaded: null, failure: message(err) }),
+    );
+
     /* And the budget, on the same tolerant terms as the capabilities - sent for
        every type, and a non-ambition's 400 is caught here and left for `Budget`
        to never draw, since that card gates on `issue.type` first. */
@@ -411,6 +425,10 @@ export function IssuePage() {
     const rowed = await rowing;
     setAmbitionRow(rowed.loaded);
     setAmbitionRowError(rowed.failure);
+
+    const forecast = await forecasting;
+    setAmbitionProgress(forecast.loaded);
+    setAmbitionProgressError(forecast.failure);
 
     const budgeted = await budgeting;
     setBudget(budgeted.loaded);
@@ -1283,6 +1301,13 @@ export function IssuePage() {
           onMoved={() => void load()}
         />
       )}
+
+      <AmbitionProgressSection
+        issue={issue}
+        statuses={board.statuses}
+        progress={ambitionProgress}
+        error={ambitionProgressError}
+      />
 
       {issue.type === 'ambition' && <Description issue={issue} onSave={(description) => save({ description })} />}
 
@@ -2614,7 +2639,7 @@ function Progress({
   onFiled: () => void;
 }) {
   return (
-    <IssueSection id="progress" title="Progress" count={rollup ? rollup.children.length : undefined}>
+    <IssueSection id="progress" title={parentType === 'ambition' ? 'Epics' : 'Progress'} count={rollup ? rollup.children.length : undefined}>
       {hasChildren && (
         <>
           {/* Said here, where the thing that failed was going to be. The rest of

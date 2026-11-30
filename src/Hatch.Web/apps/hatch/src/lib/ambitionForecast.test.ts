@@ -6,6 +6,8 @@ import {
   isCut,
   laneForecast,
   phoneLine,
+  progressChip,
+  progressHeader,
 } from './ambitionForecast';
 import { laneAxis, nowX } from './ambitionLanes';
 import { xOf } from './timeline';
@@ -373,5 +375,106 @@ describe('the sentence', () => {
     expect(moved('later', 10, '2 capabilities were added on 8 January')).toBe(
       `${when} That is 10 days later than at the start of the period: 2 capabilities were added on 8 January.`,
     );
+  });
+});
+
+describe('progressChip', () => {
+  it('is the report chip, and says complete for a finished ambition too', () => {
+    expect(progressChip(row({ moved: { kind: 'sooner', days: -12 } }).progress)).toEqual({
+      words: '12 days sooner',
+      tone: 'holds',
+    });
+    expect(progressChip(finished.progress)).toEqual(progressChip(row().progress));
+    expect(progressChip(complete.progress)).toEqual({ words: 'Complete', tone: 'holds' });
+  });
+});
+
+describe('the Progress section on an ambition', () => {
+  const read = (
+    over: Parameters<typeof row>[0] = {},
+    because: AmbitionProgress['because'] = [],
+    to = '2026-11-30T12:00:00Z',
+  ): AmbitionProgress => ({
+    ...row({ from: '2026-11-16T12:00:00Z', ...over }).progress,
+    to,
+    because,
+  });
+
+  it('writes the chip and the range, at the pace so far', () => {
+    const header = progressHeader(
+      read({ likely: range('2026-12-09', '2027-01-05'), moved: { kind: 'sooner', days: -12 } }),
+      0,
+    );
+
+    expect(header.chip).toEqual({ words: '12 days sooner', tone: 'holds' });
+    expect(header.line).toBe('Likely done 9 Dec – 5 Jan 2027, at the pace so far');
+  });
+
+  it('says which pace a range rests on alone', () => {
+    const line = (basis: Likely['basis']) => progressHeader(read({ likely: range('2026-12-09', '2026-12-12', basis) }), 0).line;
+
+    expect(line('both')).toBe('Likely done 9 – 12 Dec, at the pace so far');
+    expect(line('since-start')).toBe('Likely done 9 – 12 Dec, at the pace since it started');
+    expect(line('recent')).toBe('Likely done 9 – 12 Dec, at the pace of the last three weeks');
+  });
+
+  it('writes a one-day range as that day', () => {
+    expect(progressHeader(read({ likely: range('2026-12-09') }), 0).line).toBe(
+      'Likely done 9 Dec, at the pace so far',
+    );
+  });
+
+  it('cuts the range into the reader\'s own days', () => {
+    const late = read({ likely: { from: '2026-12-09T23:30:00Z', to: '2026-12-12T12:00:00Z', basis: 'both' } });
+
+    expect(progressHeader(late, 0).line).toBe('Likely done 9 – 12 Dec, at the pace so far');
+    /* Five hours behind UTC, 23:30 is 18:30 the same day; five ahead it is the next. */
+    expect(progressHeader(late, 300).line).toBe('Likely done 10 – 12 Dec, at the pace so far');
+    expect(progressHeader(late, -300).line).toBe('Likely done 9 – 12 Dec, at the pace so far');
+  });
+
+  it('says why there is no range', () => {
+    const line = (over: Parameters<typeof row>[0]) => progressHeader(read({ likely: null, ...over }), 0).line;
+
+    expect(line({ now: { reason: 'too-early', needs: 2 } })).toBe(
+      'Too early to say: 2 more capabilities must be delivered before there is a forecast',
+    );
+    expect(line({ now: { reason: 'too-early', needs: 1 } })).toBe(
+      'Too early to say: 1 more capability must be delivered before there is a forecast',
+    );
+    expect(line({ now: { reason: 'complete', needs: null } })).toBe('Every capability is delivered');
+    expect(line({ now: { reason: 'no-pace', needs: null } })).toBe(
+      'Nothing was delivered lately, so there is no forecast',
+    );
+  });
+
+  it('names the period the chip compares with, in the reader\'s days', () => {
+    expect(progressHeader(read(), 0).period).toBe('Compared over 16 – 30 November');
+    expect(progressHeader(read({}, [], '2026-12-02T12:00:00Z'), 0).period).toBe('Compared over 16 November – 2 December');
+    /* Eleven hours ahead, noon UTC on the 30th is 23:00 that day; thirteen ahead, 01:00 on the 1st. */
+    expect(progressHeader(read(), 780).period).toBe('Compared over 17 November – 1 December');
+  });
+
+  it('names each day\'s capabilities added or removed, oldest first, added before removed', () => {
+    const header = progressHeader(
+      read({}, [
+        { day: '2026-11-24', added: 0, removed: 1 },
+        { day: '2026-11-21', added: 2, removed: 1 },
+        { day: '2026-11-22', added: 0, removed: 0 },
+        { day: '2026-11-26', added: 1, removed: 0 },
+      ]),
+      0,
+    );
+
+    expect(header.changes).toEqual([
+      '2 capabilities were added on 21 November',
+      '1 capability was removed on 21 November',
+      '1 capability was removed on 24 November',
+      '1 capability was added on 26 November',
+    ]);
+  });
+
+  it('has no changes where none are named', () => {
+    expect(progressHeader(read(), 0).changes).toEqual([]);
   });
 });

@@ -60,6 +60,7 @@ import type {
   AuthMe,
   ParsedEpic,
   PastedPlan,
+  AmbitionProgress,
   AmbitionRow,
   Ballot,
   Plan,
@@ -734,6 +735,16 @@ export const getAmbitionChanges = (projectId?: number | number[], since?: string
     does not parse, names no ambition, or names an issue that is not one. */
 export const getAmbitionRow = async (key: string): Promise<AmbitionRow | null> => {
   const rows = await fetchJson<AmbitionRow[]>(`/api/ambitions?key=${encodeURIComponent(key)}`);
+  return rows[0] ?? null;
+};
+
+/** One ambition's progress: how far along it is and when it is likely done,
+    over the two weeks up to now. `from` and `to` are left out for the server to
+    read its own default; the reader's offset is always sent, so the days it
+    names are theirs. Null for a key that names no ambition. */
+export const getAmbitionProgress = async (key: string): Promise<AmbitionProgress | null> => {
+  const params = new URLSearchParams({ key, offsetMinutes: String(-new Date().getTimezoneOffset()) });
+  const rows = await fetchJson<AmbitionProgress[]>(`/api/ambitions/progress?${params.toString()}`);
   return rows[0] ?? null;
 };
 
