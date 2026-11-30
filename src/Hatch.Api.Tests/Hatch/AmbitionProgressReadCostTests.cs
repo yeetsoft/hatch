@@ -13,7 +13,8 @@ namespace Hatch.Api.Tests.Hatch;
 ///
 /// <para>Both seeds give every ambition capabilities that were added, judged to hold, judged
 /// not to hold, held again and removed, as events, an open epic that serves one of them and
-/// an epic closed on a delivery day, so every statement the read can send is sent at both sizes.</para>
+/// an epic closed on a delivery day, so every statement the read can send is sent at both sizes.
+/// The project has a report note, which is read once.</para>
 ///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every
 /// seed, so it must never name a database anybody uses.</para>
@@ -72,7 +73,12 @@ public class AmbitionProgressReadCostTests
             Assert.All(rows, r => Assert.Equal([1], Assert.Single(r.OpenEpics).Serves));
             // The removed capability has no entry; the two that remain both hold, whatever the open epic says.
             Assert.All(rows, r => Assert.Equal([("delivered", 1), ("delivered", 2)], r.Capabilities.Select(c => (c.Stage, c.Position))));
+            // Every ambition is in the one project, so every row carries its note.
+            Assert.All(rows, r => Assert.Equal("a note", r.ProjectNote?.Note));
         });
+
+        // The project's note is one read, however many rows carry it.
+        Assert.Single(measured.Statements, s => s.Table == "ProjectReportNotes");
 
         return measured.Statements;
     }
@@ -94,6 +100,11 @@ public class AmbitionProgressReadCostTests
         var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
         db.AddRange(project, todo, doing, done);
         await db.SaveChangesAsync();
+
+        db.ProjectReportNotes.Add(new EfHatchProjectReportNote
+        {
+            ProjectId = project.Id, Note = "a note", WrittenBy = "operator", WrittenAt = Now.AddDays(-1),
+        });
 
         for (var n = 1; n <= ambitions; n++)
         {

@@ -695,6 +695,33 @@ public class EfHatchProjectLogo
 }
 
 /// <summary>
+/// What a person wrote for one project's progress report. The report is built
+/// from figures and is never stored; this is the one thing in it a person
+/// writes. One per project and no history: saving replaces it, and clearing it
+/// removes the row.
+/// </summary>
+[Table("ProjectReportNotes")]
+public class EfHatchProjectReportNote
+{
+    /// <summary>Both the primary key and the foreign key - one note per project, enforced by the schema.</summary>
+    [Key]
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>Plain text, trimmed, and served as stored. No reader renders it as markdown or HTML.</summary>
+    [MaxLength(global::Hatch.Contracts.ProjectReportNoteRequest.MaxLength)]
+    public required string Note { get; set; }
+
+    /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string WrittenBy { get; set; }
+
+    /// <summary>When it was last saved, also where the words did not change. A report carries the note only where this falls inside its period.</summary>
+    public required DateTimeOffset WrittenAt { get; set; }
+}
+
+/// <summary>
 /// One file pasted or uploaded into a description or a comment, stored as
 /// bytes in Postgres for the same reason <see cref="EfHatchProjectLogo"/> is:
 /// bytes in the row ride the existing backup and the disaster-recovery path

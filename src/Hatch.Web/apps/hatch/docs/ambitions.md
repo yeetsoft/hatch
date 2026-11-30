@@ -824,6 +824,27 @@ and the other three stages together are the capabilities in flight or waiting
 on a person. The stage is the board as it stands when read; the range of a
 progress read moves none of it.
 
+### The project's report note
+
+The progress report is built from figures. A project's report note is the one
+part a person writes: a few sentences saying what the period was about, or what
+the reader should look at first. A project holds one note, with who wrote it and
+when, and no history. Deleting the project deletes it.
+
+Any person whose scope holds the project may write it, through
+`PUT /api/projects/{id}/report-note`. A key may read it and may not write it.
+A note is at most 1,000 characters, and saving a blank one clears it. Saving
+puts today's date on the note, also where the words have not changed: it says
+they still stand. The note is plain text, and is never read as markdown or HTML.
+
+The report reads, `GET /api/ambitions/progress` and
+`GET /api/ambitions/report`, carry the note on each row of the project's
+ambitions, only where it was written inside the row's period, both ends
+included. An older note is not carried. In the whole report read from each
+ambition's start the periods differ, so one row may carry the note and another
+of the same project may not. A project with no ambition has no row, so its note
+is not in the report. This page does not draw the note yet.
+
 ### Report mode
 
 The switch beside the title, **Steer | Report**, picks what the page shows.
