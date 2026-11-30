@@ -149,6 +149,25 @@ function target(statuses: Status[], from: Status): Status | null {
 }
 
 /**
+ * Whether a status is the implementation column or one to its right on the
+ * board, a terminal column included - where work has begun. False for a status
+ * that is unknown or deferred, and on a board with no implementation column.
+ *
+ * Measured in board order, as tileFill measures its outline: the same line
+ * between work not yet begun and work that has.
+ */
+export function fromImplementation(statuses: Status[], statusId: number): boolean {
+  const status = statuses.find((s) => s.id === statusId);
+  const impl = implementation(statuses);
+  if (!status || status.isDeferred || !impl) return false;
+
+  const board = boardColumns(statuses);
+  const at = board.findIndex((s) => s.id === status.id);
+
+  return at >= 0 && at >= board.findIndex((s) => s.id === impl.id);
+}
+
+/**
  * The column that feeds implementation(): the one whose own target() is the
  * implementation column, measured the same way implementation()'s own
  * fallback measures the awaiting-review column's feeder - off target(),

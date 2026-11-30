@@ -141,13 +141,14 @@ many passes have run, and the pre-approval level. The stage, the sentence,
 the bar and the limit are read narrowed to this one key
 (`GET /ambitions?key=`, see [the Ambitions page](#the-ambitions-page)), so
 this card and the ambition's row there can never disagree about where it
-stands. An ambition's own words - its Description, where "Principles" and
-"Out of scope" are headings rather than cards of their own - come straight
-after the header card and before Capabilities; no other type moves its
+stands. Under the header card, on an ambition that has begun, comes
+[the Progress section](#the-progress-section), then the ambition's own words:
+its Description, where "Principles" and "Out of scope" are headings rather than
+cards of their own. Both come before Capabilities; no other type moves its
 Description. Every other section below keeps the order it always has.
 
 Both show on the issue page. An ambition's page draws a Capabilities
-section above Progress: one row per capability, in order, with its statement and
+section above Epics: one row per capability, in order, with its statement and
 how to tell, its state as one of "Holds", "Does not hold", "Cannot tell" or "Not
 checked", what the newest verdict looked at, its sha, its author and its date, and the
 epics that serve it. An ambition with none says so and shows the `hatch capability add`
@@ -193,12 +194,58 @@ The CLI door — `hatch capability add` — stays, and is what an ambition with 
 capabilities yet shows in place of the form to a key or a signed-out browser.
 
 An ambition's page also draws Epics in flight, between Capabilities and
-Progress. It lists each direct child in a column that is neither terminal nor
+Epics. It lists each direct child in a column that is neither terminal nor
 deferred: the key as a link, the title, the column's name, and the capabilities
 the epic serves as numbered badges. One line says how many are open and how many
 the ambition runs at once, in the shape "2 open, runs 2 at once"; an ambition
 with no limit set runs one. With no open epic the section says so. On a phone the
 column and badges stack under the title. No other type draws it.
+
+The card that lists an ambition's child issues is titled **Epics** on an
+ambition's page, because the Progress name is the next part's. Every other type
+keeps **Progress** for that card.
+
+## The Progress section
+
+Under the header card, an ambition's page says when the ambition is likely done
+and how far that moved in the last two weeks. The section is titled **Progress**
+and is drawn only once work has begun: where the ambition stands in the
+implementation column, or in a column to its right, a terminal one included. An
+ambition to the left of that column, or in a deferred column, draws no such
+section, since there is nothing yet to forecast. It collapses like the others
+and remembers that under its own key, apart from the card of epics.
+
+Its one row holds a chip and a line. The chip says how the likely finish moved
+since two weeks before today: "12 days sooner", "10 days later", "Steady",
+"First forecast", or "Too early to say" where there is no range yet. Where every
+capability is delivered it says "Complete". Its colour is one of the capability
+bar's four, and its words say the same thing, so it reads without the colour.
+
+Hovering over the chip or focusing it with the keyboard opens a tooltip. Its
+heading names the period the chip compares with, such as "Compared over 16 – 30
+November". Under it is one line for each day's capabilities that were added or
+removed in that period, oldest first, those added before those removed:
+"2 capabilities were added on 21 November". A period in which none changed lists
+none.
+
+Beside the chip is one line saying when the ambition is likely done: "Likely
+done 9 Apr – 5 May, at the pace so far". The dates are in your own time zone.
+Where the range rests on one pace alone, the line says which: "at the pace since
+it started" or "at the pace of the last three weeks". Where there is no range,
+the line says why instead:
+
+- **Too early.** "Too early to say: 2 more capabilities must be delivered before
+  there is a forecast", counting how many more are needed.
+- **Complete.** "Every capability is delivered".
+- **No pace.** "Nothing was delivered lately, so there is no forecast".
+
+Every date and figure comes from `GET /ambitions/progress`, read for this
+ambition alone; the page works none out. The read is made apart from the rest of
+the page, so while it loads the section says "Loading…", and where it fails the
+section says so in its own line and every other section still draws. On a phone
+the chip stacks above the line, and nothing scrolls sideways. The chart of
+progress and the view of each stage come later; until they do the section holds
+this one row.
 
 ## Passes
 

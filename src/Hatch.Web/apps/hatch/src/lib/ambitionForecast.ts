@@ -9,7 +9,7 @@ import { countWords, dayOf, dayStart, drawnRanges, finishedWords, localDay, nowX
 import { longDay, shortDay } from './ambitionReport';
 import type { Reader } from './reportSettings';
 import { xOf, type Scale } from './timeline';
-import type { AmbitionProgressNow, AmbitionReportRow } from '../types';
+import type { AmbitionProgress, AmbitionProgressNow, AmbitionReportRow } from '../types';
 
 const HOUR_MS = 3_600_000;
 
@@ -72,9 +72,17 @@ export interface ForecastChip {
     none. Null for an ambition that has finished. */
 export function forecastChip(row: AmbitionReportRow): ForecastChip | null {
   if (row.finishedOn !== null) return null;
-  if (isComplete(row)) return { words: 'Complete', tone: 'holds' };
 
-  const { now, moved } = row.progress;
+  return progressChip(row.progress);
+}
+
+/** The chip for one ambition's progress, whether or not it has finished: how
+    the likely finish moved, or why there is none. "Complete" where every
+    capability is delivered. */
+export function progressChip(progress: AmbitionProgress): ForecastChip {
+  if (progress.now.reason === 'complete') return { words: 'Complete', tone: 'holds' };
+
+  const { now, moved } = progress;
   /* No pace says the same as too early; the dotted line's tooltip says which. */
   if (now.likely === null) return { words: 'Too early to say', tone: 'not-started' };
 
@@ -278,4 +286,70 @@ export function forecastSentence(row: AmbitionReportRow, reader: Reader, now: Da
   }
 
   return `${rangeTip(figures.likely, now, offsetMinutes)}. ${since}.`;
+}
+
+/** What an ambition's own page says about when it is likely done. */
+export interface ProgressHeader {
+  chip: ForecastChip;
+  /** One line beside the chip: the likely range and its basis, or why there is none. */
+  line: string;
+  /** The chip's tooltip heading: the period it compares with. */
+  period: string;
+  /** The chip's tooltip body: one line for each day's capabilities added or removed. */
+  changes: string[];
+}
+
+/** The reason there is no range, in a sentence. */
+function noRangeLine({ reason, needs }: AmbitionProgressNow): string {
+  if (reason === 'complete') return 'Every capability is delivered';
+  if (reason === 'no-pace') return 'Nothing was delivered lately, so there is no forecast';
+
+  const more = needs ?? 0;
+
+  return `Too early to say: ${more} more ${more === 1 ? 'capability' : 'capabilities'} must be delivered before there is a forecast`;
+}
+
+/** "16 – 30 November": the period the chip compares with, from the read's own
+    two instants, in the reader's days. */
+function periodWords({ from, to }: AmbitionProgress, offsetMinutes: number): string {
+  const today = dayOf(Date.parse(to), offsetMinutes);
+  /* The period begins at a midnight cut at that day's offset, and the page sends
+     today's: across a clock change `from` can fall an hour short of the day it
+     names. Two hours on is inside it either way. */
+  const start = dayOf(Date.parse(from) + 2 * HOUR_MS, offsetMinutes);
+
+  return `Compared over ${rangeWords({ from: start, to: today }, today, longDay, ' – ')}`;
+}
+
+/** What `because` says, one line for each day and kind, oldest first, the
+    capabilities added before those removed within a day. Nothing is summed. */
+function changeLines(progress: AmbitionProgress, offsetMinutes: number): string[] {
+  const today = localDay(dayOf(Date.parse(progress.to), offsetMinutes));
+  const lines: string[] = [];
+
+  for (const { day, added, removed } of [...progress.because].sort((a, b) => a.day.localeCompare(b.day))) {
+    const when = longDay(localDay(day), today);
+
+    if (added > 0) lines.push(`${plural(added, 'capability was', 'capabilities were')} added on ${when}`);
+    if (removed > 0) lines.push(`${plural(removed, 'capability was', 'capabilities were')} removed on ${when}`);
+  }
+
+  return lines;
+}
+
+/** Everything the Progress section on an ambition's page says: its chip, its
+    line, and the chip's tooltip. Every date and figure is the read's; "today"
+    is the read's own `to`, not the browser's clock. */
+export function progressHeader(progress: AmbitionProgress, offsetMinutes: number): ProgressHeader {
+  const { likely } = progress.now;
+  const now = new Date(progress.to);
+
+  return {
+    chip: progressChip(progress),
+    line: likely
+      ? `Likely done ${shortRange(likely, now, offsetMinutes)}, ${PACE[likely.basis]}`
+      : noRangeLine(progress.now),
+    period: periodWords(progress, offsetMinutes),
+    changes: changeLines(progress, offsetMinutes),
+  };
 }

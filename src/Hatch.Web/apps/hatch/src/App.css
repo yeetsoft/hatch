@@ -6089,6 +6089,33 @@ input.hatch-inline-title-input {
   flex-wrap: wrap;
 }
 
+/* The Progress section's one row: the chip, and beside it the line. On a phone
+   they stack, the chip above, so neither is squeezed or scrolls sideways. */
+.hatch-ambition-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.hatch-ambition-progress__chip {
+  flex: none;
+}
+
+.hatch-ambition-progress__line {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .hatch-ambition-progress {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 40rem) {
   .hatch-ambition-header-facts {
     flex-direction: column;

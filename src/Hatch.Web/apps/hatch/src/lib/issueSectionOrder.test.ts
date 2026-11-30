@@ -23,4 +23,9 @@ describe('IssuePage section order', () => {
     expect(page.indexOf('<AmbitionHeader')).toBeLessThan(page.indexOf('<Description'));
     expect(page.indexOf('<Description')).toBeLessThan(page.indexOf('<Capabilities'));
   });
+
+  it('for an ambition, draws the header above Progress above its own Description', () => {
+    expect(page.indexOf('<AmbitionHeader')).toBeLessThan(page.indexOf('<AmbitionProgressSection'));
+    expect(page.indexOf('<AmbitionProgressSection')).toBeLessThan(page.indexOf('<Description'));
+  });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   awaitingReview,
   columnTracks,
+  fromImplementation,
   implementation,
   isObviated,
   landingFocus,
@@ -292,5 +293,37 @@ describe('tileFill', () => {
     expect(tileFill(stock, 999)).toBe('solid');
     expect(tileFill(stock, undefined)).toBe('solid');
     expect(tileFill([], todo.id)).toBe('solid');
+  });
+});
+
+describe('fromImplementation', () => {
+  const backlog = status(1, 10);
+  const building = status(2, 20, { isImplementation: true });
+  const review = status(3, 30);
+  const shipped = status(4, 40, { isTerminal: true });
+  const shelf = status(5, 50, { isDeferred: true });
+  const board = [backlog, building, review, shipped, shelf];
+
+  it('is false left of the implementation column', () => {
+    expect(fromImplementation(board, backlog.id)).toBe(false);
+  });
+
+  it('is true on it, right of it, and in a terminal column', () => {
+    expect(fromImplementation(board, building.id)).toBe(true);
+    expect(fromImplementation(board, review.id)).toBe(true);
+    expect(fromImplementation(board, shipped.id)).toBe(true);
+  });
+
+  it('is false in a deferred column and for a status it does not know', () => {
+    expect(fromImplementation(board, shelf.id)).toBe(false);
+    expect(fromImplementation(board, 999)).toBe(false);
+  });
+
+  it('is false on a board with no implementation column', () => {
+    const short = [status(1, 10), status(2, 20, { isTerminal: true })];
+
+    expect(implementation(short)).toBeNull();
+    expect(fromImplementation(short, 1)).toBe(false);
+    expect(fromImplementation(short, 2)).toBe(false);
   });
 });
