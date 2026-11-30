@@ -26,6 +26,8 @@ const capability = (over: Partial<Capability>): Capability => ({
   position: 1,
   statement: 'statement',
   howToTell: 'how to tell',
+  name: null,
+  shortName: 'statement',
   createdBy: 'someone',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',

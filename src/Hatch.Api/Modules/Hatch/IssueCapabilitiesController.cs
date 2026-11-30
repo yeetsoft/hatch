@@ -46,6 +46,8 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         var statement = request.Statement.Trim();
         var howToTell = request.HowToTell.Trim();
         if (TooLong(statement, howToTell) is { } tooLong) return tooLong;
+        var name = NameOrNull(request.Name);
+        if (BadName(name) is { } badName) return badName;
 
         var rows = await RowsAsync(issue.Id, ct);
         var position = request.Position ?? rows.Count + 1;
@@ -69,6 +71,7 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
             Position = position,
             Statement = statement,
             HowToTell = howToTell,
+            Name = name,
             CreatedBy = actor,
             CreatedAt = now,
             UpdatedAt = now,
@@ -76,7 +79,7 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         db.Capabilities.Add(added);
         await db.SaveChangesAsync(ct);
 
-        issue.Events.Add(Event(actor, EfHatchIssueEvent.CapabilityAdded, new { id = added.Id, position, statement, howToTell }, now));
+        issue.Events.Add(Event(actor, EfHatchIssueEvent.CapabilityAdded, new { id = added.Id, position, statement, howToTell, name }, now));
         issue.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
@@ -100,26 +103,41 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         var howToTell = request.HowToTell?.Trim() ?? row.HowToTell;
         if (TooLong(statement, howToTell) is { } tooLong) return tooLong;
 
-        if (statement == row.Statement && howToTell == row.HowToTell)
+        // Left out keeps the name; "" or blank clears it.
+        var name = request.Name is null ? row.Name : NameOrNull(request.Name);
+        if (BadName(name) is { } badName) return badName;
+
+        var wordsChanged = statement != row.Statement || howToTell != row.HowToTell;
+        var nameChanged = name != row.Name;
+        if (!wordsChanged && !nameChanged)
             return await MapOneAsync(row, ct);
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
 
-        issue.Events.Add(Event(
-            actor,
-            EfHatchIssueEvent.CapabilityEdited,
-            new
-            {
-                id = row.Id,
-                position = row.Position,
-                from = new { statement = row.Statement, howToTell = row.HowToTell },
-                to = new { statement, howToTell },
-            },
-            now));
+        // A name alone is no change to what the ambition promises: its own kind, which
+        // AmbitionChanges.Kinds leaves out, so it opens no change and sends no session.
+        issue.Events.Add(wordsChanged
+            ? Event(
+                actor,
+                EfHatchIssueEvent.CapabilityEdited,
+                new
+                {
+                    id = row.Id,
+                    position = row.Position,
+                    from = new { statement = row.Statement, howToTell = row.HowToTell, name = row.Name },
+                    to = new { statement, howToTell, name },
+                },
+                now)
+            : Event(
+                actor,
+                EfHatchIssueEvent.CapabilityNamed,
+                new { id = row.Id, position = row.Position, from = row.Name, to = name },
+                now));
 
         row.Statement = statement;
         row.HowToTell = howToTell;
+        row.Name = name;
         row.UpdatedAt = now;
         issue.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
@@ -195,7 +213,7 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         db.Capabilities.Remove(row);
         issue.Events.Add(Event(
             actor, EfHatchIssueEvent.CapabilityRemoved,
-            new { id = row.Id, position = row.Position, statement = row.Statement, howToTell = row.HowToTell }, now));
+            new { id = row.Id, position = row.Position, statement = row.Statement, howToTell = row.HowToTell, name = row.Name }, now));
         issue.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
@@ -304,6 +322,14 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
         return null;
     }
 
+    /// <summary>The name trimmed, or null where it is left out or blank.</summary>
+    private static string? NameOrNull(string? name) => string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+
+    private static BadRequestObjectResult? BadName(string? name) =>
+        name is not null && (name.Length > EfHatchCapability.MaxNameLength || name.Contains('\r') || name.Contains('\n'))
+            ? new($"a name is one line of at most {EfHatchCapability.MaxNameLength} characters")
+            : null;
+
     private async Task<List<EfHatchCapability>> RowsAsync(long issueId, CancellationToken ct) =>
         await db.Capabilities.Where(c => c.IssueId == issueId).OrderBy(c => c.Position).ThenBy(c => c.Id).ToListAsync(ct);
 
@@ -365,7 +391,7 @@ public class IssueCapabilitiesController(HatchContext db, ICallerIdentity caller
     }
 
     private static CapabilityDto Map(EfHatchCapability c, EfHatchCapabilityVerdict? newest, IReadOnlyList<string> servedBy) =>
-        new(c.Id, c.Position, c.Statement, c.HowToTell, c.CreatedBy, c.CreatedAt, c.UpdatedAt,
+        new(c.Id, c.Position, c.Statement, c.HowToTell, c.Name, CapabilityShortName.Of(c.Name, c.Statement), c.CreatedBy, c.CreatedAt, c.UpdatedAt,
             newest?.Verdict ?? EfHatchCapabilityVerdict.NotChecked, newest is null ? null : MapVerdict(newest), servedBy);
 
     private static CapabilityVerdictDto MapVerdict(EfHatchCapabilityVerdict v) =>

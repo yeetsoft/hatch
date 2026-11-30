@@ -4122,6 +4122,15 @@ public class DispatchTests
     }
 
     [Fact]
+    public async Task ScanAsync_ANameAlone_DoesNotAimTheAmbitionAtAChange()
+    {
+        var (h, ambition, _) = await ChangeAsync();
+        await EventAsync(h, ambition, EfHatchIssueEvent.CapabilityNamed, Written);
+
+        AssertNotAimedAtAChange(await PassRowForAsync(h, ambition));
+    }
+
+    [Fact]
     public async Task ScanAsync_AnAmbitionWithNoOpenEpic_IsNotAimedAtItsChange()
     {
         var (h, ambition) = await PassAsync(5, 0, closedEpics: 1, deferredEpics: 1);

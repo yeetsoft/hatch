@@ -245,6 +245,32 @@ describe('describe, capability events', () => {
     );
   });
 
+  it('counts a changed name in an edit, and not an absent one on an older event', () => {
+    const edit = (from: object, to: object) =>
+      event({ kind: 'capability_edited', payload: { id: 4, position: 2, from, to } });
+
+    expect(
+      describeEvent(
+        edit(
+          { statement: 'a', howToTell: 'h', name: null },
+          { statement: 'b', howToTell: 'h', name: 'Orders' },
+        ),
+      ),
+    ).toBe('#2: statement and name changed, now b');
+    expect(
+      describeEvent(edit({ statement: 'a', howToTell: 'h' }, { statement: 'b', howToTell: 'h', name: null })),
+    ).toBe('#2: statement changed, now b');
+  });
+
+  it('words a name given to a capability, and one cleared', () => {
+    expect(
+      describeEvent(event({ kind: 'capability_named', payload: { id: 4, position: 3, from: null, to: 'Orders by phone' } })),
+    ).toBe('#3: named "Orders by phone"');
+    expect(
+      describeEvent(event({ kind: 'capability_named', payload: { id: 4, position: 3, from: 'Orders by phone', to: null } })),
+    ).toBe('#3: name cleared');
+  });
+
   it('counts the capabilities a reorder moved', () => {
     expect(describeEvent(event({ kind: 'capability_moved', payload: { from: [1, 2, 3], to: [1, 3, 2] } }))).toBe(
       '2 of 3 capabilities moved',

@@ -3391,11 +3391,13 @@ public record IssueDependencyRequest(string DependsOnKey);
 /// One capability of an ambition: what has to be true, and how anyone would tell.
 /// </summary>
 /// <param name="Position">1 to n within the ambition, with no gaps.</param>
+/// <param name="Name">The short name as written: one line, at most 60 characters. Null where none was written.</param>
+/// <param name="ShortName">Never blank: the written name, or where there is none, the start of the statement - whole at 60 characters or fewer, otherwise cut at the last word that fits and ended with an ellipsis, 60 characters at most in all.</param>
 /// <param name="State">The newest verdict's word, or <c>not_checked</c> with none. Derived on read, never stored.</param>
 /// <param name="NewestVerdict">The verdict <paramref name="State"/> was read from, or null.</param>
 /// <param name="ServedBy">The keys of every epic that serves this capability, in key order.</param>
 public record CapabilityDto(
-    long Id, int Position, string Statement, string HowToTell,
+    long Id, int Position, string Statement, string HowToTell, string? Name, string ShortName,
     string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     string State, CapabilityVerdictDto? NewestVerdict, IReadOnlyList<string> ServedBy);
 
@@ -3590,10 +3592,12 @@ public record PersonVisitDto(string Page, DateTimeOffset VisitedAt);
 
 /// <summary>Adds a capability. Neither line may be blank.</summary>
 /// <param name="Position">Where to put it, 1 to one past the last. Left out, it goes at the end.</param>
-public record CapabilityCreateRequest(string Statement, string HowToTell, int? Position = null);
+/// <param name="Name">An optional short name: one line, at most 60 characters once trimmed. Left out or blank, the capability has none.</param>
+public record CapabilityCreateRequest(string Statement, string HowToTell, int? Position = null, string? Name = null);
 
-/// <summary>Edits a capability. A field left out keeps its value; neither may be sent blank.</summary>
-public record CapabilityPatchRequest(string? Statement = null, string? HowToTell = null);
+/// <summary>Edits a capability. A field left out keeps its value; neither line may be sent blank.</summary>
+/// <param name="Name">Left out, the name is left alone. Sent as <c>""</c> (or blank), it is cleared.</param>
+public record CapabilityPatchRequest(string? Statement = null, string? HowToTell = null, string? Name = null);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);
