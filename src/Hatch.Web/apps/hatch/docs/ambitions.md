@@ -987,7 +987,8 @@ and each that reached a closing column inside the period. Under **Since each
 ambition started** every finished ambition is counted, each from the day it
 started, or the day it was filed where it has no start. An ambition that is
 Ready, still being shaped or only a draft is not counted, so it is not among
-"21 of 52". With none to count, the sheet says one sentence and draws no
+"21 of 52"; the ones that come next are listed apart, under
+[Coming up](#coming-up). With none to count, the sheet says one sentence and draws no
 figure: "No ambition is under way in this scope, and none finished in this
 period."
 
@@ -1256,6 +1257,30 @@ is shown as it was written, so a link or a key typed into one is there for both.
 Days are worded as the lanes word them, in your own time zone. On a phone a row
 of badges wraps and nothing scrolls sideways; a table or a code block too wide
 for the page scrolls inside its note.
+
+#### Coming up
+
+Under **What landed**, a section headed **Coming up** says which ambitions come
+next, for a reader who asks what is next as well as what is running. It lists
+two runs, each only where it has something in it:
+
+- Ready ambitions: each with its title, how many capabilities it has ("9
+  capabilities", "1 capability") and the first sentence of its description.
+  The client's heading is **Ready to start** and the team's is **Ready**.
+- Ambitions being shaped, under those: each with its title and the first
+  sentence of its description, and a capability count only where it has any.
+  The client's heading is **Being shaped** and the team's is **Shaping**.
+
+The team's view puts each key beside its title. The client's shows none. A title
+links to the ambition's own page and keeps the tab's scope.
+
+It lists no date, since an ambition that has not started has no pace to forecast
+from. It leaves out drafts, ambitions that are running or finished, stopped
+ones and shelved ones, and it says nothing about the order they will start in.
+It does not depend on the period: it is read now, and is drawn where no ambition
+is running or finished in the period. With nothing ready or being shaped the
+section is not drawn. It is a list to read, so nothing in it starts or shapes an
+ambition.
 
 #### The foot of the report
 

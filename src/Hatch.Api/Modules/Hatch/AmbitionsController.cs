@@ -710,6 +710,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <summary>
     /// Every ambition that is running or has finished, in one read: its progress row, the day it
     /// finished, its capabilities counted four ways, its budget and its stage, and totals over them.
+    /// Beside them, <c>ComingUp</c> lists the ambitions that come next, which the rows do not hold.
     /// </summary>
     /// <param name="projectId">Whose ambitions to read, as <see cref="GetAmbitions"/> takes it.</param>
     /// <param name="from">
@@ -736,6 +737,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// range at its start, whatever was recorded before the ambition began, so <c>Moved</c> is
     /// <c>first</c> or null and the summary names no move
     /// (<see cref="AmbitionReport.WithNoRangeAtStart"/>).
+    ///
+    /// <para><c>ComingUp</c> is its own list, so the rows and the totals do not change with it: the
+    /// ambitions in the reader's projects whose stage is <c>ready</c> or <c>shaping</c>, read now whatever
+    /// the range is, each with its key, project key, title, stage, capability count and
+    /// <see cref="AmbitionSummary.Of"/> of its description. They are in board order, and no date is given.
+    /// Draft, running, finished, stopped and shelved ambitions are not listed. It is filled even where no
+    /// ambition is counted.</para>
     ///
     /// <para>The answer carries <c>ReadAt</c>, the instant the server read the board, which is the one on
     /// every row's <c>Progress</c> and is there when there are no rows. A card draws its <c>Stage</c> and
@@ -782,7 +790,11 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 i.BudgetUsd,
             })
             .ToListAsync(ct);
-        if (ambitions.Count == 0) return new AmbitionReportDto(end, readAt, [], AmbitionReport.Totals([]));
+
+        var playbooks = await db.Playbooks.AsNoTracking().ToListAsync(ct);
+        var comingUp = await ComingUpAsync(projectIds, statuses, statusById, implementationId, playbooks, ct);
+
+        if (ambitions.Count == 0) return new AmbitionReportDto(end, readAt, [], AmbitionReport.Totals([]), comingUp);
 
         // Under from=start each ambition is read from the start of the day it began, but never
         // from after the instant it is read at.
@@ -799,7 +811,6 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var read = await ProgressRowsAsync(priorities, subjects, end, readAt, offsetMinutes, ct);
 
-        var playbooks = await db.Playbooks.AsNoTracking().ToListAsync(ct);
         var spent = await AmbitionBudget.SpentAsync(db, ambitions.Select(a => a.Id).ToList(), ct);
         var capabilitiesOf = read.Capabilities
             .Select(c => new CapabilityAt(c.Id, c.IssueId, c.Position))
@@ -835,7 +846,57 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
         var totals = AmbitionReport.Totals(rows);
 
-        return new AmbitionReportDto(end, readAt, rows, totals, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes));
+        return new AmbitionReportDto(end, readAt, rows, totals, comingUp, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes));
+    }
+
+    /// <summary>
+    /// The ambitions that come next: those a person has only to start and those being shaped,
+    /// in board order. Read now, whatever the report's range is.
+    /// </summary>
+    /// <remarks>
+    /// A candidate is an ambition in the reader's projects that stands in no terminal, deferred or
+    /// implementation column. Its stage is <see cref="AmbitionStage.Of"/>'s, told what
+    /// <see cref="GetAmbitions"/> tells it, and only <see cref="AmbitionStage.Ready"/> and
+    /// <see cref="AmbitionStage.Shaping"/> are kept: a draft has nothing to say yet, and one right of
+    /// the implementation column is stopped. Capabilities are counted for all candidates in one read.
+    /// </remarks>
+    private async Task<IReadOnlyList<AmbitionReportComingDto>> ComingUpAsync(
+        List<int> projectIds, List<EfHatchStatus> statuses, Dictionary<int, EfHatchStatus> statusById,
+        int? implementationId, List<EfHatchPlaybook> playbooks, CancellationToken ct)
+    {
+        var candidates = await InProject(db.Issues.AsNoTracking().Where(i => i.Type == Ambition), projectIds)
+            .Where(i => i.StatusId != implementationId && !i.Status!.IsTerminal && !i.Status.IsDeferred)
+            .OrderBy(i => i.Status!.SortOrder)
+            .ThenBy(i => i.Rank)
+            .ThenBy(i => i.Id)
+            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.StatusId })
+            .ToListAsync(ct);
+        if (candidates.Count == 0) return [];
+
+        var ids = candidates.Select(c => c.Id).ToList();
+        var counted = await db.Capabilities.AsNoTracking()
+            .Where(c => ids.Contains(c.IssueId))
+            .GroupBy(c => c.IssueId)
+            .Select(g => new { IssueId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.IssueId, g => g.Count, ct);
+
+        var coming = new List<AmbitionReportComingDto>();
+        foreach (var c in candidates)
+        {
+            var capabilities = counted.GetValueOrDefault(c.Id);
+            var shaping = Dispatch.MatchShapingPress(playbooks, c.ProjectId);
+
+            var (stage, _) = AmbitionStage.Of(
+                statusById[c.StatusId], statuses, capabilities, holds: 0,
+                shaping is null ? null : statusById.GetValueOrDefault(shaping.FromStatusId)?.Id,
+                budgetSpent: false, passFold: null);
+            if (stage is not (AmbitionStage.Ready or AmbitionStage.Shaping)) continue;
+
+            coming.Add(new AmbitionReportComingDto(
+                IssueKey.Format(c.ProjectKey, c.Number), c.ProjectKey, c.Title, stage, capabilities, AmbitionSummary.Of(c.Description)));
+        }
+
+        return coming;
     }
 
     /// <summary>

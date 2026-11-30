@@ -226,6 +226,7 @@ describe('the foot of the report', () => {
         withoutBudget: 0,
         unpricedSessions: 0,
       },
+      comingUp: [],
       summary: null,
     }) as AmbitionReport;
 
@@ -345,6 +346,7 @@ describe("the team's note", () => {
         withoutBudget: 0,
         unpricedSessions: 0,
       },
+      comingUp: [],
       summary: { client: 'All is well.', team: 'All is well, team.' },
     }) as AmbitionReport;
 

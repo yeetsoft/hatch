@@ -37,6 +37,48 @@ public class AmbitionReportReadCostTests
             $"2 ambitions sent {two.Count} statements and 20 sent {twenty.Count}:{Environment.NewLine}{Listed(two)}{Environment.NewLine}{Listed(twenty)}");
     }
 
+    /// <summary>
+    /// The ready ambitions are listed in the same statements however many there are (HA-2873). The default
+    /// seed puts every second ambition in the column before implementation, so half of them are ready.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheComingUpList_SendsTheSameStatements_ForTwoAmbitionsAsForTwenty()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var two = await MeasureComingUpAsync(2);
+        var twenty = await MeasureComingUpAsync(20);
+
+        Assert.True(
+            two.Statements.Count == twenty.Statements.Count,
+            $"2 ambitions sent {two.Statements.Count} statements and 20 sent {twenty.Statements.Count}:{Environment.NewLine}{Listed(two.Statements)}{Environment.NewLine}{Listed(twenty.Statements)}");
+        Assert.Equal(1, two.Coming);
+        Assert.Equal(10, twenty.Coming);
+    }
+
+    private static async Task<(IReadOnlyList<ReadCounter.Statement> Statements, int Coming)> MeasureComingUpAsync(int ambitions)
+    {
+        var connectionString = await HatchDatabase.PrepareAsync();
+        await AmbitionProgressReadCostTests.SeedAsync(connectionString, ambitions, everyAmbitionRuns: false);
+
+        var coming = 0;
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            var result = await new AmbitionsController(
+                    db, new StubActorDirectory(), new MeScopeTests.StubCaller(null, null, null), new FakeTimeProvider(Now))
+                .GetReport(null, null, null, 0, default);
+
+            var report = result.Value ?? throw new InvalidOperationException("the read was refused");
+            Assert.All(report.ComingUp, c => Assert.Equal(("ready", 2, "Ambition read in one go."), (c.Stage, c.Capabilities, c.Summary)));
+            coming = report.ComingUp.Count;
+        });
+
+        return (measured.Statements, coming);
+    }
+
     private static string Listed(IReadOnlyList<ReadCounter.Statement> sent) =>
         $"{sent.Count}: {string.Join(", ", sent.Select(s => s.Table))}";
 

@@ -695,4 +695,160 @@ public class AmbitionReportControllerTests
         Assert.Equal("3 capabilities were added on 30 November", Assert.Single((await h.ReportAsync()).Ambitions).Reason);
         Assert.Equal("3 capabilities were added on 1 December", Assert.Single((await h.ReportAsync(offsetMinutes: 720)).Ambitions).Reason);
     }
+
+    // ---- Coming up (HA-2873) ----
+
+    /// <summary>The columns a coming-up read needs beside the harness's: one that shapes, one that is set aside, one right of the implementation column.</summary>
+    private sealed record Extra(int Idea, int Parked, int Qa);
+
+    private static async Task<Extra> AddColumnsAsync(AmbitionProgressControllerTests.Harness h, bool withShapingPlaybook = true)
+    {
+        var idea = new EfHatchStatus { Name = "idea", SortOrder = 10 };
+        var parked = new EfHatchStatus { Name = "parked", SortOrder = 60, IsDeferred = true };
+        var qa = new EfHatchStatus { Name = "qa", SortOrder = 37 };
+        h.Db.AddRange(idea, parked, qa);
+        await h.Db.SaveChangesAsync();
+
+        if (withShapingPlaybook)
+        {
+            h.Db.Playbooks.Add(new EfHatchPlaybook
+            {
+                FromStatusId = idea.Id, ToStatusId = h.Todo, Types = "ambition", Shape = "any", ShapesAmbition = true,
+                Prompt = "shape it", Model = "sonnet", Effort = "high", CreatedAt = Now, UpdatedAt = Now,
+            });
+            await h.Db.SaveChangesAsync();
+        }
+
+        return new Extra(idea.Id, parked.Id, qa.Id);
+    }
+
+    [Fact]
+    public async Task AReadyAmbition_IsComingUp_WithItsCount_ItsSummary_AndTheStageTheAmbitionsReadGives()
+    {
+        var h = await NewAsync();
+        var ready = await h.FileAmbitionAsync("ready", statusId: h.Todo, description: "Members pay at the till. More words follow.");
+        await h.AddAsync(ready, "one");
+        await h.AddAsync(ready, "two");
+
+        var coming = Assert.Single((await h.ReportAsync()).ComingUp);
+
+        Assert.Equal(new AmbitionReportComingDto(h.Key(ready), "AER", "ready", "ready", 2, "Members pay at the till."), coming);
+        Assert.Equal(h.Key(ready), Assert.Single(await h.AmbitionsAsync()).Key);
+        Assert.Equal(Assert.Single(await h.AmbitionsAsync()).Stage, coming.Stage);
+    }
+
+    [Fact]
+    public async Task AShapingAmbition_IsComingUp_WithAndWithoutCapabilities()
+    {
+        var h = await NewAsync();
+        var extra = await AddColumnsAsync(h);
+        var bare = await h.FileAmbitionAsync("bare", statusId: extra.Idea, rank: 1);
+        var some = await h.FileAmbitionAsync("some", statusId: extra.Idea, rank: 2);
+        await h.AddAsync(some, "one");
+
+        var coming = (await h.ReportAsync()).ComingUp;
+
+        Assert.Equal([(h.Key(bare), "shaping", 0), (h.Key(some), "shaping", 1)], coming.Select(c => (c.Key, c.Stage, c.Capabilities)));
+        Assert.All(await h.AmbitionsAsync(), r => Assert.Equal("shaping", r.Stage));
+    }
+
+    [Fact]
+    public async Task OnlyReadyAndShaping_AreListed_AndNothingElseOnTheBoard()
+    {
+        var h = await NewAsync();
+        var extra = await AddColumnsAsync(h);
+        var ready = await h.FileAmbitionAsync("ready", statusId: h.Todo, rank: 1);
+        await h.AddAsync(ready, "one");
+        var shaping = await h.FileAmbitionAsync("shaping", statusId: extra.Idea, rank: 2);
+        // A draft: in the column before implementation, no capability, and not where shaping happens.
+        await h.FileAmbitionAsync("draft", statusId: h.Todo, rank: 3);
+        // Running and finished are counted by the rows instead.
+        var running = await h.FileAmbitionAsync("running", statusId: h.Doing, rank: 4);
+        var finished = await h.FileAmbitionAsync("finished", statusId: h.Done, closedAt: Now.AddDays(-1), rank: 5);
+        await h.FileAmbitionAsync("shelved", statusId: extra.Parked, rank: 6);
+        await h.FileAmbitionAsync("stopped", statusId: extra.Qa, rank: 7);
+        // Not an ambition at all.
+        await h.FileAsync("epic", "an epic", h.Todo);
+
+        var report = await h.ReportAsync();
+
+        Assert.Equal([h.Key(ready), h.Key(shaping)], report.ComingUp.Select(c => c.Key).Order());
+        Assert.Equal([h.Key(running), h.Key(finished)], report.Ambitions.Select(r => r.Progress.Key).Order());
+    }
+
+    [Fact]
+    public async Task ComingUp_IsInBoardOrder_ByColumnThenRankThenId()
+    {
+        var h = await NewAsync();
+        var extra = await AddColumnsAsync(h);
+        var late = await h.FileAmbitionAsync("late", statusId: h.Todo, rank: 1);
+        await h.AddAsync(late, "one");
+        var second = await h.FileAmbitionAsync("second", statusId: extra.Idea, rank: 2);
+        var first = await h.FileAmbitionAsync("first", statusId: extra.Idea, rank: 1);
+
+        Assert.Equal([h.Key(first), h.Key(second), h.Key(late)], (await h.ReportAsync()).ComingUp.Select(c => c.Key));
+    }
+
+    [Fact]
+    public async Task ProjectId_NarrowsComingUp_ToThoseProjects()
+    {
+        var h = await NewAsync();
+        var mine = await h.FileAmbitionAsync("mine", statusId: h.Todo);
+        await h.AddAsync(mine, "one");
+        var theirs = await h.FileAmbitionAsync("theirs", statusId: h.Todo, project: h.Other);
+        await h.AddAsync(theirs, "one");
+
+        Assert.Equal([h.Key(mine)], (await h.ReportAsync([h.ProjectId])).ComingUp.Select(c => c.Key));
+        Assert.Equal([h.Key(theirs)], (await h.ReportAsync([h.Other])).ComingUp.Select(c => c.Key));
+        Assert.Equal(2, (await h.ReportAsync()).ComingUp.Count);
+    }
+
+    [Fact]
+    public async Task ComingUp_IsFilled_WhereNoAmbitionIsCounted_AndTheTotalsAreUnchanged()
+    {
+        var h = await NewAsync();
+        var ready = await h.FileAmbitionAsync("ready", statusId: h.Todo);
+        await h.AddAsync(ready, "one");
+
+        var report = await h.ReportAsync();
+
+        Assert.Empty(report.Ambitions);
+        Assert.Equal([h.Key(ready)], report.ComingUp.Select(c => c.Key));
+        Assert.Equal(
+            new AmbitionReportTotalsDto(new AmbitionCapabilityCountsDto(0, 0, 0, 0, 0), 0, 0, 0, 0, null, 0m, 0m, 0, 0),
+            report.Totals);
+        Assert.Null(report.Summary);
+    }
+
+    [Fact]
+    public async Task ComingUp_DoesNotChangeTheRowsOrTheirTotals()
+    {
+        var h = await NewAsync();
+        var running = await h.FileAmbitionAsync("running", statusId: h.Doing);
+        await h.AddAsync(running, "it works");
+        var before = await h.ReportAsync();
+
+        var ready = await h.FileAmbitionAsync("ready", statusId: h.Todo, rank: 2);
+        await h.AddAsync(ready, "one");
+        var after = await h.ReportAsync();
+
+        Assert.Empty(before.ComingUp);
+        Assert.Single(after.ComingUp);
+        Assert.Equal(before.Totals, after.Totals);
+        Assert.Equal(before.Ambitions.Select(r => r.Progress.Key), after.Ambitions.Select(r => r.Progress.Key));
+        Assert.Equal(before.Summary, after.Summary);
+    }
+
+    [Fact]
+    public async Task ComingUp_IsReadNow_WhateverTheRangeIs()
+    {
+        var h = await NewAsync();
+        var ready = await h.FileAmbitionAsync("ready", statusId: h.Todo);
+        await h.AddAsync(ready, "one");
+
+        var old = await h.ReportAsync(from: "2026-01-01T00:00:00Z", to: "2026-02-01T00:00:00Z");
+
+        Assert.Equal([h.Key(ready)], old.ComingUp.Select(c => c.Key));
+        Assert.Equal([h.Key(ready)], (await h.ReportAsync(from: "start")).ComingUp.Select(c => c.Key));
+    }
 }

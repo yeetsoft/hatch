@@ -765,7 +765,7 @@ not, writes nothing and answers the issue unchanged - no error either way.
 | GET | `/ambitions` | Every ambition with its stage, its capabilities counted four ways, the epics open under it, a summary of its description, the hold questions waiting under it and its budget, grouped by stage; takes a repeatable `projectId`, or narrows to one ambition's `key` |
 | GET | `/ambitions/changes` | What changed under the caller's ambitions since an instant: capabilities that now hold, epics carved, decisions made without a person, hold questions still open; takes `since` and a repeatable `projectId` |
 | GET | `/ambitions/progress` | How far along every ambition is and when it is likely done at the pace so far, one row each in board order; takes a repeatable `projectId`, one ambition's `key`, `from`, `to` and `offsetMinutes` |
-| GET | `/ambitions/report` | Every ambition that is running now or finished in the range, each with its progress row, the day it finished, its capabilities counted four ways, its budget and its stage, and totals over them; takes a repeatable `projectId`, `from` (an instant, or `start`), `to` and `offsetMinutes` |
+| GET | `/ambitions/report` | Every ambition that is running now or finished in the range, each with its progress row, the day it finished, its capabilities counted four ways, its budget and its stage, and totals over them, and a `ComingUp` list of the ambitions ready to start or being shaped; takes a repeatable `projectId`, `from` (an instant, or `start`), `to` and `offsetMinutes` |
 | GET | `/assignees` | Everybody an issue could belong to, plus who the caller is |
 
 All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
@@ -999,7 +999,7 @@ ambition started on, or was filed on where it has not started, and is held at
 `to` where that would be later. A bound that is not an instant, a range that ends
 before it begins and an `offsetMinutes` outside -1440 to 1440 are each a 400 in
 the same words as `/ambitions/progress`. The answer is `To`, `ReadAt`, `Ambitions`,
-`Totals` and `Summary`. `ReadAt` is the instant the server read the board, the
+`Totals`, `ComingUp` and `Summary`. `ReadAt` is the instant the server read the board, the
 same as on every row's `Progress`, and it is there when `Ambitions` is empty. A
 card reads `Stage` and `Budget` from the row and `Summary` and `Capabilities`
 from `Progress`, so nothing under the chart calls a second route.
@@ -1011,6 +1011,15 @@ however long ago. An ambition in any other column is not. `Ambitions` is in boar
 order (column sort order, rank, id), and is empty, with zero totals, where none is
 counted. The counts, the stage and the columns are read now, not at `to`, as
 `/ambitions` reads them; the figures in `Progress` are read at `to`.
+
+`ComingUp` is a list of its own, so the rows, the totals and the summary are
+the same with it as without it. It holds each ambition in the reader's projects
+whose `Stage` is `ready` or `shaping`, in board order, read now whatever `from`
+and `to` are, and it is filled where `Ambitions` is empty. Each entry is `Key`,
+`ProjectKey`, `Title`, `Stage`, `Capabilities` (how many it has) and `Summary`
+(the first sentence of its description, empty where it has none). Drafts and
+ambitions that are running, finished, stopped or shelved are not listed, and no
+date is given.
 
 Each row carries `Progress`, `FinishedOn`, `Capabilities`, `Budget`, `Stage` and
 `Reason`.

@@ -3731,6 +3731,357 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             new("A partner can place an order without a phone call", "Place one as a partner and count the calls"));
     }
 
+    private const string TitleReadyMany = "Members pay at the till";
+    private const string TitleReadyOne = "Partners reorder in one tap";
+    private const string TitleShapingNone = "Volunteers see their rota";
+    private const string TitleShapingSome = "Leaders read one page";
+    private const string TitleDraft = "A draft nobody has shaped";
+    private const string TitleRunningNow = "Stock counts stay true";
+    private const string ReadyManySentence = "Members pay at the till without cash.";
+    private const string ShapingNoneSentence = "Volunteers see who serves and when.";
+
+    private const string ComingScript =
+        """
+        () => {
+          const sec = document.querySelector('.hatch-ambition-coming');
+          const page = document.querySelector('.hatch-page');
+          const base = {
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+          if (!sec) return { present: false, ...base };
+
+          const sheet = document.querySelector('.hatch-ambition-report-sheet');
+          const lanes = document.querySelector('.hatch-ambition-lanes');
+          const rect = sec.getBoundingClientRect();
+          const title = sec.querySelector('.hatch-ambition-coming__title');
+          const runs = [...sec.querySelectorAll('.hatch-ambition-coming__run')].map((run) => ({
+            heading: run.querySelector('h4')?.textContent ?? null,
+            items: [...run.querySelectorAll('li')].map((li) => {
+              const a = li.querySelector('a');
+              return {
+                title: a.textContent,
+                href: a.getAttribute('href'),
+                line: li.querySelector('.hatch-ambition-coming__title').textContent,
+                key: li.querySelector('.hatch-ambition-lane__key')?.textContent.trim() ?? null,
+                summary: li.querySelector('.hatch-ambition-coming__summary')?.textContent ?? null,
+                right: li.getBoundingClientRect().right,
+              };
+            }),
+          }));
+
+          return {
+            present: true,
+            ...base,
+            heading: sec.querySelector('h3')?.textContent ?? null,
+            labelled: document.getElementById(sec.getAttribute('aria-labelledby')) === sec.querySelector('h3'),
+            runs,
+            beforeFoot: !!sec.nextElementSibling?.classList.contains('hatch-ambition-report-definitions') && sheet?.lastElementChild === sec.nextElementSibling,
+            afterLanes: lanes ? (lanes.compareDocumentPosition(sec) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 : null,
+            left: rect.left,
+            right: rect.right,
+            sectionScroll: sec.scrollWidth,
+            sectionClient: sec.clientWidth,
+            ink: title ? getComputedStyle(title).color : null,
+            ground: sheet ? getComputedStyle(sheet).backgroundColor : null,
+            sheetText: sheet?.textContent ?? '',
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheComingUp_ReadsAtTheDesktopProfile() => RunComingUpAsync("AmbitionComingUpDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheComingUp_ReadsAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunComingUpAsync("AmbitionComingUpPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2873's page criteria, rendered: <c>Coming up</c> under the cards. Two ready ambitions (nine
+    /// capabilities and one, one with no description), two being shaped (one with no capability and one
+    /// with three), a draft that is not listed, and one running ambition so the chart is drawn. It is read
+    /// in Client and in Team view, in light and in dark, and for one project in scope, where a title's link
+    /// keeps <c>?scope=</c>. At the <c>iPhone 14 Pro</c> profile
+    /// nothing scrolls sideways.
+    /// </summary>
+    private async Task RunComingUpAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing the ambitions", () => SeedComingUpAsync(baseUrl, harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-coming");
+            if (!phone) await harness.SetViewportAsync(deadline, 1280, 1100);
+
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                await SetThemeAsync(harness, deadline, theme);
+                var client = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring Coming up for the client, {theme}", ComingScript);
+                output.WriteLine($"{profileName} {theme} client: {client}");
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-coming-{profileName}-{theme}-client")}");
+                AssertComingUp(client, seeded, team: false, scope: null);
+                AssertFits(client);
+                AssertComingUpReadable(client, theme);
+            }
+
+            await harness.ClickAsync(deadline, ToolbarGroup + " button:text-is(\"Team\")");
+            await harness.WaitForFunctionAsync(deadline, "waiting for Team", "() => document.querySelector('.hatch-ambition-coming__run-heading')?.textContent === 'Ready'");
+
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                await SetThemeAsync(harness, deadline, theme);
+                var team = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring Coming up for the team, {theme}", ComingScript);
+                output.WriteLine($"{profileName} {theme} team: {team}");
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-coming-{profileName}-{theme}-team")}");
+                AssertComingUp(team, seeded, team: true, scope: null);
+                AssertFits(team);
+                AssertComingUpReadable(team, theme);
+            }
+
+            // One project in scope: a title's link keeps the tab's scope.
+            await harness.GoToAsync(deadline, "ambitions?view=report&scope=ALP");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-coming");
+            var scoped = await harness.EvaluateAsync<JsonElement>(deadline, "measuring Coming up in scope", ComingScript);
+            output.WriteLine($"{profileName} scoped: {scoped}");
+            AssertComingUp(scoped, seeded, team: true, scope: "ALP"); // Team is remembered from the press above
+            AssertFits(scoped);
+
+            // Following a link opens the ambition's own page, still in scope.
+            await harness.ClickAsync(deadline, $".hatch-ambition-coming a:text-is(\"{TitleReadyMany}\")");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the ambition's page", "(key) => location.pathname === '/issues/' + key", seeded.ReadyMany);
+            Assert.Equal("?scope=ALP", await SearchAsync(harness, deadline));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+
+    }
+
+    /// <summary>
+    /// No ambition running or finished in the period, with two coming: the section is drawn, and the chart's
+    /// own words say nothing is counted. Then every one of them started: the section is gone.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheComingUp_IsDrawnWithNothingRunning_AndGoneWithNothingComing()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var name = "AmbitionComingUpEdges";
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, null);
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing the ambitions", () => SeedComingUpAsync(baseUrl, harness.Services, running: false));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-coming");
+            var m = await harness.EvaluateAsync<JsonElement>(deadline, "measuring Coming up with nothing running", ComingScript);
+            output.WriteLine($"no ambition running: {m}");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-coming-{name}-none-running")}");
+
+            Assert.True(m.GetProperty("present").GetBoolean());
+            Assert.Contains("No ambition is under way", m.GetProperty("sheetText").GetString());
+            Assert.Equal(["Ready to start", "Being shaped"], m.GetProperty("runs").EnumerateArray().Select(r => r.GetProperty("heading").GetString()));
+            Assert.Equal(seeded.Coming, m.GetProperty("runs").EnumerateArray().Sum(r => r.GetProperty("items").GetArrayLength()));
+            AssertFits(m);
+
+            await deadline.BoundAsync("starting every ambition that was coming", () => RunEveryComingAmbitionAsync(harness.Services));
+            await harness.GoToAsync(deadline, "ambitions?view=report");
+            await harness.WaitForVisibleAsync(deadline, Sheet);
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the section to go", "() => document.querySelectorAll('.hatch-ambition-coming').length === 0 && !document.body.textContent.includes('Loading')");
+            Assert.False((await harness.EvaluateAsync<JsonElement>(deadline, "looking for Coming up", ComingScript)).GetProperty("present").GetBoolean());
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Moves every ambition that is ready, being shaped or a draft into the implementation column.</summary>
+    private static async Task RunEveryComingAmbitionAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+        var board = (await db.Statuses.AsNoTracking().Where(s => !s.IsDeferred).ToListAsync()).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var implementation = board[board.FindIndex(s => s.IsTerminal) - 2].Id;
+
+        foreach (var issue in await db.Issues.Where(i => i.Type == "ambition" && i.StatusId != implementation).ToListAsync())
+        {
+            issue.StatusId = implementation;
+            issue.StartedAt = DateTimeOffset.UtcNow.AddDays(-1);
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private sealed record ComingSeed(string ReadyMany, string ReadyOne, string ShapingNone, string ShapingSome, string Draft, int Coming);
+
+    /// <summary>
+    /// Two ready ambitions, two being shaped and a draft. They are put in their columns directly, and what
+    /// <c>/api/ambitions</c> says each one's stage is is asserted, so a board whose columns differ fails
+    /// here and not in the page.
+    /// </summary>
+    private static async Task<ComingSeed> SeedComingUpAsync(string baseUrl, IServiceProvider services, bool running = true)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board[board.IndexOf(terminal) - 2];
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+        // A second project, so a scope of one is not every project.
+        await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("BET", "Beta"));
+
+        async Task<IssueDto> FileAsync(string title, string? description, int capabilities)
+        {
+            var ambition = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "ambition", title, description, null, null, null));
+            for (var i = 0; i < capabilities; i++)
+            {
+                await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i + 1}", "Look at it and count"));
+            }
+
+            return ambition;
+        }
+
+        var readyMany = await FileAsync(TitleReadyMany, ReadyManySentence + " It needs a card reader.", 9);
+        var readyOne = await FileAsync(TitleReadyOne, null, 1);
+        var shapingNone = await FileAsync(TitleShapingNone, ShapingNoneSentence + " A second sentence.", 0);
+        var shapingSome = await FileAsync(TitleShapingSome, "Leaders read one page of what changed.", 3);
+        var draft = await FileAsync(TitleDraft, "Nothing here yet.", 0);
+        var runningAmbition = running ? await FileAsync(TitleRunningNow, "Counts match the shelf.", 2) : null;
+
+        var rows = await GetAsync<AmbitionRowDto[]>(http, "/api/ambitions");
+        var shaping = rows.Select(r => r.ShapingStatusId).FirstOrDefault(id => id is not null)
+            ?? throw new InvalidOperationException("the board has no column that shapes ambitions");
+        var ready = board.Last(s => s.SortOrder < implementation.SortOrder && s.Id != shaping);
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        async Task<EfHatchIssue> IssueAsync(IssueDto dto)
+        {
+            Assert.True(IssueKey.TryParse(dto.Key, out var projectKey, out var number));
+            return await db.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        (await IssueAsync(readyMany)).StatusId = ready.Id;
+        (await IssueAsync(readyOne)).StatusId = ready.Id;
+        (await IssueAsync(shapingNone)).StatusId = shaping;
+        (await IssueAsync(shapingSome)).StatusId = shaping;
+        (await IssueAsync(draft)).StatusId = ready.Id;
+        if (runningAmbition is not null)
+        {
+            var issue = await IssueAsync(runningAmbition);
+            issue.StatusId = implementation.Id;
+            issue.StartedAt = DateTimeOffset.UtcNow.AddDays(-10);
+        }
+
+        await db.SaveChangesAsync();
+
+        var stages = (await GetAsync<AmbitionRowDto[]>(http, "/api/ambitions")).ToDictionary(r => r.Key, r => r.Stage);
+        Assert.Equal("ready", stages[readyMany.Key]);
+        Assert.Equal("ready", stages[readyOne.Key]);
+        Assert.Equal("shaping", stages[shapingNone.Key]);
+        Assert.Equal("shaping", stages[shapingSome.Key]);
+        Assert.Equal("draft", stages[draft.Key]);
+
+        return new ComingSeed(readyMany.Key, readyOne.Key, shapingNone.Key, shapingSome.Key, draft.Key, 4);
+    }
+
+    /// <summary>What Coming up says to a reader: its heading, its two runs and what is in each, and no draft.</summary>
+    private static void AssertComingUp(JsonElement m, ComingSeed s, bool team, string? scope)
+    {
+        Assert.True(m.GetProperty("present").GetBoolean(), $"no Coming up section: {m}");
+        Assert.Equal("Coming up", m.GetProperty("heading").GetString());
+        Assert.True(m.GetProperty("labelled").GetBoolean(), "the section is not labelled by its heading");
+        Assert.True(m.GetProperty("beforeFoot").GetBoolean(), "the section is not the last before How to read this report");
+        Assert.True(m.GetProperty("afterLanes").GetBoolean(), "the section is not after the lanes");
+
+        var runs = m.GetProperty("runs").EnumerateArray().ToList();
+        Assert.Equal(team ? new[] { "Ready", "Shaping" } : new[] { "Ready to start", "Being shaped" }, runs.Select(r => r.GetProperty("heading").GetString()));
+
+        var (ready, shaping) = (runs[0].GetProperty("items").EnumerateArray().ToList(), runs[1].GetProperty("items").EnumerateArray().ToList());
+        Assert.Equal([TitleReadyMany, TitleReadyOne], ready.Select(i => i.GetProperty("title").GetString()));
+        Assert.Equal([TitleShapingNone, TitleShapingSome], shaping.Select(i => i.GetProperty("title").GetString()));
+        Assert.DoesNotContain(TitleDraft, m.GetProperty("sheetText").GetString());
+        Assert.DoesNotContain(TitleRunningNow, runs.SelectMany(r => r.GetProperty("items").EnumerateArray()).Select(i => i.GetProperty("title").GetString()));
+
+        // The count and the first sentence, in the words of "9 capabilities" and "1 capability".
+        Assert.Equal($"{TitleReadyMany}{(team ? " " + s.ReadyMany : "")} · 9 capabilities", ready[0].GetProperty("line").GetString());
+        Assert.Equal(ReadyManySentence, ready[0].GetProperty("summary").GetString());
+        Assert.Equal($"{TitleReadyOne}{(team ? " " + s.ReadyOne : "")} · 1 capability", ready[1].GetProperty("line").GetString());
+        Assert.Equal(JsonValueKind.Null, ready[1].GetProperty("summary").ValueKind);
+        // Being shaped: a count only where there are capabilities.
+        Assert.Equal($"{TitleShapingNone}{(team ? " " + s.ShapingNone : "")}", shaping[0].GetProperty("line").GetString());
+        Assert.Equal(ShapingNoneSentence, shaping[0].GetProperty("summary").GetString());
+        Assert.Equal($"{TitleShapingSome}{(team ? " " + s.ShapingSome : "")} · 3 capabilities", shaping[1].GetProperty("line").GetString());
+
+        // Client view shows no key; Team view shows each beside its title.
+        var keys = ready.Concat(shaping).Select(i => i.GetProperty("key")).ToList();
+        if (team) Assert.Equal([s.ReadyMany, s.ReadyOne, s.ShapingNone, s.ShapingSome], keys.Select(k => k.GetString()));
+        else Assert.All(keys, k => Assert.Equal(JsonValueKind.Null, k.ValueKind));
+        if (!team) Assert.DoesNotContain(s.ReadyMany, m.GetProperty("runs").ToString().Replace($"/issues/{s.ReadyMany}", ""));
+
+        // A title links to the ambition's own page, keeping the tab's scope.
+        var suffix = scope is null ? "" : $"?scope={scope}";
+        Assert.Equal(
+            [$"/issues/{s.ReadyMany}{suffix}", $"/issues/{s.ReadyOne}{suffix}", $"/issues/{s.ShapingNone}{suffix}", $"/issues/{s.ShapingSome}{suffix}"],
+            ready.Concat(shaping).Select(i => i.GetProperty("href").GetString()));
+    }
+
+    /// <summary>The text is dark on a light sheet and light on a dark one, and every row stays inside the section.</summary>
+    private static void AssertComingUpReadable(JsonElement m, string theme)
+    {
+        var contrast = Contrast(m.GetProperty("ink").GetString()!, m.GetProperty("ground").GetString()!);
+        Assert.True(contrast >= 4.5, $"a title is {contrast:0.00}:1 on the sheet in {theme}: {m}");
+        Assert.True(m.GetProperty("sectionScroll").GetDouble() <= m.GetProperty("sectionClient").GetDouble() + Tolerance, $"the section scrolls sideways: {m}");
+        Assert.All(
+            m.GetProperty("runs").EnumerateArray().SelectMany(r => r.GetProperty("items").EnumerateArray()),
+            i => Assert.True(i.GetProperty("right").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + Tolerance, $"a row runs past the window: {i}"));
+    }
+
     // ---- A card for each ambition (HA-2871) ----
 
     private const string Cards = ".hatch-ambition-cards";
