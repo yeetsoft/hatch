@@ -13,7 +13,7 @@ public sealed class CapabilityCommandsTests : RepoFixture
     private static CapabilityDto Cap(
         long id, int position, string statement = "It works", string how = "Run it",
         CapabilityVerdictDto? verdict = null, string[]? servedBy = null) =>
-        new(id, position, statement, how, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+        new(id, position, statement, how, null, statement, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
             verdict?.Verdict ?? "not_checked", verdict, servedBy ?? []);
 
     private static CapabilityVerdictDto Verdict(string word = "holds", string sha = "0123456789abcdef0123456789abcdef01234567") =>

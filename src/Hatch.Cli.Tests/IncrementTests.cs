@@ -1752,7 +1752,7 @@ public sealed class IncrementTests
     }
 
     private static CapabilityDto Capability(long id, long? verdict) =>
-        new(id, (int)id, "It holds.", "Look.", "hatch", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
+        new(id, (int)id, "It holds.", "Look.", null, "It holds.", "hatch", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
             verdict is null ? "not_checked" : "holds",
             verdict is null ? null : new CapabilityVerdictDto(verdict.Value, id, "holds", "the trunk", "abc123", "hatch", DateTimeOffset.UnixEpoch),
             []);
