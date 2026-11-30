@@ -138,7 +138,7 @@ export function describe(event: IssueEvent): string {
 
   /* A capability event names the row it touched, by position and words. An add
      and a removal carry { id, position, statement }; an edit carries whole
-     { statement, howToTell } values each side; a reorder carries the ids in
+     { statement, howToTell, name } values each side; a name alone carries the name each side; a reorder carries the ids in
      the old and the new order - no words, so it says how many moved. */
   if (event.kind === 'capability_added' || event.kind === 'capability_removed') {
     const { position, statement } = event.payload ?? {};
@@ -147,13 +147,24 @@ export function describe(event: IssueEvent): string {
   }
   if (event.kind === 'capability_edited') {
     const { position } = event.payload ?? {};
-    const was = from as { statement?: unknown; howToTell?: unknown } | undefined;
-    const now = to as { statement?: unknown; howToTell?: unknown } | undefined;
+    const was = from as { statement?: unknown; howToTell?: unknown; name?: unknown } | undefined;
+    const now = to as { statement?: unknown; howToTell?: unknown; name?: unknown } | undefined;
     if (typeof position !== 'number' || was === undefined || now === undefined) return '';
-    const changed = [was.statement !== now.statement ? 'statement' : null, was.howToTell !== now.howToTell ? 'how to tell' : null]
+    /* An event written before a capability had a name carries none on either side. */
+    const changed = [
+      was.statement !== now.statement ? 'statement' : null,
+      was.howToTell !== now.howToTell ? 'how to tell' : null,
+      (was.name ?? null) !== (now.name ?? null) ? 'name' : null,
+    ]
       .filter((x) => x !== null)
       .join(' and ');
     return `#${position}: ${changed} changed, now ${short(now.statement)}`;
+  }
+  /* A name alone carries { id, position, from, to }, each side the name or null. */
+  if (event.kind === 'capability_named') {
+    const { position } = event.payload ?? {};
+    if (typeof position !== 'number') return '';
+    return to === null || to === undefined ? `#${position}: name cleared` : `#${position}: named ${JSON.stringify(String(to))}`;
   }
   if (event.kind === 'capability_moved') {
     const before = Array.isArray(from) ? from : [];

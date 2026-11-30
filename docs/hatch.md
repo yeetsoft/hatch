@@ -3786,7 +3786,7 @@ issue.
 ### Capability
 
 `EfHatchCapability` — `Id`, `IssueId`, `Position`, `Statement`, `HowToTell`,
-`CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing an [ambition](#issue) says
+`Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing an [ambition](#issue) says
 has to be true, and the line that says how anyone would tell.
 
 - **A row, not text in the description** — for the reason a question is a
@@ -3805,10 +3805,19 @@ has to be true, and the line that says how anyone would tell.
   reorder renumbers from the list it was given.
 - **`Statement` and `HowToTell` are one line each**, a title's bound (300
   characters), and neither may be blank. `CapabilityDto` is the row as it is.
+- **`Name` is an optional short name**: one line, at most 60 characters once
+  trimmed, null where none was written (a row from before the column has
+  none). `CapabilityDto` carries it as `Name` and also as `ShortName`, which is
+  never blank: the written name, or where there is none, the start of the
+  statement - whole at 60 characters or fewer, otherwise cut at the last word
+  that fits and ended with an ellipsis, 60 characters at most in all.
+  `CapabilityShortName.Of` is the one function that makes it. A key is refused
+  a name on the terms it is refused the rest of the row.
 - **A write that changes nothing writes nothing** — no event, no
   `UpdatedAt`. Each write that does change something writes one issue event
   on the ambition: `capability_added`, `capability_edited`,
-  `capability_moved` or `capability_removed`.
+  `capability_named` (the name changed and nothing else), `capability_moved`
+  or `capability_removed`.
 - **A key reads anywhere and writes only left of the implementation
   column.** Once the ambition is in the [implementation
   column](#status), past it, in a terminal column or in a deferred one, a key
@@ -3871,7 +3880,8 @@ the other.
 A **change** is read, never stored: every `capability_added`,
 `capability_edited` and `capability_removed` event on one [ambition](#issue)
 newer than the last change worked out, named by the id of its newest event.
-`capability_moved` is never part of one. A change is worked out when a work
+`capability_moved` and `capability_named` are never part of one - naming a
+capability opens no change and sends no session. A change is worked out when a work
 log entry (`EfHatchWorkLogEntry`) with outcome `worked` names it in
 `ChangeEventId`, and a change not yet worked out is the open one.
 `AmbitionChanges` is the one piece of code that reads a change, so the
@@ -3954,14 +3964,16 @@ question's level - payload `{ questionId, from, to }`, both by name), `wip_limit
 at once](#stories-at-once) was set, changed or cleared - payload `{ from, to }`,
 either side null rather than the default), `dependency_added`,
 `dependency_removed`, `capability_added` (`POST /issues/{key}/capabilities` -
-payload `{ id, position, statement, howToTell }`; an event written before
-`howToTell` was added carries none), `capability_edited` (`PATCH
+payload `{ id, position, statement, howToTell, name }`; an event written before
+`howToTell` or `name` was added carries none), `capability_edited` (`PATCH
 /issues/{key}/capabilities/{id}` - payload `{ id, position, from: { statement,
-howToTell }, to: { statement, howToTell } }`, whole values each side),
+howToTell, name }, to: { statement, howToTell, name } }`, whole values each
+side), `capability_named` (the same route, when the name alone changed -
+payload `{ id, position, from, to }`, each side the name or null),
 `capability_moved` (`PUT /issues/{key}/capabilities/order`, one event per call
 - payload `{ from, to }`, both sides every capability id in order),
 `capability_removed` (`DELETE /issues/{key}/capabilities/{id}` - payload `{ id,
-position, statement, howToTell }` as it stood; same note as `capability_added`),
+position, statement, howToTell, name }` as it stood; same note as `capability_added`),
 `capability_judged` (`POST
 /issues/{key}/capabilities/{id}/verdicts` recorded a
 [CapabilityVerdict](#capabilityverdict) - payload `{ id, position, verdict,

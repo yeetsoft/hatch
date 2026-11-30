@@ -90,6 +90,33 @@ public class IssueChangesControllerTests
     }
 
     [Fact]
+    public async Task NamingACapability_OnARunningAmbition_OpensNoChange()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var first = await h.AddCapabilityAsync(ambition, "a", "a?");
+        await h.WorkedAsync(ambition, first.EventId, Now);
+        var before = Assert.Single(await h.GetAsync(ambition));
+        var issueId = (await h.IssueAsync(ambition)).Id;
+        var entriesBefore = (await AmbitionChanges.ReadAsync(h.Db, [issueId], default))[issueId].SelectMany(c => c.Events).Count();
+
+        await h.Capabilities.PatchCapability(ambition, first.Id, new CapabilityPatchRequest(Name: "Orders"), default);
+        await h.Capabilities.PatchCapability(ambition, first.Id, new CapabilityPatchRequest(Name: ""), default);
+
+        var after = Assert.Single(await h.GetAsync(ambition));
+        Assert.Equal(before.Id, after.Id);
+        Assert.True(after.WorkedOut);
+        Assert.Equal(entriesBefore, (await AmbitionChanges.ReadAsync(h.Db, [issueId], default))[issueId].SelectMany(c => c.Events).Count());
+        Assert.Equal(2, h.Db.IssueEvents.Count(e => e.IssueId == issueId && e.Kind == EfHatchIssueEvent.CapabilityNamed));
+    }
+
+    [Fact]
+    public void TheNamedKind_IsNotOneOfTheKindsAChangeIsMadeOf()
+    {
+        Assert.DoesNotContain(EfHatchIssueEvent.CapabilityNamed, AmbitionChanges.Kinds);
+    }
+
+    [Fact]
     public async Task AnEventWithNoHowToTell_ReadsTheLineAsNull()
     {
         var h = await NewAsync();

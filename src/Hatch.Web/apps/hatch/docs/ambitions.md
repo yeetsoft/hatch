@@ -88,8 +88,11 @@ it can be counted and, later, judged.
 
 Only an ambition takes capabilities. Any other type refuses with a sentence
 naming it. Both lines are one line each, up to 300 characters, and neither may
-be blank. Adding one appends it, or puts it at the position given and moves the
-rest down. Editing changes either line, reordering names every capability in
+be blank. A capability can also carry a short name: one line, up to 60
+characters, and optional. Where it has none, the start of its statement stands
+in for it - the statement whole if it is 60 characters or fewer, otherwise cut
+at the last word that fits and ended with an ellipsis. Adding one appends it, or puts it at the position given and moves the
+rest down. Editing changes either line or the name, reordering names every capability in
 the wanted order, and removing one closes the gap. The positions always run 1 to
 n.
 
@@ -100,7 +103,9 @@ or deferred, a session is refused: what an ambition asks for is settled before
 the work starts, and changing it after is a person's call.
 
 Each change shows on the ambition's History as its own line: added, edited,
-moved or removed. An ambition that holds capabilities cannot be retyped to
+named, moved or removed. Naming a capability, or clearing its name, is not a
+change to what the ambition asks for, so it sends no session to work out what it
+does to the epics in flight. An ambition that holds capabilities cannot be retyped to
 anything else until they are removed, and deleting the ambition deletes them.
 
 A session records whether a capability holds, with what was looked at and a

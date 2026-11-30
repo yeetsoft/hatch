@@ -13,7 +13,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <see cref="EfHatchIssueEvent.CapabilityRemoved"/> event on one ambition
 /// that falls strictly after the previous change's newest event and up to
 /// and including the next one. <see cref="EfHatchIssueEvent.CapabilityMoved"/>
-/// is never part of one. Each distinct <c>ChangeEventId</c> a <c>worked</c>
+/// and <see cref="EfHatchIssueEvent.CapabilityNamed"/> are never part of one. Each distinct <c>ChangeEventId</c> a <c>worked</c>
 /// work log row names, for this ambition, is a boundary that closes
 /// everything beneath it - nothing here checks that the id it names is
 /// really one of this ambition's events; a boundary that names a stray id
