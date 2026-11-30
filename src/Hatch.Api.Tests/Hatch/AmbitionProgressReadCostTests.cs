@@ -56,6 +56,12 @@ public class AmbitionProgressReadCostTests
             // Three capabilities were added, one removed after it held and one broke and held again:
             // two in scope, both delivered.
             Assert.All(rows, r => Assert.Equal((2, 2, 0), (r.Now.Scope, r.Now.Delivered, r.Now.Remaining)));
+            // The start of the period is read from the events already in hand: no statement more.
+            // Every event falls inside the default fourteen days, so scope was empty at the start,
+            // and the three adds and the one removal are two days of change.
+            Assert.All(rows, r => Assert.Equal(0, r.AtStart.Scope));
+            Assert.All(rows, r => Assert.Equal(
+                [new AmbitionScopeChangeDto(new DateOnly(2026, 1, 22), 3, 0), new AmbitionScopeChangeDto(new DateOnly(2026, 1, 28), 0, 1)], r.Because));
         });
 
         return measured.Statements;
