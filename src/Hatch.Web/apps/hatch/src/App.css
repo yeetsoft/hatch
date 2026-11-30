@@ -6646,6 +6646,293 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
+/* ---- The report's lanes ----
+   One lane for each ambition on one time axis. On a desk the chart is a column
+   of titles, the lanes, and a gutter that holds the day a finished ambition
+   finished; every row takes the same three columns, so the months, the marks and
+   today's line stand over each other with nothing measured. A mark's `left` is
+   a percent of its own lane, set in line by the component. */
+.hatch-ambition-lanes {
+  margin-top: var(--sp-8);
+}
+
+.hatch-ambition-lanes__heading {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--t-section);
+  font-weight: 600;
+}
+
+.hatch-ambition-lanes__chart {
+  --lane-about: min(15rem, 30%);
+  --lane-after: 0rem;
+  position: relative;
+}
+
+.hatch-ambition-lanes__chart--finished {
+  --lane-after: 8rem;
+}
+
+.hatch-ambition-lanes__top,
+.hatch-ambition-lanes__chart .hatch-ambition-lane {
+  display: grid;
+  grid-template-columns: var(--lane-about) minmax(0, 1fr) var(--lane-after);
+  column-gap: var(--sp-4);
+}
+
+.hatch-ambition-lanes__top > .hatch-ambition-lanes__axis,
+.hatch-ambition-lanes__chart .hatch-ambition-lane__track {
+  grid-column: 2;
+}
+
+.hatch-ambition-lanes__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-ambition-lane {
+  position: relative;
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.hatch-ambition-lanes__chart .hatch-ambition-lane {
+  align-items: center;
+}
+
+.hatch-ambition-lane__about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-ambition-lane__title {
+  margin: 0;
+  font-size: var(--t-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-lane__key {
+  font-size: var(--t-label);
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* The bar small, and with a ground of its own: with no capability it still
+   reads as a bar rather than as nothing. */
+.hatch-ambition-lane__about .hatch-ambition-bar {
+  height: var(--sp-2);
+  background: var(--line);
+}
+
+.hatch-ambition-lane__count {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-ambition-lanes__axis {
+  min-width: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+/* A name at the right edge is cut rather than widening the page. */
+.hatch-ambition-lanes__months {
+  position: relative;
+  overflow: hidden;
+  height: var(--sp-5);
+}
+
+.hatch-ambition-lanes__month {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.hatch-ambition-lanes__now {
+  position: relative;
+  height: var(--sp-6);
+}
+
+/* Over its own line, and in the line's colour. Its width is set, so it can be
+   centred on `--today` and still be held inside the axis near either end. */
+.hatch-ambition-lanes__pill {
+  --pill: 3.5rem;
+  position: absolute;
+  top: 0;
+  left: clamp(0px, calc(var(--today) - var(--pill) / 2), calc(100% - var(--pill)));
+  z-index: 2;
+  width: var(--pill);
+  text-align: center;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--card);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hatch-ambition-lane__track {
+  position: relative;
+  height: var(--sp-8);
+  min-width: 0;
+}
+
+.hatch-ambition-lane__run {
+  position: absolute;
+  top: 50%;
+  height: var(--sp-3);
+  /* Started today is still a mark. */
+  min-width: 4px;
+  border-radius: var(--r-pill);
+  background: var(--lane-run);
+  transform: translateY(-50%);
+}
+
+/* A pill, so "12" has the room "1" does not need, centred on its day. */
+.hatch-ambition-lane__dot {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--sp-6);
+  height: var(--sp-6);
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-pill);
+  background: var(--capability-holds);
+  color: var(--on-capability-holds);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.hatch-ambition-lane__run:focus-visible,
+.hatch-ambition-lane__dot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Past the dot that may stand at the bar's end, or past today's line where the
+   words would cross it. The ground is the sheet's, for a dot they pass over. */
+.hatch-ambition-lane__finished {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  margin-left: var(--sp-4);
+  padding: 0 var(--sp-1);
+  background: var(--card);
+  color: var(--muted);
+  font-size: var(--t-label);
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+/* Over the lanes' own column, from under the months down: one line through every
+   lane. The pane is the column; the span is the line. Width-less, so its pixels
+   are a border and not a literal size. */
+.hatch-ambition-lanes__today {
+  position: absolute;
+  top: var(--sp-5);
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.hatch-ambition-lanes__chart > .hatch-ambition-lanes__today {
+  left: calc(var(--lane-about) + var(--sp-4));
+  right: calc(var(--lane-after) + var(--sp-4));
+}
+
+.hatch-ambition-lanes__today > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--ink);
+  transform: translateX(-50%);
+}
+
+/* A phone block's own axis and pane, which today's line runs down. */
+.hatch-ambition-lane__plot {
+  position: relative;
+}
+
+.hatch-ambition-lanes__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-3) 0 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-ambition-lanes__legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.hatch-ambition-lanes__mark {
+  display: inline-block;
+}
+
+.hatch-ambition-lanes__mark--run {
+  width: var(--sp-6);
+  height: var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--lane-run);
+}
+
+.hatch-ambition-lanes__mark--dot {
+  width: var(--sp-3);
+  height: var(--sp-3);
+  border-radius: 50%;
+  background: var(--capability-holds);
+}
+
+.hatch-ambition-lanes__mark--today {
+  width: 0;
+  height: var(--sp-4);
+  border-left: 2px solid var(--ink);
+}
+
+/* Inside a tooltip: a list of what was delivered, and of what landed. */
+.hatch-ambition-lanes__tip-day ul {
+  margin: 0;
+  padding: 0 0 0 var(--sp-4);
+}
+
+.hatch-ambition-lanes__tip-day + .hatch-ambition-lanes__tip-day {
+  margin-top: var(--sp-2);
+}
+
+.hatch-ambition-lanes__tip-date,
+.hatch-ambition-lanes__tip-landed {
+  margin: 0;
+}
+
+.hatch-ambition-lanes__tip-date {
+  font-weight: 700;
+}
+
+.hatch-ambition-lanes__tip-landed {
+  color: var(--muted);
+}
+
 @media (max-width: 40rem) {
   .hatch-ambition-report-figures,
   .hatch-ambition-report-figures--team {

@@ -74,6 +74,24 @@ describe('tokens.css', () => {
     expect(darkMedia).toHaveProperty('--chrome');
   });
 
+  /* The number inside a lane's green dot, and the pale bar behind it. The ink is
+     the accent ink, which differs by theme: white on the dark theme's green is
+     unreadable. */
+  it('declares the lane tokens in every block, the number in the dot clearing 4.5:1 on the green', () => {
+    for (const block of [light, darkAttr, darkMedia]) {
+      expect(block).toHaveProperty('--lane-run');
+      expect(block['--capability-holds']).toBe('var(--success-fill)');
+      expect(block['--on-capability-holds']).toBe('var(--on-accent)');
+    }
+    for (const block of [light, darkAttr]) {
+      const [high, low] = [block['--on-accent'], block['--success-fill']]
+        .map((hex) => luminance(hex))
+        .sort((a, b) => b - a);
+
+      expect((high + 0.05) / (low + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   /* The budget battery and the usage bars - authored per theme like the
      flow-viz tokens, so dark can lift the red without the light figures
      moving. Each pairing must itself clear 4.5:1, in both themes. */

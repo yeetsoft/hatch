@@ -44,21 +44,24 @@ export const SEGMENTS = [
     `reader` picks the words: the board's (the default) or the client's.
     `listAll` puts all four in the legend, zeros too, and never says there is
     nothing to draw: the report's figure is the whole scope, and an empty bar
-    is still its answer. */
+    is still its answer. `legend={false}` is the bar alone, empty or not, for a
+    report lane, which says its count in words beside it. */
 export function CapabilityBar({
   counts,
   reader = 'team',
   listAll = false,
+  legend = true,
 }: {
   counts: CapabilityCounts;
   reader?: 'client' | 'team';
   listAll?: boolean;
+  legend?: boolean;
 }) {
   const word = (s: (typeof SEGMENTS)[number]) => (reader === 'client' ? s.client : s.label);
   const all = SEGMENTS.map((s) => ({ ...s, n: s.count(counts), word: word(s) }));
   const drawn = all.filter((s) => s.n > 0);
 
-  if (!listAll && drawn.length === 0) return <EmptyState message="This ambition has no capabilities yet." />;
+  if (legend && !listAll && drawn.length === 0) return <EmptyState message="This ambition has no capabilities yet." />;
 
   return (
     <>
@@ -73,14 +76,16 @@ export function CapabilityBar({
           <span key={s.cls} className={`hatch-ambition-segment hatch-ambition-${s.cls}`} style={{ flexGrow: s.n }} />
         ))}
       </div>
-      <ul className="hatch-ambition-legend">
-        {(listAll ? all : drawn).map((s) => (
-          <li key={s.cls}>
-            <span className={`hatch-ambition-swatch hatch-ambition-${s.cls}`} aria-hidden="true" />
-            {s.n} {s.word}
-          </li>
-        ))}
-      </ul>
+      {legend && (
+        <ul className="hatch-ambition-legend">
+          {(listAll ? all : drawn).map((s) => (
+            <li key={s.cls}>
+              <span className={`hatch-ambition-swatch hatch-ambition-${s.cls}`} aria-hidden="true" />
+              {s.n} {s.word}
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

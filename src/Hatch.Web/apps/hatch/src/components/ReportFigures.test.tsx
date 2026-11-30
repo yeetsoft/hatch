@@ -28,7 +28,17 @@ const totals = (over: Partial<AmbitionReportTotals> = {}): AmbitionReportTotals 
 
 const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionReport => ({
   to: NOW.toISOString(),
-  ambitions: Array.from({ length: rows }, () => ({}) as AmbitionReport['ambitions'][number]),
+  /* The figures only count the rows; the sheet's lanes under them read each
+     one, so a row holds the least a lane is drawn from. */
+  ambitions: Array.from(
+    { length: rows },
+    (_, i) =>
+      ({
+        progress: { key: `HA-${i + 1}`, title: 'Pay by card', startedAt: null, deliveries: [] },
+        finishedOn: null,
+        capabilities: { total: 1, holds: 0, inFlight: 0, waitsOnPerson: 0, notStarted: 1 },
+      }) as unknown as AmbitionReport['ambitions'][number],
+  ),
   totals: totals(over),
 });
 
