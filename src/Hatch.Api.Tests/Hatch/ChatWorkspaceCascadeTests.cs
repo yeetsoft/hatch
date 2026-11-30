@@ -327,11 +327,19 @@ public class ChatWorkspaceCascadeDatabaseTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-    private static ChatReportSchedulesController NewSchedules(HatchContext db) =>
-        new(db, new StubCaller(), new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero)), NullLogger<ChatReportSchedulesController>.Instance)
+    private static ChatReportSchedulesController NewSchedules(HatchContext db)
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero));
+
+        // The post-now route reads through a context of its own; these tests never post one.
+        return new ChatReportSchedulesController(
+            db, new StubCaller(), time, new ChatOutbox(db, time), new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
+            new global::Hatch.Api.Tests.Hatch.StubActorDirectory(), new DbContextOptionsBuilder<HatchContext>().Options,
+            NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
+    }
 
     private sealed class AcmeProvider : IChatProvider
     {

@@ -608,6 +608,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.PutReportSchedule",
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
+        "ChatReportSchedulesController.PostReport",
         "ChatReportSchedulesController.GetReportSchedules",
 
         // A related edge, cut the same way and for a different reason: under
@@ -915,6 +916,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.PutReportSchedule",
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
+        "ChatReportSchedulesController.PostReport",
 
         // Choosing a home screen is a person's own, never a key's or a
         // keyless runner's. See MeHomeController.PutHome.
@@ -1193,6 +1195,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.PutReportSchedule",
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
+        "ChatReportSchedulesController.PostReport",
     ];
 
     private static readonly string[] UserOutsideHatch =

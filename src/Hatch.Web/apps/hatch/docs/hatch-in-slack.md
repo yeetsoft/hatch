@@ -795,10 +795,11 @@ A schedule holds:
 A room holds at most one. Two rooms give a client's copy and a team's. Removing
 the room removes its schedule.
 
-Nothing posts yet. A schedule is stored and served, and Hatch works out when it
-next posts. The message it will post is written ([what the message
+A schedule does not post by itself yet. It is stored and served, and Hatch works
+out when it next posts. The message it will post is written ([what the message
 holds](#what-the-message-holds)). The job that posts it, the **Share** dialog and
-the line on a room's card come after it.
+the line on a room's card come after it. An admin can [post one report to a room
+now](#post-one-now), without waiting for a schedule.
 
 ### Who may set one
 
@@ -896,7 +897,43 @@ appears:
    "A note from the team on Alpha: …". A note is shown as it was written.
 6. **Open the report**, as above.
 
-A report with no ambitions is a title and the link, and nothing else.
+A report with no ambitions is a title and the link, and nothing else. Posting
+one now does not post it: see below.
+
+### Post one now
+
+An admin, as a person, can post the progress report to one room at once. Give
+it who it is written for (`client` or `team`), how many weeks it covers (1, 2 or
+4), and the time zone whose days it counts. The report is queued as one Slack
+message to that room and sent like any other: Hatch tries again on the same
+back-off if Slack refuses it, and drops it after a day unsent. It counts under
+**Waiting** and **Dropped** on the delivery line.
+
+- **It goes to the room asked for, whatever its switches say.** The room need
+  not have changelog, questions or problems on.
+- **It leaves the schedule alone.** A room's schedule, its next post and what that
+  covers are as they were. Posting one now does not count as a scheduled post.
+- **It covers every project the room carries,** which is its workspace's bound
+  projects when it takes every project, and the ones chosen for it otherwise.
+  That is so even where you may see only some of them: the message is the room's,
+  not yours, and nothing of the other projects is shown to you in the answer.
+  Epics filed in a project the room does not carry stay out.
+- **It covers today and the days before it,** from midnight in the zone you
+  give: with 1 week, today and the 6 days before; with 2, the 13 days; with 4, the
+  27. It ends now, to the second. Until a room's last scheduled post is
+  remembered, that is always the period; later it will start where that post
+  ended.
+- **Each post is its own message.** Two posts a minute apart are two messages. A
+  later post never edits an earlier one.
+- **Where nothing is running** in the room's projects and none finished in the
+  period, nothing is queued and the answer says so, so the room is not sent a
+  title and a link.
+
+The room must carry a project. A room that carries none is refused with "This
+room carries no project." A room that carries projects, none of which you may
+see, is not found. A key writes nothing: it gets `403` with `key_not_accepted`,
+and a person who is not an admin gets `403`. See [the API
+reference](api-reference#chat) for the route.
 
 #### When it is too long
 
