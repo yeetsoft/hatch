@@ -658,7 +658,9 @@ public class AmbitionReportControllerTests
     [Theory]
     [InlineData(null, null, "in these two weeks")]
     [InlineData("2026-11-02T12:00:00Z", null, "in these four weeks")]
-    [InlineData("2026-11-23T12:00:00Z", null, "in this period")]
+    [InlineData("2026-11-23T12:00:00Z", null, "in this week")]
+    [InlineData("2026-11-02T09:00:00Z", "2026-11-30T09:00:00Z", "in these four weeks")]
+    [InlineData("2026-11-23T09:00:00Z", "2026-12-05T09:00:00Z", "from 24 November to 5 December")]
     [InlineData("start", null, "since each ambition started")]
     public async Task ThePeriodWords_FollowTheRange_WithNoParameterOfTheirOwn(string? from, string? to, string words)
     {

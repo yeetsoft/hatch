@@ -6480,7 +6480,17 @@ input.hatch-inline-title-input {
 }
 
 .hatch-ambition-report-control select {
+  /* A named period is a fourth choice; on a phone its row must still fit. */
+  min-width: 0;
   max-width: 100%;
+}
+
+/* The one line under the toolbar where the report covers a past period: which
+   parts are as they stand today. */
+.hatch-ambition-report-past {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--t-meta);
+  overflow-wrap: anywhere;
 }
 
 /* Share has no label of its own, so it sits level with the other controls

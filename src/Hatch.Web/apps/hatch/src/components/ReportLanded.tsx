@@ -5,7 +5,7 @@ import { EpicChip } from './AmbitionLanes';
 import { ProseClamp } from './ProseClamp';
 import {
   hasLanded,
-  LANDED_HEADING,
+  landedHeading,
   landedGroups,
   NOTHING_LANDED,
   type LandedBadge,
@@ -33,6 +33,7 @@ export function ReportLanded({
   now,
   offsetMinutes,
   statuses = [],
+  words = 'in these two weeks',
 }: {
   report: AmbitionReport | null;
   reader: Reader;
@@ -41,6 +42,8 @@ export function ReportLanded({
   /** The board's columns, which say where each open epic stands. Until they
       land, or where the read fails, no open epic is drawn. */
   statuses?: Status[];
+  /** The period's words, which the heading says: "Landed in these two weeks". */
+  words?: string;
 }) {
   const headingId = useId();
 
@@ -54,7 +57,7 @@ export function ReportLanded({
   return (
     <section className="hatch-ambition-landed" aria-labelledby={headingId}>
       <h3 className="hatch-ambition-landed__heading" id={headingId}>
-        {LANDED_HEADING}
+        {landedHeading(words)}
       </h3>
 
       {groups.length === 0 ? (

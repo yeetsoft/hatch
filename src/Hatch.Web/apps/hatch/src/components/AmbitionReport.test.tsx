@@ -184,6 +184,62 @@ describe('the masthead follows the period', () => {
   });
 });
 
+describe('a report that names its dates', () => {
+  const THEN = new Date(2027, 0, 30, 12, 0);
+  const PERIOD = { from: new Date(2027, 0, 2), to: new Date(2027, 0, 15) };
+
+  const named = (over: { reader?: 'client' | 'team'; period?: { from: Date | null; to: Date } } = {}) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <AmbitionReportBody
+          projects={[project(1, 'Alpha')]}
+          isScoped={false}
+          now={THEN}
+          covering="dates"
+          period={over.period ?? PERIOD}
+          datesName="2 – 15 January"
+          words="in these two weeks"
+          reader={over.reader}
+          onView={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+  it('draws the period as a fourth choice, the one chosen', () => {
+    const html = named();
+
+    expect(html).toContain('<option value="dates" selected="">2 – 15 January</option>');
+    expect(html.indexOf('value="start"')).toBeLessThan(html.indexOf('value="dates"'));
+  });
+
+  it('draws no fourth choice where the address names no dates', () => {
+    expect(body([project(1, 'Alpha')])).not.toContain('value="dates"');
+  });
+
+  it('dates the masthead with the day the period ended in, and names the period', () => {
+    expect(text(named())).toContain('|Progress report|Alpha|15 January 2027|Covering 2 – 15 January 2027|');
+    expect(named()).toContain('dateTime="2027-01-15"');
+  });
+
+  it('says in one line that it is a past period, and which parts are as they stand today', () => {
+    const line = /<p class="hatch-ambition-report-past[^>]*>([^<]*)<\/p>/.exec(named())?.[1] ?? '';
+
+    expect(line).toContain('This report covers a past period.');
+    expect(line).toContain('as they stand today');
+    expect(line).not.toContain('spend');
+    expect(/hatch-ambition-report-past[^>]*>([^<]*)</.exec(named({ reader: 'team' }))?.[1]).toContain('the spend');
+    expect(named().indexOf('hatch-ambition-report-toolbar')).toBeLessThan(named().indexOf('hatch-ambition-report-past'));
+  });
+
+  it('draws no such line, and today, where the period ends today', () => {
+    const html = named({ period: { from: new Date(2027, 0, 17), to: new Date(2027, 0, 30) } });
+
+    expect(html).not.toContain('hatch-ambition-report-past');
+    expect(text(html)).toContain('|30 January 2027|Covering 17 – 30 January 2027|');
+    expect(body([project(1, 'Alpha')])).not.toContain('hatch-ambition-report-past');
+  });
+});
+
 describe('the foot of the report', () => {
   /* The least a lane and the figures are drawn from; the read is the server's,
      and its `readAt` is the moment the line names. */

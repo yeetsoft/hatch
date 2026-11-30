@@ -1089,10 +1089,15 @@ title; `Team` says "hold" and puts the key after each title, as in "Stock counts
   capabilities were added on 8 January." A finished ambition gets none.
 
 The period's words are read from the range, with no parameter of their own:
-`from=start` says "since each ambition started", a range of fourteen days (or no
-`from`) says "in these two weeks", twenty-eight says "in these four weeks", and
-any other says "in this period". A day of slack either side keeps a clock change
-from altering them. A date reads day then month in full on the reader's own day,
+`from=start` says "since each ambition started". Any other range is named from
+its first whole day to the day it ends in, on the reader's days (`offsetMinutes`):
+the day `from` falls on where `from` is in the first hour of it, else the next
+day, and the day `to` falls on; where no whole day comes before the last, the
+last day alone. Seven days says "in this week", fourteen "in these two weeks",
+twenty-eight "in these four weeks", one "on 29 January", and any other "from 2 to
+15 January" ("from 23 November to 6 December" over a month end, and "from 20
+December 2026 to 2 January", with the year, where the first day's is not the
+last's). The first hour keeps a clock change from altering them. A date reads day then month in full on the reader's own day,
 and carries its year only where that is not the year of `to`.
 
 ## Attachments, images and import

@@ -83,7 +83,7 @@ const MONTHS = [
   'December',
 ] as const;
 
-const dayAndMonth = (date: Date): string => `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+export const dayAndMonth = (date: Date): string => `${date.getDate()} ${MONTHS[date.getMonth()]}`;
 
 /** "29 November 2026", on the reader's own day. */
 export function reportDate(date: Date): string {
@@ -113,8 +113,10 @@ export function isoDay(date: Date): string {
 
 /** A period in words, saying once what both ends share: "16 – 29 November
     2026", "23 November – 6 December 2026", and both years where it crosses
-    one. */
+    one. One day is that day alone: "29 November 2026". */
 export function reportRange({ from, to }: ReportPeriod): string {
+  if (isoDay(from) === isoDay(to)) return reportDate(to);
+
   if (from.getFullYear() !== to.getFullYear()) return `${reportDate(from)} – ${reportDate(to)}`;
   if (from.getMonth() !== to.getMonth()) return `${dayAndMonth(from)} – ${reportDate(to)}`;
 
