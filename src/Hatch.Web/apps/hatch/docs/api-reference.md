@@ -878,8 +878,8 @@ entry, a delivery, a closed epic, a filed epic and each delivered capability in
 `Period` fall on; it changes no figure and no instant, so `Likely` is instants
 and the client draws its days. Each row carries `Key`, `ProjectKey`, `Title`,
 `StartedAt` (null until the ambition has started), `From`, `To`, `Now`,
-`AtStart`, `Moved`, `Because`, `Period`, `Deliveries`, `ScopeSteps` and
-`OpenEpics`. `Now`
+`AtStart`, `Moved`, `Because`, `Period`, `Deliveries`, `ScopeSteps`,
+`OpenEpics` and `Capabilities`. `Now`
 is `Scope` (capabilities added and not removed by `to`), `Delivered` (those whose newest
 verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
 since `StartedAt`, the days read as one until a day has passed; null where
@@ -929,6 +929,27 @@ neither of the two. `OpenEpics` is every open epic under the ambition when the
 read is made, whatever `to` says, the same ones in the same order as the
 `/ambitions` row's `Open`: `Key`, `Title`, `FiledOn` (the reader's day of
 `createdAt`), `StatusId`, `StatusName`, `WaitsOnPerson`, `Why` and `Serves`.
+
+`Capabilities` has one entry per capability the ambition has when the read is
+made, in position order, each with `Id`, `Position`, `ShortName`, `Stage`,
+`WaitsOnPerson` and `EpicKeys`. `ShortName` is the capability's written name, or
+the start of its statement where it has none. `EpicKeys` are the keys of the
+open epics serving it, each one of the row's own `OpenEpics`, in that order; an
+epic the reader's scope hides is not named. `Stage` is the first of these that
+is true: `delivered` (its newest verdict holds, whatever its epics say),
+`not_started` (no open epic serves it), `in_review` (an open epic serving it
+stands in the review column or right of it), `building` (one stands in the
+implementation column or right of it) and `planned` (otherwise, which includes a
+board with no implementation column). Where two epics serve one capability the
+furthest along decides. An open epic is neither terminal nor deferred, an epic
+serves only capabilities of its own ambition, and no column is found by its
+name. `WaitsOnPerson` is true when the capability does not hold, open epics
+serve it, and every one of them waits on a person. These are the rules behind
+the four counts on the `/ambitions` row, so on the same data `delivered`
+entries number `Holds`, `not_started` entries number `NotStarted`, the other
+three stages together number `InFlight` plus `WaitsOnPerson`, and entries with
+`WaitsOnPerson` number the row's `WaitsOnPerson`. `from` and `to` move no entry:
+the newest verdict and the open epics are read when the read is made.
 
 ## Attachments, images and import
 
