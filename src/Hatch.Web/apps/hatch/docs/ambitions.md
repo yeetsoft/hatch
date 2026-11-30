@@ -1082,7 +1082,8 @@ Every mark has a tooltip, which opens when the pointer rests on the mark or when
 the keyboard reaches it: **Tab** moves from mark to mark, and **Escape** closes
 the tooltip. A touch does not open one. The bar's says "Started 3 Nov, 26 days
 so far", or the start, the finish and the days between. A dot's says the day,
-each capability delivered that day by its statement, and under **Landed** each
+each capability delivered that day by its statement, with its written name first
+where it has one, and under **Landed** each
 epic that reached a closing column that day, by its title; the team also reads
 the epic's key. A merged dot lists each of its days. The range's says "Likely to
 finish between 25 and 30 January, at the pace so far"; where it rests on one

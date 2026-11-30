@@ -934,8 +934,9 @@ period](ambitions#what-landed-in-the-period) for what is left out.
 The last three fields are the history a chart is drawn from. `Deliveries` has one
 entry per day, in the reader's offset, on which the unbroken run of holds began
 for a capability in scope and delivered at `to`, oldest first: `Day` (a date such
-as `2026-11-27`), `Count`, `Capabilities` (each `Id`, `Position` and
-`Statement` as it reads now, by position) and `Landed` (each `Key` and `Title`),
+as `2026-11-27`), `Count`, `Capabilities` (each `Id`, `Position`, `Name` (its
+written name, or null where it has none) and `Statement` as it reads now, by
+position) and `Landed` (each `Key` and `Title`),
 the epics directly under the ambition whose `closedAt` falls on that day, first
 closed first. A day with no delivery has no entry, whatever landed on it.
 `ScopeSteps` has one entry per instant, up to `to`, at which the scope count
