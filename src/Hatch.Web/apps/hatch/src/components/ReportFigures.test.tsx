@@ -45,6 +45,7 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
           title: 'Pay by card',
           startedAt: null,
           deliveries: [],
+          period: { delivered: [], epics: [], stories: [] },
           now: { likely: null, reason: 'too-early', needs: 3 },
           atStart: { likely: null },
           moved: null,

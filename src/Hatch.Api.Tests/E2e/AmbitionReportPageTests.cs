@@ -30,7 +30,8 @@ namespace Hatch.Api.Tests.E2e;
 /// the figures' (<c>TheFigures_*</c>), which do not hold the clock: the
 /// server's is real, so what they seed is dated back from it. HA-2889 adds the
 /// lanes' (<c>TheLanes_*</c>), dated the same way, and HA-2890 the likely
-/// finish's on them (<c>TheForecast_*</c>).</para>
+/// finish's on them (<c>TheForecast_*</c>), and HA-2872 the cases for what
+/// landed under them (<c>TheLanded_*</c>).</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -1759,6 +1760,417 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await db.SaveChangesAsync();
 
         return new EpicsSeed(now, epics.Select(e => e.Key).ToArray(), titles, before.Name, implementation.Name, after.Name);
+    }
+
+    // ---- What landed (HA-2872) ----
+
+    private const string Landed = ".hatch-ambition-landed";
+    private const string TitlePaying = "Orders paid by card";
+    private const string TitleIdle = "Same day quotes";
+    private const string ShippedNoted = "Card form at checkout";
+    private const string ShippedBare = "Card receipts";
+    private const string OpenRefunds = "Refunds without a phone call, from the order page or from the receipt a customer was sent";
+    private const string StoryType = "A customer types a card";
+    private const string StorySave = "A customer saves a card";
+    private const string StoryRefund = "A clerk refunds a sale";
+    private const string LongWord = "Reconciliationandfulfilmentandsettlementandchargebackservicesforeveryprovider";
+
+    private const string ReleaseNote =
+        "Customers can **pay by card** in one step.\n\n- Saved cards\n- A receipt by email\n\n"
+        + "```\nPOST /payments { \"amount\": 100, \"currency\": \"EUR\", \"reference\": \"a long reference that does not wrap\" }\n```\n\n"
+        + "| Provider | Settles | Refunds | Chargebacks | Currencies |\n|---|---|---|---|---|\n| First | next day | same day | manual | all |\n\n"
+        + LongWord;
+
+    /// <summary>The section's groups, epics, badges and stories, where they lie and the colours each is meant to read, in one script so they are one moment.</summary>
+    private const string LandedScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const fill = (value) => {
+            const probe = document.body.appendChild(document.createElement('span'));
+            probe.style.backgroundColor = value;
+            const read = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return read;
+          };
+          const section = document.querySelector('.hatch-ambition-landed');
+          const page = document.querySelector('.hatch-page');
+          const text = (el, selector) => el.querySelector(selector)?.textContent ?? null;
+          const ground = (el) => (el ? getComputedStyle(el).backgroundColor : null);
+          const groups = [...section.querySelectorAll('.hatch-ambition-landed__group')].map((g) => ({
+            title: text(g, '.hatch-ambition-landed__ambition'),
+            count: text(g, '.hatch-ambition-landed__count'),
+            epics: [...g.querySelectorAll('.hatch-ambition-landed__epic')].map((li) => {
+              const line = li.querySelector('.hatch-ambition-landed__line');
+              const note = li.querySelector('.hatch-ambition-landed__note');
+              return {
+                title: text(li, '.hatch-ambition-landed__title'),
+                box: box(li),
+                shipped: text(line, '.hatch-visually-hidden'),
+                day: text(line, '.hatch-ambition-landed__day'),
+                tick: ground(line.querySelector('.hatch-ambition-landed__tick')),
+                chip: text(line, '.hatch-ambition-chip'),
+                note: note ? {
+                  box: box(note),
+                  bold: text(note, 'strong'),
+                  items: [...note.querySelectorAll('li')].map((i) => i.textContent),
+                  table: note.querySelector('table') !== null,
+                  brokenHeads: [...note.querySelectorAll('th')].filter((th) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(th);
+                    return range.getClientRects().length > 1;
+                  }).length,
+                  code: note.querySelector('pre') !== null,
+                  words: note.textContent,
+                } : null,
+                badges: [...li.querySelectorAll('.hatch-ambition-landed__badge')].map((b) => {
+                  const number = b.querySelector('.hatch-ambition-landed__number');
+                  return {
+                    text: b.textContent,
+                    name: b.getAttribute('aria-label'),
+                    box: box(b),
+                    ground: ground(number),
+                    ink: getComputedStyle(number).color,
+                  };
+                }),
+                stories: [...li.querySelectorAll('.hatch-ambition-landed__story')].map((s) => ({
+                  day: text(s, '.hatch-ambition-landed__day'),
+                  title: text(s, '.hatch-ambition-landed__story-title'),
+                  box: box(s),
+                })),
+              };
+            }),
+          }));
+          return {
+            heading: text(section, 'h3'),
+            groups,
+            section: box(section),
+            lanes: box(document.querySelector('.hatch-ambition-lanes')),
+            sheet: box(document.querySelector('.hatch-ambition-report-sheet')),
+            keys: section.querySelectorAll('.hatch-ambition-lane__key').length,
+            links: [...section.querySelectorAll('.hatch-ambition-landed__link')].map((a) => a.getAttribute('href')),
+            holds: fill('var(--capability-holds)'),
+            flight: fill('var(--capability-in-flight)'),
+            card: fill('var(--card)'),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLanded_ReadsAtTheDesktopProfile() => RunLandedAsync("AmbitionLandedDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLanded_ReadsAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunLandedAsync("AmbitionLandedPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2872's page criteria, rendered: <c>What landed</c> under the lanes. One
+    /// ambition with two shipped epics - one with a release note and one without
+    /// - and an open epic serving fourteen capabilities, each with stories that
+    /// landed, and a second ambition with nothing landed. The header, the note,
+    /// the badges, the stories and their colours are read for the client and for
+    /// the team, in light and in dark, and nothing scrolls sideways. A badge's
+    /// tooltip is opened by the keyboard, and on a desk by the pointer too. The
+    /// team's link keeps the tab's scope, and the report is read once.
+    /// </summary>
+    private async Task RunLandedAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing what landed", () => SeedLandedAsync(baseUrl, harness.Services));
+
+            var reads = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report&scope=ALP", context =>
+            {
+                context.Request += (_, request) =>
+                {
+                    var path = new Uri(request.Url).AbsolutePath;
+                    if (path.StartsWith("/api/ambitions", StringComparison.Ordinal)) lock (reads) reads.Add(path);
+                };
+                return Task.CompletedTask;
+            }, reducedMotion: true);
+            // The open epic is last to be drawn, since it waits on the columns' read.
+            await harness.WaitForVisibleAsync(deadline, $"{Landed} .hatch-ambition-chip");
+            // The app scrolls its own box, so a screenshot holds the section only in a tall window.
+            await harness.SetViewportAsync(deadline, phone ? 393 : 1280, 2600);
+
+            // Each day as the page's own browser says it, by how many days ago it was.
+            var words = new Dictionary<int, string>();
+            foreach (var ago in new[] { 2, 5, 6, 8, 9 })
+            {
+                var day = await harness.EvaluateAsync<JsonElement>(
+                    deadline, $"reading the day {ago} days ago",
+                    "(at) => { const d = new Date(at); return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear(), thisYear: new Date().getFullYear() }; }",
+                    seeded.Now.AddDays(-ago).ToString("O"));
+                words[ago] = $"{day.GetProperty("day").GetInt32()} {Months[day.GetProperty("month").GetInt32()]}"
+                    + (day.GetProperty("year").GetInt32() == day.GetProperty("thisYear").GetInt32() ? "" : $" {day.GetProperty("year").GetInt32()}");
+            }
+
+            foreach (var reader in new[] { "Client", "Team" })
+            {
+                if (reader == "Team")
+                {
+                    await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+                    await WaitForReaderAsync(harness, deadline, "Team");
+                }
+
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    await SetThemeAsync(harness, deadline, theme);
+                    var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring what landed, {reader} {theme}", LandedScript);
+                    output.WriteLine($"{profileName} {reader} {theme}: {m}");
+                    output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-landed-{profileName}-{reader.ToLowerInvariant()}-{theme}")}");
+
+                    AssertLanded(m, seeded, words, reader == "Team", phone);
+
+                    foreach (var badge in m.GetProperty("groups")[0].GetProperty("epics").EnumerateArray()
+                                 .SelectMany(e => e.GetProperty("badges").EnumerateArray()))
+                    {
+                        var contrast = Contrast(badge.GetProperty("ink").GetString()!, badge.GetProperty("ground").GetString()!);
+                        Assert.True(contrast >= 4.5, $"a badge's number is {contrast:0.00}:1 on its fill in {theme}");
+                    }
+                }
+
+                await ReadBadgeTooltipAsync(harness, deadline, reader == "Team", phone);
+            }
+
+            // One read of the report, whoever it is written for, and no other read of the ambitions.
+            lock (reads) Assert.Equal(["/api/ambitions/report"], reads);
+
+            // The team's link opens the issue under the tab's scope.
+            await harness.ClickAsync(deadline, $"{Landed} .hatch-ambition-landed__link:has-text(\"{StoryType}\")");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the story's page, still in scope",
+                "(key) => location.pathname === `/issues/${key}` && new URLSearchParams(location.search).get('scope') === 'ALP'",
+                seeded.TypeKey);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The section as a reader sees it on this profile.</summary>
+    private static void AssertLanded(JsonElement m, LandedSeed s, Dictionary<int, string> words, bool team, bool phone)
+    {
+        static double Of(JsonElement el, string box, string side) => el.GetProperty(box).GetProperty(side).GetDouble();
+        static string? Text(JsonElement el, string name) => el.GetProperty(name).GetString();
+
+        string Named(string title) => team ? $"{title} {s.Keys[title]}" : title;
+
+        Assert.Equal("What landed", Text(m, "heading"));
+        Assert.True(Of(m, "section", "top") >= Of(m, "lanes", "bottom") - Tolerance, $"the section is not under the lanes: {m}");
+
+        // The ambition with nothing landed has no group.
+        var group = Assert.Single(m.GetProperty("groups").EnumerateArray().ToList());
+        Assert.Equal(Named(TitlePaying), Text(group, "title"));
+        Assert.Equal("2 epics shipped, 3 stories landed", Text(group, "count"));
+
+        var epics = group.GetProperty("epics").EnumerateArray().ToList();
+        Assert.Equal([Named(ShippedNoted), Named(ShippedBare), Named(OpenRefunds)], epics.Select(e => Text(e, "title")));
+        var (noted, bare, open) = (epics[0], epics[1], epics[2]);
+
+        foreach (var (epic, ago) in new[] { (noted, 5), (bare, 8) })
+        {
+            Assert.Equal("Shipped", Text(epic, "shipped"));
+            Assert.Equal(words[ago], Text(epic, "day"));
+            Assert.Equal(m.GetProperty("holds").GetString(), Text(epic, "tick"));
+            Assert.Equal(JsonValueKind.Null, epic.GetProperty("chip").ValueKind);
+        }
+
+        // The note whole, as markdown; the epic without one shows its title alone.
+        var note = noted.GetProperty("note");
+        Assert.Equal("pay by card", Text(note, "bold"));
+        Assert.Equal(["Saved cards", "A receipt by email"], note.GetProperty("items").EnumerateArray().Select(i => i.GetString()));
+        Assert.True(note.GetProperty("table").GetBoolean() && note.GetProperty("code").GetBoolean(), $"the note lost its table or its code: {m}");
+        Assert.Equal(0, note.GetProperty("brokenHeads").GetInt32());
+        Assert.Contains(LongWord, Text(note, "words"));
+        Assert.True(Of(note, "box", "right") <= Of(m, "sheet", "right") + Tolerance, $"the note runs past the sheet: {m}");
+        Assert.Equal(JsonValueKind.Null, bare.GetProperty("note").ValueKind);
+        Assert.Empty(bare.GetProperty("badges").EnumerateArray());
+
+        // A green badge for what a shipped epic serves and holds; the second it serves does not hold.
+        var green = Assert.Single(noted.GetProperty("badges").EnumerateArray().ToList());
+        Assert.Equal("1", Text(green, "text"));
+        Assert.Equal(m.GetProperty("holds").GetString(), Text(green, "ground"));
+        Assert.Equal($"Capability 1: {TitlePaying}, part 1, {(team ? "holds" : "Delivered")}", Text(green, "name"));
+
+        // Blue ones for everything the open epic serves, and the chart's chip.
+        Assert.Equal(team ? s.Implementation : "Building", Text(open, "chip"));
+        Assert.Equal(JsonValueKind.Null, open.GetProperty("shipped").ValueKind);
+        var blue = open.GetProperty("badges").EnumerateArray().ToList();
+        Assert.Equal(Enumerable.Range(3, 14).Select(n => n.ToString()), blue.Select(b => Text(b, "text")));
+        Assert.All(blue, b => Assert.Equal(m.GetProperty("flight").GetString(), Text(b, "ground")));
+        Assert.Equal($"Capability 3: {TitlePaying}, part 3, {(team ? "in flight" : "In progress")}", Text(blue[0], "name"));
+        Assert.All(blue, b => Assert.True(Of(b, "box", "right") <= Of(m, "sheet", "right") + Tolerance, $"a badge runs past the sheet: {m}"));
+
+        if (phone)
+        {
+            Assert.True(blue.Select(b => Math.Round(Of(b, "box", "top"))).Distinct().Count() > 1, $"the badge row did not wrap: {m}");
+            Assert.All(blue, b => Assert.True(
+                Of(b, "box", "width") >= 44 - Tolerance && Of(b, "box", "height") >= 44 - Tolerance, $"a badge's target is under 44px: {m}"));
+        }
+
+        // The stories under their epic, newest first, each with its day.
+        string[] Stories(JsonElement epic) => epic.GetProperty("stories").EnumerateArray().Select(x => $"{Text(x, "day")} {Text(x, "title")}").ToArray();
+        Assert.Equal([$"{words[6]} {Named(StoryType)}", $"{words[9]} {Named(StorySave)}"], Stories(noted));
+        Assert.Empty(Stories(bare));
+        Assert.Equal([$"{words[2]} {Named(StoryRefund)}"], Stories(open));
+
+        // The client reads no key and has nothing to press through to; the team has one of each for every title.
+        var links = m.GetProperty("links").EnumerateArray().Select(l => l.GetString()!).ToList();
+        Assert.Equal(team ? 7 : 0, m.GetProperty("keys").GetInt32());
+        Assert.Equal(team ? 7 : 0, links.Count);
+        if (team) Assert.All(links, l => Assert.StartsWith("/issues/ALP-", l));
+
+        AssertFits(m);
+    }
+
+    /// <summary>The second badge's tooltip: by the keyboard, and on a desk by the pointer first. A touch screen's pointer opens none.</summary>
+    private async Task ReadBadgeTooltipAsync(E2eHarness harness, Deadline deadline, bool team, bool phone)
+    {
+        await SetThemeAsync(harness, deadline, "light");
+        var badge = harness.Page!.Locator($"{Landed} .hatch-ambition-landed__badge--flight >> nth=0");
+        var words = new[] { $"{TitlePaying}, part 3", team ? "in flight" : "In progress" };
+
+        async Task ReadAsync(string by)
+        {
+            await harness.WaitForFunctionAsync(
+                deadline, $"waiting for the badge's tooltip by {by}",
+                "() => document.querySelector('.hatch-callout__heading')?.textContent === 'Capability 3'");
+            var said = await harness.EvaluateAsync<string[]>(
+                deadline, "reading the tooltip", "() => [...document.querySelectorAll('.hatch-callout__body p')].map((p) => p.textContent)");
+            Assert.Equal(words, said);
+        }
+
+        if (!phone)
+        {
+            await deadline.BoundAsync("resting on a badge", () => badge.HoverAsync());
+            await ReadAsync("the pointer");
+            await deadline.BoundAsync("moving off", () => harness.Page!.Mouse.MoveAsync(0, 0));
+            await harness.WaitForHiddenAsync(deadline, Callout);
+        }
+
+        // The keyboard arrives from the badge before it, the shipped epic's own.
+        await deadline.BoundAsync("focusing the badge before", () => harness.Page!.Locator($"{Landed} .hatch-ambition-landed__badge--holds").FocusAsync());
+        await harness.PressKeyAsync(deadline, "Escape");
+        await deadline.BoundAsync("focusing the badge", () => badge.FocusAsync());
+        await ReadAsync("the keyboard");
+        output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-landed-tooltip-{(phone ? "phone" : "desktop")}-{(team ? "team" : "client")}")}");
+        await deadline.BoundAsync("leaving the badge", () => badge.BlurAsync());
+        await harness.WaitForHiddenAsync(deadline, Callout);
+    }
+
+    /// <summary>What the landed case filed: the instant every date was put back from, each title's key, a story's key and the open epic's column.</summary>
+    private sealed record LandedSeed(DateTimeOffset Now, Dictionary<string, string> Keys, string TypeKey, string Implementation);
+
+    /// <summary>
+    /// An ambition under way with sixteen capabilities, the first of them holding.
+    /// Under it: an epic shipped 5 days ago with a release note, serving the first
+    /// two, with stories landed 6 and 9 days ago; an epic shipped 8 days ago with
+    /// no note and no story; and an open epic serving the other fourteen, with a
+    /// story landed 2 days ago. A second ambition under way has nothing landed.
+    /// </summary>
+    private static async Task<LandedSeed> SeedLandedAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board.FirstOrDefault(s => s.IsImplementation && !s.IsTerminal) ?? board[board.IndexOf(terminal) - 2];
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+        var now = DateTimeOffset.UtcNow;
+        var filed = new Dictionary<string, IssueDto>();
+
+        async Task<IssueDto> FileAsync(string type, string title, string? parent) =>
+            filed[title] = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, type, title, null, parent, null, null));
+
+        var paying = await FileAsync("ambition", TitlePaying, null);
+        var idle = await FileAsync("ambition", TitleIdle, null);
+
+        var capabilities = new List<long>();
+        for (var i = 1; i <= 16; i++)
+            capabilities.Add((await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                http, $"/api/issues/{paying.Key}/capabilities", new($"{TitlePaying}, part {i}", "Look at it and count"))).Id);
+        await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+            http, $"/api/issues/{idle.Key}/capabilities", new($"{TitleIdle}, part 1", "Look at it and count"));
+        await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(
+            http, $"/api/issues/{paying.Key}/capabilities/{capabilities[0]}/verdicts", new("holds", "the staging flow", "aaa1111"));
+
+        var noted = await FileAsync("epic", ShippedNoted, paying.Key);
+        var bare = await FileAsync("epic", ShippedBare, paying.Key);
+        var refunds = await FileAsync("epic", OpenRefunds, paying.Key);
+        var type = await FileAsync("story", StoryType, noted.Key);
+        await FileAsync("story", StorySave, noted.Key);
+        await FileAsync("story", StoryRefund, refunds.Key);
+
+        foreach (var (epic, serves) in new[] { (noted, capabilities.Take(2)), (refunds, capabilities.Skip(2)) })
+        {
+            using var response = await http.PutAsJsonAsync($"/api/issues/{epic.Key}/serves", new IssueServesWriteRequest([.. serves]), Web);
+            Assert.True(response.IsSuccessStatusCode, $"PUT /api/issues/{epic.Key}/serves answered {(int)response.StatusCode}");
+        }
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        async Task<EfHatchIssue> IssueAsync(string title)
+        {
+            Assert.True(IssueKey.TryParse(filed[title].Key, out var projectKey, out var number));
+            return await db.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        foreach (var title in new[] { TitlePaying, TitleIdle })
+        {
+            var ambition = await IssueAsync(title);
+            ambition.StatusId = implementation.Id;
+            ambition.StartedAt = now.AddDays(-60);
+        }
+
+        (await IssueAsync(OpenRefunds)).StatusId = implementation.Id;
+        foreach (var (title, ago) in new[] { (ShippedNoted, 5), (ShippedBare, 8), (StoryType, 6), (StorySave, 9), (StoryRefund, 2) })
+        {
+            var closed = await IssueAsync(title);
+            closed.StatusId = terminal.Id;
+            closed.ClosedAt = now.AddDays(-ago);
+        }
+
+        (await IssueAsync(ShippedNoted)).ReleaseNote = ReleaseNote;
+
+        await db.SaveChangesAsync();
+
+        return new LandedSeed(now, filed.ToDictionary(f => f.Key, f => f.Value.Key), type.Key, implementation.Name);
     }
 
     // ---- The likely finish on each lane (HA-2890) ----
