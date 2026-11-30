@@ -283,6 +283,87 @@ public class AmbitionProgressTests
         AssertInstant(Day(90), now.Likely.To);
     }
 
+    // ---- The runs ----
+
+    [Fact]
+    public void Runs_AreTheDeliveredCapabilities_EachFromTheStartOfItsRun()
+    {
+        // 1 holds from day 2 and is judged to hold again. 2 holds, breaks and holds from day 8.
+        // 3 holds and stops. 4 holds and is removed. 5 is never judged. 6 holds after the instant.
+        var h = History.OfScope(6).Holds(1, 2).Holds(2, 3).Holds(3, 3).Holds(4, 3).DoesNotHold(2, 5)
+            .DoesNotHold(3, 6).Removed(4, 7).Holds(2, 8).Holds(1, 9).Holds(6, 11);
+
+        var runs = AmbitionProgress.Runs(h.Events, Day(10)).OrderBy(r => r.CapabilityId);
+
+        Assert.Equal([(1L, Day(2)), (2L, Day(8))], runs);
+    }
+
+    // ---- The scope steps ----
+
+    private static (DateTimeOffset At, int Scope)[] Steps(History h, double day) =>
+        AmbitionProgress.ScopeSteps(h.Events, Day(day)).Select(s => (s.At, s.Scope)).ToArray();
+
+    [Fact]
+    public void ScopeSteps_HaveOneStepPerChange_OldestFirst_UpToTheInstant()
+    {
+        var h = new History().Added(1, 0).Added(2, 3).Removed(1, 5).Added(3, 12);
+
+        Assert.Equal([(Day(0), 1), (Day(3), 2), (Day(5), 1)], Steps(h, 10));
+    }
+
+    [Fact]
+    public void ScopeSteps_AreEmpty_WhereNothingWasEverInScope()
+    {
+        Assert.Empty(Steps(new History(), 10));
+    }
+
+    [Fact]
+    public void ScopeSteps_ComeBackToZero_WhereTheLastCapabilityIsRemoved()
+    {
+        var h = new History().Added(1, 0).Removed(1, 2);
+
+        Assert.Equal([(Day(0), 1), (Day(2), 0)], Steps(h, 10));
+    }
+
+    [Fact]
+    public void ASecondAdd_AndARemovalOfAnAbsentId_MakeNoStep()
+    {
+        var h = new History().Added(1, 0).Added(1, 2).Removed(7, 3).Holds(1, 4);
+
+        Assert.Equal([(Day(0), 1)], Steps(h, 10));
+    }
+
+    [Fact]
+    public void EventsAtOneInstant_MakeOneStep_WithTheCountTheyLeave()
+    {
+        var h = new History().Added(1, 0).Added(2, 0).Added(3, 0).Removed(3, 4).Added(4, 4).Added(5, 4);
+
+        Assert.Equal([(Day(0), 3), (Day(4), 4)], Steps(h, 10));
+    }
+
+    [Fact]
+    public void AnInstantThatLeavesTheCountAsItWas_MakesNoStep()
+    {
+        var h = new History().Added(1, 0).Removed(1, 4).Added(2, 4);
+
+        Assert.Equal([(Day(0), 1)], Steps(h, 10));
+    }
+
+    // ---- The reader's day ----
+
+    [Theory]
+    [InlineData(0, 6)]
+    [InlineData(59, 6)]
+    [InlineData(60, 7)]
+    [InlineData(-1380, 6)]
+    [InlineData(-1381, 5)]
+    public void DayOf_IsTheDayInTheReadersOffset(int offsetMinutes, int day)
+    {
+        var at = new DateTimeOffset(2026, 11, 6, 23, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(new DateOnly(2026, 11, day), AmbitionProgress.DayOf(at, offsetMinutes));
+    }
+
     // ---- Edges ----
 
     [Fact]

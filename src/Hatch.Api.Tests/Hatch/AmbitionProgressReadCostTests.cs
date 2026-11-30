@@ -6,12 +6,14 @@ using Microsoft.Extensions.Time.Testing;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The progress read sends the same statements for two ambitions as for twenty (HA-2864):
-/// the ambitions are one read and their events another, whatever the scope. Counted on
-/// Postgres, the way <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
+/// The progress read sends the same statements for two ambitions as for twenty (HA-2864,
+/// HA-2866): the ambitions, their events, capabilities, open epics, links and closed epics
+/// are each read once, whatever the scope. Counted on Postgres, the way
+/// <see cref="AmbitionsReadCostTests"/> counts the Ambitions read.
 ///
 /// <para>Both seeds give every ambition capabilities that were added, judged to hold, judged
-/// not to hold, held again and removed, as events, so every kind the read looks at is read at both sizes.</para>
+/// not to hold, held again and removed, as events, an open epic that serves one of them and
+/// an epic closed on a delivery day, so every statement the read can send is sent at both sizes.</para>
 ///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every
 /// seed, so it must never name a database anybody uses.</para>
@@ -56,6 +58,9 @@ public class AmbitionProgressReadCostTests
             // Three capabilities were added, one removed after it held and one broke and held again:
             // two in scope, both delivered.
             Assert.All(rows, r => Assert.Equal((2, 2, 0), (r.Now.Scope, r.Now.Delivered, r.Now.Remaining)));
+            // Delivered on two days, with the closed epic on the first; the open epic serves one.
+            Assert.All(rows, r => Assert.Equal([1, 0], r.Deliveries.Select(d => d.Landed.Count)));
+            Assert.All(rows, r => Assert.Equal([1], Assert.Single(r.OpenEpics).Serves));
         });
 
         return measured.Statements;
@@ -72,7 +77,8 @@ public class AmbitionProgressReadCostTests
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
         var doing = new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true };
-        db.AddRange(project, todo, doing);
+        var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
+        db.AddRange(project, todo, doing, done);
         await db.SaveChangesAsync();
 
         for (var n = 1; n <= ambitions; n++)
@@ -117,6 +123,20 @@ public class AmbitionProgressReadCostTests
 
             // The row a read of the bar would find; the removed capability's row is gone with it.
             db.Capabilities.RemoveRange(db.Capabilities.Local.Where(c => c.Id == ids[2]));
+            await db.SaveChangesAsync();
+
+            EfHatchIssue Epic(int number, int statusId, DateTimeOffset? closedAt) => new()
+            {
+                ProjectId = project.Id, Number = number, Type = "epic", Title = $"epic {number}", Description = "",
+                ParentId = ambition.Id, StatusId = statusId, Rank = number, ClosedAt = closedAt,
+                CreatedBy = "operator", CreatedAt = Now.AddDays(-9), UpdatedAt = Now,
+            };
+
+            var open = Epic(1000 + n, doing.Id, null);
+            db.Issues.AddRange(open, Epic(2000 + n, done.Id, Now.AddDays(-8)));
+            await db.SaveChangesAsync();
+
+            db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = ids[0], IssueId = open.Id, Actor = "operator", At = Now.AddDays(-9) });
             await db.SaveChangesAsync();
         }
     }

@@ -873,10 +873,11 @@ and `key` as `/ambitions` does, `from` and `to` as instants, and
 `offsetMinutes`. `to` defaults to now and `from` to fourteen days before `to`;
 `Now` is read at `to`. A bound that is not an instant, or a range that ends
 before it begins, is a 400, and so is an `offsetMinutes` outside -1440 to 1440
-or a `key` that is not an issue key. `offsetMinutes` is accepted and checked and
-changes none of these figures: `Likely` is instants, and the client draws days
-with it. Each row carries `Key`, `ProjectKey`, `Title`, `StartedAt` (null until
-the ambition has started), `From`, `To` and `Now`. `Now` is `Scope`
+or a `key` that is not an issue key. `offsetMinutes` says which day a delivery,
+a closed epic and a filed epic fall on; it changes no figure and no instant, so
+`Likely` is instants and the client draws its days. Each row carries `Key`,
+`ProjectKey`, `Title`, `StartedAt` (null until the ambition has started),
+`From`, `To`, `Now`, `Deliveries`, `ScopeSteps` and `OpenEpics`. `Now` is `Scope`
 (capabilities added and not removed by `to`), `Delivered` (those whose newest
 verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
 since `StartedAt`, the days read as one until a day has passed; null where
@@ -890,6 +891,20 @@ how many more must be delivered (three where nothing is in scope), or `no-pace`
 (three or more delivered, and no pace to go on). It is worked out on read from
 the ambition's capability events; see [the likely
 finish](ambitions#the-likely-finish) for the arithmetic.
+
+The last three fields are the history a chart is drawn from. `Deliveries` has one
+entry per day, in the reader's offset, on which the unbroken run of holds began
+for a capability in scope and delivered at `to`, oldest first: `Day` (a date such
+as `2026-11-27`), `Count`, `Capabilities` (each `Id`, `Position` and
+`Statement` as it reads now, by position) and `Landed` (each `Key` and `Title`),
+the epics directly under the ambition whose `closedAt` falls on that day, first
+closed first. A day with no delivery has no entry, whatever landed on it.
+`ScopeSteps` has one entry per instant, up to `to`, at which the scope count
+changed, oldest first: `At` and `Scope`, the count from then on. `from` narrows
+neither of the two. `OpenEpics` is every open epic under the ambition when the
+read is made, whatever `to` says, the same ones in the same order as the
+`/ambitions` row's `Open`: `Key`, `Title`, `FiledOn` (the reader's day of
+`createdAt`), `StatusId`, `StatusName`, `WaitsOnPerson`, `Why` and `Serves`.
 
 ## Attachments, images and import
 
