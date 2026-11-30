@@ -67,6 +67,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
+    public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
     public DbSet<EfHatchStatus> Statuses => Set<EfHatchStatus>();
     public DbSet<EfHatchIssue> Issues => Set<EfHatchIssue>();
@@ -607,6 +608,13 @@ public class HatchContext : DbContext, IModuleContext
             .HasForeignKey<EfHatchProjectLogo>(l => l.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // A report note goes with its project, as the logo does.
+        modelBuilder.Entity<EfHatchProjectReportNote>()
+            .HasOne(n => n.Project)
+            .WithOne()
+            .HasForeignKey<EfHatchProjectReportNote>(n => n.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         // Cascade off the project, same reasoning as its repository bindings:
         // a project's memberships are not a reason to keep it around. No
         // inverse navigation - the read path is a plain query against
@@ -987,6 +995,7 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchProjectRepository>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
         modelBuilder.Entity<EfHatchProjectMember>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
         modelBuilder.Entity<EfHatchProjectLogo>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
+        modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
         modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
         modelBuilder.Entity<EfHatchChatRoomProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
         modelBuilder.Entity<EfHatchChatMessage>().HasQueryFilter(e =>

@@ -2452,6 +2452,29 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("ProjectMembers", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectReportNote", b =>
+                {
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset>("WrittenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WrittenBy")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.HasKey("ProjectId");
+
+                    b.ToTable("ProjectReportNotes", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectRepository", b =>
                 {
                     b.Property<int>("Id")
@@ -3980,6 +4003,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
                         .WithMany()
                         .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchProjectReportNote", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
+                        .WithOne()
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchProjectReportNote", "ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

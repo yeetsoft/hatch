@@ -6599,6 +6599,54 @@ input.hatch-inline-title-input {
   overflow-wrap: anywhere;
 }
 
+/* The foot of the sheet: three definitions side by side, then when the board was
+   read and who prepared it. minmax(0, 1fr) lets a column shrink below its
+   words, so a long one wraps rather than widening the sheet. Tokens only, so
+   light and dark both follow. */
+.hatch-ambition-report-definitions {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-report-definitions__heading {
+  margin: 0 0 var(--sp-3);
+}
+
+.hatch-ambition-report-definitions__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+}
+
+.hatch-ambition-report-definitions__item {
+  min-width: 0;
+}
+
+.hatch-ambition-report-definitions__item dt {
+  font-weight: 600;
+}
+
+.hatch-ambition-report-definitions__item dd {
+  margin: var(--sp-1) 0 0;
+}
+
+.hatch-ambition-report-definitions__foot {
+  margin: var(--sp-3) 0 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-ambition-report-definitions__list + .hatch-ambition-report-definitions__foot {
+  margin-top: var(--sp-4);
+}
+
+.hatch-ambition-report-definitions__foot + .hatch-ambition-report-definitions__foot {
+  margin-top: var(--sp-1);
+}
+
 /* The figures: four equal cells in a row, five in Team view. minmax(0, 1fr) lets
    a cell shrink below its content, so a long title or a sum wraps inside its
    own cell rather than widening the row. */
@@ -7423,6 +7471,11 @@ input.hatch-inline-title-input {
   /* The fifth takes a row of its own. */
   .hatch-ambition-report-cell--spent {
     grid-column: 1 / -1;
+  }
+
+  /* The definitions stack, one under the next. */
+  .hatch-ambition-report-definitions__list {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hatch-ambition-report-sheet {

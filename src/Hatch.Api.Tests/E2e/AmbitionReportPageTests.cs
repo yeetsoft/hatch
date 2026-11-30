@@ -619,6 +619,265 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         Assert.True(box.GetProperty("right").GetDouble() <= m.GetProperty("sheet").GetProperty("right").GetDouble() + Tolerance, $"the paragraph runs past the sheet: {m}");
     }
 
+    /// <summary>The foot of the sheet - its words, where it sits, how it lies on this profile and the colours it is drawn in - read in one script so they are one moment.</summary>
+    private const string DefinitionsScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const sheet = document.querySelector('.hatch-ambition-report-sheet');
+          const section = document.querySelector('.hatch-ambition-report-definitions');
+          const items = [...(section?.querySelectorAll('.hatch-ambition-report-definitions__item') ?? [])];
+          const foots = [...(section?.querySelectorAll('.hatch-ambition-report-definitions__foot') ?? [])];
+          const time = section?.querySelector('time');
+          const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+          const two = (n) => String(n).padStart(2, '0');
+          const read = time ? new Date(time.getAttribute('datetime')) : null;
+          const expected = read === null ? null
+            : `Board read on ${read.getDate()} ${months[read.getMonth()]}${read.getFullYear() === new Date().getFullYear() ? '' : ' ' + read.getFullYear()} at ${two(read.getHours())}:${two(read.getMinutes())}.`;
+          return {
+            search: location.search,
+            theme: document.documentElement.getAttribute('data-theme'),
+            count: document.querySelectorAll('.hatch-ambition-report-definitions').length,
+            label: section?.getAttribute('aria-label') ?? null,
+            heading: section?.querySelector('h3')?.textContent ?? null,
+            lastOfSheet: !!section && sheet?.lastElementChild === section,
+            terms: items.map((i) => i.querySelector('dt')?.textContent ?? null),
+            texts: items.map((i) => i.querySelector('dd')?.textContent ?? null),
+            items: items.map((i) => ({ box: box(i), dt: box(i.querySelector('dt')), dd: box(i.querySelector('dd')), ddScroll: i.querySelector('dd')?.scrollWidth ?? 0, ddClient: i.querySelector('dd')?.clientWidth ?? 0 })),
+            foots: foots.map((p) => p.textContent),
+            footBoxes: foots.map(box),
+            readAt: time?.getAttribute('datetime') ?? null,
+            expectedLine: expected,
+            ink: section ? getComputedStyle(section.querySelector('dd')).color : null,
+            muted: foots[0] ? getComputedStyle(foots[0]).color : null,
+            card: sheet ? getComputedStyle(sheet).backgroundColor : null,
+            rule: section ? getComputedStyle(section).borderTopWidth : null,
+            section: box(section),
+            sheet: box(sheet),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+          };
+        }
+        """;
+
+    private static readonly string[] ClientTerms = ["Delivered.", "Likely done.", "Sooner or later."];
+    private static readonly string[] TeamTerms = ["Holds.", "Likely done.", "Sooner or later."];
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheDefinitions_ReadAtTheDesktopProfile() => RunDefinitionsAsync("AmbitionDefinitionsDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheDefinitions_ReadAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunDefinitionsAsync("AmbitionDefinitionsPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2874's page criteria, rendered: the foot of the report. The figures
+    /// case's four ambitions, opened on <c>/ambitions?view=report</c>, then read
+    /// for the client and for the team (the <c>for</c> part of the address, which
+    /// the Written for switch presses), in light and in dark. At the desk profile
+    /// the three definitions sit side by side; at the <c>iPhone 14 Pro</c>
+    /// profile they stack and nothing scrolls sideways. The section is the last
+    /// thing on the sheet, the line says when the board was read in the page's
+    /// own time zone from the read's own <c>readAt</c>, and pressing a reader asks
+    /// for nothing.
+    /// </summary>
+    private async Task RunDefinitionsAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the ambitions and back-dating them", () => SeedFiguresAsync(baseUrl, harness.Services));
+
+            var reads = new List<string>();
+            var reports = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", context =>
+            {
+                context.Request += (_, request) =>
+                {
+                    var path = new Uri(request.Url).AbsolutePath;
+                    if (path.StartsWith("/api/ambitions", StringComparison.Ordinal)
+                        || path.StartsWith("/api/ballot", StringComparison.Ordinal)
+                        || path.StartsWith("/api/me/visits", StringComparison.Ordinal))
+                    {
+                        lock (reads) reads.Add($"{request.Method} {path}");
+                    }
+                };
+                context.Response += async (_, response) =>
+                {
+                    if (new Uri(response.Url).AbsolutePath != "/api/ambitions/report") return;
+                    try
+                    {
+                        var body = await response.TextAsync();
+                        lock (reports) reports.Add(body);
+                    }
+                    catch (PlaywrightException)
+                    {
+                        // The page went away first; the case fails on what it did not see.
+                    }
+                };
+                return Task.CompletedTask;
+            }, reducedMotion: true);
+
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-definitions");
+            await UntilAsync(deadline, "waiting for the report's answer", () => { lock (reports) return reports.Count > 0; });
+            if (!phone)
+            {
+                // The app scrolls its own box, so a desk screenshot holds the foot only in a tall window.
+                await harness.SetViewportAsync(deadline, 1280, 1400);
+            }
+
+            foreach (var reader in new[] { "Client", "Team" })
+            {
+                if (reader == "Team")
+                {
+                    await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+                    await WaitForReaderAsync(harness, deadline, "Team");
+                    await harness.WaitForFunctionAsync(
+                        deadline, "waiting for the team's first term", "() => document.querySelector('.hatch-ambition-report-definitions dt')?.textContent === 'Holds.'");
+                }
+
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    await SetThemeAsync(harness, deadline, theme);
+                    var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the foot, {reader} {theme}", DefinitionsScript);
+                    output.WriteLine($"{profileName} {reader} {theme}: {m}");
+                    output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-definitions-{profileName}-{reader.ToLowerInvariant()}-{theme}")}");
+
+                    string readAt;
+                    lock (reports)
+                    {
+                        using var last = JsonDocument.Parse(reports[^1]);
+                        readAt = last.RootElement.GetProperty("readAt").GetString()!;
+                    }
+
+                    AssertDefinitions(m, readAt, team: reader == "Team", phone);
+                }
+            }
+
+            // Pressing a reader asked for nothing: the foot is the same read, in other words.
+            await Task.Delay(500);
+            lock (reads)
+            {
+                Assert.True(reads.All(r => r == "GET /api/ambitions/report"), $"the page asked for more than the report: {string.Join(", ", reads)}");
+                Assert.True(reads.Count > 0, "the page never asked for the report");
+            }
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The foot as a reader sees it, and how it lies on this profile.</summary>
+    private static void AssertDefinitions(JsonElement m, string readAt, bool team, bool phone)
+    {
+        static double Of(JsonElement el, string box, string side) => el.GetProperty(box).GetProperty(side).GetDouble();
+        var words = $"{m.GetProperty("search").GetString()} {m.GetProperty("theme").GetString()} {(team ? "team" : "client")}";
+
+        Assert.True(m.GetProperty("count").GetInt32() == 1, $"the section is not drawn once ({words}): {m}");
+        Assert.Equal("How to read this report", m.GetProperty("label").GetString());
+        Assert.Equal("How to read this report", m.GetProperty("heading").GetString());
+        Assert.True(m.GetProperty("lastOfSheet").GetBoolean(), $"the section is not the last thing on the sheet ({words}): {m}");
+
+        var terms = m.GetProperty("terms").EnumerateArray().Select(v => v.GetString()).ToArray();
+        Assert.Equal(team ? TeamTerms : ClientTerms, terms);
+
+        var texts = m.GetProperty("texts").EnumerateArray().Select(v => v.GetString()!).ToArray();
+        Assert.Equal(3, texts.Length);
+        if (team)
+        {
+            Assert.Contains("newest verdict is \"holds\"", texts[0]);
+            Assert.Equal(
+                "A range of dates worked out from the pace so far: how fast capabilities have come to hold since the start, and over the last three weeks. It is a forecast, not a promise, and it appears once three capabilities hold.",
+                texts[1]);
+        }
+        else
+        {
+            Assert.Equal("A capability is delivered when the finished work has been checked and does what the capability says.", texts[0]);
+            Assert.Equal(
+                "A range of dates worked out from the pace so far: how fast capabilities have been delivered since the start, and over the last three weeks. It is a forecast, not a promise, and it appears once three capabilities are delivered.",
+                texts[1]);
+
+            // The client is told no column, key or verdict.
+            var all = string.Join(' ', terms.Concat(texts));
+            Assert.DoesNotMatch(@"(?i)\bholds?\b|verdict|column|[A-Z]{2,}-\d+", all);
+        }
+        Assert.Equal("How far the middle of that range moved since the start of the period. A move of three days or less reads as steady.", texts[2]);
+
+        // The line is the read's own moment on the page's own clock, then who prepared it.
+        var foots = m.GetProperty("foots").EnumerateArray().Select(v => v.GetString()).ToArray();
+        Assert.Equal(2, foots.Length);
+        Assert.Matches(@"^Board read on \d{1,2} [A-Z][a-z]+( \d{4})? at \d{2}:\d{2}\.$", foots[0]);
+        Assert.Equal(m.GetProperty("expectedLine").GetString(), foots[0]);
+        Assert.Equal("Prepared with Hatch", foots[1]);
+        Assert.Equal(DateTimeOffset.Parse(readAt, CultureInfo.InvariantCulture), DateTimeOffset.Parse(m.GetProperty("readAt").GetString()!, CultureInfo.InvariantCulture));
+
+        // The rule above it, and the definitions in order.
+        Assert.True(double.Parse(m.GetProperty("rule").GetString()!.Replace("px", ""), CultureInfo.InvariantCulture) >= 1, $"no rule above the section: {m}");
+        var items = m.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(3, items.Count);
+        if (phone)
+        {
+            // Stacked: one left edge, each box under the last.
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.True(Math.Abs(Of(items[i], "box", "left") - Of(items[0], "box", "left")) <= Tolerance, $"definition {i} is not on the first one's left edge ({words}): {m}");
+                if (i > 0) Assert.True(Of(items[i], "box", "top") >= Of(items[i - 1], "box", "bottom") - Tolerance, $"definition {i} does not sit under the one before ({words}): {m}");
+                Assert.True(Of(items[i], "dd", "top") >= Of(items[i], "dt", "bottom") - Tolerance, $"the words of definition {i} do not sit under its term ({words}): {m}");
+            }
+        }
+        else
+        {
+            // Side by side: one top, each to the right of the last.
+            for (var i = 1; i < 3; i++)
+            {
+                Assert.True(Math.Abs(Of(items[i], "box", "top") - Of(items[0], "box", "top")) <= Tolerance, $"definition {i} is not level with the first ({words}): {m}");
+                Assert.True(Of(items[i], "box", "left") >= Of(items[i - 1], "box", "right") - Tolerance, $"definition {i} does not sit beside the one before ({words}): {m}");
+            }
+        }
+
+        // Nothing is wider than the sheet or the page, and no line is cut.
+        foreach (var item in items)
+        {
+            Assert.True(item.GetProperty("ddScroll").GetDouble() <= item.GetProperty("ddClient").GetDouble() + Tolerance, $"a definition's words are wider than its box ({words}): {m}");
+            Assert.True(Of(item, "box", "right") <= Of(m, "sheet", "right") + Tolerance, $"a definition runs past the sheet ({words}): {m}");
+        }
+        Assert.True(Of(m, "section", "right") <= Of(m, "sheet", "right") + Tolerance, $"the section runs past the sheet ({words}): {m}");
+        Assert.True(m.GetProperty("scrollWidth").GetDouble() <= m.GetProperty("innerWidth").GetDouble(), $"the page scrolls sideways ({words}): {m}");
+
+        // The words and the footer are readable on the sheet in this theme.
+        var card = m.GetProperty("card").GetString()!;
+        var ink = Contrast(m.GetProperty("ink").GetString()!, card);
+        var muted = Contrast(m.GetProperty("muted").GetString()!, card);
+        Assert.True(ink >= 4.5, $"the definitions are {ink:0.00}:1 on the sheet ({words})");
+        Assert.True(muted >= 4.5, $"the footer lines are {muted:0.00}:1 on the sheet ({words})");
+    }
+
     /// <summary>What the figures case filed, and what each figure is to read.</summary>
     private sealed record Figures(
         string TitleNext, string KeyNext, string[] Keys, int Capabilities, int Holds, int InFlight, int Waiting, int NotStarted,

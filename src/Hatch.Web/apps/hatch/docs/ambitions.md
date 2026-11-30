@@ -683,8 +683,8 @@ leaves the delivered count with it, whatever its verdicts said.
 - *Since the start*: the capabilities delivered, over the days since the
   ambition started. Until a full day has passed the days read as one. An
   ambition that has never started has no since-start pace.
-- *Recent*: the capabilities delivered whose run began in the last 21 days,
-  over 21. A run that began exactly 21 days ago counts. Where none did, the
+- *Recent*: the capabilities delivered whose run began in the last 21 days
+  (three weeks), over 21. A run that began exactly 21 days ago counts. Where none did, the
   recent pace is 0.
 
 **The range.** What remains is the scope minus the delivered. Each pace gives
@@ -839,6 +839,27 @@ is the rule behind the counts on each row, so counting the dots gives the same
 **Holds**, **Waiting**, **In flight** and **Not started** as the bar. Each entry
 also carries what the capability says is true now, and each row carries the first
 sentence of the ambition's description and the instant the board was read.
+
+### The project's report note
+
+The progress report is built from figures. A project's report note is the one
+part a person writes: a few sentences saying what the period was about, or what
+the reader should look at first. A project holds one note, with who wrote it and
+when, and no history. Deleting the project deletes it.
+
+Any person whose scope holds the project may write it, through
+`PUT /api/projects/{id}/report-note`. A key may read it and may not write it.
+A note is at most 1,000 characters, and saving a blank one clears it. Saving
+puts today's date on the note, also where the words have not changed: it says
+they still stand. The note is plain text, and is never read as markdown or HTML.
+
+The report reads, `GET /api/ambitions/progress` and
+`GET /api/ambitions/report`, carry the note on each row of the project's
+ambitions, only where it was written inside the row's period, both ends
+included. An older note is not carried. In the whole report read from each
+ambition's start the periods differ, so one row may carry the note and another
+of the same project may not. A project with no ambition has no row, so its note
+is not in the report. This page does not draw the note yet.
 
 ### Report mode
 
@@ -1147,6 +1168,35 @@ is shown as it was written, so a link or a key typed into one is there for both.
 Days are worded as the lanes word them, in your own time zone. On a phone a row
 of badges wraps and nothing scrolls sideways; a table or a code block too wide
 for the page scrolls inside its note.
+
+#### The foot of the report
+
+The report ends with **How to read this report**, the last section on the
+sheet. It holds three definitions, in the words of the reader **Written for**
+names:
+
+- **Client**: **Delivered**, **Likely done** and **Sooner or later**.
+- **Team**: **Holds**, which names the newest verdict, then the same **Likely
+  done** and **Sooner or later**, with "hold" where the client reads
+  "delivered".
+
+They say what [The likely finish](#the-likely-finish) works out: a capability is
+delivered when its newest verdict is "holds"; the range comes from two paces,
+since the start and over the last three weeks, and appears once three
+capabilities are delivered; and a move of three days or less is steady. The
+words are fixed text, not written by a session. Where they differ from that
+section, that section wins.
+
+Under the definitions one line says when the board was read, such as "Board read
+on 15 January at 09:02.", and under it, "Prepared with Hatch". The time is when
+the server read the board, in your own time zone, not when you opened the page:
+a report left open for a day still says when its figures were read. The year is
+added only where it is not this year.
+
+The section is drawn from the same read as the figures, so pressing **Client**
+or **Team** fetches nothing. It is not drawn while the read is on its way, after
+it fails, or where no ambition is counted. On a phone the three definitions
+stack in one column.
 
 ## Principles
 
