@@ -3472,6 +3472,52 @@ public record AmbitionProgressDto(
 public record AmbitionProgressCapabilityDto(
     long Id, int Position, string ShortName, string Stage, bool WaitsOnPerson, IReadOnlyList<string> EpicKeys);
 
+/// <summary>The report of every ambition in one read, as <c>GET /api/ambitions/report</c> answers it.</summary>
+/// <param name="To">The instant the figures are read at.</param>
+/// <param name="Ambitions">One row per ambition counted, in board order.</param>
+/// <param name="Totals">What the rows add up to.</param>
+public record AmbitionReportDto(
+    DateTimeOffset To, IReadOnlyList<AmbitionReportRowDto> Ambitions, AmbitionReportTotalsDto Totals);
+
+/// <summary>One ambition in the report.</summary>
+/// <param name="Progress">Its row on <c>GET /api/ambitions/progress</c>, read with the same range.</param>
+/// <param name="FinishedOn">The reader's day it closed, or null where it does not stand in a terminal column.</param>
+/// <param name="Capabilities">Its capabilities counted four ways, as <c>GET /api/ambitions</c> counts them, read now.</param>
+/// <param name="Budget">Its budget and what it has spent, as <c>GET /api/ambitions</c> tells it.</param>
+/// <param name="Stage">Its stage, as <c>GET /api/ambitions</c> tells it, read now.</param>
+public record AmbitionReportRowDto(
+    AmbitionProgressDto Progress, DateOnly? FinishedOn, AmbitionCapabilityCountsDto Capabilities,
+    IssueBudgetDto Budget, string Stage);
+
+/// <summary>An ambition's capabilities, counted once each in the first way that is true.</summary>
+/// <param name="Total">How many capabilities it has.</param>
+/// <param name="Holds">Those whose newest verdict holds.</param>
+/// <param name="InFlight">Those an open epic serves where at least one of those epics does not wait on a person.</param>
+/// <param name="WaitsOnPerson">Those open epics serve, every one of them waiting on a person.</param>
+/// <param name="NotStarted">Those neither held nor served by an open epic.</param>
+public record AmbitionCapabilityCountsDto(int Total, int Holds, int InFlight, int WaitsOnPerson, int NotStarted);
+
+/// <summary>What the rows of the report add up to.</summary>
+/// <param name="Capabilities">The rows' capability counts, summed.</param>
+/// <param name="DeliveredInPeriod">Capabilities delivered in the period, summed over the rows.</param>
+/// <param name="OpenEpics">Open epics beneath the ambitions, summed over the rows.</param>
+/// <param name="ShippedEpics">Epics that shipped in the period, summed over the rows.</param>
+/// <param name="ShippedStories">Stories that landed in the period, summed over the rows.</param>
+/// <param name="Next">The unfinished ambition with the earliest likely finish, or null where none has one.</param>
+/// <param name="SpentUsd">What the rows have spent, summed.</param>
+/// <param name="BudgetUsd">The budgets the rows have, summed; 0 where none has one.</param>
+/// <param name="WithoutBudget">How many rows have no budget.</param>
+/// <param name="UnpricedSessions">Sessions with no price, summed over the rows.</param>
+public record AmbitionReportTotalsDto(
+    AmbitionCapabilityCountsDto Capabilities, int DeliveredInPeriod, int OpenEpics, int ShippedEpics, int ShippedStories,
+    AmbitionReportNextDto? Next, decimal SpentUsd, decimal BudgetUsd, int WithoutBudget, int UnpricedSessions);
+
+/// <summary>The ambition likely to finish next.</summary>
+/// <param name="Key">Its display key.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="At">The late end of its likely range, <c>Likely.To</c>.</param>
+public record AmbitionReportNextDto(string Key, string Title, DateTimeOffset At);
+
 /// <summary>What one ambition delivered in a period: capabilities that came to hold, epics that shipped and stories that landed.</summary>
 /// <param name="Delivered">Capabilities in scope and holding at the period's end whose unbroken run of holds began in the period, in position order.</param>
 /// <param name="Epics">Epics directly under the ambition that stand in a terminal column and closed in the period, newest first.</param>

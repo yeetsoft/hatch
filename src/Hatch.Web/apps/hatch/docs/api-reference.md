@@ -750,6 +750,7 @@ not, writes nothing and answers the issue unchanged - no error either way.
 | GET | `/ambitions` | Every ambition with its stage, its capabilities counted four ways, the epics open under it, a summary of its description, the hold questions waiting under it and its budget, grouped by stage; takes a repeatable `projectId`, or narrows to one ambition's `key` |
 | GET | `/ambitions/changes` | What changed under the caller's ambitions since an instant: capabilities that now hold, epics carved, decisions made without a person, hold questions still open; takes `since` and a repeatable `projectId` |
 | GET | `/ambitions/progress` | How far along every ambition is and when it is likely done at the pace so far, one row each in board order; takes a repeatable `projectId`, one ambition's `key`, `from`, `to` and `offsetMinutes` |
+| GET | `/ambitions/report` | Every ambition that is running now or finished in the range, each with its progress row, the day it finished, its capabilities counted four ways, its budget and its stage, and totals over them; takes a repeatable `projectId`, `from` (an instant, or `start`), `to` and `offsetMinutes` |
 | GET | `/assignees` | Everybody an issue could belong to, plus who the caller is |
 
 All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
@@ -950,6 +951,49 @@ entries number `Holds`, `not_started` entries number `NotStarted`, the other
 three stages together number `InFlight` plus `WaitsOnPerson`, and entries with
 `WaitsOnPerson` number the row's `WaitsOnPerson`. `from` and `to` move no entry:
 the newest verdict and the open epics are read when the read is made.
+
+`/ambitions/report` answers the whole report in one read: the ambitions that are
+running now or finished in the range, each with its progress row, and totals over
+them. A key may read it. It takes `projectId` as `/ambitions` does, `from` and
+`to` as instants, and `offsetMinutes`. `to` defaults to now and `from` to
+fourteen days before `to`. `from` may also be `start`, in any case, which gives
+every ambition its own range: it begins at the start of the reader's day the
+ambition started on, or was filed on where it has not started, and is held at
+`to` where that would be later. A bound that is not an instant, a range that ends
+before it begins and an `offsetMinutes` outside -1440 to 1440 are each a 400 in
+the same words as `/ambitions/progress`. The answer is `To`, `Ambitions` and
+`Totals`.
+
+An ambition is counted when it stands in the implementation column now, or stands
+in a terminal column and closed before `to` and, unless `from` is `start`, at or
+after `from`. Under `from=start` every ambition finished before `to` is counted,
+however long ago. An ambition in any other column is not. `Ambitions` is in board
+order (column sort order, rank, id), and is empty, with zero totals, where none is
+counted. The counts, the stage and the columns are read now, not at `to`, as
+`/ambitions` reads them; the figures in `Progress` are read at `to`.
+
+Each row carries `Progress`, `FinishedOn`, `Capabilities`, `Budget` and `Stage`.
+`Progress` is the `/ambitions/progress` row for that ambition, field for field,
+read with the row's own `From` and the answer's `To`. Its `Period` is therefore
+narrowed to that range: an epic that closed at or after `From`, and a story that
+closed at or after `From` under an epic that is open or closed at or after it.
+`FinishedOn` is the reader's day, by `offsetMinutes`, the ambition closed on, and
+is null where it does not stand in a terminal column. `Capabilities` is `Total`,
+`Holds`, `InFlight`, `WaitsOnPerson` and `NotStarted`, counted as the
+`/ambitions` row counts them, each capability once in the first way that is true.
+`Budget` is that row's budget: `BudgetUsd` (null where it has none), `SpentUsd`,
+`UnpricedSessions` and `Spent`. `Stage` is that row's `Stage`; the report does not
+carry the sentence that goes with it.
+
+`Totals` adds the rows up: `Capabilities` (the rows' four counts and total,
+summed), `DeliveredInPeriod`, `ShippedEpics` and `ShippedStories` (the sizes of
+each `Period.Delivered`, `Period.Epics` and `Period.Stories`, summed),
+`OpenEpics` (the rows' `OpenEpics`, summed), `SpentUsd`, `BudgetUsd` (the budgets
+there are, 0 where none has one), `WithoutBudget` (how many rows have none) and
+`UnpricedSessions`. `Next` is null, or `Key`, `Title` and `At`: the ambition not
+yet finished whose likely finish (`Progress.Now.Likely.To`) is earliest, and that
+instant, the first in board order where two are the same. A finished ambition is
+never next, and one with no likely finish is skipped.
 
 ## Attachments, images and import
 
