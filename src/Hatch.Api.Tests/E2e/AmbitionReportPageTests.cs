@@ -30,7 +30,7 @@ namespace Hatch.Api.Tests.E2e;
 /// the figures' (<c>TheFigures_*</c>), which do not hold the clock: the
 /// server's is real, so what they seed is dated back from it. HA-2889 adds the
 /// lanes' (<c>TheLanes_*</c>), dated the same way, and HA-2890 the likely
-/// finish's on them (<c>TheForecast_*</c>).</para>
+/// finish's on them (<c>TheForecast_*</c>). HA-2871 adds the cards' (<c>TheCards_*</c>), seeded the same way.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -2191,7 +2191,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             await harness.SelectOptionAsync(deadline, ToolbarSelect, "start");
             await harness.WaitForFunctionAsync(
                 deadline, "waiting for the lanes since each ambition started",
-                "() => !document.querySelector('.hatch-ambition-lane__was') && document.querySelectorAll('.hatch-ambition-chip').length === 4");
+                "() => !document.querySelector('.hatch-ambition-lane__was') && document.querySelectorAll('.hatch-ambition-lanes .hatch-ambition-chip').length === 4");
             var since = await harness.EvaluateAsync<JsonElement>(deadline, "measuring since each ambition started", ForecastScript);
             output.WriteLine($"{profileName} since start: {since}");
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-forecast-{profileName}-since-start")}");
@@ -3316,6 +3316,507 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await PostAsync<CapabilityCreateRequest, CapabilityDto>(
             http, $"/api/issues/{ambition.Key}/capabilities",
             new("A partner can place an order without a phone call", "Place one as a partner and count the calls"));
+    }
+
+    // ---- A card for each ambition (HA-2871) ----
+
+    private const string Cards = ".hatch-ambition-cards";
+    private const string TitleCardRunning = "Partners pay by card";
+    private const string TitleCardComplete = "Partners log in";
+    private const string CardNamedCapability = "Card form";
+    private const string EpicCardBuilding = "Card entry screen";
+    private const string EpicCardDecision = "Refund provider";
+
+    /// <summary>The report's lanes and the cards under them, their words, their dots and the colours each is meant to read, in one script so they are one moment.</summary>
+    private const string CardsScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const rgb = (value) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 1;
+            const context = canvas.getContext('2d');
+            context.fillStyle = '#000000';
+            context.fillStyle = value;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+          };
+          const luminance = (value) => {
+            const [r, g, b] = rgb(value).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const contrast = (a, b) => {
+            const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+            return (hi + 0.05) / (lo + 0.05);
+          };
+          const fill = (value) => {
+            const probe = document.body.appendChild(document.createElement('span'));
+            probe.style.backgroundColor = value;
+            const read = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return read;
+          };
+          const text = (el, selector) => el?.querySelector(selector)?.textContent ?? null;
+          const sheet = document.querySelector('.hatch-ambition-report-sheet');
+          const sheetGround = getComputedStyle(sheet).backgroundColor;
+          const grid = document.querySelector('.hatch-ambition-cards');
+          const page = document.querySelector('.hatch-page');
+          const cards = [...document.querySelectorAll('.hatch-ambition-card')].map((card) => {
+            const link = card.querySelector('.hatch-ambition-card__title a');
+
+            return {
+              box: box(card),
+              title: link?.textContent ?? null,
+              href: link?.getAttribute('href') ?? null,
+              key: text(card, '.hatch-ambition-card__title .hatch-ambition-lane__key')?.trim() ?? null,
+              chip: text(card, '.hatch-ambition-card__head .hatch-ambition-chip'),
+              summary: text(card, '.hatch-ambition-card__summary'),
+              count: text(card, '.hatch-ambition-card__count'),
+              nothing: text(card, '.hatch-ambition-card__nothing'),
+              reason: text(card, '.hatch-ambition-card__reason'),
+              facts: [...card.querySelectorAll('.hatch-ambition-card__fact')].map((f) => [f.querySelector('dt')?.textContent, f.querySelector('dd')?.textContent]),
+              now: [...card.querySelectorAll('.hatch-ambition-card__epic')].map((li) => ({
+                title: text(li, '.hatch-ambition-card__epic-title'),
+                chip: text(li, '.hatch-ambition-chip'),
+                chipHidden: li.querySelector('.hatch-ambition-chip')?.getAttribute('aria-hidden') ?? null,
+                dot: li.querySelector('.hatch-ambition-chip__dot')?.className ?? null,
+              })),
+              dots: [...card.querySelectorAll('.hatch-ambition-card__dot')].map((d) => {
+                const style = getComputedStyle(d);
+                const ground = style.backgroundColor === 'rgba(0, 0, 0, 0)' ? sheetGround : style.backgroundColor;
+
+                return {
+                  text: d.textContent,
+                  label: d.getAttribute('aria-label'),
+                  role: d.getAttribute('role'),
+                  tabindex: d.getAttribute('tabindex'),
+                  state: [...d.classList].find((c) => c.startsWith('hatch-ambition-card__dot--')) ?? null,
+                  box: box(d),
+                  background: style.backgroundColor,
+                  ink: style.color,
+                  ring: style.borderTopColor,
+                  ringStyle: style.borderTopStyle,
+                  ringWidth: style.borderTopWidth,
+                  contrast: contrast(style.color, ground),
+                };
+              }),
+            };
+          });
+          return {
+            theme: document.documentElement.getAttribute('data-theme'),
+            lanes: [...document.querySelectorAll('.hatch-ambition-lanes__list > li')].map((li) => li.querySelector('.hatch-ambition-lane__title')?.firstChild?.textContent ?? null),
+            sheet: box(sheet),
+            grid: box(grid),
+            tracks: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+            cards,
+            holds: fill('var(--capability-holds)'),
+            inFlight: fill('var(--capability-in-flight)'),
+            waiting: fill('var(--capability-waiting)'),
+            notStarted: fill('var(--capability-not-started)'),
+            onHolds: fill('var(--on-capability-holds)'),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+        }
+        """;
+
+    /// <summary>The open tooltip's heading and the lines under it, and what has the focus.</summary>
+    private const string CardTipScript = """
+        () => {
+          const el = document.querySelector('.hatch-callout');
+          return {
+            open: document.querySelectorAll('.hatch-callout').length,
+            heading: el?.querySelector('.hatch-callout__heading')?.textContent ?? null,
+            lines: [...(el?.querySelectorAll('.hatch-ambition-card__tip-line') ?? [])].map((p) => p.textContent),
+            focused: document.activeElement?.getAttribute('aria-label') ?? null,
+            describedBy: document.activeElement?.getAttribute('aria-describedby') ?? null,
+            id: el?.id ?? null,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheCards_ReadAtTheDesktopProfile() => RunCardsAsync("AmbitionCardsDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheCards_ReadAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunCardsAsync("AmbitionCardsPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2871's page criteria, rendered: a card for each ambition under the
+    /// lanes. One ambition under way with capabilities in all four states, two
+    /// of them delivered, two added in the period, an epic being built and one
+    /// that waits on a person; and one whose every capability is delivered, with
+    /// nothing open. Read in light and in dark, written for the client and for
+    /// the team: the cards and their order, the link that keeps the scope, the
+    /// chip, the dots and their words and colours, the count line, the Now list
+    /// and the three facts. Two cards stand in a row on a desk and one on a
+    /// phone, where nothing may scroll sideways. A dot's tooltip is read by the
+    /// keyboard, and on a desk by the pointer.
+    /// </summary>
+    private async Task RunCardsAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing the ambitions and back-dating them", () => SeedCardsAsync(baseUrl, harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report&scope=ALP", reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, $"{Cards} .hatch-ambition-card >> nth=1");
+            // The app scrolls its own box, so a desk screenshot holds both cards only in a tall window.
+            if (!phone) await harness.SetViewportAsync(deadline, 1280, 1400);
+            // The columns' read says which epic is being built; the chip waits for it.
+            await harness.WaitForVisibleAsync(deadline, $"{Cards} .hatch-ambition-card__epic .hatch-ambition-chip >> nth=0");
+
+            // The day the first ambition started, as the page's own browser says it.
+            var day = await harness.EvaluateAsync<JsonElement>(
+                deadline, "reading the day the ambitions started",
+                "(ats) => ats.map((at) => { const d = new Date(at); return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear(), thisYear: new Date().getFullYear() }; })",
+                new[] { seeded.Now.AddDays(-60).ToString("O"), seeded.Now.AddDays(-30).ToString("O") });
+            var started = day.EnumerateArray()
+                .Select(d => $"{d.GetProperty("day").GetInt32()} {Months[d.GetProperty("month").GetInt32()]}"
+                    + (d.GetProperty("year").GetInt32() == d.GetProperty("thisYear").GetInt32() ? "" : $" {d.GetProperty("year").GetInt32()}"))
+                .ToArray();
+
+            foreach (var reader in new[] { "Client", "Team" })
+            {
+                if (reader == "Team")
+                {
+                    await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+                    await WaitForReaderAsync(harness, deadline, "Team");
+                }
+
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    await SetThemeAsync(harness, deadline, theme);
+                    var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the cards, {reader} {theme}", CardsScript);
+                    output.WriteLine($"{profileName} {reader} {theme}: {m}");
+                    output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-cards-{profileName}-{reader.ToLowerInvariant()}-{theme}")}");
+
+                    AssertCards(m, seeded, started, reader == "Team", phone);
+                }
+            }
+
+            await ReadCardTooltipsAsync(harness, deadline, seeded, phone);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>The cards as a reader sees them on this profile.</summary>
+    private static void AssertCards(JsonElement m, CardsSeed s, string[] started, bool team, bool phone)
+    {
+        var theme = m.GetProperty("theme").GetString();
+        var cards = m.GetProperty("cards").EnumerateArray().ToList();
+        string Str(JsonElement el, string property) => el.GetProperty(property).GetString()!;
+        double Of(JsonElement el, string box, string side) => el.GetProperty(box).GetProperty(side).GetDouble();
+
+        // One for each lane, in the lanes' order, under the lanes.
+        Assert.Equal(2, cards.Count);
+        Assert.Equal(
+            m.GetProperty("lanes").EnumerateArray().Select(v => v.GetString()).ToList(),
+            cards.Select(c => Str(c, "title")).ToList());
+        Assert.Equal([TitleCardRunning, TitleCardComplete], cards.Select(c => Str(c, "title")).ToList());
+
+        // Two to a row on a desk, one on a phone, and nothing wider than the page.
+        Assert.Equal(phone ? 1 : 2, m.GetProperty("tracks").GetInt32());
+        if (phone)
+            Assert.True(Of(cards[1], "box", "top") >= Of(cards[0], "box", "bottom") - Tolerance, $"the cards do not stand one to a row: {m}");
+        else
+            Assert.True(Math.Abs(Of(cards[1], "box", "top") - Of(cards[0], "box", "top")) <= Tolerance, $"the cards do not stand two to a row: {m}");
+        AssertFits(m);
+
+        for (var i = 0; i < cards.Count; i++)
+        {
+            var card = cards[i];
+            var key = i == 0 ? s.RunningKey : s.CompleteKey;
+
+            // The title links to the ambition's own page, keeping the tab's scope; the key is the team's alone.
+            Assert.Equal($"/issues/{key}?scope=ALP", Str(card, "href"));
+            if (team) Assert.Equal(key, Str(card, "key"));
+            else Assert.Equal(JsonValueKind.Null, card.GetProperty("key").ValueKind);
+
+            // The dots stay inside the card, and each can be reached with the keyboard.
+            foreach (var dot in card.GetProperty("dots").EnumerateArray())
+            {
+                Assert.Equal("img", Str(dot, "role"));
+                Assert.Equal("0", Str(dot, "tabindex"));
+                Assert.True(Of(dot, "box", "right") <= Of(card, "box", "right") + Tolerance, $"a dot runs past its card in {theme}: {m}");
+                Assert.True(dot.GetProperty("contrast").GetDouble() >= 4.5, $"a dot's number is {dot.GetProperty("contrast").GetDouble():0.00}:1 on its ground in {theme}: {dot}");
+            }
+        }
+
+        // The ambition under way.
+        var running = cards[0];
+        Assert.Equal("Too early to say", Str(running, "chip"));
+        Assert.Contains(TitleCardRunning, Str(running, "summary"));
+        Assert.Equal(
+            s.Statements.Length,
+            running.GetProperty("dots").GetArrayLength());
+
+        string[] states = ["holds", "holds", "in-flight", "waiting", "not-started", "not-started"];
+        string[] clientWords = ["Delivered", "Delivered", "In progress", "Waiting on a decision", "Not started", "Not started"];
+        string[] teamWords = ["Holds", "Holds", "In flight", "Waiting on a person", "Not started", "Not started"];
+        var dots = running.GetProperty("dots").EnumerateArray().ToList();
+        for (var i = 0; i < dots.Count; i++)
+        {
+            Assert.Equal((i + 1).ToString(CultureInfo.InvariantCulture), Str(dots[i], "text"));
+            Assert.Equal($"hatch-ambition-card__dot--{states[i]}", Str(dots[i], "state"));
+            var named = i == 1 ? $"{CardNamedCapability}. " : "";
+            Assert.Equal($"Capability {i + 1}. {named}{s.Statements[i]}. {(team ? teamWords : clientWords)[i]}.", Str(dots[i], "label"));
+        }
+
+        // The capability bar's own colours: filled green, a blue ring, an amber ring, a dashed grey one.
+        Assert.Equal(Str(m, "holds"), Str(dots[0], "background"));
+        Assert.Equal(Str(m, "onHolds"), Str(dots[0], "ink"));
+        Assert.Equal(Str(m, "inFlight"), Str(dots[2], "ring"));
+        Assert.Equal("solid", Str(dots[2], "ringStyle"));
+        Assert.Equal(Str(m, "waiting"), Str(dots[3], "ring"));
+        Assert.Equal(Str(m, "notStarted"), Str(dots[4], "ring"));
+        Assert.Equal("dashed", Str(dots[4], "ringStyle"));
+        Assert.NotEqual(Str(dots[2], "ringStyle"), Str(dots[4], "ringStyle"));
+
+        Assert.Equal(
+            team ? "2 of 6: 2 hold · 1 in flight · 1 waiting on a person · 2 not started"
+                 : "2 of 6: 2 delivered · 1 in progress · 1 waiting on a decision · 2 not started",
+            Str(running, "count"));
+
+        // What is open, with the chart's own chips, spoken.
+        var now = running.GetProperty("now").EnumerateArray().ToList();
+        Assert.Equal(2, now.Count);
+        foreach (var epic in now)
+            Assert.Equal(JsonValueKind.Null, epic.GetProperty("chipHidden").ValueKind);
+        var building = now.Single(e => Str(e, "title").StartsWith(EpicCardBuilding, StringComparison.Ordinal));
+        var deciding = now.Single(e => Str(e, "title").StartsWith(EpicCardDecision, StringComparison.Ordinal));
+        Assert.Equal(team ? s.Implementation : "Building", Str(building, "chip"));
+        Assert.Equal(team ? "Waiting on a person" : "Waiting on a decision", Str(deciding, "chip"));
+        Assert.Contains("hatch-ambition-waiting", Str(deciding, "dot"));
+        if (team)
+        {
+            Assert.EndsWith(s.EpicKeys[0], Str(building, "title"));
+            Assert.EndsWith(s.EpicKeys[1], Str(deciding, "title"));
+        }
+        else
+        {
+            Assert.Equal(EpicCardBuilding, Str(building, "title"));
+            Assert.Equal(EpicCardDecision, Str(deciding, "title"));
+        }
+
+        // The three facts and the reason.
+        var facts = running.GetProperty("facts").EnumerateArray().Select(f => (f[0].GetString(), f[1].GetString())).ToList();
+        Assert.Equal(
+            [
+                ("Likely done", "Too early to say"),
+                ("Since the period's start", team ? "+1 holds" : "+1 delivered"),
+                team ? ("Spent", "$12.50 of $30.00") : ("Started", started[0]),
+            ],
+            facts);
+        Assert.Matches(@"^2 capabilities were added on .+\.$", Str(running, "reason"));
+
+        // The finished one: nothing open, nothing left to do.
+        var complete = cards[1];
+        Assert.Equal("Complete", Str(complete, "chip"));
+        Assert.Equal("Nothing open right now.", Str(complete, "nothing"));
+        Assert.Equal(0, complete.GetProperty("now").GetArrayLength());
+        Assert.Equal(team ? "2 of 2: 2 hold" : "2 of 2: 2 delivered", Str(complete, "count"));
+        Assert.Equal(JsonValueKind.Null, complete.GetProperty("reason").ValueKind);
+        var completeFacts = complete.GetProperty("facts").EnumerateArray().Select(f => (f[0].GetString(), f[1].GetString())).ToList();
+        Assert.Equal(("Likely done", "Complete"), completeFacts[0]);
+        Assert.Equal(("Since the period's start", "No change"), completeFacts[1]);
+        Assert.Equal(team ? ("Spent", "$0") : ("Started", started[1]), completeFacts[2]);
+    }
+
+    /// <summary>A dot's tooltip, read by the keyboard on both profiles and by the pointer on a desk: a written name leads, then the statement and the state; with no name the statement leads.</summary>
+    private async Task ReadCardTooltipsAsync(E2eHarness harness, Deadline deadline, CardsSeed s, bool phone)
+    {
+        var page = harness.Page!;
+        await SetThemeAsync(harness, deadline, "light");
+        await deadline.BoundAsync("returning to the client's words", () => page.Locator($"{ToolbarGroup} button:text-is(\"Client\")").ClickAsync());
+        await WaitForReaderAsync(harness, deadline, "Client");
+        var dot = (int number) => page.Locator($"{Cards} .hatch-ambition-card >> nth=0").Locator($".hatch-ambition-card__dot:text-is(\"{number}\")");
+
+        async Task<JsonElement> ReadAsync(string label, string heading, bool focused = true)
+        {
+            await harness.WaitForFunctionAsync(
+                deadline, $"waiting for the tooltip: {label}",
+                "(heading) => document.querySelector('.hatch-callout__heading')?.textContent === heading", heading);
+            var read = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the tooltip: {label}", CardTipScript);
+            output.WriteLine($"tooltip {label}: {read}");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-cards-tooltip-{label}")}");
+            Assert.Equal(1, read.GetProperty("open").GetInt32());
+            // What has the focus is described by the open tooltip; a pointer resting on a dot gives it no focus.
+            if (focused) Assert.Equal(read.GetProperty("id").GetString(), read.GetProperty("describedBy").GetString());
+            return read;
+        }
+
+        // The keyboard arrives from the dot before: a focus a script gives is not one the keyboard made, and opens nothing.
+        await deadline.BoundAsync("focusing the first dot", () => dot(1).FocusAsync());
+        await harness.PressKeyAsync(deadline, "Tab");
+
+        // The named capability: its name leads, then its statement, then its state.
+        var named = await ReadAsync("keyboard-named", CardNamedCapability);
+        Assert.Equal([s.Statements[1], "Delivered"], named.GetProperty("lines").EnumerateArray().Select(v => v.GetString()).ToList());
+        await harness.PressKeyAsync(deadline, "Escape");
+        await harness.WaitForHiddenAsync(deadline, Callout);
+
+        // One with no name: the statement leads, and the state is all that is under it.
+        await deadline.BoundAsync("focusing the third dot", () => dot(3).FocusAsync());
+        await harness.PressKeyAsync(deadline, "Tab");
+        var waiting = await ReadAsync("keyboard-waiting", s.Statements[3]);
+        Assert.Equal(["Waiting on a decision"], waiting.GetProperty("lines").EnumerateArray().Select(v => v.GetString()).ToList());
+        await harness.PressKeyAsync(deadline, "Escape");
+        await harness.WaitForHiddenAsync(deadline, Callout);
+
+        if (phone) return;
+
+        await deadline.BoundAsync("resting on the in-progress dot", () => dot(3).HoverAsync());
+        var progress = await ReadAsync("pointer-in-progress", s.Statements[2], focused: false);
+        Assert.Equal(["In progress"], progress.GetProperty("lines").EnumerateArray().Select(v => v.GetString()).ToList());
+        await deadline.BoundAsync("moving off", () => page.Mouse.MoveAsync(0, 0));
+        await harness.WaitForHiddenAsync(deadline, Callout);
+    }
+
+    /// <summary>What the cards case filed: the instant every date was put back from, the two ambitions' keys, the epics' keys, each capability's statement in position order, and the implementation column's name.</summary>
+    private sealed record CardsSeed(DateTimeOffset Now, string RunningKey, string CompleteKey, string[] EpicKeys, string[] Statements, string Implementation);
+
+    /// <summary>
+    /// The first ambition started 60 days ago and under way, with six
+    /// capabilities: the first held 40 days ago, the second held 3 days ago and
+    /// named, the third served by an epic being built, the fourth by an epic with
+    /// a question open on it at hold level, and the last two added 5 days ago and
+    /// served by nothing. It has a budget of $30 and one session priced at $12.50.
+    /// The second started 30 days ago with two capabilities, held 25 and 20 days
+    /// ago, and nothing open.
+    /// </summary>
+    private static async Task<CardsSeed> SeedCardsAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board.FirstOrDefault(s => s.IsImplementation && !s.IsTerminal) ?? board[board.IndexOf(terminal) - 2];
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+        // A second project, so the scope in the address names some of them and is kept.
+        await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("BET", "Beta"));
+        var now = DateTimeOffset.UtcNow;
+        var added = new Dictionary<long, DateTimeOffset>();
+        var held = new Dictionary<long, DateTimeOffset>();
+
+        async Task<(IssueDto Issue, List<long> Capabilities, string[] Statements)> FileAsync(string title, string? description, int startedDaysAgo, int capabilities, int?[] heldDaysAgo, int lateFrom = int.MaxValue)
+        {
+            var ambition = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "ambition", title, description, null, null, null));
+            var ids = new List<long>();
+            var statements = new string[capabilities];
+            for (var i = 0; i < capabilities; i++)
+            {
+                statements[i] = $"{title}, part {i + 1}";
+                var capability = (await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities", new(statements[i], "Look at it and count", null, title == TitleCardRunning && i == 1 ? CardNamedCapability : null))).Id;
+                ids.Add(capability);
+                added[capability] = now.AddDays(i >= lateFrom ? -5 : -startedDaysAgo);
+                if (heldDaysAgo[i] is not { } ago) continue;
+
+                await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities/{capability}/verdicts", new("holds", "the staging flow", "aaa1111"));
+                held[capability] = now.AddDays(-ago);
+            }
+
+            return (ambition, ids, statements);
+        }
+
+        var running = await FileAsync(
+            TitleCardRunning, $"{TitleCardRunning}. Everything else in this description is left out.", 60, 6,
+            [40, 3, null, null, null, null], lateFrom: 4);
+        var complete = await FileAsync(TitleCardComplete, null, 30, 2, [25, 20]);
+        await SetBudgetAsync(http, running.Issue.Key, "30");
+
+        var building = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "epic", EpicCardBuilding, null, running.Issue.Key, null, null));
+        var deciding = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "epic", EpicCardDecision, null, running.Issue.Key, null, null));
+        await ServesAsync(http, building.Key, running.Capabilities[2]);
+        await ServesAsync(http, deciding.Key, running.Capabilities[3]);
+
+        // The one that waits on a person: a question open on it, held at hold level.
+        var question = await PostAsync<CommentCreateRequest, CommentDto>(
+            http, $"/api/issues/{deciding.Key}/comments",
+            new("Which provider should refunds go through?", "question", null, [new("first provider", "Cheaper", true), new("second provider", "Faster")]));
+        using (var level = await http.PutAsJsonAsync(
+                   $"/api/issues/{deciding.Key}/questions/{question.Id}/level", new QuestionLevelRequest(QuestionLevels.HoldName), Web))
+            Assert.True(level.IsSuccessStatusCode, $"setting the question's level answered {(int)level.StatusCode}");
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        async Task<EfHatchIssue> IssueAsync(IssueDto dto)
+        {
+            Assert.True(IssueKey.TryParse(dto.Key, out var projectKey, out var number));
+            return await db.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        var rank = 0;
+        foreach (var (dto, startedDaysAgo) in new[] { (running.Issue, 60), (complete.Issue, 30) })
+        {
+            var issue = await IssueAsync(dto);
+            issue.StatusId = implementation.Id;
+            issue.StartedAt = now.AddDays(-startedDaysAgo);
+            issue.Rank = ++rank;
+
+            var events = await db.IssueEvents
+                .Where(e => e.IssueId == issue.Id && (e.Kind == EfHatchIssueEvent.CapabilityAdded || e.Kind == EfHatchIssueEvent.CapabilityJudged))
+                .ToListAsync();
+            foreach (var e in events)
+            {
+                using var payload = JsonDocument.Parse(e.Payload!);
+                var id = payload.RootElement.GetProperty("id").GetInt64();
+                e.At = e.Kind == EfHatchIssueEvent.CapabilityAdded ? added[id] : held[id];
+            }
+        }
+
+        foreach (var epic in new[] { building, deciding })
+        {
+            var issue = await IssueAsync(epic);
+            issue.StatusId = implementation.Id;
+            issue.CreatedAt = now.AddDays(-10);
+        }
+
+        foreach (var verdict in await db.CapabilityVerdicts.Where(v => held.Keys.Contains(v.CapabilityId)).ToListAsync())
+            verdict.CreatedAt = held[verdict.CapabilityId];
+
+        db.WorkLog.Add(Session((await IssueAsync(running.Issue)).Id, now.AddDays(-6), 12.50m, implementation.Id));
+
+        await db.SaveChangesAsync();
+
+        return new CardsSeed(now, running.Issue.Key, complete.Issue.Key, [building.Key, deciding.Key], running.Statements, implementation.Name);
     }
 
     private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)

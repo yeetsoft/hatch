@@ -8,6 +8,7 @@ import {
   holdsLine,
   percentSpent,
   rowBudgetLine,
+  spentWords,
   unpricedLine,
   writeBudget,
 } from './budget';
@@ -145,5 +146,19 @@ describe('writeBudget', () => {
     vi.mocked(setIssueBudget).mockRejectedValueOnce(new Error('a budget is a positive number of dollars, to the cent - not "abc"'));
 
     await expect(writeBudget('HA-5', 'abc')).resolves.toBe('a budget is a positive number of dollars, to the cent - not "abc"');
+  });
+});
+
+describe('spentWords', () => {
+  it('says what was spent against the budget', () => {
+    expect(spentWords(budget(30, 12.5))).toBe('$12.50 of $30.00');
+  });
+
+  it('says what was spent where there is no budget', () => {
+    expect(spentWords(budget(null, 12.5))).toBe('$12.50');
+  });
+
+  it('reads as a floor where a session carried no price', () => {
+    expect(spentWords({ ...budget(30, 12.5), unpricedSessions: 2 })).toBe('At least $12.50 of $30.00');
   });
 });

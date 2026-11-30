@@ -1155,6 +1155,64 @@ and the outline with no words on it. With no range the line reads "5 of 17
 delivered", a complete ambition's reads "Every capability delivered", and a
 finished one's adds the day it finished. Nothing scrolls sideways.
 
+#### Reading a card
+
+Under the lanes there is one card for each ambition the chart has a lane for,
+in the chart's order, and for nothing else. An ambition that is ready or being
+shaped is listed under **Coming up**, and a draft, stopped or shelved one is not
+in the report. Cards stand two to a row on a desk and one to a row on a phone.
+They come from the same read as the chart and the figures, and ask for nothing
+of their own. A card says what the ambition is, how far along it is and what is
+being worked on now.
+
+- **The head** is the ambition's title, which links to its own page and keeps
+  the tab's scope, with its key beside it written for the team. Beside them is
+  the chart's own chip for how far the likely finish moved, such as "12 days
+  sooner", "Steady" or "Too early to say", so a card and a lane never word the
+  same move two ways. Under them is the first sentence of the ambition's
+  description, where it has one.
+- **The dots** are one for each capability, in position order, with the
+  capability's number inside. The number is there so a dot is told apart without
+  its colour. The colours are the capability bar's own:
+  - **A filled green dot** is delivered ("holds" for the team).
+  - **A blue ring** is in progress ("in flight").
+  - **An amber ring** is waiting on a decision ("waiting on a person"): open
+    epics serve it and every one waits on a person.
+  - **A dashed grey ring** is not started.
+
+  The dots wrap onto more rows rather than scroll. Each can be reached with
+  **Tab**. Hovering or focusing one opens a tooltip with the capability's
+  statement and its state in words; where the capability has a written name,
+  the tooltip leads with it. Its accessible name says the same, as in
+  "Capability 3. Refunds are possible. Waiting on a decision."
+- **The count line** follows, as in "7 of 9: 7 delivered · 1 in progress · 1
+  waiting on a decision". A state that counts none is left out. Written for the
+  team it reads "7 of 9: 7 hold · 1 in flight · 1 waiting on a person", and an
+  ambition with no capability says "No capabilities yet" and draws no dots.
+- **Now** lists the epics open under the ambition, each with the same chip the
+  chart gives it, and the team also reads each epic's key. With none open it
+  says "Nothing open right now." Until the board's columns have loaded, a
+  client's epic that is not waiting shows with no chip rather than a wrong one.
+- **Three facts** close the card:
+  - **Likely done** is the range as the chart words it, as in "25 – 30 Dec".
+    It reads "Too early to say" where there is no range yet, "Complete" where
+    every capability is delivered, and "Finished 12 Jan" for one that closed.
+  - **Since the period's start** is how many capabilities were delivered in the
+    period **Covering** names, as in "+3 delivered" ("+3 hold" for the team), or
+    "No change". Under **Since each ambition started** it counts the whole run.
+    How far the date moved is the chip's to say.
+  - **Started** is the day the ambition started, in a report written for the
+    client, or "Not recorded". Written for the team it is **Spent** instead:
+    what was spent against the budget, as in "$12.50 of $30.00", or just what
+    was spent where there is no budget, and "At least" before it where some
+    session carried no price.
+- **The reason** is one sentence at the card's foot where the read gives one for
+  a move, such as "2 capabilities were added on 8 January."
+
+Written for the client a card uses the words Delivered, In progress, Waiting on
+a decision and Not started, and shows no key and no money. Written for the team
+it uses the board's words: holds, in flight, waiting on a person and not started.
+
 #### The foot of the report
 
 The report ends with **How to read this report**, the last section on the
