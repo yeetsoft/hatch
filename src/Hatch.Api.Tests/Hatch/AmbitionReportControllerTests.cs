@@ -342,7 +342,9 @@ public class AmbitionReportControllerTests
 
         // Four capabilities: one holds, one is served by an epic that waits on a person, one by an
         // epic in flight, one by none.
-        var running = await h.FileAmbitionAsync("running", statusId: h.Doing, startedAt: Now.AddDays(-5), rank: 1, budgetUsd: 100m);
+        var running = await h.FileAmbitionAsync(
+            "running", statusId: h.Doing, startedAt: Now.AddDays(-5), rank: 1, budgetUsd: 100m,
+            description: "Counts that agree with the shelf. More after that.");
         var holds = await h.AddAsync(running, "holds");
         var waits = await h.AddAsync(running, "waits");
         var flies = await h.AddAsync(running, "flies");
@@ -377,7 +379,46 @@ public class AmbitionReportControllerTests
                 (row.Capabilities.Total, row.Capabilities.Holds, row.Capabilities.InFlight, row.Capabilities.WaitsOnPerson, row.Capabilities.NotStarted));
             Assert.Equal(theirs.Budget, row.Budget);
             Assert.Equal(theirs.Stage, row.Stage);
+
+            // The cards under the chart read these two from the row's own progress (HA-2869).
+            Assert.Equal(theirs.Summary, row.Progress.Summary);
+            Assert.Equal(
+                (theirs.Holds, theirs.WaitsOnPerson, theirs.InFlight, theirs.NotStarted),
+                (row.Progress.Capabilities.Count(c => c.State == CapabilityState.Delivered),
+                 row.Progress.Capabilities.Count(c => c.State == CapabilityState.Waiting),
+                 row.Progress.Capabilities.Count(c => c.State == CapabilityState.InProgress),
+                 row.Progress.Capabilities.Count(c => c.State == CapabilityState.NotStarted)));
         }
+
+        Assert.Equal("Counts that agree with the shelf.", report.Ambitions[0].Progress.Summary);
+    }
+
+    [Fact]
+    public async Task ReadAt_IsTheClock_OnTheAnswerAndEveryRow_WhateverToIs()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("one", statusId: h.Doing, rank: 1);
+        await h.FileAmbitionAsync("two", statusId: h.Doing, rank: 2);
+        var earlier = Now.AddDays(-2);
+
+        var report = await h.ReportAsync();
+        var back = await h.ReportAsync(to: earlier.ToString("O"));
+
+        Assert.Equal((Now, Now), (report.ReadAt, report.To));
+        Assert.All(report.Ambitions, r => Assert.Equal(Now, r.Progress.ReadAt));
+        Assert.Equal((Now, earlier), (back.ReadAt, back.To));
+        Assert.All(back.Ambitions, r => Assert.Equal((Now, earlier), (r.Progress.ReadAt, r.Progress.To)));
+    }
+
+    [Fact]
+    public async Task AnAnswerWithNoRows_StillSaysWhenItWasRead()
+    {
+        var h = await NewAsync();
+
+        var report = await h.ReportAsync();
+
+        Assert.Empty(report.Ambitions);
+        Assert.Equal(Now, report.ReadAt);
     }
 
     [Fact]

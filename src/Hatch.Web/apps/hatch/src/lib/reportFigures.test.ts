@@ -26,6 +26,7 @@ const SUMMARY = {
 /* The rows are not read: every cell comes from `totals`. */
 const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionReport => ({
   to: NOW.toISOString(),
+  readAt: NOW.toISOString(),
   ambitions: Array.from({ length: rows }, () => ({}) as AmbitionReport['ambitions'][number]),
   totals: totals(over),
   summary: rows === 0 ? null : SUMMARY,
