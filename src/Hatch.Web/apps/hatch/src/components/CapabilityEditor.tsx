@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Button, Field, Modal } from '@hatch/ui';
-import { draftOk, removeSentence, writeAddCapability, writeEditCapability, writeRemoveCapability } from '../lib/capabilityEdit';
+import {
+  NAME_MAX,
+  draftOk,
+  removeSentence,
+  writeAddCapability,
+  writeEditCapability,
+  writeRemoveCapability,
+} from '../lib/capabilityEdit';
 import type { Capability } from '../types';
 
 /**
@@ -9,6 +16,7 @@ import type { Capability } from '../types';
  * table once there is one to be last after.
  */
 export function CapabilityAddForm({ issueKey, onAdded }: { issueKey: string; onAdded: () => Promise<void> }) {
+  const [name, setName] = useState('');
   const [statement, setStatement] = useState('');
   const [howToTell, setHowToTell] = useState('');
   const [busy, setBusy] = useState(false);
@@ -17,11 +25,12 @@ export function CapabilityAddForm({ issueKey, onAdded }: { issueKey: string; onA
   async function save() {
     setBusy(true);
     try {
-      const refusal = await writeAddCapability(issueKey, statement, howToTell);
+      const refusal = await writeAddCapability(issueKey, statement, howToTell, name);
       if (refusal !== null) {
         setError(refusal);
         return;
       }
+      setName('');
       setStatement('');
       setHowToTell('');
       setError(null);
@@ -33,6 +42,15 @@ export function CapabilityAddForm({ issueKey, onAdded }: { issueKey: string; onA
 
   return (
     <div className="hatch-inline-form hatch-capability-add" role="group" aria-label="Add a capability">
+      <Field label="Name (optional, up to 60 characters)">
+        <input
+          value={name}
+          disabled={busy}
+          maxLength={NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          aria-label="New capability's name, optional, up to 60 characters"
+        />
+      </Field>
       <Field label="Statement">
         <input
           value={statement}
@@ -58,10 +76,11 @@ export function CapabilityAddForm({ issueKey, onAdded }: { issueKey: string; onA
 }
 
 /**
- * A capability's statement and how-to-tell line, open for editing in place of
- * the row's own display. Escape restores the row without writing; Save
- * writes both lines at once - there is no partial save, since the server's
- * own refusal (a blank line, a line too long) is about the pair together.
+ * A capability's name, statement and how-to-tell line, open for editing in
+ * place of the row's own display. Escape restores the row without writing;
+ * Save writes all three at once - there is no partial save, so a refusal (a
+ * blank line, a line or a name too long) leaves every field as typed. The name
+ * opens as written, never as the short name standing in for one.
  */
 export function CapabilityEditForm({
   issueKey,
@@ -74,6 +93,7 @@ export function CapabilityEditForm({
   onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const [name, setName] = useState(capability.name ?? '');
   const [statement, setStatement] = useState(capability.statement);
   const [howToTell, setHowToTell] = useState(capability.howToTell);
   const [busy, setBusy] = useState(false);
@@ -82,7 +102,7 @@ export function CapabilityEditForm({
   async function save() {
     setBusy(true);
     try {
-      const refusal = await writeEditCapability(issueKey, capability.id, statement, howToTell);
+      const refusal = await writeEditCapability(issueKey, capability.id, statement, howToTell, name);
       if (refusal !== null) {
         setError(refusal);
         return;
@@ -105,6 +125,15 @@ export function CapabilityEditForm({
         }
       }}
     >
+      <Field label="Name (optional, up to 60 characters)">
+        <input
+          value={name}
+          disabled={busy}
+          maxLength={NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          aria-label={`Name, up to 60 characters: ${capability.statement}`}
+        />
+      </Field>
       <Field label="Statement">
         <input
           value={statement}

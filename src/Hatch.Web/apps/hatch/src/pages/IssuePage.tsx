@@ -2449,14 +2449,14 @@ function ChangeOutcomeLine({
 }
 
 /**
- * One capability: its statement and how to tell, its state and, where the
- * state came from a verdict, that verdict's own trail - and the epics serving
- * it.
+ * One capability: its name where one was written, its statement and how to
+ * tell, its state and, where the state came from a verdict, that verdict's own
+ * trail - and the epics serving it.
  *
  * `canEdit` adds Edit, Remove, Move up and Move down - the first row has no
- * Move up, the last no Move down. Editing swaps the statement and how-to-tell
- * lines for CapabilityEditForm in place; the row's other three pieces stay
- * drawn, since only those two lines are open for writing.
+ * Move up, the last no Move down. Editing swaps the name, statement and
+ * how-to-tell lines for CapabilityEditForm in place; the row's other three
+ * pieces stay drawn, since only those lines are open for writing.
  */
 function CapabilityRow({
   capability,
@@ -2505,6 +2505,7 @@ function CapabilityRow({
           />
         ) : (
           <>
+            {capability.name && <p className="hatch-capability-name">{capability.name}</p>}
             <p>{capability.statement}</p>
             <p className="text-muted">{capability.howToTell}</p>
           </>
