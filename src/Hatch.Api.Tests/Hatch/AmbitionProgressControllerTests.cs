@@ -740,6 +740,91 @@ public class AmbitionProgressControllerTests
         Assert.False(entry.WaitsOnPerson);
     }
 
+    // ---- The project's note ----
+
+    private static void AssertNote(string expected, DateTimeOffset writtenAt, AmbitionProgressDto row) =>
+        Assert.Equal(new ProjectNoteDto(expected, "a person", writtenAt), row.ProjectNote);
+
+    [Fact]
+    public async Task AProjectsNote_IsOnEveryRowOfItsAmbitions_AndOnNoOthers()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("first", rank: 1);
+        await h.FileAmbitionAsync("second", rank: 2);
+        await h.FileAmbitionAsync("elsewhere", project: h.Other, rank: 3);
+        await h.NoteAsync(h.ProjectId, "look at the import", Now.AddDays(-1));
+
+        var rows = await h.ProgressAsync();
+
+        Assert.Equal(["first", "second", "elsewhere"], rows.Select(r => r.Title));
+        AssertNote("look at the import", Now.AddDays(-1), rows[0]);
+        AssertNote("look at the import", Now.AddDays(-1), rows[1]);
+        Assert.Null(rows[2].ProjectNote);
+    }
+
+    [Fact]
+    public async Task ARowWhoseProjectHasNoNote_CarriesNone()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("an ambition");
+
+        Assert.Null(Assert.Single(await h.ProgressAsync()).ProjectNote);
+    }
+
+    [Theory]
+    [InlineData(-10, -1, false)]
+    [InlineData(-10, 0, true)]
+    [InlineData(-7, 0, true)]
+    [InlineData(-4, 0, true)]
+    [InlineData(-4, 1, false)]
+    public async Task ANote_ShowsOnlyWhereItWasWrittenInsideTheRange_BothEndsIncluded(int day, int seconds, bool shows)
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("an ambition");
+        // The range runs from ten days ago to four. A second either side of an end is outside it.
+        var written = Now.AddDays(day).AddSeconds(seconds);
+        await h.NoteAsync(h.ProjectId, "a note", written);
+
+        var row = Assert.Single(await h.ProgressAsync(from: Now.AddDays(-10).ToString("O"), to: Now.AddDays(-4).ToString("O")));
+
+        if (shows) AssertNote("a note", written, row);
+        else Assert.Null(row.ProjectNote);
+    }
+
+    [Fact]
+    public async Task ANote_OnAProjectTheReadersScopeHides_IsOnNoRow()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("seen", rank: 1);
+        await h.FileAmbitionAsync("hidden", project: h.Other, rank: 2);
+        await h.NoteAsync(h.Other, "not for this reader", Now.AddDays(-1));
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var controller = new AmbitionsController(scoped, new StubActorDirectory(), new MeScopeTests.StubCaller(null, null, null), h.Time);
+        var row = Assert.Single(Assert.IsType<AmbitionProgressDto[]>((await controller.GetProgress(null, null, null, null, 0, default)).Value));
+
+        Assert.Equal("seen", row.Title);
+        Assert.Null(row.ProjectNote);
+    }
+
+    [Fact]
+    public async Task TheReport_AppliesTheRule_ToEachRowsOwnPeriod()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("long running", h.Doing, rank: 1, startedAt: Now.AddDays(-10));
+        await h.FileAmbitionAsync("just started", h.Doing, rank: 2, startedAt: Now.AddDays(-1));
+        await h.NoteAsync(h.ProjectId, "a note", Now.AddDays(-5));
+
+        var fortnight = (await h.ReportAsync()).Ambitions;
+        var sinceStart = (await h.ReportAsync(from: "start")).Ambitions;
+
+        Assert.Equal(2, fortnight.Count);
+        Assert.All(fortnight, r => AssertNote("a note", Now.AddDays(-5), r.Progress));
+        Assert.Equal(["long running", "just started"], sinceStart.Select(r => r.Progress.Title));
+        AssertNote("a note", Now.AddDays(-5), sinceStart[0].Progress);
+        Assert.Null(sinceStart[1].Progress.ProjectNote);
+    }
+
     // ---- The harness ----
 
     internal sealed class Harness
@@ -757,6 +842,15 @@ public class AmbitionProgressControllerTests
         public required int Done { get; init; }
 
         private int next = 1;
+
+        public async Task NoteAsync(int project, string note, DateTimeOffset writtenAt)
+        {
+            Db.ProjectReportNotes.Add(new EfHatchProjectReportNote
+            {
+                ProjectId = project, Note = note, WrittenBy = "a person", WrittenAt = writtenAt,
+            });
+            await Db.SaveChangesAsync();
+        }
 
         /// <summary>An issue under another, filed at <see cref="Now"/>: an epic unless a type is named.</summary>
         public async Task<EfHatchIssue> FileEpicAsync(

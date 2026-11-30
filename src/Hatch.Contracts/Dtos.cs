@@ -3181,6 +3181,28 @@ public record ReleaseNoteRequest(string? Note)
 }
 
 /// <summary>
+/// The words for a project's progress report. Null, empty or whitespace clears them.
+/// </summary>
+/// <param name="Note">The note, plain text. Trimmed before it is stored.</param>
+public record ProjectReportNoteRequest(string? Note)
+{
+    /// <summary>The longest note the server will accept, measured after trimming.</summary>
+    public const int MaxLength = 1000;
+}
+
+/// <summary>A project's report note as its own routes answer it. All three are null where none is written.</summary>
+/// <param name="Note">The note, plain text, served as stored. No reader may render it as markdown or HTML.</param>
+/// <param name="WrittenBy">The name of the person who last saved it.</param>
+/// <param name="WrittenAt">When it was last saved.</param>
+public record ProjectReportNoteDto(string? Note, string? WrittenBy, DateTimeOffset? WrittenAt);
+
+/// <summary>A project's report note on a progress row whose period holds the moment it was written.</summary>
+/// <param name="Note">The note, plain text, served as stored. No reader may render it as markdown or HTML.</param>
+/// <param name="WrittenBy">The name of the person who last saved it.</param>
+/// <param name="WrittenAt">When it was last saved.</param>
+public record ProjectNoteDto(string Note, string WrittenBy, DateTimeOffset WrittenAt);
+
+/// <summary>
 /// An issue's dangerous flag. Empty or whitespace clears it; an absent or null
 /// reason is refused, so clearing is something the caller says.
 /// </summary>
@@ -3449,6 +3471,7 @@ public record AmbitionRowDto(
 /// <param name="Capabilities">One entry per capability the ambition has when the read is made, in position order: the stage its work has reached and the open epics serving it. Not read at <paramref name="To"/>, and not moved by <paramref name="From"/>.</param>
 /// <param name="Summary">The first sentence of the ambition's description, as <see cref="AmbitionRowDto.Summary"/> tells it; empty where there is none.</param>
 /// <param name="ReadAt">The instant the server read the board, taken once and the same on every row of one answer. It is not <paramref name="To"/>, which is the instant the figures are read at.</param>
+/// <param name="ProjectNote">The project's report note, where it was written at or after <paramref name="From"/> and at or before <paramref name="To"/>; otherwise null. The note is the one held when the read is made.</param>
 public record AmbitionProgressDto(
     string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
     DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now,
@@ -3458,7 +3481,8 @@ public record AmbitionProgressDto(
     IReadOnlyList<AmbitionScopeStepDto> ScopeSteps,
     IReadOnlyList<AmbitionProgressEpicDto> OpenEpics,
     IReadOnlyList<AmbitionProgressCapabilityDto> Capabilities,
-    string Summary, DateTimeOffset ReadAt);
+    string Summary, DateTimeOffset ReadAt,
+    ProjectNoteDto? ProjectNote = null);
 
 /// <summary>One capability of an ambition and the stage its work has reached, as the progress read draws it.</summary>
 /// <param name="Id">The capability's id.</param>

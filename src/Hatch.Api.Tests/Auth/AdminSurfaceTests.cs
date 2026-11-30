@@ -87,6 +87,10 @@ public class AdminSurfaceTests
         "ProjectsController.GetRepositories",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
+        // A project's report note: a key reads it, a person writes it. See
+        // ProjectReportNoteController, AcceptsKey and PersonOnly.
+        "ProjectReportNoteController.GetReportNote",
+        "ProjectReportNoteController.PutReportNote",
         // A pasted image: read by a key named in a brief.
         "ImagesController.GetImage",
         // A stored file: read by a key named in a brief, deleted by a person.
@@ -768,6 +772,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
+
         // A weave press spends a breakdown session at the largest model -
         // a person's to press, not an agent's. See DreamWeaveController.
         "DreamWeaveController.PostWeave",
@@ -980,6 +985,10 @@ public class AdminSurfaceTests
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
+        // The words on a project's progress report are a person's own. See
+        // ProjectReportNoteController.
+        "ProjectReportNoteController.PutReportNote",
+
         // A weave press spends a breakdown session at the largest model -
         // a person's to press, not an agent's. See DreamWeaveController.
         "DreamWeaveController.PostWeave",
@@ -1089,6 +1098,7 @@ public class AdminSurfaceTests
         "PlaybookProposalsController.GetProposals",
         "PlaybookProposalsController.SubmitProposal",
         "PlaybooksController.GetPlaybooks",
+        "ProjectReportNoteController.GetReportNote",
         "ProjectsController.CreateProject",
         "ProjectsController.DeleteProject",
         "ProjectsController.GetLogo",
