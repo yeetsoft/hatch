@@ -29,6 +29,7 @@ import {
   getAuthMe,
   getActivityReport,
   getChangelogReport,
+  getAmbitionProgress,
   getAmbitionRow,
   getAmbitions,
   getBallot,
@@ -751,6 +752,30 @@ describe('getAmbitionRow', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     expect(await getAmbitionRow('HA-12')).toBeNull();
+  });
+});
+
+describe('getAmbitionProgress', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the key and the reader\'s offset, with no period, and returns the one row', async () => {
+    const row = { key: 'HA-12' };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([row]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getAmbitionProgress('HA-12');
+    const offset = -new Date().getTimezoneOffset();
+
+    expect((fetchMock.mock.calls[0] as unknown[])[0]).toBe(`/api/ambitions/progress?key=HA-12&offsetMinutes=${offset}`);
+    expect(result).toEqual(row);
+  });
+
+  it('returns null for an empty answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+
+    expect(await getAmbitionProgress('HA-12')).toBeNull();
   });
 });
 
