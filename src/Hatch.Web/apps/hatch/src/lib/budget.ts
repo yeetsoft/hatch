@@ -52,6 +52,16 @@ export function rowBudgetLine(budget: IssueBudget): string {
   return `${percent}% spent`;
 }
 
+/** What was spent, as a report card says it: `$12.50 of $30.00` against a
+    budget, `$12.50` with none. A session that carried no price adds nothing, so
+    where there were any it reads as a floor: `At least $12.50`. */
+export function spentWords(budget: IssueBudget): string {
+  const spent = moneyPhrase(budget.spentUsd);
+  const words = budget.budgetUsd === null ? spent : `${spent} of ${moneyPhrase(budget.budgetUsd)}`;
+
+  return budget.unpricedSessions > 0 ? `At least ${words}` : words;
+}
+
 /** The card's headline: `41% spent, for 1 of 6 capabilities`. */
 export function holdsLine(percent: number, holds: number, total: number): string {
   return `${percent}% spent, for ${holds} of ${total} capabilities`;
