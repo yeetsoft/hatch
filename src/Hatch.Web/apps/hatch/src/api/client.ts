@@ -6,6 +6,7 @@ import type {
   ActivityReport,
   AmbitionChange,
   AmbitionChanges,
+  AmbitionReport,
   AmbitionPass,
   ChangeDecisionRequest,
   ChangeOutcome,
@@ -694,6 +695,18 @@ export const getAmbitions = (projectId?: number | number[]) => {
   for (const id of ([] as number[]).concat(projectId ?? [])) params.append('projectId', String(id));
   const qs = params.toString();
   return fetchJson<AmbitionRow[]>(`/api/ambitions${qs ? `?${qs}` : ''}`);
+};
+
+/** The progress report for those ambitions: each one the report counts, and
+    the totals over them. `from` is an instant, or `start` for each ambition
+    since it started; `to` is left to the server, which reads at now. The
+    reader's offset is always sent, so the days it names are theirs. */
+export const getAmbitionReport = (projectId: number | number[] | undefined, from: string) => {
+  const params = new URLSearchParams();
+  for (const id of ([] as number[]).concat(projectId ?? [])) params.append('projectId', String(id));
+  params.set('from', from);
+  params.set('offsetMinutes', String(-new Date().getTimezoneOffset()));
+  return fetchJson<AmbitionReport>(`/api/ambitions/report?${params.toString()}`);
 };
 
 /** What changed under those ambitions since an instant. `projectId` narrows as

@@ -456,7 +456,7 @@ export function AmbitionRowView({
         <h3 className="hatch-ambition-heading">
           {row.capabilities} {row.capabilities === 1 ? 'capability' : 'capabilities'}
         </h3>
-        <CapabilityBar row={row} />
+        <CapabilityBar counts={row} />
       </div>
 
       <div className="hatch-ambition-part">

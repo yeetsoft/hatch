@@ -1256,6 +1256,60 @@ export interface AmbitionProgress {
   capabilities: AmbitionProgressCapability[];
 }
 
+/** An ambition's capabilities counted four ways, each in the first way that is
+    true. The four add up to `total`. Mirrors AmbitionCapabilityCountsDto. */
+export interface AmbitionCapabilityCounts {
+  total: number;
+  holds: number;
+  inFlight: number;
+  waitsOnPerson: number;
+  notStarted: number;
+}
+
+/** One ambition in the report: its row on `GET /ambitions/progress`, and what
+    the report adds beside it. Mirrors AmbitionReportRowDto. */
+export interface AmbitionReportRow {
+  progress: AmbitionProgress;
+  /** The reader's day it closed, `YYYY-MM-DD`, or null where it does not stand in a terminal column. */
+  finishedOn: string | null;
+  capabilities: AmbitionCapabilityCounts;
+  budget: IssueBudget;
+  stage: AmbitionStage;
+}
+
+/** The ambition likely to finish next. Mirrors AmbitionReportNextDto. */
+export interface AmbitionReportNext {
+  key: string;
+  title: string;
+  /** The late end of its likely range. */
+  at: string;
+}
+
+/** What the report's rows add up to. Mirrors AmbitionReportTotalsDto. */
+export interface AmbitionReportTotals {
+  capabilities: AmbitionCapabilityCounts;
+  deliveredInPeriod: number;
+  openEpics: number;
+  shippedEpics: number;
+  shippedStories: number;
+  /** Null where no unfinished ambition has a likely range. */
+  next: AmbitionReportNext | null;
+  spentUsd: number;
+  /** The budgets added up; 0 where none has one. */
+  budgetUsd: number;
+  /** How many ambitions have no budget. */
+  withoutBudget: number;
+  /** Sessions that carried no price, over every row. */
+  unpricedSessions: number;
+}
+
+/** The report in one read, as `GET /ambitions/report` answers it. Mirrors AmbitionReportDto. */
+export interface AmbitionReport {
+  to: string;
+  ambitions: AmbitionReportRow[];
+  totals: AmbitionReportTotals;
+}
+
 /** One thing that changed under an ambition, as `GET /ambitions/changes` tells
     it. A field a kind has no use for is null. */
 export interface AmbitionChangeLine {

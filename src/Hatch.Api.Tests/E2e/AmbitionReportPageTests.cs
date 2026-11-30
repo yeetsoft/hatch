@@ -1,7 +1,11 @@
+using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -19,10 +23,12 @@ namespace Hatch.Api.Tests.E2e;
 /// its logo, and for several. Run at the desktop viewport in Chromium and at
 /// the <c>iPhone 14 Pro</c> profile in WebKit, where nothing may scroll
 /// sideways. The browser's clock is held at one instant, so the masthead's
-/// dates are fixed words.
+/// dates are fixed words. The report's own read, <c>/api/ambitions/report</c>,
+/// is let through; every other read Steer makes is still refused.
 ///
-/// <para>HA-2886 adds the toolbar's own cases (<c>TheToolbar_*</c>); the stories
-/// after it, which fill the sheet, add to this file too.</para>
+/// <para>HA-2886 adds the toolbar's own cases (<c>TheToolbar_*</c>), and HA-2907
+/// the figures' (<c>TheFigures_*</c>), which do not hold the clock: the
+/// server's is real, so what they seed is dated back from it.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -152,6 +158,8 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 context.Request += (_, request) =>
                 {
                     var path = new Uri(request.Url).AbsolutePath;
+                    // The report asks for its own figures, and nothing of Steer's.
+                    if (path == "/api/ambitions/report") return;
                     if (path.StartsWith("/api/ambitions", StringComparison.Ordinal)
                         || path.StartsWith("/api/ballot", StringComparison.Ordinal)
                         || path.StartsWith("/api/me/visits", StringComparison.Ordinal))
@@ -259,6 +267,493 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    private const string FiguresGroup = ".hatch-ambition-report-figures";
+
+    /// <summary>The figures' cells and the bar's four colours against the tokens they are meant to read, and the sheet's width against the viewport's, read in one script so they are one moment.</summary>
+    private const string FiguresScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const colour = (value) => {
+            const probe = document.body.appendChild(document.createElement('span'));
+            probe.style.color = value;
+            const read = getComputedStyle(probe).color;
+            probe.remove();
+            return read;
+          };
+          const group = document.querySelector('.hatch-ambition-report-figures');
+          const sheet = document.querySelector('.hatch-ambition-report-sheet');
+          const page = document.querySelector('.hatch-page');
+          const text = (el, selector) => el.querySelector(selector)?.textContent ?? null;
+          const cells = [...(group?.querySelectorAll('.hatch-ambition-report-cell') ?? [])].map((c) => ({
+            label: text(c, '.hatch-ambition-report-cell__label'),
+            figure: text(c, '.hatch-ambition-report-cell__figure'),
+            key: text(c, '.hatch-ambition-report-cell__key'),
+            unders: [...c.querySelectorAll('.hatch-ambition-report-cell__under')].map((p) => p.textContent),
+            legend: [...c.querySelectorAll('.hatch-ambition-legend li')].map((li) => li.textContent),
+            bar: c.querySelector('.hatch-ambition-bar')?.getAttribute('aria-label') ?? null,
+            box: box(c),
+            scrollWidth: c.scrollWidth,
+            clientWidth: c.clientWidth,
+          }));
+          const tokens = {
+            holds: ['--capability-holds', '--success-fill'],
+            'in-flight': ['--capability-in-flight', '--primary'],
+            waiting: ['--capability-waiting', '--warn'],
+            'not-started': ['--capability-not-started', '--line-strong'],
+          };
+          const background = (el) => (el ? getComputedStyle(el).backgroundColor : null);
+          const segments = Object.entries(tokens).map(([cls, [token, alias]]) => ({
+            cls,
+            token: colour(`var(${token})`),
+            alias: colour(`var(${alias})`),
+            segment: background(group?.querySelector(`.hatch-ambition-segment.hatch-ambition-${cls}`)),
+            swatch: background(group?.querySelector(`.hatch-ambition-swatch.hatch-ambition-${cls}`)),
+          }));
+          return {
+            search: location.search,
+            theme: document.documentElement.getAttribute('data-theme'),
+            groupClass: group?.className ?? null,
+            message: document.querySelector('.hatch-ambition-report-message')?.textContent ?? null,
+            sheetText: sheet?.textContent ?? null,
+            cells,
+            segments,
+            sheet: box(sheet),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+        }
+        """;
+
+    private static readonly string[] Months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheFigures_ReadAtTheDesktopProfile() => RunFiguresAsync("AmbitionFiguresDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheFigures_ReadAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunFiguresAsync("AmbitionFiguresPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2887's page criteria, rendered: the figures under the masthead. Three
+    /// ambitions in the implementation column and one finished, every date
+    /// written in the past through the host's own services, so the report has a
+    /// range, a period to count in and a finished ambition that would be next
+    /// if it were not finished. The browser's clock is not held: the server's
+    /// is real, and the figures are read against it. Each cell is read for the
+    /// client and then for the team, in both themes, laid out for the profile,
+    /// with the bar's four colours read against their tokens; the only
+    /// <c>/api/ambitions</c> read is the report, and pressing a reader asks for
+    /// no other.
+    /// </summary>
+    private async Task RunFiguresAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var seeded = await deadline.BoundAsync("filing the ambitions and back-dating them", () => SeedFiguresAsync(baseUrl, harness.Services));
+
+            var reads = new List<string>();
+            var reports = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", context =>
+            {
+                context.Request += (_, request) =>
+                {
+                    var path = new Uri(request.Url).AbsolutePath;
+                    if (path.StartsWith("/api/ambitions", StringComparison.Ordinal)
+                        || path.StartsWith("/api/ballot", StringComparison.Ordinal)
+                        || path.StartsWith("/api/me/visits", StringComparison.Ordinal))
+                    {
+                        lock (reads) reads.Add($"{request.Method} {path}");
+                    }
+                };
+                context.Response += async (_, response) =>
+                {
+                    if (new Uri(response.Url).AbsolutePath != "/api/ambitions/report") return;
+                    try
+                    {
+                        var body = await response.TextAsync();
+                        lock (reports) reports.Add(body);
+                    }
+                    catch (PlaywrightException)
+                    {
+                        // The page went away first; the case fails on what it did not see.
+                    }
+                };
+                return Task.CompletedTask;
+            }, reducedMotion: true);
+
+            await harness.WaitForVisibleAsync(deadline, FiguresGroup);
+            await UntilAsync(deadline, "waiting for the report's answer", () => { lock (reports) return reports.Count > 0; });
+
+            // The date the fourth cell says is the reader's own day of what the page itself was told.
+            string next;
+            lock (reports) next = JsonDocument.Parse(reports[^1]).RootElement.GetProperty("totals").GetProperty("next").GetProperty("at").GetString()!;
+            var day = await harness.EvaluateAsync<JsonElement>(
+                deadline, "reading the likely finish in the page's own day",
+                "(at) => { const d = new Date(at); return { day: d.getDate(), month: d.getMonth(), year: d.getFullYear(), thisYear: new Date().getFullYear() }; }",
+                next);
+            var by = $"by {day.GetProperty("day").GetInt32()} {Months[day.GetProperty("month").GetInt32()]}"
+                + (day.GetProperty("year").GetInt32() == day.GetProperty("thisYear").GetInt32() ? "" : $" {day.GetProperty("year").GetInt32()}");
+
+            foreach (var reader in new[] { "Client", "Team" })
+            {
+                if (reader == "Team")
+                {
+                    await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Team\")");
+                    await WaitForReaderAsync(harness, deadline, "Team");
+                    await harness.WaitForFunctionAsync(
+                        deadline, "waiting for the fifth cell", "() => document.querySelectorAll('.hatch-ambition-report-cell').length === 5");
+                }
+
+                foreach (var theme in new[] { "light", "dark" })
+                {
+                    await SetThemeAsync(harness, deadline, theme);
+                    var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the figures, {reader} {theme}", FiguresScript);
+                    output.WriteLine($"{profileName} {reader} {theme}: {m}");
+                    output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-figures-{profileName}-{reader.ToLowerInvariant()}-{theme}")}");
+
+                    AssertFigures(m, seeded, by, team: reader == "Team", phone);
+                }
+            }
+
+            // Pressing a reader asked for nothing: the figures are the same read, in other words.
+            await Task.Delay(500);
+            lock (reads)
+            {
+                Assert.True(reads.All(r => r == "GET /api/ambitions/report"), $"the page asked for more than the report: {string.Join(", ", reads)}");
+                Assert.True(reads.Count > 0, "the page never asked for the report");
+            }
+
+            var asked = reads.Count;
+            await harness.ClickAsync(deadline, $"{ToolbarGroup} button:text-is(\"Client\")");
+            await WaitForReaderAsync(harness, deadline, "Client");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the fifth cell to go", "() => document.querySelectorAll('.hatch-ambition-report-cell').length === 4");
+            await Task.Delay(500);
+            lock (reads) Assert.Equal(asked, reads.Count);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>What a reader sees in each cell, the bar's colours, and how the cells lie on this profile.</summary>
+    private static void AssertFigures(JsonElement m, Figures s, string by, bool team, bool phone)
+    {
+        var cells = m.GetProperty("cells").EnumerateArray().ToList();
+        Assert.True(m.GetProperty("message").ValueKind == JsonValueKind.Null, $"the sheet says a sentence instead of the figures: {m}");
+        Assert.Equal(team ? 5 : 4, cells.Count);
+        Assert.Equal(team, m.GetProperty("groupClass").GetString()!.Contains("hatch-ambition-report-figures--team"));
+
+        string Of(int i, string property) => cells[i].GetProperty(property).GetString()!;
+        List<string> Unders(int i) => cells[i].GetProperty("unders").EnumerateArray().Select(u => u.GetString()!).ToList();
+        List<string> Legend() => cells[0].GetProperty("legend").EnumerateArray().Select(l => l.GetString()!).ToList();
+
+        // The first cell: held over all, with the bar's four counts in words, zeros included, and what came in the period.
+        Assert.Equal(team ? "Capabilities that hold" : "Capabilities delivered", Of(0, "label"));
+        Assert.Equal($"{s.Holds} of {s.Capabilities}", Of(0, "figure"));
+        string[] words = team
+            ? ["hold", "in flight", "waiting on a person", "not started"]
+            : ["delivered", "in progress", "waiting on a decision", "not started"];
+        int[] counts = [s.Holds, s.InFlight, s.Waiting, s.NotStarted];
+        var counted = counts.Select((n, i) => $"{n} {words[i]}").ToList();
+        Assert.Equal(counted, Legend());
+        Assert.Equal(string.Join(", ", counted), Of(0, "bar"));
+        Assert.Equal([$"+{s.DeliveredInPeriod} in these two weeks"], Unders(0));
+
+        // The second: the bar's own in-progress count, so the waiting one is said apart.
+        Assert.Equal(team ? "In flight" : "In progress", Of(1, "label"));
+        Assert.Equal(s.InFlight.ToString(), Of(1, "figure"));
+        Assert.Equal([$"across {s.OpenEpics} open epics · {s.Waiting} more waiting on {(team ? "a person" : "a decision")}"], Unders(1));
+
+        // The third: what shipped in the period.
+        Assert.Equal("Shipped in these two weeks", Of(2, "label"));
+        Assert.Equal("1 epic", Of(2, "figure"));
+        Assert.Equal(["1 story"], Unders(2));
+
+        // The fourth: the unfinished ambition the pace says is next - never the finished one, whose own pace would have it sooner.
+        Assert.Equal("Likely next to finish", Of(3, "label"));
+        Assert.Equal(team ? $"{s.TitleNext} {s.KeyNext}" : s.TitleNext, Of(3, "figure"));
+        Assert.Equal([by], Unders(3));
+
+        if (team)
+        {
+            Assert.Equal("Spent", Of(4, "label"));
+            Assert.Equal($"${s.Spent.ToString("0.00", CultureInfo.InvariantCulture)} spent", Of(4, "figure"));
+            Assert.Equal(["1 ambition has no budget", "1 session carried no price, so this reads as at least that much."], Unders(4));
+        }
+        else
+        {
+            // The client is shown no money and no key.
+            var sheet = m.GetProperty("sheetText").GetString()!;
+            Assert.DoesNotContain("$", sheet);
+            foreach (var key in s.Keys) Assert.DoesNotContain(key, sheet);
+            Assert.DoesNotContain("Spent", sheet);
+        }
+
+        // Each segment and its swatch are the colour of its own token, which is the one it aliases, and no two alike.
+        var segments = m.GetProperty("segments").EnumerateArray().ToList();
+        Assert.Equal(4, segments.Count);
+        foreach (var segment in segments)
+        {
+            var token = segment.GetProperty("token").GetString();
+            Assert.Equal(segment.GetProperty("alias").GetString(), token);
+            Assert.Equal(token, segment.GetProperty("segment").GetString());
+            Assert.Equal(token, segment.GetProperty("swatch").GetString());
+        }
+
+        Assert.Equal(4, segments.Select(x => x.GetProperty("token").GetString()).Distinct().Count());
+
+        // Laid out for the profile: one row on a desk; two by two on a phone, with the fifth across both.
+        double Top(int i) => cells[i].GetProperty("box").GetProperty("top").GetDouble();
+        double Bottom(int i) => cells[i].GetProperty("box").GetProperty("bottom").GetDouble();
+        double Left(int i) => cells[i].GetProperty("box").GetProperty("left").GetDouble();
+        double Right(int i) => cells[i].GetProperty("box").GetProperty("right").GetDouble();
+        double Width(int i) => cells[i].GetProperty("box").GetProperty("width").GetDouble();
+
+        if (!phone)
+        {
+            for (var i = 1; i < cells.Count; i++)
+            {
+                Assert.True(Left(i) >= Right(i - 1) - Tolerance, $"cell {i} is not after cell {i - 1}: {m}");
+                Assert.True(Math.Abs(Top(i) - Top(0)) <= Tolerance, $"cell {i} is not on the first one's row: {m}");
+                Assert.True(Math.Abs(Width(i) - Width(0)) <= Tolerance, $"cell {i} is not as wide as the first: {m}");
+            }
+        }
+        else
+        {
+            Assert.True(Math.Abs(Top(1) - Top(0)) <= Tolerance && Left(1) >= Right(0) - Tolerance, $"the second cell is not beside the first: {m}");
+            Assert.True(Top(2) >= Bottom(0) - Tolerance && Top(2) >= Bottom(1) - Tolerance, $"the third cell is not under the first two: {m}");
+            Assert.True(Math.Abs(Top(3) - Top(2)) <= Tolerance && Left(3) >= Right(2) - Tolerance, $"the fourth cell is not beside the third: {m}");
+            Assert.True(Math.Abs(Left(2) - Left(0)) <= Tolerance && Math.Abs(Left(3) - Left(1)) <= Tolerance, $"the cells do not go two by two: {m}");
+            if (team)
+            {
+                Assert.True(Top(4) >= Bottom(2) - Tolerance && Top(4) >= Bottom(3) - Tolerance, $"the fifth cell is not on a row of its own: {m}");
+                Assert.True(Math.Abs(Left(4) - Left(0)) <= Tolerance && Math.Abs(Right(4) - Right(3)) <= Tolerance, $"the fifth cell does not run across both: {m}");
+            }
+        }
+
+        // Nothing is wider than its own cell, and nothing scrolls sideways.
+        foreach (var cell in cells)
+            Assert.True(cell.GetProperty("scrollWidth").GetDouble() <= cell.GetProperty("clientWidth").GetDouble() + Tolerance, $"a cell's words run past it: {cell}");
+
+        AssertFits(m);
+        Assert.True(
+            cells.All(c => c.GetProperty("box").GetProperty("right").GetDouble() <= m.GetProperty("sheet").GetProperty("right").GetDouble() + Tolerance),
+            $"a cell runs past the sheet: {m}");
+    }
+
+    /// <summary>What the figures case filed, and what each figure is to read.</summary>
+    private sealed record Figures(
+        string TitleNext, string KeyNext, string[] Keys, int Capabilities, int Holds, int InFlight, int Waiting, int NotStarted,
+        int DeliveredInPeriod, int OpenEpics, decimal Spent);
+
+    private const string TitleRunning = "Partners order without a phone call";
+    private const string TitleSoon = "Staff see every order at a glance";
+    private const string TitleDone = "Invoices reach the right person";
+
+    /// <summary>
+    /// Three ambitions in the implementation column and one finished, with every
+    /// date put back in the past.
+    ///
+    /// <para>The first started 30 days ago with six capabilities: four hold, held
+    /// 25, 12, 8 and 3 days ago, so three came in the last two weeks; one is
+    /// served by an open epic and one by an epic a person has held. An epic under
+    /// it closed 5 days ago and the story under that 4 days ago. It has a budget.
+    /// Its pace puts its finish about a fortnight out.</para>
+    ///
+    /// <para>The second has two capabilities and none held, so no range, and no
+    /// budget. The third was filed 12 days ago and finished 2 days ago with three
+    /// of four held, 11, 10 and 9 days ago: its own pace would have it done in a
+    /// few days, sooner than the first, so it is the one the report must not call
+    /// next.</para>
+    ///
+    /// <para>One session on the first has no price, and four are priced.</para>
+    /// </summary>
+    private static async Task<Figures> SeedFiguresAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var terminal = board.First(s => s.IsTerminal);
+        var implementation = board[board.IndexOf(terminal) - 2];
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+
+        async Task<(IssueDto Ambition, List<long> Capabilities)> FileAmbitionAsync(string title, int capabilities)
+        {
+            var ambition = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "ambition", title, null, null, null, null));
+            var ids = new List<long>();
+            for (var i = 1; i <= capabilities; i++)
+                ids.Add((await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i}", "Look at it and count"))).Id);
+            return (ambition, ids);
+        }
+
+        async Task<IssueDto> FileUnderAsync(string type, string title, string parentKey, long? serves = null)
+        {
+            var issue = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, type, title, null, parentKey, null, null));
+            if (serves is { } capability) await ServesAsync(http, issue.Key, capability);
+            return issue;
+        }
+
+        async Task HoldsAsync(IssueDto ambition, long capability) =>
+            await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(
+                http, $"/api/issues/{ambition.Key}/capabilities/{capability}/verdicts", new("holds", "the staging flow", "aaa1111"));
+
+        var (first, firstCaps) = await FileAmbitionAsync(TitleRunning, 6);
+        foreach (var capability in firstCaps.Take(4)) await HoldsAsync(first, capability);
+        var closedEpic = await FileUnderAsync("epic", "A partner order form", first.Key, firstCaps[0]);
+        var closedStory = await FileUnderAsync("story", "The order form's first screen", closedEpic.Key);
+        var flyingEpic = await FileUnderAsync("epic", "Order notices for staff", first.Key, firstCaps[4]);
+        var heldEpic = await FileUnderAsync("epic", "Reconcile a partner's orders", first.Key, firstCaps[5]);
+
+        var (second, secondCaps) = await FileAmbitionAsync(TitleSoon, 2);
+
+        var (finished, finishedCaps) = await FileAmbitionAsync(TitleDone, 4);
+        foreach (var capability in finishedCaps.Take(3)) await HoldsAsync(finished, capability);
+
+        await SetBudgetAsync(http, first.Key, "900");
+        await SetBudgetAsync(http, finished.Key, "100");
+
+        var now = DateTimeOffset.UtcNow;
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        async Task<EfHatchIssue> IssueAsync(IssueDto dto)
+        {
+            Assert.True(IssueKey.TryParse(dto.Key, out var projectKey, out var number));
+            return await db.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        // Where each stands, and since when.
+        var firstIssue = await IssueAsync(first);
+        firstIssue.StatusId = implementation.Id;
+        firstIssue.StartedAt = now.AddDays(-30);
+        var secondIssue = await IssueAsync(second);
+        secondIssue.StatusId = implementation.Id;
+        secondIssue.StartedAt = now.AddDays(-20);
+        var finishedIssue = await IssueAsync(finished);
+        finishedIssue.StatusId = terminal.Id;
+        finishedIssue.StartedAt = now.AddDays(-12);
+        finishedIssue.ClosedAt = now.AddDays(-2);
+
+        var closed = await IssueAsync(closedEpic);
+        closed.StatusId = terminal.Id;
+        closed.ClosedAt = now.AddDays(-5);
+        var story = await IssueAsync(closedStory);
+        story.StatusId = terminal.Id;
+        story.ClosedAt = now.AddDays(-4);
+        (await IssueAsync(heldEpic)).Held = true;
+
+        // When each capability came to hold: the events say when it was written, and the verdict rows with them.
+        var delivered = new Dictionary<long, DateTimeOffset>();
+        for (var i = 0; i < 4; i++) delivered[firstCaps[i]] = now.AddDays(new[] { -25, -12, -8, -3 }[i]);
+        for (var i = 0; i < 3; i++) delivered[finishedCaps[i]] = now.AddDays(new[] { -11, -10, -9 }[i]);
+
+        foreach (var (issue, started) in new[] { (firstIssue, firstIssue.StartedAt!.Value), (secondIssue, secondIssue.StartedAt!.Value), (finishedIssue, finishedIssue.StartedAt!.Value) })
+        {
+            var events = await db.IssueEvents
+                .Where(e => e.IssueId == issue.Id && (e.Kind == EfHatchIssueEvent.CapabilityAdded || e.Kind == EfHatchIssueEvent.CapabilityJudged))
+                .ToListAsync();
+            foreach (var e in events)
+            {
+                if (e.Kind == EfHatchIssueEvent.CapabilityAdded)
+                {
+                    e.At = started;
+                    continue;
+                }
+
+                using var payload = JsonDocument.Parse(e.Payload!);
+                e.At = delivered[payload.RootElement.GetProperty("id").GetInt64()];
+            }
+        }
+
+        foreach (var verdict in await db.CapabilityVerdicts.Where(v => delivered.Keys.Contains(v.CapabilityId)).ToListAsync())
+            verdict.CreatedAt = delivered[verdict.CapabilityId];
+
+        // What each has cost: four priced sessions and one without a price.
+        decimal[] costs = [41.00m, 12.50m, 7.25m, 2.00m];
+        db.WorkLog.AddRange(
+            Session(firstIssue.Id, now.AddDays(-20), costs[0], implementation.Id),
+            Session(firstIssue.Id, now.AddDays(-6), costs[1], implementation.Id),
+            Session(firstIssue.Id, now.AddDays(-2), null, implementation.Id),
+            Session(secondIssue.Id, now.AddDays(-5), costs[2], implementation.Id),
+            Session(finishedIssue.Id, now.AddDays(-9), costs[3], implementation.Id));
+
+        await db.SaveChangesAsync();
+
+        return new Figures(
+            TitleRunning, first.Key, [first.Key, second.Key, finished.Key, closedEpic.Key, closedStory.Key, flyingEpic.Key, heldEpic.Key],
+            Capabilities: 12, Holds: 7, InFlight: 1, Waiting: 1, NotStarted: 3, DeliveredInPeriod: 6, OpenEpics: 2, Spent: costs.Sum());
+    }
+
+    private static async Task SetBudgetAsync(HttpClient http, string key, string amount)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/issues/{key}/budget")
+        {
+            Content = JsonContent.Create(new IssueBudgetRequest(amount), options: Web),
+        };
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"PATCH /api/issues/{key}/budget answered {(int)response.StatusCode}: {text}");
+    }
+
+    private static async Task ServesAsync(HttpClient http, string epicKey, long capabilityId)
+    {
+        using var response = await http.PutAsJsonAsync($"/api/issues/{epicKey}/serves", new IssueServesWriteRequest([capabilityId]), Web);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"PUT /api/issues/{epicKey}/serves answered {(int)response.StatusCode}: {text}");
+    }
+
+    private static async Task<TResponse> GetAsync<TResponse>(HttpClient http, string path)
+    {
+        using var response = await http.GetAsync(path);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"GET {path} answered {(int)response.StatusCode}: {text}");
+        return JsonSerializer.Deserialize<TResponse>(text, Web)!;
+    }
+
+    /// <summary>One finished session, written to the work log directly as the Ambitions page's case writes its own. A null cost is a session the agent reported no price for.</summary>
+    private static EfHatchWorkLogEntry Session(long issueId, DateTimeOffset start, decimal? costUsd, int statusId) =>
+        new()
+        {
+            IssueId = issueId, SessionId = Guid.NewGuid().ToString("N"), StartedAt = start, EndedAt = start.AddMinutes(30),
+            DurationMs = (long)TimeSpan.FromMinutes(30).TotalMilliseconds, CreatedAt = start.AddMinutes(30),
+            IssueType = "ambition", PlaybookFromStatusId = statusId, PlaybookToStatusId = statusId, Outcome = ClaimOutcomes.Worked,
+            Title = "a session", Summary = "what it did", CostUsd = costUsd,
+        };
 
     /// <summary>The toolbar, its three controls and their sizes, the reader the browser remembers, and the clipboard's last write, read in one script so they are one moment.</summary>
     private const string ToolbarScript = """

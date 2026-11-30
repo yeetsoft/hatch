@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const ambitionHeader = readFileSync(new URL('../components/AmbitionHeader.tsx', import.meta.url), 'utf8');
+const tokens = readFileSync(new URL('../../../../packages/ui/src/tokens.css', import.meta.url), 'utf8');
 
 /** The declarations of every rule whose selector list holds `selector` as one
     of its entries, merged, later winning. `.a .b` is its own entry, taken as
@@ -65,7 +66,9 @@ describe('the capabilities bar and the Budget bar', () => {
   });
 
   it('share one track: the Budget track is the colour of the not started part', () => {
-    expect(declarationsOf('.hatch-ambition-not-started').background).toBe('var(--line-strong)');
+    /* The part reads its own token, which is the track's colour. */
+    expect(declarationsOf('.hatch-ambition-not-started').background).toBe('var(--capability-not-started)');
+    expect(tokens).toContain('--capability-not-started: var(--line-strong);');
     expect(budget.background).toBe('var(--line-strong)');
   });
 });
@@ -82,11 +85,22 @@ describe('the capabilities bar segments', () => {
     expect(declarationsOf('.hatch-ambition-segment')['flex-basis']).toBe('0');
   });
 
-  it('keep their four colours', () => {
-    expect(declarationsOf('.hatch-ambition-holds').background).toBe('var(--success-fill)');
-    expect(declarationsOf('.hatch-ambition-in-flight').background).toBe('var(--primary)');
-    expect(declarationsOf('.hatch-ambition-waiting').background).toBe('var(--warn)');
-    expect(declarationsOf('.hatch-ambition-not-started').background).toBe('var(--line-strong)');
+  it('read their own four tokens', () => {
+    expect(declarationsOf('.hatch-ambition-holds').background).toBe('var(--capability-holds)');
+    expect(declarationsOf('.hatch-ambition-in-flight').background).toBe('var(--capability-in-flight)');
+    expect(declarationsOf('.hatch-ambition-waiting').background).toBe('var(--capability-waiting)');
+    expect(declarationsOf('.hatch-ambition-not-started').background).toBe('var(--capability-not-started)');
+  });
+
+  it('have tokens that are the colours they always were, in the light theme and in both dark blocks', () => {
+    for (const [token, colour] of [
+      ['--capability-holds', '--success-fill'],
+      ['--capability-in-flight', '--primary'],
+      ['--capability-waiting', '--warn'],
+      ['--capability-not-started', '--line-strong'],
+    ]) {
+      expect(tokens.split(`${token}: var(${colour});`)).toHaveLength(4);
+    }
   });
 
   it('keep their order', () => {

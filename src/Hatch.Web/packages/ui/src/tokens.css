@@ -327,6 +327,10 @@
      bug's alone among the types. Authored for both themes. */
   --type-epic: #5b34d6;
   --type-story: var(--primary);
+  --capability-holds: var(--success-fill);
+  --capability-in-flight: var(--primary);
+  --capability-waiting: var(--warn);
+  --capability-not-started: var(--line-strong);
   --type-task: #0a97a8;
   --type-bug: var(--danger);
   --type-reflection: #b97a00;
@@ -434,6 +438,10 @@
        bug's alone among the types. Authored for both themes. */
     --type-epic: #a594ff;
     --type-story: var(--primary);
+    --capability-holds: var(--success-fill);
+    --capability-in-flight: var(--primary);
+    --capability-waiting: var(--warn);
+    --capability-not-started: var(--line-strong);
     --type-task: #4fd3d9;
     --type-bug: var(--danger);
     --type-reflection: #f0b93a;
@@ -517,6 +525,10 @@
      bug's alone among the types. Authored for both themes. */
   --type-epic: #a594ff;
   --type-story: var(--primary);
+  --capability-holds: var(--success-fill);
+  --capability-in-flight: var(--primary);
+  --capability-waiting: var(--warn);
+  --capability-not-started: var(--line-strong);
   --type-task: #4fd3d9;
   --type-bug: var(--danger);
   --type-reflection: #f0b93a;
