@@ -113,6 +113,7 @@ import type {
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
   ProjectRepository,
+  ProjectReportNote,
   ProjectRepositoryWriteRequest,
   ProjectRunnerTagsWriteRequest,
   Question,
@@ -207,6 +208,12 @@ export const putProjectLanding = (id: number, request: ProjectLandingWriteReques
   fetchJson<Project>(`/api/projects/${id}/landing`, { method: 'PUT', ...asJson(request) });
 export const putProjectPlaybooksSource = (id: number, request: ProjectRepoSourcedWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/playbooks-source`, { method: 'PUT', ...asJson(request) });
+/** The project's report note, or all three fields null where none is written. */
+export const getProjectReportNote = (id: number) =>
+  fetchJson<ProjectReportNote>(`/api/projects/${id}/report-note`);
+/** Saves the project's report note; null clears it. A refusal carries the server's own sentence. */
+export const putProjectReportNote = (id: number, note: string | null) =>
+  fetchJson<ProjectReportNote>(`/api/projects/${id}/report-note`, { method: 'PUT', ...asJson({ note }) });
 export const putProjectReflection = (id: number, cadenceDays: number | null) =>
   fetchJson<Project>(`/api/projects/${id}/reflection`, { method: 'PUT', ...asJson({ cadenceDays }) });
 /** Files the reflection the dialog's *Reflect now* button asks for, or

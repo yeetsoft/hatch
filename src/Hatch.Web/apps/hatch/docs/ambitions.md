@@ -859,7 +859,7 @@ ambitions, only where it was written inside the row's period, both ends
 included. An older note is not carried. In the whole report read from each
 ambition's start the periods differ, so one row may carry the note and another
 of the same project may not. A project with no ambition has no row, so its note
-is not in the report. This page does not draw the note yet.
+is not in the report. Report mode draws it, as the next section says.
 
 ### Report mode
 
@@ -943,6 +943,36 @@ and the team's reads "hold" with the key after each title. It comes with the
 same read as the figures, in both wordings, so pressing **Client** or **Team**
 fetches nothing. With no ambition to count there is no paragraph, and the
 sentence below stands alone.
+
+Under the paragraph, and above the figures, is **A note from the team**: a
+tinted block holding the project's report note. It is drawn as plain text with
+its line breaks kept; nothing in it is read as markdown or HTML. It is drawn from
+the note the report's own rows carry, once for each project, so a note written
+outside the period is on no row and is not drawn. With no note in the period the
+block is absent, in both views. Where the report covers several projects it draws
+one block for each project with a note, each headed with its project's name.
+Client view shows the note and not who typed it. Team view adds a foot to the
+block, "Written by Ana on 25 November".
+
+In Team view a person can write or change the note. **Edit note** is on the block
+where there is one, and alone on its own line where there is none, so a first
+note can be written. It is not drawn in Client view, and not for a key, which may
+read the note and may not write it. Where the tab's scope names exactly one
+project, or Hatch holds only one, **Edit note** is that project's. With several
+projects in scope, the button on a block is that block's project's, and the one
+alone on its line opens a project picker first.
+
+**Edit note** opens a dialog with a text box, a count against the 1,000-character
+bound (the words are counted after trimming, as the server counts them),
+**Save**, **Clear note** and **Cancel**. The box opens holding the project's
+stored note, read from `GET /api/projects/{id}/report-note`, which may be older
+than the period: a line then says when it was written and that this report does
+not show it. Saving puts today's date on it. **Save** is not pressable over the
+bound, or with nothing written; **Clear note** is drawn only where a note is
+stored. **Save** and **Clear note** write the note and the report is read again, so
+the block draws from a fresh read, or goes. A refusal shows as the server's own
+sentence, and the dialog and the words stay. On a phone the block spans the sheet
+and the dialog fits the screen.
 
 Below the paragraph are the report's figures: four cells in a row, and a fifth
 in Team view. They come from one read, `GET /api/ambitions/report`, so the
@@ -1126,9 +1156,67 @@ and the outline with no words on it. With no range the line reads "5 of 17
 delivered", a complete ambition's reads "Every capability delivered", and a
 finished one's adds the day it finished. Nothing scrolls sideways.
 
+#### Reading a card
+
+Under the lanes there is one card for each ambition the chart has a lane for,
+in the chart's order, and for nothing else. An ambition that is ready or being
+shaped is listed under **Coming up**, and a draft, stopped or shelved one is not
+in the report. Cards stand two to a row on a desk and one to a row on a phone.
+They come from the same read as the chart and the figures, and ask for nothing
+of their own. A card says what the ambition is, how far along it is and what is
+being worked on now.
+
+- **The head** is the ambition's title, which links to its own page and keeps
+  the tab's scope, with its key beside it written for the team. Beside them is
+  the chart's own chip for how far the likely finish moved, such as "12 days
+  sooner", "Steady" or "Too early to say", so a card and a lane never word the
+  same move two ways. Under them is the first sentence of the ambition's
+  description, where it has one.
+- **The dots** are one for each capability, in position order, with the
+  capability's number inside. The number is there so a dot is told apart without
+  its colour. The colours are the capability bar's own:
+  - **A filled green dot** is delivered ("holds" for the team).
+  - **A blue ring** is in progress ("in flight").
+  - **An amber ring** is waiting on a decision ("waiting on a person"): open
+    epics serve it and every one waits on a person.
+  - **A dashed grey ring** is not started.
+
+  The dots wrap onto more rows rather than scroll. Each can be reached with
+  **Tab**. Hovering or focusing one opens a tooltip with the capability's
+  statement and its state in words; where the capability has a written name,
+  the tooltip leads with it. Its accessible name says the same, as in
+  "Capability 3. Refunds are possible. Waiting on a decision."
+- **The count line** follows, as in "7 of 9: 7 delivered · 1 in progress · 1
+  waiting on a decision". A state that counts none is left out. Written for the
+  team it reads "7 of 9: 7 hold · 1 in flight · 1 waiting on a person", and an
+  ambition with no capability says "No capabilities yet" and draws no dots.
+- **Now** lists the epics open under the ambition, each with the same chip the
+  chart gives it, and the team also reads each epic's key. With none open it
+  says "Nothing open right now." Until the board's columns have loaded, a
+  client's epic that is not waiting shows with no chip rather than a wrong one.
+- **Three facts** close the card:
+  - **Likely done** is the range as the chart words it, as in "25 – 30 Dec".
+    It reads "Too early to say" where there is no range yet, "Complete" where
+    every capability is delivered, and "Finished 12 Jan" for one that closed.
+  - **Since the period's start** is how many capabilities were delivered in the
+    period **Covering** names, as in "+3 delivered" ("+3 hold" for the team), or
+    "No change". Under **Since each ambition started** it counts the whole run.
+    How far the date moved is the chip's to say.
+  - **Started** is the day the ambition started, in a report written for the
+    client, or "Not recorded". Written for the team it is **Spent** instead:
+    what was spent against the budget, as in "$12.50 of $30.00", or just what
+    was spent where there is no budget, and "At least" before it where some
+    session carried no price.
+- **The reason** is one sentence at the card's foot where the read gives one for
+  a move, such as "2 capabilities were added on 8 January."
+
+Written for the client a card uses the words Delivered, In progress, Waiting on
+a decision and Not started, and shows no key and no money. Written for the team
+it uses the board's words: holds, in flight, waiting on a person and not started.
+
 #### Coming up
 
-Under the lanes, a section headed **Coming up** says which ambitions come next,
+Under the cards, a section headed **Coming up** says which ambitions come next,
 for a reader who asks what is next as well as what is running. It lists two
 runs, each only where it has something in it:
 

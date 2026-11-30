@@ -1227,6 +1227,21 @@ export interface AmbitionProgressEpic {
   serves: number[];
 }
 
+/** A project's report note as its own route answers it. All three are null where none is written. */
+export interface ProjectReportNote {
+  /** Plain text, as stored. Never rendered as markdown or HTML. */
+  note: string | null;
+  writtenBy: string | null;
+  writtenAt: string | null;
+}
+
+/** A project's report note on a progress row whose period holds the day it was written. Mirrors ProjectNoteDto. */
+export interface ProjectNote {
+  note: string;
+  writtenBy: string;
+  writtenAt: string;
+}
+
 /** How far along one ambition is, and when it is likely done at the pace so far. */
 export interface AmbitionProgress {
   key: string;
@@ -1266,6 +1281,8 @@ export interface AmbitionProgress {
   summary: string;
   /** The instant the server read the board; the same on every row, and not `to`. */
   readAt: string;
+  /** The ambition's project's report note, where it was written inside this period; absent otherwise. */
+  projectNote?: ProjectNote | null;
 }
 
 /** An ambition's capabilities counted four ways, each in the first way that is

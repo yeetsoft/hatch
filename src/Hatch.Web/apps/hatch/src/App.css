@@ -6599,6 +6599,71 @@ input.hatch-inline-title-input {
   overflow-wrap: anywhere;
 }
 
+/* The team's note: a tinted block between the summary and the figures. The tint
+   is the primary's own, so light and dark each follow. The note is plain text
+   and its line breaks are kept; a long word wraps rather than widening the
+   sheet. */
+.hatch-ambition-report-note {
+  margin-top: var(--sp-6);
+  padding: var(--sp-4);
+  min-width: 0;
+  border-left-width: var(--sp-1);
+  border-left-style: solid;
+  border-left-color: var(--primary);
+  border-radius: var(--r);
+  background: var(--primary-bg);
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-report-note__heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--primary-ink);
+}
+
+.hatch-ambition-report-note__project {
+  font-weight: 400;
+}
+
+.hatch-ambition-report-note__text {
+  margin: 0;
+  max-width: 72ch;
+  white-space: pre-wrap;
+}
+
+.hatch-ambition-report-note__foot {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-ambition-report-note__actions {
+  margin-top: var(--sp-3);
+}
+
+/* Where there is no note to hang the button on, it stands on a line of its own. */
+.hatch-ambition-report-note__alone {
+  margin-top: var(--sp-4);
+}
+
+.hatch-report-note-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-report-note-dialog__stale {
+  margin: 0;
+}
+
+.hatch-report-note-dialog textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
 /* The foot of the sheet: three definitions side by side, then when the board was
    read and who prepared it. minmax(0, 1fr) lets a column shrink below its
    words, so a long one wraps rather than widening the sheet. Tokens only, so
@@ -7317,6 +7382,189 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
+/* ---- A card for each ambition, under the lanes ----
+   Two to a row on a desk and one on a phone. Every track is `minmax(0, 1fr)`, so
+   a long title or a wrapped row of dots can never push the sheet sideways. The
+   dots take the capability bar's own colours, so light and dark follow. */
+.hatch-ambition-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  list-style: none;
+  margin: var(--sp-8) 0 0;
+  padding: 0;
+}
+
+.hatch-ambition-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  min-width: 0;
+}
+
+.hatch-ambition-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-ambition-card__title {
+  margin: 0;
+  font-size: var(--t-section);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-card__title a {
+  color: var(--ink);
+}
+
+.hatch-ambition-card__summary,
+.hatch-ambition-card__count,
+.hatch-ambition-card__nothing,
+.hatch-ambition-card__reason,
+.hatch-ambition-card__tip-line {
+  margin: 0;
+}
+
+.hatch-ambition-card__summary {
+  color: var(--muted);
+}
+
+.hatch-ambition-card__count,
+.hatch-ambition-card__reason {
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+/* One round, numbered dot for each capability. They wrap, never scroll. */
+.hatch-ambition-card__dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-ambition-card__dot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--sp-6);
+  height: var(--sp-6);
+  padding: 0 var(--sp-1);
+  border: 2px solid transparent;
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* Delivered: filled. */
+.hatch-ambition-card__dot--holds {
+  border-color: var(--capability-holds);
+  background: var(--capability-holds);
+  color: var(--on-capability-holds);
+}
+
+/* In progress: a ring. */
+.hatch-ambition-card__dot--in-flight {
+  border-color: var(--capability-in-flight);
+}
+
+/* Waiting on a decision: the amber ring on its own tint, with the warning ink,
+   which reads at 4.5:1 in both themes where white or ink on the amber fill does
+   not in the light one. */
+.hatch-ambition-card__dot--waiting {
+  border-color: var(--capability-waiting);
+  background: var(--warn-ground);
+  color: var(--warn-ink);
+}
+
+/* Not started: a dashed ring. */
+.hatch-ambition-card__dot--not-started {
+  border-style: dashed;
+  border-color: var(--capability-not-started);
+}
+
+.hatch-ambition-card__dot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hatch-ambition-card__label {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--t-label);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hatch-ambition-card__epics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-ambition-card__epic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-ambition-card__epic-title {
+  overflow-wrap: anywhere;
+}
+
+.hatch-ambition-card__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: auto 0 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+
+.hatch-ambition-card__fact {
+  min-width: 0;
+}
+
+.hatch-ambition-card__fact dt {
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-ambition-card__fact dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .hatch-ambition-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hatch-ambition-card__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 40rem) {
   .hatch-ambition-report-figures,
   .hatch-ambition-report-figures--team {
@@ -7335,6 +7583,11 @@ input.hatch-inline-title-input {
 
   .hatch-ambition-report-sheet {
     padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  }
+
+  /* The note spans the sheet, with less padding to give. */
+  .hatch-ambition-report-note {
+    padding: var(--sp-3);
   }
 
   .hatch-ambition-report-masthead {
