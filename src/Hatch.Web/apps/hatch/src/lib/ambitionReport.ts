@@ -98,6 +98,12 @@ export function shortDay(date: Date, now: Date): string {
   return date.getFullYear() === now.getFullYear() ? day : `${day} ${date.getFullYear()}`;
 }
 
+/** A day in full, "30 January", on the reader's own day, with the year added
+    only where it is not the year of `now` - "30 January 2027". */
+export function longDay(date: Date, now: Date): string {
+  return date.getFullYear() === now.getFullYear() ? dayAndMonth(date) : reportDate(date);
+}
+
 /** The reader's own day as a `<time>` element writes it: "2026-11-29". */
 export function isoDay(date: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');

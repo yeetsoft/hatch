@@ -6676,7 +6676,7 @@ input.hatch-inline-title-input {
   position: relative;
 }
 
-.hatch-ambition-lanes__chart--finished {
+.hatch-ambition-lanes__chart--after {
   --lane-after: 8rem;
 }
 
@@ -6785,9 +6785,13 @@ input.hatch-inline-title-input {
 }
 
 .hatch-ambition-lane__track {
+  min-width: 0;
+}
+
+/* The band the marks stand in, each centred on its middle. */
+.hatch-ambition-lane__marks {
   position: relative;
   height: var(--sp-8);
-  min-width: 0;
 }
 
 .hatch-ambition-lane__run {
@@ -6823,8 +6827,99 @@ input.hatch-inline-title-input {
   transform: translate(-50%, -50%);
 }
 
+/* The way from today to the likely finish. The box is taller than its line, so
+   the faded one can be pointed at. */
+.hatch-ambition-lane__ahead {
+  position: absolute;
+  top: 50%;
+  height: var(--sp-4);
+  transform: translateY(-50%);
+}
+
+.hatch-ambition-lane__ahead::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  border-top: 2px dotted var(--muted);
+  transform: translateY(-50%);
+}
+
+.hatch-ambition-lane__ahead--faded::before {
+  mask-image: linear-gradient(to right, black 40%, transparent);
+}
+
+/* The likely finish, and the dashed outline of where it stood, a step taller so
+   that both show where they lie over each other. */
+.hatch-ambition-lane__likely,
+.hatch-ambition-lane__was {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  box-sizing: border-box;
+  border-radius: var(--r-pill);
+  transform: translateY(-50%);
+}
+
+.hatch-ambition-lane__likely {
+  height: var(--sp-3);
+  border: 1px solid var(--success-fill);
+  background: var(--lane-likely);
+}
+
+.hatch-ambition-lane__was {
+  height: var(--sp-5);
+  border: 1px dashed var(--muted);
+}
+
+/* Past the end of the axis: flat there, and open. */
+.hatch-ambition-lane__likely--cut,
+.hatch-ambition-lane__was--cut {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: none;
+}
+
+/* In the gutter, beside a range cut at the edge. */
+.hatch-ambition-lane__to {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-left: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--t-label);
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+/* A line of words centred on a mark, over today's line where they meet. A long
+   one wraps and pushes the next lane down. */
+.hatch-ambition-lane__label {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  background: var(--card);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+/* From the middle of where the range stood to the middle of where it is. */
+.hatch-ambition-lane__connector {
+  position: relative;
+  z-index: 2;
+  display: block;
+  margin-bottom: var(--sp-1);
+  border-top: 2px solid var(--muted);
+}
+
 .hatch-ambition-lane__run:focus-visible,
-.hatch-ambition-lane__dot:focus-visible {
+.hatch-ambition-lane__dot:focus-visible,
+.hatch-ambition-lane__ahead:focus-visible,
+.hatch-ambition-lane__likely:focus-visible,
+.hatch-ambition-lane__was:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -6842,6 +6937,42 @@ input.hatch-inline-title-input {
   font-size: var(--t-label);
   white-space: nowrap;
   transform: translateY(-50%);
+}
+
+/* How the likely finish moved. The words say it; the dot's colour goes with
+   them. */
+.hatch-ambition-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--sp-1-5);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-size: var(--t-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hatch-ambition-chip__dot {
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-radius: 50%;
+}
+
+.hatch-ambition-lane__likely-line {
+  margin: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+/* A phone block's title, with its chip beside it. */
+.hatch-ambition-lane__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
 }
 
 /* Over the lanes' own column, from under the months down: one line through every
@@ -6916,6 +7047,24 @@ input.hatch-inline-title-input {
   width: 0;
   height: var(--sp-4);
   border-left: 2px solid var(--ink);
+}
+
+.hatch-ambition-lanes__mark--likely,
+.hatch-ambition-lanes__mark--was {
+  box-sizing: border-box;
+  width: var(--sp-6);
+  border-radius: var(--r-pill);
+}
+
+.hatch-ambition-lanes__mark--likely {
+  height: var(--sp-3);
+  border: 1px solid var(--success-fill);
+  background: var(--lane-likely);
+}
+
+.hatch-ambition-lanes__mark--was {
+  height: var(--sp-4);
+  border: 1px dashed var(--muted);
 }
 
 /* Inside a tooltip: a list of what was delivered, and of what landed. */

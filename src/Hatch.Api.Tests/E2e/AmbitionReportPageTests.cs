@@ -29,7 +29,8 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>HA-2886 adds the toolbar's own cases (<c>TheToolbar_*</c>), and HA-2907
 /// the figures' (<c>TheFigures_*</c>), which do not hold the clock: the
 /// server's is real, so what they seed is dated back from it. HA-2889 adds the
-/// lanes' (<c>TheLanes_*</c>), dated the same way.</para>
+/// lanes' (<c>TheLanes_*</c>), dated the same way, and HA-2890 the likely
+/// finish's on them (<c>TheForecast_*</c>).</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
@@ -997,8 +998,12 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
 
         Assert.Equal("Where each ambition stands", m.GetProperty("heading").GetString());
         Assert.True(Of(m, "section", "top") >= Of(m, "figures", "bottom") - Tolerance, $"the lanes are not under the figures: {m}");
+        // The ambition under way had a range at the start of the period, so the legend names the outline too.
         Assert.Equal(
-            ["The run so far", "A day capabilities were delivered", "Today"],
+            [
+                "The run so far", "A day capabilities were delivered", "Today", "The likely finish",
+                "Where it stood at the start of the period",
+            ],
             m.GetProperty("legend").EnumerateArray().Select(v => v.GetString()));
         Assert.Equal(0, m.GetProperty("nativeTooltips").GetInt32());
 
@@ -1009,9 +1014,12 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
 
         Assert.Equal(TitleRunning, running.GetProperty("title").GetString());
         Assert.Equal(TitleDone, finished.GetProperty("title").GetString());
-        Assert.Equal(
-            $"{TitleRunning}. 15 of 16 capabilities delivered. Started {words[60]}. Capabilities were delivered on 4 days.",
-            running.GetProperty("sentence").GetString());
+        // The sentence goes on to the forecast, whose dates the forecast's own case reads.
+        var said = running.GetProperty("sentence").GetString()!;
+        Assert.StartsWith(
+            $"{TitleRunning}. 15 of 16 capabilities delivered. Started {words[60]}. Capabilities were delivered on 4 days. Likely to finish ",
+            said);
+        Assert.Contains(" later than at the start of the period.", said);
         Assert.Equal(
             $"{TitleDone}. 2 of 3 capabilities delivered. Started {words[30]}, finished {words[4]}. Capabilities were delivered on 2 days.",
             finished.GetProperty("sentence").GetString());
@@ -1088,7 +1096,8 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             Assert.True(Math.Abs(centre - at) <= 1 || (held && at > centre), $"the pill does not head today's line: {m}");
         }
 
-        Assert.Equal("15 of 16 delivered", running.GetProperty("count").GetString());
+        if (phone) Assert.StartsWith("15 of 16 delivered · likely ", running.GetProperty("count").GetString());
+        else Assert.Equal("15 of 16 delivered", running.GetProperty("count").GetString());
         if (!phone)
         {
             Assert.Equal($"Finished {words[4]}", finished.GetProperty("finished").GetString());
@@ -1290,6 +1299,560 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await db.SaveChangesAsync();
 
         return new LaneSeed(now, running.Key, epic.Key);
+    }
+
+    // ---- The likely finish on each lane (HA-2890) ----
+
+    private const string TitleSooner = "Faster stock counts";
+    private const string TitleLater = "Easier returns";
+    private const string TitleEarly = "Same day invoices";
+    private const string TitleComplete = "Partner logins";
+
+    /// <summary>The marks a lane may draw past today, by the class that follows <c>hatch-ambition-lane__</c>.</summary>
+    private static readonly string[] ForecastLabels = ["dates", "move", "label", "to"];
+
+    /// <summary>Every lane's chip, words, forecast marks and where they lie, the legend and the colours each is meant to read, in one script so they are one moment.</summary>
+    private const string ForecastScript = """
+        () => {
+          const box = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          };
+          const fill = (value) => {
+            const probe = document.body.appendChild(document.createElement('span'));
+            probe.style.backgroundColor = value;
+            const read = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return read;
+          };
+          const section = document.querySelector('.hatch-ambition-lanes');
+          const page = document.querySelector('.hatch-page');
+          const today = (el) => box(el?.querySelector('.hatch-ambition-lanes__today > span'));
+          const lanes = [...(section?.querySelectorAll('.hatch-ambition-lane') ?? [])].map((li) => {
+            const one = (name) => li.querySelector(`.hatch-ambition-lane__${name}`);
+            const mark = (name) => {
+              const el = one(name);
+              if (!el) return null;
+              const s = getComputedStyle(el);
+              return {
+                box: box(el),
+                words: el.getAttribute('aria-label'),
+                hidden: el.getAttribute('aria-hidden'),
+                text: el.textContent,
+                ground: s.backgroundColor,
+                borderStyle: s.borderTopStyle,
+                lineStyle: getComputedStyle(el, '::before').borderTopStyle,
+                mask: getComputedStyle(el, '::before').maskImage || getComputedStyle(el, '::before').webkitMaskImage,
+              };
+            };
+            const chip = li.querySelector('.hatch-ambition-chip');
+            const labels = {};
+            for (const name of ['dates', 'move', 'label', 'to']) labels[name] = li.querySelectorAll(`.hatch-ambition-lane__${name}`).length;
+            return {
+              title: li.querySelector('.hatch-ambition-lane__title')?.textContent ?? null,
+              titleBox: box(li.querySelector('.hatch-ambition-lane__title')),
+              sentence: li.querySelector('.hatch-visually-hidden')?.textContent ?? null,
+              chip: chip ? {
+                text: chip.textContent,
+                box: box(chip),
+                ink: getComputedStyle(chip).color,
+                dot: getComputedStyle(chip.querySelector('.hatch-ambition-chip__dot')).backgroundColor,
+              } : null,
+              count: li.querySelector('.hatch-ambition-lane__count')?.textContent ?? null,
+              line: one('likely-line')?.textContent ?? null,
+              track: box(one('track')),
+              today: today(li),
+              ahead: mark('ahead'),
+              likely: mark('likely'),
+              was: mark('was'),
+              dates: one('dates')?.textContent ?? null,
+              datesBox: box(li.querySelector('.hatch-ambition-lane__dates > .hatch-ambition-lane__label')),
+              move: one('move')?.textContent ?? null,
+              moveBox: box(li.querySelector('.hatch-ambition-lane__move > .hatch-ambition-lane__label')),
+              connector: box(one('connector')),
+              labels,
+            };
+          });
+          return {
+            lanes,
+            today: today(section?.querySelector('.hatch-ambition-lanes__chart')),
+            legend: [...(section?.querySelectorAll('.hatch-ambition-lanes__legend li') ?? [])].map((li) => li.textContent),
+            ink: fill('var(--ink)'),
+            tint: fill('var(--lane-likely)'),
+            card: fill('var(--card)'),
+            tones: {
+              holds: fill('var(--capability-holds)'),
+              inFlight: fill('var(--capability-in-flight)'),
+              waiting: fill('var(--capability-waiting)'),
+              notStarted: fill('var(--capability-not-started)'),
+            },
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+            pageScrollWidth: page?.scrollWidth ?? null,
+            pageClientWidth: page?.clientWidth ?? null,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheForecast_ReadsAtTheDesktopProfile() => RunForecastAsync("AmbitionForecastDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheForecast_ReadsAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunForecastAsync("AmbitionForecastPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    /// <summary>
+    /// HA-2890's page criteria, rendered: when each ambition is likely to finish,
+    /// on its lane. Four are under way - one whose likely finish moved sooner,
+    /// one that moved later after gaining capabilities, one too early to say and
+    /// one complete. Each lane's chip, words, marks and move are read against the
+    /// report's own answer to the page, in light and in dark. On a desk the
+    /// range's, the outline's and the faded line's tooltips are opened by the
+    /// pointer and by the keyboard. Under <b>Since each ambition started</b> no
+    /// outline is left. At the <c>iPhone 14 Pro</c> profile each chip stands
+    /// beside its title, the lanes carry no labels and nothing scrolls sideways.
+    /// </summary>
+    private async Task RunForecastAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the ambitions and back-dating them", () => SeedForecastAsync(baseUrl, harness.Services));
+
+            // The page's own reads of the report, to compare its words with.
+            var reads = new List<IResponse>();
+            await harness.OpenAsync(deadline, baseUrl, "/ambitions?view=report", context =>
+            {
+                context.Response += (_, response) =>
+                {
+                    if (new Uri(response.Url).AbsolutePath == "/api/ambitions/report")
+                        lock (reads) reads.Add(response);
+                };
+                return Task.CompletedTask;
+            }, reducedMotion: true);
+            await harness.WaitForVisibleAsync(deadline, $"{Lanes} .hatch-ambition-chip >> nth=0");
+            if (!phone) await harness.SetViewportAsync(deadline, 1280, 1400);
+
+            var rows = await ReportRowsAsync(deadline, reads);
+            var expected = await ExpectedForecastAsync(harness, deadline, rows);
+
+            foreach (var theme in new[] { "light", "dark" })
+            {
+                await SetThemeAsync(harness, deadline, theme);
+                var m = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the forecast, {theme}", ForecastScript);
+                output.WriteLine($"{profileName} {theme}: {m}");
+                output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-forecast-{profileName}-{theme}")}");
+
+                AssertForecast(m, expected, phone);
+            }
+
+            if (!phone)
+            {
+                await SetThemeAsync(harness, deadline, "light");
+                await ReadForecastTooltipsAsync(harness, deadline, expected);
+            }
+
+            // Since each ambition started: nothing to compare with.
+            await harness.SelectOptionAsync(deadline, ToolbarSelect, "start");
+            await harness.WaitForFunctionAsync(
+                deadline, "waiting for the lanes since each ambition started",
+                "() => !document.querySelector('.hatch-ambition-lane__was') && document.querySelectorAll('.hatch-ambition-chip').length === 4");
+            var since = await harness.EvaluateAsync<JsonElement>(deadline, "measuring since each ambition started", ForecastScript);
+            output.WriteLine($"{profileName} since start: {since}");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-forecast-{profileName}-since-start")}");
+            Assert.Equal(
+                ["First forecast", "First forecast", "Too early to say", "Complete"],
+                since.GetProperty("lanes").EnumerateArray().Select(l => l.GetProperty("chip").GetProperty("text").GetString()));
+            Assert.All(since.GetProperty("lanes").EnumerateArray(), l =>
+            {
+                Assert.Equal(JsonValueKind.Null, l.GetProperty("was").ValueKind);
+                Assert.Equal(JsonValueKind.Null, l.GetProperty("move").ValueKind);
+            });
+            Assert.DoesNotContain(
+                "Where it stood at the start of the period",
+                since.GetProperty("legend").EnumerateArray().Select(v => v.GetString()));
+            var summary = await harness.EvaluateAsync<string>(
+                deadline, "reading the summary", "() => document.querySelector('.hatch-ambition-report-sheet').textContent");
+            Assert.DoesNotContain("is now likely to finish", summary);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private static async Task<AmbitionReportRowDto[]> ReportRowsAsync(Deadline deadline, List<IResponse> reads)
+    {
+        await UntilAsync(deadline, "waiting for the report's answer", () => { lock (reads) return reads.Count > 0; });
+        IResponse last;
+        lock (reads) last = reads[^1];
+
+        return JsonSerializer.Deserialize<AmbitionReportDto>(await last.TextAsync(), Web)!.Ambitions.ToArray();
+    }
+
+    /// <summary>What one lane should say, worded from the report's answer on the browser's own days.</summary>
+    private sealed record LaneForecastWords(
+        string Chip, string? Line, string PhoneLine, string Sentence, string? Dates, string? RangeTip, string? OutlineTip,
+        string? FadedTip, string? Move);
+
+    private static readonly string[] LongMonths =
+        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+    private static async Task<List<LaneForecastWords>> ExpectedForecastAsync(
+        E2eHarness harness, Deadline deadline, AmbitionReportRowDto[] rows)
+    {
+        // The day an instant falls on in the browser's own zone, and the browser's today.
+        async Task<(DateOnly Day, DateOnly Today)> DayAsync(DateTimeOffset at)
+        {
+            var read = await harness.EvaluateAsync<JsonElement>(
+                deadline, "reading a day",
+                """
+                (at) => {
+                  const day = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+                  return { day: day(new Date(at)), today: day(new Date()) };
+                }
+                """,
+                at.ToString("O"));
+            DateOnly Of(string part)
+            {
+                var p = read.GetProperty(part).EnumerateArray().Select(v => v.GetInt32()).ToArray();
+                return new DateOnly(p[0], p[1], p[2]);
+            }
+
+            return (Of("day"), Of("today"));
+        }
+
+        static string Day(DateOnly day, DateOnly today, string[] months) =>
+            $"{day.Day} {months[day.Month - 1]}" + (day.Year == today.Year ? "" : $" {day.Year}");
+
+        async Task<(string Words, bool One)> RangeAsync(AmbitionLikelyDto range, string[] months, string between)
+        {
+            var (from, today) = await DayAsync(range.From);
+            var (to, _) = await DayAsync(range.To);
+            if (from == to) return (Day(to, today, months), true);
+
+            var start = (from.Year, from.Month) == (to.Year, to.Month) ? $"{from.Day}" : Day(from, today, months);
+            return ($"{start}{between}{Day(to, today, months)}", false);
+        }
+
+        var expected = new List<LaneForecastWords>();
+        foreach (var row in rows)
+        {
+            var now = row.Progress.Now;
+            var count = $"{row.Capabilities.Holds} of {row.Capabilities.Total} delivered";
+            var days = row.Progress.Moved is { } moved ? Math.Abs(moved.Days) : 0;
+            var chip = now.Reason == "complete" ? "Complete"
+                : now.Likely is null ? "Too early to say"
+                : row.Progress.Moved!.Kind switch
+                {
+                    "sooner" => $"{days} days sooner",
+                    "later" => $"{days} days later",
+                    "steady" => "Steady",
+                    _ => "First forecast",
+                };
+
+            if (now.Reason == "complete")
+            {
+                expected.Add(new(chip, "Every capability delivered", "Every capability delivered", "Every capability delivered.",
+                    null, null, null, null, null));
+                continue;
+            }
+
+            string? outline = null;
+            if (row.Progress.AtStart.Likely is { } was)
+            {
+                var (start, today) = await DayAsync(row.Progress.From.AddHours(2));
+                outline = $"On {Day(start, today, LongMonths)} the likely finish was {(await RangeAsync(was, LongMonths, " – ")).Words}";
+            }
+
+            if (now.Likely is not { } likely)
+            {
+                var tip = $"{now.Needs} more capabilities must be delivered before there is a forecast";
+                expected.Add(new(chip, null, count, $"Too early to say when it will finish. {tip}.",
+                    "Too early to say", null, outline, tip, null));
+                continue;
+            }
+
+            var dates = (await RangeAsync(likely, Months, " – ")).Words;
+            var (full, one) = await RangeAsync(likely, LongMonths, " and ");
+            var rangeTip = $"Likely to finish {(one ? "on" : "between")} {full}, at the pace so far";
+            var why = row.Reason is null ? "" : $": {row.Reason}";
+            var (since, move) = row.Progress.Moved!.Kind switch
+            {
+                "sooner" => ($"That is {days} days sooner than at the start of the period{why}",
+                    row.Reason is null ? $"← {days} days sooner" : $"← {days} days sooner · {row.Reason}"),
+                "later" => ($"That is {days} days later than at the start of the period{why}",
+                    row.Reason is null ? $"{days} days later →" : $"{days} days later → {row.Reason}"),
+                _ => ("This is the first forecast", (string?)null),
+            };
+            expected.Add(new(chip, $"Likely {dates}", $"{count} · likely {dates}", $"{rangeTip}. {since}.",
+                dates, rangeTip, outline, null, move));
+        }
+
+        return expected;
+    }
+
+    /// <summary>The four lanes as a reader sees them on this profile.</summary>
+    private static void AssertForecast(JsonElement m, List<LaneForecastWords> expected, bool phone)
+    {
+        static double Of(JsonElement el, string box, string side) => el.GetProperty(box).GetProperty(side).GetDouble();
+        static double Edge(JsonElement mark, string side) => Of(mark, "box", side);
+        static bool Drawn(JsonElement lane, string mark) => lane.GetProperty(mark).ValueKind != JsonValueKind.Null;
+        static string? Text(JsonElement lane, string property) => lane.GetProperty(property).GetString();
+
+        var lanes = m.GetProperty("lanes").EnumerateArray().ToList();
+        Assert.Equal([TitleSooner, TitleLater, TitleEarly, TitleComplete], lanes.Select(l => Text(l, "title")));
+        var (sooner, later, early, complete) = (lanes[0], lanes[1], lanes[2], lanes[3]);
+
+        // The seed's four states, by the read's own answer.
+        Assert.EndsWith(" days sooner", expected[0].Chip);
+        Assert.EndsWith(" days later", expected[1].Chip);
+        Assert.Contains("4 capabilities were added on ", expected[1].Move);
+        Assert.Equal("Too early to say", expected[2].Chip);
+        Assert.Equal("2 more capabilities must be delivered before there is a forecast", expected[2].FadedTip);
+        Assert.Equal("Complete", expected[3].Chip);
+
+        Assert.Equal(
+            [
+                "The run so far", "A day capabilities were delivered", "Today", "The likely finish",
+                "Where it stood at the start of the period",
+            ],
+            m.GetProperty("legend").EnumerateArray().Select(v => v.GetString()));
+
+        var tones = m.GetProperty("tones");
+        var tone = new[] { "holds", "waiting", "notStarted", "holds" };
+        for (var i = 0; i < lanes.Count; i++)
+        {
+            var (lane, words) = (lanes[i], expected[i]);
+            var chip = lane.GetProperty("chip");
+            Assert.Equal(words.Chip, chip.GetProperty("text").GetString());
+            Assert.Equal(m.GetProperty("ink").GetString(), chip.GetProperty("ink").GetString());
+            Assert.Equal(tones.GetProperty(tone[i]).GetString(), chip.GetProperty("dot").GetString());
+            Assert.EndsWith($" {words.Sentence}", Text(lane, "sentence"));
+
+            if (phone) Assert.Equal(words.PhoneLine, Text(lane, "count"));
+            else Assert.Equal(words.Line, Text(lane, "line"));
+
+            Assert.Equal(words.RangeTip, Drawn(lane, "likely") ? lane.GetProperty("likely").GetProperty("words").GetString() : null);
+            Assert.Equal(words.OutlineTip is not null, Drawn(lane, "was"));
+            if (words.OutlineTip is not null) Assert.Equal(words.OutlineTip, lane.GetProperty("was").GetProperty("words").GetString());
+
+            var today = phone ? lane.GetProperty("today") : m.GetProperty("today");
+            var at = today.GetProperty("left").GetDouble() + today.GetProperty("width").GetDouble() / 2;
+            foreach (var name in new[] { "ahead", "likely", "was" })
+            {
+                if (!Drawn(lane, name)) continue;
+
+                var mark = lane.GetProperty(name);
+                Assert.True(Edge(mark, "left") >= at - 1.5, $"{name} stands left of today: {lane}");
+                Assert.True(Edge(mark, "right") <= Of(lane, "track", "right") + Tolerance, $"{name} runs past the axis: {lane}");
+            }
+
+            if (Drawn(lane, "likely"))
+            {
+                var capsule = lane.GetProperty("likely");
+                Assert.Equal(m.GetProperty("tint").GetString(), capsule.GetProperty("ground").GetString());
+                Assert.NotEqual(m.GetProperty("card").GetString(), capsule.GetProperty("ground").GetString());
+                Assert.True(Edge(capsule, "right") - Edge(capsule, "left") >= 14 - Tolerance, $"the capsule is too small: {lane}");
+                var ahead = lane.GetProperty("ahead");
+                Assert.Equal("true", ahead.GetProperty("hidden").GetString());
+                Assert.Equal("dotted", ahead.GetProperty("lineStyle").GetString());
+                Assert.True(Math.Abs(Edge(ahead, "right") - Edge(capsule, "left")) <= 1.5, $"the dotted line does not reach the range: {lane}");
+            }
+
+            if (Drawn(lane, "was")) Assert.Equal("dashed", lane.GetProperty("was").GetProperty("borderStyle").GetString());
+
+            if (phone)
+            {
+                foreach (var label in ForecastLabels) Assert.Equal(0, lane.GetProperty("labels").GetProperty(label).GetInt32());
+                Assert.True(
+                    Of(chip, "box", "left") >= Of(lane, "titleBox", "right") - Tolerance
+                        && Of(chip, "box", "top") < Of(lane, "titleBox", "bottom") && Of(chip, "box", "bottom") > Of(lane, "titleBox", "top"),
+                    $"the chip is not beside the title: {lane}");
+            }
+            else
+            {
+                Assert.Equal(words.Dates, Text(lane, "dates"));
+                Assert.Equal(words.Move, Text(lane, "move"));
+                Assert.Equal(0, lane.GetProperty("labels").GetProperty("to").GetInt32());
+                Assert.True(Of(chip, "box", "right") <= Of(lane, "track", "left") + Tolerance, $"the chip is not left of the lane: {lane}");
+                foreach (var label in new[] { "datesBox", "moveBox" })
+                {
+                    if (lane.GetProperty(label).ValueKind == JsonValueKind.Null) continue;
+
+                    Assert.True(
+                        Of(lane, label, "left") >= Of(lane, "track", "left") - 1 && Of(lane, label, "right") <= Of(lane, "track", "right") + 1,
+                        $"a label leaves its lane: {lane}");
+                }
+
+                if (Drawn(lane, "likely"))
+                    Assert.True(Of(lane, "datesBox", "bottom") <= Edge(lane.GetProperty("likely"), "top") + Tolerance, $"the dates are not above the range: {lane}");
+
+                if (words.Move is not null)
+                {
+                    double Middle(string name) => (Edge(lane.GetProperty(name), "left") + Edge(lane.GetProperty(name), "right")) / 2;
+                    var (one, two) = (Middle("was"), Middle("likely"));
+                    Assert.True(Math.Abs(Of(lane, "connector", "left") - Math.Min(one, two)) <= 1.5, $"the move does not start at a middle: {lane}");
+                    Assert.True(Math.Abs(Of(lane, "connector", "right") - Math.Max(one, two)) <= 1.5, $"the move does not end at a middle: {lane}");
+                    Assert.True(Of(lane, "connector", "top") >= Edge(lane.GetProperty("was"), "bottom") - Tolerance, $"the move is not under the two: {lane}");
+                }
+            }
+        }
+
+        // Sooner has the outline to the right of its range, later to the left of it.
+        Assert.True(Edge(sooner.GetProperty("was"), "left") >= Edge(sooner.GetProperty("likely"), "right"), $"the sooner outline is not right of its range: {m}");
+        Assert.True(Edge(later.GetProperty("was"), "right") <= Edge(later.GetProperty("likely"), "left"), $"the later outline is not left of its range: {m}");
+        // The latest mark is the sooner outline, and the axis runs past it.
+        Assert.True(Edge(sooner.GetProperty("was"), "right") < Of(sooner, "track", "right") - 2, $"the axis does not run past the outline: {m}");
+
+        // Too early: a faded line to the edge, and no line in the left column. Complete: nothing past today.
+        var faded = early.GetProperty("ahead");
+        Assert.Equal(expected[2].FadedTip, faded.GetProperty("words").GetString());
+        Assert.Contains("linear-gradient", faded.GetProperty("mask").GetString());
+        Assert.True(Math.Abs(Edge(faded, "right") - Of(early, "track", "right")) <= 1, $"the faded line stops short of the edge: {m}");
+        Assert.False(Drawn(early, "likely") || Drawn(early, "was"), $"the early lane draws a range: {m}");
+        Assert.False(Drawn(complete, "ahead") || Drawn(complete, "likely") || Drawn(complete, "was"), $"the complete lane draws a forecast: {m}");
+
+        AssertFits(m);
+    }
+
+    /// <summary>The range's, the outline's and the faded line's tooltips, by the pointer and then by the keyboard.</summary>
+    private async Task ReadForecastTooltipsAsync(E2eHarness harness, Deadline deadline, List<LaneForecastWords> expected)
+    {
+        var page = harness.Page!;
+        static string Lane(int n) => $"{Lanes} .hatch-ambition-lane:nth-child({n})";
+
+        async Task ReadAsync(string label, string heading)
+        {
+            await harness.WaitForFunctionAsync(
+                deadline, $"waiting for the tooltip: {label}",
+                "(heading) => document.querySelector('.hatch-callout__heading')?.textContent === heading", heading);
+            var read = await harness.EvaluateAsync<JsonElement>(deadline, $"reading the tooltip: {label}", CalloutScript);
+            output.WriteLine($"tooltip {label}: {read}");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-forecast-tooltip-{label}")}");
+            Assert.Equal(1, read.GetProperty("open").GetInt32());
+            Assert.True(read.GetProperty("inside").GetBoolean(), $"the tooltip leaves the viewport: {read}");
+        }
+
+        foreach (var (label, selector, heading) in new[]
+        {
+            ("hover-range", $"{Lane(1)} .hatch-ambition-lane__likely", expected[0].RangeTip!),
+            ("hover-outline", $"{Lane(2)} .hatch-ambition-lane__was", expected[1].OutlineTip!),
+            ("hover-faded", $"{Lane(3)} .hatch-ambition-lane__ahead", expected[2].FadedTip!),
+        })
+        {
+            await deadline.BoundAsync($"resting on the mark: {label}", () => page.Locator(selector).HoverAsync());
+            await ReadAsync(label, heading);
+            await deadline.BoundAsync("moving off", () => page.Mouse.MoveAsync(0, 0));
+            await harness.WaitForHiddenAsync(deadline, Callout);
+        }
+
+        // The keyboard: from a lane's last dot, on to what lies past today.
+        await deadline.BoundAsync("focusing the first lane's last dot", () => page.Locator($"{Lane(1)} .hatch-ambition-lane__dot").Last.FocusAsync());
+        await harness.PressKeyAsync(deadline, "Tab");
+        await ReadAsync("keyboard-outline", expected[0].OutlineTip!);
+        await harness.PressKeyAsync(deadline, "Tab");
+        await ReadAsync("keyboard-range", expected[0].RangeTip!);
+        await deadline.BoundAsync("focusing the third lane's last dot", () => page.Locator($"{Lane(3)} .hatch-ambition-lane__dot").Last.FocusAsync());
+        await harness.PressKeyAsync(deadline, "Tab");
+        await ReadAsync("keyboard-faded", expected[2].FadedTip!);
+        await harness.PressKeyAsync(deadline, "Escape");
+        await harness.WaitForHiddenAsync(deadline, Callout);
+    }
+
+    /// <summary>
+    /// Four ambitions under way, their capabilities and verdicts put back by days.
+    /// Sooner: started 60 days ago, ten, three held long ago and four in the last
+    /// ten days. Later: started 60 days ago, eight with five held by 15 days ago,
+    /// then four more added 5 days ago. Too early: started 20 days ago, five, one
+    /// held. Complete: started 30 days ago, three, all held.
+    /// </summary>
+    private static async Task SeedForecastAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var statuses = await GetAsync<StatusDto[]>(http, "/api/statuses");
+        var board = statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var implementation = board[board.IndexOf(board.First(s => s.IsTerminal)) - 2];
+
+        var alpha = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "Alpha"));
+        var now = DateTimeOffset.UtcNow;
+        var added = new Dictionary<long, DateTimeOffset>();
+        var held = new Dictionary<long, DateTimeOffset>();
+        var filed = new List<(IssueDto Issue, int StartedDaysAgo)>();
+
+        async Task FileAsync(string title, int startedDaysAgo, int capabilities, int[] heldDaysAgo, int addedLate = 0, int lateDaysAgo = 0)
+        {
+            var ambition = await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(alpha.Id, "ambition", title, null, null, null, null));
+            filed.Add((ambition, startedDaysAgo));
+            for (var i = 0; i < capabilities + addedLate; i++)
+            {
+                var capability = (await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i + 1}", "Look at it and count"))).Id;
+                added[capability] = now.AddDays(i < capabilities ? -startedDaysAgo : -lateDaysAgo);
+                if (i >= heldDaysAgo.Length) continue;
+
+                await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(
+                    http, $"/api/issues/{ambition.Key}/capabilities/{capability}/verdicts", new("holds", "the staging flow", "aaa1111"));
+                held[capability] = now.AddDays(-heldDaysAgo[i]);
+            }
+        }
+
+        await FileAsync(TitleSooner, 60, 10, [50, 45, 40, 10, 8, 6, 4]);
+        await FileAsync(TitleLater, 60, 8, [50, 40, 30, 18, 15], addedLate: 4, lateDaysAgo: 5);
+        await FileAsync(TitleEarly, 20, 5, [10]);
+        await FileAsync(TitleComplete, 30, 3, [25, 20, 16]);
+
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        var rank = 0;
+        foreach (var (dto, startedDaysAgo) in filed)
+        {
+            Assert.True(IssueKey.TryParse(dto.Key, out var projectKey, out var number));
+            var issue = await db.Issues.WithKey(projectKey, number).SingleAsync();
+            issue.StatusId = implementation.Id;
+            issue.StartedAt = now.AddDays(-startedDaysAgo);
+            issue.Rank = ++rank;
+
+            var events = await db.IssueEvents
+                .Where(e => e.IssueId == issue.Id && (e.Kind == EfHatchIssueEvent.CapabilityAdded || e.Kind == EfHatchIssueEvent.CapabilityJudged))
+                .ToListAsync();
+            foreach (var e in events)
+            {
+                using var payload = JsonDocument.Parse(e.Payload!);
+                var id = payload.RootElement.GetProperty("id").GetInt64();
+                e.At = e.Kind == EfHatchIssueEvent.CapabilityAdded ? added[id] : held[id];
+            }
+        }
+
+        foreach (var verdict in await db.CapabilityVerdicts.Where(v => held.Keys.Contains(v.CapabilityId)).ToListAsync())
+            verdict.CreatedAt = held[verdict.CapabilityId];
+
+        await db.SaveChangesAsync();
     }
 
     /// <summary>The toolbar, its three controls and their sizes, the reader the browser remembers, and the clipboard's last write, read in one script so they are one moment.</summary>

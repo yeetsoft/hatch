@@ -339,6 +339,7 @@
      keeps the pair readable: white in light, and dark on the dark green, where
      white would be 2.4:1. */
   --lane-run: color-mix(in srgb, var(--success-fill) 22%, var(--card));
+  --lane-likely: color-mix(in srgb, var(--success-fill) 38%, var(--card));
   --on-capability-holds: var(--on-accent);
   --type-task: #0a97a8;
   --type-bug: var(--danger);
@@ -452,6 +453,7 @@
     --capability-waiting: var(--warn);
     --capability-not-started: var(--line-strong);
     --lane-run: color-mix(in srgb, var(--success-fill) 28%, var(--card));
+    --lane-likely: color-mix(in srgb, var(--success-fill) 45%, var(--card));
     --on-capability-holds: var(--on-accent);
     --type-task: #4fd3d9;
     --type-bug: var(--danger);
@@ -541,6 +543,7 @@
   --capability-waiting: var(--warn);
   --capability-not-started: var(--line-strong);
   --lane-run: color-mix(in srgb, var(--success-fill) 28%, var(--card));
+  --lane-likely: color-mix(in srgb, var(--success-fill) 45%, var(--card));
   --on-capability-holds: var(--on-accent);
   --type-task: #4fd3d9;
   --type-bug: var(--danger);

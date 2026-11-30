@@ -6,6 +6,7 @@ import {
   DOT_ROOM_PX,
   dotName,
   dotTip,
+  drawnRanges,
   finishedWords,
   finishedX,
   inUnits,
@@ -45,11 +46,26 @@ function row(over: {
   holds?: number;
   total?: number;
   deliveries?: Delivery[];
+  /** The last day of the likely range, and of the one at the period's start. */
+  likelyTo?: string | null;
+  wasTo?: string | null;
+  complete?: boolean;
 } = {}): AmbitionReportRow {
   const { startedAt = '2026-11-03T09:00:00Z', finishedOn = null, holds = 7, total = 9, deliveries = [] } = over;
+  const figures = (to: string | null = null, reason: string | null = null) => ({
+    likely: to === null ? null : { from: `${to}T12:00:00Z`, to: `${to}T12:00:00Z`, basis: 'both' },
+    reason,
+  });
 
   return {
-    progress: { key: 'HA-12', title: 'Pay by card', startedAt, deliveries } as unknown as AmbitionProgress,
+    progress: {
+      key: 'HA-12',
+      title: 'Pay by card',
+      startedAt,
+      deliveries,
+      now: figures(over.likelyTo, over.complete ? 'complete' : null),
+      atStart: figures(over.wasTo),
+    } as unknown as AmbitionProgress,
     finishedOn,
     capabilities: { total, holds, inFlight: 0, waitsOnPerson: 0, notStarted: total - holds },
   } as AmbitionReportRow;
@@ -87,6 +103,56 @@ describe('the axis', () => {
 
       expect(iso(axis.from)).toBe('2026-11-15T00:00:00.000Z');
       expect(iso(axis.to)).toBe('2026-12-07T00:00:00.000Z');
+    }
+  });
+});
+
+describe('where the axis ends', () => {
+  const end = (...rows: AmbitionReportRow[]) => iso(laneAxis(rows, NOW, 0).to);
+
+  it('is a week past the latest range', () => {
+    expect(end(row({ likelyTo: '2027-01-30' }), row({ likelyTo: '2027-01-10' }))).toBe('2027-02-07T00:00:00.000Z');
+  });
+
+  it('is a week past an outline that is later than every range', () => {
+    expect(end(row({ likelyTo: '2027-01-10', wasTo: '2027-02-11' }))).toBe('2027-02-19T00:00:00.000Z');
+    expect(end(row({ wasTo: '2027-02-11' }))).toBe('2027-02-19T00:00:00.000Z');
+  });
+
+  it('is never less than a week past today', () => {
+    expect(end(row({ likelyTo: '2026-11-29' }))).toBe('2026-12-07T00:00:00.000Z');
+  });
+
+  it('takes no account of a finished ambition’s range, or a complete one’s', () => {
+    expect(end(row({ likelyTo: '2027-01-30', finishedOn: '2026-11-20' }))).toBe('2026-12-07T00:00:00.000Z');
+    expect(end(row({ wasTo: '2027-01-30', complete: true }))).toBe('2026-12-07T00:00:00.000Z');
+  });
+
+  it('stops at 26 weeks past today', () => {
+    // 30 May 2027 is the 182nd day after 29 November, and it is drawn whole.
+    expect(end(row({ likelyTo: '2027-05-22' }))).toBe('2027-05-30T00:00:00.000Z');
+    expect(end(row({ likelyTo: '2027-05-30' }))).toBe('2027-05-31T00:00:00.000Z');
+    expect(end(row({ likelyTo: '2028-01-01' }))).toBe('2027-05-31T00:00:00.000Z');
+  });
+
+  it('is cut at the reader’s midnight', () => {
+    expect(iso(laneAxis([row({ likelyTo: '2027-01-30' })], NOW, 780).to)).toBe('2027-02-07T11:00:00.000Z');
+  });
+});
+
+describe('the ranges a lane draws', () => {
+  it('are the likely finish and where it stood', () => {
+    const drawn = drawnRanges(row({ likelyTo: '2027-01-10', wasTo: '2027-02-11' }));
+
+    expect([drawn.likely?.to, drawn.was?.to]).toEqual(['2027-01-10T12:00:00Z', '2027-02-11T12:00:00Z']);
+  });
+
+  it('are none for a finished ambition or a complete one', () => {
+    for (const over of [{ finishedOn: '2026-11-20' }, { complete: true }]) {
+      expect(drawnRanges(row({ ...over, likelyTo: '2027-01-10', wasTo: '2027-02-11' }))).toEqual({
+        likely: null,
+        was: null,
+      });
     }
   });
 });

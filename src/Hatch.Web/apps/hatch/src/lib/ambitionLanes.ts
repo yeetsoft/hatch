@@ -23,10 +23,16 @@ export const LEGEND = [
   { mark: 'run', words: 'The run so far' },
   { mark: 'dot', words: 'A day capabilities were delivered' },
   { mark: 'today', words: 'Today' },
+  { mark: 'likely', words: 'The likely finish' },
+  { mark: 'was', words: 'Where it stood at the start of the period' },
 ] as const;
 
-/** How far the axis runs before the earliest start, and past today. */
+/** How far the axis runs before the earliest start, and past today or the
+    latest range drawn. */
 const MARGIN_DAYS = 7;
+
+/** The furthest the axis runs past today, however late a range falls: 26 weeks. */
+const CAP_DAYS = 182;
 
 /** A dot's width in px, `--sp-6`, and the room left between two. Two dots whose
     middles are closer than this would touch, and are drawn as one. */
@@ -48,29 +54,45 @@ export function dayOf(at: number, offsetMinutes: number): string {
 }
 
 /** The instant a reader's day begins. */
-function dayStart(day: string, offsetMinutes: number): number {
+export function dayStart(day: string, offsetMinutes: number): number {
   return Date.parse(`${day}T00:00:00Z`) - offsetMinutes * MINUTE_MS;
 }
 
 /** How many days `to` is after `from`. */
 const daysBetween = (from: string, to: string): number => Math.round((dayStart(to, 0) - dayStart(from, 0)) / DAY_MS);
 
+/** A `YYYY-MM-DD` day as the runtime's own date, for the words made from it. */
+export function localDay(day: string): Date {
+  const [year, month, date] = day.split('-').map(Number);
+
+  return new Date(year, month - 1, date);
+}
+
 /** A day as the lanes say it: "12 Jan", with the year where it is not today's. */
 function dayWords(day: string, today: string): string {
-  const local = (iso: string) => {
-    const [year, month, date] = iso.split('-').map(Number);
-
-    return new Date(year, month - 1, date);
-  };
-
-  return shortDay(local(day), local(today));
+  return shortDay(localDay(day), localDay(today));
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+type Likely = NonNullable<AmbitionProgress['now']['likely']>;
+
+/** The ranges a lane draws: where the ambition is likely to finish, and where
+    that stood at the start of the period. A finished ambition draws neither, and
+    nor does one whose every capability holds. */
+export function drawnRanges({ progress, finishedOn }: AmbitionReportRow): {
+  likely: Likely | null;
+  was: Likely | null;
+} {
+  if (finishedOn !== null || progress.now.reason === 'complete') return { likely: null, was: null };
+
+  return { likely: progress.now.likely, was: progress.atStart.likely };
+}
+
 /**
  * The one axis every lane is drawn on: from the reader's midnight a week before
- * the earliest start, to the end of the seventh day after today. With no
+ * the earliest start, to the end of the seventh day after today, or after the
+ * last day of any range drawn - never further than 26 weeks past today. With no
  * ambition started it runs from two weeks back, so today still has somewhere to
  * sit.
  */
@@ -81,7 +103,16 @@ export function laneAxis(rows: readonly AmbitionReportRow[], now: Date, offsetMi
   );
   const first = starts.length > 0 ? Math.min(...starts) : today - MARGIN_DAYS * DAY_MS;
 
-  return { from: first - MARGIN_DAYS * DAY_MS, to: today + (MARGIN_DAYS + 1) * DAY_MS };
+  /* The end of the seventh day after the one that begins at `day`. */
+  const weekAfter = (day: number) => day + (MARGIN_DAYS + 1) * DAY_MS;
+  const ends = rows.flatMap((row) =>
+    Object.values(drawnRanges(row)).flatMap((range) =>
+      range === null ? [] : [weekAfter(dayStart(dayOf(Date.parse(range.to), offsetMinutes), offsetMinutes))],
+    ),
+  );
+  const last = Math.min(Math.max(weekAfter(today), ...ends), today + (CAP_DAYS + 1) * DAY_MS);
+
+  return { from: first - MARGIN_DAYS * DAY_MS, to: last };
 }
 
 /** Where a day's mark sits: the middle of the reader's day, and for today never

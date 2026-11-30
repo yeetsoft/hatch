@@ -975,9 +975,15 @@ counted. The counts, the stage and the columns are read now, not at `to`, as
 Each row carries `Progress`, `FinishedOn`, `Capabilities`, `Budget`, `Stage` and
 `Reason`.
 `Progress` is the `/ambitions/progress` row for that ambition, field for field,
-read with the row's own `From` and the answer's `To`. Its `Period` is therefore
+read with the row's own `From` and the answer's `To` (but see `from=start`,
+below). Its `Period` is therefore
 narrowed to that range: an epic that closed at or after `From`, and a story that
 closed at or after `From` under an epic that is open or closed at or after it.
+Under `from=start` no row has a likely range at its start, even where verdicts
+recorded before the start would give one: `Progress.AtStart` is the figures with
+nothing recorded, so its `Likely` is null, and `Progress.Moved` is `first`, or
+null where there is no range now. The summary then names no move.
+`/ambitions/progress` is unchanged.
 `FinishedOn` is the reader's day, by `offsetMinutes`, the ambition closed on, and
 is null where it does not stand in a terminal column. `Capabilities` is `Total`,
 `Holds`, `InFlight`, `WaitsOnPerson` and `NotStarted`, counted as the

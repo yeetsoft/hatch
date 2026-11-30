@@ -966,11 +966,15 @@ the figures, and draws nothing while that read is on its way, where it failed or
 where no ambition is counted.
 
 On the left of a lane are the ambition's title, a small capability bar and "7 of
-9 delivered". Written for the team it reads "7 of 9 hold", with the ambition's
-key beside the title.
+9 delivered", and under those a chip and a line that say when it is likely to
+finish. Written for the team the count reads "7 of 9 hold", with the
+ambition's key beside the title.
 
 One time axis serves every lane. It runs from a week before the earliest start
-to a week past today, with the months along the top. On a long axis only every
+to a week past the latest range or outline drawn, with the months along the
+top. It runs at least a week past today and no more than 26 weeks past today. A
+range or outline that goes further is cut flat at the right edge, and beside a
+cut range its end date is written, as in "to 5 May". On a long axis only every
 second month, or every third and so on, is named, so the names do not run
 together. An axis that crosses a year says the year on its first name and on
 each January. Today is the dark line down the lanes, under the **Today** pill.
@@ -987,24 +991,73 @@ Every day is your own day, not the server's.
   begins, such as a verdict recorded well before the start, sits at the left
   edge.
 
-Both have a tooltip, which opens when the pointer rests on the mark or when the
-keyboard reaches it: **Tab** moves from mark to mark, and **Escape** closes the
-tooltip. A touch does not open one. The bar's says "Started 3 Nov, 26 days so
-far", or the start, the finish and the days between. A dot's says the day, each
-capability delivered that day by its statement, and under **Landed** each epic
-that reached a closing column that day, by its title; the team also reads the
-epic's key. A merged dot lists each of its days.
+Past today a lane says when the ambition is likely to finish. It is a range
+worked out from the pace so far, never a date somebody promised;
+[The likely finish](#the-likely-finish) says how it is worked out.
+
+- **A dotted line** runs from today to the range.
+- **The green-tinted capsule** is the likely range, with its dates above it, as
+  in "25 – 30 Jan". The same range is the line on the left, "Likely 25 – 30
+  Jan". A range that falls on one day reads "Likely 30 Jan" and is drawn at the
+  smallest width a capsule has.
+- **The dashed outline** shows where the range stood at the start of the period
+  **Covering** names. An unfinished ambition that is not complete has one where
+  it had a range then, even if it has none now.
+- **The line under the two** runs from the middle of the outline to the middle of
+  the range, where the range moved more than three days. It reads "← 12 days
+  sooner" or "10 days later →", followed by why the ambition's scope moved in the
+  period, where it did: "10 days later → 2 capabilities were added on 8
+  January". After "sooner" a "·" comes before the reason.
+
+The chip says the same in words, with a colour that decorates them:
+
+- **12 days sooner** and **10 days later**: the middle of the range moved that
+  far since the start of the period.
+- **Steady**: it moved three days or fewer. The outline is drawn and no line
+  under it.
+- **First forecast**: there was no range at the start of the period, so there is
+  no outline.
+- **Too early to say**: there is no range yet. The dotted line fades out to the
+  right under the same words, and the left column has no line. Its tooltip says
+  how many more capabilities must be delivered before there is a forecast, or
+  that nothing was delivered in the last three weeks.
+- **Complete**: every capability holds. The lane draws no dotted line, range or
+  outline, and its line reads "Every capability delivered" ("Every capability
+  holds" for the team).
+
+An ambition that finished in the period keeps its "Finished 12 Jan" and has no
+chip, line or mark past today.
+
+Under **Since each ambition started** there is no earlier range to compare with,
+so no outline and no moving line is drawn, and a chip reads **First forecast**,
+**Too early to say** or **Complete**. The summary names no move either.
+
+Every mark has a tooltip, which opens when the pointer rests on the mark or when
+the keyboard reaches it: **Tab** moves from mark to mark, and **Escape** closes
+the tooltip. A touch does not open one. The bar's says "Started 3 Nov, 26 days
+so far", or the start, the finish and the days between. A dot's says the day,
+each capability delivered that day by its statement, and under **Landed** each
+epic that reached a closing column that day, by its title; the team also reads
+the epic's key. A merged dot lists each of its days. The range's says "Likely to
+finish between 25 and 30 January, at the pace so far"; where it rests on one
+pace alone it says which, "at the pace since it started" or "at the pace of the
+last three weeks". The outline's says "On 16 November the likely finish was 6 –
+11 February". The faded dotted line's says why there is no range.
 
 A screen reader hears each lane as a sentence: its title, how many capabilities
 are delivered, the day it started and on how many days capabilities were
-delivered.
+delivered, then the likely range and how far it moved.
 
 The legend under the chart names **The run so far**, **A day capabilities were
-delivered** and **Today**.
+delivered**, **Today** and **The likely finish**, and **Where it stood at the
+start of the period** where a lane draws an outline.
 
-On a phone each lane is a block: the title, a lane across the page with its own
-months and today's line, then "5 of 17 delivered", followed by the finishing day
-where there is one. Nothing scrolls sideways.
+On a phone each lane is a block: the title with the chip beside it, a lane across
+the page with its own months and today's line, then one line, such as "5 of 17
+delivered · likely 9 Apr – 5 May". The lane draws the dotted line, the capsule
+and the outline with no words on it. With no range the line reads "5 of 17
+delivered", a complete ambition's reads "Every capability delivered", and a
+finished one's adds the day it finished. Nothing scrolls sideways.
 
 ## Principles
 
