@@ -33,6 +33,7 @@ const SUMMARY = {
 
 const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionReport => ({
   to: NOW.toISOString(),
+  readAt: NOW.toISOString(),
   /* The figures only count the rows; the sheet's lanes under them read each
      one, so a row holds the least a lane is drawn from. */
   ambitions: Array.from(
