@@ -392,10 +392,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         [FromQuery] string? written = null, CancellationToken ct = default)
     {
         if (!ReportPdf.TryReader(written, out var reader))
-            return BadRequest(ReportPdf.ReaderRefusal(written));
+            return Refused(StatusCodes.Status400BadRequest, ReportPdf.ReaderRefusal(written));
 
         var (read, refusal) = await Reads.ReportAsync(projectId, from, to, offsetMinutes, pageDefault: true, ct);
-        if (read is null) return BadRequest(refusal);
+        if (read is null) return Refused(StatusCodes.Status400BadRequest, refusal!);
 
         var report = await pdfs.AssembleAsync(read, reader, offsetMinutes, ct);
         var printed = await pdfs.RenderAsync(report, ct);
@@ -403,11 +403,19 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         if (!printed.Printed)
         {
             logger.LogWarning("The report did not print: {Sentence}", printed.Sentence);
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, printed.Sentence);
+            return Refused(StatusCodes.Status503ServiceUnavailable, printed.Sentence!);
         }
 
         return File(printed.Pdf!, "application/pdf", ReportPdf.FileName(report));
     }
+
+    /// <summary>
+    /// A refusal of <see cref="GetReportPdf"/>, as plain text. Not an object result: the route produces
+    /// <c>application/pdf</c>, a string cannot be formatted as that, and the framework would answer 406
+    /// with no body, so the page would have no sentence to show.
+    /// </summary>
+    private static ContentResult Refused(int status, string sentence) =>
+        new() { StatusCode = status, ContentType = "text/plain; charset=utf-8", Content = sentence };
 
     /// <summary>
     /// What changed under the reader's ambitions since an instant: capabilities that now

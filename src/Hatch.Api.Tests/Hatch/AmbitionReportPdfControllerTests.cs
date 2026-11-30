@@ -55,7 +55,16 @@ public class AmbitionReportPdfControllerTests
         string? from = null, string? to = null, int offsetMinutes = 0, string? written = null) =>
         (controller ?? r.H.Ambitions).GetReportPdf(pdf ?? r.Pdf, r.Logger, projectId, from, to, offsetMinutes, written, default);
 
-    private static string BadRequest(IActionResult result) => Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result).Value);
+    /// <summary>The sentence of a 400, which is plain text: see <see cref="AmbitionReportPdfWireTests"/> for why.</summary>
+    private static string BadRequest(IActionResult result)
+    {
+        var refusal = Assert.IsType<ContentResult>(result);
+
+        Assert.Equal(400, refusal.StatusCode);
+        Assert.StartsWith("text/plain", refusal.ContentType);
+
+        return refusal.Content!;
+    }
 
     private static FileContentResult File(IActionResult result) => Assert.IsType<FileContentResult>(result);
 
@@ -158,10 +167,11 @@ public class AmbitionReportPdfControllerTests
     {
         var r = await RanAsync("Chromium is not installed for Playwright: run `make browsers`");
 
-        var result = Assert.IsType<ObjectResult>(await PdfAsync(r));
+        var result = Assert.IsType<ContentResult>(await PdfAsync(r));
 
         Assert.Equal(503, result.StatusCode);
-        Assert.Equal("Chromium is not installed for Playwright: run `make browsers`", result.Value);
+        Assert.Equal("Chromium is not installed for Playwright: run `make browsers`", result.Content);
+        Assert.StartsWith("text/plain", result.ContentType);
         Assert.Contains("Chromium is not installed", Assert.Single(r.Logs.AtLevel(LogLevel.Warning)));
     }
 

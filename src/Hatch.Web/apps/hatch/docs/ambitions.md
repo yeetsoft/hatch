@@ -882,8 +882,8 @@ count as a visit: **Since you last looked** still runs from your last look at
 Steer.
 
 Between the heading and the sheet is one row of controls: **Covering**,
-**Written for** and **Share**, in that order. It wraps on a narrow screen, and
-under a touch screen each control is at least 44px tall.
+**Written for**, **Share** and **Download PDF**, in that order. It wraps on a
+narrow screen, and under a touch screen each control is at least 44px tall.
 
 - **Covering** picks the period the report covers: **Last 2 weeks**, **Last 4
   weeks** or **Since each ambition started**. Two weeks is what the page opens
@@ -909,17 +909,20 @@ under a touch screen each control is at least 44px tall.
   has no `for`, the page opens on what the browser remembers, and on Client
   where it remembers nothing; a `for` that is not `client` or `team` reads the
   same as none. A `for` in the address wins over what the browser remembers.
-- **Share** opens a menu with one item, **Copy link**. It copies the page's
-  address with `view`, `covering`, `for` and the scope all written out, even
+- **Share** opens a menu with two items, **Copy link** and **Download PDF**.
+  **Copy link** copies the page's address with `view`, `covering`, `for` and the scope all written out, even
   where they are the defaults, so the link opens the same report whatever the
   other browser remembers. On a named period it writes `from` and `to`, to the
   second, in place of `covering`, so the link opens that period on any day.
-  The press says "Link copied" beside the menu.
+  The press says "Link copied" beside the menu. **Download PDF** is the same
+  press as the one at the end of the row; see [Download PDF](#download-pdf).
+- **Download PDF** is the last control in the row. It downloads the report as a
+  file; see [Download PDF](#download-pdf).
 
 Changing the period or who it is written for replaces the address and adds no
 history entry, so one press of the back button still leaves Report mode. (A
 change of mode, by contrast, is a new entry.) Changing **Written for** keeps the
-dates. Download PDF is not drawn yet.
+dates.
 
 The report also has a print view, at `/ambitions/print`, and it is what the PDF
 prints. A person may open it: it takes the same `scope`, `covering`, `from`,
@@ -1366,6 +1369,60 @@ The section is drawn from the same read as the figures, so pressing **Client**
 or **Team** fetches nothing. It is not drawn while the read is on its way, after
 it fails, or where no ambition is counted. On a phone the three definitions
 stack in one column.
+
+#### Download PDF
+
+**Download PDF** gives the report as a file, for the projects the tab is
+narrowed to, the period **Covering** shows and the words **Written for** shows.
+There are two presses of it: the last control in the toolbar, and the second
+item in the **Share** menu, under **Copy link**. They are the same link. Its
+address is `/api/ambitions/report.pdf`, with one `projectId` for each project in
+the scope (none where the tab is not narrowed), the period as `from` and `to`
+(`to` is sent only for a period that has ended or one the address names by two dates; for the last two or four weeks and for since each ambition started it is left out, and the server reads at now), the `offsetMinutes` of your own
+time zone, so the days in the file are yours, and `written`, which is `client`
+or `team`. Changing the scope, **Covering** or **Written for** changes the
+address of both presses before the next one, so an address copied from either
+is the file on screen. The route takes a key as it takes a person, and a key
+reads the same file from the same address.
+
+Pressing it fetches the file and saves it under the name the server gives, so
+the browser never saves a refusal as a PDF. While the file is on its way both
+presses read **Preparing…** and do nothing when pressed again. A press with
+Ctrl, Cmd, Shift or Alt held, or with the middle button, is left to the browser,
+which opens or saves the address as it does for any link.
+
+The file is the report's print view on Letter paper in the light theme, whatever
+theme the page is in, and it is written for whoever the switch says: **Client**
+or **Team**. The first page holds the masthead, the summary, the note, the
+figures, the chart without its open-epic rows, the epics that shipped and what
+**Delivered** (Team: **Holds**) and **Likely done** mean. The following pages
+hold the cards, every story that landed and the titles of what is coming up,
+and a long report runs on to more pages. It holds what you can read: a project
+you cannot see is not in its rows, its title or its name.
+
+The file is named `<project> progress <yyyy-MM-dd>.pdf`, the day being the last
+day the report covers, in your time zone: `Alpha progress 2026-11-30.pdf`. With
+more than one project in the scope the names are joined by commas and "and",
+`Alpha, Beta and Gamma progress 2026-11-30.pdf`, and with none, "Every project"
+stands in their place. Characters a file name cannot hold become a hyphen.
+
+Where the server cannot print, the press returns to **Download PDF** and the
+server's sentence is shown under the toolbar, in red, until the next press. The
+sentences are:
+
+- No browser is installed for it: "The report could not be printed because no
+  browser is installed for it: the Deployment overview page of the docs says
+  where it comes from, and `make browsers` installs it."
+- The web bundle the print view is drawn from is not built: "The report could
+  not be printed because the web bundle it is drawn from is not built."
+- It took too long: "The report took longer than 30 seconds to print, so it was
+  given up." (The number is the server's limit, 30 seconds unless it is set otherwise.)
+- The browser stopped: "The report could not be printed: the browser stopped
+  before it had drawn the page."
+
+A refused period, or a `written` that is neither `client` nor `team`, is a 400, and
+its sentence is shown the same way. A server that does not answer at all reads "The report
+could not be downloaded."
 
 ## Principles
 

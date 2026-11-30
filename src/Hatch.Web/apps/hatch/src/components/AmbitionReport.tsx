@@ -24,6 +24,7 @@ import {
   type Covering,
   type Reader,
 } from '../lib/reportSettings';
+import { reportPdfHref } from '../lib/reportPdf';
 import { useAmbitionReportRead } from '../lib/useAmbitionReportRead';
 import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
@@ -78,6 +79,13 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
           settings.dates,
         )
       }
+      pdfHref={reportPdfHref({
+        ids: scope.isScoped ? scope.ids : undefined,
+        from: settings.range.from,
+        to: settings.range.to,
+        offsetMinutes: -settings.now.getTimezoneOffset(),
+        reader: settings.reader,
+      })}
       report={report}
       scopeKeys={scope.keys}
       statuses={columns.data ?? undefined}
@@ -107,6 +115,7 @@ export function AmbitionReportBody({
   onCovering = () => {},
   onReader = () => {},
   link = () => '',
+  pdfHref = '',
   report = null,
   scopeKeys = [],
   statuses = [],
@@ -136,6 +145,8 @@ export function AmbitionReportBody({
   onReader?: (reader: Reader) => void;
   /** The address Copy link copies, read when it is pressed. */
   link?: () => string;
+  /** The address of the file the two Download PDF presses fetch. */
+  pdfHref?: string;
   /** What the report read answered, or null while it is on its way. */
   report?: AmbitionReport | null;
   /** The projects the tab is narrowed to, kept on the links the sheet draws. */
@@ -173,6 +184,7 @@ export function AmbitionReportBody({
           onCovering={onCovering}
           onReader={onReader}
           link={link}
+          pdfHref={pdfHref}
           datesName={datesName}
         />
 

@@ -6530,9 +6530,52 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
+/* Download PDF: a link that fetches, drawn as a quiet button beside Share, and the same link as a
+   row of the Share menu. The refusal is a line of its own under the row. */
+.hatch-ambition-report-pdf--toolbar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+
+.hatch-ambition-report-pdf--toolbar:hover {
+  background: var(--primary-bg);
+}
+
+/* On its way: the press is ignored, and reads as such. */
+.hatch-ambition-report-pdf[aria-disabled=true] {
+  opacity: 0.6;
+  cursor: progress;
+  pointer-events: none;
+}
+
+.hatch-ambition-report-download__refusal {
+  flex: 1 0 100%;
+  font-size: var(--t-meta);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hatch-ambition-report-download__refusal:empty {
+  display: none;
+}
+
 /* The same touch target, and the same literal, as Button's. */
 @media (pointer: coarse) {
   .hatch-ambition-report-control select,
+  .hatch-ambition-report-pdf--toolbar,
   .hatch-ambition-report-share .hatch-menu__trigger,
   .hatch-ambition-report-share .hatch-menu__item {
     min-height: 44px;
