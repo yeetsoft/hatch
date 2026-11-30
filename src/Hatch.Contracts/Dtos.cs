@@ -3584,7 +3584,8 @@ public record AmbitionDeliveryDto(
 /// <param name="Id">The capability's id.</param>
 /// <param name="Position">Its number within the ambition.</param>
 /// <param name="Statement">Its statement as it stands now.</param>
-public record AmbitionDeliveredDto(long Id, int Position, string Statement);
+/// <param name="Name">Its written name, or null where it has none.</param>
+public record AmbitionDeliveredDto(long Id, int Position, string Statement, string? Name);
 
 /// <summary>An epic that closed on a delivery day.</summary>
 /// <param name="Key">The epic's display key.</param>

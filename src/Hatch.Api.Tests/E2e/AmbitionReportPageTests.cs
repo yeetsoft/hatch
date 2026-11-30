@@ -627,6 +627,9 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
     private const string TitleSoon = "Staff see every order at a glance";
     private const string TitleDone = "Invoices reach the right person";
 
+    /// <summary>The written name of the running ambition's third capability, the first of the twelve held on one day. No other has one.</summary>
+    private const string NamedCapability = "Orders without a call";
+
     /// <summary>
     /// Three ambitions in the implementation column and one finished, with every
     /// date put back in the past.
@@ -976,6 +979,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             }
 
             if (!phone) await ReadTooltipsAsync(harness, deadline, seeded, words);
+            else await ReadNamedDotByKeyboardAsync(harness, deadline, words);
 
             harness.AssertNoPageErrors();
         }
@@ -1137,6 +1141,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         var page = harness.Page!;
         var twelve = $"{FirstLane} .hatch-ambition-lane__dot:text-is(\"12\")";
         var statements = Enumerable.Range(3, 12).Select(i => $"{TitleRunning}, part {i}").ToList();
+        statements[0] = $"{NamedCapability} {statements[0]}";
         await SetThemeAsync(harness, deadline, "light");
 
         async Task<JsonElement> CalloutAsync(string label, string heading)
@@ -1159,6 +1164,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         var hovered = await CalloutAsync("hover", words[20]);
         Assert.Equal([.. statements, TitleEpic], List(hovered, "items"));
         Assert.Equal(["Landed"], List(hovered, "landed"));
+        await AssertNameLeadsAsync(harness, deadline);
         await deadline.BoundAsync("moving off", () => page.Mouse.MoveAsync(0, 0));
         await harness.WaitForHiddenAsync(deadline, Callout);
 
@@ -1184,6 +1190,9 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await deadline.BoundAsync("resting on the dot of twelve again", () => page.Locator(twelve).HoverAsync());
         var team = await CalloutAsync("team", words[20]);
         Assert.Equal($"{TitleEpic} {s.EpicKey}", List(team, "items")[^1]);
+        // The same capabilities, named the same, whoever reads.
+        Assert.Equal(statements, List(team, "items").Take(statements.Count).ToList());
+        await AssertNameLeadsAsync(harness, deadline);
 
         var m = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the lanes for the team", LanesScript);
         output.WriteLine($"team: {m}");
@@ -1191,6 +1200,54 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         var first = m.GetProperty("lanes").EnumerateArray().First();
         Assert.Equal($"{TitleRunning} {s.AmbitionKey}", first.GetProperty("title").GetString());
         Assert.Equal("15 of 16 hold", first.GetProperty("count").GetString());
+    }
+
+    /// <summary>
+    /// In the open tooltip, the named capability's name is its own bold span before
+    /// the statement, and a capability with no name has no such span.
+    /// </summary>
+    private async Task AssertNameLeadsAsync(E2eHarness harness, Deadline deadline)
+    {
+        var read = await harness.EvaluateAsync<JsonElement>(
+            deadline, "reading the names in the tooltip",
+            """
+            () => {
+              const items = [...document.querySelectorAll('.hatch-callout li')];
+              const spans = items.map((li) => li.querySelector('.hatch-ambition-lanes__tip-name'));
+              return {
+                named: spans.filter(Boolean).map((el) => el.textContent),
+                first: items[0].firstElementChild === spans[0],
+                weight: spans[0] ? Number(getComputedStyle(spans[0]).fontWeight) : 0,
+                second: spans[1] === null,
+              };
+            }
+            """);
+        output.WriteLine($"names in the tooltip: {read}");
+
+        Assert.Equal([NamedCapability], read.GetProperty("named").EnumerateArray().Select(v => v.GetString()).ToList());
+        Assert.True(read.GetProperty("first").GetBoolean(), "the name is not the first thing in its line");
+        Assert.True(read.GetProperty("weight").GetInt32() >= 600, "the name is not bold");
+        Assert.True(read.GetProperty("second").GetBoolean(), "a capability with no name has a name's span");
+    }
+
+    /// <summary>The phone's touch opens no tooltip, so the dot of twelve is read there by focusing it.</summary>
+    private async Task ReadNamedDotByKeyboardAsync(E2eHarness harness, Deadline deadline, Dictionary<int, string> words)
+    {
+        var page = harness.Page!;
+        var twelve = $"{FirstLane} .hatch-ambition-lane__dot:text-is(\"12\")";
+
+        await deadline.BoundAsync("focusing the dot of twelve", () => page.Locator(twelve).FocusAsync());
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the tooltip on the dot of twelve",
+            "(heading) => document.querySelector('.hatch-callout__heading')?.textContent === heading", words[20]);
+        output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, "ambition-lanes-tooltip-phone-keyboard")}");
+
+        var items = await harness.EvaluateAsync<JsonElement>(
+            deadline, "reading the tooltip on the phone",
+            "() => [...document.querySelectorAll('.hatch-callout li')].map((li) => li.textContent)");
+        Assert.Equal($"{NamedCapability} {TitleRunning}, part 3", items[0].GetString());
+        Assert.Equal($"{TitleRunning}, part 4", items[1].GetString());
+        await AssertNameLeadsAsync(harness, deadline);
     }
 
     /// <summary>The WCAG contrast of two <c>rgb(...)</c> colours as the browser computed them.</summary>
@@ -1240,7 +1297,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             for (var i = 0; i < capabilities; i++)
             {
                 var capability = (await PostAsync<CapabilityCreateRequest, CapabilityDto>(
-                    http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i + 1}", "Look at it and count"))).Id;
+                    http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i + 1}", "Look at it and count", null, title == TitleRunning && i == 2 ? NamedCapability : null))).Id;
                 if (i >= heldDaysAgo.Length) continue;
 
                 await PostAsync<CapabilityVerdictRequest, CapabilityVerdictDto>(

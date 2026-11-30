@@ -9,6 +9,9 @@ internal static class CapabilityShortName
 {
     private const char Ellipsis = '…';
 
+    /// <summary>The written <paramref name="name"/> trimmed, or null where it is blank: no statement stands in for it.</summary>
+    internal static string? Written(string? name) => string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+
     /// <summary>
     /// The written <paramref name="name"/> when it is not blank, else the start
     /// of <paramref name="statement"/>: whole at 60 characters or fewer, else cut
@@ -17,7 +20,7 @@ internal static class CapabilityShortName
     /// </summary>
     internal static string Of(string? name, string statement)
     {
-        if (!string.IsNullOrWhiteSpace(name)) return name.Trim();
+        if (Written(name) is { } written) return written;
 
         var text = statement.Trim();
         if (text.Length <= EfHatchCapability.MaxNameLength) return text;

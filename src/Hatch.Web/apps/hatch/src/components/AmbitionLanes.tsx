@@ -405,6 +405,23 @@ function Epics({
   );
 }
 
+/** One capability in a dot's tooltip: its written name first, in bold, where it
+    has one, then its statement. The space after the name is real, so a screen
+    reader pauses there. */
+export function TipCapability({ name, statement }: { name: string | null; statement: string }) {
+  return (
+    <li>
+      {name ? (
+        <>
+          <span className="hatch-ambition-lanes__tip-name">{name}</span> {statement}
+        </>
+      ) : (
+        statement
+      )}
+    </li>
+  );
+}
+
 /** One green dot, with what was delivered in its tooltip. */
 function Dot({
   dot,
@@ -441,7 +458,7 @@ function Dot({
             {days.length > 1 && <p className="hatch-ambition-lanes__tip-date">{day.day}</p>}
             <ul>
               {day.capabilities.map((capability) => (
-                <li key={capability.id}>{capability.statement}</li>
+                <TipCapability key={capability.id} name={capability.name} statement={capability.statement} />
               ))}
             </ul>
             {day.landed.length > 0 && (
