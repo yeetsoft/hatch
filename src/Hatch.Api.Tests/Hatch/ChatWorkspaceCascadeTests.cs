@@ -181,6 +181,80 @@ public class ChatWorkspaceCascadeDatabaseTests
     }
 
     [SkippableFact]
+    public async Task RemovingARoom_RemovesItsReportSchedule_ButNotTheOthers()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var chat = NewController(db);
+        var schedules = NewSchedules(db);
+
+        var acme = (await chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default)).Value!;
+        var a = await AddProjectAsync(db, "AAA");
+        Assert.NotNull((await chat.PutProjects(acme.Id, new ChatProjectsRequest([a]), default)).Value);
+        var gone = (await chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default)).Value!;
+        var kept = (await chat.CreateRoom(acme.Id, NewRoomRequest("C2"), default)).Value!;
+        var request = new ChatReportScheduleRequest(1, "friday", "09:00", "Europe/Berlin", "client");
+        Assert.NotNull((await schedules.PutReportSchedule(gone.Id, request, default)).Value);
+        Assert.NotNull((await schedules.PutReportSchedule(kept.Id, request, default)).Value);
+
+        Assert.IsType<NoContentResult>(await chat.RemoveRoom(gone.Id, default));
+
+        await using var read = Open(connection);
+        Assert.Equal([kept.Id], await read.ChatRoomReportSchedules.Select(s => s.RoomId).ToListAsync());
+    }
+
+    [SkippableFact]
+    public async Task RemovingAWorkspace_RemovesTheReportSchedulesOfItsRooms()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var chat = NewController(db);
+
+        var acme = (await chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default)).Value!;
+        var a = await AddProjectAsync(db, "AAA");
+        Assert.NotNull((await chat.PutProjects(acme.Id, new ChatProjectsRequest([a]), default)).Value);
+        var room = (await chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default)).Value!;
+        Assert.NotNull((await NewSchedules(db).PutReportSchedule(room.Id, new ChatReportScheduleRequest(2, "monday", "08:00", "America/New_York", "team"), default)).Value);
+
+        Assert.IsType<NoContentResult>(await chat.RemoveWorkspace(acme.Id, default));
+
+        await using var read = Open(connection);
+        Assert.Empty(await read.ChatRoomReportSchedules.ToListAsync());
+    }
+
+    [SkippableFact]
+    public async Task AScheduleIsSavedAndReplacedInPlace_OnePerRoom_AndTheDatabaseRefusesACadenceOfThree()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var chat = NewController(db);
+        var schedules = NewSchedules(db);
+
+        var acme = (await chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default)).Value!;
+        var a = await AddProjectAsync(db, "AAA");
+        Assert.NotNull((await chat.PutProjects(acme.Id, new ChatProjectsRequest([a]), default)).Value);
+        var room = (await chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default)).Value!;
+
+        Assert.NotNull((await schedules.PutReportSchedule(room.Id, new ChatReportScheduleRequest(1, "friday", "09:00", "Europe/Berlin", "client"), default)).Value);
+        var replaced = (await schedules.PutReportSchedule(room.Id, new ChatReportScheduleRequest(4, "tuesday", "07:45", "America/New_York", "team"), default)).Value!;
+
+        Assert.Equal(4, replaced.Schedule!.Every);
+        await using var read = Open(connection);
+        var row = await read.ChatRoomReportSchedules.SingleAsync();
+        Assert.Equal((4, DayOfWeek.Tuesday, new TimeOnly(7, 45), "America/New_York", "team"), (row.Every, row.Weekday, row.At, row.TimeZone, row.WrittenFor));
+        Assert.Equal(TimeSpan.Zero, row.NextPostAt.Offset);
+
+        // Not through the controller, which would refuse it first: the check is the schema's own.
+        await using var raw = Open(connection);
+        await Assert.ThrowsAsync<DbUpdateException>(async () =>
+        {
+            var bad = await raw.ChatRoomReportSchedules.SingleAsync();
+            bad.Every = 3;
+            await raw.SaveChangesAsync();
+        });
+    }
+
+    [SkippableFact]
     public async Task RemovingAProject_RemovesItsBindingsAndChosenRows_AndLeavesTheRoomAndWorkspace()
     {
         var connection = await PrepareAsync();
@@ -249,6 +323,12 @@ public class ChatWorkspaceCascadeDatabaseTests
         new(db, new AcmeProvider(), new StubCaller(), new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero)), Protector,
             new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
             global::Hatch.Api.Tests.Chat.RosterSeed.For(db, global::Hatch.Api.Tests.Chat.RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+    private static ChatReportSchedulesController NewSchedules(HatchContext db) =>
+        new(db, new StubCaller(), new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero)), NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

@@ -35,6 +35,25 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
     /// <summary>The goose's page, where its findings are read, or null.</summary>
     public string? Goose() => Origin is { } origin ? $"{origin}/goose" : null;
 
+    /// <summary>
+    /// The progress report, opened on the period and the wording a message was written for, or null.
+    /// The page reads it as it reads its own address: <c>view=report</c>, the scope's keys with their
+    /// commas as they stand, <c>for</c> always (<c>team</c>, and <c>client</c> for any other wording), and
+    /// the two instants as <c>yyyy-MM-ddTHH:mm:ssZ</c>. No <c>scope</c> where no project is named.
+    /// </summary>
+    public string? Report(IReadOnlyList<string> projectKeys, DateTimeOffset from, DateTimeOffset to, string writtenFor)
+    {
+        if (Origin is not { } origin) return null;
+
+        var scope = projectKeys.Count == 0 ? "" : $"&scope={string.Join(',', projectKeys.Select(Uri.EscapeDataString))}";
+        var reader = writtenFor == "team" ? "team" : "client";
+
+        return $"{origin}/ambitions?view=report{scope}&for={reader}&from={Instant(from)}&to={Instant(to)}";
+    }
+
+    private static string Instant(DateTimeOffset at) =>
+        at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>A runner's page, or null. The name is typed by a person, so it is escaped into the path.</summary>
     public string? Runner(string name) => Origin is { } origin ? $"{origin}/runners/{Uri.EscapeDataString(name)}" : null;
 }

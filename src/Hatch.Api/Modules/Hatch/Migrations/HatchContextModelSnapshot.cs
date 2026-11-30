@@ -695,6 +695,49 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("ChatRoomProjects", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoomReportSchedule", b =>
+                {
+                    b.Property<int>("RoomId")
+                        .HasColumnType("integer");
+
+                    b.Property<TimeOnly>("At")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<int>("Every")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("NextPostAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SetBy")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Weekday")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("WrittenFor")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.HasKey("RoomId");
+
+                    b.ToTable("ChatRoomReportSchedules", "hatch", t =>
+                        {
+                            t.HasCheckConstraint("CK_ChatRoomReportSchedules_Every", "\"Every\" IN (1, 2, 4)");
+                        });
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatSubject", b =>
                 {
                     b.Property<long>("Id")
@@ -3682,6 +3725,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId", "ProjectId")
                         .HasPrincipalKey("WorkspaceId", "ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoomReportSchedule", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatRoom", "Room")
+                        .WithOne()
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchChatRoomReportSchedule", "RoomId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

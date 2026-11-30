@@ -30,7 +30,7 @@ internal sealed record WalledKey(string Name, Guid? OwnerId, string Secret);
 /// </param>
 internal sealed record WalledIds(
     int PlaybookA, int PlaybookB, int[] ProposalsA, int[] ProposalsB, long TrunkBuildA, long TrunkBuildB,
-    long FindingA, long FindingB, int Todo, int Done, int ChatWorkspaceId, int ChatRoomId);
+    long FindingA, long FindingB, int Todo, int Done, int ChatWorkspaceId, int ChatRoomId, int ChatRoomOnlyA, int ChatRoomOnlyB);
 
 /// <summary>
 /// The real host with the wall up, over a migrated scratch database that holds
@@ -200,13 +200,34 @@ internal sealed class WalledHost : IAsyncDisposable
             new EfHatchChatRoomProject { RoomId = chatRoom.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.ProjectB });
         await db.SaveChangesAsync();
 
+        // Two more rooms, one carrying only A and one only B: what the report
+        // schedule routes are probed with, so a hidden room can differ from a
+        // visible one. Neither holds a schedule at the start.
+        var roomOnlyA = new EfHatchChatRoom
+        {
+            WorkspaceId = chatWorkspace.Id, ExternalId = "C-MATRIX-A", Name = "matrix-room-a", AllProjects = false,
+            CreatedAt = chatNow, UpdatedAt = chatNow,
+        };
+        var roomOnlyB = new EfHatchChatRoom
+        {
+            WorkspaceId = chatWorkspace.Id, ExternalId = "C-MATRIX-B", Name = "matrix-room-b", AllProjects = false,
+            CreatedAt = chatNow, UpdatedAt = chatNow,
+        };
+        db.ChatRooms.AddRange(roomOnlyA, roomOnlyB);
+        await db.SaveChangesAsync();
+
+        db.ChatRoomProjects.AddRange(
+            new EfHatchChatRoomProject { RoomId = roomOnlyA.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.ProjectA },
+            new EfHatchChatRoomProject { RoomId = roomOnlyB.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.ProjectB });
+        await db.SaveChangesAsync();
+
         var ids = new WalledIds(
             playbookA.Id, playbookB.Id, proposalsA, proposalsB,
             trunkBuilds.Single(t => t.Canonical == ScopeSeed.CanonicalA).Id,
             trunkBuilds.Single(t => t.Canonical == ScopeSeed.CanonicalB).Id,
             findings.Single(f => f.ProjectId == seed.ProjectA).Id,
             findings.Single(f => f.ProjectId == seed.ProjectB).Id,
-            todo.Id, done.Id, chatWorkspace.Id, chatRoom.Id);
+            todo.Id, done.Id, chatWorkspace.Id, chatRoom.Id, roomOnlyA.Id, roomOnlyB.Id);
 
         // People straight in the database. A grant and a key are made later,
         // through the services, once the host is up.

@@ -605,6 +605,10 @@ public class AdminSurfaceTests
         "ChatController.PostTestMessage",
         "ChatController.GetLinks",
         "ChatController.RemoveLink",
+        "ChatReportSchedulesController.PutReportSchedule",
+        "ChatReportSchedulesController.DeleteReportSchedule",
+        "ChatReportSchedulesController.GetNextPost",
+        "ChatReportSchedulesController.GetReportSchedules",
 
         // A related edge, cut the same way and for a different reason: under
         // the loop's "people only" rule an assignee is a dispatch gate, so a
@@ -908,6 +912,9 @@ public class AdminSurfaceTests
         "ChatController.PostTestMessage",
         "ChatController.GetLinks",
         "ChatController.RemoveLink",
+        "ChatReportSchedulesController.PutReportSchedule",
+        "ChatReportSchedulesController.DeleteReportSchedule",
+        "ChatReportSchedulesController.GetNextPost",
 
         // Choosing a home screen is a person's own, never a key's or a
         // keyless runner's. See MeHomeController.PutHome.
@@ -1156,6 +1163,7 @@ public class AdminSurfaceTests
         "WorkLogController.GetByPlaybook",
         "WorkLogController.GetHistory",
         "WorkLogController.GetSessions",
+        "ChatReportSchedulesController.GetReportSchedules",
     ];
 
     /// <summary>Hatch routes that are the operator's, mirroring <see cref="UserOutsideHatch"/>.</summary>
@@ -1182,6 +1190,9 @@ public class AdminSurfaceTests
         "ChatController.PostTestMessage",
         "ChatController.GetLinks",
         "ChatController.RemoveLink",
+        "ChatReportSchedulesController.PutReportSchedule",
+        "ChatReportSchedulesController.DeleteReportSchedule",
+        "ChatReportSchedulesController.GetNextPost",
     ];
 
     private static readonly string[] UserOutsideHatch =

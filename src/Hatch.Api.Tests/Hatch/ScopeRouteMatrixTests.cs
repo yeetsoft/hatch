@@ -190,7 +190,7 @@ public class ScopeRouteMatrixTests
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
     private sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
-        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId)
+        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId)
     {
         public string Key => $"{ProjectKey}-1";
     }
@@ -529,6 +529,20 @@ public class ScopeRouteMatrixTests
         })) with { AdminOnly = true }),
         ("ChatController.PatchRoom", Lookup(t => Patch($"/api/chat/rooms/{t.ChatRoomId}", new { projectIds = new[] { t.ProjectId } })) with { AdminOnly = true }),
         ("ChatController.PutProjects", Lookup(t => Put($"/api/chat/workspaces/{t.ChatWorkspaceId}/projects", new { projectIds = new[] { t.ProjectId } })) with { Destructive = true, AdminOnly = true }),
+
+        // ---- Chat report schedules: a room names no project, so what it
+        // carries is read through the caller's scope. The read is open to a key
+        // and lists only rooms that carry a project the caller sees. The three
+        // room routes are admin-only and person-only, and probe three rooms:
+        // one carrying only B (hidden), one only A (visible), and one nothing
+        // has - a hidden room and a missing one both answer 404.
+        ("ChatReportSchedulesController.GetReportSchedules", Rows(false, t => Get("/api/chat/report-schedules"), t => Get($"/api/chat/report-schedules?projectId={t.ProjectId}"))),
+        ("ChatReportSchedulesController.PutReportSchedule", Lookup(t => Put($"/api/chat/rooms/{t.ScheduleRoomId}/report-schedule", new
+        {
+            every = 1, weekday = "friday", at = "09:00", timeZone = "Europe/Berlin", writtenFor = "client",
+        })) with { AdminOnly = true }),
+        ("ChatReportSchedulesController.DeleteReportSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/report-schedule")) with { Destructive = true, AdminOnly = true }),
+        ("ChatReportSchedulesController.GetNextPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/report-schedule/next?every=1&weekday=friday&at=09:00&timeZone=Europe/Berlin")) with { AdminOnly = true }),
     ];
 
     // ---- The lists are held to the code ----
@@ -800,9 +814,9 @@ public class ScopeRouteMatrixTests
 
         return new Dictionary<Who, Target>
         {
-            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId),
-            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId),
-            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId),
+            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB),
+            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA),
+            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999),
         };
     }
 }

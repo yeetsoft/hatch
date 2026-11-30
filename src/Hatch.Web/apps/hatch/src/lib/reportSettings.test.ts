@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { reportView } from './ambitionReport';
+import { rawScope } from './scope';
 import {
   coveringMasthead,
   coveringPeriod,
@@ -327,6 +329,20 @@ describe('a named period', () => {
     expect(periodName(days([2026, 11, 23], [2026, 12, 6]), THEN)).toBe('23 November – 6 December 2026');
   });
 
+  /* The same cases AmbitionReportSummaryTests pins for AmbitionReport.PeriodName (HA-2913): a progress
+     report message names its period with the server's twin of this, so the two must agree. */
+  it.each([
+    [[2027, 1, 2], [2027, 1, 15], 2027, '2 – 15 January'],
+    [[2027, 1, 20], [2027, 2, 2], 2027, '20 January – 2 February'],
+    [[2026, 12, 28], [2027, 1, 4], 2027, '28 December 2026 – 4 January'],
+    [[2026, 12, 28], [2027, 1, 4], 2026, '28 December – 4 January 2027'],
+    [[2026, 12, 2], [2026, 12, 15], 2027, '2 – 15 December 2026'],
+    [[2026, 11, 30], [2026, 12, 13], 2027, '30 November – 13 December 2026'],
+    [[2026, 12, 15], [2026, 12, 15], 2027, '15 December 2026'],
+  ] as const)('names %j to %j, read in %i, as %s', (from, to, year, expected) => {
+    expect(periodName(days([...from], [...to]), new Date(year, 5, 1))).toBe(expected);
+  });
+
   it('names one day as that day, in the masthead too', () => {
     const one = days([2027, 1, 29], [2027, 1, 29]);
 
@@ -347,6 +363,35 @@ describe('a named period', () => {
     expect(pastPeriodLine('client')).toContain('past period');
     expect(pastPeriodLine('client')).not.toContain('spend');
     expect(pastPeriodLine('team')).toContain('the spend');
+  });
+});
+
+/* The address a progress report message opens, as the server writes it (ChatLinks.Report). The text is
+   the fixture ChatLinksReportTests holds, character for character: change one and the other fails. */
+describe('the address a progress report message opens', () => {
+  const link =
+    'https://hatch.example.test/ambitions?view=report&scope=AER,HA&for=team&from=2026-11-16T00:00:00Z&to=2026-11-29T23:59:59Z';
+  const params = new URL(link).searchParams;
+
+  it('opens the report', () => {
+    expect(reportView(params)).toBe('report');
+  });
+
+  it('names the two instants, and the period they make', () => {
+    expect(parseInstant(params.get('from'))).toEqual(new Date('2026-11-16T00:00:00Z'));
+    expect(parseInstant(params.get('to'))).toEqual(new Date('2026-11-29T23:59:59Z'));
+    expect(readDates(params)).toEqual({ from: new Date('2026-11-16T00:00:00Z'), to: new Date('2026-11-29T23:59:59Z') });
+    expect(readCovering(params)).toBe('dates');
+  });
+
+  it('names who it is written for, whatever the browser remembers', () => {
+    expect(readReader(params, 'client')).toBe('team');
+    expect(readReader(new URL(link.replace('for=team', 'for=client')).searchParams, 'team')).toBe('client');
+  });
+
+  it('names the scope with its commas as they stand', () => {
+    expect(rawScope(params)).toEqual(['AER', 'HA']);
+    expect(rawScope(new URL(link.replace('scope=AER,HA&', '')).searchParams)).toEqual([]);
   });
 });
 

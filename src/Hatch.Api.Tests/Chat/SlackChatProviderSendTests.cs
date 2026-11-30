@@ -270,6 +270,51 @@ public class SlackChatProviderSendTests
     }
 
     [Fact]
+    public async Task AButtonWithAnAddress_CarriesItAsItsUrl()
+    {
+        var handler = Ok();
+        var url = "https://hatch.example/ambitions?view=report&scope=A,B&for=team";
+        var content = WithButtons(new ChatAction("hatch.report.open", "Open the report", Primary: true, Url: url));
+
+        await NewProvider(handler).PostAsync(Token, "C1", content, default);
+
+        var button = BlocksOf(handler)[1].GetProperty("elements")[0];
+        Assert.Equal(url, button.GetProperty("url").GetString());
+        Assert.Equal("hatch.report.open", button.GetProperty("action_id").GetString());
+        Assert.Equal("primary", button.GetProperty("style").GetString());
+    }
+
+    [Theory]
+    [InlineData("https://hatch.example/a|b")]
+    [InlineData("https://hatch.example/a>b")]
+    [InlineData("https://hatch.example/a b")]
+    [InlineData("")]
+    public async Task AButtonWhoseAddressIsNotSafe_GetsNoUrl(string url)
+    {
+        var handler = Ok();
+
+        await NewProvider(handler).PostAsync(Token, "C1", WithButtons(new ChatAction("hatch.report.open", "Open the report", Url: url)), default);
+
+        Assert.False(BlocksOf(handler)[1].GetProperty("elements")[0].TryGetProperty("url", out _));
+    }
+
+    [Fact]
+    public async Task AButtonWithNoAddress_HasNoUrl_AndStoresTheJsonItAlwaysDid()
+    {
+        var handler = Ok();
+        var action = new ChatAction("hatch.answer:7:0", "Five words");
+
+        await NewProvider(handler).PostAsync(Token, "C1", WithButtons(action), default);
+
+        Assert.False(BlocksOf(handler)[1].GetProperty("elements")[0].TryGetProperty("url", out _));
+        // Stored as it always was: no url where there is none, and one where there is.
+        var stored = System.Text.Json.JsonSerializer.Serialize(action, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Equal("{\"id\":\"hatch.answer:7:0\",\"label\":\"Five words\",\"primary\":false}", stored);
+        Assert.Contains("\"url\":\"https://hatch.example/r\"", WithButtons(action with { Url = "https://hatch.example/r" }).Write());
+        Assert.Equal("https://hatch.example/r", ChatMessageContent.Read(WithButtons(action with { Url = "https://hatch.example/r" }).Write())!.Actions![0].Url);
+    }
+
+    [Fact]
     public async Task AnEditWithButtons_SendsThemToo()
     {
         var handler = Ok();
