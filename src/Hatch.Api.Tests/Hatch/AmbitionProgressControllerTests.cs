@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -55,7 +56,8 @@ public class AmbitionProgressControllerTests
         var plain = await h.ProgressAsync();
         var offset = Assert.IsType<AmbitionProgressDto[]>((await h.Ambitions.GetProgress(null, null, null, null, offsetMinutes, default)).Value);
 
-        Assert.Equal(plain, offset);
+        // Rows hold lists, which compare by reference: compare what a client would read.
+        Assert.Equal(JsonSerializer.Serialize(plain), JsonSerializer.Serialize(offset));
     }
 
     [Fact]

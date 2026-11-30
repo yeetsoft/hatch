@@ -703,6 +703,43 @@ The likely range is 11 to 15 December, resting on both paces. Had nothing been
 delivered since 10 November, the recent pace would be 0 and the range would be
 11 December alone, resting on the since-start pace.
 
+### What landed in the period
+
+`GET /api/ambitions/progress` also says what each ambition delivered between
+`from` and `to`: the capabilities that came to hold, the epics that shipped,
+and the stories that landed. It is the row's `Period`, with three lists, each
+empty where there is nothing to report.
+
+"In the period" means at or after `from` and before `to`. Something that
+happened exactly at `to` is not in it.
+
+- **Capabilities that came to hold.** A capability is listed when it is in scope
+  and holds at `to`, and its unbroken run of holds began in the period. One that
+  held before the period and has held ever since is not listed. One that held,
+  stopped holding and held again is listed once, on the day it held again,
+  whether the first hold was inside the period or not. One that stopped holding
+  and has not held since is not listed, nor is one that began holding after
+  `to`. Each carries its position, its statement and the `Day` its run began,
+  which is the reader's day by `offsetMinutes`. They come in position order. A
+  capability removed since `to` is not listed.
+- **Epics that shipped.** An epic directly under the ambition is listed when it
+  stands in a terminal column now and closed in the period. An epic that was
+  reopened and closed again counts on its latest close. An epic under an epic,
+  and one in a deferred column, is not listed. Each carries its release note, the
+  positions of the ambition's capabilities it serves, and which of those hold.
+  Newest first.
+- **Stories that landed.** A story in a terminal column that closed in the
+  period is listed when it sits directly under one of those epics, or directly
+  under an epic that is still open. A story under an epic that closed before the
+  period is not listed - it was reported with its epic. Nor is one under a
+  deferred epic, or one under an epic of an epic. Newest first, each naming the
+  epic it is under.
+
+"Still open" and "holds" are read now, not at `to`. So on a past period, a
+story whose epic closed after `to` is not listed, and a capability an epic
+serves shows as holding if its newest verdict holds today. Capabilities
+delivered in the period, though, are the ones that held at `to`.
+
 ## Principles
 
 An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it. That heading, on an ambition's own description, is the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.
