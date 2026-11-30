@@ -201,6 +201,101 @@ public class AmbitionReportPdfForProjectsTests
         Assert.Equal(TimeSpan.Zero, handed.Report.To.Offset);
     }
 
+    // ---- Pictures (HA-2910) ----
+
+    /// <summary>Stores a file as an attachment of <paramref name="project"/> and answers its id.</summary>
+    internal static async Task<Guid> AttachAsync(
+        AmbitionProgressControllerTests.Harness h, int? project, string contentType = "image/png", byte[]? bytes = null)
+    {
+        bytes ??= [137, 80, 78, 71];
+        var attachment = new EfHatchAttachment
+        {
+            Id = Guid.NewGuid(), Bytes = bytes, ContentType = contentType, FileName = "image.png", Size = bytes.Length,
+            ProjectId = project, CreatedAt = Now,
+        };
+        h.Db.Attachments.Add(attachment);
+        await h.Db.SaveChangesAsync();
+
+        return attachment.Id;
+    }
+
+    /// <summary>A landed epic under a fresh ambition of <paramref name="project"/>, whose release note is <paramref name="note"/>.</summary>
+    internal static async Task LandedWithNoteAsync(
+        AmbitionProgressControllerTests.Harness h, string title, int project, int rank, string note)
+    {
+        var ambition = await h.FileAmbitionAsync(title, statusId: h.Doing, project: project, rank: rank, startedAt: Now.AddDays(-5));
+        var epic = await h.FileEpicAsync(ambition, $"{title} epic", h.Done, closedAt: Now.AddDays(-2), project: project);
+        epic.ReleaseNote = note;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task OnlyThePicturesAReleaseNoteNames_AndTheReaderMaySee_AreHandedToThePrinter()
+    {
+        var r = await RanAsync();
+        var mine = await AttachAsync(r.H, r.H.ProjectId);
+        var theirs = await AttachAsync(r.H, r.H.Other);
+        var text = await AttachAsync(r.H, r.H.ProjectId, "text/plain", [104, 105]);
+        var onlyInANote = await AttachAsync(r.H, r.H.ProjectId);
+        var nobody = Guid.NewGuid();
+        await LandedWithNoteAsync(r.H, "ours", r.H.ProjectId, 1, $"![x](/api/images/{mine}) ![y](/api/images/{theirs}) ![z](/api/images/{text}) ![w](/api/images/{nobody})");
+        await LandedWithNoteAsync(r.H, "theirs", r.H.Other, 2, $"![x](/api/images/{theirs})");
+        await r.H.NoteAsync(r.H.ProjectId, $"![n](/api/images/{onlyInANote})", Now.AddDays(-1));
+
+        await FileAsync(r, [r.H.ProjectId]);
+
+        var handed = Assert.Single(r.Printer.Handed).Report;
+        Assert.Equal([mine], handed.Images!.Keys.ToArray());
+        Assert.Equal("image/png", handed.Images[mine].ContentType);
+        Assert.Equal<byte[]>([137, 80, 78, 71], handed.Images[mine].Bytes);
+        // The page is told nothing of them: they are for the sandbox to answer from.
+        var json = ReportPrinter.Serialize(handed);
+        Assert.DoesNotContain("\"images\"", json);
+        Assert.DoesNotContain("\"bytes\"", json);
+    }
+
+    [Fact]
+    public async Task AReportNamingNoPicture_HandsNone()
+    {
+        var r = await RanAsync();
+        await LandedWithNoteAsync(r.H, "ours", r.H.ProjectId, 1, "no picture here");
+
+        await FileAsync(r, [r.H.ProjectId]);
+
+        Assert.Empty(Assert.Single(r.Printer.Handed).Report.Images!);
+    }
+
+    [Fact]
+    public void ReleaseNotes_NameAPictureOnce_WhateverTimesTheyDo_AndNeverAnOutsideOne()
+    {
+        var id = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var epic = new AmbitionLandedEpicDto(
+            "AER-2", "an epic", Now, $"![a](/api/images/{id}) and again ![b](/api/images/{id.ToString().ToUpperInvariant()})", [], []);
+        var story = new AmbitionLandedStoryDto("AER-3", "a story", Now, "AER-2", $"![c](/api/images/{other})");
+        var outside = new AmbitionLandedEpicDto("AER-4", "away", Now, $"![d](https://example.invalid/api/images/{Guid.NewGuid()}) ![e](/api/images/not-a-guid)", [], []);
+
+        var report = ReportOf(epic, story, outside);
+
+        Assert.Equal([id, other], PrintedImages.NamedIn(report));
+        Assert.Empty(PrintedImages.NamedIn(ReportOf(outside)));
+        Assert.Empty(PrintedImages.NamedIn(ReportOf()));
+    }
+
+    private static AmbitionReportDto ReportOf(params object[] landed)
+    {
+        var counts = new AmbitionCapabilityCountsDto(0, 0, 0, 0, 0);
+        var figures = new AmbitionNowDto(0, 0, 0, null, 0, null, null, null);
+        var progress = new AmbitionProgressDto(
+            "AER-1", "AER", "an ambition", null, From, Now, figures, figures, null, [],
+            new AmbitionPeriodDto([], [.. landed.OfType<AmbitionLandedEpicDto>()], [.. landed.OfType<AmbitionLandedStoryDto>()]),
+            [], [], [], [], "", Now);
+
+        return new AmbitionReportDto(
+            Now, Now, [new AmbitionReportRowDto(progress, null, counts, new IssueBudgetDto(null, 0, 0, false), "running")],
+            new AmbitionReportTotalsDto(counts, 0, 0, 0, 0, null, 0, 0, 0, 0), []);
+    }
+
     [Fact]
     public async Task AnIdNamingNoProject_IsLeftOut()
     {

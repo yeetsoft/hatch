@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Hatch.Api.Services.Printing;
 
 /// <summary>
@@ -16,6 +18,12 @@ namespace Hatch.Api.Services.Printing;
 /// <param name="Reader">Who reads it: <c>client</c> or <c>team</c>.</param>
 /// <param name="Written">The instant the report is written at, ISO 8601: Report mode's <c>now</c>.</param>
 /// <param name="OffsetMinutes">The reader's offset from UTC in minutes, east positive.</param>
+/// <param name="Images">
+/// The pictures a release note in the report names, by the id its address carries, read by the server for
+/// this render. It never reaches the page as data (it is not in the JSON): the print sandbox answers the
+/// page's request for <c>/api/images/&lt;id&gt;</c> from it, so the page makes no request of its own that
+/// the network or a credential answers. Null where there are none.
+/// </param>
 public record PrintedReport(
     AmbitionReportDto Report,
     IReadOnlyList<StatusDto> Statuses,
@@ -26,7 +34,13 @@ public record PrintedReport(
     PrintedDates? Dates,
     string Reader,
     string Written,
-    int OffsetMinutes);
+    int OffsetMinutes,
+    [property: JsonIgnore] IReadOnlyDictionary<Guid, PrintedImage>? Images = null);
+
+/// <summary>A picture the print sandbox answers a request with.</summary>
+/// <param name="ContentType">What the upload was accepted as: one of the image types <c>/api/images</c> serves.</param>
+/// <param name="Bytes">The file exactly as it was stored.</param>
+public record PrintedImage(string ContentType, byte[] Bytes);
 
 /// <summary>One of the scope's projects, as the masthead and the notes name it.</summary>
 /// <param name="Key">Its key.</param>

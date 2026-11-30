@@ -1409,6 +1409,11 @@ the words appear on paper, while the screen's Report mode keeps its own line.
 The file holds what you can read: a project you cannot see is not in its rows,
 its title or its name.
 
+The file carries the pictures that a release note in the report names, as the
+page shows them: an image attached in Hatch that you can read, drawn no wider
+than the page. A picture at an outside address is not fetched, so the file shows
+its description in its place. A team note is plain text, so it has no pictures.
+
 The file is named `<project> progress <yyyy-MM-dd>.pdf`, the day being the last
 day the report covers, in your time zone: `Alpha progress 2026-11-30.pdf`. With
 more than one project in the scope the names are joined by commas and "and",

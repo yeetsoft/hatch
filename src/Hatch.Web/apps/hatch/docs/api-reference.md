@@ -1111,6 +1111,11 @@ repeatable, `from` an instant or `start`, `to` and `offsetMinutes`), with the sa
 today and the 13 days before it, from the start of that day, not the fourteen days
 before now that `/ambitions/report` reads. The file is the caller's own read, so a
 project the caller cannot see is not in its rows, its projects, its notes or its name.
+It carries the pictures a release note in those rows names as `/api/images/<id>`, where
+the id is an image attachment the caller's own scope can read; the server reads their
+bytes for the render and the printer answers the page's request for each from them, so
+a picture the caller cannot read stays missing. A picture at an outside address is not
+fetched, and a project note is plain text and has none.
 The answer is `application/pdf` with `Content-Disposition: attachment`. The file
 name is the masthead's title words, a space, `progress`, a space, the period's last
 day as `yyyy-MM-dd` in the caller's offset, and `.pdf`. The title words are the one

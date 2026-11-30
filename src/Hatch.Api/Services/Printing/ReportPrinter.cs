@@ -151,7 +151,7 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
 
     private async Task<byte[]> PrintAsync(IBrowserContext context, PrintedReport report)
     {
-        await sandbox.InstallAsync(context);
+        await sandbox.InstallAsync(context, report.Images);
         await context.AddInitScriptAsync(InitScript(report));
 
         var page = await context.NewPageAsync();

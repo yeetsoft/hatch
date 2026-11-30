@@ -112,6 +112,9 @@ public sealed class ReportPdf(
             ? new PrintedDates(read.Start.ToString("O"), read.End.ToString("O"))
             : null;
 
+        // Through the same context that read the report, so its scope decides which pictures are seen.
+        var images = await PrintedImages.ReadAsync(db, PrintedImages.NamedIn(read.Report), ct);
+
         return new PrintedReport(
             read.Report,
             read.Statuses.Select(StatusesController.ToDto).ToList(),
@@ -122,7 +125,8 @@ public sealed class ReportPdf(
             dates,
             reader,
             read.Report.ReadAt.ToString("O"),
-            offsetMinutes);
+            offsetMinutes,
+            Images: images);
     }
 
     /// <summary>Prints it in the zone its offset comes from.</summary>
