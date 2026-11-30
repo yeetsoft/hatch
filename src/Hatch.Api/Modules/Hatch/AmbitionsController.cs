@@ -298,8 +298,8 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// The delivery days and scope steps come from those events too, and <c>Period</c> is
     /// <see cref="AmbitionPeriod.Of"/>'s. The open epics are <see cref="GetAmbitions"/>'s, through the
     /// same read. The ambitions, their events, their capabilities, their open and closed epics, the
-    /// stories, the epics' links, the newest verdicts and the columns are each read once for the whole
-    /// scope, so the cost does not grow with the number of ambitions.
+    /// stories, the epics' links, the newest verdicts, the columns and the report notes are each read once
+    /// for the whole scope, so the cost does not grow with the number of ambitions.
     ///
     /// <para><c>Capabilities</c> is one entry per capability the ambition has now, in position order, with
     /// <see cref="CapabilityStage.Of"/>'s stage. Holding, open, serving and waiting are
@@ -312,6 +312,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <see cref="GetAmbitions"/> answers it, and <c>ReadAt</c>, the instant the server read the board:
     /// taken once, first, so it is the same on every row and is not <c>To</c>, which is the instant the
     /// figures are read at. Both come from rows already read, so they add no statement.</para>
+    ///
+    /// <para><c>ProjectNote</c> is the report note of the ambition's project, where it was written inside the
+    /// row's range, both ends included, and null otherwise. It is plain text, and no reader may render it as
+    /// markdown or HTML.</para>
     /// </remarks>
     [HttpGet("progress")]
     public async Task<ActionResult<AmbitionProgressDto[]>> GetProgress(
@@ -342,13 +346,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .OrderBy(i => i.Status!.SortOrder)
             .ThenBy(i => i.Rank)
             .ThenBy(i => i.Id)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.StartedAt })
+            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.StartedAt })
             .ToListAsync(ct);
         if (ambitions.Count == 0) return Array.Empty<AmbitionProgressDto>();
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var subjects = ambitions
-            .Select(a => new ProgressSubject(a.Id, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, start))
+            .Select(a => new ProgressSubject(a.Id, a.ProjectId, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, start))
             .ToList();
 
         return (await ProgressRowsAsync(priorities, subjects, end, readAt, offsetMinutes, ct)).Rows.ToArray();
@@ -356,7 +360,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
     /// <summary>One ambition the progress arithmetic is run for, and the start of its own range.</summary>
     private sealed record ProgressSubject(
-        long Id, string ProjectKey, int Number, string Title, string Summary, DateTimeOffset? StartedAt, DateTimeOffset From);
+        long Id, int ProjectId, string ProjectKey, int Number, string Title, string Summary, DateTimeOffset? StartedAt, DateTimeOffset From);
 
     /// <summary>The rows <see cref="ProgressRowsAsync"/> built, and what it read to build them.</summary>
     /// <param name="Rows">One row per subject, in the order the subjects were given.</param>
@@ -369,10 +373,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
     /// <summary>
     /// The progress row of every subject, read once for all of them: the ambitions' events,
-    /// capabilities, open and closed epics, stories, links and newest verdicts. Each row is read
-    /// from its own <c>From</c> to <paramref name="end"/>. Both progress reads come here, so a
-    /// row cannot differ between them. <paramref name="readAt"/> is the instant the caller took the
-    /// clock, once, before anything was read; every row carries it.
+    /// capabilities, open and closed epics, stories, links, newest verdicts and their projects'
+    /// report notes. Each row is read from its own <c>From</c> to <paramref name="end"/>. Both
+    /// progress reads come here, so a row cannot differ between them. <paramref name="readAt"/> is the
+    /// instant the caller took the clock, once, before anything was read; every row carries it.
     /// </summary>
     private async Task<ProgressRead> ProgressRowsAsync(
         PriorityTree priorities, List<ProgressSubject> subjects, DateTimeOffset end, DateTimeOffset readAt, int offsetMinutes,
@@ -414,6 +418,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             ambitionIds, deliveredOf.Values.SelectMany(d => d).Min(d => (DateTimeOffset?)d.Since), offsetMinutes, ct);
         var landed = await ReadLandedAsync(ambitionIds, capabilities, subjects.ToDictionary(a => a.Id, a => a.From), end, ct);
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
+        var projectIds = subjects.Select(a => a.ProjectId).Distinct().ToList();
+        var notes = await db.ProjectReportNotes.AsNoTracking()
+            .Where(n => projectIds.Contains(n.ProjectId))
+            .ToDictionaryAsync(n => n.ProjectId, ct);
 
         var rows = subjects
             .Select(a =>
@@ -462,12 +470,19 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                             standing.State);
                     }).ToList(),
                     a.Summary,
-                    readAt);
+                    readAt,
+                    NoteWithin(notes.GetValueOrDefault(a.ProjectId), a.From, end));
             })
             .ToList();
 
         return new ProgressRead(rows, capabilities, openEpics, landed.Newest);
     }
+
+    /// <summary>The project's note where it was written inside a row's period, both ends included; otherwise null.</summary>
+    private static ProjectNoteDto? NoteWithin(EfHatchProjectReportNote? note, DateTimeOffset from, DateTimeOffset end) =>
+        note is not null && note.WrittenAt >= from && note.WrittenAt <= end
+            ? new ProjectNoteDto(note.Note, note.WrittenBy, note.WrittenAt)
+            : null;
 
     /// <summary>A live capability row: what the progress read keeps of it.</summary>
     private sealed record CapabilityRow(long Id, long IssueId, int Position, string? Name, string Statement);
@@ -777,7 +792,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 var begun = sinceStart ? AmbitionProgress.StartOfDay(a.StartedAt ?? a.CreatedAt, offsetMinutes) : start;
 
                 return new ProgressSubject(
-                    a.Id, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, begun > end ? end : begun);
+                    a.Id, a.ProjectId, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, begun > end ? end : begun);
             })
             .ToList();
 

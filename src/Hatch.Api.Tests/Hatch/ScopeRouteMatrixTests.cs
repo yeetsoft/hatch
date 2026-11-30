@@ -492,6 +492,8 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.GetLogo", Lookup(t => Get($"/api/projects/{t.ProjectId}/logo"))),
         ("ProjectsController.PutLogo", Lookup(t => new Req(HttpMethod.Put, $"/api/projects/{t.ProjectId}/logo", Raw: PngSignature))),
         ("ProjectsController.DeleteLogo", Lookup(t => Delete($"/api/projects/{t.ProjectId}/logo")) with { Destructive = true }),
+        ("ProjectReportNoteController.GetReportNote", Lookup(t => Get($"/api/projects/{t.ProjectId}/report-note"))),
+        ("ProjectReportNoteController.PutReportNote", Lookup(t => Put($"/api/projects/{t.ProjectId}/report-note", new { note = "words" }))),
         ("ProjectsController.GetMembers", Lookup(t => Get($"/api/projects/{t.ProjectId}/members"))),
         ("ProjectsController.PutMember", Lookup(t => Put($"/api/projects/{t.ProjectId}/members/{t.PersonId}", new { role = "owner" }))),
         ("ProjectsController.DeleteMember", Lookup(t => Delete($"/api/projects/{t.ProjectId}/members/{t.PersonId}")) with { Destructive = true }),

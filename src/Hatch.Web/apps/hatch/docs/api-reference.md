@@ -52,6 +52,8 @@ it on the machine it is working on. It carries the filing shapes in full -
 | GET | `/projects/{id}/logo` | key | The image bytes |
 | PUT | `/projects/{id}/logo` | **person** | Sets it (raw body, detected content-type) |
 | DELETE | `/projects/{id}/logo` | **person** | Clears it |
+| GET | `/projects/{id}/report-note` | key | The note for the project's progress report, with who wrote it and when |
+| PUT | `/projects/{id}/report-note` | **person** | Saves the note, or clears it with a blank one |
 | GET | `/projects/{id}/members` | key | Who owns/approves |
 | PUT | `/projects/{id}/members/{personId}` | **person** | Sets one member's role, adding them if new |
 | DELETE | `/projects/{id}/members/{personId}` | **person** | Removes a member |
@@ -70,6 +72,19 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/allows-unsigned-commits` | **person** | Sets `allowsUnsignedCommits` |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `normal` or `expedited` |
+
+A project holds at most one report note: the few sentences a person writes for
+its [progress report](ambitions#the-projects-report-note). Both routes answer
+`note`, `writtenBy` and `writtenAt`, and all three are null where none is
+written. The PUT body is `ProjectReportNoteRequest(Note)`. The note is stored
+trimmed, and a null, empty or whitespace one clears it. Every save stamps who
+and when, also where the words are the ones already held. Any person whose scope
+holds the project may write it, whatever their role on it; a key gets a `403`
+with `key_not_accepted`, and with the wall off any program is refused with a
+`403` and a sentence saying why. A note over 1,000 characters after trimming is
+a `400` that names the bound, and changes nothing. A project that is not there,
+or is outside the caller's scope, is a `404` on both routes. **The note is plain
+text, served as stored. No reader may render it as markdown or HTML.**
 
 `ProjectCreateRequest` is `Key`, `Name`, an optional `Color` and `Icon`.
 `ProjectPatchRequest` is the same four fields, all optional - null leaves a
@@ -880,7 +895,7 @@ entry, a delivery, a closed epic, a filed epic and each delivered capability in
 and the client draws its days. Each row carries `Key`, `ProjectKey`, `Title`,
 `StartedAt` (null until the ambition has started), `From`, `To`, `Now`,
 `AtStart`, `Moved`, `Because`, `Period`, `Deliveries`, `ScopeSteps`,
-`OpenEpics`, `Capabilities`, `Summary` and `ReadAt`. `Summary` is the first
+`OpenEpics`, `Capabilities`, `Summary`, `ReadAt` and `ProjectNote`. `Summary` is the first
 sentence of the ambition's description, as the `/ambitions` row's `Summary`
 tells it, and empty where there is none. `ReadAt` is the instant the server read
 the board: taken once, before anything is read, so it is the same on every row of
@@ -965,6 +980,15 @@ three stages together number `InFlight` plus `WaitsOnPerson`, and entries with
 `WaitsOnPerson` number the row's `WaitsOnPerson`. `from` and `to` move no entry:
 the newest verdict and the open epics are read when the read is made.
 
+`ProjectNote` is the [report note](#projects) of the ambition's project: `Note`,
+`WrittenBy` and `WrittenAt`. A row carries it only where it was written inside
+the row's period, at or after `From` and at or before `To`; otherwise it is
+null, as it is where the project has no note. So the rows of one project carry
+the same note, and a project with no ambition has no row to carry it. The note
+is the one held when the read is made: no earlier one is kept. A project outside
+the caller's scope has no row, so its note is on none. The note is plain text,
+served as stored, and no reader may render it as markdown or HTML.
+
 `/ambitions/report` answers the whole report in one read: the ambitions that are
 running now or finished in the range, each with its progress row, and totals over
 them. A key may read it. It takes `projectId` as `/ambitions` does, `from` and
@@ -992,7 +1016,9 @@ Each row carries `Progress`, `FinishedOn`, `Capabilities`, `Budget`, `Stage` and
 `Reason`.
 `Progress` is the `/ambitions/progress` row for that ambition, field for field,
 read with the row's own `From` and the answer's `To` (but see `from=start`,
-below). Its `Period` is therefore
+below). Its `ProjectNote` follows the same rule against that row's own period,
+so under `from=start`, where the periods differ, a project's note may be on one
+of its rows and not on another. Its `Period` is therefore
 narrowed to that range: an epic that closed at or after `From`, and a story that
 closed at or after `From` under an epic that is open or closed at or after it.
 Under `from=start` no row has a likely range at its start, even where verdicts
@@ -2671,13 +2697,14 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **55** person-only paths on this page,
+on this page with both) - there are **58** person-only paths on this page,
 across both halves together:
 
 ```
 PUT    /projects/{id}/repositories
 PUT    /projects/{id}/logo
 DELETE /projects/{id}/logo
+PUT    /projects/{id}/report-note
 PUT    /projects/{id}/members/{personId}
 DELETE /projects/{id}/members/{personId}
 POST   /projects/{id}/claim
@@ -2734,10 +2761,11 @@ PATCH  /playbooks/{id}
 DELETE /playbooks/{id}
 ```
 
-Thirty-eight belong to a project, a column, the WIP section, a ticket's own
-fields, or attachment delete; the other sixteen are a runner's own record (now
+Forty belong to a project, a column, the WIP section, a ticket's own
+fields, or attachment delete; the other eighteen are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
-Hatch's settings on both verbs, the home screen, a person's own Slack links (six), running a backup, and the
+Hatch's settings on both verbs, the home screen, the last visit to Ambitions,
+a person's own Slack links (seven), running a backup, and the
 three playbook writes.
 
 Two writes that look like the same shape are deliberately **not** on this
