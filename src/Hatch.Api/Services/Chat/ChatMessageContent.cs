@@ -40,4 +40,7 @@ public sealed record ChatMessageContent(
 public sealed record ChatLink(string Label, string? Url);
 
 /// <summary>A button: the text on it, and the id a press of it comes back with. <paramref name="Label"/> is plain text, never markup.</summary>
-public sealed record ChatAction(string Id, string Label, bool Primary = false);
+/// <param name="Url">Where the button goes when pressed, or null for a button that answers in chat. Written to the stored JSON only when set, so a button with none stores what it always did.</param>
+public sealed record ChatAction(
+    string Id, string Label, bool Primary = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null);

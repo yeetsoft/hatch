@@ -114,6 +114,41 @@ public static class AmbitionReport
     }
 
     /// <summary>
+    /// A period named by its days, as the Covering choice carries it: <c>2 – 15 January</c>, and <c>29 January</c> for
+    /// one day. A year follows an end only where it is not <paramref name="today"/>'s, and both ends carry one where
+    /// they differ. The page makes the same words (<c>periodName</c> in <c>reportSettings.ts</c>).
+    /// </summary>
+    public static string PeriodName(DateOnly first, DateOnly last, DateOnly today)
+    {
+        if (first >= last) return DayWords(last, today);
+
+        if (first.Year != last.Year) return $"{DayWords(first, today)} – {DayWords(last, today)}";
+
+        var start = first.Month == last.Month
+            ? first.Day.ToString(CultureInfo.InvariantCulture)
+            : first.ToString("d MMMM", CultureInfo.InvariantCulture);
+
+        return $"{start} – {DayWords(last, today)}";
+    }
+
+    /// <summary>A day as a figure says it: <c>30 Jan</c>, with the year only where it is not <paramref name="today"/>'s (<c>30 Jan 2027</c>). Twin of <c>shortDay</c> in <c>ambitionReport.ts</c>.</summary>
+    public static string ShortDay(DateOnly day, DateOnly today) =>
+        day.ToString(day.Year == today.Year ? "d MMM" : "d MMM yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A range of days saying once what both ends share: <c>30 Jan</c>, <c>25 – 30 Jan</c>, <c>9 Apr – 5 May</c>,
+    /// <c>28 Dec – 4 Jan 2027</c>. Twin of <c>rangeWords</c> over <c>shortDay</c> in <c>ambitionForecast.ts</c>.
+    /// </summary>
+    public static string ShortRange(DateOnly first, DateOnly last, DateOnly today)
+    {
+        if (first == last) return ShortDay(last, today);
+
+        var sameMonth = first.Year == last.Year && first.Month == last.Month;
+
+        return $"{(sameMonth ? first.Day.ToString(CultureInfo.InvariantCulture) : ShortDay(first, today))} – {ShortDay(last, today)}";
+    }
+
+    /// <summary>
     /// Why an ambition's scope moved, from its <paramref name="because"/>: one clause per day and
     /// kind, oldest first and added before removed within a day ("2 capabilities were added on
     /// 8 January"), joined by "and". More than three clauses collapse to the totals over the whole
@@ -160,8 +195,22 @@ public static class AmbitionReport
                 Compose(rows, totals, period, today, offsetMinutes, team: false),
                 Compose(rows, totals, period, today, offsetMinutes, team: true));
 
-    private static string Compose(
-        IReadOnlyList<AmbitionReportRowDto> rows, AmbitionReportTotalsDto totals, string period, DateOnly today, int offsetMinutes, bool team)
+    /// <summary>
+    /// The paragraph's first two sentences, in the wording asked for: how many ambitions are running,
+    /// complete and finished, then how many capabilities are delivered (or hold, for the team) and how
+    /// many of those in the period. Nothing else of the paragraph. <see cref="Summary"/> goes on from
+    /// here, so the two cannot disagree.
+    /// </summary>
+    /// <param name="rows">The report's rows, in board order.</param>
+    /// <param name="totals">What <see cref="Totals"/> gives for those rows.</param>
+    /// <param name="period">The words <see cref="PeriodWords"/> gives.</param>
+    /// <param name="team">True for the board's own word "hold"; false for "delivered".</param>
+    internal static string SummaryOpening(
+        IReadOnlyList<AmbitionReportRowDto> rows, AmbitionReportTotalsDto totals, string period, bool team) =>
+        string.Join(" ", OpeningSentences(rows, totals, period, team));
+
+    private static List<string> OpeningSentences(
+        IReadOnlyList<AmbitionReportRowDto> rows, AmbitionReportTotalsDto totals, string period, bool team)
     {
         var finished = rows.Count(r => r.FinishedOn is not null);
         var complete = rows.Count(r => r.FinishedOn is null && r.Capabilities.Total > 0 && r.Capabilities.Holds == r.Capabilities.Total);
@@ -181,6 +230,14 @@ public static class AmbitionReport
             var inPeriod = totals.DeliveredInPeriod > 0 ? $", {totals.DeliveredInPeriod} of them {period}" : "";
             sentences.Add($"{counts.Holds} of {Capabilities(counts.Total)} {verb}{inPeriod}.");
         }
+
+        return sentences;
+    }
+
+    private static string Compose(
+        IReadOnlyList<AmbitionReportRowDto> rows, AmbitionReportTotalsDto totals, string period, DateOnly today, int offsetMinutes, bool team)
+    {
+        var sentences = OpeningSentences(rows, totals, period, team);
 
         if (totals.Next is { } next)
         {

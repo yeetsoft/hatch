@@ -123,6 +123,18 @@ describe('the dates', () => {
     expect(line('2026-12-28', '2027-01-04')).toBe('Likely 28 Dec – 4 Jan 2027');
   });
 
+  /* The cases AmbitionReportSummaryTests pins for AmbitionReport.ShortRange (HA-2913), which a progress
+     report message uses for the likely range. */
+  it.each([
+    ['2027-01-25', '2027-01-30', '25 – 30 Jan 2027'],
+    ['2026-12-28', '2027-01-04', '28 Dec – 4 Jan 2027'],
+    ['2027-04-09', '2027-05-05', '9 Apr 2027 – 5 May 2027'],
+    ['2025-01-25', '2026-01-30', '25 Jan 2025 – 30 Jan'],
+    ['2026-12-30', '2026-12-30', '30 Dec'],
+  ])('says %s to %s as %s', (from, to, expected) => {
+    expect(line(from, to)).toBe(`Likely ${expected}`);
+  });
+
   it('cuts the instants into days at the reader’s offset', () => {
     const of = row({ likely: { from: '2026-12-25T23:00:00Z', to: '2026-12-30T01:00:00Z', basis: 'both' } });
 
