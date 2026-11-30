@@ -18,6 +18,10 @@ moves. It builds the test project, then installs Chromium and WebKit into
 Playwright's own per-user cache, not this checkout. It needs PowerShell 7
 (`pwsh`) on `PATH` — the installer is a PowerShell script.
 
+This installs WebKit as well, for the phone-sized cases. The API image installs
+Chromium only, so the WebKit on a test machine is not what ships: only the
+Chromium cases say anything about the browser the report is printed with.
+
 ## Run the browser cases
 
 ```
