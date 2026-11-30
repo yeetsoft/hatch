@@ -749,9 +749,10 @@ not, writes nothing and answers the issue unchanged - no error either way.
 | GET | `/plan/{key}` | One issue's rollup and its children's, a child in another project included |
 | GET | `/ambitions` | Every ambition with its stage, its capabilities counted four ways, the epics open under it, a summary of its description, the hold questions waiting under it and its budget, grouped by stage; takes a repeatable `projectId`, or narrows to one ambition's `key` |
 | GET | `/ambitions/changes` | What changed under the caller's ambitions since an instant: capabilities that now hold, epics carved, decisions made without a person, hold questions still open; takes `since` and a repeatable `projectId` |
+| GET | `/ambitions/progress` | How far along every ambition is and when it is likely done at the pace so far, one row each in board order; takes a repeatable `projectId`, one ambition's `key`, `from`, `to` and `offsetMinutes` |
 | GET | `/assignees` | Everybody an issue could belong to, plus who the caller is |
 
-All seven a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
+All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
 `createdFrom`/`createdTo`, `closedFrom`/`closedTo`, `limit` (1-200, default
 50) and `offset`; with `q`, best match first and closed-ahead-of-open among
 equals, without it newest first (closed, else created). Each hit's `matched`
@@ -864,6 +865,31 @@ thing to look at - true of each id when several are given. `/ambitions`
 answers the same way: a `projectId` naming no project contributes nothing to
 the list rather than 404ing, true of each id when several are given.
 `/ambitions/changes` 400s a `since` that is not a time.
+
+`/ambitions/progress` answers one row per ambition the caller may see, in board
+order (column sort order, rank, id), with no grouping by stage: a client matches
+a row to its `/ambitions` row by `Key`. A key may read it. It takes `projectId`
+and `key` as `/ambitions` does, `from` and `to` as instants, and
+`offsetMinutes`. `to` defaults to now and `from` to fourteen days before `to`;
+`Now` is read at `to`. A bound that is not an instant, or a range that ends
+before it begins, is a 400, and so is an `offsetMinutes` outside -1440 to 1440
+or a `key` that is not an issue key. `offsetMinutes` is accepted and checked and
+changes none of these figures: `Likely` is instants, and the client draws days
+with it. Each row carries `Key`, `ProjectKey`, `Title`, `StartedAt` (null until
+the ambition has started), `From`, `To` and `Now`. `Now` is `Scope`
+(capabilities added and not removed by `to`), `Delivered` (those whose newest
+verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
+since `StartedAt`, the days read as one until a day has passed; null where
+`StartedAt` is null), `PaceRecent` (delivered per day over the 21 days to `to`,
+by when each one's unbroken run of holds began; 0 where none did), `Likely` and
+`Reason`. `Likely` is null, or `From`, `To` and `Basis`: `both`, `since-start`
+or `recent`, the pace or paces the range rests on, with `From` and `To` the same
+instant where one pace stands alone. Where `Likely` is null, `Reason` is
+`complete` (every capability in scope is delivered), `too-early` with `Needs`,
+how many more must be delivered (three where nothing is in scope), or `no-pace`
+(three or more delivered, and no pace to go on). It is worked out on read from
+the ambition's capability events; see [the likely
+finish](ambitions#the-likely-finish) for the arithmetic.
 
 ## Attachments, images and import
 

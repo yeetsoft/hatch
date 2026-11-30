@@ -644,6 +644,65 @@ the whole page: a look under a narrow scope counts for every project. A key
 reads the changes from an instant it names, or the last seven days, and never
 records a visit - see [the API reference](api-reference).
 
+### The likely finish
+
+For every ambition, `GET /api/ambitions/progress` says how far along it is
+and when it is likely done at the pace so far. Nothing is stored: the answer is
+worked out each time from the ambition's own history, the record of every
+capability added, removed and judged. A client matches its rows to the
+Ambitions rows by key. [The API reference](api-reference) lists every field.
+
+**When a capability counts as delivered.** At any instant, a capability is
+delivered when its newest verdict at or before that instant says "holds". It
+was delivered at the moment its unbroken run of holds began: the oldest
+"holds" with nothing but "holds" after it. A "does not hold" or a "cannot
+tell" ends the run, and a "holds" after that starts a new one, so a capability
+that stopped holding and came back is delivered from the day it came back.
+
+**What is in scope.** The capabilities added at or before the instant and not
+removed at or before it. A capability that was removed leaves the count, and
+leaves the delivered count with it, whatever its verdicts said.
+
+**Two paces.** Each is capabilities delivered per day.
+
+- *Since the start*: the capabilities delivered, over the days since the
+  ambition started. Until a full day has passed the days read as one. An
+  ambition that has never started has no since-start pace.
+- *Recent*: the capabilities delivered whose run began in the last 21 days,
+  over 21. A run that began exactly 21 days ago counts. Where none did, the
+  recent pace is 0.
+
+**The range.** What remains is the scope minus the delivered. Each pace gives
+a finish: the instant plus the remaining capabilities divided by the pace, in
+days. The earlier finish is the start of the range and the later the end, and
+the range rests on **both** paces. Where one pace is 0 or missing, the range
+rests on the other alone, its start and end the same instant, and says which
+(**since-start** or **recent**). The answer is a pair of instants, not days:
+the client draws the days in the reader's own time zone.
+
+**When there is no range.** The first of these that is true says why, in this
+order:
+
+1. No capability is in scope: *too early*, and three more are needed.
+2. Every capability in scope is delivered: *complete*.
+3. Fewer than three are delivered: *too early*, and it says how many more
+   are needed to make three.
+4. Both paces are 0 or missing: *no pace*.
+
+**An example.** An ambition has eight capabilities. It started on 1 November
+and is read on 1 December, 30 days later. Six are delivered: three on 3, 5 and
+8 November, and three on 24, 26 and 28 November. Two remain.
+
+- Since the start: 6 delivered in 30 days is 0.2 a day, so the two that remain
+  take 10 days, which is 11 December.
+- Recent: the last 21 days begin on 10 November, so only the three delivered in
+  late November count. 3 in 21 days is one every 7 days, so the two that remain
+  take 14 days, which is 15 December.
+
+The likely range is 11 to 15 December, resting on both paces. Had nothing been
+delivered since 10 November, the recent pace would be 0 and the range would be
+11 December alone, resting on the since-start pace.
+
 ## Principles
 
 An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it. That heading, on an ambition's own description, is the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.
