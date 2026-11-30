@@ -1112,7 +1112,7 @@ public static class Prompt
         $"{key} should be in \"{to}\" when you stop. End with these calls, in this order:",
         "",
         "```",
-        $"hatch capability add {key} \"<statement>\" --how \"<how to tell>\"   once for each row",
+        $"hatch capability add {key} \"<statement>\" --how \"<how to tell>\" --name \"<short name>\"   once for each row",
         $"hatch ask {key} \"...\" --recommend \"...\" --option \"...\"   once for each question",
         $"hatch api PUT /api/issues/{key}/dreams '{{\"dreamIds\":[...]}}'   the dreams you drew on",
         $"hatch move {key} \"{to}\"",

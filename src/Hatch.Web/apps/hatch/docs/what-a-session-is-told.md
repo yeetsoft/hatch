@@ -412,10 +412,11 @@ tells that such a session finished is in [a change
 increment](one-increment-and-the-loop#a-change-increment).
 
 A shaping dispatch ends with the calls it makes, in this order: `hatch capability
-add <key> "<statement>" --how "<how to tell>"` for each row, `hatch ask <key>
-"..." --recommend "..." --option "..."` for each question, `hatch api PUT
-/api/issues/<key>/dreams '{"dreamIds":[...]}'` to record the dreams it drew on,
-and `hatch move <key> "<column>"` to the column the increment ends in. It cuts
+add <key> "<statement>" --how "<how to tell>" --name "<short name>"` for each
+row, `hatch ask <key> "..." --recommend "..." --option "..."` for each question,
+`hatch api PUT /api/issues/<key>/dreams '{"dreamIds":[...]}'` to record the
+dreams it drew on, and `hatch move <key> "<column>"` to the column the increment
+ends in. It cuts
 no branch and opens no pull request: the row denies `git push`, so
 [Opening a pull request](#opening-a-pull-request) is replaced the way it is for
 any row that denies it.
