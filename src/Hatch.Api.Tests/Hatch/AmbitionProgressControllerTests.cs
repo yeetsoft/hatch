@@ -584,6 +584,101 @@ public class AmbitionProgressControllerTests
         Assert.Equal(JsonSerializer.Serialize(now), JsonSerializer.Serialize(then));
     }
 
+    // ---- The state, statement, summary and read-at of the report's sections (HA-2869) ----
+
+    [Fact]
+    public async Task EachCapability_CarriesItsState_AndEveryStageThatIsOpenIsInProgress()
+    {
+        var h = await NewAsync();
+        await FileEveryStageAsync(h);
+
+        var entries = Assert.Single(await h.ProgressAsync()).Capabilities;
+
+        // Delivered holds whatever its epics say; an epic in each of review, implementation and todo is
+        // in progress; a held epic alone waits on a person; a closed epic alone is not started.
+        Assert.Equal(
+            [CapabilityState.Delivered, CapabilityState.InProgress, CapabilityState.InProgress, CapabilityState.InProgress, CapabilityState.Waiting, CapabilityState.NotStarted],
+            entries.Select(e => e.State));
+        Assert.Equal(["delivered", "in-progress", "in-progress", "in-progress", "waiting", "not-started"], entries.Select(e => e.State));
+    }
+
+    [Fact]
+    public async Task AnEpicThatWaits_AndOneThatDoesNot_LeaveTheCapabilityInProgress()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var capability = await h.AddAsync(ambition, "served twice");
+        var held = await h.FileEpicAsync(ambition, "held", h.Doing, rank: 1, held: true);
+        var free = await h.FileEpicAsync(ambition, "free", h.Doing, rank: 2);
+        await h.LinkAsync(held, capability);
+        await h.LinkAsync(free, capability);
+
+        Assert.Equal("in-progress", Assert.Single(Assert.Single(await h.ProgressAsync()).Capabilities).State);
+    }
+
+    [Fact]
+    public async Task CountingTheStates_GivesTheAmbitionsRowsFourCounts()
+    {
+        var h = await NewAsync();
+        await FileEveryStageAsync(h);
+
+        var row = Assert.Single(await h.AmbitionsAsync());
+        var entries = Assert.Single(await h.ProgressAsync()).Capabilities;
+
+        Assert.Equal(
+            (row.Holds, row.WaitsOnPerson, row.InFlight, row.NotStarted),
+            (entries.Count(e => e.State == CapabilityState.Delivered),
+             entries.Count(e => e.State == CapabilityState.Waiting),
+             entries.Count(e => e.State == CapabilityState.InProgress),
+             entries.Count(e => e.State == CapabilityState.NotStarted)));
+        Assert.Equal((1, 1, 3, 1), (row.Holds, row.WaitsOnPerson, row.InFlight, row.NotStarted));
+    }
+
+    [Fact]
+    public async Task AStatement_IsAsItStandsNow_AfterAnEdit()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAmbitionAsync("the ambition");
+        var capability = await h.AddAsync(ambition, "the first wording");
+
+        Assert.Equal("the first wording", Assert.Single(Assert.Single(await h.ProgressAsync()).Capabilities).Statement);
+
+        Assert.NotNull(
+            (await h.Capabilities.PatchCapability(h.Key(ambition), capability, new CapabilityPatchRequest(Statement: "the second wording"), default)).Value);
+
+        Assert.Equal("the second wording", Assert.Single(Assert.Single(await h.ProgressAsync()).Capabilities).Statement);
+    }
+
+    [Fact]
+    public async Task ASummary_IsTheFirstSentenceOfTheDescription_AndEmptyWithNone()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("described", rank: 1, description: "Stock counts that agree with the shelf. And a second sentence.");
+        await h.FileAmbitionAsync("bare", rank: 2);
+
+        var rows = await h.ProgressAsync();
+        var theirs = (await h.AmbitionsAsync()).ToDictionary(a => a.Key);
+
+        Assert.Equal("Stock counts that agree with the shelf.", rows[0].Summary);
+        Assert.Equal("", rows[1].Summary);
+        Assert.All(rows, r => Assert.Equal(theirs[r.Key].Summary, r.Summary));
+    }
+
+    [Fact]
+    public async Task ReadAt_IsTheClock_OnEveryRow_AndIsNotTo()
+    {
+        var h = await NewAsync();
+        await h.FileAmbitionAsync("one", rank: 1);
+        await h.FileAmbitionAsync("two", rank: 2);
+        var earlier = Now.AddDays(-3);
+
+        var rows = await h.ProgressAsync();
+        var back = await h.ProgressAsync(from: Now.AddDays(-10).ToString("O"), to: earlier.ToString("O"));
+
+        Assert.All(rows, r => Assert.Equal((Now, Now), (r.ReadAt, r.To)));
+        Assert.All(back, r => Assert.Equal((Now, earlier), (r.ReadAt, r.To)));
+    }
+
     [Fact]
     public async Task AShortName_IsTheWrittenOne_OrTheStartOfTheStatement()
     {
@@ -684,11 +779,11 @@ public class AmbitionProgressControllerTests
 
         public async Task<EfHatchIssue> FileAsync(
             string type, string title, int statusId, int? project = null, int rank = 1, DateTimeOffset? startedAt = null,
-            DateTimeOffset? closedAt = null, decimal? budgetUsd = null)
+            DateTimeOffset? closedAt = null, decimal? budgetUsd = null, string description = "")
         {
             var issue = new EfHatchIssue
             {
-                ProjectId = project ?? ProjectId, Number = next++, Type = type, Title = title, Description = "",
+                ProjectId = project ?? ProjectId, Number = next++, Type = type, Title = title, Description = description,
                 StatusId = statusId, Rank = rank, StartedAt = startedAt, ClosedAt = closedAt, BudgetUsd = budgetUsd,
                 CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
             };
@@ -700,8 +795,8 @@ public class AmbitionProgressControllerTests
 
         public Task<EfHatchIssue> FileAmbitionAsync(
             string title, int? statusId = null, int? project = null, int rank = 1, DateTimeOffset? startedAt = null,
-            DateTimeOffset? closedAt = null, decimal? budgetUsd = null) =>
-            FileAsync("ambition", title, statusId ?? Todo, project, rank, startedAt, closedAt, budgetUsd);
+            DateTimeOffset? closedAt = null, decimal? budgetUsd = null, string description = "") =>
+            FileAsync("ambition", title, statusId ?? Todo, project, rank, startedAt, closedAt, budgetUsd, description);
 
         /// <summary>A work log row on the issue, priced or not.</summary>
         public async Task LogAsync(EfHatchIssue issue, decimal? cost)

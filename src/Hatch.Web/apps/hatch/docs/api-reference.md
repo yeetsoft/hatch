@@ -880,7 +880,11 @@ entry, a delivery, a closed epic, a filed epic and each delivered capability in
 and the client draws its days. Each row carries `Key`, `ProjectKey`, `Title`,
 `StartedAt` (null until the ambition has started), `From`, `To`, `Now`,
 `AtStart`, `Moved`, `Because`, `Period`, `Deliveries`, `ScopeSteps`,
-`OpenEpics` and `Capabilities`. `Now`
+`OpenEpics`, `Capabilities`, `Summary` and `ReadAt`. `Summary` is the first
+sentence of the ambition's description, as the `/ambitions` row's `Summary`
+tells it, and empty where there is none. `ReadAt` is the instant the server read
+the board: taken once, before anything is read, so it is the same on every row of
+one answer, and it is not `To`, which is the instant the figures are read at. `Now`
 is `Scope` (capabilities added and not removed by `to`), `Delivered` (those whose newest
 verdict at `to` says holds), `Remaining`, `PaceSinceStart` (delivered per day
 since `StartedAt`, the days read as one until a day has passed; null where
@@ -934,7 +938,15 @@ read is made, whatever `to` says, the same ones in the same order as the
 
 `Capabilities` has one entry per capability the ambition has when the read is
 made, in position order, each with `Id`, `Position`, `ShortName`, `Stage`,
-`WaitsOnPerson` and `EpicKeys`. `ShortName` is the capability's written name, or
+`WaitsOnPerson`, `EpicKeys`, `Statement` and `State`. `Statement` is what the
+capability says is true, as it stands now. `State` is the dot's colour, in four
+words, hyphenated: `delivered`, `waiting`, `in-progress` or `not-started`; `Stage`
+is how far along the work is, in five. `State` is the first of these that is true:
+`delivered` (its newest verdict holds), `waiting` (open epics serve it and every
+one waits on a person), `in-progress` (open epics serve it and not every one
+waits), `not-started` (otherwise). It is one rule shared with the four counts, so
+counting entries by `State` gives `Holds`, `WaitsOnPerson`, `InFlight` and
+`NotStarted` of the `/ambitions` row. `ShortName` is the capability's written name, or
 the start of its statement where it has none. `EpicKeys` are the keys of the
 open epics serving it, each one of the row's own `OpenEpics`, in that order; an
 epic the reader's scope hides is not named. `Stage` is the first of these that
@@ -962,8 +974,11 @@ every ambition its own range: it begins at the start of the reader's day the
 ambition started on, or was filed on where it has not started, and is held at
 `to` where that would be later. A bound that is not an instant, a range that ends
 before it begins and an `offsetMinutes` outside -1440 to 1440 are each a 400 in
-the same words as `/ambitions/progress`. The answer is `To`, `Ambitions`,
-`Totals` and `Summary`.
+the same words as `/ambitions/progress`. The answer is `To`, `ReadAt`, `Ambitions`,
+`Totals` and `Summary`. `ReadAt` is the instant the server read the board, the
+same as on every row's `Progress`, and it is there when `Ambitions` is empty. A
+card reads `Stage` and `Budget` from the row and `Summary` and `Capabilities`
+from `Progress`, so nothing under the chart calls a second route.
 
 An ambition is counted when it stands in the implementation column now, or stands
 in a terminal column and closed before `to` and, unless `from` is `start`, at or

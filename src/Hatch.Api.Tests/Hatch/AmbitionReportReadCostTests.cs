@@ -57,6 +57,9 @@ public class AmbitionReportReadCostTests
             // both a holds verdict row, so both hold now.
             Assert.All(report.Ambitions, r => Assert.Equal(new AmbitionCapabilityCountsDto(2, 2, 0, 0, 0), r.Capabilities));
             Assert.All(report.Ambitions, r => Assert.Equal((2, 2, 0), (r.Progress.Now.Scope, r.Progress.Now.Delivered, r.Progress.Now.Remaining)));
+            Assert.Equal(Now, report.ReadAt);
+            Assert.All(report.Ambitions, r => Assert.Equal(("Ambition read in one go.", Now), (r.Progress.Summary, r.Progress.ReadAt)));
+            Assert.All(report.Ambitions, r => Assert.Equal([("it works 1", "delivered"), ("it works 2", "delivered")], r.Progress.Capabilities.Select(c => (c.Statement, c.State))));
             // The seed's ambitions started ten days before the read, so both ranges reach every one of
             // its events, and the shipped epic and the two stories fall inside them.
             Assert.All(report.Ambitions, r => Assert.Equal((2, 1, 2), (r.Progress.Period.Delivered.Count, r.Progress.Period.Epics.Count, r.Progress.Period.Stories.Count)));

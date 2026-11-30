@@ -49,6 +49,17 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
         /// <summary>Not held, and served by an open epic that does not wait on a person.</summary>
         public bool InFlight => !Holds && Servers.Count > 0 && !WaitsOnPerson;
+
+        /// <summary>
+        /// The one word for it, in the first way that is true: <see cref="CapabilityState.Delivered"/>,
+        /// <see cref="CapabilityState.Waiting"/>, <see cref="CapabilityState.InProgress"/>, else
+        /// <see cref="CapabilityState.NotStarted"/>. The four counts switch on it.
+        /// </summary>
+        public string State =>
+            Holds ? CapabilityState.Delivered
+            : WaitsOnPerson ? CapabilityState.Waiting
+            : InFlight ? CapabilityState.InProgress
+            : CapabilityState.NotStarted;
     }
 
     /// <summary>The standing of the capability at <paramref name="position"/>, among an ambition's open epics.</summary>
@@ -242,10 +253,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         {
             var standing = StandingOf(open, c.Position, newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds);
 
-            if (standing.Holds) held++;
-            else if (standing.WaitsOnPerson) waiting++;
-            else if (standing.InFlight) flying++;
-            else notStarted++;
+            switch (standing.State)
+            {
+                case CapabilityState.Delivered: held++; break;
+                case CapabilityState.Waiting: waiting++; break;
+                case CapabilityState.InProgress: flying++; break;
+                default: notStarted++; break;
+            }
         }
 
         return new AmbitionCapabilityCountsDto(own.Count, held, flying, waiting, notStarted);
@@ -290,7 +304,14 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <para><c>Capabilities</c> is one entry per capability the ambition has now, in position order, with
     /// <see cref="CapabilityStage.Of"/>'s stage. Holding, open, serving and waiting are
     /// <see cref="GetAmbitions"/>'s, through the same code as its four counts. The newest verdict and the
-    /// open epics are read now, so <paramref name="from"/> and <paramref name="to"/> move no entry.</para>
+    /// open epics are read now, so <paramref name="from"/> and <paramref name="to"/> move no entry. Each entry
+    /// also carries its <c>Statement</c> as it stands now and its <c>State</c> (<see cref="CapabilityState"/>),
+    /// which comes from the same rule as the four counts, so a dot and the bar cannot disagree.</para>
+    ///
+    /// <para>Each row carries <c>Summary</c>, the first sentence of the ambition's description as
+    /// <see cref="GetAmbitions"/> answers it, and <c>ReadAt</c>, the instant the server read the board:
+    /// taken once, first, so it is the same on every row and is not <c>To</c>, which is the instant the
+    /// figures are read at. Both come from rows already read, so they add no statement.</para>
     /// </remarks>
     [HttpGet("progress")]
     public async Task<ActionResult<AmbitionProgressDto[]>> GetProgress(
@@ -298,7 +319,9 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
         CancellationToken ct = default)
     {
-        if (RangeBounds.Resolve(from, to, time.GetUtcNow(), TimeSpan.FromDays(14), out var start, out var end) is { } refusal)
+        var readAt = time.GetUtcNow();
+
+        if (RangeBounds.Resolve(from, to, readAt, TimeSpan.FromDays(14), out var start, out var end) is { } refusal)
             return BadRequest(refusal);
 
         if (OffsetRefusal(offsetMinutes) is { } offsetRefusal)
@@ -319,20 +342,21 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .OrderBy(i => i.Status!.SortOrder)
             .ThenBy(i => i.Rank)
             .ThenBy(i => i.Id)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, i.StartedAt })
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.StartedAt })
             .ToListAsync(ct);
         if (ambitions.Count == 0) return Array.Empty<AmbitionProgressDto>();
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var subjects = ambitions
-            .Select(a => new ProgressSubject(a.Id, a.ProjectKey, a.Number, a.Title, a.StartedAt, start))
+            .Select(a => new ProgressSubject(a.Id, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, start))
             .ToList();
 
-        return (await ProgressRowsAsync(priorities, subjects, end, offsetMinutes, ct)).Rows.ToArray();
+        return (await ProgressRowsAsync(priorities, subjects, end, readAt, offsetMinutes, ct)).Rows.ToArray();
     }
 
     /// <summary>One ambition the progress arithmetic is run for, and the start of its own range.</summary>
-    private sealed record ProgressSubject(long Id, string ProjectKey, int Number, string Title, DateTimeOffset? StartedAt, DateTimeOffset From);
+    private sealed record ProgressSubject(
+        long Id, string ProjectKey, int Number, string Title, string Summary, DateTimeOffset? StartedAt, DateTimeOffset From);
 
     /// <summary>The rows <see cref="ProgressRowsAsync"/> built, and what it read to build them.</summary>
     /// <param name="Rows">One row per subject, in the order the subjects were given.</param>
@@ -347,10 +371,12 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// The progress row of every subject, read once for all of them: the ambitions' events,
     /// capabilities, open and closed epics, stories, links and newest verdicts. Each row is read
     /// from its own <c>From</c> to <paramref name="end"/>. Both progress reads come here, so a
-    /// row cannot differ between them.
+    /// row cannot differ between them. <paramref name="readAt"/> is the instant the caller took the
+    /// clock, once, before anything was read; every row carries it.
     /// </summary>
     private async Task<ProgressRead> ProgressRowsAsync(
-        PriorityTree priorities, List<ProgressSubject> subjects, DateTimeOffset end, int offsetMinutes, CancellationToken ct)
+        PriorityTree priorities, List<ProgressSubject> subjects, DateTimeOffset end, DateTimeOffset readAt, int offsetMinutes,
+        CancellationToken ct)
     {
         var ambitionIds = subjects.Select(a => a.Id).ToList();
         string[] kinds = [EfHatchIssueEvent.CapabilityAdded, EfHatchIssueEvent.CapabilityRemoved, EfHatchIssueEvent.CapabilityJudged];
@@ -431,8 +457,12 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                             c.Id, c.Position, CapabilityShortName.Of(c.Name, c.Statement),
                             CapabilityStage.Of(statuses, standing.Holds, standing.Servers.Select(e => e.StatusId).ToList()),
                             standing.WaitsOnPerson,
-                            standing.Servers.Select(e => IssueKey.Format(e.ProjectKey, e.Number)).ToList());
-                    }).ToList());
+                            standing.Servers.Select(e => IssueKey.Format(e.ProjectKey, e.Number)).ToList(),
+                            c.Statement,
+                            standing.State);
+                    }).ToList(),
+                    a.Summary,
+                    readAt);
             })
             .ToList();
 
@@ -691,15 +721,21 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// range at its start, whatever was recorded before the ambition began, so <c>Moved</c> is
     /// <c>first</c> or null and the summary names no move
     /// (<see cref="AmbitionReport.WithNoRangeAtStart"/>).
+    ///
+    /// <para>The answer carries <c>ReadAt</c>, the instant the server read the board, which is the one on
+    /// every row's <c>Progress</c> and is there when there are no rows. A card draws its <c>Stage</c> and
+    /// <c>Budget</c> from the row and its <c>Summary</c> and <c>Capabilities</c> from <c>Progress</c>, so
+    /// nothing under the chart needs a second call.</para>
     /// </remarks>
     [HttpGet("report")]
     public async Task<ActionResult<AmbitionReportDto>> GetReport(
         [FromQuery] List<int>? projectId, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
         CancellationToken ct = default)
     {
+        var readAt = time.GetUtcNow();
         var sinceStart = string.Equals(from, "start", StringComparison.OrdinalIgnoreCase);
 
-        if (RangeBounds.Resolve(sinceStart ? null : from, to, time.GetUtcNow(), TimeSpan.FromDays(14), out var start, out var end) is { } refusal)
+        if (RangeBounds.Resolve(sinceStart ? null : from, to, readAt, TimeSpan.FromDays(14), out var start, out var end) is { } refusal)
             return BadRequest(refusal);
 
         if (OffsetRefusal(offsetMinutes) is { } offsetRefusal)
@@ -723,6 +759,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 ProjectKey = i.Project!.Key,
                 i.Number,
                 i.Title,
+                i.Description,
                 i.StatusId,
                 i.StartedAt,
                 i.CreatedAt,
@@ -730,7 +767,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 i.BudgetUsd,
             })
             .ToListAsync(ct);
-        if (ambitions.Count == 0) return new AmbitionReportDto(end, [], AmbitionReport.Totals([]));
+        if (ambitions.Count == 0) return new AmbitionReportDto(end, readAt, [], AmbitionReport.Totals([]));
 
         // Under from=start each ambition is read from the start of the day it began, but never
         // from after the instant it is read at.
@@ -739,12 +776,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             {
                 var begun = sinceStart ? AmbitionProgress.StartOfDay(a.StartedAt ?? a.CreatedAt, offsetMinutes) : start;
 
-                return new ProgressSubject(a.Id, a.ProjectKey, a.Number, a.Title, a.StartedAt, begun > end ? end : begun);
+                return new ProgressSubject(
+                    a.Id, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, begun > end ? end : begun);
             })
             .ToList();
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
-        var read = await ProgressRowsAsync(priorities, subjects, end, offsetMinutes, ct);
+        var read = await ProgressRowsAsync(priorities, subjects, end, readAt, offsetMinutes, ct);
 
         var playbooks = await db.Playbooks.AsNoTracking().ToListAsync(ct);
         var spent = await AmbitionBudget.SpentAsync(db, ambitions.Select(a => a.Id).ToList(), ct);
@@ -782,7 +820,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
 
         var totals = AmbitionReport.Totals(rows);
 
-        return new AmbitionReportDto(end, rows, totals, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes));
+        return new AmbitionReportDto(end, readAt, rows, totals, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes));
     }
 
     /// <summary>

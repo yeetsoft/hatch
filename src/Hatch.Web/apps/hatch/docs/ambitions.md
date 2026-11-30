@@ -824,6 +824,22 @@ and the other three stages together are the capabilities in flight or waiting
 on a person. The stage is the board as it stands when read; the range of a
 progress read moves none of it.
 
+### The state of each capability
+
+Each capability entry also carries a **state**, the colour of its dot, in four
+words. It is the first of these that is true:
+
+- **delivered.** Its newest verdict holds.
+- **waiting.** Open epics serve it, and every one of them waits on a person.
+- **in-progress.** Open epics serve it, and at least one does not wait on a person.
+- **not-started.** Otherwise.
+
+The stage says how far along the work is, in five words; the state is four, and
+is the rule behind the counts on each row, so counting the dots gives the same
+**Holds**, **Waiting**, **In flight** and **Not started** as the bar. Each entry
+also carries what the capability says is true now, and each row carries the first
+sentence of the ambition's description and the instant the board was read.
+
 ### Report mode
 
 The switch beside the title, **Steer | Report**, picks what the page shows.

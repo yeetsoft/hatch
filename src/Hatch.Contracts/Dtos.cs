@@ -3447,6 +3447,8 @@ public record AmbitionRowDto(
 /// <param name="ScopeSteps">Every change of the scope count up to <paramref name="To"/>, oldest first. Not narrowed by <paramref name="From"/>.</param>
 /// <param name="OpenEpics">The epics open beneath the ambition when the read is made, in rank order: <see cref="AmbitionRowDto.Open"/>'s. Not read at <paramref name="To"/>.</param>
 /// <param name="Capabilities">One entry per capability the ambition has when the read is made, in position order: the stage its work has reached and the open epics serving it. Not read at <paramref name="To"/>, and not moved by <paramref name="From"/>.</param>
+/// <param name="Summary">The first sentence of the ambition's description, as <see cref="AmbitionRowDto.Summary"/> tells it; empty where there is none.</param>
+/// <param name="ReadAt">The instant the server read the board, taken once and the same on every row of one answer. It is not <paramref name="To"/>, which is the instant the figures are read at.</param>
 public record AmbitionProgressDto(
     string Key, string ProjectKey, string Title, DateTimeOffset? StartedAt,
     DateTimeOffset From, DateTimeOffset To, AmbitionNowDto Now,
@@ -3455,7 +3457,8 @@ public record AmbitionProgressDto(
     IReadOnlyList<AmbitionDeliveryDto> Deliveries,
     IReadOnlyList<AmbitionScopeStepDto> ScopeSteps,
     IReadOnlyList<AmbitionProgressEpicDto> OpenEpics,
-    IReadOnlyList<AmbitionProgressCapabilityDto> Capabilities);
+    IReadOnlyList<AmbitionProgressCapabilityDto> Capabilities,
+    string Summary, DateTimeOffset ReadAt);
 
 /// <summary>One capability of an ambition and the stage its work has reached, as the progress read draws it.</summary>
 /// <param name="Id">The capability's id.</param>
@@ -3469,16 +3472,25 @@ public record AmbitionProgressDto(
 /// </param>
 /// <param name="WaitsOnPerson">As <see cref="AmbitionRowDto.WaitsOnPerson"/> counts it: it does not hold, open epics serve it, and every one of them waits on a person.</param>
 /// <param name="EpicKeys">The keys of the open epics serving it, each one of the row's <c>OpenEpics</c>, in that order.</param>
+/// <param name="Statement">What it says is true, as it stands now.</param>
+/// <param name="State">
+/// The colour of its dot, the first of these that is true: <c>delivered</c> - its newest verdict holds;
+/// <c>waiting</c> - open epics serve it and every one waits on a person; <c>in-progress</c> - open epics serve it and not every one waits on a person;
+/// <c>not-started</c> - otherwise. It is the rule behind the four counts, so counting entries by <c>State</c> gives <c>Holds</c>, <c>WaitsOnPerson</c>, <c>InFlight</c> and <c>NotStarted</c>.
+/// <paramref name="Stage"/> is how far along the work is, in five words; this is four.
+/// </param>
 public record AmbitionProgressCapabilityDto(
-    long Id, int Position, string ShortName, string Stage, bool WaitsOnPerson, IReadOnlyList<string> EpicKeys);
+    long Id, int Position, string ShortName, string Stage, bool WaitsOnPerson, IReadOnlyList<string> EpicKeys,
+    string Statement, string State);
 
 /// <summary>The report of every ambition in one read, as <c>GET /api/ambitions/report</c> answers it.</summary>
 /// <param name="To">The instant the figures are read at.</param>
+/// <param name="ReadAt">The instant the server read the board: the <c>ReadAt</c> on every row's <c>Progress</c>, and told here too so an answer with no rows still says when it was read.</param>
 /// <param name="Ambitions">One row per ambition counted, in board order.</param>
 /// <param name="Totals">What the rows add up to.</param>
 /// <param name="Summary">One paragraph saying where the ambitions stand, built from the totals and the rows and nothing else, in both wordings; null where no ambition is counted.</param>
 public record AmbitionReportDto(
-    DateTimeOffset To, IReadOnlyList<AmbitionReportRowDto> Ambitions, AmbitionReportTotalsDto Totals,
+    DateTimeOffset To, DateTimeOffset ReadAt, IReadOnlyList<AmbitionReportRowDto> Ambitions, AmbitionReportTotalsDto Totals,
     AmbitionReportSummaryDto? Summary = null);
 
 /// <summary>The report's summary paragraph, written once for each reader.</summary>

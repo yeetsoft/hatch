@@ -72,6 +72,9 @@ public class AmbitionProgressReadCostTests
             Assert.All(rows, r => Assert.Equal([1], Assert.Single(r.OpenEpics).Serves));
             // The removed capability has no entry; the two that remain both hold, whatever the open epic says.
             Assert.All(rows, r => Assert.Equal([("delivered", 1), ("delivered", 2)], r.Capabilities.Select(c => (c.Stage, c.Position))));
+            // The report cards read these from the same rows: the first sentence, the clock, each statement and each dot.
+            Assert.All(rows, r => Assert.Equal(("Ambition read in one go.", Now), (r.Summary, r.ReadAt)));
+            Assert.All(rows, r => Assert.Equal([("it works 1", "delivered"), ("it works 2", "delivered")], r.Capabilities.Select(c => (c.Statement, c.State))));
         });
 
         return measured.Statements;
@@ -99,7 +102,7 @@ public class AmbitionProgressReadCostTests
         {
             var ambition = new EfHatchIssue
             {
-                ProjectId = project.Id, Number = n, Type = "ambition", Title = $"ambition {n}", Description = "",
+                ProjectId = project.Id, Number = n, Type = "ambition", Title = $"ambition {n}", Description = "Ambition read in one go. A second sentence.",
                 StatusId = everyAmbitionRuns || n % 2 == 0 ? doing.Id : todo.Id, Rank = n, StartedAt = Now.AddDays(-10),
                 CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
             };
