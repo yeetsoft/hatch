@@ -53,6 +53,80 @@ public class ReportPrinterTests(ITestOutputHelper output)
             [], [], IsScoped: false, ScopeKeys: [], Covering: "2w", Dates: null, Reader: "client", Written: now.ToString("O"), OffsetMinutes: 0);
     }
 
+    /// <summary>A report whose one ambition shipped one epic, with <paramref name="note"/> for its release note.</summary>
+    private static PrintedReport ReportWithReleaseNote(string note, IReadOnlyDictionary<Guid, PrintedImage>? images)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var counts = new AmbitionCapabilityCountsDto(1, 1, 0, 0, 0);
+        var figures = new AmbitionNowDto(1, 1, 0, null, 0, null, null, null);
+        var epic = new AmbitionLandedEpicDto("AER-2", "Card payments", now.AddDays(-1), note, [1], [1]);
+        var progress = new AmbitionProgressDto(
+            "AER-1", "AER", "Taking payments", now.AddDays(-20), now.AddDays(-14), now, figures, figures, null, [],
+            new AmbitionPeriodDto([], [epic], []), [], [], [], [], "A customer pays by card.", now);
+        var row = new AmbitionReportRowDto(progress, null, counts, new IssueBudgetDto(null, 0, 0, false), "running");
+        var totals = new AmbitionReportTotalsDto(counts, 1, 0, 1, 0, null, 0, 0, 1, 0);
+
+        return new PrintedReport(
+            new AmbitionReportDto(now, now, [row], totals, []),
+            [], [new PrintedProject("AER", "Hatch", null, null)], IsScoped: true, ScopeKeys: ["AER"], Covering: "2w", Dates: null,
+            Reader: "client", Written: now.ToString("O"), OffsetMinutes: 0, Images: images);
+    }
+
+    /// <summary>A PNG of one colour, <paramref name="width"/> by 40 pixels, made here so no file is carried.</summary>
+    private static byte[] Png(int width)
+    {
+        const int height = 40;
+
+        static void Chunk(Stream to, string type, byte[] data)
+        {
+            var body = Encoding.ASCII.GetBytes(type).Concat(data).ToArray();
+            var number = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
+            to.Write(number);
+            to.Write(body);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(number, Crc(body));
+            to.Write(number);
+        }
+
+        static uint Crc(byte[] bytes)
+        {
+            var crc = 0xFFFFFFFFu;
+            foreach (var b in bytes)
+            {
+                crc ^= b;
+                for (var i = 0; i < 8; i++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+
+            return ~crc;
+        }
+
+        var header = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 8; // bit depth
+        header[9] = 2; // truecolour
+
+        var raw = new byte[height * (1 + width * 3)];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var at = y * (1 + width * 3) + 1 + x * 3;
+                (raw[at], raw[at + 1], raw[at + 2]) = (0x2f, 0x6f, 0xd0);
+            }
+
+        using var deflated = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(deflated, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+            zlib.Write(raw);
+
+        using var png = new MemoryStream();
+        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        Chunk(png, "IHDR", header);
+        Chunk(png, "IDAT", deflated.ToArray());
+        Chunk(png, "IEND", []);
+
+        return png.ToArray();
+    }
+
     private ReportPrinter Printer(
         CapturedLogs logs, TimeProvider? time = null, double seconds = ReportPrinter.DefaultPrintSeconds,
         Func<Task<IPlaywright>>? startDriver = null) =>
@@ -105,7 +179,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
     }
 
     /// <summary>The page as the printer opens it, drawn on screen for the eye, saved under the case's name.</summary>
-    private async Task<string> ScreenshotAsync(string name, PrintedReport report)
+    private async Task<string> ScreenshotAsync(string name, PrintedReport report, Func<IPage, Task>? inspect = null, CapturedLogs? logs = null)
     {
         Directory.CreateDirectory(Artifacts());
         var path = Path.Combine(Artifacts(), $"{name}.png");
@@ -113,7 +187,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         using var playwright = await Playwright.CreateAsync();
         await using var browser = await LaunchAsync(playwright);
         await using var context = await browser.NewContextAsync(new() { TimezoneId = "UTC", Locale = "en-US", ViewportSize = new() { Width = PaperWidth, Height = 1056 } });
-        await new PrintSandbox(Bundle(), new CapturedLogs().CreateLogger("sandbox")).InstallAsync(context);
+        await new PrintSandbox(Bundle(), (logs ?? new CapturedLogs()).CreateLogger("sandbox")).InstallAsync(context, report.Images);
         await context.AddInitScriptAsync(ReportPrinter.InitScript(report));
 
         var page = await context.NewPageAsync();
@@ -121,7 +195,76 @@ public class ReportPrinterTests(ITestOutputHelper output)
         await page.WaitForSelectorAsync(ReportPrinter.ReadySelector, new() { State = WaitForSelectorState.Attached });
         await page.EmulateMediaAsync(new() { Media = Media.Print });
         await page.ScreenshotAsync(new() { Path = path, FullPage = true });
+        if (inspect is not null) await inspect(page);
         return path;
+    }
+
+    /// <summary>What the page measured of its one release-note picture: how wide the file is, how wide it is drawn, and how wide the sheet is.</summary>
+    private sealed record Drawn(int Natural, double Width, double Sheet);
+
+    private static async Task<Drawn> MeasureAsync(IPage page)
+    {
+        var measured = await page.EvaluateAsync<System.Text.Json.JsonElement>(
+            @"() => {
+                const img = document.querySelector('.hatch-markdown img');
+                const sheet = img.closest('[data-ready]') ?? document.querySelector('[data-ready]');
+                const box = sheet.getBoundingClientRect();
+                const style = getComputedStyle(sheet);
+                const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                return { natural: img.naturalWidth, width: img.getBoundingClientRect().width, sheet: box.width - padding };
+            }");
+
+        return new Drawn(
+            measured.GetProperty("natural").GetInt32(), measured.GetProperty("width").GetDouble(), measured.GetProperty("sheet").GetDouble());
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task AnAttachedPictureInAReleaseNote_IsPrinted_AsWideAsTheSheetAtMost_AndNothingIsRefused()
+    {
+        await RequireChromiumAndBundleAsync();
+
+        var id = Guid.NewGuid();
+        var report = ReportWithReleaseNote($"Pay by card.\n\n![shot](/api/images/{id})", new Dictionary<Guid, PrintedImage>
+        {
+            [id] = new("image/png", Png(2000)),
+        });
+
+        var logs = new CapturedLogs();
+        await using var printer = Printer(logs);
+        var result = await printer.RenderAsync(report, "UTC");
+
+        if (result.Sentence == ReportPrinter.NoBrowserSentence) throw new SkipException("Chromium is not installed for Playwright: run `make browsers`");
+        Assert.True(result.Printed, result.Sentence);
+        Assert.StartsWith("%PDF-", Encoding.Latin1.GetString(result.Pdf!, 0, 5));
+        Directory.CreateDirectory(Artifacts());
+        await File.WriteAllBytesAsync(Path.Combine(Artifacts(), "report-release-note-picture.pdf"), result.Pdf!);
+        Assert.DoesNotContain(logs.AtLevel(LogLevel.Warning), w => w.Contains("/api/images", StringComparison.Ordinal));
+        Assert.Empty(logs.AtLevel(LogLevel.Warning));
+
+        Drawn? drawn = null;
+        var sandboxLogs = new CapturedLogs();
+        output.WriteLine($"saved {await ScreenshotAsync("report-release-note-picture", report, async page => drawn = await MeasureAsync(page), sandboxLogs)}");
+
+        Assert.NotNull(drawn);
+        Assert.Equal(2000, drawn.Natural);
+        Assert.True(drawn.Width > 0 && drawn.Width <= drawn.Sheet + 0.5, $"the picture is {drawn.Width}px wide on a sheet {drawn.Sheet}px wide");
+        Assert.Empty(sandboxLogs.AtLevel(LogLevel.Warning));
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task APictureAtAnOutsideAddress_IsNotFetched_AndItsRefusalIsLogged()
+    {
+        await RequireChromiumAndBundleAsync();
+
+        var report = ReportWithReleaseNote("Pay by card.\n\n![shot](https://example.invalid/x.png)", null);
+
+        var logs = new CapturedLogs();
+        Drawn? drawn = null;
+        output.WriteLine($"saved {await ScreenshotAsync("report-release-note-outside-picture", report, async page => drawn = await MeasureAsync(page), logs)}");
+
+        Assert.NotNull(drawn);
+        Assert.Equal(0, drawn.Natural);
+        Assert.Contains(logs.AtLevel(LogLevel.Warning), w => w.Contains("/x.png", StringComparison.Ordinal));
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]

@@ -432,4 +432,21 @@ public class AmbitionReportPdfControllerTests
         Assert.DoesNotContain("OPS", text);
         Assert.DoesNotContain("hidden ambition", text);
     }
+
+    [Fact]
+    public async Task ACallerWhoseScopeHidesAProject_IsNotHandedItsPicture()
+    {
+        var r = await RanAsync();
+        var mine = await AmbitionReportPdfForProjectsTests.AttachAsync(r.H, r.H.ProjectId);
+        var theirs = await AmbitionReportPdfForProjectsTests.AttachAsync(r.H, r.H.Other);
+        await AmbitionReportPdfForProjectsTests.LandedWithNoteAsync(
+            r.H, "visible", r.H.ProjectId, 1, $"![a](/api/images/{mine}) ![b](/api/images/{theirs})");
+
+        await using var scoped = ScopeSeed.Request(r.H.Options, ScopeSeed.Only(r.H.ProjectId));
+        var controller = new AmbitionsController(scoped, new StubActorDirectory(), new MeScopeTests.StubCaller(null, null, null), r.H.Time);
+
+        File(await PdfAsync(r, controller, PdfOn(r.H, scoped, r.Printer), projectId: [r.H.ProjectId, r.H.Other]));
+
+        Assert.Equal([mine], Assert.Single(r.Printer.Handed).Report.Images!.Keys.ToArray());
+    }
 }
