@@ -11,6 +11,7 @@ public sealed class AttachmentCommandsTests : IDisposable
 {
     private static readonly Guid Id = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
     private const string Post = "/api/attachments";
+    private const string IssuePost = "/api/issues/HA-12/attachments";
 
     private readonly string _dir = Directory.CreateTempSubdirectory("hatch-attachment-tests-").FullName;
 
@@ -52,15 +53,64 @@ public sealed class AttachmentCommandsTests : IDisposable
     }
 
     [Fact]
-    public async Task Add_without_a_project_sends_no_project_id_and_looks_up_nothing()
+    public async Task Add_keyless_without_a_flag_sends_no_project_id_and_looks_up_nothing()
     {
-        using var h = new CliHarness();
+        using var h = new CliHarness(key: "");
         h.Wire.Json("POST", Post, Stored("a.png", "image/png"));
 
         Assert.Equal(0, await Run(h, "add", AFile("a.png")));
 
         Assert.Equal("", Assert.Single(h.Wire.To("POST", Post)).Query);
         Assert.Equal(0, h.Wire.Count("GET", "/api/projects"));
+    }
+
+    [Fact]
+    public async Task Add_with_an_issue_posts_one_part_named_file_to_the_issue_and_looks_up_nothing()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", IssuePost, Stored("a.png", "image/png"));
+
+        Assert.Equal(0, await Run(h, "add", AFile("a.png", "PNGBYTES"), "--issue", "HA-12"));
+
+        var call = Assert.Single(h.Wire.To("POST", IssuePost));
+        Assert.Equal("", call.Query);
+        Assert.Matches("name=\"?file\"?", call.Body);
+        Assert.Contains("PNGBYTES", call.Body);
+        Assert.Equal(0, h.Wire.Count("GET", "/api/projects"));
+        Assert.Equal($"![a.png](/api/images/{Id})", h.Said);
+    }
+
+    [Fact]
+    public async Task Add_refuses_an_issue_and_a_project_together_and_sends_nothing()
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await Run(h, "add", AFile("a.png"), "--issue", "HA-12", "--project", "HA"));
+
+        Assert.Contains("cannot be used together", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task Add_with_a_key_and_neither_flag_is_refused_naming_issue_and_sends_nothing()
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await Run(h, "add", AFile("a.png")));
+
+        Assert.Contains("--issue", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task Add_says_so_when_the_board_cannot_find_the_issue()
+    {
+        using var h = new CliHarness();
+        h.Wire.Reply("POST", IssuePost, HttpStatusCode.NotFound);
+
+        Assert.Equal(1, await Run(h, "add", AFile("a.png"), "--issue", "HA-12"));
+
+        Assert.Equal("hatch: no such issue HA-12", h.Complained);
     }
 
     [Theory]
@@ -70,7 +120,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     [InlineData("image/webp")]
     public async Task Add_prints_an_image_line_for_an_image_type(string type)
     {
-        using var h = new CliHarness();
+        using var h = new CliHarness(key: "");
         h.Wire.Json("POST", Post, Stored("a.png", type));
 
         Assert.Equal(0, await Run(h, "add", AFile("a.png")));
@@ -81,7 +131,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     [Fact]
     public async Task Add_prints_a_link_for_anything_else_whatever_the_name_says()
     {
-        using var h = new CliHarness();
+        using var h = new CliHarness(key: "");
         h.Wire.Json("POST", Post, Stored("notes.pdf", "application/pdf"));
 
         Assert.Equal(0, await Run(h, "add", AFile("notes.pdf")));
@@ -92,7 +142,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     [Fact]
     public async Task Add_does_not_trust_the_extension_for_the_type()
     {
-        using var h = new CliHarness();
+        using var h = new CliHarness(key: "");
         h.Wire.Json("POST", Post, Stored("a.png", "application/octet-stream"));
 
         Assert.Equal(0, await Run(h, "add", AFile("a.png")));
@@ -106,7 +156,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     [InlineData("", "[attachment]")]
     public async Task Add_escapes_the_name_and_keeps_it_on_one_line(string name, string shown)
     {
-        using var h = new CliHarness();
+        using var h = new CliHarness(key: "");
         h.Wire.Json("POST", Post, Stored(name, "text/plain"));
 
         Assert.Equal(0, await Run(h, "add", AFile("x.txt")));
@@ -117,7 +167,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     [Fact]
     public async Task Add_names_an_empty_image_image()
     {
-        using var h = new CliHarness();
+        using var h = new CliHarness(key: "");
         h.Wire.Json("POST", Post, Stored("", "image/png"));
 
         Assert.Equal(0, await Run(h, "add", AFile("x.png")));
@@ -130,7 +180,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     {
         using var h = new CliHarness();
 
-        Assert.Equal(1, await Run(h, "add", Path.Combine(_dir, "missing.png")));
+        Assert.Equal(1, await Run(h, "add", Path.Combine(_dir, "missing.png"), "--issue", "HA-12"));
 
         Assert.Contains("is not a file", h.Complained);
         Assert.Empty(h.Wire.Calls);
@@ -141,7 +191,7 @@ public sealed class AttachmentCommandsTests : IDisposable
     {
         using var h = new CliHarness();
 
-        Assert.Equal(1, await Run(h, "add", _dir));
+        Assert.Equal(1, await Run(h, "add", _dir, "--issue", "HA-12"));
 
         Assert.Contains("is not a file", h.Complained);
         Assert.Empty(h.Wire.Calls);
@@ -173,13 +223,13 @@ public sealed class AttachmentCommandsTests : IDisposable
 
     [Theory]
     [InlineData("\"A file is at most 25 MB\"", "A file is at most 25 MB")]
-    [InlineData("\"A key uploads to a project\"", "A key uploads to a project")]
+    [InlineData("\"That file's link would make the description longer than 100000 characters\"", "longer than 100000 characters")]
     public async Task Add_leaves_the_servers_own_refusal_to_be_printed_as_it_came(string body, string sentence)
     {
         using var h = new CliHarness();
-        h.Wire.Reply("POST", Post, HttpStatusCode.BadRequest, body);
+        h.Wire.Reply("POST", IssuePost, HttpStatusCode.BadRequest, body);
 
-        var e = await Assert.ThrowsAsync<HatchException>(() => Run(h, "add", AFile("a.png")));
+        var e = await Assert.ThrowsAsync<HatchException>(() => Run(h, "add", AFile("a.png"), "--issue", "HA-12"));
 
         Assert.Equal(HttpStatusCode.BadRequest, e.Status);
         Assert.Contains(sentence, e.Message);
@@ -347,6 +397,8 @@ public sealed class AttachmentCommandsTests : IDisposable
     [InlineData("add")]
     [InlineData("get")]
     [InlineData("add", "x.png", "--nope", "y")]
+    [InlineData("add", "x.png", "--issue")]
+    [InlineData("add", "x.png", "--issue", "a", "--issue", "b")]
     [InlineData("get", "x", "--out")]
     [InlineData("get", "x", "--out", "a", "--out", "b")]
     public async Task A_malformed_call_is_refused_with_the_usage_and_sends_nothing(params string[] args)
