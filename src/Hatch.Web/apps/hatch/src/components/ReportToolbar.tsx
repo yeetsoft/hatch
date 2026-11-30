@@ -1,5 +1,6 @@
 import { Menu, SegmentedControl, useCopyAnnounce } from '@hatch/ui';
 import type { Covering, Reader } from '../lib/reportSettings';
+import { useReportPdf } from '../lib/useReportPdf';
 
 const PERIODS: readonly { value: Covering; label: string }[] = [
   { value: '2w', label: 'Last 2 weeks' },
@@ -19,10 +20,11 @@ const isCovering = (value: string): value is Covering =>
 
 /**
  * The row between the heading and the sheet in Report mode: Covering, Written
- * for and Share, in that order, wrapping as it must. Drawn from props, so it
+ * for, Share and Download PDF, in that order, wrapping as it must. Drawn from props, so it
  * renders without a router; the hook that holds the choices is the caller's.
  *
- * Download PDF (HA-2862) goes after Share, in the row's last place.
+ * Download PDF is the row's last place, and a second press of the same link is in the Share
+ * menu: one address, one "Preparing…", one refusal shown under the row for both.
  */
 export function ReportToolbar({
   covering,
@@ -30,6 +32,7 @@ export function ReportToolbar({
   onCovering,
   onReader,
   link,
+  pdfHref = '',
   datesName = null,
 }: {
   covering: Covering;
@@ -38,11 +41,22 @@ export function ReportToolbar({
   onReader: (reader: Reader) => void;
   /** The address Copy link copies, read when it is pressed. */
   link: () => string;
+  /** The address of the file for the scope, the period and the words on screen: where both
+      Download PDF presses point. */
+  pdfHref?: string;
   /** The period an address named by two instants, as the fourth choice reads it
       ("2 – 15 January"). Where there is none the choice is not drawn. */
   datesName?: string | null;
 }) {
   const { message, copy } = useCopyAnnounce();
+  const pdf = useReportPdf(pdfHref);
+  const pdfLabel = pdf.preparing ? 'Preparing…' : 'Download PDF';
+  const pdfLink = {
+    href: pdfHref,
+    download: '',
+    onClick: pdf.onPress,
+    'aria-disabled': pdf.preparing ? (true as const) : undefined,
+  };
 
   return (
     <div className="hatch-ambition-report-toolbar">
@@ -80,11 +94,25 @@ export function ReportToolbar({
           >
             Copy link
           </Menu.Item>
+          <Menu.Item as="a" className="hatch-ambition-report-pdf" {...pdfLink}>
+            {pdfLabel}
+          </Menu.Item>
         </Menu>
         <span className="hatch-ambition-report-share__status" role="status">
           {message}
         </span>
       </div>
+
+      <div className="hatch-ambition-report-control">
+        <a className="hatch-ambition-report-pdf hatch-ambition-report-pdf--toolbar" {...pdfLink}>
+          {pdfLabel}
+        </a>
+      </div>
+
+      {/* A line of its own, so the sentence never moves the presses. */}
+      <span className="hatch-ambition-report-download__refusal" role="status">
+        {pdf.refusal}
+      </span>
     </div>
   );
 }

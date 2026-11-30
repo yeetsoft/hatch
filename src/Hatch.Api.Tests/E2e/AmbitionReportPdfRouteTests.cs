@@ -23,7 +23,7 @@ public class AmbitionReportPdfRouteTests
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>Skips the case where no Chromium is installed: the only place the whole route can be seen to print.</summary>
-    private static async Task RequireChromiumAsync()
+    internal static async Task RequireChromiumAsync()
     {
         using var playwright = await Playwright.CreateAsync();
         try

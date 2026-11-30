@@ -766,7 +766,7 @@ not, writes nothing and answers the issue unchanged - no error either way.
 | GET | `/ambitions/changes` | What changed under the caller's ambitions since an instant: capabilities that now hold, epics carved, decisions made without a person, hold questions still open; takes `since` and a repeatable `projectId` |
 | GET | `/ambitions/progress` | How far along every ambition is and when it is likely done at the pace so far, one row each in board order; takes a repeatable `projectId`, one ambition's `key`, `from`, `to` and `offsetMinutes` |
 | GET | `/ambitions/report` | Every ambition that is running now or finished in the range, each with its progress row, the day it finished, its capabilities counted four ways, its budget and its stage, and totals over them, and a `ComingUp` list of the ambitions ready to start or being shaped; takes a repeatable `projectId`, `from` (an instant, or `start`), `to` and `offsetMinutes` |
-| GET | `/ambitions/report.pdf` | The same report as a Letter-size PDF, as an attachment named for its project and the last day of the period; takes what `/ambitions/report` takes and `written` (`client` or `team`); a `503` with a sentence where it cannot print |
+| GET | `/ambitions/report.pdf` | The same report as a Letter-size PDF, as an attachment named for its project and the last day of the period; takes what `/ambitions/report` takes and `written` (`client` or `team`); a `400` with a sentence for an argument it refuses, and a `503` with a sentence where it cannot print; both bodies are plain text |
 | GET | `/assignees` | Everybody an issue could belong to, plus who the caller is |
 
 All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,

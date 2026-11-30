@@ -156,12 +156,51 @@ describe('the toolbar', () => {
     expect(body([project(1, 'Alpha')]).match(/aria-label="View"/g)).toHaveLength(1);
   });
 
-  it('draws a Share menu and no Download PDF', () => {
+  it('draws a Share menu and the status Copy link speaks in', () => {
     const html = body([project(1, 'Alpha')]);
 
     expect(html).toContain('Share');
-    expect(html).toContain('role="status"');
-    expect(html).not.toContain('Download PDF');
+    expect(html).toContain('hatch-ambition-report-share__status" role="status"');
+  });
+});
+
+describe('Download PDF', () => {
+  const HREF = '/api/ambitions/report.pdf?projectId=1&from=start&offsetMinutes=0&written=client';
+  const draw = (pdfHref: string = HREF) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <AmbitionReportBody projects={[project(1, 'Alpha')]} isScoped={false} now={NOW} pdfHref={pdfHref} onView={() => {}} />
+      </MemoryRouter>,
+    );
+  const links = (html: string) => [...html.matchAll(/<a [^>]*hatch-ambition-report-pdf[^>]*>[^<]*<\/a>/g)].map((m) => m[0]);
+  const hrefOf = (anchor: string) => /href="([^"]*)"/.exec(anchor)?.[1].replace(/&amp;/g, '&');
+
+  it('is two presses, one in the Share menu and one in the toolbar\'s last place, with one address', () => {
+    const html = draw();
+    const found = links(html);
+
+    expect(found).toHaveLength(2);
+    expect(found.map(hrefOf)).toEqual([HREF, HREF]);
+    expect(found.every((anchor) => anchor.includes(' download=""') && anchor.endsWith('>Download PDF</a>'))).toBe(true);
+    expect(html.indexOf('>Copy link<')).toBeLessThan(html.indexOf(found[0]));
+    expect(html.indexOf('>Share')).toBeLessThan(html.indexOf(found[1]));
+    expect(html.indexOf(found[1])).toBeLessThan(html.indexOf('hatch-ambition-report-sheet'));
+    expect(found[0]).not.toContain('--toolbar');
+    expect(found[1]).toContain('--toolbar');
+  });
+
+  it('changes the address of both with what it is made from', () => {
+    const other = '/api/ambitions/report.pdf?from=start&offsetMinutes=0&written=team';
+
+    expect(links(draw(other)).map(hrefOf)).toEqual([other, other]);
+  });
+
+  it('is idle, with no refusal shown, where nothing has been pressed', () => {
+    const html = draw();
+
+    expect(html).not.toContain('Preparing');
+    expect(html).not.toContain('aria-disabled');
+    expect(html).toContain('hatch-ambition-report-download__refusal" role="status"></span>');
   });
 });
 
