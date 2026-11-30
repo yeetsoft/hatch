@@ -1650,8 +1650,12 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await deadline.BoundAsync("moving off", () => page.Mouse.MoveAsync(0, 0));
         await harness.WaitForHiddenAsync(deadline, Callout);
 
-        // The keyboard: from Share, the next stop is the first lane's bar, then its first dot.
+        // The keyboard: from Share, Download PDF is the next stop, then the first lane's bar, then its first dot.
         await deadline.BoundAsync("focusing Share", () => page.Locator(".hatch-ambition-report-share .hatch-menu__trigger").FocusAsync());
+        await harness.PressKeyAsync(deadline, "Tab");
+        Assert.True(
+            await harness.EvaluateAsync<bool>(deadline, "reading what Tab reached", "() => document.activeElement?.matches('.hatch-ambition-report-pdf--toolbar') === true"),
+            "Tab from Share does not reach Download PDF");
         await harness.PressKeyAsync(deadline, "Tab");
         var ran = $"Started {words[60]}, 60 days so far";
         var bar = await CalloutAsync("keyboard-bar", ran);
@@ -2355,7 +2359,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// HA-2872's page criteria, rendered: <c>What landed</c> under the cards. One
+    /// HA-2872's page criteria, rendered: what landed, under the cards. One
     /// ambition with two shipped epics - one with a release note and one without
     /// - and an open epic serving fourteen capabilities, each with stories that
     /// landed, and a second ambition with nothing landed. The header, the note,
@@ -2469,7 +2473,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
 
         string Named(string title) => team ? $"{title} {s.Keys[title]}" : title;
 
-        Assert.Equal("What landed", Text(m, "heading"));
+        Assert.Equal("Landed in these two weeks", Text(m, "heading"));
         Assert.True(Of(m, "section", "top") >= Of(m, "lanes", "bottom") - Tolerance, $"the section is not under the lanes: {m}");
 
         // The ambition with nothing landed has no group.
@@ -3208,7 +3212,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await db.SaveChangesAsync();
     }
 
-    /// <summary>The toolbar, its three controls and their sizes, the reader the browser remembers, and the clipboard's last write, read in one script so they are one moment.</summary>
+    /// <summary>The toolbar, its four controls and their sizes, the reader the browser remembers, and the clipboard's last write, read in one script so they are one moment.</summary>
     private const string ToolbarScript = """
         () => {
           const box = (el) => {
@@ -3220,14 +3224,14 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
           const select = bar?.querySelector('select');
           const group = bar?.querySelector('[role=group][aria-label="Written for"]');
           const share = bar?.querySelector('.hatch-menu__trigger');
-          const item = [...document.querySelectorAll('.hatch-menu__item')].find((i) => i.textContent === 'Copy link');
+          const items = [...document.querySelectorAll('.hatch-ambition-report-share .hatch-menu__item')];
           return {
             search: location.search,
             bar: box(bar),
             header: box(document.querySelector('.hatch-page-header')),
             sheet: box(document.querySelector('.hatch-ambition-report-sheet')),
             labels: [...(bar?.querySelectorAll('.hatch-ambition-report-control') ?? [])].map(
-              (c) => c.querySelector('.hatch-ambition-report-control__label')?.textContent ?? c.querySelector('.hatch-menu__trigger')?.textContent?.trim() ?? null),
+              (c) => c.querySelector('.hatch-ambition-report-control__label')?.textContent ?? c.querySelector('.hatch-menu__trigger')?.textContent?.trim() ?? c.querySelector('a')?.textContent?.trim() ?? null),
             period: document.querySelector('.hatch-ambition-report-period')?.textContent ?? null,
             select: box(select),
             selected: select?.value ?? null,
@@ -3235,9 +3239,10 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             group: box(group),
             parts: [...(group?.querySelectorAll('button') ?? [])].map((b) => ({ word: b.textContent, pressed: b.getAttribute('aria-pressed'), height: b.getBoundingClientRect().height })),
             share: box(share),
-            item: box(item),
+            items: items.map((i) => ({ word: i.textContent, height: i.getBoundingClientRect().height })),
+            pdf: box(bar?.querySelector('.hatch-ambition-report-pdf--toolbar')),
             status: bar?.querySelector('[role=status]')?.textContent ?? null,
-            buttons: [...document.querySelectorAll('button, a')].map((e) => e.textContent?.trim()),
+            shown: [...document.querySelectorAll('button, a')].filter((e) => getComputedStyle(e).visibility !== 'hidden').map((e) => e.textContent?.trim()),
             remembered: localStorage.getItem('hatch.report.reader'),
             copied: window.__copied ?? null,
             innerWidth: window.innerWidth,
@@ -3414,16 +3419,17 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The row in its place, in its order, with its words, without Download PDF, and at the size the profile asks of a control.</summary>
+    /// <summary>The row in its place, in its order, with its words, Download PDF last, and at the size the profile asks of a control. Read with the Share menu closed.</summary>
     private static void AssertToolbar(JsonElement m, bool phone)
     {
-        Assert.Equal(["Covering", "Written for", "Share"], m.GetProperty("labels").EnumerateArray().Select(l => l.GetString()));
+        Assert.Equal(["Covering", "Written for", "Share", "Download PDF"], m.GetProperty("labels").EnumerateArray().Select(l => l.GetString()));
         Assert.Equal(
             ["Last 2 weeks", "Last 4 weeks", "Since each ambition started"],
             m.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("text").GetString()));
         Assert.Equal(["2w", "4w", "start"], m.GetProperty("options").EnumerateArray().Select(o => o.GetProperty("value").GetString()));
         Assert.Equal(["Client", "Team"], m.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("word").GetString()));
-        Assert.DoesNotContain(m.GetProperty("buttons").EnumerateArray(), b => b.GetString()!.Contains("Download PDF", StringComparison.Ordinal));
+        // The Share menu's own Download PDF is in the page, and hidden while the menu is closed.
+        Assert.Single(m.GetProperty("shown").EnumerateArray(), b => b.GetString() == "Download PDF");
 
         // Between the heading and the sheet.
         Assert.True(At(m, "bar", "top") >= At(m, "header", "bottom") - Tolerance, $"the toolbar is not under the heading: {m}");
@@ -3433,12 +3439,14 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         var covering = (Top: At(m, "select", "top"), Left: At(m, "select", "left"));
         var written = (Top: At(m, "group", "top"), Left: At(m, "group", "left"));
         var share = (Top: At(m, "share", "top"), Left: At(m, "share", "left"));
-        Assert.True(Follows(written, covering) && Follows(share, written), $"the controls are out of order: {m}");
+        var pdf = (Top: At(m, "pdf", "top"), Left: At(m, "pdf", "left"));
+        Assert.True(Follows(written, covering) && Follows(share, written) && Follows(pdf, share), $"the controls are out of order: {m}");
 
         if (phone)
         {
             Assert.True(At(m, "select", "height") >= 44 - Tolerance, $"Covering is under 44px: {m}");
             Assert.True(At(m, "share", "height") >= 44 - Tolerance, $"Share is under 44px: {m}");
+            Assert.True(At(m, "pdf", "height") >= 44 - Tolerance, $"Download PDF is under 44px: {m}");
             foreach (var part in m.GetProperty("parts").EnumerateArray())
                 Assert.True(part.GetProperty("height").GetDouble() >= 44 - Tolerance, $"{part.GetProperty("word")} is under 44px: {m}");
         }
@@ -3492,8 +3500,9 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await harness.ClickAsync(deadline, ".hatch-ambition-report-share .hatch-menu__trigger");
         await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-share .hatch-menu__item");
         var open = await ToolbarAsync(harness, deadline, $"{label} menu open");
-        Assert.Equal(1, await harness.Page!.Locator(".hatch-ambition-report-share .hatch-menu__item").CountAsync());
-        if (phone) Assert.True(At(open, "item", "height") >= 44 - Tolerance, $"Copy link is under 44px: {open}");
+        var items = open.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["Copy link", "Download PDF"], items.Select(i => i.GetProperty("word").GetString()));
+        if (phone) Assert.All(items, i => Assert.True(i.GetProperty("height").GetDouble() >= 44 - Tolerance, $"{i.GetProperty("word")} is under 44px: {open}"));
         output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-toolbar-{(phone ? "phone" : "desktop")}-menu-open")}");
 
         await harness.ClickAsync(deadline, ".hatch-ambition-report-share .hatch-menu__item");
