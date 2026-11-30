@@ -290,6 +290,8 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
           const sheet = document.querySelector('.hatch-ambition-report-sheet');
           const page = document.querySelector('.hatch-page');
           const text = (el, selector) => el.querySelector(selector)?.textContent ?? null;
+          const summaries = [...document.querySelectorAll('.hatch-ambition-report-summary')];
+          const summary = summaries[0] ?? null;
           const cells = [...(group?.querySelectorAll('.hatch-ambition-report-cell') ?? [])].map((c) => ({
             label: text(c, '.hatch-ambition-report-cell__label'),
             figure: text(c, '.hatch-ambition-report-cell__figure'),
@@ -320,6 +322,10 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
             theme: document.documentElement.getAttribute('data-theme'),
             groupClass: group?.className ?? null,
             message: document.querySelector('.hatch-ambition-report-message')?.textContent ?? null,
+            summaryCount: summaries.length,
+            summary: summary ? { text: summary.textContent, tag: summary.tagName, box: box(summary), scrollWidth: summary.scrollWidth, clientWidth: summary.clientWidth } : null,
+            masthead: box(document.querySelector('.hatch-ambition-report-masthead')),
+            figures: box(group),
             sheetText: sheet?.textContent ?? null,
             cells,
             segments,
@@ -435,7 +441,15 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                     output.WriteLine($"{profileName} {reader} {theme}: {m}");
                     output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-figures-{profileName}-{reader.ToLowerInvariant()}-{theme}")}");
 
+                    string written;
+                    lock (reports)
+                    {
+                        using var last = JsonDocument.Parse(reports[^1]);
+                        written = last.RootElement.GetProperty("summary").GetProperty(reader.ToLowerInvariant()).GetString()!;
+                    }
+
                     AssertFigures(m, seeded, by, team: reader == "Team", phone);
+                    AssertSummary(m, seeded, written, team: reader == "Team");
                 }
             }
 
@@ -572,6 +586,35 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         Assert.True(
             cells.All(c => c.GetProperty("box").GetProperty("right").GetDouble() <= m.GetProperty("sheet").GetProperty("right").GetDouble() + Tolerance),
             $"a cell runs past the sheet: {m}");
+    }
+
+    /// <summary>
+    /// HA-2888's paragraph, read where the reader reads it: one paragraph, in the words of the last
+    /// <c>/api/ambitions/report</c> answer for this reader, that starts with the seed's own first
+    /// sentence (two ambitions running, one finished, in these two weeks), sits under the masthead
+    /// and over the figures, and names a key only for the team.
+    /// </summary>
+    private static void AssertSummary(JsonElement m, Figures s, string written, bool team)
+    {
+        Assert.Equal(1, m.GetProperty("summaryCount").GetInt32());
+        var summary = m.GetProperty("summary");
+        var text = summary.GetProperty("text").GetString()!;
+
+        Assert.Equal("P", summary.GetProperty("tag").GetString());
+        Assert.Equal(written, text);
+        Assert.StartsWith("2 ambitions are running and 1 finished in these two weeks. ", text);
+        Assert.Contains($"{s.Holds} of {s.Capabilities} capabilities {(team ? "hold" : "are delivered")}, {s.DeliveredInPeriod} of them in these two weeks.", text);
+        Assert.Contains(team ? $"{s.TitleNext} ({s.KeyNext}) is likely to finish next, by " : $"{s.TitleNext} is likely to finish next, by ", text);
+        if (!team) foreach (var key in s.Keys) Assert.DoesNotContain(key, text);
+
+        double Of(string element, string edge) => m.GetProperty(element).GetProperty(edge).GetDouble();
+        var box = summary.GetProperty("box");
+        Assert.True(box.GetProperty("top").GetDouble() >= Of("masthead", "bottom") - Tolerance, $"the paragraph starts above the masthead's end: {m}");
+        Assert.True(box.GetProperty("bottom").GetDouble() <= Of("figures", "top") + Tolerance, $"the paragraph runs into the figures: {m}");
+        Assert.True(
+            summary.GetProperty("scrollWidth").GetDouble() <= summary.GetProperty("clientWidth").GetDouble() + Tolerance,
+            $"the paragraph's words run past it: {m}");
+        Assert.True(box.GetProperty("right").GetDouble() <= m.GetProperty("sheet").GetProperty("right").GetDouble() + Tolerance, $"the paragraph runs past the sheet: {m}");
     }
 
     /// <summary>What the figures case filed, and what each figure is to read.</summary>

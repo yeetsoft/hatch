@@ -888,7 +888,26 @@ both years. Today is your own day, not the server's, and a date reads day then
 month in every browser, whatever its locale. On a phone the date and the period
 stack under the title.
 
-Under the masthead are the report's figures: four cells in a row, and a fifth
+Under the masthead is one paragraph that says where the ambitions stand. It is
+built from the figures below it and from nothing else: no session writes it, so
+the same numbers always give the same words. In this order, it says how many
+ambitions are running, how many are complete and how many finished in the
+period; how many capabilities are delivered, and how many of them in the period;
+which ambition is likely to finish next, and by when; and one sentence for each
+ambition whose likely finish moved by more than three days, with the reason
+where the read gives one, such as "2 capabilities were added on 8 January". An
+ambition is running when it is in the implementation column and some
+capability does not yet hold, complete when every capability holds, and
+finished when it reached a closing column in the period, so the three counts
+add up to the ambitions the report counts. A part with nothing to say is left
+out. The paragraph follows **Covering** in its words for the period and
+**Written for** in its wording: the client's reads "delivered" and names no key,
+and the team's reads "hold" with the key after each title. It comes with the
+same read as the figures, in both wordings, so pressing **Client** or **Team**
+fetches nothing. With no ambition to count there is no paragraph, and the
+sentence below stands alone.
+
+Below the paragraph are the report's figures: four cells in a row, and a fifth
 in Team view. They come from one read, `GET /api/ambitions/report`, so the
 numbers are the server's and the page only lays them out. The read is made for
 the tab's scope and the period; pressing **Client** or **Team** fetches

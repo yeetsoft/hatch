@@ -684,7 +684,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// <c>Progress</c> is <see cref="GetProgress"/>'s for that ambition and that range. The counts,
     /// the stage and the columns are read now, not at <paramref name="to"/>, as
     /// <see cref="GetAmbitions"/> reads them, and the stage is not told the pass's own
-    /// sentence, so it does not read the queue's gate.
+    /// sentence, so it does not read the queue's gate. The answer's <c>Summary</c> is composed by
+    /// <see cref="AmbitionReport.Summary"/> from the totals and the rows alone, in both wordings, and
+    /// each row's <c>Reason</c> by <see cref="AmbitionReport.Reason"/>; the period words are read
+    /// from the range, with no parameter of their own.
     /// </remarks>
     [HttpGet("report")]
     public async Task<ActionResult<AmbitionReportDto>> GetReport(
@@ -746,6 +749,9 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .Select(c => new CapabilityAt(c.Id, c.IssueId, c.Position))
             .ToLookup(c => c.IssueId);
 
+        var period = AmbitionReport.PeriodWords(sinceStart, start, end);
+        var today = AmbitionProgress.DayOf(end, offsetMinutes);
+
         var rows = new List<AmbitionReportRowDto>(ambitions.Count);
         for (var n = 0; n < ambitions.Count; n++)
         {
@@ -766,10 +772,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 status.IsTerminal && a.ClosedAt is { } closed ? AmbitionProgress.DayOf(closed, offsetMinutes) : null,
                 counts,
                 budget,
-                stage));
+                stage,
+                AmbitionReport.Reason(read.Rows[n].Because, period, today)));
         }
 
-        return new AmbitionReportDto(end, rows, AmbitionReport.Totals(rows));
+        var totals = AmbitionReport.Totals(rows);
+
+        return new AmbitionReportDto(end, rows, totals, AmbitionReport.Summary(rows, totals, period, today, offsetMinutes));
     }
 
     /// <summary>

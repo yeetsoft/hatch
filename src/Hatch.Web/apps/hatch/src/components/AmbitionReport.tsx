@@ -4,6 +4,7 @@ import { getAmbitionReport } from '../api/client';
 import { AmbitionLanes } from './AmbitionLanes';
 import { AmbitionsHeader } from './AmbitionsHeader';
 import { ReportFigures } from './ReportFigures';
+import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
 import { isoDay, reportDate, reportTitle, type AmbitionsMode } from '../lib/ambitionReport';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -88,8 +89,8 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
 }
 
 /** Report mode drawn from props: the heading with its switch, the toolbar, then
-    the sheet - the masthead, under it the figures, and under those a lane for
-    each ambition. */
+    the sheet - the masthead, under it the summary paragraph, under that the
+    figures, and under those a lane for each ambition. */
 export function AmbitionReportBody({
   projects,
   isScoped,
@@ -130,6 +131,7 @@ export function AmbitionReportBody({
 
       <article className="hatch-ambition-report-sheet" aria-label="Progress report">
         <ReportMasthead projects={projects} isScoped={isScoped} now={now} covering={covering} />
+        <ReportSummary report={report} reader={reader} />
         <ReportFigures report={report} error={reportError} reader={reader} covering={covering} now={now} />
         {/* The offset the read was made at, so a day falls where the server cut it. */}
         <AmbitionLanes report={report} reader={reader} now={now} offsetMinutes={-now.getTimezoneOffset()} />

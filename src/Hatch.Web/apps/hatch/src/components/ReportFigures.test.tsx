@@ -26,6 +26,11 @@ const totals = (over: Partial<AmbitionReportTotals> = {}): AmbitionReportTotals 
   ...over,
 });
 
+const SUMMARY = {
+  client: '1 ambition is running. 21 of 52 capabilities are delivered, 11 of them in these two weeks. Pay by card is likely to finish next, by 30 January.',
+  team: '1 ambition is running. 21 of 52 capabilities hold, 11 of them in these two weeks. Pay by card (HA-12) is likely to finish next, by 30 January.',
+};
+
 const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionReport => ({
   to: NOW.toISOString(),
   /* The figures only count the rows; the sheet's lanes under them read each
@@ -40,6 +45,7 @@ const report = (over: Partial<AmbitionReportTotals> = {}, rows = 1): AmbitionRep
       }) as unknown as AmbitionReport['ambitions'][number],
   ),
   totals: totals(over),
+  summary: rows === 0 ? null : SUMMARY,
 });
 
 const figures = (
@@ -185,13 +191,14 @@ describe('the states', () => {
 describe('the sheet', () => {
   const project = { id: 1, key: 'ALP', name: 'Alpha', color: null, icon: null, logoUpdatedAt: null } as Project;
 
-  const sheet = (read: AmbitionReport | null, error: string | null) =>
+  const sheet = (read: AmbitionReport | null, error: string | null, reader: Reader = 'client') =>
     renderToStaticMarkup(
       <MemoryRouter>
         <AmbitionReportBody
           projects={[project]}
           isScoped={false}
           now={NOW}
+          reader={reader}
           report={read}
           reportError={error}
           onView={() => {}}
@@ -212,5 +219,30 @@ describe('the sheet', () => {
       html.indexOf(error ? 'text-danger' : read && read.ambitions.length > 0 ? 'hatch-ambition-report-figures' : 'text-muted'),
     );
     expect(html).toContain('29 November 2026');
+  });
+  it('draws the summary as one paragraph after the masthead and before the figures', () => {
+    const html = sheet(report(), null);
+
+    expect(html.match(/class="hatch-ambition-report-summary"/g)).toHaveLength(1);
+    expect(html.indexOf('hatch-ambition-report-masthead')).toBeLessThan(html.indexOf('hatch-ambition-report-summary'));
+    expect(html.indexOf('hatch-ambition-report-summary')).toBeLessThan(html.indexOf('hatch-ambition-report-figures'));
+  });
+
+  it('writes it for the client with no key, and for the team with the key after the title', () => {
+    expect(text(sheet(report(), null, 'client'))).toContain(SUMMARY.client);
+    expect(text(sheet(report(), null, 'client'))).not.toContain('(HA-12)');
+    expect(text(sheet(report(), null, 'team'))).toContain(SUMMARY.team);
+    expect(text(sheet(report(), null, 'team'))).not.toContain(SUMMARY.client);
+  });
+
+  it.each([
+    ['no ambition', report({}, 0), null],
+    ['a failure', null, 'Nope.'],
+    ['loading', null, null],
+  ] as const)('draws no paragraph with %s, and the figures’ own sentence stands alone', (_state, read, error) => {
+    const html = sheet(read, error);
+
+    expect(html).not.toContain('hatch-ambition-report-summary');
+    expect(html.match(/hatch-ambition-report-message/g)).toHaveLength(1);
   });
 });
