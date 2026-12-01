@@ -3,7 +3,7 @@ using Hatch.Api.Modules.Hatch;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The draft ambition's title and brief - pure and synchronous, so every case
+/// The draft ambition's title and description - pure and synchronous, so every case
 /// here is hand-built values and no database.
 /// </summary>
 public class AmbitionShapeTests
@@ -60,63 +60,64 @@ public class AmbitionShapeTests
         Assert.DoesNotContain(":", AmbitionShape.Title("a board for ideas"));
     }
 
-    // ---- Brief ----
+    // ---- Description ----
 
     [Fact]
-    public void Brief_OpensBySayingItIsADraftNotYetShaped()
+    public void Description_IsTheWordsAsTyped_WithNoSentenceHeadingOrQuoteOfTheBoards()
     {
-        var brief = AmbitionShape.Describe("words", []);
+        var text = AmbitionShape.Describe("  first line\n\nthird line  ", []);
 
-        Assert.StartsWith("This ambition is a draft that has not been shaped yet.\n\n", brief);
+        Assert.Equal("first line\n\nthird line", text);
+        Assert.DoesNotContain("draft", text);
+        Assert.DoesNotContain("##", text);
+        Assert.DoesNotContain(">", text);
     }
 
     [Fact]
-    public void Brief_QuotesEveryLineOfTheWords_AndABlankLineAsAnEmptyQuote()
+    public void Description_WithNoWordsAndNoFiles_IsEmpty()
     {
-        var brief = AmbitionShape.Describe("first line\r\n\r\nthird line\nfourth", []);
-
-        Assert.Contains("## In the person's words\n\n> first line\n>\n> third line\n> fourth", brief);
-        Assert.DoesNotContain("## Files", brief);
+        Assert.Equal("", AmbitionShape.Describe(null, []));
+        Assert.Equal("", AmbitionShape.Describe("   ", []));
     }
 
     [Fact]
-    public void Brief_WithNoWords_HasNoQuote()
+    public void Description_WithOnlyFiles_IsTheLinksAlone()
     {
-        var brief = AmbitionShape.Describe(null, [new ShapeFile(ImageId, "a.png", "image/png")]);
+        var text = AmbitionShape.Describe(null, [new ShapeFile(ImageId, "a.png", "image/png")]);
 
-        Assert.DoesNotContain("In the person's words", brief);
-        Assert.DoesNotContain(">", brief.Replace("->", ""));
+        Assert.Equal($"![a.png](/api/images/{ImageId})", text);
     }
 
     [Fact]
-    public void Brief_LinksAnImageAsAnImage_AndAVideoAsALink()
+    public void Description_LinksAnImageAsAnImage_AndAVideoAsALink_AfterTheWords()
     {
-        var brief = AmbitionShape.Describe("words",
+        var text = AmbitionShape.Describe("words",
         [
             new ShapeFile(ImageId, "sketch.png", "image/png"),
             new ShapeFile(VideoId, "walkthrough.mp4", "video/mp4"),
         ]);
 
-        Assert.Contains($"## Files\n\n![sketch.png](/api/images/{ImageId})\n[walkthrough.mp4](/api/attachments/{VideoId})", brief);
+        Assert.Equal(
+            $"words\n\n![sketch.png](/api/images/{ImageId})\n\n[walkthrough.mp4](/api/attachments/{VideoId})", text);
     }
 
     [Fact]
-    public void Brief_EscapesBracketsAndBackslashesInAFileName_AndNamesANamelessOne()
+    public void Description_EscapesBracketsAndBackslashesInAFileName_AndNamesANamelessOne()
     {
-        var brief = AmbitionShape.Describe(null,
+        var text = AmbitionShape.Describe(null,
         [
             new ShapeFile(ImageId, @"a[1]\b.png", "image/png"),
             new ShapeFile(VideoId, "", "video/mp4"),
         ]);
 
-        Assert.Contains($@"![a\[1\]\\b.png](/api/images/{ImageId})", brief);
-        Assert.Contains($"[attachment](/api/attachments/{VideoId})", brief);
+        Assert.Contains($@"![a\[1\]\\b.png](/api/images/{ImageId})", text);
+        Assert.Contains($"[attachment](/api/attachments/{VideoId})", text);
     }
 
     [Fact]
-    public void Brief_CopiesNoDreamIn()
+    public void Description_CopiesNoDreamIn()
     {
-        // The brief takes no dream at all: they are recorded on the issue instead.
+        // The text takes no dream at all: they are recorded on the issue instead.
         Assert.DoesNotContain("dream", AmbitionShape.Describe("words", []), StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -55,12 +55,15 @@ public class ChangelogTasksTests
         await h.CloseAsync(story);
 
         var task = Assert.Single(await h.TasksAsync());
-        Assert.Contains("example.com/owner/repo", task.Description);
-        Assert.Contains("AER-1 shipped on 2026-11-15", task.Description);
-        Assert.Contains("hatch changelog --file", task.Description);
-        Assert.Contains(".hatch/changelog.yml", task.Description);
-        Assert.Contains("`unchanged`", task.Description);
-        Assert.True(task.Description.Length < 1500, $"{task.Description.Length} characters");
+        Assert.Contains("example.com/owner/repo", task.Specification);
+        Assert.Contains("AER-1 shipped on 2026-11-15", task.Specification);
+        Assert.Contains("hatch changelog --file", task.Specification);
+        Assert.Contains(".hatch/changelog.yml", task.Specification);
+        Assert.Contains("`unchanged`", task.Specification);
+        Assert.True(task.Specification.Length < 1500, $"{task.Specification.Length} characters");
+        Assert.Equal("", task.Description);
+        Assert.Null(task.DescriptionWrittenBy);
+        Assert.Null(task.SpecificationWrittenBy);
     }
 
     [Fact]

@@ -38,10 +38,13 @@ public class DreamShapeControllerTests
         var dto = Created(result);
         Assert.Equal("ambition", dto.Type);
         Assert.Equal("a board for ideas", dto.Title);
-        Assert.StartsWith("This ambition is a draft that has not been shaped yet.", dto.Description);
-        Assert.Contains("> a board for ideas\n> more detail", dto.Description);
-        Assert.Contains($"![sketch.png](/api/images/{image})", dto.Description);
-        Assert.Contains($"[walkthrough.mp4](/api/attachments/{video})", dto.Description);
+        Assert.Equal(
+            $"a board for ideas\nmore detail\n\n![sketch.png](/api/images/{image})\n\n[walkthrough.mp4](/api/attachments/{video})",
+            dto.Description);
+        Assert.Equal("Nathan", dto.DescriptionWrittenBy);
+        Assert.Equal(ActorKind.Person, dto.DescriptionWrittenByKind);
+        Assert.Equal("", dto.Specification);
+        Assert.Null(dto.SpecificationWrittenBy);
         Assert.DoesNotContain("the first dream", dto.Description);
 
         var issue = await h.Db.Issues.Include(i => i.Events).SingleAsync();
@@ -64,6 +67,8 @@ public class DreamShapeControllerTests
         var dto = Created(await h.Controller.PostShape(new DreamShapeRequest(h.ProjectId, "just words"), default));
 
         Assert.Equal("just words", dto.Title);
+        Assert.Equal("just words", dto.Description);
+        Assert.Equal("", dto.Specification);
         Assert.Empty(await h.Db.DreamThreads.ToListAsync());
     }
 
@@ -77,7 +82,8 @@ public class DreamShapeControllerTests
         var dto = Created(await h.Controller.PostShape(new DreamShapeRequest(h.ProjectId, DreamIds: [dream]), default));
 
         Assert.Equal("Draft ambition", dto.Title);
-        Assert.DoesNotContain("In the person's words", dto.Description);
+        Assert.Equal("", dto.Description);
+        Assert.Null(dto.DescriptionWrittenBy);
         Assert.Single(await h.Db.DreamThreads.ToListAsync());
     }
 

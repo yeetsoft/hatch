@@ -388,8 +388,10 @@ public class IssuesController(
     /// not a change from anything. <paramref name="setBy"/> is the person who
     /// chose the levels, written only beside a level above none or normal: the
     /// trunk-failure bug and the weave file with none, so theirs never cross a
-    /// project line. <paramref name="boardWrote"/> says the description is text
-    /// the board composed itself, so no writer is named over it.
+    /// project line. <paramref name="boardWrote"/> says the request's
+    /// Specification is text the board composed itself, so no writer is named
+    /// over it; a description in the same request is a person's, and still
+    /// names the caller.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
         IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false)
@@ -400,9 +402,10 @@ public class IssuesController(
 
         // Who is writing, read once. A key's text is its Specification, so a key
         // that sends both texts is refused before anything is minted; a person's
-        // two texts each go to their own field. The board's own text keeps the
-        // description it was given, with nobody named.
-        var writer = boardWrote ? default : await IssueTextWriters.CallerAsync(caller, ct);
+        // two texts each go to their own field. The board's own text arrives as
+        // the Specification and names nobody; a description beside it is a
+        // person's words, as typed, and names the caller.
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
         var description = request.Description ?? "";
         var specification = request.Specification ?? "";
         if (!boardWrote && writer.Kind == ActorKind.Key)
@@ -523,11 +526,8 @@ public class IssuesController(
                 UpdatedAt = now,
             };
 
-            if (!boardWrote)
-            {
-                IssueTextWriters.SetDescription(issue, writer, issue.Description);
-                IssueTextWriters.SetSpecification(issue, writer, issue.Specification);
-            }
+            IssueTextWriters.SetDescription(issue, writer, issue.Description);
+            if (!boardWrote) IssueTextWriters.SetSpecification(issue, writer, issue.Specification);
 
             // The mint and the issue in one SaveChanges. NextIssueNumber is a
             // concurrency token, so a second request that read the same number

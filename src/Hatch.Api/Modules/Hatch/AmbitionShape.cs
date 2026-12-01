@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -7,8 +6,8 @@ namespace Hatch.Api.Modules.Hatch;
 public record ShapeFile(Guid Id, string FileName, string ContentType);
 
 /// <summary>
-/// The title and brief a shaping press files its draft ambition with - what
-/// the person gave, quoted, and the files they gave, linked.
+/// The title and description a shaping press files its draft ambition with - what
+/// the person typed, as typed, and the files they gave, linked after it.
 ///
 /// Pure and synchronous - no <see cref="HatchContext"/> - because filing the
 /// issue is the controller's job and the wording is tested without one.
@@ -39,28 +38,18 @@ public static partial class AmbitionShape
     }
 
     /// <summary>
-    /// The markdown brief: says the ambition is a draft, quotes the words, and
-    /// links each file in the form the page writes so the list under the
-    /// description draws them.
+    /// The description: the person's words as typed, then each file linked in
+    /// the form the page writes so the list under the description draws them,
+    /// each added the way an attachment adds one. No sentence of the board's, no
+    /// heading and no quote marks - everything in it is the person's, so the
+    /// read names them as its writer. Empty where there are neither words nor
+    /// files; the dreams reach the session through the shaping brief, not here.
     /// </summary>
     public static string Describe(string? words, IReadOnlyList<ShapeFile> files)
     {
-        var parts = new List<string>
-        {
-            "This ambition is a draft that has not been shaped yet.",
-            "This text is what the person gave, not the ambition's own.",
-        };
-
-        if (!string.IsNullOrWhiteSpace(words))
-        {
-            var quoted = NewLine().Split(words.Trim()).Select(l => l.Length == 0 ? ">" : $"> {l}");
-            parts.Add("## In the person's words\n\n" + string.Join("\n", quoted));
-        }
-
-        if (files.Count > 0)
-            parts.Add("## Files\n\n" + string.Join("\n", files.Select(Link)));
-
-        return string.Join("\n\n", parts);
+        var text = words?.Trim() ?? "";
+        foreach (var file in files) text = IssueAttachmentsController.Append(text, Link(file));
+        return text;
     }
 
     /// <summary>

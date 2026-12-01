@@ -42,7 +42,7 @@ public static class ChangelogTasks
     /// the day it closed. Fixed text: the session that picks it up is told the
     /// whole job, and told to change nothing else.
     /// </summary>
-    public const string DescriptionTemplate =
+    public const string SpecificationTemplate =
         "{1} shipped on {2}. Bring the changelog file of {0} current.\n\n" +
         "In a checkout of {0}:\n\n" +
         "1. Run `hatch changelog --file`.\n" +
@@ -194,8 +194,8 @@ public static class ChangelogTasks
                 Number = taskNumber,
                 Type = "task",
                 Title = title,
-                Description = string.Format(
-                    CultureInfo.InvariantCulture, DescriptionTemplate,
+                Specification = string.Format(
+                    CultureInfo.InvariantCulture, SpecificationTemplate,
                     canonical, key, closed.ClosedAt!.Value.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
                 StatusId = column.Id,
                 ParentId = parentless ? null : closed.Id,

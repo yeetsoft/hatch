@@ -37,9 +37,14 @@ public class DreamWeaveControllerTests
         var dto = Created(result);
         Assert.Equal("epic", dto.Type);
         Assert.Equal("Weave: a thread worth pulling", dto.Title);
-        Assert.Contains("a thread worth pulling", dto.Description);
-        Assert.Contains(dreamOne.ToString(), dto.Description);
-        Assert.Contains(dreamTwo.ToString(), dto.Description);
+        Assert.Equal("a thread worth pulling", dto.Description);
+        Assert.Equal(h.Nathan.Name, dto.DescriptionWrittenBy);
+        Assert.Equal(ActorKind.Person, dto.DescriptionWrittenByKind);
+        Assert.Contains("a thread worth pulling", dto.Specification);
+        Assert.Contains(dreamOne.ToString(), dto.Specification);
+        Assert.Contains(dreamTwo.ToString(), dto.Specification);
+        Assert.Null(dto.SpecificationWrittenBy);
+        Assert.Null(dto.SpecificationWrittenByKind);
 
         var issue = await h.Db.Issues.Include(i => i.Events).SingleAsync();
         Assert.Equal(breakdown.Id, issue.StatusId);
@@ -61,6 +66,10 @@ public class DreamWeaveControllerTests
 
         Assert.Equal("epic", dto.Type);
         Assert.Equal(title, dto.Title);
+        Assert.Equal("", dto.Description);
+        Assert.Null(dto.DescriptionWrittenBy);
+        Assert.Contains("Mode: **{mode}**".Replace("{mode}", mode), dto.Specification);
+        Assert.Null(dto.SpecificationWrittenBy);
     }
 
     [Fact]

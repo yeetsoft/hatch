@@ -109,7 +109,7 @@ public class TrunkBuildBugController(
 
         var issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
         var created = await issues.CreateIssueAsync(
-            new IssueCreateRequest(projectId, "bug", $"Build failing on {row.Trunk}", description, null, null, null),
+            new IssueCreateRequest(projectId, "bug", $"Build failing on {row.Trunk}", null, null, null, null, Specification: description),
             priority, ct,
             preApproval: preApproval,
             statusId: statusId, boardWrote: true);

@@ -151,6 +151,28 @@ public class DreamWeaveTests
     }
 
     [Fact]
+    public void Brief_TellsTheSessionToWriteTheSpecification_NeverTheDescription()
+    {
+        foreach (var brief in new[] { Brief("seed", "a seed"), Brief("pressing") })
+        {
+            Assert.Contains("This Specification is the brief for the weave", brief);
+            Assert.Contains("Rewrite this Specification as the epic's own", brief);
+            Assert.Contains("Open the Specification with a summary", brief);
+            Assert.Contains("in the new epic's Specification which remanded tree", brief);
+            Assert.DoesNotContain("this description", brief, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Open the description", brief, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("epic's description which", brief, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void SeedBrief_SaysTheSeedIsTheDescriptionAndIsLeftAlone_AndOtherModesSayNothingOfIt()
+    {
+        Assert.Contains("is also the epic's description, and it is theirs: leave it as it is", Brief("seed", "a seed"));
+        Assert.DoesNotContain("leave it as it is", Brief("pressing"));
+    }
+
+    [Fact]
     public void Brief_SaysTheDeferredTreeStays()
     {
         var brief = Brief("pressing");

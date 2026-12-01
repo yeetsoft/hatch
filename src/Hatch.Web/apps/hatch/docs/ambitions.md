@@ -399,6 +399,12 @@ A draft ambition is one that stands left of the implementation column and has
 not been started. It is sent to the row that shapes it once, and then it waits
 for a person to start it.
 
+**What it holds.** A draft filed with **Shape** has your words as its description,
+exactly as you typed them, with a link to each file you gave added after them. You
+are named as the description's writer, and no session edits it. The draft has no
+Specification until the shaping session writes one, so that session is handed your
+words as its brief, and the files you linked are handed over with them.
+
 **Where it stands.** A draft stands in the from-column of the row that shapes
 ambitions, Breakdown on a stock board. A person files it into that column, or
 presses **Shape it**, drawn on the Ambitions row and on the ambition's own

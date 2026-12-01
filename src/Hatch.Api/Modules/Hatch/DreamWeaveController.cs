@@ -67,7 +67,8 @@ public class DreamWeaveController(
 
         var issues = new IssuesController(db, ranks, actors, claims, caller, time, new ProjectAccess(db, actors)) { ControllerContext = ControllerContext };
         var created = await issues.CreateIssueAsync(
-            new IssueCreateRequest(projectId, "epic", DreamWeave.Title(mode, seed), DreamWeave.Describe(mode, seed, projectId, dreamIds), null, null, null),
+            new IssueCreateRequest(projectId, "epic", DreamWeave.Title(mode, seed), mode == "seed" ? seed : null, null, null, null,
+                Specification: DreamWeave.Describe(mode, seed, projectId, dreamIds)),
             PriorityLevels.Normal, ct, statusId: row.FromStatusId, boardWrote: true);
 
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;

@@ -37,6 +37,10 @@ public class ReflectionCadenceJobTests
 
         var windowEnd = lastPeriodStart.AddDays(7);
         Assert.Contains(windowEnd.ToString("yyyy-MM-dd"), issue.Title);
+        Assert.Contains(windowEnd.ToString("yyyy-MM-dd"), issue.Specification);
+        Assert.Equal("", issue.Description);
+        Assert.Null(issue.DescriptionWrittenBy);
+        Assert.Null(issue.SpecificationWrittenBy);
 
         var reread = await db.Projects.SingleAsync(p => p.Id == project.Id);
         Assert.Equal(windowEnd, reread.ReflectionLastPeriodStart);

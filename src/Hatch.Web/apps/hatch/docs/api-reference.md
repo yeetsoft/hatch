@@ -61,7 +61,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/landing` | **person** | Sets `landing`, `checksRequired`, `onePullRequest` default, and the four `autoHealBug*` fields |
 | PUT | `/projects/{id}/playbooks-source` | **person** | Toggles `repoSourced` |
 | PUT | `/projects/{id}/reflection` | **person** | Sets `reflectionCadenceDays` |
-| POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control |
+| POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
 | PUT | `/projects/{id}/runner-tags` | **person** | Replaces the whole list of runner tags |
 | PUT | `/projects/{id}/binds-tracker` | **person** | Sets `bindsTracker`, clearing it elsewhere |
 | PUT | `/projects/{id}/stories-on-epics` | **person** | Sets `storiesOnEpics` |
@@ -346,9 +346,9 @@ an `IssueCardDto` carries it, not just this one.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), text the board composed itself (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. They are last on `IssueDto` and default to null, and a scan reads them |
+| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
-| POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is last on `IssueCreateRequest` and is limited as the edit's is. The board's own filings (a weave, a changelog task, a bug from a finding) keep their description and name nobody |
+| POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is last on `IssueCreateRequest` and is limited as the edit's is. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. It never touches `description` or writes `redescribed`, and a key is not refused - nor is a person. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
 | POST | `/issues/bulk` | One edit applied to many issues by key |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
@@ -717,7 +717,7 @@ row written before the stall mark replaced lapsing), and files one task. The tas
 (`filedFromKey`) and hangs under it; where the issue is a task and cannot take one, it hangs
 under the nearest ancestor that can, and under nothing where none can. It lands where a
 filing lands: the leftmost column for a person, the agents' column for a key. Its title is
-`Bring {key} in line with the answer`. Its description says what was decided - a session's
+`Bring {key} in line with the answer`. Its text, stored as its Specification with no writer named and an empty description, says what was decided - a session's
 own answer where one answered, else the recommended option's label - what the person
 decided instead, who overturned it and when, that the work is to be brought in line with
 the answer, and names the issue key and question id, with the question's body quoted.
@@ -1291,8 +1291,11 @@ pressed, if any - distinct, in the order sent, and merely a starting point
 handed to the session that weaves, not a binding set. The epic is born in
 the leftmost column a playbook row covers `epic` from (ties breaking the
 same way `MatchReflection` ranks them - a project-specific row before a
-board-wide one, then specificity, then id), titled and described by
-`DreamWeave.Title`/`Describe`, and answers `201` with the resulting
+board-wide one, then specificity, then id), titled by `DreamWeave.Title` and briefed by
+`DreamWeave.Describe`. The brief is stored as the epic's Specification and names
+no writer. Under mode `seed` the trimmed `Seed` is also stored, exactly as
+typed, as the epic's description, naming the person who pressed; the other
+modes leave the description empty. The route answers `201` with the resulting
 `IssueDto`.
 
 **Refusals.** `403`s a key outright. `400`s an unknown
@@ -1309,10 +1312,12 @@ is an `ambition` with no parent, at normal priority and with no pre-approval,
 born in the from-column of the playbook row flagged as shaping an ambition
 (a project's own row ahead of the board's, then specificity, then id). Its
 title is the first line of `Words`, on one line and cut to the title's
-length, or `Draft ambition` with no words. Its description opens by saying the
-ambition is a draft that has not been shaped yet, quotes the words, and links
-each file as `![name](/api/images/<id>)` for an image or
-`[name](/api/attachments/<id>)` for anything else, in the order sent
+length, or `Draft ambition` with no words. Its description is the trimmed `Words`
+exactly as typed, naming the person who pressed, with each file's link added after
+them, one blank line apart, as `![name](/api/images/<id>)` for an image or
+`[name](/api/attachments/<id>)` for anything else, in the order sent. It is empty
+where there are neither words nor files. The draft has no Specification, so the
+shaping session is handed the words as its brief
 (`AmbitionShape.Title`/`Describe`). The dreams are not copied in: they are
 recorded on the draft as `PUT /issues/{key}/dreams` records them, so each shows
 its woven-into chip. It answers `201` with the resulting `IssueDto`.
@@ -1843,6 +1848,8 @@ gets the same 403 `POST /issues` gives, with nothing filed; a level that is
 not one of the three is a 400. A key filing one gets none of the fields - they
 come off the project's own auto-heal settings, and only where a project has
 turned auto-filing on.
+
+The bug's text, which names the repository, the sha and the failing checks, is the board's own: it is stored as the bug's Specification, names no writer, and leaves the description empty.
 
 **Refusals worth naming.** `verdicts` 400s a verdict that is not `pass`/
 `fail`, and refuses where the issue holds no live check-playbook claim.
@@ -2741,6 +2748,8 @@ The server's own sweep of the board, and the record it keeps of each one. See
 | POST | `/goose/findings/{id}/bug` | Files a bug from a finding and stores it on the finding, then answers the bug as an issue. The body is optional: `priority`, `statusId` and `preApproval` as on `/trunk-builds/{id}/bug` for a person (expedited, no pre-approval and the leftmost column by default; `preapproved` takes an owner or approver of the project), and `projectKey`. The bug goes to the finding's own project; a finding that names none needs `projectKey`. A second call answers the bug already filed. Refused to a key |
 
 **Refusals.** `404` as above; nothing else beyond the ordinary ones.
+
+The bug's text is the board's own, so it is stored as the bug's Specification, names no writer and leaves the description empty.
 
 `POST /goose/findings/{id}/bug` is a person's press, so a key is refused it with
 `403 key_not_accepted`. Its refusals are `404` for a finding that is missing or
