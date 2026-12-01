@@ -384,6 +384,79 @@ public class ChatReportSchedulesControllerTests
     }
 
     [Fact]
+    public async Task LastPost_IsTheLatestScheduledPostThatWasSent_AndNextCoversFollowsIt_OnTheListAndThePreview()
+    {
+        var h = NewHarness();
+        await SeedAsync(h);
+        var room = await AddRoomAsync(h.Db, h.WorkspaceId, "posted");
+        var quiet = await AddRoomAsync(h.Db, h.WorkspaceId, "quiet");
+        Value(await h.Schedules.PutReportSchedule(room, Weekly(), default));
+        Value(await h.Schedules.PutReportSchedule(quiet, Weekly(), default));
+
+        ChatReportScheduleRowDto Row(int id, ActionResult<IReadOnlyList<ChatReportScheduleRowDto>> result) => Value(result).Single(r => r.RoomId == id);
+        Assert.Null(Row(room, await h.Schedules.GetReportSchedules(null, default)).LastPost);
+
+        var firstFrom = new DateTimeOffset(2026, 11, 13, 23, 0, 0, TimeSpan.Zero);
+        var firstTo = new DateTimeOffset(2026, 11, 20, 8, 0, 5, TimeSpan.Zero);
+        var sentFrom = firstTo;
+        var sentTo = new DateTimeOffset(2026, 11, 27, 8, 0, 5, TimeSpan.Zero);
+        await AddPostAsync(h.Db, room, "report:p:1", firstFrom, firstTo, sent: true);
+        await AddPostAsync(h.Db, room, "report:p:2", sentFrom, sentTo, sent: true);
+        // Later than the last sent, and neither is the last: one was dropped and one is still waiting.
+        await AddPostAsync(h.Db, room, "report:p:3", sentTo, sentTo.AddDays(2), dropped: true);
+        await AddPostAsync(h.Db, room, "report:p:4", sentTo, sentTo.AddDays(4));
+        await AddPostAsync(h.Db, quiet, "report:q:1", firstFrom, firstTo);
+
+        var rows = await h.Schedules.GetReportSchedules(null, default);
+
+        var last = Row(room, rows).LastPost!;
+        Assert.Equal(sentTo, last.At);
+        Assert.Equal(new ChatReportCoversDto(sentFrom, sentTo), last.Covers);
+        Assert.Equal(new ChatReportCoversDto(sentTo, FridayNineInBerlin), Row(room, rows).Schedule!.NextCovers);
+
+        // A room whose only post is still waiting has none, and covers from its first day.
+        Assert.Null(Row(quiet, rows).LastPost);
+        Assert.Equal(new DateTimeOffset(2026, 11, 27, 23, 0, 0, TimeSpan.Zero), Row(quiet, rows).Schedule!.NextCovers.From);
+
+        // The route for a schedule that is not saved answers for the same room the same way.
+        var preview = Value(await h.Schedules.GetNextPost(room, 1, "friday", "09:00", "Europe/Berlin", default));
+        Assert.Equal(new ChatReportCoversDto(sentTo, FridayNineInBerlin), preview.NextCovers);
+        Assert.Equal(Row(room, rows).Schedule!.NextCovers, preview.NextCovers);
+
+        var json = JsonSerializer.Serialize(Row(room, rows), JsonSerializerOptions.Web);
+        Assert.Contains("\"lastPost\":{\"at\":\"2026-11-27T08:00:05+00:00\"", json);
+    }
+
+    [Fact]
+    public async Task ARoomWithAPostAndNoSchedule_StillSaysItsLastPost()
+    {
+        var h = NewHarness();
+        await SeedAsync(h);
+        var room = await AddRoomAsync(h.Db, h.WorkspaceId);
+        var from = new DateTimeOffset(2026, 11, 20, 23, 0, 0, TimeSpan.Zero);
+        await AddPostAsync(h.Db, room, "report:p:1", from, from.AddDays(7), sent: true);
+
+        var row = Single(await h.Schedules.GetReportSchedules(null, default));
+
+        Assert.Null(row.Schedule);
+        Assert.Equal(from.AddDays(7), row.LastPost!.At);
+    }
+
+    /// <summary>A scheduled post as the job leaves it, and the message the sender has or has not delivered.</summary>
+    private static async Task AddPostAsync(
+        HatchContext db, int room, string subject, DateTimeOffset from, DateTimeOffset to, bool sent = false, bool dropped = false)
+    {
+        var workspace = await db.ChatRooms.Where(r => r.Id == room).Select(r => r.WorkspaceId).SingleAsync();
+        db.ChatRoomReportPosts.Add(new EfHatchChatRoomReportPost { RoomId = room, Subject = subject, CoversFrom = from, CoversTo = to });
+        db.ChatMessages.Add(new EfHatchChatMessage
+        {
+            RoomId = room, WorkspaceId = workspace, Kind = "report", Subject = subject, Content = "{}", Revision = 1,
+            SentRevision = sent ? 1 : 0, QueuedAt = to, PendingSince = to, DroppedAt = dropped ? to : null,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
     public async Task ThePreview_AndTheSave_AreOneReckoning()
     {
         var h = NewHarness();
@@ -533,7 +606,7 @@ public class ChatReportSchedulesControllerTests
     }
 
     private static ChatReportSchedulesController Controller(HatchContext db, DbContextOptions<HatchContext> options, TimeProvider time, string actor) =>
-        new(db, new StubCaller(actor), time, new ChatOutbox(db, time), new ChatLinks(Options.Create(new HatchOptions())), new StubActorDirectory(), options, NullLogger<ChatReportSchedulesController>.Instance)
+        new(db, new StubCaller(actor), time, new ChatOutbox(db, time), new ReportPoster(db, options, new ChatLinks(Options.Create(new HatchOptions())), new StubActorDirectory(), time), NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

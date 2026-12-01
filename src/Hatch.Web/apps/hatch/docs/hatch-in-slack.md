@@ -403,6 +403,31 @@ finding after `Hatch__GooseChatSendMinutes` of failing: 60 by default, and `0`
 turns it off. See [the goose](the-goose#chat-sends-failing). The finding is
 not posted to the room or workspace it is about, since that room cannot hear it.
 
+### The report did not arrive
+
+A room's [scheduled progress report](#the-progress-report) did not come when it
+should have. Look in this order:
+
+1. **Does the room have a schedule, and when is it next due?** `GET
+   /chat/report-schedules` gives the room's `schedule` and its `nextPostAt`. A
+   `nextPostAt` in the past means the job has not run since: Hatch was down, or the
+   job is failing. It posts once, when it runs.
+2. **When was the last one sent?** The room's `lastPost` says. If it is recent and
+   `nextPostAt` is ahead, the schedule did its job and the next is not yet due.
+3. **Is a message waiting or dropped?** Read [Messages waiting or
+   dropped](#messages-waiting-or-dropped). A report that Slack refused is tried
+   again, and dropped after a day. The sentence after **Slack said:** says why,
+   usually a channel the app is not in. A dropped report is not lost from the next
+   one, which covers it.
+4. **Does the room carry a project?** A room that carries none gets nothing, and its
+   schedule moves on. Add a project to the room.
+5. **Was there nothing to say?** Where no ambition was running in the room's
+   projects and none finished in the period, no message is posted, and the
+   schedule moves on. The next post covers the quiet period.
+6. **Does the host know the time zone?** A schedule that names a zone the host does
+   not know is skipped, with a warning in the log, and stays due. Set the schedule
+   again with a zone the host knows.
+
 ## Change a token
 
 Use **Replace token** on the workspace's row: type the new token into the box in
@@ -795,11 +820,12 @@ A schedule holds:
 A room holds at most one. Two rooms give a client's copy and a team's. Removing
 the room removes its schedule.
 
-A schedule does not post by itself yet. It is stored and served, and Hatch works
-out when it next posts. The message it will post is written ([what the message
-holds](#what-the-message-holds)). The job that posts it, the **Share** dialog and
-the line on a room's card come after it. An admin can [post one report to a room
-now](#post-one-now), without waiting for a schedule.
+A schedule posts by itself. Once a minute Hatch looks for schedules whose next
+post is due, and for each it queues the message to the room, written for whoever
+the schedule says ([what the message holds](#what-the-message-holds)). The
+sender delivers it like any other message. Nobody has to press anything. An admin
+can also [post one report to a room now](#post-one-now), without waiting for a
+schedule.
 
 ### Who may set one
 
@@ -842,13 +868,49 @@ it is still Thursday in UTC.
 ### What the next post covers
 
 A report covers up to the moment it posts. It starts where the room's last
-scheduled post was composed. With none, which is every room until a report has
-posted, it starts at the midnight, in the zone, that begins the day 6, 13 or 27
-days before the post's day: a week, two or four, counting the post's own day.
+scheduled post that was **sent** was composed. With none, which is every room
+until a report has been sent, it starts at the midnight, in the zone, that begins
+the day 6, 13 or 27 days before the post's day: a week, two or four, counting the
+post's own day.
+
+A post that was dropped, or is still waiting to be sent, is not the last one. The
+next post starts where the last one that arrived ended, so a room that could not be
+reached for a day does not lose two weeks of the report. A post sent by hand with
+[Post one now](#post-one-now) is not remembered as the last either.
+
+The room's row on `GET /chat/report-schedules` says what the last post sent was:
+`lastPost`, with when it was composed and the period it covered, or `null` where
+none was sent. Its `nextCovers.from` follows it. The sender records no send
+time, so `lastPost.at` is when the post was composed, which is also when its
+period ended.
 
 The dialog's "Next post" line comes from the server and from nothing else, so the
 line and the post are one reckoning. See
 [the API reference](api-reference#chat) for the routes and what each refuses.
+
+### When it posts
+
+A post goes out in the minute after it is due. It reads the room's projects at
+that moment and covers the period above, to now. The schedule moves to its next
+slot in the same save that queues the message, so one slot is posted once. Two
+copies of Hatch cannot both post the same slot.
+
+- **A late post goes out once.** If Hatch was down when a post came due, it posts
+  when it is back, once, and the next post is the next slot after now. It does not
+  post once for each slot it missed. The one post covers the whole gap, because it
+  starts where the last sent post ended.
+- **A dropped post is not counted.** If the sender gave up on a post, the next one
+  covers its period as well as its own.
+- **Nothing to report, nothing posted.** Where no ambition is running in the
+  room's projects and none finished in the period, nothing is queued and the
+  schedule moves on. The next post covers from the last one sent, so the quiet
+  weeks are not lost.
+- **A room that carries no project** when its post is due gets nothing, and its
+  schedule moves on.
+- **A room that is removed** takes its schedule with it, and nothing is posted.
+
+The post covers every project its room carries, however few of them any one
+person may see. A failure in one schedule is logged and does not stop the others.
 
 ### What the message holds
 
@@ -920,9 +982,8 @@ back-off if Slack refuses it, and drops it after a day unsent. It counts under
   Epics filed in a project the room does not carry stay out.
 - **It covers today and the days before it,** from midnight in the zone you
   give: with 1 week, today and the 6 days before; with 2, the 13 days; with 4, the
-  27. It ends now, to the second. Until a room's last scheduled post is
-  remembered, that is always the period; later it will start where that post
-  ended.
+  27. It ends now, to the second. Where the room has a scheduled post that was
+  sent, it starts where that post ended instead, as the next scheduled post would.
 - **Each post is its own message.** Two posts a minute apart are two messages. A
   later post never edits an earlier one.
 - **Where nothing is running** in the room's projects and none finished in the

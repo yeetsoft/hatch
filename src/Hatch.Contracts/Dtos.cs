@@ -222,13 +222,19 @@ public record ChatReportScheduleDto(
 
 /// <summary>
 /// One room that carries a project the caller may see, with its schedule or
-/// null. Carries no channel id and no token: <c>ChannelName</c> is the name
+/// null, and its last scheduled post or null. Carries no channel id and no token: <c>ChannelName</c> is the name
 /// alone. <c>Projects</c> are the keys of the projects it carries that the
 /// caller may see, and <c>CarriesOthers</c> is whether it carries more.
 /// </summary>
 public record ChatReportScheduleRowDto(
     int RoomId, string ChannelName, int WorkspaceId, string WorkspaceName, IReadOnlyList<string> Projects, bool CarriesOthers,
-    bool Changelog, bool Questions, bool Problems, ChatReportScheduleDto? Schedule);
+    bool Changelog, bool Questions, bool Problems, ChatReportScheduleDto? Schedule, ChatReportLastPostDto? LastPost);
+
+/// <summary>
+/// A room's last scheduled post that was sent: <c>At</c> is when it was composed, equal to <c>Covers.To</c>
+/// (the sender records no send time), and <c>Covers</c> is the period it covered.
+/// </summary>
+public record ChatReportLastPostDto(DateTimeOffset At, ChatReportCoversDto Covers);
 
 /// <summary>A schedule to set or to replace a room's with. A field left out is refused.</summary>
 public record ChatReportScheduleRequest(int? Every, string? Weekday, string? At, string? TimeZone, string? WrittenFor);

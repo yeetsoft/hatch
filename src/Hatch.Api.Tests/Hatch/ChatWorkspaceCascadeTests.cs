@@ -333,8 +333,10 @@ public class ChatWorkspaceCascadeDatabaseTests
 
         // The post-now route reads through a context of its own; these tests never post one.
         return new ChatReportSchedulesController(
-            db, new StubCaller(), time, new ChatOutbox(db, time), new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
-            new global::Hatch.Api.Tests.Hatch.StubActorDirectory(), new DbContextOptionsBuilder<HatchContext>().Options,
+            db, new StubCaller(), time, new ChatOutbox(db, time),
+            new ReportPoster(
+                db, new DbContextOptionsBuilder<HatchContext>().Options, new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
+                new global::Hatch.Api.Tests.Hatch.StubActorDirectory(), time),
             NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
