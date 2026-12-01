@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { Callout } from '@hatch/ui';
 import { Marked } from './AmbitionForecast';
 import { progressChart, type ProgressChart } from '../lib/ambitionProgressChart';
+import type { Reader } from '../lib/reportSettings';
 import { useWidth } from '../lib/useWidth';
 import type { AmbitionProgress } from '../types';
 
@@ -21,12 +22,14 @@ const DESK_WIDTH = 640;
 export function AmbitionProgressChart({
   progress,
   offsetMinutes,
+  reader = 'client',
 }: {
   progress: AmbitionProgress;
   offsetMinutes: number;
+  reader?: Reader;
 }) {
   const [measured, width] = useWidth(DESK_WIDTH);
-  const chart = progressChart(progress, offsetMinutes, width);
+  const chart = progressChart(progress, offsetMinutes, width, reader);
 
   return (
     <div className="hatch-ambition-chart">

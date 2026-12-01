@@ -245,6 +245,28 @@ the page, so while it loads the section says "Loading…", and where it fails th
 section says so in its own line and every other section still draws. On a phone
 the chip stacks above the line, and nothing scrolls sideways.
 
+### Whose words the section uses
+
+The section has no switch of its own for this. Its words follow **Written for**
+in [Report mode](#report-mode): the choice is made there, and this browser
+remembers it. Where none is remembered the section reads Client, and an
+unreadable stored value reads as Client too. Client is what is described above
+and below: it says "delivered", and no issue key appears in the section. Team
+uses the board's own words, and every figure stays the same:
+
+- The line says "Every capability holds", "Nothing came to hold lately, so there
+  is no forecast", or "Too early to say: 2 more capabilities must hold before
+  there is a forecast".
+- By stage heads its columns Not started, Carved, In flight, In review and
+  Holds, and an amber card says "Waiting on a person".
+- A card's tooltip names each epic serving it by key and then title, such as
+  "HA-12 Reading the board". With none it says "Holds. No open epic serves it."
+  for a capability that holds.
+- The chart's legend says **Hold** and **In flight** for the two marks Client
+  calls Delivered and In progress. A step's tooltip reads "2 capabilities came to
+  hold, 5 hold in all", the blue bar's "Today: 5 hold, 2 in flight, of 9", and
+  the sentence a screen reader hears says "hold" too.
+
 ### Reading the chart
 
 Under the switch, set to **Over time**, one chart shows the capabilities
@@ -291,7 +313,8 @@ the chart above. The browser remembers the choice, and it holds for every
 ambition.
 
 **By stage** is five columns, in this order: Not started, Planned, Building, In
-review and Delivered. Each is headed with how many capabilities stand in it. A
+review and Delivered. Written for the team they read Not started, Carved, In
+flight, In review and Holds, as [above](#whose-words-the-section-uses). Each is headed with how many capabilities stand in it. A
 column with none is still drawn and says "No capabilities". Each capability is a
 card in the column of its stage, in position order, with its number in a dot and
 its short name. The first of these that is true puts a capability in its column:

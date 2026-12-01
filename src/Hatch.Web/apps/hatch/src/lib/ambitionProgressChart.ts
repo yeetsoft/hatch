@@ -14,6 +14,7 @@ import {
   dayStart,
   dayWords,
   dayX,
+  holdsVerb,
   inUnits,
   laneMonths,
   localDay,
@@ -23,6 +24,7 @@ import {
   type MonthMark,
 } from './ambitionLanes';
 import { shortDay } from './ambitionReport';
+import type { Reader } from './reportSettings';
 import type { Scale } from './timeline';
 import type { AmbitionProgress } from '../types';
 
@@ -53,7 +55,22 @@ export const CHART_LEGEND = [
   { mark: 'range', words: 'Likely range' },
 ] as const;
 
-type LegendEntry = (typeof CHART_LEGEND)[number];
+type LegendEntry = { mark: (typeof CHART_LEGEND)[number]['mark']; words: string };
+
+/** The legend in the board's words: the delivered mark reads "Hold" and the
+    in-progress mark "In flight". Every other entry is the client's. */
+const TEAM_LEGEND_WORDS: Partial<Record<LegendEntry['mark'], string>> = {
+  delivered: 'Hold',
+  'in-progress': 'In flight',
+};
+
+/** The legend entries, in the reader's words. */
+export function legendWords(reader: Reader): LegendEntry[] {
+  return CHART_LEGEND.map(({ mark, words }) => ({
+    mark,
+    words: (reader === 'team' && TEAM_LEGEND_WORDS[mark]) || words,
+  }));
+}
 
 /** One step of either line: where it rises or falls, and its tooltip. */
 export interface ChartStep {
@@ -213,7 +230,12 @@ function fitLabels(labels: { day: string; x: number; top: number; words: string 
 
 /** Everything the chart draws. `width` is the plot's width in px, which says
     which labels and months there is room for. */
-export function progressChart(progress: AmbitionProgress, offsetMinutes: number, width: number): ProgressChart {
+export function progressChart(
+  progress: AmbitionProgress,
+  offsetMinutes: number,
+  width: number,
+  reader: Reader = 'client',
+): ProgressChart {
   const now = new Date(progress.to);
   const todayDay = dayOf(now.getTime(), offsetMinutes);
   const scale = chartAxis(progress, offsetMinutes);
@@ -259,7 +281,9 @@ export function progressChart(progress: AmbitionProgress, offsetMinutes: number,
         r.day,
         r.before,
         r.after,
-        `${when(r.day)}: ${capabilities(r.count)} delivered, ${r.after} Delivered in all`,
+        reader === 'client'
+          ? `${when(r.day)}: ${capabilities(r.count)} delivered, ${r.after} Delivered in all`
+          : `${when(r.day)}: ${capabilities(r.count)} came to hold, ${r.after} ${holdsVerb(r.after, reader)} in all`,
       ),
     ),
     ...changes.map((c) => {
@@ -290,7 +314,10 @@ export function progressChart(progress: AmbitionProgress, offsetMinutes: number,
           x: today,
           top: topOf(delivered + inProgress),
           height: num(topOf(delivered) - topOf(delivered + inProgress)),
-          tip: `Today: ${delivered} Delivered, ${inProgress} In progress, of ${scope}`,
+          tip:
+            reader === 'client'
+              ? `Today: ${delivered} Delivered, ${inProgress} In progress, of ${scope}`
+              : `Today: ${delivered} ${holdsVerb(delivered, reader)}, ${inProgress} in flight, of ${scope}`,
         }
       : null;
 
@@ -327,7 +354,10 @@ export function progressChart(progress: AmbitionProgress, offsetMinutes: number,
   };
 
   return {
-    sentence: `${delivered} of ${scope} ${scope === 1 ? 'capability is' : 'capabilities are'} delivered. ${progressHeader(progress, offsetMinutes).line}.`,
+    sentence:
+      reader === 'client'
+        ? `${delivered} of ${scope} ${scope === 1 ? 'capability is' : 'capabilities are'} delivered. ${progressHeader(progress, offsetMinutes).line}.`
+        : `${delivered} of ${scope} ${scope === 1 ? 'capability' : 'capabilities'} ${holdsVerb(delivered, reader)}. ${progressHeader(progress, offsetMinutes, reader).line}.`,
     ticks: sideTicks(largest).map((count) => ({ count, top: topOf(count) })),
     months: laneMonths(scale, offsetMinutes, inUnits(MONTH_ROOM_PX, width)),
     delivered: { line, area: `${line} V ${topOf(0)} H 0 Z` },
@@ -339,6 +369,6 @@ export function progressChart(progress: AmbitionProgress, offsetMinutes: number,
     fan,
     band,
     end,
-    legend: CHART_LEGEND.filter(({ mark }) => drawn[mark] !== false),
+    legend: legendWords(reader).filter(({ mark }) => drawn[mark] !== false),
   };
 }

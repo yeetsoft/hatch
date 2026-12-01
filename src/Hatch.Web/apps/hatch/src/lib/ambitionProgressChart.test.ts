@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartAxis, progressChart, scopeChanges, sideTicks } from './ambitionProgressChart';
+import { chartAxis, legendWords, progressChart, scopeChanges, sideTicks } from './ambitionProgressChart';
 import type { AmbitionProgress, AmbitionProgressNow, CapabilityState } from '../types';
 
 /* Every instant is written in UTC and read at an offset given by hand, so the
@@ -398,5 +398,87 @@ describe('the side', () => {
       { count: 1, top: 0 },
     ]);
     expect(drawn.scope.ahead).toBe('M 40.625 100 H 100');
+  });
+});
+
+describe('the reader’s words', () => {
+  const client = progressChart(progress(), 0, 640, 'client');
+  const team = progressChart(progress(), 0, 640, 'team');
+
+  it('is the client’s where no reader is given, as it was', () => {
+    expect(progressChart(progress(), 0, 640)).toEqual(client);
+    expect(client.legend.map((entry) => entry.words)).toEqual([
+      'Delivered',
+      'Capabilities in the ambition',
+      'In progress',
+      'Today',
+      'Likely finish',
+      'Likely range',
+    ]);
+    expect(client.steps.filter((s) => s.line === 'delivered').map((s) => s.tip)).toEqual([
+      '5 Dec: 1 capability delivered, 1 Delivered in all',
+      '12 Dec: 2 capabilities delivered, 3 Delivered in all',
+    ]);
+    expect(client.bar?.tip).toBe('Today: 3 Delivered, 1 In progress, of 4');
+    expect(client.sentence).toBe(
+      '3 of 4 capabilities are delivered. Likely done 29 Dec – 2 Jan 2027, at the pace so far.',
+    );
+  });
+
+  it('says hold and in flight to the team', () => {
+    expect(team.legend.map((entry) => entry.words)).toEqual([
+      'Hold',
+      'Capabilities in the ambition',
+      'In flight',
+      'Today',
+      'Likely finish',
+      'Likely range',
+    ]);
+    expect(team.steps.filter((s) => s.line === 'delivered').map((s) => s.tip)).toEqual([
+      '5 Dec: 1 capability came to hold, 1 holds in all',
+      '12 Dec: 2 capabilities came to hold, 3 hold in all',
+    ]);
+    expect(team.bar?.tip).toBe('Today: 3 hold, 1 in flight, of 4');
+    expect(team.sentence).toBe('3 of 4 capabilities hold. Likely done 29 Dec – 2 Jan 2027, at the pace so far.');
+  });
+
+  it('says the board’s words where there is no forecast', () => {
+    const none = progress({ now: NO_RANGE });
+
+    expect(progressChart(none, 0, 640, 'team').sentence).toBe(
+      '3 of 4 capabilities hold. Too early to say: 2 more capabilities must hold before there is a forecast.',
+    );
+  });
+
+  it('leaves a scope step’s words alone', () => {
+    const scope = (c: typeof client) => c.steps.filter((s) => s.line === 'scope');
+
+    expect(scope(team)).toEqual(scope(client));
+    expect(team.labels).toEqual(client.labels);
+  });
+
+  it('changes only words: every figure and place is the same', () => {
+    const figuresOf = (c: typeof client) => ({
+      ticks: c.ticks,
+      months: c.months,
+      delivered: c.delivered,
+      scope: c.scope,
+      today: c.today,
+      steps: c.steps.map(({ tip: _tip, ...rest }) => rest),
+      labels: c.labels,
+      bar: c.bar && { x: c.bar.x, top: c.bar.top, height: c.bar.height },
+      fan: c.fan,
+      band: c.band,
+      end: c.end,
+      marks: c.legend.map((entry) => entry.mark),
+    });
+
+    expect(figuresOf(team)).toEqual(figuresOf(client));
+  });
+
+  it('names the legend entries it changes, and no others', () => {
+    const changed = legendWords('team').filter((entry, i) => entry.words !== legendWords('client')[i].words);
+
+    expect(changed.map((entry) => entry.mark)).toEqual(['delivered', 'in-progress']);
   });
 });

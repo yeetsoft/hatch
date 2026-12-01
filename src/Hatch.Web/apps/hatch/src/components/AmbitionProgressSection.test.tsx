@@ -84,6 +84,79 @@ describe('AmbitionProgressSection', () => {
     expect(html).not.toContain('hatch-capability-stages');
   });
 
+  describe('written for the reader Report mode remembers', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const remembering = (reader: string | null, view: string | null = 'stage') => {
+      const stored: Record<string, string | null> = {
+        'hatch.report.reader': reader,
+        'hatch.ambition.progress.view': view,
+      };
+      vi.stubGlobal('window', { localStorage: { getItem: (key: string) => stored[key] ?? null } });
+    };
+
+    const withStages = () =>
+      render({
+        progress: progress({
+          capabilities: [
+            {
+              id: 1,
+              position: 1,
+              shortName: 'Part',
+              statement: 'Part works',
+              stage: 'planned',
+              state: 'waiting',
+              waitsOnPerson: true,
+              epicKeys: [],
+            },
+          ],
+        } as Partial<AmbitionProgress>),
+      });
+
+    it('speaks the board’s words to the team', () => {
+      remembering('team');
+      const html = withStages();
+
+      expect(html).toContain('Carved');
+      expect(html).toContain('Holds');
+      expect(html).toContain('Waiting on a person');
+      expect(html).not.toContain('Waiting on a decision');
+    });
+
+    it.each([
+      ['client', 'client'],
+      ['nothing', null],
+      ['garbage', 'someone else'],
+    ])('speaks the client’s words where %s is remembered', (_name, stored) => {
+      remembering(stored);
+      const html = withStages();
+
+      expect(html).toContain('Planned');
+      expect(html).toContain('Delivered');
+      expect(html).toContain('Waiting on a decision');
+      expect(html).not.toContain('Carved');
+      expect(html).not.toContain('Holds');
+    });
+
+    it('words the line and the chart the same way, over time', () => {
+      remembering('team', null);
+      const html = render({ progress: progress({ now: { ...progress().now, likely: null, reason: 'no-pace' } }) });
+
+      expect(html).toContain('Nothing came to hold lately, so there is no forecast');
+      expect(html).toContain('3 of 4 capabilities hold.');
+      expect(html).toContain('>Hold</li>');
+    });
+
+    it('draws no switch of its own for it: only the Progress view switch', () => {
+      remembering('team');
+      const html = withStages();
+
+      expect(html.match(/role="group"/g)).toHaveLength(1);
+      expect(html).toContain('aria-label="Progress view"');
+      expect(html).not.toContain('Written for');
+    });
+  });
+
   describe('left on the stage view', () => {
     afterEach(() => vi.unstubAllGlobals());
 

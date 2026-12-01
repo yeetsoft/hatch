@@ -300,13 +300,19 @@ export interface ProgressHeader {
 }
 
 /** The reason there is no range, in a sentence. */
-function noRangeLine({ reason, needs }: AmbitionProgressNow): string {
-  if (reason === 'complete') return 'Every capability is delivered';
-  if (reason === 'no-pace') return 'Nothing was delivered lately, so there is no forecast';
+function noRangeLine({ reason, needs }: AmbitionProgressNow, reader: Reader): string {
+  if (reason === 'complete') return reader === 'client' ? 'Every capability is delivered' : completeWords(reader);
+  if (reason === 'no-pace') {
+    return reader === 'client'
+      ? 'Nothing was delivered lately, so there is no forecast'
+      : 'Nothing came to hold lately, so there is no forecast';
+  }
 
   const more = needs ?? 0;
+  const noun = more === 1 ? 'capability' : 'capabilities';
+  const verb = reader === 'client' ? 'be delivered' : 'hold';
 
-  return `Too early to say: ${more} more ${more === 1 ? 'capability' : 'capabilities'} must be delivered before there is a forecast`;
+  return `Too early to say: ${more} more ${noun} must ${verb} before there is a forecast`;
 }
 
 /** "16 – 30 November": the period the chip compares with, from the read's own
@@ -340,7 +346,11 @@ function changeLines(progress: AmbitionProgress, offsetMinutes: number): string[
 /** Everything the Progress section on an ambition's page says: its chip, its
     line, and the chip's tooltip. Every date and figure is the read's; "today"
     is the read's own `to`, not the browser's clock. */
-export function progressHeader(progress: AmbitionProgress, offsetMinutes: number): ProgressHeader {
+export function progressHeader(
+  progress: AmbitionProgress,
+  offsetMinutes: number,
+  reader: Reader = 'client',
+): ProgressHeader {
   const { likely } = progress.now;
   const now = new Date(progress.to);
 
@@ -348,7 +358,7 @@ export function progressHeader(progress: AmbitionProgress, offsetMinutes: number
     chip: progressChip(progress),
     line: likely
       ? `Likely done ${shortRange(likely, now, offsetMinutes)}, ${PACE[likely.basis]}`
-      : noRangeLine(progress.now),
+      : noRangeLine(progress.now, reader),
     period: periodWords(progress, offsetMinutes),
     changes: changeLines(progress, offsetMinutes),
   };

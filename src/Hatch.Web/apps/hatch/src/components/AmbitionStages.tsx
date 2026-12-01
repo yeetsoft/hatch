@@ -9,7 +9,8 @@ import type { AmbitionProgress } from '../types';
  * Every capability of an ambition under the stage its work has reached: five
  * columns, each headed by its name and how many stand in it, an empty one
  * drawn too. Which capability stands where, and what its card says, are
- * `lib/capabilityStages`'s answers; this places them. No issue key is drawn.
+ * `lib/capabilityStages`'s answers; this places them. A client reads no issue
+ * key: only the team's tooltip names each epic by its key.
  */
 export function AmbitionStages({ progress, reader = 'client' }: { progress: AmbitionProgress; reader?: Reader }) {
   return (
@@ -17,14 +18,14 @@ export function AmbitionStages({ progress, reader = 'client' }: { progress: Ambi
     <Callout.Group>
       <div className="hatch-capability-stages">
         {stageColumns(progress, reader).map((column) => (
-          <Column key={column.stage} column={column} />
+          <Column key={column.stage} column={column} reader={reader} />
         ))}
       </div>
     </Callout.Group>
   );
 }
 
-function Column({ column }: { column: StageColumn }) {
+function Column({ column, reader }: { column: StageColumn; reader: Reader }) {
   const headingId = useId();
 
   return (
@@ -38,7 +39,7 @@ function Column({ column }: { column: StageColumn }) {
         <ul className="hatch-capability-stages__cards" aria-labelledby={headingId}>
           {column.cards.map((card) => (
             <li key={card.id}>
-              <Card card={card} />
+              <Card card={card} reader={reader} />
             </li>
           ))}
         </ul>
@@ -49,7 +50,7 @@ function Column({ column }: { column: StageColumn }) {
 
 /** One capability's card, which takes focus so its tooltip opens from a
     keyboard too: the open epics serving it, by title. */
-function Card({ card }: { card: StageCard }) {
+function Card({ card, reader }: { card: StageCard; reader: Reader }) {
   const { id, open, anchorRef, describedBy, hover, focus } = useCallout();
 
   return (
@@ -71,7 +72,7 @@ function Card({ card }: { card: StageCard }) {
       <Callout id={id} anchor={anchorRef} open={open} heading={`Capability ${card.position}`}>
         {card.epics.map((epic) => (
           <p key={epic.key} className="hatch-ambition-card__tip-line">
-            {epic.title}
+            {reader === 'team' ? `${epic.key} ${epic.title}` : epic.title}
           </p>
         ))}
         {card.none !== null && <p className="hatch-ambition-card__tip-line">{card.none}</p>}
