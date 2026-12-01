@@ -142,7 +142,9 @@ as the board's: see
 When a top-level issue closes in a project with a repository that keeps a
 changelog file, the board files a task under it, `Record <KEY> in the
 changelog`, and the closed issue's history shows a `changelog_task_filed` event
-naming the task. The task never appears in the file itself. See
+naming the task. The task's text is the board's own, so it is stored as the
+task's Specification, names no writer, and leaves the description empty. The
+task never appears in the file itself. See
 [the lifecycle of a ticket](the-lifecycle-of-a-ticket#the-changelog-task).
 
 ## Rank and ordering

@@ -739,11 +739,11 @@ public class ProjectsController(
             return BadRequest($"{project.Key} has no reflection playbook row - add one on the Playbooks page first");
 
         var days = project.ReflectionCadenceDays ?? 30;
-        var (title, description, _) = ReflectionCadence.Describe(project.Key, days, time.GetUtcNow());
+        var (title, specification, _) = ReflectionCadence.Describe(project.Key, days, time.GetUtcNow());
 
         var issues = new IssuesController(db, ranks, actors, claims, caller, time, new ProjectAccess(db, actors)) { ControllerContext = ControllerContext };
         var created = await issues.CreateIssueAsync(
-            new IssueCreateRequest(id, "reflection", title, description, null, null, null),
+            new IssueCreateRequest(id, "reflection", title, null, null, null, null, Specification: specification),
             PriorityLevels.Normal, ct,
             statusId: row.FromStatusId,
             boardWrote: true);

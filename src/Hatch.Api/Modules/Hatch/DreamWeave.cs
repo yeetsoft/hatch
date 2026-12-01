@@ -55,12 +55,14 @@ public static partial class DreamWeave
         var sb = new StringBuilder();
         sb.AppendLine("# This epic does not exist yet");
         sb.AppendLine();
-        sb.AppendLine("It is to be woven from the Dream Board (the dreams at `/dreams`). This description is the brief for the weave, not the epic's own.");
+        sb.AppendLine("It is to be woven from the Dream Board (the dreams at `/dreams`). This Specification is the brief for the weave, not the epic's own.");
         sb.AppendLine();
         sb.AppendLine($"Mode: **{mode}**.");
 
         if (mode == "seed")
         {
+            sb.AppendLine();
+            sb.AppendLine("The person typed this seed. It is also the epic's description, and it is theirs: leave it as it is.");
             sb.AppendLine();
             foreach (var line in NewLine().Split(seed!)) sb.AppendLine(line.Length == 0 ? ">" : $"> {line}");
         }
@@ -83,13 +85,13 @@ public static partial class DreamWeave
         }
 
         sb.AppendLine();
-        sb.AppendLine("A dream whose `remandedFrom` is not empty was once an issue with work under it. The first key in `remandedFrom` is the root; the work is still filed in a deferred column. Read it with `hatch api GET /api/issues/<root>` and `hatch api GET \"/api/issues?ancestorKey=<root>\"` - the second leaves out the root itself. Treat what you read as the detail the dream's body summarizes, and say in the new epic's description which remanded tree it drew on.");
+        sb.AppendLine("A dream whose `remandedFrom` is not empty was once an issue with work under it. The first key in `remandedFrom` is the root; the work is still filed in a deferred column. Read it with `hatch api GET /api/issues/<root>` and `hatch api GET \"/api/issues?ancestorKey=<root>\"` - the second leaves out the root itself. Treat what you read as the detail the dream's body summarizes, and say in the new epic's Specification which remanded tree it drew on.");
         sb.AppendLine();
         sb.AppendLine("## Writing the epic");
         sb.AppendLine();
-        sb.AppendLine("Rewrite this description as the epic's own, quoting the dreams it rests on. A dream that bears on the epic but falls outside it becomes a story under it, or a comment on this ticket saying why not.");
+        sb.AppendLine("Rewrite this Specification as the epic's own, quoting the dreams it rests on. A dream that bears on the epic but falls outside it becomes a story under it, or a comment on this ticket saying why not.");
         sb.AppendLine();
-        sb.AppendLine("Replace the `Weave: ` title with one of a handful of words that says the thing itself. Open the description with a summary of at most three short paragraphs, before any heading, and quote the dreams after it. The rules for both are under \"How a ticket reads\" on the Issues page of the docs.");
+        sb.AppendLine("Replace the `Weave: ` title with one of a handful of words that says the thing itself. Open the Specification with a summary of at most three short paragraphs, before any heading, and quote the dreams after it. The rules for both are under \"How a ticket reads\" on the Issues page of the docs.");
         sb.AppendLine();
         sb.AppendLine("## Recording what you drew on");
         sb.AppendLine();

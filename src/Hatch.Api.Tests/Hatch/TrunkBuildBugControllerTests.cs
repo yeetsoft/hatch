@@ -33,10 +33,14 @@ public class TrunkBuildBugControllerTests
         Assert.Equal("Build failing on main", dto.Title);
         Assert.True(dto.Expedited);
         Assert.False(dto.Express);
-        Assert.Contains(Canonical, dto.Description);
-        Assert.Contains(row.Sha, dto.Description);
-        Assert.Contains("https://forge.example/checks/api", dto.Description);
-        Assert.Contains("https://forge.example/checks/CI", dto.Description);
+        Assert.Contains(Canonical, dto.Specification);
+        Assert.Contains(row.Sha, dto.Specification);
+        Assert.Contains("https://forge.example/checks/api", dto.Specification);
+        Assert.Contains("https://forge.example/checks/CI", dto.Specification);
+        Assert.Equal("", dto.Description);
+        Assert.Null(dto.DescriptionWrittenBy);
+        Assert.Null(dto.SpecificationWrittenBy);
+        Assert.Null(dto.SpecificationWrittenByKind);
 
         var inbox = await h.Db.Statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).FirstAsync();
         Assert.Equal(inbox.Id, dto.StatusId);

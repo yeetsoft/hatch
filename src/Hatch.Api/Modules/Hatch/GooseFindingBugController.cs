@@ -111,7 +111,8 @@ public class GooseFindingBugController(
             var issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
             var created = await issues.CreateIssueAsync(
                 new IssueCreateRequest(
-                    project.Id, "bug", FindingBugs.Title(finding), FindingBugs.Description(finding, options.Value), null, null, null),
+                    project.Id, "bug", FindingBugs.Title(finding), null, null, null, null,
+                    Specification: FindingBugs.Description(finding, options.Value)),
                 priority, ct,
                 preApproval: preApproval,
                 statusId: request?.StatusId, boardWrote: true);

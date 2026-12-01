@@ -178,9 +178,11 @@ the button and leaves every control as it was, ready to press again. While
 the epic is being filed the heading's gradient moves, and it stops when a
 refusal shows; under reduced motion it does not move at all.
 
+The brief the session reads is the epic's [Specification](issues#description-and-specification), written by the board and naming no writer. In seed mode the seed you typed is filed as the epic's description exactly as typed, with no quote marks and no sentence of the board's, and you are named as its writer; the session leaves it alone. The other three modes leave the description empty.
+
 What happens next happens off this page: the loop's epic-breakdown session
 reads the dreams the brief points at, gives the epic a title of its own in
-place of `Weave: <seed>`, rewrites its description to open with a summary and
+place of `Weave: <seed>`, writes the epic's Specification to open with a summary and
 quote the dreams after it, files its stories, and records which dreams it drew
 on - which
 is what puts a **woven into** chip on each of them, the same chip a dream
@@ -188,7 +190,7 @@ gets from any other issue drawing on it (see [above](#woven-into-an-issue)).
 Nothing on the Dream Board itself is edited by that session.
 
 A remanded dream brings its tree with it. The session reads the shelved work
-through the issue routes, names that tree in the epic's description, and moves
+through the issue routes, names that tree in the epic's Specification, and moves
 nothing out of its deferred column.
 
 It is a person's press, not a key's: weaving spends a breakdown session at
@@ -241,9 +243,13 @@ refusal shows beside the pill and leaves every control as it was. While the
 draft is being filed the heading's gradient moves, as the weave's does, and
 under reduced motion it does not move at all.
 
-**On the draft's page** the words are in the description, quoted, and each file
-is linked from it, so the files are in the list of attachments under it. A
-video is a download row there: no player is built for it.
+**On the draft's page** the description is your words exactly as you typed them, with
+each file's link added after them, so the files are in the list of attachments
+under it. You are named as its writer, since every word is yours. The draft has no
+Specification, so the shaping session is handed your words as its brief. A draft
+filed from dreams alone, with no words and no files, has an empty description: the
+dreams reach the session through the brief, not through the text. A video is a
+download row there: no player is built for it.
 
 What happens next happens off this page: the loop's shaping session is told
 what the draft was given, reads the words, the dreams and the files, and shapes

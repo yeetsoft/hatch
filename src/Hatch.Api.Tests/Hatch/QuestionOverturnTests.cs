@@ -37,13 +37,16 @@ public class QuestionOverturnTests
         Assert.Equal(story.Id, task.ParentId);
         Assert.Equal(story.Id, task.FiledFromId);
         Assert.Equal("Bring AER-1 in line with the answer", task.Title);
-        Assert.Contains($"question {question.Id}", task.Description);
-        Assert.Contains("AER-1", task.Description);
-        Assert.Contains("Keep the first store", task.Description);
-        Assert.Contains("Use the other store", task.Description);
-        Assert.Contains("2026-11-18", task.Description);
-        Assert.Contains("Bring the work in line with the answer.", task.Description);
-        Assert.Contains("> Which store should it use?", task.Description);
+        Assert.Contains($"question {question.Id}", task.Specification);
+        Assert.Contains("AER-1", task.Specification);
+        Assert.Contains("Keep the first store", task.Specification);
+        Assert.Contains("Use the other store", task.Specification);
+        Assert.Contains("2026-11-18", task.Specification);
+        Assert.Contains("Bring the work in line with the answer.", task.Specification);
+        Assert.Contains("> Which store should it use?", task.Specification);
+        Assert.Equal("", task.Description);
+        Assert.Null(task.DescriptionWrittenBy);
+        Assert.Null(task.SpecificationWrittenBy);
         Assert.Contains(task.Events, e => e.Kind == EfHatchIssueEvent.Created);
 
         Assert.Empty(await Questions.Open(h.Db).ToListAsync());
@@ -142,8 +145,8 @@ public class QuestionOverturnTests
 
         var task = await h.Db.Issues.SingleAsync(i => i.FiledFromId == story.Id);
         Assert.Equal(overturn.TaskKey, $"AER-{task.Number}");
-        Assert.Contains("The loop decided: Went with the first store anyway.", task.Description);
-        Assert.Contains("Use the other store", task.Description);
+        Assert.Contains("The loop decided: Went with the first store anyway.", task.Specification);
+        Assert.Contains("Use the other store", task.Specification);
 
         var answers = overturn.Question.Answers;
         Assert.Equal(2, answers.Count);

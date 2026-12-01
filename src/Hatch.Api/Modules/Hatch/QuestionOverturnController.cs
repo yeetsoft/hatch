@@ -146,7 +146,7 @@ public class QuestionOverturnController(
                 Number = taskNumber,
                 Type = "task",
                 Title = title,
-                Description = description,
+                Specification = description,
                 StatusId = status.Id,
                 ParentId = parentId,
                 FiledFromId = issue.Id,

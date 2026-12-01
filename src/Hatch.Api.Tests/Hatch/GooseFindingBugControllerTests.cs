@@ -37,7 +37,7 @@ public class GooseFindingBugControllerTests
     }
 
     [Fact]
-    public async Task TheBugsDescription_NamesNoWriter_ItIsTheBoardsOwnText()
+    public async Task TheBugsText_IsTheSpecification_NamesNoWriter_AndTheDescriptionIsEmpty()
     {
         var h = await NewAsync();
         var finding = await h.FindingAsync("train-ready", "AER", "AER-12", h.ProjectId);
@@ -45,7 +45,10 @@ public class GooseFindingBugControllerTests
         Value(await h.Bug.PostBug(finding.Id, null, default));
 
         var bug = await h.Db.Issues.AsNoTracking().SingleAsync();
-        Assert.NotEmpty(bug.Description);
+        Assert.NotEmpty(bug.Specification);
+        Assert.Null(bug.SpecificationWrittenBy);
+        Assert.Null(bug.SpecificationWrittenByKind);
+        Assert.Equal("", bug.Description);
         Assert.Null(bug.DescriptionWrittenBy);
         Assert.Null(bug.DescriptionWrittenByKind);
     }
@@ -251,9 +254,9 @@ public class GooseFindingBugControllerTests
 
         var dto = Value(await h.Bug.PostBug(finding.Id, null, default));
 
-        Assert.Contains("cleared", dto.Description);
-        Assert.Contains($"{Now.AddMinutes(-5):O}", dto.Description);
-        Assert.Contains("cause", dto.Description);
+        Assert.Contains("cleared", dto.Specification);
+        Assert.Contains($"{Now.AddMinutes(-5):O}", dto.Specification);
+        Assert.Contains("cause", dto.Specification);
     }
 
     [Fact]
@@ -264,7 +267,7 @@ public class GooseFindingBugControllerTests
 
         var dto = Value(await h.Bug.PostBug(finding.Id, null, default));
 
-        Assert.DoesNotContain("cleared", dto.Description);
+        Assert.DoesNotContain("cleared", dto.Specification);
     }
 
     // ---- The title ----
@@ -327,7 +330,7 @@ public class GooseFindingBugControllerTests
         var h = await NewAsync();
         var finding = await h.FindingAsync("train-ready", "AER", "AER-12", h.ProjectId);
 
-        var description = Value(await h.Bug.PostBug(finding.Id, null, default)).Description;
+        var description = Value(await h.Bug.PostBug(finding.Id, null, default)).Specification;
 
         var order = new[]
         {
@@ -349,7 +352,7 @@ public class GooseFindingBugControllerTests
         var h = await NewAsync();
         var finding = await h.FindingAsync("train-ready", "AER", "AER-12", h.ProjectId);
 
-        var description = Value(await h.Bug.PostBug(finding.Id, null, default)).Description;
+        var description = Value(await h.Bug.PostBug(finding.Id, null, default)).Specification;
 
         Assert.DoesNotContain("{", description);
         Assert.DoesNotContain("http", description);
@@ -362,8 +365,8 @@ public class GooseFindingBugControllerTests
         var questions = await h.FindingAsync("questions-waiting", "board", "board", h.ProjectId);
         var claims = await h.FindingAsync("claim-repeating", "AER-7", "41", h.ProjectId);
 
-        var hours = Value(await h.Bug.PostBug(questions.Id, null, default)).Description;
-        var count = Value(await h.Bug.PostBug(claims.Id, null, default)).Description;
+        var hours = Value(await h.Bug.PostBug(questions.Id, null, default)).Specification;
+        var count = Value(await h.Bug.PostBug(claims.Id, null, default)).Specification;
 
         Assert.Contains($"{new HatchOptions().GooseQuestionHours} hours", hours);
         Assert.Contains($"{new HatchOptions().GooseRepeatClaims} claims", count);

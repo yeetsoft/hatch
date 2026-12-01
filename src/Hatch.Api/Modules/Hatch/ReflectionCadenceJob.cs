@@ -55,7 +55,7 @@ public class ReflectionCadenceJob(HatchContext db, RankService ranks, TimeProvid
             }
 
             var windowEnd = ReflectionCadence.NextDue(project.ReflectionCadenceDays, project.ReflectionLastPeriodStart, now)!.Value;
-            var (title, description, _) = ReflectionCadence.Describe(project.Key, project.ReflectionCadenceDays!.Value, windowEnd);
+            var (title, specification, _) = ReflectionCadence.Describe(project.Key, project.ReflectionCadenceDays!.Value, windowEnd);
 
             var filed = false;
             for (var attempt = 1; !filed; attempt++)
@@ -68,7 +68,7 @@ public class ReflectionCadenceJob(HatchContext db, RankService ranks, TimeProvid
                     Number = current.NextIssueNumber,
                     Type = "reflection",
                     Title = title,
-                    Description = description,
+                    Specification = specification,
                     StatusId = row.FromStatusId,
                     ParentId = null,
                     Rank = await ranks.BottomAsync(row.FromStatusId, ct),

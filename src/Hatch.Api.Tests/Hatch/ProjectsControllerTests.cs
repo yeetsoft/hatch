@@ -2350,8 +2350,12 @@ public class ProjectsControllerTests
 
         Assert.Equal("reflection", filed.Type);
         Assert.Equal(todo.Id, filed.StatusId);
-        Assert.Contains(Now.AddDays(-30).ToString("yyyy-MM-dd"), filed.Description);
-        Assert.Contains(Now.ToString("yyyy-MM-dd"), filed.Description);
+        Assert.Contains(Now.AddDays(-30).ToString("yyyy-MM-dd"), filed.Specification);
+        Assert.Contains(Now.ToString("yyyy-MM-dd"), filed.Specification);
+        Assert.Equal("", filed.Description);
+        Assert.Null(filed.DescriptionWrittenBy);
+        Assert.Null(filed.SpecificationWrittenBy);
+        Assert.Null(filed.SpecificationWrittenByKind);
         IssueKey.TryParse(filed.Key, out var projectKey, out var number);
         var filedId = (await h.Db.Issues.WithKey(projectKey, number).SingleAsync()).Id;
         Assert.Equal(filedId, (await h.Db.Projects.FindAsync(created.Id))!.ReflectNowIssueId);
@@ -2367,7 +2371,7 @@ public class ProjectsControllerTests
 
         var filed = Value(await h.Projects.PostReflect(created.Id, default));
 
-        Assert.Contains(Now.AddDays(-7).ToString("yyyy-MM-dd"), filed.Description);
+        Assert.Contains(Now.AddDays(-7).ToString("yyyy-MM-dd"), filed.Specification);
     }
 
     [Fact]
