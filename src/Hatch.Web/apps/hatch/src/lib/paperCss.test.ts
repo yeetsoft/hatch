@@ -65,6 +65,6 @@ describe('the paper', () => {
     expect(rule('.hatch-paper .hatch-ambition-swatch.hatch-ambition-in-flight')).toContain('background: var(--card);');
     expect(rule('.hatch-paper .hatch-ambition-swatch.hatch-ambition-waiting')).toContain('double');
     expect(rule('.hatch-paper .hatch-ambition-swatch.hatch-ambition-not-started')).toContain('dashed');
-    expect(rule('.hatch-paper .hatch-ambition-card__dot--waiting')).toContain('double');
+    expect(rule('.hatch-paper .hatch-capability-dot--waiting')).toContain('double');
   });
 });

@@ -2,6 +2,7 @@ import { useId, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Callout, useCallout } from '@hatch/ui';
 import { Chip } from './AmbitionForecast';
+import { CapabilityDot } from './CapabilityDot';
 import {
   capabilityDots,
   countLine,
@@ -10,7 +11,7 @@ import {
   nowChip,
   reasonLine,
   sinceStart,
-  type CapabilityDot,
+  type CardDot,
 } from '../lib/ambitionCards';
 import { forecastChip } from '../lib/ambitionForecast';
 import type { Reader } from '../lib/reportSettings';
@@ -178,15 +179,15 @@ function Card({
   );
 }
 
-/** One capability's numbered dot. The number is inside it, so it is told apart
-    without its colour; hovering or focusing it opens the capability's words. */
-function Dot({ dot }: { dot: CapabilityDot }) {
+/** A card's dot: hovering or focusing it opens the capability's words. */
+function Dot({ dot }: { dot: CardDot }) {
   const { id, open, anchorRef, describedBy, hover, focus } = useCallout();
 
   return (
     <>
-      <span
-        className={`hatch-ambition-card__dot hatch-ambition-card__dot--${dot.tone}`}
+      <CapabilityDot
+        state={dot.state}
+        number={dot.number}
         ref={anchorRef as RefObject<HTMLSpanElement>}
         tabIndex={0}
         role="img"
@@ -194,9 +195,7 @@ function Dot({ dot }: { dot: CapabilityDot }) {
         aria-describedby={describedBy}
         {...hover}
         {...focus}
-      >
-        {dot.number}
-      </span>
+      />
       <Callout id={id} anchor={anchorRef} open={open} heading={dot.heading}>
         {dot.body.map((line, i) => (
           <p key={i} className="hatch-ambition-card__tip-line">

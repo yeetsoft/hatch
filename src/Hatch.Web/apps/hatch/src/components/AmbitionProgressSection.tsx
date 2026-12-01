@@ -1,24 +1,28 @@
-import type { RefObject } from 'react';
-import { Callout, useCallout } from '@hatch/ui';
+import { useState, type RefObject } from 'react';
+import { Callout, SegmentedControl, useCallout } from '@hatch/ui';
 import { Chip } from './AmbitionForecast';
 import { AmbitionProgressChart } from './AmbitionProgressChart';
+import { AmbitionStages } from './AmbitionStages';
 import { IssueSection } from './IssueSection';
 import { fromImplementation } from '../lib/columns';
 import { progressHeader, type ProgressHeader } from '../lib/ambitionForecast';
+import { readProgressView, writeProgressView, type ProgressView } from '../lib/capabilityStages';
 import type { AmbitionProgress, Issue, Status } from '../types';
 
 /**
  * An ambition's likely finish, right under its header card: a chip saying how
  * far the likely finish moved over the last two weeks, one line saying when it
- * is likely done, or why there is no forecast, and under them the chart of
- * capabilities delivered over time.
+ * is likely done, or why there is no forecast. Under them a switch picks one of
+ * two views: the chart of capabilities delivered over time, or every capability
+ * under the stage its work has reached. The browser remembers which.
  *
  * Drawn only for an ambition whose column is the implementation column or one
  * right of it - work has begun there, so a forecast means something. Every date
  * and figure is the read's; `lib/ambitionForecast`'s `progressHeader` words
- * the row, `lib/ambitionProgressChart` works out the chart, and this places
- * them. The read is `GET /api/ambitions/progress`, held by the page and
- * tolerant of failure, so the rest of the page draws either way.
+ * the row, `lib/ambitionProgressChart` works out the chart,
+ * `lib/capabilityStages` the columns, and this places them. The read is
+ * `GET /api/ambitions/progress`, held by the page and tolerant of failure, so
+ * the rest of the page draws either way.
  */
 export function AmbitionProgressSection({
   issue,
@@ -46,8 +50,36 @@ export function AmbitionProgressSection({
           <p className="hatch-ambition-progress__line">{header.line}</p>
         </div>
       )}
-      {!error && progress && <AmbitionProgressChart progress={progress} offsetMinutes={offsetMinutes} />}
+      {!error && progress && <Views progress={progress} offsetMinutes={offsetMinutes} />}
     </IssueSection>
+  );
+}
+
+const VIEWS: readonly { value: ProgressView; label: string }[] = [
+  { value: 'time', label: 'Over time' },
+  { value: 'stage', label: 'By stage' },
+];
+
+/** The switch, and under it the view it is set to. A component of its own
+    because the section returns early, ahead of where a hook could be called. */
+function Views({ progress, offsetMinutes }: { progress: AmbitionProgress; offsetMinutes: number }) {
+  const [view, setView] = useState(readProgressView);
+  const choose = (next: ProgressView) => {
+    setView(next);
+    writeProgressView(next);
+  };
+
+  return (
+    <>
+      <div className="hatch-ambition-progress__views">
+        <SegmentedControl label="Progress view" options={VIEWS} value={view} onSelect={choose} />
+      </div>
+      {view === 'time' ? (
+        <AmbitionProgressChart progress={progress} offsetMinutes={offsetMinutes} />
+      ) : (
+        <AmbitionStages progress={progress} />
+      )}
+    </>
   );
 }
 

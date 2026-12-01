@@ -416,7 +416,7 @@ body,
 }
 
 /* A waiting dot's ring is doubled, which grayscale keeps. */
-.hatch-paper .hatch-ambition-card__dot--waiting {
+.hatch-paper .hatch-capability-dot--waiting {
   border: 4px double var(--capability-waiting);
 }
 

@@ -20,7 +20,7 @@ import type {
 type Segment = (typeof SEGMENTS)[number];
 
 /** Each state's capability-bar class: the dot is the colour the bar gives it. */
-const CLASS_OF: Record<CapabilityState, Segment['cls']> = {
+export const CLASS_OF: Record<CapabilityState, Segment['cls']> = {
   delivered: 'holds',
   'in-progress': 'in-flight',
   waiting: 'waiting',
@@ -59,7 +59,7 @@ export function writtenName(capability: Pick<AmbitionProgressCapability, 'shortN
 }
 
 /** One numbered dot of a card. */
-export interface CapabilityDot {
+export interface CardDot {
   id: number;
   /** The number inside it: the capability's position. */
   number: number;
@@ -80,7 +80,7 @@ export interface CapabilityDot {
 }
 
 /** A card's dots, one for each capability, in position order. */
-export function capabilityDots(row: AmbitionReportRow, reader: Reader): CapabilityDot[] {
+export function capabilityDots(row: AmbitionReportRow, reader: Reader): CardDot[] {
   return [...row.progress.capabilities]
     .sort((a, b) => a.position - b.position)
     .map((capability) => {
