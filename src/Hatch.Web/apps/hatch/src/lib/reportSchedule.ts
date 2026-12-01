@@ -34,6 +34,8 @@ export interface RowFields {
   /** `HH:mm`, on the reader's clock. */
   at: string;
   writtenFor: 'client' | 'team';
+  /** Whether each post also attaches the report as a PDF. */
+  attachPdf: boolean;
 }
 
 /** What a room ticked for the first time starts on: the mock's, and Client is the report's own default. */
@@ -43,6 +45,7 @@ export const DEFAULT_FIELDS: RowFields = {
   weekday: 'friday',
   at: '09:00',
   writtenFor: 'client',
+  attachPdf: false,
 };
 
 /** The weekday's name as a person reads it. */
@@ -114,6 +117,7 @@ export function rowFromRoom(row: ChatReportScheduleRow, zone: string): RowFields
       weekday: stored ? (schedule.weekday as Weekday) : DEFAULT_FIELDS.weekday,
       at: schedule.at,
       writtenFor: schedule.writtenFor,
+      attachPdf: schedule.attachPdf,
     };
   }
 
@@ -124,6 +128,7 @@ export function rowFromRoom(row: ChatReportScheduleRow, zone: string): RowFields
     weekday: when.weekday.toLowerCase() as Weekday,
     at: `${TWO(when.hour)}:${TWO(when.minute)}`,
     writtenFor: schedule.writtenFor,
+    attachPdf: schedule.attachPdf,
   };
 }
 
@@ -145,7 +150,8 @@ export function rowChanged(initial: RowFields, current: RowFields): boolean {
     initial.every !== current.every ||
     initial.weekday !== current.weekday ||
     initial.at !== current.at ||
-    initial.writtenFor !== current.writtenFor
+    initial.writtenFor !== current.writtenFor ||
+    initial.attachPdf !== current.attachPdf
   );
 }
 
@@ -216,7 +222,8 @@ export const SCHEDULE_UNREAD = 'Could not read the report schedule.';
 
 /**
  * A room's schedule as one line on its card: "Progress report: every 2 weeks on Friday at 09:00,
- * written for the client. Next post Friday 29 January." Day and time are on the reader's clock; where
+ * written for the client. Next post Friday 29 January." Where the schedule attaches the PDF, the
+ * sentence ends "written for the client, with the PDF." Day and time are on the reader's clock; where
  * the schedule was set in another zone, the line says which. The next post is the server's instant,
  * only worded here.
  */
@@ -230,7 +237,9 @@ export function scheduleLine(row: ChatReportScheduleRow, zone: string, now: Date
   const next = `${post.weekday} ${dayWords(post, partsIn(now, zone).year)}`;
   const elsewhere = schedule.timeZone !== zone ? ` Set in ${schedule.timeZone} time.` : '';
 
-  return `Progress report: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.writtenFor}.${elsewhere} Next post ${next}.`;
+  const pdf = fields.attachPdf ? ', with the PDF' : '';
+
+  return `Progress report: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.writtenFor}${pdf}.${elsewhere} Next post ${next}.`;
 }
 
 /** The last scheduled post that went out, and what it covered: "Last post 15 January, covering 2 – 15

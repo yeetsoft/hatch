@@ -1383,7 +1383,10 @@ export const getReportNextPost = (
   const params = new URLSearchParams({ every: String(q.every), weekday: q.weekday, at: q.at, timeZone: q.timeZone });
   return fetchJson<ChatReportNextPost>(`/api/chat/rooms/${seg(String(roomId))}/report-schedule/next?${params}`);
 };
-export const postReportNow = (roomId: number, body: { writtenFor: 'client' | 'team'; every: number; timeZone: string }) =>
+export const postReportNow = (
+  roomId: number,
+  body: { writtenFor: 'client' | 'team'; every: number; timeZone: string; attachPdf: boolean },
+) =>
   fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/report`, { method: 'POST', ...asJson(body) });
 
 /**

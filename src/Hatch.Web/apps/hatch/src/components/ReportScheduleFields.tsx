@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { SegmentedControl } from '@hatch/ui';
 import {
   EVERY_CHOICES,
@@ -15,7 +16,7 @@ const WRITTEN_FOR = [
 ];
 
 /**
- * One room's schedule: Every, On, At and Written for, and under them the "Next post" line. Every
+ * One room's schedule: Every, On, At and Written for, the tick for the PDF, and under them the "Next post" line. Every
  * control is named for its room, so a screen reader says which room's time it is on. It is the
  * component the report's dialog draws for each ticked room, and the one a room's own card opens.
  *
@@ -95,6 +96,22 @@ export function ReportScheduleFields({
             onSelect={(writtenFor) => set({ writtenFor })}
           />
         </div>
+      </div>
+
+      <div className="hatch-report-schedule-attach">
+        <label className="hatch-report-schedule-attach__tick">
+          <input
+            type="checkbox"
+            aria-label={`Attach the PDF, ${room}`}
+            checked={value.attachPdf}
+            onChange={(event) => set({ attachPdf: event.target.checked })}
+          />
+          <span>Attach the PDF, for people in the room who cannot sign in to Hatch</span>
+        </label>
+        <p className="hatch-report-schedule-attach__note text-muted">
+          Needs the <code>files:write</code> permission on the Slack app.{' '}
+          <Link to="/docs/hatch-in-slack#the-pdf">About the PDF</Link>
+        </p>
       </div>
 
       {/* Announced when it changes: the read lands after the field that asked for it. */}

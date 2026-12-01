@@ -119,6 +119,21 @@ public class AmbitionReportScheduleTests(ITestOutputHelper output)
             Assert.Contains("Friday", next);
             Assert.Contains("at 09:00", next);
 
+            // The PDF tick is drawn for the ticked room, named for it, and off until it is ticked.
+            await harness.WaitForVisibleAsync(deadline, PdfSelector(First));
+            Assert.False(await CheckedAsync(harness, deadline, PdfSelector(First)), "the PDF tick opened ticked");
+            var pdfNote = await harness.EvaluateAsync<string>(
+                deadline, "reading the PDF note",
+                "() => document.querySelector('[aria-modal=\"true\"] .hatch-report-schedule-attach__note').textContent.trim()");
+            Assert.Contains("files:write", pdfNote);
+            Assert.Equal(
+                "/docs/hatch-in-slack#the-pdf",
+                await harness.EvaluateAsync<string>(
+                    deadline, "reading the PDF link",
+                    "() => document.querySelector('[aria-modal=\"true\"] .hatch-report-schedule-attach__note a').getAttribute('href')"));
+            await harness.ClickAsync(deadline, PdfSelector(First));
+            Assert.True(await CheckedAsync(harness, deadline, PdfSelector(First)));
+
             var fields = await MeasureAsync(harness, deadline);
             output.WriteLine($"{profileName} light, ticked: {fields}");
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-schedule-{profileName}-light")}");
@@ -136,6 +151,7 @@ public class AmbitionReportScheduleTests(ITestOutputHelper output)
             Assert.Equal("friday", set.GetProperty("weekday").GetString());
             Assert.Equal("09:00", set.GetProperty("at").GetString());
             Assert.Equal("client", set.GetProperty("writtenFor").GetString());
+            Assert.True(set.GetProperty("attachPdf").GetBoolean(), "the PDF tick was not saved");
             var zone = await harness.EvaluateAsync<string>(deadline, "reading the browser's zone", "() => Intl.DateTimeFormat().resolvedOptions().timeZone");
             Assert.Equal(zone, set.GetProperty("timeZone").GetString());
             Assert.Equal(JsonValueKind.Null, saved.Single(r => r.GetProperty("channelName").GetString() == "client-news").GetProperty("schedule").ValueKind);
@@ -145,11 +161,13 @@ public class AmbitionReportScheduleTests(ITestOutputHelper output)
             await OpenDialogAsync(harness, deadline);
             await harness.WaitForVisibleAsync(deadline, FieldSelector("Every", First));
             Assert.Equal("4", await ValueAsync(harness, deadline, FieldSelector("Every", First)));
+            Assert.True(await CheckedAsync(harness, deadline, PdfSelector(First)), "a second look did not find the PDF tick ticked");
             Assert.Equal(1, (await MeasureAsync(harness, deadline)).GetProperty("ticked").GetInt32());
 
             await TickAsync(harness, deadline, Second);
             await harness.WaitForVisibleAsync(deadline, FieldSelector("Every", Second));
             Assert.Equal("2", await ValueAsync(harness, deadline, FieldSelector("Every", Second)));
+            Assert.False(await CheckedAsync(harness, deadline, PdfSelector(Second)), "a room ticked for the first time started with the PDF on");
             await NextPostAsync(harness, deadline, Second);
 
             var both = await MeasureAsync(harness, deadline);
@@ -215,7 +233,13 @@ public class AmbitionReportScheduleTests(ITestOutputHelper output)
     }
 
     private static Task TickAsync(E2eHarness harness, Deadline deadline, string room) =>
-        harness.ClickAsync(deadline, $"{Dialog} .hatch-report-schedule__room:has-text(\"{room}\") input[type=checkbox]");
+        harness.ClickAsync(deadline, $"{Dialog} .hatch-report-schedule__room:has-text(\"{room}\") .hatch-report-schedule__tick input[type=checkbox]");
+
+    private static async Task<bool> CheckedAsync(E2eHarness harness, Deadline deadline, string selector) =>
+        await harness.EvaluateOnAsync<bool>(deadline, $"reading {selector}", selector, "(e) => e.checked");
+
+    /// <summary>The room's own <b>Attach the PDF</b> tick, found by its accessible name.</summary>
+    private static string PdfSelector(string room) => $"{Dialog} {FieldSelector("Attach the PDF", room)}";
 
     private static Task<string> ValueAsync(E2eHarness harness, Deadline deadline, string selector) =>
         harness.EvaluateOnAsync<string>(deadline, $"reading {selector}", selector, "(e) => e.value");
@@ -256,7 +280,7 @@ public class AmbitionReportScheduleTests(ITestOutputHelper output)
           const panel = dialog.querySelector('.hatch-modal__body') ?? dialog;
           return {
             rooms: rooms.length,
-            ticked: rooms.filter((r) => r.querySelector('input[type=checkbox]').checked).length,
+            ticked: rooms.filter((r) => r.querySelector('.hatch-report-schedule__tick input[type=checkbox]').checked).length,
             names: rooms.map((r) => r.querySelector('.hatch-report-schedule__name').textContent.trim()),
             carries: rooms.map((r) => r.querySelector('.hatch-report-schedule__carries').textContent.trim()),
             scope: dialog.querySelector('.hatch-report-schedule__scope').textContent.trim(),

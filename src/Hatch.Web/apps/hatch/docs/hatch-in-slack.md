@@ -863,13 +863,15 @@ The Chat screen shows each room's schedule on its own card, under the projects
 and apart from the four switches. A schedule is not a fifth switch: it has a day
 and a time, and it posts whatever the switches say. The line reads **Progress
 report: every 2 weeks on Friday at 09:00, written for the client. Next post
-Friday 29 January.** A room with none reads **No progress report is
+Friday 29 January.** Where it attaches the PDF, it reads **…written for the
+client, with the PDF. Next post…**. A room with none reads **No progress report is
 scheduled.** Where the room has had a scheduled post, the line goes on with
 **Last post 15 January, covering 2 – 15 January.**
 
 **Edit**, or **Schedule the report** where there is none, opens the same fields
-the report's dialog draws, for this one room: how often, the weekday, the time
-and who it is written for, with the same "Next post" line from the server.
+the report's dialog draws, for this one room: how often, the weekday, the time,
+who it is written for and whether to attach [the PDF](#the-pdf), with the same
+"Next post" line from the server.
 **Save** writes it, **Remove schedule** removes it, and **Cancel** leaves it as
 it was. A refused write shows as a sentence on the card, and the fields stay
 open.
@@ -1021,7 +1023,9 @@ one now does not post it: see below.
 A schedule and [Post one now](#post-one-now) can attach the report as a PDF, so
 the room gets it as a file as well as a message. Ask for it with `attachPdf` on
 either [route](api-reference#chat). The fields on the Chat screen and on the
-report do not ask for it, so saving a schedule there turns it off.
+report ask for it with a tick, **Attach the PDF, for people in the room who
+cannot sign in to Hatch**, which is off until someone ticks it. Under it a line
+says the Slack app needs the `files:write` permission.
 
 - **It is made once, when the message is queued.** It covers the same projects
   and period as the message, for the same reader, with days counted in the same

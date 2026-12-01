@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ReportScheduleFields } from './ReportScheduleFields';
 import { ReportScheduleForm } from './ReportScheduleDialog';
 import { ReportToolbar } from './ReportToolbar';
-import { DEFAULT_FIELDS } from '../lib/reportSchedule';
+import { DEFAULT_FIELDS, type RowFields } from '../lib/reportSchedule';
 import type { Project } from '../types';
 
 /* No DOM runner: a static render shows each piece before its read lands. What the dialog does with
@@ -14,16 +14,18 @@ vi.mock('../lib/clientLogger', () => ({ clientLogger: { info() {}, warn() {}, er
 
 const NOW = new Date('2027-01-20T12:00:00Z');
 
-const fields = (room: string) =>
+const fields = (room: string, over: Partial<RowFields> = {}) =>
   renderToStaticMarkup(
-    <ReportScheduleFields
-      roomId={7}
-      room={room}
-      value={{ ...DEFAULT_FIELDS, ticked: true }}
-      onChange={() => {}}
-      zone="Europe/Berlin"
-      now={NOW}
-    />,
+    <MemoryRouter>
+      <ReportScheduleFields
+        roomId={7}
+        room={room}
+        value={{ ...DEFAULT_FIELDS, ticked: true, ...over }}
+        onChange={() => {}}
+        zone="Europe/Berlin"
+        now={NOW}
+      />
+    </MemoryRouter>,
   );
 
 describe("one room's schedule fields", () => {
@@ -52,6 +54,24 @@ describe("one room's schedule fields", () => {
     expect(out).toContain('aria-label="Written for, #spotlite-updates"');
   });
 
+  it('has a tick to attach the PDF, named for its room and off by default', () => {
+    const out = fields('#spotlite-updates');
+
+    expect(out).toContain('Attach the PDF, for people in the room who cannot sign in to Hatch');
+    expect(out).toMatch(/<input type="checkbox" aria-label="Attach the PDF, #spotlite-updates"(?![^>]*checked)/);
+  });
+
+  it('shows the tick on where the schedule attaches the PDF', () => {
+    expect(fields('#a', { attachPdf: true })).toMatch(/aria-label="Attach the PDF, #a"[^>]*checked=""/);
+  });
+
+  it('says the Slack app needs files:write, with a link to the docs on the PDF', () => {
+    const out = fields('#a');
+
+    expect(out).toContain('<code>files:write</code>');
+    expect(out).toContain('href="/docs/hatch-in-slack#the-pdf"');
+  });
+
   it('says it is working the next post out, in a line announced when it changes', () => {
     const out = fields('#a');
 
@@ -59,7 +79,6 @@ describe("one room's schedule fields", () => {
     expect(out).toMatch(/aria-live="polite"/);
     expect(out).toContain('Next post: working it out');
   });
-
 });
 
 const project = { id: 1, key: 'SPO', name: 'Spotlite', color: null, icon: null, logoUpdatedAt: null } as Project;

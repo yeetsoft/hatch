@@ -1068,7 +1068,11 @@ narrow screen, and under a touch screen each control is at least 44px tall.
   Slack room that carries a project in the tab's scope, from `GET /api/chat/report-schedules`, each with
   a tick box, the channel's name and what it carries. Tick a room and choose **Every** (week, 2 weeks
   or 4 weeks), **On** (a weekday), **At** (a time) and **Written for** (Client or Team); a room ticked
-  for the first time starts on 2 weeks, Friday, 09:00 and Client. Under the fields a line reads "Next
+  for the first time starts on 2 weeks, Friday, 09:00 and Client. Under those is a tick, **Attach the
+  PDF, for people in the room who cannot sign in to Hatch**: ticked, each post carries the report as a
+  file as well as a message, and Save and **Post one now** send it as `attachPdf`. It is off unless
+  ticked, it needs the `files:write` permission on the Slack app, and the room's card on the Chat
+  screen has the same tick; see [the PDF](hatch-in-slack#the-pdf). Under the fields a line reads "Next
   post: Friday 29 January at 09:00, covering 16 – 29 January." It is the server's own reckoning, read
   again each time a field changes; where the read fails the line says so and **Save** still works.
   Times are shown and typed in your own time zone, and the browser's zone name goes with each save. A

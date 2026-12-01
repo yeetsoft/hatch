@@ -140,6 +140,7 @@ export function ReportScheduleForm({
               at: f.at,
               timeZone: zone,
               writtenFor: f.writtenFor,
+              attachPdf: f.attachPdf,
             });
           } else {
             await deleteReportSchedule(row.roomId);
@@ -175,7 +176,12 @@ export function ReportScheduleForm({
       ticked.map(async (row) => {
         const f = fields[row.roomId];
         try {
-          const answer = await postReportNow(row.roomId, { writtenFor: f.writtenFor, every: f.every, timeZone: zone });
+          const answer = await postReportNow(row.roomId, {
+            writtenFor: f.writtenFor,
+            every: f.every,
+            timeZone: zone,
+            attachPdf: f.attachPdf,
+          });
           return { roomId: row.roomId, note: { text: postedSentence(answer), refused: !answer.queued } };
         } catch (err) {
           return { roomId: row.roomId, note: { text: message(err), refused: true } };

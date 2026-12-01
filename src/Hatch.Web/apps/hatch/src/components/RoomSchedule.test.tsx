@@ -32,6 +32,7 @@ const scheduled = row({
     at: '09:00',
     timeZone: 'Europe/Berlin',
     writtenFor: 'client',
+    attachPdf: false,
     setBy: 'Someone',
     setAt: '2027-01-01T00:00:00Z',
     nextPostAt: '2027-01-29T08:00:00Z',
@@ -64,6 +65,15 @@ describe("a room's schedule on its card", () => {
     expect(html).toMatch(/>Edit</);
     expect(html).not.toContain('Schedule the report');
     expect(html).not.toContain('Last post');
+  });
+
+  it('says the report comes with the PDF where the schedule attaches one', () => {
+    const withPdf = { ...scheduled, schedule: { ...scheduled.schedule!, attachPdf: true } };
+
+    expect(draw({ kind: 'read', row: withPdf })).toContain(
+      'written for the client, with the PDF. Next post Friday 29 January.',
+    );
+    expect(draw({ kind: 'read', row: scheduled })).not.toContain('with the PDF');
   });
 
   it('goes on to the last post where there has been one', () => {
