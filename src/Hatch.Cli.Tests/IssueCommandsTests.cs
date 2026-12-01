@@ -100,6 +100,103 @@ public sealed class IssueCommandsTests
             h.Said);
     }
 
+    private static async Task<string> ShownWith(
+        string? description, string specification, string? descriptionBy, string? specificationBy, bool brief = false)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+        {
+            Description = description ?? "",
+            Specification = specification,
+            DescriptionWrittenByKind = descriptionBy,
+            SpecificationWrittenByKind = specificationBy,
+        });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        string[] args = brief ? ["AER-12", "--brief"] : ["AER-12"];
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(args, default));
+        return h.Said;
+    }
+
+    [Fact]
+    public async Task Show_prints_a_persons_description_then_the_specification_hatch_wrote()
+    {
+        var said = await ShownWith("The brief.", "The plan.", "person", "key");
+
+        Assert.Equal(
+            """
+            AER-12  [task]  A ticket
+            status:   In Progress
+
+            description (written by a person):
+            The brief.
+
+            specification (written by Hatch):
+            The plan.
+
+            """.ReplaceLineEndings("\n"),
+            said);
+    }
+
+    [Fact]
+    public async Task Show_names_no_writer_on_a_description_the_read_does_not_attribute()
+    {
+        var said = await ShownWith("The brief.", "The plan.", null, "key");
+
+        Assert.Contains("\ndescription:\nThe brief.\n", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("written by a person", said, StringComparison.Ordinal);
+        Assert.Contains("\nspecification (written by Hatch):\n", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_says_a_person_edited_a_specification_a_person_wrote_last()
+    {
+        var said = await ShownWith("The brief.", "The plan.", "person", "person");
+
+        Assert.Contains("\nspecification (edited by a person):\nThe plan.\n", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_names_no_writer_on_a_specification_the_read_does_not_attribute()
+    {
+        var said = await ShownWith("The brief.", "The plan.", "person", null);
+
+        Assert.Contains("\nspecification:\nThe plan.\n", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_still_heads_an_empty_description_and_says_there_is_none()
+    {
+        var said = await ShownWith("", "The plan.", null, "key");
+
+        Assert.Contains("\ndescription:\n(none)\n\nspecification (written by Hatch):\nThe plan.\n", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_prints_an_issue_with_no_specification_as_it_always_has_whoever_wrote_it()
+    {
+        var said = await ShownWith("The brief.", "", "person", "key");
+
+        Assert.Equal(
+            """
+            AER-12  [task]  A ticket
+            status:   In Progress
+
+            The brief.
+
+            """.ReplaceLineEndings("\n"),
+            said);
+    }
+
+    [Fact]
+    public async Task Show_brief_prints_neither_text_for_an_issue_with_a_specification()
+    {
+        var said = await ShownWith("The brief.", "The plan.", "person", "key", brief: true);
+
+        Assert.Equal("AER-12  [task]  A ticket\nstatus:   In Progress", said);
+    }
+
     [Fact]
     public async Task Show_prints_what_the_issue_was_filed_from_and_what_was_filed_from_it_where_they_apply()
     {

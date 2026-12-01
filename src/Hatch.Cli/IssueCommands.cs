@@ -247,12 +247,48 @@ public sealed class IssueCommands(Cli cli)
         var comments = await cli.Board.CommentsAsync(key, ct);
 
         cli.Say.Line("");
-        cli.Say.Lines(issue.Description.ReplaceLineEndings("\n").Split('\n'));
-        cli.Say.Line("");
+        if (string.IsNullOrWhiteSpace(issue.Specification))
+        {
+            cli.Say.Lines(issue.Description.ReplaceLineEndings("\n").Split('\n'));
+            cli.Say.Line("");
+        }
+        else
+        {
+            // Two texts, read apart: each under a heading that says who wrote
+            // it, so a reader can tell a person's words from Hatch's.
+            cli.Say.Line(DescriptionHeading(issue.DescriptionWrittenByKind));
+            cli.Say.Lines(string.IsNullOrWhiteSpace(issue.Description)
+                ? ["(none)"]
+                : issue.Description.ReplaceLineEndings("\n").Split('\n'));
+            cli.Say.Line("");
+            cli.Say.Line(SpecificationHeading(issue.SpecificationWrittenByKind));
+            cli.Say.Lines(issue.Specification.ReplaceLineEndings("\n").Split('\n'));
+            cli.Say.Line("");
+        }
 
         PrintComments(cli.Say, comments);
         return 0;
     }
+
+    /// <summary>
+    /// The description's heading. It names a writer only where a person wrote it;
+    /// a lower-case label ending in a colon, like the header lines, so a text's
+    /// own markdown headings cannot be mistaken for it.
+    /// </summary>
+    internal static string DescriptionHeading(string? writtenByKind) =>
+        writtenByKind == "person" ? "description (written by a person):" : "description:";
+
+    /// <summary>
+    /// The Specification's heading: Hatch wrote it where a key did, a person
+    /// edited it where a person did last, and nobody is named where the read
+    /// names no writer.
+    /// </summary>
+    internal static string SpecificationHeading(string? writtenByKind) => writtenByKind switch
+    {
+        "key" => "specification (written by Hatch):",
+        "person" => "specification (edited by a person):",
+        _ => "specification:",
+    };
 
     /// <summary>
     /// What an ambition needs to be true, or what an epic serves. A read that
