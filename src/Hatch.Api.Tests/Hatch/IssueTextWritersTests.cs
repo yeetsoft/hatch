@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -123,21 +124,104 @@ public class IssueTextWritersTests
         Assert.Equal("person", afterPerson.DescriptionWrittenByKind);
     }
 
+    [Theory]
+    [InlineData("a person's words", "rewritten")]
+    [InlineData("a person's words", "")]
+    [InlineData("", "a key's words")]
+    public async Task AKeyChangingTheDescription_IsRefused_AndNothingIsWritten(string held, string sent)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync(held);
+        await h.PatchAsync(issue.Key, specification: "a person's specification");
+        var before = await h.ReadAsync(issue.Key);
+        var eventsBefore = await h.Db.IssueEvents.CountAsync();
+
+        h.BecomeAKey();
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var result = await h.TryPatchAsync(issue.Key, title: "a new title", description: sent, specification: "a key's specification");
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal(
+            "changing an issue's description is a person's call, not an agent's - a session writes \"specification\"",
+            refused.Value);
+
+        var after = await h.ReadAsync(issue.Key);
+        Assert.Equal(before.Title, after.Title);
+        Assert.Equal(before.Description, after.Description);
+        Assert.Equal(before.Specification, after.Specification);
+        Assert.Equal(before.DescriptionWrittenBy, after.DescriptionWrittenBy);
+        Assert.Equal(before.DescriptionWrittenByKind, after.DescriptionWrittenByKind);
+        Assert.Equal(before.SpecificationWrittenBy, after.SpecificationWrittenBy);
+        Assert.Equal(before.SpecificationWrittenByKind, after.SpecificationWrittenByKind);
+        Assert.Equal(before.UpdatedAt, after.UpdatedAt);
+        Assert.Equal(eventsBefore, await h.Db.IssueEvents.CountAsync());
+    }
+
     [Fact]
-    public async Task AKeyEditingTheDescription_BecomesItsLastWriter_AndTheSpecificationsIsUntouched()
+    public async Task AKeySendingTheHeldDescription_IsNotRefused_AndTheRestOfItsEditGoesThrough()
     {
         var h = await NewAsync();
         var issue = await h.FileAsync("a person's words");
-        await h.PatchAsync(issue.Key, specification: "a person's specification");
 
         h.BecomeAKey();
-        await h.PatchAsync(issue.Key, description: "rewritten");
+        await h.PatchAsync(issue.Key, title: "a new title", description: "a person's words");
 
         var read = await h.ReadAsync(issue.Key);
-        Assert.Equal("a-runner", read.DescriptionWrittenBy);
-        Assert.Equal("key", read.DescriptionWrittenByKind);
-        Assert.Equal("Nathan", read.SpecificationWrittenBy);
-        Assert.Equal("person", read.SpecificationWrittenByKind);
+        Assert.Equal("a new title", read.Title);
+        Assert.Equal("a person's words", read.Description);
+        Assert.Equal("Nathan", read.DescriptionWrittenBy);
+        Assert.Equal("person", read.DescriptionWrittenByKind);
+    }
+
+    [Fact]
+    public async Task AKeysSpecification_GoesThrough_AloneOrBesideAnUnchangedDescription()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("a person's words");
+
+        h.BecomeAKey();
+        await h.PatchAsync(issue.Key, specification: "first");
+        var alone = await h.ReadAsync(issue.Key);
+        Assert.Equal("first", alone.Specification);
+        Assert.Equal("a-runner", alone.SpecificationWrittenBy);
+        Assert.Equal("key", alone.SpecificationWrittenByKind);
+
+        await h.PatchAsync(issue.Key, description: "a person's words", specification: "second");
+        var beside = await h.ReadAsync(issue.Key);
+        Assert.Equal("second", beside.Specification);
+        Assert.Equal("a person's words", beside.Description);
+        Assert.Equal("Nathan", beside.DescriptionWrittenBy);
+        Assert.Equal("person", beside.DescriptionWrittenByKind);
+    }
+
+    [Fact]
+    public async Task APersonChangingTheDescription_IsNeverRefused()
+    {
+        var h = await NewAsync();
+
+        var own = await h.FileAsync("my words");
+        await h.PatchAsync(own.Key, description: "my new words");
+        var ownRead = await h.ReadAsync(own.Key);
+        Assert.Equal("my new words", ownRead.Description);
+        Assert.Equal("Nathan", ownRead.DescriptionWrittenBy);
+        Assert.Equal("person", ownRead.DescriptionWrittenByKind);
+
+        h.BecomeAKey();
+        var byKey = await h.FileAsync("", specification: "a key's brief");
+        h.BecomeAPerson();
+        await h.PatchAsync(byKey.Key, description: "a person adds words");
+        var keyFiledRead = await h.ReadAsync(byKey.Key);
+        Assert.Equal("a person adds words", keyFiledRead.Description);
+        Assert.Equal("Nathan", keyFiledRead.DescriptionWrittenBy);
+        Assert.Equal("a key's brief", keyFiledRead.Specification);
+        Assert.Equal("a-runner", keyFiledRead.SpecificationWrittenBy);
+
+        await h.PatchAsync(own.Key, specification: "a brief");
+        await h.PatchAsync(own.Key, description: "changed beside a specification");
+        var withSpecification = await h.ReadAsync(own.Key);
+        Assert.Equal("changed beside a specification", withSpecification.Description);
+        Assert.Equal("a brief", withSpecification.Specification);
     }
 
     [Fact]
@@ -208,6 +292,7 @@ public class IssueTextWritersTests
         public required StubCallerIdentity Caller { get; init; }
         public required IssuesController Issues { get; init; }
         public required int ProjectId { get; init; }
+        public required FakeTimeProvider Time { get; init; }
 
         public void BecomeAKey()
         {
@@ -227,9 +312,16 @@ public class IssueTextWritersTests
 
         public async Task PatchAsync(string key, string? title = null, string? description = null, string? specification = null)
         {
-            Value(await Issues.PatchIssue(
-                key, new IssuePatchRequest(title, description, null, null, null, null, null, null, null, null, Specification: specification), default));
+            Value(await TryPatchAsync(key, title, description, specification));
             Db.ChangeTracker.Clear();
+        }
+
+        public async Task<ActionResult<IssueDto>> TryPatchAsync(string key, string? title = null, string? description = null, string? specification = null)
+        {
+            var result = await Issues.PatchIssue(
+                key, new IssuePatchRequest(title, description, null, null, null, null, null, null, null, null, Specification: specification), default);
+            Db.ChangeTracker.Clear();
+            return result;
         }
 
         public async Task<IssueDto> ReadAsync(string key)
@@ -261,6 +353,7 @@ public class IssueTextWritersTests
             Caller = caller,
             Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
             ProjectId = project.Id,
+            Time = time,
         };
     }
 

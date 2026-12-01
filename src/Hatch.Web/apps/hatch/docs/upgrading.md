@@ -294,6 +294,23 @@ A third, `RewordCloseoutRowToReadTheBrief`, rewords one line of the closeout row
 which now reads "each child - its brief". A closeout row you edited needs "its
 description" changed to "its brief" on that one line.
 
+## A key that changes a description is refused
+
+From this version the API refuses a key that sends a changed `description` on an
+issue edit. It answers 403 with one sentence, `changing an issue's description is a
+person's call, not an agent's - a session writes "specification"`, and writes
+nothing from that request. A person's edit goes through as it always has, and so
+does a key's `specification`. The [issues page](issues#description-and-specification)
+has the whole rule.
+
+What you see is a session refused with that sentence, in the ticket's comments or
+the run log, that then writes the Specification and carries on. It happens when a
+row you edited, or a row in a repository's `.hatch/playbooks.yaml`, still tells a
+session to write the description. The stock rows already say the Specification,
+as the section above describes. To stop the refusal in a row of your own, change
+each place where it says a session writes the "description" to say the
+Specification, the same change the section above lists.
+
 ## The runner after an upgrade
 
 Download the runner again from **Agents → Get the runner**. That page prints
