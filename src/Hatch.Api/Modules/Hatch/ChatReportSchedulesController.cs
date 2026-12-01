@@ -15,8 +15,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// person, or a key - reads the schedules and when each next posts; only an
 /// admin, as a person, sets, removes or previews one, or posts a report to a
 /// room at once. A schedule posts nothing from here: this stores it, serves it
-/// and works out the next post. Posting one now queues a single message and
-/// leaves the schedule as it was.
+/// and works out the next post; <see cref="ChatReportJob"/> posts it on its day.
+/// Posting one now queues a single message and leaves the schedule as it was.
 /// </summary>
 /// <remarks>
 /// <para>A controller of its own, so <see cref="ChatController"/> stays an
@@ -33,8 +33,8 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/chat")]
 public partial class ChatReportSchedulesController(
-    HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ChatLinks links, IActorDirectory actors,
-    DbContextOptions<HatchContext> options, ILogger<ChatReportSchedulesController> logger) : ControllerBase
+    HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ReportPoster poster,
+    ILogger<ChatReportSchedulesController> logger) : ControllerBase
 {
     private static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
@@ -151,7 +151,8 @@ public partial class ChatReportSchedulesController(
         if (asked is null) return BadRequest(refusal);
 
         var nextPostAt = ReportScheduleClock.NextPost(asked.Spec, time.GetUtcNow());
-        var covers = ReportScheduleClock.Covers(asked.Spec, nextPostAt, lastComposed: null);
+        var lasts = await poster.LastSentAsync([id], ct);
+        var covers = ReportScheduleClock.Covers(asked.Spec, nextPostAt, lasts.TryGetValue(id, out var last) ? last.To : null);
 
         return new ChatReportNextPostDto(nextPostAt, new ChatReportCoversDto(covers.From, covers.To));
     }
@@ -165,8 +166,9 @@ public partial class ChatReportSchedulesController(
     /// <summary>
     /// Posts the progress report to this one room now, as one queued message. It covers every project the
     /// room carries, read without the caller's scope so the caller is shown none of it, and the period the
-    /// schedule would cover with no earlier post: today and the 6, 13 or 27 days before it in the zone
-    /// sent. The room's schedule, switches and projects are left as they were.
+    /// schedule would cover: from the room's last scheduled post that was sent, or with none, today and the
+    /// 6, 13 or 27 days before it in the zone sent. The room's schedule, switches and projects are left as
+    /// they were, and a post now is not remembered as the last.
     /// </summary>
     /// <remarks>
     /// Checked in order: the body, then the room (unknown is <c>404</c>, one that carries no project is
@@ -184,7 +186,7 @@ public partial class ChatReportSchedulesController(
         if (zone is null) return BadRequest(zoneRefusal);
         var every = request.Every!.Value;
 
-        var carried = await CarriedAsync(id, ct);
+        var carried = await poster.CarriedAsync(id, ct);
         if (carried is null) return NotFound();
         if (carried.Count == 0) return Conflict(CarriesNone);
         if (await RowAsync(id, ct) is null) return NotFound();
@@ -192,51 +194,20 @@ public partial class ChatReportSchedulesController(
         // The period ends at the second, so the page the message opens counts what the post counted.
         var now = time.GetUtcNow();
         var end = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
-        var start = ReportScheduleClock.Covers(new ReportScheduleSpec(every, DayOfWeek.Sunday, TimeOnly.MinValue, zone), end, lastComposed: null).From;
+        var lasts = await poster.LastSentAsync([id], ct);
+        var start = ReportScheduleClock.Covers(
+            new ReportScheduleSpec(every, DayOfWeek.Sunday, TimeOnly.MinValue, zone), end, lasts.TryGetValue(id, out var last) ? last.To : null).From;
 
-        // A context bounded to the room's own projects, as the report file is read: the caller's would
-        // hide some, a job's would reach an epic filed elsewhere under one of their ambitions.
-        var scope = new RequestScope { Current = new VisibleProjects(false, carried.ToHashSet()) };
-        await using var bounded = new HatchContext(options, scope);
+        var composed = await poster.ComposeAsync(carried, who, zone, start, end, ct);
+        if (composed.Outcome == ReportOutcome.CarriesNone) return Conflict(CarriesNone);
+        if (composed.Outcome == ReportOutcome.Nothing) return new ChatReportPostedDto(false, NothingToReport);
 
-        var projects = await bounded.Projects.AsNoTracking().OrderBy(p => p.Key).Select(p => new { p.Id, p.Key, p.Name }).ToListAsync(ct);
-        if (projects.Count == 0) return Conflict(CarriesNone);
-
-        var read = await new AmbitionReads(bounded, actors, time).ReportBetweenAsync(
-            projects.Select(p => p.Id).ToList(), start, end, AmbitionReportRead.Dates, ReportMessage.OffsetAt(zone, end), end, ct);
-        if (read.Report.Ambitions.Count == 0) return new ChatReportPostedDto(false, NothingToReport);
-
-        var keys = projects.Select(p => p.Key).ToList();
-        var content = ReportMessage.Compose(
-            read, projects.Select(p => new ReportMessage.Project(p.Key, p.Name)).ToList(), who, zone, links.Report(keys, start, end, who));
-
-        await outbox.QueueToRoomAsync(ChatMessageKind.Report, $"report:now:{id}:{Guid.NewGuid():N}", id, content, ct);
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, $"report:now:{id}:{Guid.NewGuid():N}", id, composed.Content!, ct);
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Chat room {RoomId} report posted now by {Actor}, every {Every}, in {Zone}", id, await caller.ActorNameAsync(ct), every, name);
 
         return new ChatReportPostedDto(true);
-    }
-
-    /// <summary>
-    /// The ids of the projects a room carries - its workspace's bound projects under <c>AllProjects</c>,
-    /// its chosen ones otherwise - or null where there is no such room. Read past the caller's scope, so
-    /// "carries none" and "carries some the caller may not see" can be told apart; the ids go to the
-    /// bounded read alone and none reaches the response.
-    /// </summary>
-    private async Task<List<int>?> CarriedAsync(int roomId, CancellationToken ct)
-    {
-        var room = await db.ChatRooms.AsNoTracking().Where(r => r.Id == roomId)
-            .Select(r => new { r.WorkspaceId, r.AllProjects }).FirstOrDefaultAsync(ct);
-        if (room is null) return null;
-
-        var ids = room.AllProjects
-            ? await db.ChatWorkspaceProjects.AsNoTracking().IgnoreQueryFilters()
-                .Where(p => p.WorkspaceId == room.WorkspaceId).Select(p => p.ProjectId).ToListAsync(ct)
-            : await db.ChatRoomProjects.AsNoTracking().IgnoreQueryFilters()
-                .Where(p => p.RoomId == roomId).Select(p => p.ProjectId).ToListAsync(ct);
-
-        return ids.Distinct().Order().ToList();
     }
 
     private const string WrittenForRefusal = "writtenFor must be client or team";
@@ -332,6 +303,7 @@ public partial class ChatReportSchedulesController(
 
         var ids = rooms.Select(x => x.Room.Id).ToList();
         var schedules = await db.ChatRoomReportSchedules.AsNoTracking().Where(s => ids.Contains(s.RoomId)).ToDictionaryAsync(s => s.RoomId, ct);
+        var lasts = await poster.LastSentAsync(ids, ct);
 
         var result = new List<Row>();
         foreach (var x in rooms)
@@ -343,9 +315,11 @@ public partial class ChatReportSchedulesController(
             var visible = seen.Where(keys.ContainsKey).Order().ToList();
             if (visible.Count == 0) continue;
 
+            var hasLast = lasts.TryGetValue(r.Id, out var last);
             var dto = new ChatReportScheduleRowDto(
                 r.Id, r.Name, r.WorkspaceId, x.WorkspaceName, visible.Select(p => keys[p]).ToList(), all.Count > visible.Count,
-                r.Changelog, r.Questions, r.Problems, schedules.TryGetValue(r.Id, out var s) ? ScheduleDto(s) : null);
+                r.Changelog, r.Questions, r.Problems, schedules.TryGetValue(r.Id, out var s) ? ScheduleDto(s, hasLast ? last.To : null) : null,
+                hasLast ? new ChatReportLastPostDto(last.To, new ChatReportCoversDto(last.From, last.To)) : null);
 
             result.Add(new Row(dto, visible));
         }
@@ -361,7 +335,7 @@ public partial class ChatReportSchedulesController(
         (await query.Select(p => new { p.RoomId, p.ProjectId }).ToListAsync(ct))
             .GroupBy(p => p.RoomId).ToDictionary(g => g.Key, g => g.Select(p => p.ProjectId).ToList());
 
-    private static ChatReportScheduleDto ScheduleDto(EfHatchChatRoomReportSchedule s)
+    private static ChatReportScheduleDto ScheduleDto(EfHatchChatRoomReportSchedule s, DateTimeOffset? lastComposed)
     {
         // A name the host no longer knows still reads: the row is served as
         // stored, and its covers fall back to UTC's midnight rather than failing the list.
@@ -375,7 +349,7 @@ public partial class ChatReportSchedulesController(
             zone = TimeZoneInfo.Utc;
         }
 
-        var covers = ReportScheduleClock.Covers(new ReportScheduleSpec(s.Every, s.Weekday, s.At, zone), s.NextPostAt, lastComposed: null);
+        var covers = ReportScheduleClock.Covers(new ReportScheduleSpec(s.Every, s.Weekday, s.At, zone), s.NextPostAt, lastComposed);
 
         return new ChatReportScheduleDto(
             s.Every, Weekdays[(int)s.Weekday], s.At.ToString("HH:mm"), s.TimeZone, s.WrittenFor, s.SetBy, s.SetAt, s.NextPostAt,

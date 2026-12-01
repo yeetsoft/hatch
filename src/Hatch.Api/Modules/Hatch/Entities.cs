@@ -5576,6 +5576,36 @@ public class EfHatchChatRoomReportSchedule
 }
 
 /// <summary>
+/// One scheduled progress report, remembered: the room it went to, its message's subject, and the period it
+/// covered. The message row says whether the post was sent but not the period, so the next post reads
+/// both. Removing the room removes the row, in the database. Names no project, so it carries no query filter.
+/// </summary>
+/// <remarks>
+/// The room's last post is the latest row whose message was sent. A post that was dropped, or is still
+/// waiting, is not the last: the next one covers from the one before it.
+/// </remarks>
+[Table("ChatRoomReportPosts")]
+[Index(nameof(RoomId), nameof(CoversTo))]
+public class EfHatchChatRoomReportPost
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int RoomId { get; set; }
+    public EfHatchChatRoom? Room { get; set; }
+
+    /// <summary>The subject of the <c>report</c> message the post queued, unique to the room and the slot.</summary>
+    [MaxLength(EfHatchChatSubject.MaxSubjectLength)]
+    public required string Subject { get; set; }
+
+    /// <summary>The first instant the post covered, in UTC.</summary>
+    public DateTimeOffset CoversFrom { get; set; }
+
+    /// <summary>The instant the post was composed, in UTC. Where the next one picks up.</summary>
+    public DateTimeOffset CoversTo { get; set; }
+}
+
+/// <summary>
 /// One project a room is scoped to, when <see cref="EfHatchChatRoom.AllProjects"/>
 /// is false. The pair <c>(WorkspaceId, ProjectId)</c> is a foreign key into
 /// <see cref="EfHatchChatWorkspaceProject"/>'s own pair, cascading: unbinding a

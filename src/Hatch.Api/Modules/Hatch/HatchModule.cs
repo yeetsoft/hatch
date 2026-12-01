@@ -173,6 +173,11 @@ public static class HatchModule
         services.AddScoped<IAppJob, ChatSendJob>();
         services.AddSingleton<IChatSendLock, PostgresChatSendLock>();
 
+        // The progress report's own job, once a minute: the sender ticks every few seconds and has a
+        // budget to keep. The poster is shared with the route that posts a report now.
+        services.AddScoped<ReportPoster>();
+        services.AddScoped<IAppJob, ChatReportJob>();
+
         // The chat listener, which runs for the life of the server: one hosted
         // service, and a lock that holds one connection of its own while it listens.
         services.TryAddSingleton(TimeProvider.System);
