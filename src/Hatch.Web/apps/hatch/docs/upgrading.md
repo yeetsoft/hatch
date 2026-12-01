@@ -279,6 +279,17 @@ each "description" in yours:
 A verification row you gave a clause of your own, for ambitions added by hand
 for instance, is one to check. The migration does not reword it.
 
+A second migration, `RewordReflectionRowToReadTheSpecification`, rewords two
+lines of the reflection row that the first one left. The row now reads an earlier
+hypothesis from the issue's Specification, and files each hypothesis block as the
+issue's text, which a key files as its Specification. A reflection row you edited
+needs the same two lines changed:
+
+- "read every one whose description carries a "## Hypothesis" block" becomes
+  "whose Specification carries".
+- "this in its description:", before the block a session files, becomes "this as
+  the issue's text, which a key files as its Specification:".
+
 ## The runner after an upgrade
 
 Download the runner again from **Agents → Get the runner**. That page prints

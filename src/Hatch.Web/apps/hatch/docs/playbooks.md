@@ -332,7 +332,7 @@ The column names below are the stock ones.
 | Breakdown → Backlog | epics | Asks for a brief title and a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them | Judges |
 | Breakdown → Backlog | stories | Asks for a brief title and a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks; a story that needs more becomes an epic | Judges |
 | Breakdown → Backlog | tasks and bugs | Asks for a brief title, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
-| Breakdown → Review | reflections | Reads the board's own history for a window, writes the report as the Specification, files each recommendation and hypothesis linked back to it, and declares no code | Judges, with denied tools |
+| Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: writes its title and Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
 | To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one | Judges |
@@ -350,7 +350,9 @@ as the person wrote it: breaking down an epic, a story or a task, reflecting,
 shaping an ambition and the final analysis. The rows that implement a ticket,
 verify an epic and answer a question only read that text, and call it the brief,
 which is what [the prompt hands over](what-a-session-is-told): the Specification
-where the issue has one, and the description where it has none.
+where the issue has one, and the description where it has none. A reflection
+reads an earlier reflection's hypotheses from their Specification, and files each
+new hypothesis block as the issue's text, which a key files as its Specification.
 
 The *Breakdown → Backlog, epics* row also searches [the Dream Board](dreams)
 for dreams that bear on the epic it is turning into a plan — woven or
