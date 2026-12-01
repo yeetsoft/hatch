@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
+using System.Text;
+using System.Text.Json;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -284,6 +286,82 @@ public class IssueTextWritersTests
         Assert.Null(descriptionCleared.DescriptionWrittenByKind);
     }
 
+    [Fact]
+    public async Task AKeyTryingEveryTextRoute_LeavesAPersonsDescriptionAsTheyWroteIt()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("a person's words");
+        var before = await h.ReadAsync(story.Key);
+        Assert.Equal("Nathan", before.DescriptionWrittenBy);
+        Assert.Equal("person", before.DescriptionWrittenByKind);
+
+        h.BecomeAKey();
+
+        async Task<IssueDto> StillTheirsAsync()
+        {
+            var after = await h.ReadAsync(story.Key);
+            Assert.Equal(before.Description, after.Description);
+            Assert.Equal(before.DescriptionWrittenBy, after.DescriptionWrittenBy);
+            Assert.Equal(before.DescriptionWrittenByKind, after.DescriptionWrittenByKind);
+            Assert.DoesNotContain(await h.Db.IssueEvents.ToListAsync(), e => e.Kind == EfHatchIssueEvent.Redescribed);
+            return after;
+        }
+
+        // 1. The edit is refused.
+        var edit = await h.TryPatchAsync(story.Key, description: "a key's rewrite");
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(edit.Result).StatusCode);
+        await StillTheirsAsync();
+
+        // 2. The bulk edit has no description to take: the request binds it away, the rest of it still lands.
+        var bulk = JsonSerializer.Deserialize<IssueBulkEditRequest>(
+            $$"""{"keys":["{{story.Key}}"],"dueAt":"2026-12-24","description":"a key's bulk words"}""", JsonSerializerOptions.Web)!;
+        var bulked = Value(await h.Issues.BulkEdit(bulk, default));
+        Assert.Contains(story.Key, bulked.Changed);
+        await StillTheirsAsync();
+
+        // 3. The attachment's link ends the Specification.
+        var pdf = Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+        var file = new FormFile(new MemoryStream(pdf), 0, pdf.Length, "file", "notes.pdf")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "application/pdf",
+        };
+        var attached = Value(await h.Attachments.PostIssueAttachment(story.Key, file, default));
+        var withLink = await StillTheirsAsync();
+        Assert.EndsWith($"[notes.pdf](/api/attachments/{attached.Id})", withLink.Specification);
+
+        // 4. A child a key files holds a Specification and no description.
+        var child = Created(await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "task", "a child", "a key's child words", story.Key, null, null), default));
+        var childRead = await h.ReadAsync(child.Key);
+        Assert.Equal("a key's child words", childRead.Specification);
+        Assert.Equal("", childRead.Description);
+        Assert.Null(childRead.DescriptionWrittenBy);
+        Assert.Null(childRead.DescriptionWrittenByKind);
+        await StillTheirsAsync();
+
+        // 5. A plan a key imports lands the same way, on every row.
+        var plan = new ParsedEpic("plan.md", "an imported epic", "epic words", PlanState.Todo,
+        [
+            new ParsedStory("an imported story", "story words", PlanState.Todo,
+                [new ParsedTask("an imported task", "task words", PlanState.Todo)]),
+        ]);
+        var imported = Value(await h.Import.Import(new ImportRequest(h.ProjectId, [plan]), default));
+        Assert.Equal(3, imported.IssueCount);
+
+        h.Db.ChangeTracker.Clear();
+        var rows = await h.Db.Issues.AsNoTracking()
+            .Where(i => i.Title.StartsWith("an imported")).OrderBy(i => i.Number).ToListAsync();
+        Assert.Equal(["epic words", "story words", "task words"], rows.Select(r => r.Specification));
+        Assert.All(rows, r =>
+        {
+            Assert.Equal("", r.Description);
+            Assert.Null(r.DescriptionWrittenBy);
+            Assert.Null(r.DescriptionWrittenByKind);
+        });
+        await StillTheirsAsync();
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -291,6 +369,8 @@ public class IssueTextWritersTests
         public required HatchContext Db { get; init; }
         public required StubCallerIdentity Caller { get; init; }
         public required IssuesController Issues { get; init; }
+        public required ImportController Import { get; init; }
+        public required IssueAttachmentsController Attachments { get; init; }
         public required int ProjectId { get; init; }
         public required FakeTimeProvider Time { get; init; }
 
@@ -346,12 +426,15 @@ public class IssueTextWritersTests
         var time = new FakeTimeProvider(Now);
         var caller = new StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } };
         var actors = new StubActorDirectory();
+        var ranks = new RankService(db);
 
         return new Harness
         {
             Db = db,
             Caller = caller,
-            Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
+            Issues = new IssuesController(db, ranks, actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
+            Import = new ImportController(db, actors, new PlanImportParser(), ranks, caller, time),
+            Attachments = new IssueAttachmentsController(db, time, caller),
             ProjectId = project.Id,
             Time = time,
         };
