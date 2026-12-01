@@ -798,6 +798,18 @@ prints the header alone - everything above the blank line that precedes the
 description - and leaves out the description and every comment, with no
 request made for the comments at all.
 
+A ticket that holds a Specification beside its description prints the two
+texts apart, the description first under `description:` and the Specification
+after it under `specification:`, then the comments. Each heading says who wrote
+the text. The description's reads `description (written by a person):` where a
+person wrote it, and plain `description:` otherwise. The Specification's reads
+`specification (written by Hatch):` where a key wrote it, `specification
+(edited by a person):` where a person wrote it last, and plain
+`specification:` where the read names no writer. A ticket with a Specification
+and no description still prints the `description:` heading, with `(none)` under
+it. A ticket with no Specification prints its description with no heading, as
+it always has.
+
 An ambition also prints a `capabilities:` block after its `children:` line, one
 line each in the shape `  <position>  #<id>  <state>  <statement>`, and an epic
 prints a `serves:` line such as `serves:   AER-1 #7 (holds), AER-1 #9
