@@ -12,6 +12,9 @@ public enum ChatMessageKind
 
     /// <summary>A direct message to one person, through a confirmed link. Never a room's.</summary>
     Direct,
+
+    /// <summary>The progress report, to one room, whatever the room's switches say. No switch chooses it.</summary>
+    Report,
 }
 
 /// <summary>
@@ -51,6 +54,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     {
         if (kind == ChatMessageKind.Direct)
             throw new ArgumentException("A direct message goes to links: use QueueToLinksAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Report)
+            throw new ArgumentException("A report goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectId is null && kind != ChatMessageKind.Problem)
             throw new ArgumentException("Only a problem may belong to no project.", nameof(projectId));
 
@@ -80,6 +85,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         ArgumentNullException.ThrowIfNull(projectIds);
         if (kind == ChatMessageKind.Direct)
             throw new ArgumentException("A direct message goes to links: use QueueToLinksAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Report)
+            throw new ArgumentException("A report goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectIds.Count == 0)
             throw new ArgumentException("Name at least one project; a message about none is QueueAsync with a null project.", nameof(projectIds));
 
@@ -138,6 +145,55 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         }
 
         await ChangeAsync(kindName, subject, json, now, ct);
+    }
+
+    /// <summary>
+    /// Queues <paramref name="content"/> as a report to this one room, about
+    /// <paramref name="subject"/>. The room is the caller's choice and is not
+    /// matched against its switches or projects: a person asked for it. One
+    /// subject row and one message row are added, filed under the room's
+    /// workspace and no project; nothing is saved here.
+    /// </summary>
+    /// <param name="kind">Only <see cref="ChatMessageKind.Report"/>.</param>
+    /// <param name="subject">Unique to the post, so no later post edits this one.</param>
+    /// <remarks>
+    /// A subject already known takes the change half, as in <see cref="QueueAsync"/>.
+    /// The route that posts one now never repeats a subject, so it never gets there.
+    /// </remarks>
+    public async Task QueueToRoomAsync(
+        ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct)
+    {
+        if (kind != ChatMessageKind.Report)
+            throw new ArgumentException("Only a report goes to one chosen room.", nameof(kind));
+
+        ValidateSubject(subject, content);
+        var kindName = KindName(kind);
+        var json = content.Write();
+        var now = time.GetUtcNow();
+
+        if (await KnowsAsync(kind, subject, ct))
+        {
+            await ChangeAsync(kindName, subject, json, now, ct);
+            return;
+        }
+
+        var room = await db.ChatRooms.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roomId, ct)
+            ?? throw new ArgumentException($"No chat room {roomId}.", nameof(roomId));
+
+        db.ChatSubjects.Add(new EfHatchChatSubject { Kind = kindName, Subject = subject, CreatedAt = now });
+        db.ChatMessages.Add(new EfHatchChatMessage
+        {
+            RoomId = room.Id,
+            WorkspaceId = room.WorkspaceId,
+            ProjectId = null,
+            Kind = kindName,
+            Subject = subject,
+            Content = json,
+            Revision = 1,
+            SentRevision = 0,
+            QueuedAt = now,
+            PendingSince = now,
+        });
     }
 
     /// <summary>

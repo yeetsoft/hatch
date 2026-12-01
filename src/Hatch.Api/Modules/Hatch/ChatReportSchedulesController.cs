@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,8 +13,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// When a room's progress report posts. Anyone who may read the board - a
 /// person, or a key - reads the schedules and when each next posts; only an
-/// admin, as a person, sets, removes or previews one. Nothing posts from here:
-/// this stores a schedule, serves it and works out the next post.
+/// admin, as a person, sets, removes or previews one, or posts a report to a
+/// room at once. A schedule posts nothing from here: this stores it, serves it
+/// and works out the next post. Posting one now queues a single message and
+/// leaves the schedule as it was.
 /// </summary>
 /// <remarks>
 /// <para>A controller of its own, so <see cref="ChatController"/> stays an
@@ -29,7 +33,8 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/chat")]
 public partial class ChatReportSchedulesController(
-    HatchContext db, ICallerIdentity caller, TimeProvider time, ILogger<ChatReportSchedulesController> logger) : ControllerBase
+    HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ChatLinks links, IActorDirectory actors,
+    DbContextOptions<HatchContext> options, ILogger<ChatReportSchedulesController> logger) : ControllerBase
 {
     private static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
@@ -151,6 +156,110 @@ public partial class ChatReportSchedulesController(
         return new ChatReportNextPostDto(nextPostAt, new ChatReportCoversDto(covers.From, covers.To));
     }
 
+    /// <summary>The sentence a room that carries no project gets; the Chat screen says the same.</summary>
+    internal const string CarriesNone = "This room carries no project.";
+
+    /// <summary>The sentence for a report with nothing in it to post.</summary>
+    internal const string NothingToReport = "No ambition is running in this room's projects, and none finished in this period.";
+
+    /// <summary>
+    /// Posts the progress report to this one room now, as one queued message. It covers every project the
+    /// room carries, read without the caller's scope so the caller is shown none of it, and the period the
+    /// schedule would cover with no earlier post: today and the 6, 13 or 27 days before it in the zone
+    /// sent. The room's schedule, switches and projects are left as they were.
+    /// </summary>
+    /// <remarks>
+    /// Checked in order: the body, then the room (unknown is <c>404</c>, one that carries no project is
+    /// <c>409</c>, one that carries projects the caller may not see is <c>404</c>). Where nothing is
+    /// running and nothing finished in the period, nothing is queued and the answer says so.
+    /// </remarks>
+    [HttpPost("rooms/{id:int}/report")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatReportPostedDto>> PostReport(int id, ChatReportPostRequest request, CancellationToken ct)
+    {
+        var who = request.WrittenFor?.Trim().ToLowerInvariant();
+        if (who is not ("client" or "team")) return BadRequest(WrittenForRefusal);
+        if (EveryRefusal(request.Every) is { } everyRefusal) return BadRequest(everyRefusal);
+        var (zone, name, zoneRefusal) = ZoneOf(request.TimeZone);
+        if (zone is null) return BadRequest(zoneRefusal);
+        var every = request.Every!.Value;
+
+        var carried = await CarriedAsync(id, ct);
+        if (carried is null) return NotFound();
+        if (carried.Count == 0) return Conflict(CarriesNone);
+        if (await RowAsync(id, ct) is null) return NotFound();
+
+        // The period ends at the second, so the page the message opens counts what the post counted.
+        var now = time.GetUtcNow();
+        var end = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+        var start = ReportScheduleClock.Covers(new ReportScheduleSpec(every, DayOfWeek.Sunday, TimeOnly.MinValue, zone), end, lastComposed: null).From;
+
+        // A context bounded to the room's own projects, as the report file is read: the caller's would
+        // hide some, a job's would reach an epic filed elsewhere under one of their ambitions.
+        var scope = new RequestScope { Current = new VisibleProjects(false, carried.ToHashSet()) };
+        await using var bounded = new HatchContext(options, scope);
+
+        var projects = await bounded.Projects.AsNoTracking().OrderBy(p => p.Key).Select(p => new { p.Id, p.Key, p.Name }).ToListAsync(ct);
+        if (projects.Count == 0) return Conflict(CarriesNone);
+
+        var read = await new AmbitionReads(bounded, actors, time).ReportBetweenAsync(
+            projects.Select(p => p.Id).ToList(), start, end, AmbitionReportRead.Dates, ReportMessage.OffsetAt(zone, end), end, ct);
+        if (read.Report.Ambitions.Count == 0) return new ChatReportPostedDto(false, NothingToReport);
+
+        var keys = projects.Select(p => p.Key).ToList();
+        var content = ReportMessage.Compose(
+            read, projects.Select(p => new ReportMessage.Project(p.Key, p.Name)).ToList(), who, zone, links.Report(keys, start, end, who));
+
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, $"report:now:{id}:{Guid.NewGuid():N}", id, content, ct);
+        await db.SaveChangesAsync(ct);
+
+        logger.LogInformation("Chat room {RoomId} report posted now by {Actor}, every {Every}, in {Zone}", id, await caller.ActorNameAsync(ct), every, name);
+
+        return new ChatReportPostedDto(true);
+    }
+
+    /// <summary>
+    /// The ids of the projects a room carries - its workspace's bound projects under <c>AllProjects</c>,
+    /// its chosen ones otherwise - or null where there is no such room. Read past the caller's scope, so
+    /// "carries none" and "carries some the caller may not see" can be told apart; the ids go to the
+    /// bounded read alone and none reaches the response.
+    /// </summary>
+    private async Task<List<int>?> CarriedAsync(int roomId, CancellationToken ct)
+    {
+        var room = await db.ChatRooms.AsNoTracking().Where(r => r.Id == roomId)
+            .Select(r => new { r.WorkspaceId, r.AllProjects }).FirstOrDefaultAsync(ct);
+        if (room is null) return null;
+
+        var ids = room.AllProjects
+            ? await db.ChatWorkspaceProjects.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.WorkspaceId == room.WorkspaceId).Select(p => p.ProjectId).ToListAsync(ct)
+            : await db.ChatRoomProjects.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.RoomId == roomId).Select(p => p.ProjectId).ToListAsync(ct);
+
+        return ids.Distinct().Order().ToList();
+    }
+
+    private const string WrittenForRefusal = "writtenFor must be client or team";
+
+    private static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
+
+    /// <summary>The zone a name is, with the name as it was sent, or the sentence saying why it is not one.</summary>
+    private static (TimeZoneInfo? Zone, string? Name, string? Refusal) ZoneOf(string? timeZone)
+    {
+        var name = timeZone?.Trim();
+        if (string.IsNullOrEmpty(name)) return (null, null, "timeZone must name a time zone, such as Europe/Berlin");
+        if (name.Length > EfHatchChatRoomReportSchedule.MaxTimeZoneLength) return (null, null, "timeZone is too long to be a time zone name");
+
+        try
+        {
+            return (TimeZoneInfo.FindSystemTimeZoneById(name), name, null);
+        }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return (null, null, $"the server does not know a time zone called {name}");
+        }
+    }
+
     /// <summary>What was asked for, once it has been checked.</summary>
     private sealed record Asked(ReportScheduleSpec Spec, string ZoneName, string WrittenFor);
 
@@ -162,7 +271,7 @@ public partial class ChatReportSchedulesController(
     private static (Asked? Asked, string? Refusal) Validate(
         int? every, string? weekday, string? at, string? timeZone, string? writtenFor, bool withWrittenFor)
     {
-        if (every is not (1 or 2 or 4)) return (null, "every must be 1, 2 or 4 weeks");
+        if (EveryRefusal(every) is { } everyRefusal) return (null, everyRefusal);
 
         var day = Array.IndexOf(Weekdays, weekday?.Trim().ToLowerInvariant());
         if (day < 0) return (null, "weekday must be a day of the week, such as friday");
@@ -170,24 +279,13 @@ public partial class ChatReportSchedulesController(
         var clock = at?.Trim();
         if (clock is null || !ClockTime().IsMatch(clock)) return (null, "at must be a time of day as HH:mm, such as 09:00");
 
-        var name = timeZone?.Trim();
-        if (string.IsNullOrEmpty(name)) return (null, "timeZone must name a time zone, such as Europe/Berlin");
-        if (name.Length > EfHatchChatRoomReportSchedule.MaxTimeZoneLength) return (null, "timeZone is too long to be a time zone name");
-
-        TimeZoneInfo zone;
-        try
-        {
-            zone = TimeZoneInfo.FindSystemTimeZoneById(name);
-        }
-        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return (null, $"the server does not know a time zone called {name}");
-        }
+        var (zone, name, zoneRefusal) = ZoneOf(timeZone);
+        if (zone is null) return (null, zoneRefusal);
 
         var who = writtenFor?.Trim().ToLowerInvariant();
-        if (withWrittenFor && who is not ("client" or "team")) return (null, "writtenFor must be client or team");
+        if (withWrittenFor && who is not ("client" or "team")) return (null, WrittenForRefusal);
 
-        return (new Asked(new ReportScheduleSpec(every.Value, (DayOfWeek)day, TimeOnly.ParseExact(clock, "HH:mm"), zone), name, who ?? ""), null);
+        return (new Asked(new ReportScheduleSpec(every!.Value, (DayOfWeek)day, TimeOnly.ParseExact(clock, "HH:mm"), zone), name!, who ?? ""), null);
     }
 
     private static void Fill(EfHatchChatRoomReportSchedule row, Asked asked, string setBy, DateTimeOffset now, DateTimeOffset nextPostAt)

@@ -448,6 +448,74 @@ public class ChatSendJobTests
     }
 
     [Fact]
+    public async Task AReport_IsPosted_ToItsRoom_WithEveryRoomSwitchOff()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:now:1:a", room, "Progress report");
+
+        await h.TickAsync();
+
+        var post = Assert.Single(h.Provider.Sends);
+        Assert.Equal(("post", FakeChatProvider.AcmeToken, "C1", null), (post.Kind, post.Token, post.ChannelId, post.MessageId));
+        Assert.Equal("Progress report", post.Content.Title);
+        var row = await h.OnlyRowAsync();
+        Assert.Equal("report", row.Kind);
+        Assert.Equal(1, row.SentRevision);
+        Assert.Equal("ts-1", row.ExternalId);
+    }
+
+    [Fact]
+    public async Task ARefusedReport_IsTriedAgainOnTheBackoff_AndDelivered_OnceTheRefusalStops()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        var refusing = true;
+        h.Provider.Script = _ => refusing
+            ? ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "the app has not been invited to that channel")
+            : ChatSendResult.Sent("ts-ok");
+        await h.QueueReportAsync("report:now:1:a", room, "Progress report");
+
+        await h.TickAsync();
+
+        var row = await h.OnlyRowAsync();
+        Assert.Equal(1, row.Attempts);
+        Assert.Equal(Now + TimeSpan.FromSeconds(10), row.NextAttemptAt);
+        Assert.Equal("the app has not been invited to that channel", row.LastRefusal);
+        Assert.Equal(0, row.SentRevision);
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.TickAsync();
+        Assert.Equal(2, (await h.OnlyRowAsync()).Attempts);
+
+        refusing = false;
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        await h.TickAsync();
+
+        row = await h.OnlyRowAsync();
+        Assert.Equal(1, row.SentRevision);
+        Assert.Equal(0, row.Attempts);
+        Assert.Null(row.NextAttemptAt);
+        Assert.Null(row.LastRefusal);
+        Assert.Equal("ts-ok", row.ExternalId);
+    }
+
+    [Fact]
+    public async Task AReportThatWaitedADay_IsDropped_NotSent()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        h.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.Unreachable, "down");
+        await h.QueueReportAsync("report:now:1:a", room, "Progress report");
+        await h.TickAsync();
+
+        h.Provider.Script = null;
+        h.Provider.Sends.Clear();
+        h.Time.Advance(TimeSpan.FromDays(1));
+        await h.TickAsync();
+
+        Assert.Equal(h.Time.GetUtcNow(), (await h.OnlyRowAsync()).DroppedAt);
+        Assert.Empty(h.Provider.Sends);
+    }
+
+    [Fact]
     public async Task ADirectMessage_GoesToTheConversation_AndAnEditUsesTheStoredId()
     {
         var h = await WithOneLinkAsync();
@@ -829,6 +897,18 @@ public class ChatSendJobTests
         return h;
     }
 
+    /// <summary>One room with every switch off, the way a report reaches a room that asked for nothing.</summary>
+    private static async Task<(Harness H, int Room)> WithOneQuietRoomAsync()
+    {
+        var h = await NewHarnessAsync();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        await h.SealAsync(workspace);
+        var room = await h.Seed.RoomAsync(workspace, "C1");
+        h.Project = project;
+        return (h, room);
+    }
+
     private static async Task<Harness> WithOneLinkAsync()
     {
         var h = await NewHarnessAsync();
@@ -873,6 +953,12 @@ public class ChatSendJobTests
         public async Task QueueDirectAsync(string subject, string title)
         {
             await Outbox.QueueToLinksAsync(ChatMessageKind.Direct, subject, Links, ChatOutboxTests.Content(title), default);
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task QueueReportAsync(string subject, int room, string title)
+        {
+            await Outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, room, ChatOutboxTests.Content(title), default);
             await Db.SaveChangesAsync();
         }
 

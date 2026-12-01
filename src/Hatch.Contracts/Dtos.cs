@@ -236,6 +236,15 @@ public record ChatReportScheduleRequest(int? Every, string? Weekday, string? At,
 /// <summary>When a schedule that is not saved would next post, and what that post would cover.</summary>
 public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversDto NextCovers);
 
+/// <summary>
+/// What to post to a room now: who the report is written for (<c>client</c> or <c>team</c>), how many weeks
+/// it covers (1, 2 or 4), and the time zone whose days it counts. A field left out is refused.
+/// </summary>
+public record ChatReportPostRequest(string? WrittenFor, int? Every, string? TimeZone);
+
+/// <summary>Whether a report was queued, and the sentence saying why not where it was not. <c>Reason</c> is left out when it was.</summary>
+public record ChatReportPostedDto(bool Queued, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
+
 /// <summary>Whether a test message was delivered, and the sentence if it was not.</summary>
 public record ChatTestResultDto(bool Delivered, string? Reason);
 

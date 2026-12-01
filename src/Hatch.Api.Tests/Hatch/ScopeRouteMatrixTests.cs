@@ -543,6 +543,10 @@ public class ScopeRouteMatrixTests
         })) with { AdminOnly = true }),
         ("ChatReportSchedulesController.DeleteReportSchedule", Lookup(t => Delete($"/api/chat/rooms/{t.ScheduleRoomId}/report-schedule")) with { Destructive = true, AdminOnly = true }),
         ("ChatReportSchedulesController.GetNextPost", Lookup(t => Get($"/api/chat/rooms/{t.ScheduleRoomId}/report-schedule/next?every=1&weekday=friday&at=09:00&timeZone=Europe/Berlin")) with { AdminOnly = true }),
+        ("ChatReportSchedulesController.PostReport", Lookup(t => Post($"/api/chat/rooms/{t.ScheduleRoomId}/report", new
+        {
+            writtenFor = "client", every = 1, timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
     ];
 
     // ---- The lists are held to the code ----

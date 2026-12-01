@@ -645,6 +645,31 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task GetDelivery_CountsAReport_WaitingAndDropped_UnderItsRoomsWorkspace_ToAScopedAdminToo()
+    {
+        var h = NewHarness(publicUrl: "https://hatch.example.com");
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        var a = await AddProjectAsync(h.Db, "AAA");
+        var b = await AddProjectAsync(h.Db, "BBB");
+        var room = await AddRoomAsync(h.Db, acme.Id);
+        var outbox = new ChatOutbox(h.Db, new FakeTimeProvider(Now));
+        var content = new ChatMessageContent("Progress report", null, [], []);
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:a", room, content, default);
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:b", room, content, default);
+        await h.Db.SaveChangesAsync();
+        (await h.Db.ChatMessages.SingleAsync(m => m.Subject == "report:now:1:b")).DroppedAt = Now;
+        h.Db.ChatMessages.Add(Message(room, acme.Id, b, "issue:1"));
+        await h.Db.SaveChangesAsync();
+
+        var everything = Value(await h.Chat.GetDelivery(default)).Workspaces.Single(w => w.WorkspaceId == acme.Id);
+        var scoped = Value(await h.ScopedChat(new VisibleProjects(false, new HashSet<int> { a })).GetDelivery(default)).Workspaces.Single(w => w.WorkspaceId == acme.Id);
+
+        // A report is about no project, so it is the install's and not a hidden project's: a scoped admin counts it.
+        Assert.Equal((2, 1), (everything.Waiting, everything.Dropped));
+        Assert.Equal((1, 1), (scoped.Waiting, scoped.Dropped));
+    }
+
+    [Fact]
     public async Task GetDelivery_WithNoPublicAddress_SaysLinksAreOff()
     {
         var h = NewHarness();
