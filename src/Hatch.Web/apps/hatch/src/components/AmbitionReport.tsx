@@ -10,6 +10,7 @@ import { ReportLanded } from './ReportLanded';
 import { ReportMasthead } from './ReportMasthead';
 import { ReportNotes } from './ReportNote';
 import { ReportNoteDialog } from './ReportNoteDialog';
+import { ReportScheduleDialog } from './ReportScheduleDialog';
 import { ReportSummary } from './ReportSummary';
 import { ReportToolbar } from './ReportToolbar';
 import { isoDay, type AmbitionsMode } from '../lib/ambitionReport';
@@ -25,6 +26,7 @@ import {
   type Reader,
 } from '../lib/reportSettings';
 import { reportPdfHref } from '../lib/reportPdf';
+import { canSetSchedule } from '../lib/reportSchedule';
 import { useAmbitionReportRead } from '../lib/useAmbitionReportRead';
 import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
@@ -92,6 +94,7 @@ export function AmbitionsReport({ onView }: { onView: (mode: AmbitionsMode) => v
       reportError={error}
       periodFrom={settings.period.from}
       canEdit={canEditNote(me)}
+      canSchedule={canSetSchedule(me)}
       onSaved={() => void reload()}
       onView={onView}
     />
@@ -122,6 +125,7 @@ export function AmbitionReportBody({
   reportError = null,
   periodFrom = null,
   canEdit = false,
+  canSchedule = false,
   onSaved = () => {},
   onView,
 }: {
@@ -161,12 +165,16 @@ export function AmbitionReportBody({
   periodFrom?: Date | null;
   /** Whether the caller may write the note: not a key. Team view is what draws it. */
   canEdit?: boolean;
+  /** Whether the caller may set a report schedule. Only then does Share name the dialog. */
+  canSchedule?: boolean;
   /** Called once the note is saved or cleared, so the report is read again. */
   onSaved?: () => void;
   onView: (mode: AmbitionsMode) => void;
 }) {
   /* The project the note dialog is open for: null to pick one, nothing while shut. */
   const [editing, setEditing] = useState<{ projectId: number | null } | null>(null);
+  /* Whether the schedule dialog is open. */
+  const [scheduling, setScheduling] = useState(false);
   const notes = reportNotes(report, projects);
   const days = period ?? coveringPeriod(now, covering);
   /* The last day the report covers is before today where the period has ended. */
@@ -186,6 +194,7 @@ export function AmbitionReportBody({
           link={link}
           pdfHref={pdfHref}
           datesName={datesName}
+          onSchedule={canSchedule ? () => setScheduling(true) : undefined}
         />
 
         {past && <p className="hatch-ambition-report-past text-muted">{pastPeriodLine(reader)}</p>}
@@ -247,6 +256,23 @@ export function AmbitionReportBody({
         onClose={() => setEditing(null)}
         onSaved={onSaved}
       />
+      {canSchedule && (
+        <ReportScheduleDialog
+          open={scheduling}
+          projects={projects}
+          isScoped={isScoped}
+          now={now}
+          onClose={() => {
+            setScheduling(false);
+            /* The menu item that opened the dialog is hidden again, so the dialog's own return of focus has
+               nowhere to go: Share is where focus belongs. After the commit, so the dialog is gone. */
+            window.setTimeout(
+              () => document.querySelector<HTMLElement>('.hatch-ambition-report-share .hatch-menu__trigger')?.focus(),
+              0,
+            );
+          }}
+        />
+      )}
     </>
   );
 }

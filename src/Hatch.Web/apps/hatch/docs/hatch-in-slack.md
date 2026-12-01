@@ -827,6 +827,18 @@ sender delivers it like any other message. Nobody has to press anything. An admi
 can also [post one report to a room now](#post-one-now), without waiting for a
 schedule.
 
+### From the report itself
+
+A person reading the report need not open the Chat screen to schedule it. In
+Report mode on the Ambitions page, **Share** has **Post to Slack on a schedule…**
+for an admin. It opens a dialog that lists every room carrying a project in the
+tab's scope, with a tick box for each. Tick a room, choose how often, the weekday,
+the time and who it is written for, and **Save**. The "Next post" line under the
+fields is the server's reckoning, read from the route that previews a schedule
+that is not saved. Times are in your own time zone. **Post one now** posts to the
+ticked rooms with what their rows show and saves nothing. See
+[Report mode](ambitions#report-mode).
+
 ### Who may set one
 
 An admin, as a person, sets, changes, removes and previews a schedule. A key

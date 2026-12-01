@@ -1033,13 +1033,30 @@ narrow screen, and under a touch screen each control is at least 44px tall.
   has no `for`, the page opens on what the browser remembers, and on Client
   where it remembers nothing; a `for` that is not `client` or `team` reads the
   same as none. A `for` in the address wins over what the browser remembers.
-- **Share** opens a menu with two items, **Copy link** and **Download PDF**.
+- **Share** opens a menu with up to three items: **Copy link**, **Download PDF** and, for a person who may
+  set a report schedule, **Post to Slack on a schedule…**.
   **Copy link** copies the page's address with `view`, `covering`, `for` and the scope all written out, even
   where they are the defaults, so the link opens the same report whatever the
   other browser remembers. On a named period it writes `from` and `to`, to the
   second, in place of `covering`, so the link opens that period on any day.
   The press says "Link copied" beside the menu. **Download PDF** is the same
   press as the one at the end of the row; see [Download PDF](#download-pdf).
+  **Post to Slack on a schedule…** opens a dialog headed "Post this report to Slack". It lists every
+  Slack room that carries a project in the tab's scope, from `GET /api/chat/report-schedules`, each with
+  a tick box, the channel's name and what it carries. Tick a room and choose **Every** (week, 2 weeks
+  or 4 weeks), **On** (a weekday), **At** (a time) and **Written for** (Client or Team); a room ticked
+  for the first time starts on 2 weeks, Friday, 09:00 and Client. Under the fields a line reads "Next
+  post: Friday 29 January at 09:00, covering 16 – 29 January." It is the server's own reckoning, read
+  again each time a field changes; where the read fails the line says so and **Save** still works.
+  Times are shown and typed in your own time zone, and the browser's zone name goes with each save. A
+  schedule set in another zone is shown at your own weekday and time. **Save** writes only the rooms
+  whose row changed: a ticked room is set, and an unticked room that had a schedule loses it. A room
+  that is refused says why under its row and the dialog stays open. **Post one now** posts to each
+  ticked room with what its row shows, saved or not, and saves nothing; each room then says "Queued" or
+  the server's sentence, such as that there is nothing to report. **Cancel**, the close button and
+  Escape write nothing. The item is shown only to an admin, or to the local person of a host with no
+  sign-in; a room's own switches (Changelog, Questions and Problems) are untouched. Rooms are added
+  and changed on the Chat screen. See [the progress report](hatch-in-slack#the-progress-report).
 - **Download PDF** is the last control in the row. It downloads the report as a
   file; see [Download PDF](#download-pdf).
 
