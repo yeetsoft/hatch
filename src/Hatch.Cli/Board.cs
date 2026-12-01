@@ -402,6 +402,7 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         parts.AddRange(DangerousParts());
         parts.AddRange(SigningParts());
         parts.AddRange(ForgeParts());
+        parts.AddRange(SpecificationParts());
 
         var query = parts.Count == 0 ? "" : $"?{string.Join('&', parts)}";
         return WithIssueUrl(await Client.GetAsync<WorkDto>($"/api/work/{key}{query}", ct));
@@ -549,7 +550,7 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         var narrowed = mine ? "&mine=true" : "";
         var asking = string.IsNullOrEmpty(runner) ? "" : $"&runner={Uri.EscapeDataString(runner)}";
         return WithIssueUrl(await Client.GetAsync<WorkDto>(
-            $"/api/work/next?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{Declare(checkouts, clones)}", ct));
+            $"/api/work/next?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{Declare(checkouts, clones)}&{string.Join('&', SpecificationParts())}", ct));
     }
 
     /// <summary>
@@ -575,6 +576,15 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
             : "";
 
     private IEnumerable<string> TagParts() => Tags.Select(t => $"tag={Uri.EscapeDataString(t)}");
+
+    /// <summary>
+    /// The declaration that this runner reads the Specification beside the
+    /// description, on the two reads that carry a brief - the next work and a
+    /// named one. Never on the queue, which carries none. Without it the board
+    /// hands an issue's Specification under <c>description</c>, for an older
+    /// runner that reads nothing else.
+    /// </summary>
+    private static IEnumerable<string> SpecificationParts() => ["specification=true"];
 
     private IEnumerable<string> HasParts() => Has.Select(h => $"has={Uri.EscapeDataString(h)}");
 

@@ -303,11 +303,14 @@ again; a launcher at version 2 or less needs one last download to get that. A ru
 `scripts\hatch.ps1`, never changes build this way.
 
 A runner older than the build that hands a session the Specification reads the
-`description` and nothing else, and works from it. Where a ticket has a
-Specification, that runner is handed the person's own words rather than the
-Specification, and its prompt says nothing of either. The board measures the
-brief limit against the Specification regardless, so the two can disagree about
-what a session was given until the runner is on the new build.
+`description` and nothing else, and works from it. The board hands that runner
+the brief under `description` wherever a ticket has a Specification, so it
+works from the Specification rather than the person's words. A runner on the new
+build says so with `specification=true` on its work reads and is handed both
+texts as they are. The older runner's prompt still says nothing of the
+Specification, and it does not know to look for the person's description beside
+it. A key that files now files its text as the Specification, so what an older
+runner is handed is what Hatch wrote.
 
 ## Links an older `hatch` wrote
 

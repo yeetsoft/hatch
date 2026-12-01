@@ -55,6 +55,29 @@ public class ImportControllerTests
     }
 
     [Fact]
+    public async Task AKeysImport_FilesSpecificationsAndNoDescriptions_WithTheFooter()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
+
+        await h.ImportAsync("pjm.md", Plan);
+
+        var issues = h.Db.Issues.AsNoTracking().ToList();
+        Assert.NotEmpty(issues);
+        Assert.All(issues, i =>
+        {
+            Assert.Equal("", i.Description);
+            Assert.Null(i.DescriptionWrittenBy);
+            Assert.Null(i.DescriptionWrittenByKind);
+            Assert.Equal(string.IsNullOrWhiteSpace(i.Specification) ? null : "a-runner", i.SpecificationWrittenBy);
+            Assert.Equal(string.IsNullOrWhiteSpace(i.Specification) ? null : "key", i.SpecificationWrittenByKind);
+        });
+        Assert.Contains(issues, i => i.SpecificationWrittenBy == "a-runner");
+        Assert.EndsWith("_Imported from `pjm.md`_", h.Issue("AER-1").Specification);
+    }
+
+    [Fact]
     public async Task EachIssue_HangsUnderTheOneAboveIt()
     {
         var h = await NewAsync();
@@ -538,6 +561,7 @@ public class ImportControllerTests
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
+        public required StubCallerIdentity Caller { get; init; }
         public required ImportController Import { get; init; }
         public required IssuesController Issues { get; init; }
         public required int ProjectId { get; init; }
@@ -587,6 +611,7 @@ public class ImportControllerTests
         return new Harness
         {
             Db = db,
+            Caller = caller,
             Import = new ImportController(db, new StubActorDirectory(), new PlanImportParser(), ranks, caller, time),
             Issues = new IssuesController(db, ranks, new StubActorDirectory(), TestClaims.With(), caller, time, new ProjectAccess(db, new StubActorDirectory())),
             ProjectId = hatch.Id,

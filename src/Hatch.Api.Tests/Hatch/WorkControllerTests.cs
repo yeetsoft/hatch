@@ -44,6 +44,79 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task Work_WithoutTheDeclaration_HandsTheSpecificationUnderDescription_AndLeavesSpecificationAlone()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+        issue.Description = "";
+        issue.Specification = "the brief a key wrote";
+        issue.SpecificationWrittenBy = "a-runner";
+        issue.SpecificationWrittenByKind = "key";
+        await h.Db.SaveChangesAsync();
+
+        var older = Value(await h.Work.GetWork(Key(issue), null, default)).Issue;
+        var declared = Value(await h.Work.GetWork(Key(issue), null, default, specification: true)).Issue;
+        var next = Value(await h.Work.GetNextWork(0, null, null, default)).Issue;
+        var declaredNext = Value(await h.Work.GetNextWork(0, null, null, default, specification: true)).Issue;
+
+        foreach (var read in new[] { older, next })
+        {
+            Assert.Equal("the brief a key wrote", read.Description);
+            Assert.Equal("a-runner", read.DescriptionWrittenBy);
+            Assert.Equal("key", read.DescriptionWrittenByKind);
+            Assert.Equal("the brief a key wrote", read.Specification);
+            Assert.Equal("a-runner", read.SpecificationWrittenBy);
+        }
+
+        foreach (var read in new[] { declared, declaredNext })
+        {
+            Assert.Equal("", read.Description);
+            Assert.Null(read.DescriptionWrittenBy);
+            Assert.Equal("the brief a key wrote", read.Specification);
+            Assert.Equal("a-runner", read.SpecificationWrittenBy);
+        }
+    }
+
+    [Fact]
+    public async Task Work_WithBothTexts_KeepsEachAsItIsWhenTheRunnerDeclaresIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+        issue.Description = "the person's words";
+        issue.DescriptionWrittenBy = "Nathan";
+        issue.DescriptionWrittenByKind = "person";
+        issue.Specification = "what Hatch wrote";
+        issue.SpecificationWrittenBy = "a-runner";
+        issue.SpecificationWrittenByKind = "key";
+        await h.Db.SaveChangesAsync();
+
+        var declared = Value(await h.Work.GetWork(Key(issue), null, default, specification: true)).Issue;
+
+        Assert.Equal("the person's words", declared.Description);
+        Assert.Equal("Nathan", declared.DescriptionWrittenBy);
+        Assert.Equal("what Hatch wrote", declared.Specification);
+    }
+
+    [Fact]
+    public async Task Work_OnAnIssueWithNoSpecification_IsUntouchedWithOrWithoutTheDeclaration()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "a story", h.InProgress);
+        issue.Description = "only the person's words";
+        issue.DescriptionWrittenBy = "Nathan";
+        issue.DescriptionWrittenByKind = "person";
+        await h.Db.SaveChangesAsync();
+
+        foreach (var declared in new bool?[] { null, false, true })
+        {
+            var read = Value(await h.Work.GetWork(Key(issue), null, default, specification: declared)).Issue;
+            Assert.Equal("only the person's words", read.Description);
+            Assert.Equal("Nathan", read.DescriptionWrittenBy);
+            Assert.Equal("", read.Specification);
+        }
+    }
+
+    [Fact]
     public async Task Work_CarriesTheIssuesOwnProjectsLandingAndChecksRequired()
     {
         var h = await NewAsync();
