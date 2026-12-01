@@ -24,7 +24,7 @@ public static class Ballot
     private const int ExcerptLines = 3;
 
     private sealed record Row(
-        long Id, long? ParentId, string ProjectKey, int Number, string Type, string Title, string Description, bool IsTerminal);
+        long Id, long? ParentId, string ProjectKey, int Number, string Type, string Title, string Description, string Specification, bool IsTerminal);
 
     /// <param name="projectIds">Narrows to the questions asked in these projects; empty is every project.</param>
     public static async Task<BallotDto> BuildAsync(HatchContext db, List<int> projectIds, CancellationToken ct)
@@ -46,7 +46,7 @@ public static class Ballot
             var loaded = await db.Issues.AsNoTracking()
                 .Where(i => level.Contains(i.Id))
                 .Select(i => new Row(
-                    i.Id, i.ParentId, i.Project!.Key, i.Number, i.Type, i.Title, i.Description, i.Status!.IsTerminal))
+                    i.Id, i.ParentId, i.Project!.Key, i.Number, i.Type, i.Title, i.Description, i.Specification, i.Status!.IsTerminal))
                 .ToListAsync(ct);
 
             foreach (var row in loaded) rows[row.Id] = row;
@@ -92,7 +92,7 @@ public static class Ballot
             row.ProjectKey,
             row.Type,
             row.Title,
-            Excerpt(row.Description),
+            Excerpt(IssueTexts.Chosen(row.Description, row.Specification)),
             row.IsTerminal,
             Ordered(childrenByParent.GetValueOrDefault(row.Id, [])).Select(id => Node(rows[id])).ToList(),
             questionsByIssue.GetValueOrDefault(row.Id, []));

@@ -51,7 +51,7 @@ panel has, and shows the bug's key once one is filed. Opened, a finding that
 has a bug also shows the bug's key and column, the brief it was filed with, and
 what each session on it reported, newest first: the title, the summary, when,
 and which runner. Nothing is copied to the finding. The brief is the bug's own
-description, the reports are its [work log](watching-the-loop), and the runner
+[Specification](issues#description-and-specification), or its description where it has none, the reports are its [work log](watching-the-loop), and the runner
 is read from the event that released each session. A session from before a
 release named its runner shows none.
 
@@ -124,7 +124,7 @@ has landed in a terminal column - an open finding is never deleted.
 The goose never files that bug. A person does, by handing the finding to an
 agent with `POST /api/goose/findings/{id}/bug`: it files one bug, in the
 finding's own project, and stores it on the finding. The bug's title names the
-problem, and its description is the brief - the sentence, when the condition
+problem, and its description is the brief (the finding's card reads it from the bug's Specification once the bug has one) - the sentence, when the condition
 began, the evidence written out one line each, the check and its bound, and one
 line asking for the cause and then either a fix or what a person has to do. A
 finding that has already cleared can still be handed over, and its brief says

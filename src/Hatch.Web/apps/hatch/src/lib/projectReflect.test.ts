@@ -9,6 +9,7 @@ const ISSUE: Issue = {
   type: 'bug',
   title: 'Reflection',
   description: '',
+  specification: '',
   statusId: 1,
   rank: 0,
   parentKey: null,

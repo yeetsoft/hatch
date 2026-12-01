@@ -709,6 +709,23 @@ public class AmbitionsControllerTests
     }
 
     [Fact]
+    public async Task TheSummary_IsTheSpecificationsFirstSentence_WhereThereIsOne_AndTheDescriptionsWhereThereIsNone()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("ambition", "both", rank: 1,
+            description: "The person wrote this. More.", specification: "Hatch wrote this. More.");
+        await h.FileAsync("ambition", "blank", rank: 2,
+            description: "The person wrote this. More.", specification: "  \n ");
+        await h.FileAsync("ambition", "plain", rank: 3, description: "Only a description. More.");
+
+        var rows = await h.ReadAsync();
+
+        Assert.Equal("Hatch wrote this.", rows.Single(r => r.Title == "both").Summary);
+        Assert.Equal("The person wrote this.", rows.Single(r => r.Title == "blank").Summary);
+        Assert.Equal("Only a description.", rows.Single(r => r.Title == "plain").Summary);
+    }
+
+    [Fact]
     public async Task AnAmbitionWithNoBudget_ReadsItsSpendFromBeneathIt_InAnyProject()
     {
         var h = await NewAsync();
@@ -867,7 +884,7 @@ public class AmbitionsControllerTests
         public async Task<EfHatchIssue> FileAsync(
             string type, string title, int? statusId = null, long? parentId = null, int? project = null,
             int? rank = null, bool held = false, string? dangerous = null, int? wipLimit = null, decimal? budget = null,
-            string description = "")
+            string description = "", string specification = "")
         {
             var issue = new EfHatchIssue
             {
@@ -876,6 +893,7 @@ public class AmbitionsControllerTests
                 Type = type,
                 Title = title,
                 Description = description,
+                Specification = specification,
                 StatusId = statusId ?? Todo,
                 Rank = rank ?? this.rank,
                 ParentId = parentId,

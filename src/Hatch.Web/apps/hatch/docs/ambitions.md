@@ -648,7 +648,7 @@ last seven days. A "does not hold" or "cannot tell" verdict between two
 A row is the ambition's title, linking to the ambition's own page, its
 project key and its stage as a pill, and under them one sentence saying what
 the ambition needs or waits for. Under that comes the summary: the first
-sentence of the ambition's description as plain text, in ink, cut at 200
+sentence of the ambition's [Specification](issues#description-and-specification), or of its description where it has no Specification, as plain text, in ink, cut at 200
 characters with an ellipsis. It skips what is not prose: comments, fenced
 code, headings, tables and rules. A list marker or a `>` is dropped, a link
 keeps its words and an image goes. An ambition with no description, or none
@@ -985,7 +985,8 @@ The stage says how far along the work is, in five words; the state is four, and
 is the rule behind the counts on each row, so counting the dots gives the same
 **Holds**, **Waiting**, **In flight** and **Not started** as the bar. Each entry
 also carries what the capability says is true now, and each row carries the first
-sentence of the ambition's description and the instant the board was read.
+sentence of the ambition's Specification, or of its description where it has no
+Specification, and the instant the board was read.
 
 ### The project's report note
 
@@ -1397,7 +1398,7 @@ being worked on now.
   the chart's own chip for how far the likely finish moved, such as "12 days
   sooner", "Steady" or "Too early to say", so a card and a lane never word the
   same move two ways. Under them is the first sentence of the ambition's
-  description, where it has one.
+  Specification, or of its description where it has no Specification.
 - **The dots** are one for each capability, in position order, with the
   capability's number inside. The number is there so a dot is told apart without
   its colour. The colours are the capability bar's own:
@@ -1492,10 +1493,12 @@ next, for a reader who asks what is next as well as what is running. It lists
 two runs, each only where it has something in it:
 
 - Ready ambitions: each with its title, how many capabilities it has ("9
-  capabilities", "1 capability") and the first sentence of its description.
+  capabilities", "1 capability") and the first sentence of its Specification,
+  or of its description where it has no Specification.
   The client's heading is **Ready to start** and the team's is **Ready**.
 - Ambitions being shaped, under those: each with its title and the first
-  sentence of its description, and a capability count only where it has any.
+  sentence of its Specification (its description where it has no Specification),
+  and a capability count only where it has any.
   The client's heading is **Being shaped** and the team's is **Shaping**.
 
 The team's view puts each key beside its title. The client's shows none. A title
@@ -1608,7 +1611,9 @@ could not be downloaded."
 
 ## Principles
 
-An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it. That heading, on an ambition's own description, is the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.
+An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it, and so can its Specification. Both texts are read: the list is the description's bullets in the order written, then any bullet the Specification adds, each once. Two bullets are the same where they match trimmed and without regard to case. Those headings, on an ambition's own two texts, are the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.
+
+Both are read, and not the Specification alone, because a press on an answered question still writes to the description. A session that read only the Specification would lose every principle from its prompt the day somebody wrote one without that heading.
 
 Every session dispatched on an issue under an ambition, at any depth, is told each principle in its prompt, straight after the ticket's own description - see [the prompt, section by section](what-a-session-is-told#principles). A person can edit the bullets by hand, the way any description is edited, and the next session dispatched reads whatever is there.
 

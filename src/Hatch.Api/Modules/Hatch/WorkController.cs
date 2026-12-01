@@ -1946,11 +1946,11 @@ public class WorkController(
 
         var row = await db.Issues
             .Where(i => i.Id == ambitionId)
-            .Select(i => new { ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description })
+            .Select(i => new { ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.Specification })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
 
-        return new WorkAmbitionDto(IssueKey.Format(row.ProjectKey, row.Number), row.Title, Principles.Read(row.Description));
+        return new WorkAmbitionDto(IssueKey.Format(row.ProjectKey, row.Number), row.Title, Principles.Read(row.Description, row.Specification));
     }
 
     /// <summary>

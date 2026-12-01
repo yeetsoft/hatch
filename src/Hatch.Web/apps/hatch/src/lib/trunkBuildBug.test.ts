@@ -34,6 +34,7 @@ const ISSUE: Issue = {
   type: 'bug',
   title: 'A bug',
   description: '',
+  specification: '',
   statusId: 1,
   rank: 0,
   parentKey: null,

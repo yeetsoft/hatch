@@ -180,4 +180,69 @@ public class PrinciplesTests
         Assert.True(Principles.Contains(description, "  LEAST SURPRISE OVER LEAST TYPING  "));
         Assert.False(Principles.Contains(description, "something else entirely"));
     }
+
+    // ---- Both texts ----
+
+    private const string DescriptionPrinciples = """
+        ## Principles
+
+        - the description's principle
+        - said in both
+        """;
+
+    private const string SpecificationPrinciples = """
+        ## Principles
+
+        - the Specification's principle
+        - SAID IN BOTH
+        """;
+
+    [Fact]
+    public void ReadingBothTexts_GivesTheDescriptionsBulletsThenTheSpecificationsOwn_EachOnce()
+    {
+        Assert.Equal(
+            ["the description's principle", "said in both", "the Specification's principle"],
+            Principles.Read(DescriptionPrinciples, SpecificationPrinciples));
+    }
+
+    [Fact]
+    public void ReadingBothTexts_WithOneBulletInEach_ReadsBoth_InThatOrder()
+    {
+        Assert.Equal(
+            ["from the description", "from the Specification"],
+            Principles.Read("## Principles\n\n- from the description", "## Principles\n\n- from the Specification"));
+    }
+
+    [Fact]
+    public void TheSameSentenceInBothTexts_ReadsOnce()
+    {
+        Assert.Equal(
+            ["one sentence"],
+            Principles.Read("## Principles\n\n- one sentence", "## Principles\n\n-   One Sentence  "));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public void WithNoSpecification_ReadsWhatTheDescriptionAloneReads(string? specification)
+    {
+        Assert.Equal(Principles.Read(DescriptionPrinciples), Principles.Read(DescriptionPrinciples, specification));
+    }
+
+    [Fact]
+    public void ASpecificationWithNoPrinciplesHeading_AddsNothing()
+    {
+        Assert.Equal(
+            ["the description's principle", "said in both"],
+            Principles.Read(DescriptionPrinciples, "Hatch's own prose.\n\n- a bullet under no heading"));
+    }
+
+    [Fact]
+    public void ContainsAcrossBothTexts_FindsASentenceEitherOneHolds()
+    {
+        Assert.True(Principles.Contains(DescriptionPrinciples, SpecificationPrinciples, "the Specification's principle"));
+        Assert.True(Principles.Contains(DescriptionPrinciples, SpecificationPrinciples, "THE DESCRIPTION'S PRINCIPLE"));
+        Assert.False(Principles.Contains(DescriptionPrinciples, SpecificationPrinciples, "neither holds this"));
+        Assert.False(Principles.Contains(DescriptionPrinciples, null, "the Specification's principle"));
+    }
 }
