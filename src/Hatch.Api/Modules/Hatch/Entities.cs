@@ -1119,8 +1119,8 @@ public class EfHatchIssue
     public string PreviousTitles { get; set; } = "";
 
     /// <summary>
-    /// <see cref="Title"/> weighted A, <see cref="Description"/> and
-    /// <see cref="PreviousTitles"/> both weighted B - see
+    /// <see cref="Title"/> weighted A, <see cref="Description"/>,
+    /// <see cref="PreviousTitles"/> and <see cref="Specification"/> all weighted B - see
     /// <see cref="SearchQuery"/>. Never assigned in code: Postgres computes
     /// it from the columns above the moment any of them is written.
     /// </summary>
