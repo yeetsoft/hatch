@@ -18,6 +18,25 @@ public enum ChatMessageKind
 }
 
 /// <summary>
+/// The file that goes under a message: its name and bytes, or one sentence saying
+/// why there is none. Exactly one side is set.
+/// </summary>
+public sealed record ChatFile
+{
+    private ChatFile() { }
+
+    public string? FileName { get; private init; }
+
+    public byte[]? Bytes { get; private init; }
+
+    public string? Sentence { get; private init; }
+
+    public static ChatFile Of(string fileName, byte[] bytes) => new() { FileName = fileName, Bytes = bytes };
+
+    public static ChatFile NotMade(string sentence) => new() { Sentence = sentence };
+}
+
+/// <summary>
 /// Queues a message for the rooms that should hear it, in the caller's own unit
 /// of work. It adds rows to the request's <see cref="HatchContext"/> and never
 /// saves, so the rows land or fail with the write that caused them. Nothing is
@@ -156,12 +175,16 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// </summary>
     /// <param name="kind">Only <see cref="ChatMessageKind.Report"/>.</param>
     /// <param name="subject">Unique to the post, so no later post edits this one.</param>
+    /// <param name="file">
+    /// A file to send under the message, or the sentence saying why there is none. It is added with the
+    /// message, in the same unit of work, and only by a first call: a change attaches nothing.
+    /// </param>
     /// <remarks>
     /// A subject already known takes the change half, as in <see cref="QueueAsync"/>.
     /// The route that posts one now never repeats a subject, so it never gets there.
     /// </remarks>
     public async Task QueueToRoomAsync(
-        ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct)
+        ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct, ChatFile? file = null)
     {
         if (kind != ChatMessageKind.Report)
             throw new ArgumentException("Only a report goes to one chosen room.", nameof(kind));
@@ -181,7 +204,7 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             ?? throw new ArgumentException($"No chat room {roomId}.", nameof(roomId));
 
         db.ChatSubjects.Add(new EfHatchChatSubject { Kind = kindName, Subject = subject, CreatedAt = now });
-        db.ChatMessages.Add(new EfHatchChatMessage
+        var message = new EfHatchChatMessage
         {
             RoomId = room.Id,
             WorkspaceId = room.WorkspaceId,
@@ -193,6 +216,19 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             SentRevision = 0,
             QueuedAt = now,
             PendingSince = now,
+        };
+        db.ChatMessages.Add(message);
+
+        if (file is null) return;
+
+        // Linked by the navigation: the message has no id until the caller saves.
+        db.ChatMessageFiles.Add(new EfHatchChatMessageFile
+        {
+            Message = message,
+            WorkspaceId = room.WorkspaceId,
+            FileName = file.FileName,
+            Bytes = file.Bytes,
+            LastRefusal = file.Sentence is null ? null : ChatSendJob.Short(file.Sentence),
         });
     }
 

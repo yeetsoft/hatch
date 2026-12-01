@@ -21,6 +21,12 @@ public static class ChatDelivery
     /// <summary>The most rooms looked at in one tick.</summary>
     public const int MaxCandidates = 200;
 
+    /// <summary>The most files uploaded in one tick, beside the messages and not counted among them.</summary>
+    public const int MaxFilesPerTick = 10;
+
+    /// <summary>A tick that has spent this long on files starts no more, so slow uploads do not hold messages up.</summary>
+    public static readonly TimeSpan FilePassLimit = TimeSpan.FromSeconds(10);
+
     /// <summary>A message still waiting after this long is dropped; news that old is not news.</summary>
     public static readonly TimeSpan DropAfter = TimeSpan.FromDays(1);
 
@@ -52,6 +58,12 @@ public static class ChatDelivery
 /// not take holds the workspace and backs off. A channel the service refuses
 /// backs off that message and lets the other rooms go on. A direct message the
 /// service refuses is written on its link, and nowhere else.</para>
+///
+/// <para>A message may have a file under it (<see cref="EfHatchChatMessageFile"/>).
+/// Files go after the messages, at most one a room, and only once their own
+/// message has gone. A file that is refused is said where a refused message is,
+/// backs off alone, and holds nothing: no message waits for a file. It is dropped
+/// a day after its message went, or with its message.</para>
 ///
 /// <para>Never throws, because Quartz re-fires a job that does. A job's context
 /// has no request, so it reads every project.</para>
@@ -120,6 +132,8 @@ public class ChatSendJob(
 
             if (await DeliverAsync(id.Value, heldWorkspaces, ct)) sends++;
         }
+
+        await DeliverFilesAsync(ct);
     }
 
     /// <summary>
@@ -156,12 +170,167 @@ public class ChatSendJob(
         var stale = await db.ChatMessages
             .Where(m => m.DroppedAt == null && m.SentRevision < m.Revision && m.PendingSince <= cutoff)
             .ToListAsync(ct);
-        if (stale.Count == 0) return;
+        if (stale.Count > 0)
+        {
+            foreach (var row in stale) row.DroppedAt = now;
+            await DropFilesOfAsync(stale.Select(m => m.Id).ToList(), now, ct);
+            await SaveAsync(ct);
 
-        foreach (var row in stale) row.DroppedAt = now;
+            logger.LogWarning("Dropped {Count} chat messages that waited more than a day", stale.Count);
+        }
+
+        // A file's day starts when its message goes, so one is stale with no message stale. A held
+        // workspace does not stop the clock.
+        var staleFiles = await db.ChatMessageFiles
+            .Where(f => f.DroppedAt == null && f.PendingSince <= cutoff)
+            .Select(f => f.MessageId)
+            .ToListAsync(ct);
+        if (staleFiles.Count == 0) return;
+
+        foreach (var messageId in staleFiles) DropFile(messageId, now);
         await SaveAsync(ct);
 
-        logger.LogWarning("Dropped {Count} chat messages that waited more than a day", stale.Count);
+        logger.LogWarning("Dropped {Count} chat message files that waited more than a day", staleFiles.Count);
+    }
+
+    /// <summary>Drops the files of these messages, which are being dropped. Saved by the caller, with them.</summary>
+    private async Task DropFilesOfAsync(IReadOnlyCollection<long> messageIds, DateTimeOffset now, CancellationToken ct)
+    {
+        var files = await db.ChatMessageFiles
+            .Where(f => messageIds.Contains(f.MessageId) && f.DroppedAt == null)
+            .Select(f => f.MessageId)
+            .ToListAsync(ct);
+
+        foreach (var messageId in files) DropFile(messageId, now);
+    }
+
+    /// <summary>A dropped file loses its bytes and keeps its row, which is what counts it.</summary>
+    private void DropFile(long messageId, DateTimeOffset now)
+    {
+        var file = FileStub(messageId);
+        file.DroppedAt = now;
+        file.Bytes = null;
+
+        // Said outright: a stub holds no bytes to compare with, so nothing would look changed.
+        db.Entry(file).Property(f => f.DroppedAt).IsModified = true;
+        db.Entry(file).Property(f => f.Bytes).IsModified = true;
+    }
+
+    /// <summary>
+    /// The tracked row for a message's file, without reading it: only the columns a caller then sets
+    /// are written, so the bytes are never loaded to be left alone or thrown away.
+    /// </summary>
+    private EfHatchChatMessageFile FileStub(long messageId) =>
+        db.ChatMessageFiles.Local.FirstOrDefault(f => f.MessageId == messageId)
+        ?? db.ChatMessageFiles.Attach(new EfHatchChatMessageFile { MessageId = messageId }).Entity;
+
+    /// <summary>
+    /// Uploads the files whose message has gone: the oldest waiting in each room, a few a tick, after the
+    /// messages so that no message waits behind one.
+    /// </summary>
+    private async Task DeliverFilesAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var providerName = provider.Name;
+
+        // Ids and nothing heavier: one file's bytes are read as its turn comes.
+        var waiting = await db.ChatMessageFiles.AsNoTracking()
+            .Where(f => f.DroppedAt == null && f.PendingSince != null)
+            .Where(f => f.NextAttemptAt == null || f.NextAttemptAt <= now)
+            .Where(f => f.Message!.DroppedAt == null && f.Message.SentRevision > 0 && f.Message.RoomId != null)
+            .Where(f => db.ChatWorkspaces.Any(w => w.Id == f.WorkspaceId
+                && w.Provider == providerName
+                && (w.HoldUntil == null || w.HoldUntil <= now)))
+            .Select(f => new { f.MessageId, f.Message!.RoomId, f.PendingSince })
+            .ToListAsync(ct);
+
+        var turns = waiting
+            .OrderBy(f => f.PendingSince)
+            .ThenBy(f => f.MessageId)
+            .DistinctBy(f => f.RoomId)
+            .Take(ChatDelivery.MaxFilesPerTick)
+            .Select(f => f.MessageId)
+            .ToList();
+
+        foreach (var messageId in turns)
+        {
+            if (time.GetUtcNow() - now >= ChatDelivery.FilePassLimit) break;
+            ct.ThrowIfCancellationRequested();
+
+            await DeliverFileAsync(messageId, ct);
+        }
+    }
+
+    /// <summary>
+    /// Tries one file. Whatever comes of it is the file's and what is shown for it: the workspace's hold
+    /// and its run of failures are the messages', and are not touched here.
+    /// </summary>
+    private async Task DeliverFileAsync(long messageId, CancellationToken ct)
+    {
+        // The last file's bytes are let go, and every row here is read fresh.
+        db.ChangeTracker.Clear();
+
+        var file = await db.ChatMessageFiles.FirstOrDefaultAsync(f => f.MessageId == messageId, ct);
+        if (file is null || file.DroppedAt is not null) return;
+
+        var message = await db.ChatMessages.AsNoTracking().FirstOrDefaultAsync(m => m.Id == messageId, ct);
+        if (message is null || message.DroppedAt is not null || message.SentRevision == 0) return;
+
+        // The message's own room, and no other.
+        var room = await db.ChatRooms.FirstOrDefaultAsync(r => r.Id == message.RoomId, ct);
+        if (room is null) return;
+
+        var workspace = await db.ChatWorkspaces.FirstOrDefaultAsync(w => w.Id == room.WorkspaceId, ct);
+        if (workspace is null) return;
+
+        var now = time.GetUtcNow();
+
+        if (file.Bytes is null || file.FileName is null)
+        {
+            Say(workspace, room, Short(file.LastRefusal ?? "the file was not made"), now);
+            file.DroppedAt = now;
+            file.Bytes = null;
+            await SaveAsync(ct);
+            return;
+        }
+
+        var token = protector.Unprotect(workspace.Token, SecretStores.ChatWorkspace(workspace.Provider, workspace.ExternalId));
+        var result = token is null
+            ? ChatSendResult.Failed(ChatSendOutcome.WorkspaceRefused, ChatController.TokenUnreadable)
+            : await provider.UploadFileAsync(token.Reveal(), room.ExternalId, file.FileName, file.Bytes, ct);
+
+        now = time.GetUtcNow();
+
+        switch (result.Outcome)
+        {
+            case ChatSendOutcome.Sent:
+                db.ChatMessageFiles.Remove(file);
+                room.LastRefusal = null;
+                break;
+
+            case ChatSendOutcome.Throttled:
+                file.NextAttemptAt = now + (result.RetryAfter ?? ChatDelivery.DefaultThrottle);
+                break;
+
+            default:
+                var sentence = Short(result.Sentence ?? "the file was not sent");
+
+                file.Attempts++;
+                file.NextAttemptAt = now + ChatDelivery.Backoff(file.Attempts);
+                file.LastRefusal = sentence;
+                Say(workspace, room, sentence, now);
+                break;
+        }
+
+        await SaveAsync(ct);
+    }
+
+    /// <summary>Writes a file's refusal where the Chat screen and the goose read a refused message's.</summary>
+    private static void Say(EfHatchChatWorkspace workspace, EfHatchChatRoom room, string sentence, DateTimeOffset now)
+    {
+        room.LastRefusal = sentence;
+        workspace.LastRefusal = sentence;
+        workspace.LastRefusalAt = now;
     }
 
     /// <summary>The waiting messages that may be tried now: not backing off, in a workspace that is not held.</summary>
@@ -230,6 +399,7 @@ public class ChatSendJob(
         {
             row.DroppedAt = now;
             row.LastRefusal = Short("the message could not be read");
+            await DropFilesOfAsync([row.Id], now, ct);
             await SaveAsync(ct);
             logger.LogWarning("Chat message {MessageId} holds content that cannot be read; dropped", row.Id);
             return false;
@@ -282,6 +452,9 @@ public class ChatSendJob(
                 row.Attempts = 0;
                 row.NextAttemptAt = null;
                 row.LastRefusal = null;
+
+                // The file's turn comes now that its message is in the room, and its day starts.
+                await StartFileAsync(row.Id, now, ct);
 
                 if (room is not null)
                 {
@@ -343,6 +516,14 @@ public class ChatSendJob(
         await SaveAsync(ct);
 
         return called;
+    }
+
+    /// <summary>Says a message's file may go, where it has one that has not been said so. Saved by the caller.</summary>
+    private async Task StartFileAsync(long messageId, DateTimeOffset now, CancellationToken ct)
+    {
+        var unstarted = await db.ChatMessageFiles
+            .AnyAsync(f => f.MessageId == messageId && f.PendingSince == null && f.DroppedAt == null, ct);
+        if (unstarted) FileStub(messageId).PendingSince = now;
     }
 
     private static void BackOff(EfHatchChatMessage row, DateTimeOffset now, string sentence)

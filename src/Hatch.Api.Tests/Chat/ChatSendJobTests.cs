@@ -886,6 +886,353 @@ public class ChatSendJobTests
         Assert.Equal(["hatch.answer:7:0"], h.Provider.Sends[1].Content.Actions!.Select(a => a.Id));
     }
 
+    // ---- A message's file ----
+
+    private static readonly byte[] Pdf = [0x25, 0x50, 0x44, 0x46, 1, 2, 3];
+
+    private static ChatFile Report(string name = "Hatch progress 2026-11-23.pdf") => ChatFile.Of(name, Pdf);
+
+    [Fact]
+    public async Task TheMessageGoes_ThenTheFile_ToTheSameRoom_AndTheRowIsGone()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        var sendsAtUpload = new List<int>();
+        h.Provider.UploadScript = _ =>
+        {
+            sendsAtUpload.Add(h.Provider.Sends.Count);
+            return ChatSendResult.Sent("F1");
+        };
+        var queued = Assert.Single(await h.FilesAsync());
+        Assert.Null(queued.PendingSince);
+        Assert.Equal((await h.OnlyRowAsync()).Id, queued.MessageId);
+
+        await h.TickAsync();
+        await h.TickAsync();
+
+        var upload = Assert.Single(h.Provider.Uploads);
+        Assert.Equal((FakeChatProvider.AcmeToken, "C1", "Hatch progress 2026-11-23.pdf"), (upload.Token, upload.ChannelId, upload.FileName));
+        Assert.Equal(Pdf, upload.Bytes);
+        Assert.Equal([1], sendsAtUpload);
+        Assert.Empty(await h.FilesAsync());
+        Assert.Equal(1, (await h.OnlyRowAsync()).SentRevision);
+    }
+
+    [Fact]
+    public async Task NoFileGoes_WhileItsMessageIsUnsent()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        h.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "not invited");
+
+        for (var i = 0; i < 3; i++)
+        {
+            await h.TickAsync();
+            h.Time.Advance(TimeSpan.FromMinutes(10));
+        }
+
+        Assert.Empty(h.Provider.Uploads);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Null(file.PendingSince);
+        Assert.Equal(Pdf, file.Bytes);
+
+        h.Provider.Script = null;
+        await h.TickAsync();
+
+        Assert.Single(h.Provider.Uploads);
+        Assert.Empty(await h.FilesAsync());
+    }
+
+    [Fact]
+    public async Task AMessageDroppedUnsent_DropsItsFile_WhichIsKeptWithoutItsBytes()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        h.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "not invited");
+        await h.TickAsync();
+
+        h.Time.Advance(ChatDelivery.DropAfter);
+        h.Provider.Script = null;
+        await h.TickAsync();
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.TickAsync();
+
+        Assert.NotNull((await h.OnlyRowAsync()).DroppedAt);
+        Assert.Empty(h.Provider.Uploads);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal(Now + ChatDelivery.DropAfter, file.DroppedAt);
+        Assert.Null(file.Bytes);
+        // The drop wrote those two columns and no others.
+        Assert.Equal("Hatch progress 2026-11-23.pdf", file.FileName);
+        Assert.Equal((await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).Id, file.WorkspaceId);
+    }
+
+    [Fact]
+    public async Task AMessageThatCannotBeRead_DropsItsFileWithIt()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        (await h.OnlyRowAsync()).Content = "not json";
+        await h.Db.SaveChangesAsync();
+
+        await h.TickAsync();
+
+        Assert.NotNull((await h.OnlyRowAsync()).DroppedAt);
+        Assert.Empty(h.Provider.Uploads);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal(Now, file.DroppedAt);
+        Assert.Null(file.Bytes);
+    }
+
+    [Theory]
+    [InlineData(ChatSendOutcome.RoomRefused)]
+    [InlineData(ChatSendOutcome.Unreachable)]
+    public async Task ARefusedFile_IsSaidWhereAMessageIs_BacksOff_HoldsNothing_AndSendsTheSameBytesAgain(ChatSendOutcome outcome)
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(outcome, "the upload was refused");
+
+        await h.TickAsync();
+
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((1, Now.AddSeconds(10), "the upload was refused", Now), (file.Attempts, file.NextAttemptAt, file.LastRefusal, file.PendingSince));
+        var workspace = await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync();
+        Assert.Equal(("the upload was refused", Now), (workspace.LastRefusal, workspace.LastRefusalAt));
+        Assert.Equal((null, 0, null), (workspace.HoldUntil, workspace.FailStreak, workspace.SendFailingSince));
+        var stored = await h.Db.ChatRooms.AsNoTracking().SingleAsync();
+        Assert.Equal(("the upload was refused", null), (stored.LastRefusal, stored.SendFailingSince));
+
+        // Not before its backoff is out.
+        h.Time.Advance(TimeSpan.FromSeconds(9));
+        await h.TickAsync();
+        Assert.Single(h.Provider.Uploads);
+
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.TickAsync();
+        file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((2, Now.AddSeconds(30)), (file.Attempts, file.NextAttemptAt));
+
+        h.Provider.UploadScript = null;
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        await h.TickAsync();
+
+        Assert.Equal(3, h.Provider.Uploads.Count);
+        Assert.All(h.Provider.Uploads, u => Assert.Equal(Pdf, u.Bytes));
+        Assert.Empty(await h.FilesAsync());
+        Assert.Null((await h.Db.ChatRooms.AsNoTracking().SingleAsync()).LastRefusal);
+        // One post: a file's retry never posts the message again.
+        Assert.Single(h.Provider.Sends);
+    }
+
+    [Theory]
+    [InlineData(45, 45)]
+    [InlineData(null, 30)]
+    public async Task AThrottledFile_WaitsAsAsked_AndSaysNothing(int? asked, int waits)
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        h.Provider.UploadScript = _ => ChatSendResult.Throttled(asked is { } a ? TimeSpan.FromSeconds(a) : null, "slow down");
+
+        await h.TickAsync();
+
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((0, Now.AddSeconds(waits), null), (file.Attempts, file.NextAttemptAt, file.LastRefusal));
+        var workspace = await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync();
+        Assert.Equal((null, null), (workspace.HoldUntil, workspace.LastRefusal));
+    }
+
+    [Fact]
+    public async Task AFileRefusedForADay_IsDropped_AndNotTriedAgain()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "no");
+        await h.TickAsync();
+
+        // No message is stale, and the file's day is counted from its message's send.
+        h.Time.Advance(ChatDelivery.DropAfter - TimeSpan.FromSeconds(1));
+        await h.TickAsync();
+        Assert.Null(Assert.Single(await h.FilesAsync()).DroppedAt);
+        var tries = h.Provider.Uploads.Count;
+
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.TickAsync();
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.TickAsync();
+
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal(Now + ChatDelivery.DropAfter, file.DroppedAt);
+        Assert.Null(file.Bytes);
+        Assert.Equal(tries, h.Provider.Uploads.Count);
+        Assert.Null((await h.OnlyRowAsync()).DroppedAt);
+    }
+
+    [Fact]
+    public async Task AFileInAHeldWorkspace_Waits_AndIsStillDroppedAfterADay()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "no");
+        await h.TickAsync();
+
+        (await h.Db.ChatWorkspaces.SingleAsync()).HoldUntil = Now.AddDays(3);
+        await h.Db.SaveChangesAsync();
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.TickAsync();
+        Assert.Single(h.Provider.Uploads);
+
+        h.Time.Advance(ChatDelivery.DropAfter);
+        await h.TickAsync();
+
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.NotNull(file.DroppedAt);
+        Assert.Null(file.Bytes);
+    }
+
+    [Fact]
+    public async Task AMissingScope_HoldsNothing_AndAChangelogToAnotherRoomGoesInTheSameTick()
+    {
+        const string Sentence =
+            "the app lacks the files:write permission; paste the new manifest into the app in Slack and install it again";
+        var h = await NewHarnessAsync();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        await h.SealAsync(workspace);
+        var reports = await h.Seed.RoomAsync(workspace, "C1");
+        await h.QueueReportAsync("report:1", reports, "Progress report", Report());
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, Sentence);
+        await h.TickAsync();
+
+        // The file is refused again on the tick that carries the changelog.
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.Seed.RoomAsync(workspace, "C2", changelog: true);
+        h.Project = project;
+        await h.QueueAsync("issue:1", "Done");
+        await h.TickAsync();
+
+        Assert.Equal(2, h.Provider.Uploads.Count);
+        Assert.Equal(["C1", "C2"], h.Provider.Sends.Select(s => s.ChannelId));
+        Assert.Equal(1, (await h.RowAsync("issue:1")).SentRevision);
+        var stored = await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync();
+        Assert.Equal((null, 0, null), (stored.HoldUntil, stored.FailStreak, stored.SendFailingSince));
+        Assert.Equal(Sentence, stored.LastRefusal);
+        var rooms = await h.Db.ChatRooms.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+        Assert.Equal([Sentence, null], rooms.Select(r => r.LastRefusal));
+        Assert.All(rooms, r => Assert.Null(r.SendFailingSince));
+    }
+
+    [Fact]
+    public async Task AFileThatWasNotMade_SaysSoOnceItsMessageIsSent_AndIsDropped()
+    {
+        const string Sentence = "the PDF could not be made: no browser is installed";
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", ChatFile.NotMade(Sentence));
+
+        await h.TickAsync();
+        await h.TickAsync();
+
+        Assert.Single(h.Provider.Sends);
+        Assert.Empty(h.Provider.Uploads);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((Now, Sentence), (file.DroppedAt, file.LastRefusal));
+        var workspace = await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync();
+        Assert.Equal((Sentence, Now), (workspace.LastRefusal, workspace.LastRefusalAt));
+        Assert.Null(workspace.HoldUntil);
+        Assert.Equal(Sentence, (await h.Db.ChatRooms.AsNoTracking().SingleAsync()).LastRefusal);
+    }
+
+    [Fact]
+    public async Task ALongSentence_IsCutToTheColumn()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+
+        await h.QueueReportAsync("report:1", room, "Progress report", ChatFile.NotMade(new string('x', 900)));
+
+        Assert.Equal(EfHatchChatMessage.MaxRefusalLength, Assert.Single(await h.FilesAsync()).LastRefusal!.Length);
+    }
+
+    [Fact]
+    public async Task AnUnreadableToken_IsSaidOfTheFile_WithoutACall()
+    {
+        var (h, room) = await WithOneQuietRoomAsync();
+        await h.QueueReportAsync("report:1", room, "Progress report", Report());
+        await h.TickAsync(); // the message and the file go
+
+        await h.QueueReportAsync("report:2", room, "Another", Report());
+        h.Provider.UploadScript = _ => ChatSendResult.Failed(ChatSendOutcome.Unreachable, "down");
+        await h.TickAsync();
+        (await h.Db.ChatWorkspaces.SingleAsync()).Token = "no longer sealed under this key";
+        await h.Db.SaveChangesAsync();
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.TickAsync();
+
+        Assert.Equal(2, h.Provider.Uploads.Count);
+        var file = Assert.Single(await h.FilesAsync());
+        Assert.Equal((2, ChatController.TokenUnreadable), (file.Attempts, file.LastRefusal));
+        var workspace = await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync();
+        Assert.Null(workspace.HoldUntil);
+        Assert.Equal(ChatController.TokenUnreadable, workspace.LastRefusal);
+    }
+
+    [Fact]
+    public async Task ARoomsFilesGoOneATick_ToTheirOwnRooms_TenAtMost_OutsideTheSendBudget()
+    {
+        var h = await NewHarnessAsync();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        await h.SealAsync(workspace);
+        var rooms = new List<int>();
+        for (var i = 1; i <= ChatDelivery.MaxFilesPerTick + 2; i++) rooms.Add(await h.Seed.RoomAsync(workspace, $"C{i}"));
+        foreach (var (room, i) in rooms.Select((r, i) => (r, i)))
+            await h.QueueReportAsync($"report:a:{i}", room, $"first {i}", ChatFile.Of($"a-{i}.pdf", [(byte)i]));
+        // A second report for the first room.
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.QueueReportAsync("report:b:0", rooms[0], "second 0", ChatFile.Of("b-0.pdf", [99]));
+
+        await h.TickAsync();
+
+        Assert.Equal(rooms.Count, h.Provider.Sends.Count);
+        Assert.Equal(ChatDelivery.MaxFilesPerTick, h.Provider.Uploads.Count);
+        Assert.Equal(h.Provider.Uploads.Count, h.Provider.Uploads.Select(u => u.ChannelId).Distinct().Count());
+
+        await h.TickAsync();
+        await h.TickAsync();
+
+        // Each file once, with its own room and its own bytes.
+        Assert.Equal(rooms.Count + 1, h.Provider.Uploads.Count);
+        foreach (var upload in h.Provider.Uploads)
+        {
+            var i = int.Parse(upload.FileName.Split('-')[1].Split('.')[0]);
+            Assert.Equal($"C{i + 1}", upload.ChannelId);
+            Assert.Equal([upload.FileName.StartsWith('b') ? (byte)99 : (byte)i], upload.Bytes);
+        }
+
+        Assert.Empty(await h.FilesAsync());
+    }
+
+    [Fact]
+    public async Task ATickThatHasSpentItsTimeOnFiles_StartsNoMore()
+    {
+        var h = await NewHarnessAsync();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        await h.SealAsync(workspace);
+        for (var i = 1; i <= 4; i++)
+            await h.QueueReportAsync($"report:{i}", await h.Seed.RoomAsync(workspace, $"C{i}"), "r", Report());
+        h.Provider.UploadScript = _ =>
+        {
+            h.Time.Advance(TimeSpan.FromSeconds(6));
+            return ChatSendResult.Sent("F");
+        };
+
+        await h.TickAsync();
+
+        Assert.Equal(2, h.Provider.Uploads.Count);
+        await h.TickAsync();
+        Assert.Equal(4, h.Provider.Uploads.Count);
+    }
+
     private static async Task<Harness> WithOneRoomAsync()
     {
         var h = await NewHarnessAsync();
@@ -956,11 +1303,14 @@ public class ChatSendJobTests
             await Db.SaveChangesAsync();
         }
 
-        public async Task QueueReportAsync(string subject, int room, string title)
+        public async Task QueueReportAsync(string subject, int room, string title, ChatFile? file = null)
         {
-            await Outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, room, ChatOutboxTests.Content(title), default);
+            await Outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, room, ChatOutboxTests.Content(title), default, file);
             await Db.SaveChangesAsync();
         }
+
+        public Task<List<EfHatchChatMessageFile>> FilesAsync() =>
+            Db.ChatMessageFiles.AsNoTracking().OrderBy(f => f.MessageId).ToListAsync();
 
         /// <summary>Seals a token for the workspace, the way the controller does, so the job can open it.</summary>
         public async Task SealAsync(int workspaceId, string token = FakeChatProvider.AcmeToken)

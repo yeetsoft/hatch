@@ -1,5 +1,6 @@
 using Hatch.Api.Jobs;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -19,16 +20,27 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para>A post covers from where the room's last post that was <em>sent</em> left off, so a post the
 /// sender dropped, or a quiet week with nothing to say, loses the room no period.</para>
 ///
+/// <para>A schedule that asks for the PDF has it made here, once, and queued with its message. A print is
+/// slow, so a tick makes only a few: a due schedule past that is left as it was, and is due on the next.
+/// One that cannot be made does not hold the message back.</para>
+///
 /// <para>Never throws, because Quartz re-fires a job that does. One schedule that fails is logged and does
 /// not stop the others. A job's context has no request, so it reads every project; each report is read in
 /// a context bounded to the projects its own room carries.</para>
 /// </summary>
 [DisallowConcurrentExecution]
 public class ChatReportJob(
-    HatchContext db, ReportPoster poster, ChatOutbox outbox, TimeProvider time, ILogger<ChatReportJob> logger) : IAppJob
+    HatchContext db, ReportPoster poster, ChatOutbox outbox, ReportPdf pdfs, TimeProvider time,
+    ILogger<ChatReportJob> logger) : IAppJob
 {
     /// <summary>The most schedules posted in one tick; what is left is due on the next.</summary>
     public const int MaxPerTick = 100;
+
+    /// <summary>The most PDFs made in one tick; a due schedule that asks for one past that waits for the next.</summary>
+    public const int MaxPdfsPerTick = 5;
+
+    /// <summary>The PDFs this tick has made, or tried to.</summary>
+    private int renders;
 
     public string Name => "ChatReport";
 
@@ -63,6 +75,7 @@ public class ChatReportJob(
             .Select(s => s.RoomId)
             .ToListAsync(ct);
 
+        renders = 0;
         foreach (var roomId in due)
         {
             ct.ThrowIfCancellationRequested();
@@ -149,7 +162,25 @@ public class ChatReportJob(
         var composed = await poster.ComposeAsync(carried, schedule.WrittenFor, zone, start, end, ct);
         if (composed.Outcome == ReportOutcome.Composed)
         {
-            await outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, roomId, composed.Content!, ct);
+            ChatFile? file = null;
+            if (schedule.AttachPdf)
+            {
+                // Nothing is saved, so the schedule is still due.
+                if (renders >= MaxPdfsPerTick) return;
+                renders++;
+
+                file = await ReportChatFile.MakeAsync(pdfs, carried, start, end, zone, schedule.WrittenFor, logger, ct);
+
+                // A print takes long enough for an admin to have saved or removed the schedule meanwhile.
+                // What was read before it is then neither posted nor saved over theirs.
+                var setAt = await db.ChatRoomReportSchedules.AsNoTracking()
+                    .Where(s => s.RoomId == roomId)
+                    .Select(s => (DateTimeOffset?)s.SetAt)
+                    .FirstOrDefaultAsync(ct);
+                if (setAt != schedule.SetAt) return;
+            }
+
+            await outbox.QueueToRoomAsync(ChatMessageKind.Report, subject, roomId, composed.Content!, ct, file);
             db.ChatRoomReportPosts.Add(new EfHatchChatRoomReportPost { RoomId = roomId, Subject = subject, CoversFrom = start, CoversTo = end });
         }
 

@@ -1,4 +1,5 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Printing;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.EntityFrameworkCore;
@@ -105,7 +106,9 @@ public class ChatReportJobDatabaseTests
         var time = new FakeTimeProvider(Now);
         var poster = new ReportPoster(db, Opts(connection), Links(), new StubActorDirectory(), time);
 
-        return new ChatReportJob(db, poster, new ChatOutbox(db, time), time, log);
+        var pdfs = new ReportPdf(db, new StubReportPrinter(), Opts(connection), new StubActorDirectory(), time);
+
+        return new ChatReportJob(db, poster, new ChatOutbox(db, time), pdfs, time, log);
     }
 
     /// <summary>A bound workspace, a room that carries its project, a running ambition, and a schedule due at <see cref="Slot"/>.</summary>

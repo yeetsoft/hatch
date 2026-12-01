@@ -214,11 +214,12 @@ public record ChatReportCoversDto(DateTimeOffset From, DateTimeOffset To);
 /// <summary>
 /// A room's report schedule. <c>Weekday</c> is the English name in lower case,
 /// <c>At</c> is <c>HH:mm</c> on the clock in <c>TimeZone</c>, and <c>WrittenFor</c>
-/// is <c>client</c> or <c>team</c>. <c>NextPostAt</c> is an instant.
+/// is <c>client</c> or <c>team</c>. <c>NextPostAt</c> is an instant. <c>AttachPdf</c>
+/// is whether each post sends the report as a file under its message.
 /// </summary>
 public record ChatReportScheduleDto(
     int Every, string Weekday, string At, string TimeZone, string WrittenFor, string SetBy, DateTimeOffset SetAt,
-    DateTimeOffset NextPostAt, ChatReportCoversDto NextCovers);
+    DateTimeOffset NextPostAt, ChatReportCoversDto NextCovers, bool AttachPdf);
 
 /// <summary>
 /// One room that carries a project the caller may see, with its schedule or
@@ -236,17 +237,22 @@ public record ChatReportScheduleRowDto(
 /// </summary>
 public record ChatReportLastPostDto(DateTimeOffset At, ChatReportCoversDto Covers);
 
-/// <summary>A schedule to set or to replace a room's with. A field left out is refused.</summary>
-public record ChatReportScheduleRequest(int? Every, string? Weekday, string? At, string? TimeZone, string? WrittenFor);
+/// <summary>
+/// A schedule to set or to replace a room's with. A field left out is refused, but for <c>AttachPdf</c>,
+/// where null is false.
+/// </summary>
+public record ChatReportScheduleRequest(
+    int? Every, string? Weekday, string? At, string? TimeZone, string? WrittenFor, bool? AttachPdf = null);
 
 /// <summary>When a schedule that is not saved would next post, and what that post would cover.</summary>
 public record ChatReportNextPostDto(DateTimeOffset NextPostAt, ChatReportCoversDto NextCovers);
 
 /// <summary>
 /// What to post to a room now: who the report is written for (<c>client</c> or <c>team</c>), how many weeks
-/// it covers (1, 2 or 4), and the time zone whose days it counts. A field left out is refused.
+/// it covers (1, 2 or 4), and the time zone whose days it counts. A field left out is refused, but for
+/// <c>AttachPdf</c>, whether the report goes as a file too, where null is false.
 /// </summary>
-public record ChatReportPostRequest(string? WrittenFor, int? Every, string? TimeZone);
+public record ChatReportPostRequest(string? WrittenFor, int? Every, string? TimeZone, bool? AttachPdf = null);
 
 /// <summary>Whether a report was queued, and the sentence saying why not where it was not. <c>Reason</c> is left out when it was.</summary>
 public record ChatReportPostedDto(bool Queued, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);

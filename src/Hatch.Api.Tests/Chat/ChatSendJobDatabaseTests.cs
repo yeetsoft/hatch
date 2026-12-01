@@ -3,7 +3,10 @@ using Hatch.Api.Common;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Hatch;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Chat;
@@ -139,6 +142,72 @@ public class ChatSendJobDatabaseTests
         // Both rooms hold the older "one" and the newer "later"; each hears its oldest.
         Assert.Equal(["one", "one"], f.Provider.Sends.Select(s => s.Content.Title));
         Assert.Equal(2, f.Provider.Sends.Select(s => s.ChannelId).Distinct().Count());
+    }
+
+    [SkippableFact]
+    public async Task AMessagesFile_IsSentAfterIt_DroppedAfterADay_CountedAndTakenWithItsRoom_OnARealDatabase()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var f = await SeedAsync(db, rooms: 2);
+        var rooms = await db.ChatRooms.OrderBy(r => r.Id).Select(r => r.Id).ToListAsync();
+        var time = new FakeTimeProvider(Now.AddSeconds(1));
+        var outbox = new ChatOutbox(db, time);
+        for (var i = 0; i < 2; i++)
+            await outbox.QueueToRoomAsync(
+                ChatMessageKind.Report, $"report:{i}", rooms[i], ChatOutboxTests.Content($"report {i}"), default,
+                ChatFile.Of($"report-{i}.pdf", [(byte)i, 7]));
+        await db.SaveChangesAsync();
+        f.Provider.UploadScript = call => call.ChannelId == "C1"
+            ? ChatSendResult.Sent("F1")
+            : ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "no");
+
+        async Task TickAsync()
+        {
+            await using var tick = Open(connection);
+            await new ChatSendJob(tick, f.Provider, f.Protector, new PostgresChatSendLock(), time, f.Log).RunAsync(CancellationToken.None);
+            Assert.False(f.Log.Lines.Any(l => l.Contains("tick failed")), string.Join(Environment.NewLine, f.Log.Lines));
+        }
+
+        // The changelog "one" goes first in each room, then the report and its file.
+        await TickAsync();
+        await TickAsync();
+
+        Assert.Equal(["C1", "C2"], f.Provider.Uploads.Select(u => u.ChannelId).Order());
+        Assert.Equal([1, 7], f.Provider.Uploads.Single(u => u.ChannelId == "C2").Bytes);
+        await using (var read = Open(connection))
+        {
+            var left = Assert.Single(await read.ChatMessageFiles.ToListAsync());
+            Assert.Equal((1, "no"), (left.Attempts, left.LastRefusal));
+            var delivery = await Delivery(read, f);
+            Assert.Equal((1, 0), (delivery.Waiting, delivery.Dropped));
+        }
+
+        time.Advance(ChatDelivery.DropAfter);
+        await TickAsync();
+
+        await using (var read = Open(connection))
+        {
+            var dropped = Assert.Single(await read.ChatMessageFiles.ToListAsync());
+            Assert.Null(dropped.Bytes);
+            Assert.NotNull(dropped.DroppedAt);
+            // Only those two columns were written.
+            Assert.Equal(("report-1.pdf", f.Workspace, 1), (dropped.FileName, dropped.WorkspaceId, dropped.Attempts));
+            var delivery = await Delivery(read, f);
+            Assert.Equal((0, 1), (delivery.Waiting, delivery.Dropped));
+
+            await read.ChatRooms.Where(r => r.Id == rooms[1]).ExecuteDeleteAsync();
+            Assert.Empty(await read.ChatMessageFiles.ToListAsync());
+        }
+    }
+
+    private static async Task<ChatWorkspaceDeliveryDto> Delivery(HatchContext db, Fixture f)
+    {
+        var chat = new ChatController(
+            db, f.Provider, new MeScopeTests.StubCaller(null, null, null), new FakeTimeProvider(Now), f.Protector,
+            new ChatLinks(Options.Create(new HatchOptions())), RosterSeed.For(db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance);
+
+        return (await chat.GetDelivery(default)).Value!.Workspaces.Single();
     }
 
     private static ChatSendJob Job(HatchContext db, Fixture f, IChatSendLock lockbox) =>

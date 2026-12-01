@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text;
@@ -43,6 +44,12 @@ public class SlackChatProvider(
 
     public const string UpdateMessageEndpoint = "https://slack.com/api/chat.update";
 
+    /// <summary>Asks Slack where a file's bytes are to be sent.</summary>
+    public const string GetUploadUrlEndpoint = "https://slack.com/api/files.getUploadURLExternal";
+
+    /// <summary>Puts a file whose bytes were sent into a channel.</summary>
+    public const string CompleteUploadEndpoint = "https://slack.com/api/files.completeUploadExternal";
+
     /// <summary>
     /// The longest text Hatch sends, in characters after escaping. Slack accepts
     /// 4,000 and truncates past that; this leaves room.
@@ -80,7 +87,15 @@ public class SlackChatProvider(
         ("users:read", "users.list"),
         ("users:read.email", "users.lookupByEmail"),
         ("im:write", "conversations.open (a direct message)"),
+        ("files:write", "files.getUploadURLExternal, files.completeUploadExternal"),
     ];
+
+    /// <summary>
+    /// Said of a refused file where the app was made from a manifest without <c>files:write</c>. Not the
+    /// sentence in <see cref="Refusals"/>: installing again gains nothing until the new manifest is in.
+    /// </summary>
+    private const string MissingFileScopeSentence =
+        "the app lacks the files:write permission; paste the new manifest into the app in Slack and install it again";
 
     private const string TransportSentence = "Slack could not be reached; try again";
 
@@ -524,7 +539,7 @@ public class SlackChatProvider(
     /// error <see cref="Code"/> is kept for a caller that treats one as an answer;
     /// it is never the body, and never the request.
     /// </summary>
-    private sealed record SlackReply(JsonElement? Root, string? Refusal, string? Code, TimeSpan? RetryAfter = null);
+    private sealed record SlackReply(JsonElement? Root, string? Refusal, string? Code, TimeSpan? RetryAfter = null, int Status = 0);
 
     /// <summary>
     /// One call, fail-soft: a refusal, a throttle, a dead network or an answer
@@ -566,7 +581,7 @@ public class SlackChatProvider(
                 return new SlackReply(null, ThrottleSentence(after), code, after);
             }
 
-            return new SlackReply(null, RefusalSentenceFor(code, "Slack refused"), code);
+            return new SlackReply(null, RefusalSentenceFor(code, "Slack refused"), code, Status: (int)response.StatusCode);
         }
         catch (Exception ex) when ((ex is HttpRequestException or JsonException or TaskCanceledException) && !ct.IsCancellationRequested)
         {
@@ -645,6 +660,97 @@ public class SlackChatProvider(
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(UpdateMessageEndpoint, "chat.update", token,
             new Dictionary<string, string> { ["channel"] = channelId, ["ts"] = messageId }, content, ct);
+
+    public async Task<ChatSendResult> UploadFileAsync(
+        string token, string channelId, string fileName, byte[] bytes, CancellationToken ct)
+    {
+        var asked = await CallAsync("files.getUploadURLExternal", token,
+            () => new HttpRequestMessage(HttpMethod.Post, GetUploadUrlEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["filename"] = fileName,
+                    ["length"] = bytes.Length.ToString(CultureInfo.InvariantCulture),
+                }),
+            }, ct);
+        if (asked.Refusal is not null) return UploadRefusal(asked);
+
+        var url = Str(asked.Root!.Value, "upload_url");
+        var fileId = Str(asked.Root!.Value, "file_id");
+        if (url is null || fileId is null)
+            return ChatSendResult.Failed(ChatSendOutcome.Unreachable,
+                Unreachable("Slack files.getUploadURLExternal accepted the call and named no upload"));
+
+        // The address takes the file with no other credential, so it is never logged, never in a
+        // sentence, and the bytes go nowhere that is not Slack's own, over https.
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || !IsSlackAddress(address))
+        {
+            logger.LogWarning("Slack files.getUploadURLExternal named an address that is not Slack's");
+            return ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "Slack gave no usable address to send the file to");
+        }
+
+        if (await SendBytesAsync(address, bytes, ct) is { } failed) return failed;
+
+        // No thread_ts and no initial_comment: the file stands under the message, saying nothing.
+        var files = JsonSerializer.Serialize(new[] { new Dictionary<string, string> { ["id"] = fileId, ["title"] = fileName } });
+        var completed = await CallAsync("files.completeUploadExternal", token,
+            () => new HttpRequestMessage(HttpMethod.Post, CompleteUploadEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["files"] = files, ["channel_id"] = channelId }),
+            }, ct);
+
+        return completed.Refusal is null ? ChatSendResult.Sent(fileId) : UploadRefusal(completed);
+    }
+
+    /// <summary>The file's bytes to the address Slack gave, with no token. Null once Slack has taken them.</summary>
+    private async Task<ChatSendResult?> SendBytesAsync(Uri address, byte[] bytes, CancellationToken ct)
+    {
+        try
+        {
+            var client = httpClientFactory.CreateClient(HttpClientName);
+            using var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            using var request = new HttpRequestMessage(HttpMethod.Post, address) { Content = content };
+            using var response = await client.SendAsync(request, ct);
+            var status = (int)response.StatusCode;
+
+            if (status == 200) return null;
+
+            logger.LogWarning("Slack file upload answered {Status}", status);
+
+            if (status == 429) return ChatSendResult.Throttled(RetryAfterOf(response), ThrottledSentence);
+
+            return status >= 500
+                ? ChatSendResult.Failed(ChatSendOutcome.Unreachable, TransportSentence)
+                : ChatSendResult.Failed(ChatSendOutcome.RoomRefused, $"Slack refused: http_{status}");
+        }
+        catch (Exception ex) when ((ex is HttpRequestException or TaskCanceledException) && !ct.IsCancellationRequested)
+        {
+            // The exception's type alone: its message can carry the address.
+            logger.LogWarning("Slack file upload could not be completed: {Kind}", ex.GetType().Name);
+            return ChatSendResult.Failed(ChatSendOutcome.Unreachable, TransportSentence);
+        }
+    }
+
+    private static bool IsSlackAddress(Uri address) =>
+        address.Scheme == Uri.UriSchemeHttps
+        && (address.Host.Equals("slack.com", StringComparison.OrdinalIgnoreCase)
+            || address.Host.EndsWith(".slack.com", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A refused call of an upload, in the sender's terms. Never a refusal of the workspace.</summary>
+    private static ChatSendResult UploadRefusal(SlackReply reply)
+    {
+        if (reply.Code is not null && ThrottleCodes.Contains(reply.Code))
+            return ChatSendResult.Throttled(reply.RetryAfter, ThrottledSentence);
+
+        // No code is a dead network or an answer that could not be read.
+        if (reply.Code is null || reply.Status >= 500 || reply.Code.StartsWith("http_5", StringComparison.Ordinal)
+            || UnreachableCodes.Contains(reply.Code))
+            return ChatSendResult.Failed(ChatSendOutcome.Unreachable, TransportSentence);
+
+        return ChatSendResult.Failed(ChatSendOutcome.RoomRefused,
+            reply.Code == "missing_scope" ? MissingFileScopeSentence : reply.Refusal!);
+    }
 
     public async Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct)
     {

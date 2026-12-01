@@ -337,6 +337,9 @@ public class ChatWorkspaceCascadeDatabaseTests
             new ReportPoster(
                 db, new DbContextOptionsBuilder<HatchContext>().Options, new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
                 new global::Hatch.Api.Tests.Hatch.StubActorDirectory(), time),
+            new global::Hatch.Api.Services.Printing.ReportPdf(
+                db, new global::Hatch.Api.Tests.Chat.StubReportPrinter(), new DbContextOptionsBuilder<HatchContext>().Options,
+                new global::Hatch.Api.Tests.Hatch.StubActorDirectory(), time),
             NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -375,6 +378,9 @@ public class ChatWorkspaceCascadeDatabaseTests
 
         public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
             Task.FromResult(ChatSendResult.Sent(messageId));
+
+        public Task<ChatSendResult> UploadFileAsync(string token, string channelId, string fileName, byte[] bytes, CancellationToken ct) =>
+            Task.FromResult(ChatSendResult.Sent("F1"));
 
         public Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct) =>
             throw new NotSupportedException();

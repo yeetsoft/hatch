@@ -75,6 +75,15 @@ public interface IChatProvider
     Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct);
 
     /// <summary>
+    /// Posts a file to a channel, on its own: in no thread and with no words.
+    /// Never throws, and never puts the token, or an address the service gives
+    /// for the upload, in a log line or in what it returns.
+    /// <see cref="ChatSendOutcome.WorkspaceRefused"/> is never answered: a
+    /// refused file says nothing about whether messages go.
+    /// </summary>
+    Task<ChatSendResult> UploadFileAsync(string token, string channelId, string fileName, byte[] bytes, CancellationToken ct);
+
+    /// <summary>
     /// Answers one button press, in a reply only the presser sees, at the address
     /// the service gave for that press. The address is the credential, so there is
     /// no token. Never throws, and never puts the address in a log line or in what

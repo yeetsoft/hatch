@@ -355,6 +355,13 @@ nothing there. The numbers refresh every half minute while the page is open. An
 admin who may see only some projects counts only the messages about those
 projects.
 
+A report's [PDF](#the-pdf) counts too, as one more: waiting while it has not
+been uploaded, and dropped when Hatch gives up on it or could not make it. A
+dropped report with a PDF counts two. A file refusal shows as **Slack said:**
+like any other, until the next message sent in the workspace clears it, or the
+file is refused again. A PDF that could not be made reads **the PDF could not be
+made:** and why, and it is not tried again.
+
 - **Waiting** means Hatch is retrying. Read **Slack said:**: it is nearly always
   a channel the app is not in, or a token that was revoked. Mend that, and the
   message goes out on the next try.
@@ -826,6 +833,7 @@ A schedule holds:
 - **The time zone, by name.** `Europe/Berlin`, not an offset such as `+01:00`.
   An offset is wrong the day the clocks change.
 - **Who it is written for.** `client` or `team`.
+- **Whether to attach the PDF.** Off unless asked for. See [The PDF](#the-pdf).
 
 A room holds at most one. Two rooms give a client's copy and a team's. Removing
 the room removes its schedule.
@@ -1008,11 +1016,39 @@ appears:
 A report with no ambitions is a title and the link, and nothing else. Posting
 one now does not post it: see below.
 
+### The PDF
+
+A schedule and [Post one now](#post-one-now) can attach the report as a PDF, so
+the room gets it as a file as well as a message. Ask for it with `attachPdf` on
+either [route](api-reference#chat). The fields on the Chat screen and on the
+report do not ask for it, so saving a schedule there turns it off.
+
+- **It is made once, when the message is queued.** It covers the same projects
+  and period as the message, for the same reader, with days counted in the same
+  time zone. A retry sends the same file. Hatch makes five scheduled PDFs a
+  minute; a schedule due past that posts, message and file, a minute or more
+  later.
+- **The message goes first.** The file follows as its own Slack message in the
+  same channel, with no words of its own. It is never posted to a room whose
+  message was not sent.
+- **It never holds a message back.** Where the PDF cannot be made, the message
+  goes without it, and the Chat screen says why. Where Slack refuses the upload,
+  only the file waits: it is tried again on the same back-off as a message, and
+  no other message or room waits for it. A file still refused a day after its
+  message went is dropped.
+
+Uploading needs the bot scope `files:write`, which the manifest on the Chat
+screen asks for. An app made from an earlier manifest does not have it: paste the
+new manifest into the app's manifest page in Slack and install the app again.
+Until then a room gets the message and no file, and the Chat screen says **the
+app lacks the files:write permission; paste the new manifest into the app in
+Slack and install it again.**
+
 ### Post one now
 
 An admin, as a person, can post the progress report to one room at once. Give
 it who it is written for (`client` or `team`), how many weeks it covers (1, 2 or
-4), and the time zone whose days it counts. The report is queued as one Slack
+4), the time zone whose days it counts, and whether to attach [the PDF](#the-pdf). The report is queued as one Slack
 message to that room and sent like any other: Hatch tries again on the same
 back-off if Slack refuses it, and drops it after a day unsent. It counts under
 **Waiting** and **Dropped** on the delivery line.

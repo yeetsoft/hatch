@@ -153,6 +153,20 @@ internal sealed class FakeChatProvider : IChatProvider
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
         Send(new SendCall("update", token, channelId, messageId, content));
 
+    /// <summary>Every file uploaded, in order, whatever the script answered.</summary>
+    public List<UploadCall> Uploads { get; } = [];
+
+    /// <summary>Answers each upload; may throw. Unset, a file is taken.</summary>
+    public Func<UploadCall, ChatSendResult>? UploadScript { get; set; }
+
+    public Task<ChatSendResult> UploadFileAsync(string token, string channelId, string fileName, byte[] bytes, CancellationToken ct)
+    {
+        var call = new UploadCall(token, channelId, fileName, bytes.ToArray());
+        Uploads.Add(call);
+
+        return Task.FromResult(UploadScript?.Invoke(call) ?? ChatSendResult.Sent($"F-{Uploads.Count}"));
+    }
+
     /// <summary>Every reply to a button press, in order, whatever the script answered.</summary>
     public List<(string Url, ChatMessageContent Content)> Replies { get; } = [];
 
@@ -230,6 +244,9 @@ internal sealed class FakeChatProvider : IChatProvider
 
 /// <summary>One post (no message id) or edit (the id it edits), as the provider was asked.</summary>
 internal sealed record SendCall(string Kind, string Token, string ChannelId, string? MessageId, ChatMessageContent Content);
+
+/// <summary>One file upload, as the provider was asked.</summary>
+internal sealed record UploadCall(string Token, string ChannelId, string FileName, byte[] Bytes);
 
 /// <summary>What the fake listener does: whether it says it opened, which presses it reports, and how it ends (null: it waits to be cancelled).</summary>
 internal sealed class ListenScript
