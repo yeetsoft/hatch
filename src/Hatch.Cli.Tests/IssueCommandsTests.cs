@@ -166,11 +166,20 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
-    public async Task Show_still_heads_an_empty_description_and_says_there_is_none()
+    public async Task Show_says_there_is_no_description_on_one_line()
     {
         var said = await ShownWith("", "The plan.", null, "key");
 
-        Assert.Contains("\ndescription:\n(none)\n\nspecification (written by Hatch):\nThe plan.\n", said, StringComparison.Ordinal);
+        Assert.Contains("\ndescription: (none)\n\nspecification (written by Hatch):\nThe plan.\n", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_names_no_writer_over_an_empty_description()
+    {
+        var said = await ShownWith("", "The plan.", "person", "key");
+
+        Assert.Contains("\ndescription: (none)\n\nspecification (written by Hatch):\nThe plan.\n", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("written by a person", said, StringComparison.Ordinal);
     }
 
     [Fact]

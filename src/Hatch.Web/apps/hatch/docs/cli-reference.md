@@ -806,8 +806,8 @@ person wrote it, and plain `description:` otherwise. The Specification's reads
 `specification (written by Hatch):` where a key wrote it, `specification
 (edited by a person):` where a person wrote it last, and plain
 `specification:` where the read names no writer. A ticket with a Specification
-and no description still prints the `description:` heading, with `(none)` under
-it. A ticket with no Specification prints its description with no heading, as
+and no description prints one line, `description: (none)`, with no writer named
+even where a person once wrote it, then the Specification. A ticket with no Specification prints its description with no heading, as
 it always has.
 
 An ambition also prints a `capabilities:` block after its `children:` line, one

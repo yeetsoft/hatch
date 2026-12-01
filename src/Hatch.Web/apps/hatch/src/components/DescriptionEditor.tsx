@@ -34,6 +34,7 @@ export function DescriptionEditor({
   rows = 16,
   noun = 'description',
   projectId,
+  startEditing = false,
 }: {
   /** The section's heading, drawn beside the controls. A node rather than a
       string because the level differs: <h2> on the page, <h4> inside a dialog
@@ -68,9 +69,12 @@ export function DescriptionEditor({
   /** The project a drop or a paste's upload is sent against, so the
       attachment it creates can be linked. */
   projectId?: number | null;
+  /** Opens in the editor rather than the preview - for a caller that was just
+      asked to write the text. Left off, every caller opens as it always has. */
+  startEditing?: boolean;
 }) {
   const [draft, setDraft] = useState(() => openDraft(value));
-  const [preview, setPreview] = useState(true);
+  const [preview, setPreview] = useState(!startEditing);
   const [saving, setSaving] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const phone = usePhone();

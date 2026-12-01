@@ -64,6 +64,7 @@ The issue page and the board's peek draw the two texts the same way, in the same
 
 - The description comes first, wherever the page draws it. Where a person last wrote it, its heading says so: "Description, written by a person". Otherwise it says only "Description".
 - The specification follows at once, in a section of its own with a tinted ground and a rule down its left edge, so you can tell at a glance which words are Hatch's. Its heading says "Specification, written by Hatch" where a key wrote it, and "Specification, edited by a person" once a person has changed it.
+- An issue with a specification and no description, or only blank space, shows the line "No person has written a description." and an "Add a description" button where the description would be. It names no writer, since no person wrote anything, and it draws no empty box and no fold. Pressing the button opens the editor, with a Cancel beside it that brings the line back. After a save, both texts are drawn without a reload.
 - An issue with no specification shows no empty section for one. The section appears once the specification exists.
 - Once a specification exists, the description is folded when the page opens, and a press opens it. The page remembers that choice for every issue that has both texts, apart from the choice it remembers for issues that have a description alone. The peek does not fold anything.
 - Each text has its own editor, and saving one sends that text alone. After a person saves the specification, its heading says a person edited it without a reload.
