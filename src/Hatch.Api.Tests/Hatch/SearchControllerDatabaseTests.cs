@@ -87,6 +87,58 @@ public class SearchControllerDatabaseTests
     }
 
     [SkippableFact]
+    public async Task ASpecificationAlone_FindsTheIssue_AndSaysSpecification()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync("something else", specification: "swap the sprocket before lunch");
+
+        var result = await h.SearchAsync("sprocket");
+
+        var hit = Assert.Single(result.Hits);
+        Assert.Equal(issue.Key, hit.Card.Key);
+        Assert.Equal(["specification"], hit.Matched);
+    }
+
+    [SkippableFact]
+    public async Task ADescriptionAlone_SaysDescription_NotSpecification()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync("something else", "swap the sprocket before lunch");
+
+        var result = await h.SearchAsync("sprocket");
+
+        var hit = Assert.Single(result.Hits);
+        Assert.Equal(issue.Key, hit.Card.Key);
+        Assert.Equal(["description"], hit.Matched);
+    }
+
+    [SkippableFact]
+    public async Task TheSameWordInDescriptionAndSpecification_NamesBothInOrder()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync("something else", "the gasket", specification: "the gasket again");
+
+        var result = await h.SearchAsync("gasket");
+
+        var hit = Assert.Single(result.Hits);
+        Assert.Equal(issue.Key, hit.Card.Key);
+        Assert.Equal(["description", "specification"], hit.Matched);
+    }
+
+    [SkippableFact]
+    public async Task ASpecificationMatch_OutranksACommentMatch_FiledAfterIt()
+    {
+        await using var h = await NewAsync();
+        var inComment = await h.FileAsync("something else");
+        await h.AddCommentAsync(inComment.Id, "the gasket");
+        var inSpecification = await h.FileAsync("another thing", specification: "the gasket");
+
+        var result = await h.SearchAsync("gasket");
+
+        Assert.Equal([inSpecification.Key, inComment.Key], result.Hits.Select(x => x.Card.Key));
+    }
+
+    [SkippableFact]
     public async Task AWorkLogSummaryAlone_FindsTheIssue_AndSaysWorkLog()
     {
         await using var h = await NewAsync();
@@ -137,7 +189,7 @@ public class SearchControllerDatabaseTests
 
         // The previous title is set after the work log and the comment, so
         // insertion order would say work-log, comment, previous-title; the
-        // report goes title, previous-title, description, comment, work-log.
+        // report goes title, previous-title, description, specification, comment, work-log.
         var issue = await h.FileAsync("the old gasket", "something else");
         await h.AddWorkLogAsync(issue.Id, title: "tidied up", summary: "the gasket held");
         await h.AddCommentAsync(issue.Id, "the gasket again");
@@ -393,7 +445,7 @@ public class SearchControllerDatabaseTests
         /// <summary>An issue, placed directly - the create path is not under test here.</summary>
         public async Task<(long Id, string Key)> FileAsync(
             string title, string description = "", int? statusId = null, DateTimeOffset? closedAt = null,
-            string createdBy = "operator")
+            string createdBy = "operator", string specification = "")
         {
             var number = next++;
             var db = Connect();
@@ -405,6 +457,7 @@ public class SearchControllerDatabaseTests
                 Type = "story",
                 Title = title,
                 Description = description,
+                Specification = specification,
                 StatusId = statusId ?? StatusId,
                 Rank = 1024 * number,
                 CreatedBy = createdBy,

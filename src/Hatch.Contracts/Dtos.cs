@@ -2167,7 +2167,7 @@ public record ActivityPageDto(IReadOnlyList<ActivityEventDto> Events, bool HasMo
 /// </param>
 /// <param name="Matched">
 /// Which parts of the issue held the words searched for, in this order and no other:
-/// <c>title</c>, <c>previous-title</c>, <c>description</c>, <c>comment</c>, <c>work-log</c>.
+/// <c>title</c>, <c>previous-title</c>, <c>description</c>, <c>specification</c>, <c>comment</c>, <c>work-log</c>.
 /// Empty when the search named no words, because then nothing was matched against.
 /// </param>
 /// <param name="PreviousTitles">

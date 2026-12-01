@@ -1977,7 +1977,7 @@ export interface IssueSearch {
 
 /** Which parts of an issue held the words searched for - mirrors SearchHitDto
     (src/Hatch.Contracts/Dtos.cs), in this order and no other. */
-export type SearchMatch = 'title' | 'previous-title' | 'description' | 'comment' | 'work-log';
+export type SearchMatch = 'title' | 'previous-title' | 'description' | 'specification' | 'comment' | 'work-log';
 
 /** One hit from GET /api/search - mirrors SearchHitDto field for field.
     `previousTitles` is newest first, and is sent whenever the issue was ever

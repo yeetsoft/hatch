@@ -3701,7 +3701,7 @@ dispatch as `WorkDto.Messages`.
 
 **Three stored, weighted `tsvector` columns, each computed by Postgres, never
 assigned in code, each GIN-indexed:** `EfHatchIssue.SearchVector` (`Title`
-weight A, `Description` weight B, `PreviousTitles` also weight B),
+weight A, `Description` weight B, `PreviousTitles` and `Specification` also weight B),
 `EfHatchComment.SearchVector` (`Body`, weight C, every kind of comment —
 note, question, answer, message, verdict), `EfHatchWorkLogEntry.SearchVector`
 (`Title` and `Summary`, both weight D). See
@@ -3728,7 +3728,7 @@ returns null — the list is newest first by closed, or created where open, so
 a column's issues come most-recently-closed first.
 
 **`matched` on a hit** lists which of `title`, `previous-title`,
-`description`, `comment`, `work-log` found it, in that order. A hit also
+`description`, `specification`, `comment`, `work-log` found it, in that order. A hit also
 carries `previousTitles`, the issue's own previous titles newest first,
 whether or not `previous-title` is among what matched - empty on an issue
 never retitled.
