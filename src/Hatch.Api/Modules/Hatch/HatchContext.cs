@@ -148,6 +148,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>When a room's progress report posts - see <see cref="EfHatchChatRoomReportSchedule"/>.</summary>
     public DbSet<EfHatchChatRoomReportSchedule> ChatRoomReportSchedules => Set<EfHatchChatRoomReportSchedule>();
 
+    /// <summary>Each scheduled progress report, and the period it covered - see <see cref="EfHatchChatRoomReportPost"/>.</summary>
+    public DbSet<EfHatchChatRoomReportPost> ChatRoomReportPosts => Set<EfHatchChatRoomReportPost>();
+
     /// <summary>Things Hatch has announced to chat, heard by any room or none - see <see cref="EfHatchChatSubject"/>.</summary>
     public DbSet<EfHatchChatSubject> ChatSubjects => Set<EfHatchChatSubject>();
 
@@ -693,6 +696,15 @@ public class HatchContext : DbContext, IModuleContext
                 "CK_ChatRoomReportSchedules_Every", "\"Every\" IN (1, 2, 4)"));
         });
 
+        // A scheduled post goes with its room, as its schedule does.
+        modelBuilder.Entity<EfHatchChatRoomReportPost>(e =>
+        {
+            e.HasOne(p => p.Room)
+                .WithMany()
+                .HasForeignKey(p => p.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         // A queued message: RoomId cascades off the room, and the pair
         // (WorkspaceId, ProjectId) is a composite foreign key into
         // ChatWorkspaceProjects' own pair, cascading - unbinding a project takes
@@ -1004,7 +1016,7 @@ public class HatchContext : DbContext, IModuleContext
         //
         // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonVisits,
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
-        // ChatRooms and ChatRoomReportSchedules and ChatSubjects and ChatProblems and ChatLinks and ChatLinkSends (none names a project), PersonScopes and
+        // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts andChatSubjects and ChatProblems and ChatLinks and ChatLinkSends (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         modelBuilder.Entity<EfHatchProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Id));
         modelBuilder.Entity<EfHatchIssue>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));

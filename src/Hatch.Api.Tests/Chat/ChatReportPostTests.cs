@@ -41,13 +41,16 @@ public class ChatReportPostTests(ITestOutputHelper output)
             db ??= H.Db;
 
             return new ChatReportSchedulesController(
-                db, new MeScopeTests.StubCaller(null, null, null), H.Time, new ChatOutbox(db, H.Time),
-                new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = origin })), new StubActorDirectory(), H.Options,
+                db, new MeScopeTests.StubCaller(null, null, null), H.Time, new ChatOutbox(db, H.Time), Poster(db, origin),
                 NullLogger<ChatReportSchedulesController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
         }
+
+        /// <summary>The poster the controller and the job share, over <paramref name="db"/>.</summary>
+        public ReportPoster Poster(HatchContext db, string? origin = Origin) =>
+            new(db, H.Options, new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = origin })), new StubActorDirectory(), H.Time);
 
         /// <summary>The controller as a caller who sees only these projects has it.</summary>
         public ChatReportSchedulesController Scoped(params int[] visible) => Controller(ScopeSeed.Request(H.Options, ScopeSeed.Only(visible)));
@@ -449,6 +452,28 @@ public class ChatReportPostTests(ITestOutputHelper output)
         await w.H.FileAmbitionAsync("early", statusId: w.H.Done, startedAt: Now.AddDays(-3), closedAt: Now.AddMinutes(-1));
         Assert.True((await PostedAsync(w.Controller(), room, Body())).Queued);
         Assert.Equal(Now, PeriodOf(Assert.Single(await ReportsAsync(w))).To);
+    }
+
+    [Fact]
+    public async Task APostNow_CoversFromTheLastScheduledPostSent_AndIsNotRememberedAsOne()
+    {
+        var w = await NewAsync();
+        await RunningAsync(w);
+        var room = await w.RoomAsync();
+        var sentTo = Now.AddDays(-3);
+        w.Db.ChatRoomReportPosts.Add(new EfHatchChatRoomReportPost { RoomId = room, Subject = "report:1:sent", CoversFrom = sentTo.AddDays(-7), CoversTo = sentTo });
+        w.Db.ChatMessages.Add(new EfHatchChatMessage
+        {
+            RoomId = room, WorkspaceId = w.WorkspaceId, Kind = "report", Subject = "report:1:sent", Content = "{}", Revision = 1, SentRevision = 1,
+            QueuedAt = sentTo, PendingSince = sentTo,
+        });
+        await w.Db.SaveChangesAsync();
+
+        await PostedAsync(w.Controller(), room, Body("client", 1));
+
+        var now = (await ReportsAsync(w)).Single(m => m.Subject.StartsWith("report:now:"));
+        Assert.Equal((sentTo, Now), PeriodOf(now));
+        Assert.Equal(1, await w.Db.ChatRoomReportPosts.CountAsync());
     }
 
     [Fact]

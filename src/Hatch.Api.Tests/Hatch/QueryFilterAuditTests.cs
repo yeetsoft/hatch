@@ -167,7 +167,7 @@ public class QueryFilterAuditTests
             "The rooms' bound and chosen project rows, read twice - once through the caller's scope, once past it - "
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
             + "never a hidden project's id or key: the keys a row names come from the scoped read alone."),
-        ["ChatReportSchedulesController.CarriedAsync"] = (2,
+        ["ReportPoster.CarriedAsync"] = (2,
             "The project ids a room carries, read past the caller's scope - its workspace's bound projects, or its "
             + "own chosen ones - so a room that carries none (a conflict) can be told from one that carries only what "
             + "the caller may not see (not found), and so the report posted to the room covers all it carries. What "

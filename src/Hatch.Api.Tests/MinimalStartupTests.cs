@@ -31,7 +31,7 @@ namespace Hatch.Api.Tests;
 public class MinimalStartupTests
 {
     /// <summary>The only triggers an install carries - see <see cref="FirstFirings.JobGroup"/>.</summary>
-    private static readonly string[] ExpectedTriggers = ["ReflectionCadence_Trigger", "Backup_Trigger", "Goose_Trigger", "ChatSend_Trigger"];
+    private static readonly string[] ExpectedTriggers = ["ReflectionCadence_Trigger", "Backup_Trigger", "Goose_Trigger", "ChatSend_Trigger", "ChatReport_Trigger"];
 
     /// <summary>
     /// The whole assembly runs in about twenty seconds today and each of these
@@ -73,11 +73,11 @@ public class MinimalStartupTests
 
     /// <summary>
     /// The install a friend is left with once the migrate step has run:
-    /// nothing at Error or above, and exactly the four triggers
+    /// nothing at Error or above, and exactly the five triggers
     /// <see cref="ExpectedTriggers"/> names.
     /// </summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task AgainstAMigratedDatabase_ItStartsCleanlyAndSchedulesOnlyTheFourJobs()
+    public async Task AgainstAMigratedDatabase_ItStartsCleanlyAndSchedulesOnlyTheFiveJobs()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
