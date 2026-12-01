@@ -1085,6 +1085,12 @@ public record IssueClaimDto(
 /// pull request url is recorded. Trailing and defaulted for the reason
 /// <paramref name="PullRequestRecordedByKind"/> is.
 /// </param>
+/// <param name="Specification">
+/// The second text on the issue, for what Hatch has to say about it - see
+/// <see cref="EfHatchIssue.Specification"/>. Empty where there is none, and
+/// wherever the description is left empty, since a scan loads neither. Last
+/// and defaulted so a runner older than the board still reads the answer.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1167,7 +1173,8 @@ public record IssueDto(
     string? PriorityPassedOverLevel = null,
     string? PullRequestRecordedBy = null,
     string? PullRequestRecordedByKind = null,
-    WaitingPullRequestDto? WaitingPullRequest = null)
+    WaitingPullRequestDto? WaitingPullRequest = null,
+    string Specification = "")
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1687,6 +1694,13 @@ public record IssueCreateRequest(
 /// key sending it is refused with <c>403</c>, whatever the load. Bulk never
 /// sets it.
 /// </param>
+/// <param name="Specification">
+/// The issue's second text. Null leaves it alone, <c>""</c> or white space
+/// alone clears it. A change writes one <c>respecified</c> event; sending the
+/// text it already holds writes none. The description is never touched, and
+/// neither a key nor a person is refused. At most
+/// <see cref="EfHatchIssue.MaxSpecificationLength"/> characters.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -1699,7 +1713,8 @@ public record IssuePatchRequest(
     int? ProjectId,
     bool? MoveDescendants,
     bool WipOverride = false,
-    string? FiledFromKey = null);
+    string? FiledFromKey = null,
+    string? Specification = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The

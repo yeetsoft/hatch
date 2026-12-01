@@ -45,6 +45,15 @@ A story summary that does not: `Weave unifies the title, summary and comment sur
 
 The API asks for these rules and never enforces them. A ticket that breaks one is still a ticket.
 
+## Description and specification
+
+An issue carries two texts. They are kept apart on purpose.
+
+- The **description** is what a person wrote. A session never edits it.
+- The **specification** is a second text on the issue, for what Hatch has to say about it. Anyone who may edit an issue may write it, a key or a person, through the same edit that writes the description.
+
+Each text has its own history: a change to the description writes `redescribed`, and a change to the specification writes `respecified`, each holding the text before and after. Both read empty on a new issue and share one length limit. Nothing reads the specification yet.
+
 ## Keys and numbering
 
 The key shown everywhere, `AER-12`, is **computed** — the project's own key

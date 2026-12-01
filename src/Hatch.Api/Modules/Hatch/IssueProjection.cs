@@ -325,7 +325,8 @@ public static class IssueProjection
                 PriorityPassedOverLevel: passedOver.Priority is { } pr ? PriorityLevels.Name(pr.Level) : null,
                 PullRequestRecordedBy: issue.PullRequestRecordedBy,
                 PullRequestRecordedByKind: issue.PullRequestRecordedByKind,
-                WaitingPullRequest: WaitingPullRequest.ToDto(issue));
+                WaitingPullRequest: WaitingPullRequest.ToDto(issue),
+                Specification: issue.Specification);
         });
     }
 

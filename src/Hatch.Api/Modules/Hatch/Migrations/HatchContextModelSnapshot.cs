@@ -1570,6 +1570,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("tsvector")
                         .HasComputedColumnSql("setweight(to_tsvector('english', \"Title\"), 'A') || setweight(to_tsvector('english', \"Description\"), 'B') || setweight(to_tsvector('english', \"PreviousTitles\"), 'B')", true);
 
+                    b.Property<string>("Specification")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset?>("StalledAt")
                         .HasColumnType("timestamp with time zone");
 

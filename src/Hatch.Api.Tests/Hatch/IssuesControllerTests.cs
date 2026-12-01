@@ -1267,6 +1267,134 @@ public class IssuesControllerTests
         Assert.Equal([kind, EfHatchIssueEvent.Created], events.Select(e => e.Kind));
     }
 
+    // ---- The specification ----
+
+    [Fact]
+    public async Task ANewIssue_ReadsAnEmptySpecification()
+    {
+        var h = await NewAsync();
+
+        var filed = await h.CreateAsync("story", "the thing");
+
+        Assert.Equal("", filed.Specification);
+        Assert.Equal("", Value(await h.Issues.GetIssue("AER-1", default)).Specification);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WritingTheSpecification_AsAKeyOrAPerson_IsNotRefused_AndLeavesTheDescriptionAlone(bool asKey)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.Issues.PatchIssue("AER-1", Patch(description: "what a person wrote"), default);
+        if (asKey)
+        {
+            h.Caller.Person = null;
+            h.Caller.Key = AProgram();
+        }
+
+        var redescribedBefore = (await h.EventsAsync("AER-1")).Count(e => e.Kind == EfHatchIssueEvent.Redescribed);
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(specification: "what hatch has to say"), default);
+
+        var written = Value(result);
+        Assert.Equal("what hatch has to say", written.Specification);
+        Assert.Equal("what a person wrote", written.Description);
+        var read = Value(await h.Issues.GetIssue("AER-1", default));
+        Assert.Equal("what hatch has to say", read.Specification);
+        Assert.Equal("what a person wrote", read.Description);
+
+        var events = await h.EventsAsync("AER-1");
+        Assert.Equal(redescribedBefore, events.Count(e => e.Kind == EfHatchIssueEvent.Redescribed));
+        var respecified = Assert.Single(events, e => e.Kind == EfHatchIssueEvent.Respecified);
+        Assert.Equal("", respecified.Payload!.Value.GetProperty("from").GetString());
+        Assert.Equal("what hatch has to say", respecified.Payload!.Value.GetProperty("to").GetString());
+        var stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.Equal(Now, stored.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task SendingTheSameSpecificationAgain_WritesNoEvent()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "once"), default);
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "once"), default);
+
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task ChangingTheSpecification_WritesTheTextBeforeAndAfter()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "first"), default);
+
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "second"), default);
+
+        var changes = (await h.EventsAsync("AER-1")).Where(e => e.Kind == EfHatchIssueEvent.Respecified).ToList();
+        Assert.Equal(2, changes.Count);
+        Assert.Equal("first", changes[0].Payload!.Value.GetProperty("from").GetString());
+        Assert.Equal("second", changes[0].Payload!.Value.GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public async Task AnEmptySpecification_ClearsIt_AndAnEditWithoutOneLeavesItAlone()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "kept"), default);
+
+        var other = Value(await h.Issues.PatchIssue("AER-1", Patch(title: "renamed"), default));
+        Assert.Equal("kept", other.Specification);
+
+        var cleared = Value(await h.Issues.PatchIssue("AER-1", Patch(specification: ""), default));
+        Assert.Equal("", cleared.Specification);
+        Assert.Equal("", Value(await h.Issues.GetIssue("AER-1", default)).Specification);
+    }
+
+    [Fact]
+    public async Task WhiteSpaceAlone_IsStoredAsAnEmptySpecification()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "kept"), default);
+
+        var blanked = Value(await h.Issues.PatchIssue("AER-1", Patch(specification: "   \n"), default));
+
+        Assert.Equal("", blanked.Specification);
+        Assert.Equal("", Value(await h.Issues.GetIssue("AER-1", default)).Specification);
+    }
+
+    [Fact]
+    public async Task WhiteSpaceAlone_OnAnEmptySpecification_WritesNoEvent()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+
+        await h.Issues.PatchIssue("AER-1", Patch(specification: "  "), default);
+
+        Assert.DoesNotContain(await h.EventsAsync("AER-1"), e => e.Kind == EfHatchIssueEvent.Respecified);
+    }
+
+    [Fact]
+    public async Task ASpecificationOverTheLimit_IsRefusedWithASentence()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+
+        var result = await h.Issues.PatchIssue(
+            "AER-1", Patch(specification: new string('x', EfHatchIssue.MaxSpecificationLength + 1)), default);
+
+        var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal($"a specification is at most {EfHatchIssue.MaxSpecificationLength} characters", refused.Value);
+        Assert.Equal("", Value(await h.Issues.GetIssue("AER-1", default)).Specification);
+    }
+
     [Fact]
     public async Task ARetitle_AddsTheOldTitleToPreviousTitles()
     {
@@ -5513,9 +5641,10 @@ public class IssuesControllerTests
         string? pullRequestUrl = null,
         int? projectId = null,
         bool? moveDescendants = null,
-        string? filedFromKey = null) =>
+        string? filedFromKey = null,
+        string? specification = null) =>
         new(title, description, type, statusId, parentKey, readyAt, dueAt, pullRequestUrl, projectId, moveDescendants,
-            FiledFromKey: filedFromKey);
+            FiledFromKey: filedFromKey, Specification: specification);
 
     private static IssueBulkEditRequest Bulk(
         IReadOnlyList<string> keys,

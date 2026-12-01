@@ -420,7 +420,11 @@ public class WorkController(
         if (descriptions)
             await ScanCandidates.LoadDescriptionsAsync(db, scan.Rows.Select(r => r.Issue).ToList(), ct);
         else
-            foreach (var row in scan.Rows) row.Issue.Description = "";
+            foreach (var row in scan.Rows)
+            {
+                row.Issue.Description = "";
+                row.Issue.Specification = "";
+            }
 
         // One projection for the whole list. The per-issue one would be three
         // queries a row, which is what makes a scan of a board a thing nobody

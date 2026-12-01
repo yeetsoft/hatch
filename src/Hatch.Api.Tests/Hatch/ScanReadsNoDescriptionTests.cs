@@ -171,6 +171,9 @@ public class ScanReadsNoDescriptionTests
         Assert.Equal(Rows.Length, queue.Count);
         foreach (var entry in queue)
             Assert.Equal(seeded.Descriptions[entry.Issue.Key], entry.Issue.Description);
+        // The specification comes through beside it, from the same one read.
+        foreach (var entry in queue)
+            Assert.Equal(seeded.Specifications[entry.Issue.Key], entry.Issue.Specification);
         Assert.Contains(queue, e => e.Issue.Description.Contains(Emoji, StringComparison.Ordinal));
 
         // The scan read none, and one statement read every description at once.
@@ -195,6 +198,7 @@ public class ScanReadsNoDescriptionTests
         Assert.NotNull(queue);
         Assert.Equal(Rows.Length, queue.Count);
         Assert.All(queue, entry => Assert.Equal("", entry.Issue.Description));
+        Assert.All(queue, entry => Assert.Equal("", entry.Issue.Specification));
         AssertDescriptionsRead(measured.Statements, expectedRows: 0);
     }
 
@@ -232,6 +236,7 @@ public class ScanReadsNoDescriptionTests
         Assert.NotNull(work);
         Assert.Equal(seeded.Descriptions[work.Issue.Key], work.Issue.Description);
         Assert.NotEqual("", work.Issue.Description);
+        Assert.Equal(seeded.Specifications[work.Issue.Key], work.Issue.Specification);
 
         // Its own read, of one row.
         var reader = Assert.Single(measured.Statements.Where(IsTextRead));
@@ -248,6 +253,10 @@ public class ScanReadsNoDescriptionTests
     private static bool IsTextRead(ReadCounter.Statement s) =>
         LengthOfDescription.Replace(s.Sql, "").Contains("\"Description\"", StringComparison.Ordinal);
 
+    /// <summary>A statement that names the specification column at all.</summary>
+    private static bool NamesSpecification(ReadCounter.Statement s) =>
+        s.Sql.Contains("\"Specification\"", StringComparison.Ordinal);
+
     /// <summary>
     /// No statement selects the search vector. No statement selects the text, bar
     /// one that selects only an id and the text, and which returned
@@ -258,9 +267,17 @@ public class ScanReadsNoDescriptionTests
         foreach (var statement in statements)
             Assert.DoesNotContain("SearchVector", statement.Sql);
 
+        // The specification is read only where the description is: by the one text
+        // reader, never by a scan.
+        var specificationReaders = statements.Where(NamesSpecification).ToList();
+        Assert.All(specificationReaders, s => Assert.True(IsTextRead(s),
+            "a statement selects a specification without the description:" + Environment.NewLine + s.Sql));
+
         var readers = statements.Where(IsTextRead).ToList();
         if (expectedRows == 0)
         {
+            Assert.True(specificationReaders.Count == 0,
+                "a statement selects a specification:" + Environment.NewLine + string.Join(Environment.NewLine + "--" + Environment.NewLine, specificationReaders.Select(r => r.Sql)));
             Assert.True(readers.Count == 0,
                 "a statement selects a description:" + Environment.NewLine + string.Join(Environment.NewLine + "--" + Environment.NewLine, readers.Select(r => r.Sql)));
             return;
@@ -268,7 +285,8 @@ public class ScanReadsNoDescriptionTests
 
         var reader = Assert.Single(readers);
         var selected = reader.Sql[..reader.Sql.IndexOf("FROM", StringComparison.Ordinal)];
-        Assert.Matches(@"^SELECT\s+\w+\.""Id"",\s+\w+\.""Description""\s*$", selected.Trim());
+        // The brief loader selects two columns; the text reader adds the specification.
+        Assert.Matches(@"^SELECT\s+\w+\.""Id"",\s+\w+\.""Description""(,\s+\w+\.""Specification"")?\s*$", selected.Trim());
         Assert.Equal(expectedRows, reader.Rows);
     }
 
@@ -296,7 +314,11 @@ public class ScanReadsNoDescriptionTests
 
     // ---- The board ----
 
-    private sealed record Seeded(string ConnectionString, IReadOnlyDictionary<string, string> Descriptions);
+    private sealed record Seeded(
+        string ConnectionString, IReadOnlyDictionary<string, string> Descriptions, IReadOnlyDictionary<string, string> Specifications);
+
+    /// <summary>What a seeded row's specification says: its own title, so no two rows read alike.</summary>
+    private static string SpecificationOf(string title) => $"specification of {title}";
 
     /// <summary>
     /// Project AER holds <see cref="Rows"/>: the to do ones in to do, the others in progress,
@@ -341,6 +363,7 @@ public class ScanReadsNoDescriptionTests
         db.Playbooks.AddRange(Playbook(todo.Id, doing.Id), Playbook(doing.Id, review.Id));
 
         var descriptions = new Dictionary<string, string>();
+        var specifications = new Dictionary<string, string>();
         var number = 0;
         var rank = 0L;
 
@@ -349,10 +372,11 @@ public class ScanReadsNoDescriptionTests
             n++;
             db.Issues.Add(new EfHatchIssue
             {
-                ProjectId = project.Id, Number = n, Type = "story", Title = title, Description = description, StatusId = status.Id,
+                ProjectId = project.Id, Number = n, Type = "story", Title = title, Description = description, Specification = SpecificationOf(title), StatusId = status.Id,
                 Rank = 1024L * ++rank, CreatedBy = "bo", CreatedAt = Now.AddDays(-30), UpdatedAt = Now.AddDays(-1),
             });
             descriptions[$"{project.Key}-{n}"] = description;
+            specifications[$"{project.Key}-{n}"] = SpecificationOf(title);
         }
 
         foreach (var (title, description, inDoing) in Rows) File(aer, title, description, inDoing ? doing : todo, ref number);
@@ -376,6 +400,6 @@ public class ScanReadsNoDescriptionTests
         }
 
         await db.SaveChangesAsync();
-        return new Seeded(connectionString, descriptions);
+        return new Seeded(connectionString, descriptions, specifications);
     }
 }
