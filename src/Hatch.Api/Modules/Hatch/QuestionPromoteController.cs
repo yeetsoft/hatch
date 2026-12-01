@@ -86,15 +86,20 @@ public partial class QuestionPromoteController(
         if (Principles.Contains(ambition.Description, ambition.Specification, sentence))
             return BadRequest($"\"{sentence}\" is already a principle of {await IssueProjection.KeyOfAsync(db, ambition.Id, ct)}");
 
-        var from = ambition.Description;
+        // Where the ambition has a Specification the bullet lands there, and the
+        // person who promoted it is its last writer; where it has none, the
+        // description takes it.
+        var inSpecification = !string.IsNullOrWhiteSpace(ambition.Specification);
+        var from = inSpecification ? ambition.Specification : ambition.Description;
         var to = Principles.Append(from, sentence);
         var actor = await caller.ActorNameAsync(ct);
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
         var now = time.GetUtcNow();
 
         ambition.Events.Add(new EfHatchIssueEvent
         {
             Actor = actor,
-            Kind = EfHatchIssueEvent.Redescribed,
+            Kind = inSpecification ? EfHatchIssueEvent.Respecified : EfHatchIssueEvent.Redescribed,
             Payload = JsonSerializer.Serialize(new { from, to }),
             At = now,
         });
@@ -106,8 +111,16 @@ public partial class QuestionPromoteController(
             At = now,
         });
 
-        ambition.Description = to;
-        IssueTextWriters.SetDescription(ambition, await IssueTextWriters.CallerAsync(caller, ct), to);
+        if (inSpecification)
+        {
+            ambition.Specification = to;
+            IssueTextWriters.SetSpecification(ambition, writer, to);
+        }
+        else
+        {
+            ambition.Description = to;
+            IssueTextWriters.SetDescription(ambition, writer, to);
+        }
         ambition.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 

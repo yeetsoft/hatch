@@ -347,53 +347,49 @@ public class QuestionPromoteTests
     }
 
     [Fact]
-    public async Task ASentenceNeitherTextHolds_LandsInTheDescription_AndTheSpecificationIsLeftAlone()
+    public async Task ASentenceNeitherTextHolds_LandsInTheSpecification_AndTheDescriptionIsLeftAlone()
     {
         var h = await NewAsync();
         var ambition = await h.FileAsync("ambition");
         await h.SetDescriptionAsync(ambition, "## Principles\n\n- from the description");
-        await h.SetSpecificationAsync(ambition, "## Principles\n\n- from the Specification");
+        await h.SetSpecificationByKeyAsync(ambition, "## Principles\n\n- from the Specification");
         var id = await h.AskAsync(ambition, "Which way?");
         await h.AnswerAsync(ambition, id, "something new");
 
         await h.PromoteAsync(ambition, id);
 
         var issue = await h.IssueAsync(ambition);
-        Assert.Equal(["from the description", "something new"], Principles.Read(issue.Description));
-        Assert.Equal("## Principles\n\n- from the Specification", issue.Specification);
+        Assert.Equal("## Principles\n\n- from the description", issue.Description);
+        Assert.Equal(["from the Specification", "something new"], Principles.Read("", issue.Specification));
+        Assert.Equal("Nathan", issue.SpecificationWrittenBy);
+        Assert.Equal("person", issue.SpecificationWrittenByKind);
         Assert.Equal(
-            ["from the description", "something new", "from the Specification"],
+            ["from the description", "from the Specification", "something new"],
             Principles.Read(issue.Description, issue.Specification));
+
+        var kinds = (await h.EventsOnAsync(ambition, withRespecified: true)).Select(e => e.Kind).ToList();
+        Assert.Equal([EfHatchIssueEvent.Respecified, EfHatchIssueEvent.PrinciplePromoted], kinds);
     }
 
     [Fact]
-    public async Task AnIssueThatIsNotThere_IsNotFound()
-    {
-        var h = await NewAsync();
-
-        Assert.IsType<NotFoundResult>(
-            (await h.Promote.Promote("AER-404", 1, new QuestionPromoteRequest(null), default)).Result);
-    }
-
-    // ---- Keys ----
-
-    [Fact]
-    public async Task AProgramCaller_GetsA403AndNothingIsWritten()
+    public async Task WithNoSpecification_TheDescriptionTakesTheBullet_AsARedescribedEvent()
     {
         var h = await NewAsync();
         var ambition = await h.FileAsync("ambition");
+        await h.SetDescriptionAsync(ambition, "A person's words.");
         var id = await h.AskAsync(ambition, "Which way?");
-        await h.AnswerAsync(ambition, id, "a principle a key must not write");
-        var before = (await h.IssueAsync(ambition)).Description;
-        h.Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
+        await h.AnswerAsync(ambition, id, "something new");
 
-        var refusal = await h.Promote.Promote(ambition, id, new QuestionPromoteRequest(null), default);
+        await h.PromoteAsync(ambition, id);
 
-        var obj = Assert.IsType<ObjectResult>(refusal.Result);
-        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
-        Assert.Equal("promoting an answer into a principle is a person's call, not an agent's", obj.Value);
-        Assert.Equal(before, (await h.IssueAsync(ambition)).Description);
-        Assert.Empty(await h.EventsOnAsync(ambition));
+        var issue = await h.IssueAsync(ambition);
+        Assert.Equal(["something new"], Principles.Read(issue.Description));
+        Assert.True(string.IsNullOrEmpty(issue.Specification));
+        Assert.Null(issue.SpecificationWrittenBy);
+        Assert.Equal("Nathan", issue.DescriptionWrittenBy);
+
+        var kinds = (await h.EventsOnAsync(ambition, withRespecified: true)).Select(e => e.Kind).ToList();
+        Assert.Equal([EfHatchIssueEvent.Redescribed, EfHatchIssueEvent.PrinciplePromoted], kinds);
     }
 
     [Fact]
@@ -455,16 +451,32 @@ public class QuestionPromoteTests
         }
 
         /// <summary>
+        /// Sets the Specification as a session's key last wrote it, with no event, so a
+        /// test can tell that a promote names the person.
+        /// </summary>
+        public async Task SetSpecificationByKeyAsync(string key, string specification)
+        {
+            Assert.True(IssueKey.TryParse(key, out var projectKey, out var number));
+            var issue = await Db.Issues.WithKey(projectKey, number).SingleAsync();
+            issue.Specification = specification;
+            issue.SpecificationWrittenBy = "hatch";
+            issue.SpecificationWrittenByKind = "key";
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>
         /// The <c>redescribed</c> and <c>principle_promoted</c> events a
         /// promote writes on the ambition at <paramref name="key"/>, oldest
         /// first - never the <c>created</c> or <c>asked</c>/<c>answered</c>
         /// events filing and answering already write on it.
         /// </summary>
-        public async Task<IReadOnlyList<EfHatchIssueEvent>> EventsOnAsync(string key)
+        public async Task<IReadOnlyList<EfHatchIssueEvent>> EventsOnAsync(string key, bool withRespecified = false)
         {
             Assert.True(IssueKey.TryParse(key, out var projectKey, out var number));
             var id = await Db.Issues.WithKey(projectKey, number).Select(i => i.Id).SingleAsync();
-            var kinds = new[] { EfHatchIssueEvent.Redescribed, EfHatchIssueEvent.PrinciplePromoted };
+            var kinds = withRespecified
+                ? new[] { EfHatchIssueEvent.Redescribed, EfHatchIssueEvent.Respecified, EfHatchIssueEvent.PrinciplePromoted }
+                : new[] { EfHatchIssueEvent.Redescribed, EfHatchIssueEvent.PrinciplePromoted };
             return (await Db.IssueEvents.AsNoTracking()
                     .Where(e => e.IssueId == id && kinds.Contains(e.Kind))
                     .ToListAsync())

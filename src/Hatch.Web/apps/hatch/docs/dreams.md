@@ -247,7 +247,7 @@ video is a download row there: no player is built for it.
 
 What happens next happens off this page: the loop's shaping session is told
 what the draft was given, reads the words, the dreams and the files, and shapes
-the ambition from them. The files it is handed are those either of the draft's texts links, the description's first and then any the Specification adds, each once; attaching a file still adds its link to the description. Nothing on the Dream Board itself is edited by that
+the ambition from them. The files it is handed are those either of the draft's texts links, the description's first and then any the Specification adds, each once; a person attaching a file adds its link to the description, and a key's goes to the Specification. Nothing on the Dream Board itself is edited by that
 session. It is a person's press, not a key's: shaping spends a session, which is
 a person's call to spend, so an agent calling the route is refused.
 The press also does nothing where no playbook row shapes an ambition: the
