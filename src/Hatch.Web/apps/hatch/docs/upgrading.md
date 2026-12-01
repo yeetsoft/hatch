@@ -258,6 +258,27 @@ The old names are read by nothing, so a value left under one is ignored.
 The kiosk-era `/api/app-version` and `/api/apps/config` routes are gone; a
 board never called either.
 
+## The stock rows write the Specification
+
+From this version, a stock [playbook](playbooks) row that writes a ticket's text
+writes it in the [Specification](issues#description-and-specification) and leaves
+the description as the person wrote it. A row that only reads that text calls it
+the brief. The migration `RewordStockRowsForTheSpecification` changes the
+prescribed text of each such row that still read as Hatch shipped it.
+
+A row you edited keeps your own wording, which is what its sessions go on being
+told. So does a row in a repository's `.hatch/playbooks.yaml`. To bring one on
+the board up to date, open it on the Playbooks page, which shows your wording beside the prescribed text with the differences marked, and change
+each "description" in yours:
+
+- Where it says where a session writes (to write, open, lead, rewrite or trim
+  it), say the Specification, and say the description stays as the person wrote
+  it.
+- Where it names what a session reads and works from, say the brief.
+
+A verification row you gave a clause of your own, for ambitions added by hand
+for instance, is one to check. The migration does not reword it.
+
 ## The runner after an upgrade
 
 Download the runner again from **Agents → Get the runner**. That page prints

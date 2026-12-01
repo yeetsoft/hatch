@@ -19,11 +19,11 @@ Press **Shape**. Hatch files a draft ambition and opens its page. Only a person 
 
 ### Read what the session wrote
 
-A session picks the draft up on its own. While it works, the row on the Ambitions page reads Shaping. When it ends, the draft has a title, a description and capabilities, and stands one column on, in the column after the one that shapes it (Backlog on the stock board). The row now reads Ready, and nothing runs yet.
+A session picks the draft up on its own. While it works, the row on the Ambitions page reads Shaping. When it ends, the draft has a title, a [Specification](issues#description-and-specification) and capabilities, and stands one column on, in the column after the one that shapes it (Backlog on the stock board). The row now reads Ready, and nothing runs yet. What you wrote stays in the description, in your words.
 
-Read all three. Does the title say what you meant? Does the description? Do the capabilities cover it? Each capability has a short name: do the names tell them apart? Edit the description by hand where it is wrong. To have the session try again, move the draft back to the column that shapes it (Breakdown on the stock board).
+Read all three. Does the title say what you meant? Does the Specification? Do the capabilities cover it? Each capability has a short name: do the names tell them apart? Edit the Specification by hand where it is wrong. To have the session try again, move the draft back to the column that shapes it (Breakdown on the stock board).
 
-If every session should keep to some rule, add it under a `## Principles` heading in the description, one bullet each. [Principles](#principles) says how a session reads them.
+If every session should keep to some rule, add it under a `## Principles` heading in the description, one bullet each. The session may have written some in the Specification already. [Principles](#principles) says how a session reads them.
 
 ### Make each capability checkable
 
@@ -51,7 +51,7 @@ One question to expect is about the budget. When it is spent, a pass asks whethe
 
 The Ambitions page lists every ambition with its stage as a pill and one sentence saying what it needs next. The stages mean this:
 
-- **Shaping**: a session is writing the title, description and capabilities.
+- **Shaping**: a session is writing the title, Specification and capabilities. The description stays as you wrote it.
 - **Draft**: it has no capabilities yet.
 - **Ready**: it has capabilities, and waits for you to start it.
 - **Running**: it stands in the implementation column, and a pass runs as soon as a runner takes it.
@@ -705,7 +705,7 @@ name.
 |---|---|---|
 | Done | It stands in a terminal column. | It stands in "*column*", which closes work. |
 | Shelved | It stands in a deferred column. | It stands in "*column*" and is set aside until a person moves it. |
-| Shaping | It stands in the from-column of the playbook row that shapes ambitions for its project. | It is being shaped into a title, a description and capabilities. |
+| Shaping | It stands in the from-column of the playbook row that shapes ambitions for its project. | It is being shaped into a title, a Specification and capabilities. |
 | Draft | It stands left of the implementation column and has no capability. | It has no capabilities yet. |
 | Ready | It stands left of the implementation column and has at least one capability. | Nothing runs until a person starts it - move it into "*implementation column*". |
 | Budget spent | It stands in the implementation column and its budget is spent. | Its budget is spent - raise it or clear it before the next pass. |

@@ -51,7 +51,7 @@ public static class AmbitionStage
     {
         if (status.IsTerminal) return (Done, $"It stands in \"{status.Name}\", which closes work.");
         if (status.IsDeferred) return (Shelved, $"It stands in \"{status.Name}\" and is set aside until a person moves it.");
-        if (status.Id == shapingStatusId) return (Shaping, "It is being shaped into a title, a description and capabilities.");
+        if (status.Id == shapingStatusId) return (Shaping, "It is being shaped into a title, a Specification and capabilities.");
 
         if (Columns.Implementation(statuses) is not { } implementation)
             return (Stopped, $"It stands in \"{status.Name}\", and no column on this board is one a pass runs in.");
