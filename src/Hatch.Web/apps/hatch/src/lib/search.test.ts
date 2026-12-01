@@ -218,6 +218,10 @@ describe('matchedWords', () => {
     expect(matchedWords(['title', 'previous-title', 'description'])).toBe('title, previous title, description');
   });
 
+  it('words specification as itself, between description and comment', () => {
+    expect(matchedWords(['description', 'specification', 'comment'])).toBe('description, specification, comment');
+  });
+
   it('is empty for no matches', () => {
     expect(matchedWords([])).toBe('');
   });
