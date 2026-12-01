@@ -210,8 +210,8 @@ export function StatusesPage() {
       )}
 
       {statuses && section && (
-        <Card flush>
-          <Table>
+        <Card flush className="hatch-statuses-card">
+          <Table scroll>
             <thead>
               <tr>
                 <th>Name</th>

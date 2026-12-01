@@ -10271,6 +10271,38 @@ input.hatch-inline-title-input {
   min-width: 14rem;
 }
 
+/* The statuses table is wider than its card on most windows, and the card hides
+   overflow, so the table scrolls inside its own box (Table scroll). Two cues
+   say that it does: a bar that stays drawn under it, and a shaded edge for the
+   platforms whose bars are overlays that hide until touched. The shade is the
+   scroll-shadow trick: a cover that scrolls with the content (local) over a
+   shadow fixed to the box (scroll), so a shadow shows only on a side that has
+   more to scroll to. */
+.hatch-statuses-card .hatch-table-scroll--scroll {
+  --statuses-ground: var(--bg);
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--muted) var(--line);
+  background:
+    linear-gradient(to right, var(--statuses-ground), var(--statuses-ground)) 0 0 / 1rem 100% no-repeat local,
+    linear-gradient(to left, var(--statuses-ground), var(--statuses-ground)) 100% 0 / 1rem 100% no-repeat local,
+    linear-gradient(to right, color-mix(in srgb, var(--muted) 40%, transparent), transparent) 0 0 / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, color-mix(in srgb, var(--muted) 40%, transparent), transparent) 100% 0 / 0.75rem 100% no-repeat scroll;
+  background-color: var(--statuses-ground);
+}
+
+.hatch-statuses-card .hatch-table-scroll--scroll::-webkit-scrollbar {
+  height: 0.75rem;
+}
+
+.hatch-statuses-card .hatch-table-scroll--scroll::-webkit-scrollbar-track {
+  background: var(--line);
+}
+
+.hatch-statuses-card .hatch-table-scroll--scroll::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border-radius: 0.375rem;
+}
+
 /* ---- The importer ---- */
 
 /* A phase in the preview tree: its title, then its counts and its state pushed
