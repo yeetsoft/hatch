@@ -1559,7 +1559,7 @@ public sealed class PromptTests
         Assert.DoesNotContain("hatch ask", text, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754) ----
+    // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754, and to 7,200 for what a session is told about the description, HA-2938) ----
 
     [Fact]
     public void The_reaching_hatch_block_says_a_session_writes_a_specification()
@@ -1568,6 +1568,31 @@ public sealed class PromptTests
 
         Assert.Contains("writing a Specification and setting dates", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("editing descriptions", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Every_prompt_says_the_api_refuses_a_key_s_change_to_a_description()
+    {
+        const string lines =
+            "The description is the person's. The API refuses a key's change to it, whatever\n"
+            + "the playbook above says, so write the Specification instead. If the playbook\n"
+            + "told you to write the description, say so in your comment.\n";
+        var prompts = new[]
+        {
+            Prompt.Compose(Fixtures.Work("AER-12")),
+            Prompt.Compose(Fixtures.Work(
+                "AER-12", issue: Fixtures.Issue("AER-12", specification: "## Done means\n\n1. It works."))),
+            Prompt.Compose(Fixtures.Work("AER-12", isCheck: true)),
+        };
+
+        foreach (var prompt in prompts)
+        {
+            var said = prompt.IndexOf(lines, StringComparison.Ordinal);
+
+            Assert.True(said > prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal), prompt);
+            Assert.True(said < prompt.IndexOf("## When you cannot decide", StringComparison.Ordinal), prompt);
+            AssertNothingSaysToWriteTheDescription(prompt);
+        }
     }
 
     [Fact]
@@ -1600,16 +1625,18 @@ public sealed class PromptTests
             Prompt.Compose(AnswerWork()),
         };
 
-        foreach (var prompt in prompts)
+        foreach (var prompt in prompts) AssertNothingSaysToWriteTheDescription(prompt);
+    }
+
+    private static void AssertNothingSaysToWriteTheDescription(string prompt)
+    {
+        foreach (var old in new[]
         {
-            foreach (var old in new[]
-            {
-                "longer description", "trim this description", "from its description alone",
-                "The files the description", "editing descriptions",
-            })
-            {
-                Assert.DoesNotContain(old, prompt, StringComparison.Ordinal);
-            }
+            "longer description", "trim this description", "from its description alone",
+            "The files the description", "editing descriptions",
+        })
+        {
+            Assert.DoesNotContain(old, prompt, StringComparison.Ordinal);
         }
     }
 
@@ -1619,8 +1646,8 @@ public sealed class PromptTests
         var fixedPart = string.Join('\n', Prompt.Tail(
             "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName));
 
-        Assert.True(fixedPart.Length < 7000,
-            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 7,000.");
+        Assert.True(fixedPart.Length < 7200,
+            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 7,200.");
     }
 
     [Fact]

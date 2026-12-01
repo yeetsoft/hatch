@@ -1003,6 +1003,12 @@ public static class Prompt
         "docs/hatch-planning.md has the shapes. Read it only if this increment",
         "files or reshapes work.",
         "",
+        // Said on every prompt: a row a person edited may still ask for the
+        // description, and these words reach a session whatever its row says.
+        "The description is the person's. The API refuses a key's change to it, whatever",
+        "the playbook above says, so write the Specification instead. If the playbook",
+        "told you to write the description, say so in your comment.",
+        "",
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             "When one issue cannot start until another lands, say so with",
