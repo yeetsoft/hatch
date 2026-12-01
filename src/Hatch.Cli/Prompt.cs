@@ -61,7 +61,7 @@ public static class Prompt
         }
         lines.Add(Briefs.Text(issue).Length > 0
             ? Briefs.Text(issue)
-            : "_No description. That is itself worth noting on the ticket._");
+            : "_No brief. That is itself worth noting on the ticket._");
         lines.Add("");
 
         if (work.Ambition is { Principles.Count: > 0 } ambition) lines.AddRange(Principles(ambition));
@@ -75,7 +75,7 @@ public static class Prompt
             lines.Add("## How long the brief may be");
             lines.Add("");
             lines.Add($"The next increment reads a brief of at most {limit.ToString("N0", CultureInfo.InvariantCulture)} characters; this one is {Briefs.Length(issue).ToString("N0", CultureInfo.InvariantCulture)}.");
-            lines.Add("The board sends a longer description back for another analysis session, so write");
+            lines.Add("The board sends a longer brief back for another analysis session, so write");
             lines.Add("the brief under that - and where the plan will not fit, cut it into child tasks");
             lines.Add("that each do.");
             lines.Add("");
@@ -160,8 +160,9 @@ public static class Prompt
             lines.Add("here is spawned on, and it was sent back rather than analysed.");
             lines.Add(sentBack.CanTakeChildren
                 ? "Cut it into child tasks, each under the limit, rather than trimming it in place."
-                : $"A {issue.Type} takes no children, so trim this description to the slice it keeps");
+                : $"A {issue.Type} takes no children, so write the Specification as the slice it keeps");
             if (!sentBack.CanTakeChildren) lines.Add("and file the excess as new sibling tasks under the same parent.");
+            if (!sentBack.CanTakeChildren) lines.Add("The limit measures the Specification where there is one, so a short one brings it under; leave the description alone.");
             lines.Add("");
         }
 
@@ -390,7 +391,7 @@ public static class Prompt
 
         if (shaping.Dreams.Count == 0 && shaping.Files.Count == 0)
         {
-            yield return "The person gave no dreams and no files. Shape the draft from its description alone.";
+            yield return "The person gave no dreams and no files. Shape the draft from the person's words alone.";
             yield return "";
             yield break;
         }
@@ -415,7 +416,7 @@ public static class Prompt
 
         if (shaping.Files.Count == 0) yield break;
 
-        yield return "The files the description links:";
+        yield return "The files the ticket links:";
         yield return "";
 
         foreach (var file in shaping.Files)
@@ -441,7 +442,7 @@ public static class Prompt
         {
             yield return "A video: you may not be able to open one. Try what this machine has for pulling still";
             yield return "frames out of it, and open the frames. Where nothing here can, write in the";
-            yield return "description that the video was not read, and ask the person what it shows:";
+            yield return "Specification that the video was not read, and ask the person what it shows:";
             yield return "";
             yield return "```";
             yield return $"hatch ask {key} \"What does the video <name> show?\"";
@@ -956,8 +957,8 @@ public static class Prompt
         "## Reaching Hatch",
         "",
         $"Run these from the repository root{WhichRoot(repositories)}. The key is already in the environment.",
-        // Where the brief is the Specification, `hatch show` prints the person's
-        // description beside it, so it is no longer only the brief again.
+        // Where the brief is the Specification, `hatch show` prints the
+        // person's text beside it, so it is no longer only the brief again.
         ..(briefIsSpecification
             ? Array.Empty<string>()
             : new[] { "The ticket above is the brief exactly as it stands - `hatch show` would only print it again." }),
@@ -998,7 +999,7 @@ public static class Prompt
             "to the column under \"Where this increment ends\".",
             "",
         }),
-        "Filing issues, editing descriptions and dates all go through `api` -",
+        "Filing issues, writing a Specification and setting dates all go through `api` -",
         "docs/hatch-planning.md has the shapes. Read it only if this increment",
         "files or reshapes work.",
         "",
@@ -1109,7 +1110,7 @@ public static class Prompt
     private static string[] AnsweringEnd(WorkQuestionDto question) =>
     [
         "This increment answers a question and moves nothing. Answer only if the ambition's",
-        "description, its answered questions or the repository settles it:",
+        "brief, its answered questions or the repository settles it:",
         "",
         "```",
         $"hatch answer {question.IssueKey} {question.QuestionId} \"<text>\"",

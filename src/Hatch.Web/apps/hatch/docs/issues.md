@@ -52,6 +52,8 @@ An issue carries two texts. They are kept apart on purpose.
 - The **description** is what a person wrote. A session never edits it.
 - The **specification** is a second text on the issue, for what Hatch has to say about it. Anyone who may edit an issue may write it, a key or a person, through the same edit that writes the description.
 
+A session writes the Specification, its plan and acceptance criteria included, and leaves the description to the person, who may always edit their own.
+
 Each text has its own history: a change to the description writes `redescribed`, and a change to the specification writes `respecified`, each holding the text before and after. Both read empty on a new issue and share one length limit. The API also says who last wrote each text and whether that was a person or a key (`descriptionWrittenBy`, `descriptionWrittenByKind`, `specificationWrittenBy`, `specificationWrittenByKind`).
 
 Readers pick the text they show on purpose. Most read the Specification where the issue has one and the description where it has none: an ambition's one-line summary, the Ballot's excerpt, the chain `hatch pr` writes into a pull request, and the card for a bug filed from a finding. An ambition's principles and the files a shaping session is handed read both texts, since promoting an answer and attaching a file still write to the description. Remanding an issue to the Dream Board reads the description, the person's own words, and falls back to the Specification only where the description is empty.
