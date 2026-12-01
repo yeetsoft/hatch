@@ -3,13 +3,29 @@ import { Button, Modal, Text } from '@hatch/ui';
 import {
   createChatRoom,
   deleteChatRoom,
+  deleteReportSchedule,
   getChatChannels,
   getChatRooms,
+  getReportSchedules,
+  putReportSchedule,
   testChatRoom,
   updateChatRoom,
 } from '../api/client';
 import { message } from '../lib/errors';
-import type { ChatChannel, ChatRoom, ChatRoomPatch, ChatWorkspace, Project } from '../types';
+import { readerZone, type RowFields } from '../lib/reportSchedule';
+import type { ChatChannel, ChatReportScheduleRow, ChatRoom, ChatRoomPatch, ChatWorkspace, Project } from '../types';
+import { RoomSchedule, type ScheduleState } from './RoomSchedule';
+
+/** What a card needs to draw its report schedule: where the read stands, the reader's zone and the
+    clock, and the two writes. A card given none draws no schedule line. */
+export interface RoomScheduleProps {
+  state: ScheduleState;
+  zone: string;
+  now: Date;
+  saving: boolean;
+  onSave: (fields: RowFields) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
+}
 
 /** What a room's Send a test message button has to say: still waiting, or the
     line to show. `text` is "Sent" or the refusal's sentence. */
@@ -45,6 +61,12 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
   const [pickFailure, setPickFailure] = useState<string | null>(null);
   const [pending, setPending] = useState<ChatRoom | null>(null);
   const [removing, setRemoving] = useState(false);
+  // The schedules, by room: a room that carries no project has no row. Read apart from the rooms, so a
+  // failed read says so on the cards and never hides them.
+  const [schedules, setSchedules] = useState<Record<number, ChatReportScheduleRow> | 'failed' | null>(null);
+  const [savingRooms, setSavingRooms] = useState<number[]>([]);
+  const [zone] = useState(readerZone);
+  const now = new Date();
 
   const bound = workspace.projectIds.join(',');
   const boundProjects = projects.filter((p) => workspace.projectIds.includes(p.id));
@@ -52,9 +74,24 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
   // Only the newest read is kept: a slow answer to an older one must not
   // overwrite what a later read already found.
   const latest = useRef(0);
+  const latestSchedules = useRef(0);
+
+  /** This workspace's schedules, by room. Only the newest read is kept. */
+  const readSchedules = useCallback(async () => {
+    const mine = ++latestSchedules.current;
+    try {
+      const rows = await getReportSchedules();
+      const found = Object.fromEntries(rows.filter((r) => r.workspaceId === workspace.id).map((r) => [r.roomId, r]));
+      if (mine === latestSchedules.current) setSchedules(found);
+    } catch {
+      if (mine === latestSchedules.current) setSchedules('failed');
+    }
+  }, [workspace.id]);
 
   const load = useCallback(async () => {
     const mine = ++latest.current;
+    // The schedules are a second read: its failure must not hide the rooms.
+    void readSchedules();
     try {
       const read = await getChatRooms(workspace.id);
       if (mine === latest.current) {
@@ -64,7 +101,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
     } catch (err) {
       if (mine === latest.current) setFailure(message(err));
     }
-  }, [workspace.id]);
+  }, [workspace.id, readSchedules]);
 
   // `bound` is read only to re-run the effect when the set changes.
   useEffect(() => {
@@ -81,12 +118,37 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
       const updated = await updateChatRoom(room.id, change);
       setRooms((list) => list?.map((r) => (r.id === updated.id ? updated : r)) ?? list);
       setRoomFailures((f) => ({ ...f, [room.id]: '' }));
+      // A room can gain or lose its schedule row by the projects it carries; a switch cannot.
+      if ('allProjects' in change || 'projectIds' in change) void readSchedules();
     } catch (err) {
       setRoomFailures((f) => ({ ...f, [room.id]: message(err) }));
     } finally {
       working(room.id, false);
     }
   }
+
+  /** A schedule written or removed. Saving is its own list, so the switches stay usable meanwhile; a
+      refused write is a sentence on the card, and the editor stays open. */
+  async function writeSchedule(room: ChatRoom, write: () => Promise<unknown>): Promise<boolean> {
+    setSavingRooms((ids) => [...ids, room.id]);
+    try {
+      await write();
+      setRoomFailures((f) => ({ ...f, [room.id]: '' }));
+      await readSchedules();
+      return true;
+    } catch (err) {
+      setRoomFailures((f) => ({ ...f, [room.id]: message(err) }));
+      return false;
+    } finally {
+      setSavingRooms((ids) => ids.filter((x) => x !== room.id));
+    }
+  }
+
+  const saveSchedule = (room: ChatRoom, f: RowFields) =>
+    writeSchedule(room, () =>
+      putReportSchedule(room.id, { every: f.every, weekday: f.weekday, at: f.at, timeZone: zone, writtenFor: f.writtenFor }),
+    );
+  const removeSchedule = (room: ChatRoom) => writeSchedule(room, () => deleteReportSchedule(room.id));
 
   async function test(room: ChatRoom) {
     setTests((t) => ({ ...t, [room.id]: { waiting: true, text: null } }));
@@ -155,6 +217,15 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
           busy={busyRooms.includes(room.id)}
           failure={roomFailures[room.id] || null}
           test={tests[room.id]}
+          schedule={{
+            state:
+              schedules === null ? { kind: 'loading' } : schedules === 'failed' ? { kind: 'failed' } : { kind: 'read', row: schedules[room.id] ?? null },
+            zone,
+            now,
+            saving: savingRooms.includes(room.id),
+            onSave: (f) => saveSchedule(room, f),
+            onRemove: () => removeSchedule(room),
+          }}
           onPatch={(change) => void patch(room, change)}
           onTest={() => void test(room)}
           onRemove={() => setPending(room)}
@@ -203,6 +274,7 @@ export function RoomCard({
   busy,
   failure,
   test,
+  schedule,
   onPatch,
   onTest,
   onRemove,
@@ -213,12 +285,17 @@ export function RoomCard({
   busy: boolean;
   failure?: string | null;
   test?: RoomTest;
+  /** The room's report schedule. Left out, the card draws no schedule line. */
+  schedule?: RoomScheduleProps;
   onPatch: (change: ChatRoomPatch) => void;
   onTest: () => void;
   onRemove: () => void;
 }) {
   const hintId = useId();
   const carriesNone = !room.allProjects && room.projectIds.length === 0;
+  // A room with no project has no schedule row, and a report has nothing to say for it. Every bound
+  // project with none bound carries none too, though the sentence above is for chosen projects only.
+  const noProject = room.allProjects ? boundProjects.length === 0 : room.projectIds.length === 0;
   const waiting = test?.waiting ?? false;
 
   function tick(project: Project, on: boolean) {
@@ -291,6 +368,20 @@ export function RoomCard({
         </div>
       )}
       {carriesNone && <p className="hatch-chat-room__none">{CARRIES_NONE}</p>}
+
+      {schedule && (
+        <RoomSchedule
+          roomId={room.id}
+          channelName={room.channelName}
+          state={schedule.state}
+          zone={schedule.zone}
+          now={schedule.now}
+          carriesNone={noProject}
+          saving={schedule.saving}
+          onSave={schedule.onSave}
+          onRemove={schedule.onRemove}
+        />
+      )}
 
       {failure && <p className="text-danger">{failure}</p>}
 

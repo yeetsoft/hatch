@@ -57,6 +57,23 @@ public class ChatPageTests(ITestOutputHelper output)
         return RunAsync("ChatPhone", DeviceProfile.IPhone14Pro);
     }
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task RoomCard_ShowsAndEditsTheReportSchedule_AtTheDeskProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        return RunScheduleAsync("ChatScheduleDesktop", "desktop", profile: null);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task RoomCard_ShowsAndEditsTheReportSchedule_AtThePhoneProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunScheduleAsync("ChatSchedulePhone", "iPhone 14 Pro", DeviceProfile.IPhone14Pro);
+    }
+
     private async Task RunAsync(string name, DeviceProfile? profile)
     {
         var harness = new E2eHarness(name);
@@ -559,6 +576,299 @@ public class ChatPageTests(ITestOutputHelper output)
             "([r, l]) => { const x = [...document.querySelectorAll(r + ' [aria-label=\"Which projects\"] label')].find(y => y.textContent.includes(l)); " +
             "const i = x && x.querySelector('input'); return !!i && i.checked && !i.disabled; }",
             new object[] { room, label });
+    }
+
+    private const string Scheduled = "spotlite-updates";
+    private const string Unscheduled = "client-news";
+    private const string NoProject = "quiet";
+
+    private static string Card(string room) => $"section[aria-label=\"Room {room}\"]";
+
+    private static string ScheduleGroup(string room) => $"{Card(room)} [aria-label=\"Progress report, #{room}\"]";
+
+    private static string Words(string room) => $"{ScheduleGroup(room)} .hatch-chat-room__schedule-words";
+
+    /// <summary>The Changelog switch, the first of the four, in plain CSS so the page itself can read it too.</summary>
+    private static string ChangelogSwitch(string room) => $"{Card(room)} [aria-label=\"What it posts\"] .hatch-chat-room__option:first-child input";
+
+    private const string NextPost = @"^Next post: (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]+( \d{4})? at \d\d:\d\d, covering .+\.$";
+
+    /// <summary>
+    /// HA-2903's acceptance, rendered: each room's report schedule on its card on the Chat screen. Three rooms are
+    /// seeded: one with a schedule and a last post, one with neither, and one that chose projects and ticked none. In
+    /// the light theme and then the dark, a person reads all three lines, changes a switch and a schedule on the first,
+    /// and sets a schedule on the second and removes it, finding every switch where it was. On a phone nothing
+    /// scrolls sideways and each control is at least 44px tall.
+    /// </summary>
+    private async Task RunScheduleAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            var provider = new FakeChatProvider();
+            provider.Channels[FakeChatProvider.AcmeToken] =
+            [
+                new("C1", Scheduled, false, true),
+                new("C2", Unscheduled, false, true),
+                new("C3", NoProject, false, true),
+            ];
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(
+                deadline,
+                services =>
+                {
+                    services.RemoveAll<IChatProvider>();
+                    services.AddSingleton<IChatProvider>(provider);
+                },
+                secretKey: Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+            // The browser's own zone, so the seeded schedule reads in the reader's zone and the line adds nothing about another.
+            // The page exists once it is opened, so it is opened first and again after the rooms are seeded.
+            await harness.OpenAsync(deadline, baseUrl, "/chat", reducedMotion: true);
+            await harness.WaitForTopBarAsync(deadline);
+            var zone = await harness.EvaluateAsync<string>(deadline, "reading the browser's zone", "() => Intl.DateTimeFormat().resolvedOptions().timeZone");
+            await deadline.BoundAsync("filing two projects and a workspace with three rooms", () => SeedScheduleAsync(baseUrl, zone));
+            await deadline.BoundAsync("giving the first room a last post", () => SeedLastPostAsync(harness.Services));
+
+            await harness.GoToAsync(deadline, "/chat");
+            await harness.WaitForVisibleAsync(deadline, Words(Scheduled));
+
+            // ---- Light, then dark: the same path, with the switch and the frequency turned the other way.
+            await SchedulePassAsync(harness, deadline, baseUrl, "light", profileName, phone, changelogTo: true, every: "4", everyWords: "every 4 weeks");
+            await SchedulePassAsync(harness, deadline, baseUrl, "dark", profileName, phone, changelogTo: false, every: "1", everyWords: "every week");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private async Task SchedulePassAsync(
+        E2eHarness harness, Deadline deadline, string baseUrl, string theme, string profileName, bool phone, bool changelogTo, string every, string everyWords)
+    {
+        await SetThemeAsync(harness, deadline, theme);
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the schedules to be read",
+            "(rooms) => rooms.every((sel) => !/Reading|Could not read/.test(document.querySelector(sel)?.textContent ?? 'Reading'))",
+            new[] { Words(Scheduled), Words(Unscheduled), Words(NoProject) });
+
+        // The three lines. The first goes on to the last post; the second offers to schedule; the third needs a project.
+        var first = await TextAsync(harness, deadline, Words(Scheduled));
+        output.WriteLine($"{profileName} {theme}: {first}");
+        Assert.Matches(
+            @"^Progress report: every \d weeks? on Friday at 09:00, written for the client\. Next post (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]+( \d{4})?\. Last post \d{1,2} [A-Z][a-z]+( \d{4})?, covering .+\.$",
+            first);
+        Assert.DoesNotContain("Set in", first);
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Edit\")"));
+
+        Assert.Equal("No progress report is scheduled.", (await TextAsync(harness, deadline, Words(Unscheduled))).Trim());
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Schedule the report\"):not([disabled])"));
+
+        Assert.Equal("A progress report needs a project, and this room carries none.", (await TextAsync(harness, deadline, Words(NoProject))).Trim());
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ScheduleGroup(NoProject)} button:text-is(\"Schedule the report\")[disabled]"));
+        Assert.Contains("This room carries no project.", await TextAsync(harness, deadline, Card(NoProject)));
+
+        // Each group and each button is named for its room.
+        var names = await harness.EvaluateAsync<string[]>(
+            deadline, "reading the names",
+            "(room) => [...document.querySelectorAll(`[aria-label=\"Progress report, #${room}\"] button`)].map((b) => b.getAttribute('aria-label'))", Scheduled);
+        Assert.Equal([$"Edit, the progress report schedule for #{Scheduled}"], names);
+
+        // A switch changes and the line is as it was.
+        var switchBox = ChangelogSwitch(Scheduled);
+        Assert.NotEqual(changelogTo, await CheckedAsync(harness, deadline, switchBox));
+        await harness.ClickAsync(deadline, switchBox);
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the switch to save",
+            "([sel, want]) => { const i = document.querySelector(sel); return !!i && !i.disabled && i.checked === want; }", new object[] { switchBox, changelogTo });
+        Assert.Equal(first, await TextAsync(harness, deadline, Words(Scheduled)));
+
+        // Edit it: the same fields as the dialog, and the server's "Next post" line.
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Edit\")");
+        var everyBox = $"[aria-label=\"Every, #{Scheduled}\"]";
+        await harness.WaitForVisibleAsync(deadline, everyBox);
+        await harness.SelectOptionAsync(deadline, everyBox, every);
+        await WaitForNextPostAsync(harness, deadline, Scheduled);
+        var preview = await TextAsync(harness, deadline, $"{ScheduleGroup(Scheduled)} .hatch-report-schedule-fields__next");
+        Assert.Matches(NextPost, preview.Trim());
+
+        var open = await MeasureCardAsync(harness, deadline, Scheduled);
+        output.WriteLine($"{profileName} {theme}, editing: {open}");
+        output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"chat-schedule-{profileName}-{theme}")}");
+        AssertCardFits(open, phone, $"{profileName} {theme}");
+        Assert.Equal(
+            [$"Save, the progress report schedule for #{Scheduled}", $"Remove schedule, the progress report for #{Scheduled}", $"Cancel, the progress report schedule for #{Scheduled}"],
+            open.GetProperty("labels").EnumerateArray().Select(l => l.GetString()!).ToList());
+
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Save\")");
+        await harness.WaitForHiddenAsync(deadline, everyBox);
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the new line",
+            "([sel, words]) => (document.querySelector(sel)?.textContent ?? '').includes(words)", new object[] { Words(Scheduled), everyWords });
+        Assert.Contains(everyWords, await TextAsync(harness, deadline, Words(Scheduled)));
+        Assert.Contains("Last post", await TextAsync(harness, deadline, Words(Scheduled)));
+        Assert.Equal(changelogTo, await CheckedAsync(harness, deadline, switchBox));
+
+        var saved = (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule");
+        Assert.Equal(int.Parse(every), saved.GetProperty("every").GetInt32());
+        Assert.True((await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("changelog").GetBoolean() == changelogTo);
+
+        // The second room: set one, then remove it, with its switch where it was.
+        var unscheduledSwitch = ChangelogSwitch(Unscheduled);
+        Assert.True(await CheckedAsync(harness, deadline, unscheduledSwitch));
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Schedule the report\")");
+        await harness.WaitForVisibleAsync(deadline, $"[aria-label=\"Every, #{Unscheduled}\"]");
+        await WaitForNextPostAsync(harness, deadline, Unscheduled);
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Save\")");
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the second room's line",
+            "(sel) => (document.querySelector(sel)?.textContent ?? '').startsWith('Progress report: every 2 weeks on Friday at 09:00, written for the client.')", Words(Unscheduled));
+        Assert.Equal(JsonValueKind.Object, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Unscheduled).GetProperty("schedule").ValueKind);
+        Assert.True(await CheckedAsync(harness, deadline, unscheduledSwitch));
+        Assert.DoesNotContain("Last post", await TextAsync(harness, deadline, Words(Unscheduled)));
+
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Edit\")");
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Remove schedule\")");
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the second room to read none again",
+            "(sel) => (document.querySelector(sel)?.textContent ?? '').trim() === 'No progress report is scheduled.'", Words(Unscheduled));
+        Assert.Equal(JsonValueKind.Null, (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Unscheduled).GetProperty("schedule").ValueKind);
+        Assert.True(await CheckedAsync(harness, deadline, unscheduledSwitch));
+        Assert.Equal(1, await CountAsync(harness, deadline, $"{ScheduleGroup(Unscheduled)} button:text-is(\"Schedule the report\"):not([disabled])"));
+    }
+
+    private static Task<bool> CheckedAsync(E2eHarness harness, Deadline deadline, string selector) =>
+        harness.EvaluateOnAsync<bool>(deadline, $"reading {selector}", selector, "(e) => e.checked");
+
+    /// <summary>The "Next post" line of a room's open fields, once the server has answered it.</summary>
+    private static Task WaitForNextPostAsync(E2eHarness harness, Deadline deadline, string room) =>
+        harness.WaitForFunctionAsync(
+            deadline, $"waiting for {room}'s next post",
+            "(room) => /covering/.test(document.querySelector(`[aria-label=\"Progress report, #${room}\"] .hatch-report-schedule-fields__next`)?.textContent ?? '')", room);
+
+    private static Task<JsonElement> MeasureCardAsync(E2eHarness harness, Deadline deadline, string room) =>
+        harness.EvaluateAsync<JsonElement>(
+            deadline, "measuring the card",
+            """
+            (room) => {
+              const group = document.querySelector(`[aria-label="Progress report, #${room}"]`);
+              const buttons = [...group.querySelectorAll('button')];
+              const selects = [...group.querySelectorAll('select')];
+              return {
+                labels: buttons.filter((b) => b.hasAttribute('aria-label')).map((b) => b.getAttribute('aria-label')),
+                minButton: Math.min(...buttons.map((b) => b.getBoundingClientRect().height)),
+                innerWidth: window.innerWidth,
+                docScrollWidth: document.documentElement.scrollWidth,
+                groupScrollWidth: group.scrollWidth,
+                groupClientWidth: group.clientWidth,
+                groupRight: group.getBoundingClientRect().right,
+                selectHeight: selects.length ? selects[0].getBoundingClientRect().height : null,
+                coarse: matchMedia('(pointer: coarse)').matches,
+              };
+            }
+            """,
+            room);
+
+    /// <summary>Nothing scrolls sideways; on a phone each button in the schedule is at least 44px tall.</summary>
+    private static void AssertCardFits(JsonElement m, bool phone, string at)
+    {
+        const double tolerance = 0.5;
+        Assert.True(m.GetProperty("docScrollWidth").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + tolerance, $"{at}: the page scrolls sideways: {m}");
+        Assert.True(m.GetProperty("groupScrollWidth").GetDouble() <= m.GetProperty("groupClientWidth").GetDouble() + tolerance, $"{at}: the schedule scrolls sideways: {m}");
+        Assert.True(m.GetProperty("groupRight").GetDouble() <= m.GetProperty("innerWidth").GetDouble() + tolerance, $"{at}: the schedule runs off the screen: {m}");
+
+        if (!phone) return;
+
+        Assert.True(m.GetProperty("coarse").GetBoolean(), $"{at}: the phone profile has no coarse pointer: {m}");
+        Assert.True(m.GetProperty("minButton").GetDouble() >= 44 - tolerance, $"{at}: a button is under 44px tall: {m}");
+        // The fields are HA-2902's component, and its own dialog case holds them to 44px; the card holds the controls it adds.
+    }
+
+    private static Task SetThemeAsync(E2eHarness harness, Deadline deadline, string theme) =>
+        harness.EvaluateAsync<bool>(
+            deadline, $"setting the {theme} theme", "(theme) => { document.documentElement.setAttribute('data-theme', theme); return true; }", theme);
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Files two projects, connects Acme, binds both, and sets up three rooms: one scheduled, one not, one that chose projects and ticked none.</summary>
+    private static async Task SeedScheduleAsync(string baseUrl, string zone)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var spotlite = await PostJsonAsync(http, "/api/projects", new ProjectCreateRequest("SPO", "Spotlite"));
+        var hive = await PostJsonAsync(http, "/api/projects", new ProjectCreateRequest("BEE", "Hive"));
+        var workspace = await PostJsonAsync(http, "/api/chat/workspaces", new { token = FakeChatProvider.AcmeToken });
+        var workspaceId = workspace.GetProperty("id").GetInt32();
+
+        using (var bound = await http.PutAsJsonAsync(
+            $"/api/chat/workspaces/{workspaceId}/projects", new { projectIds = new[] { spotlite.GetProperty("id").GetInt32(), hive.GetProperty("id").GetInt32() } }, Web))
+            Assert.True(bound.IsSuccessStatusCode, $"binding the projects answered {(int)bound.StatusCode}: {await bound.Content.ReadAsStringAsync()}");
+
+        var first = await PostJsonAsync(http, $"/api/chat/workspaces/{workspaceId}/rooms",
+            new ChatRoomCreateRequest("C1", Scheduled, false, false, false, false, true, null));
+        await PostJsonAsync(http, $"/api/chat/workspaces/{workspaceId}/rooms",
+            new ChatRoomCreateRequest("C2", Unscheduled, true, false, false, false, true, null));
+        await PostJsonAsync(http, $"/api/chat/workspaces/{workspaceId}/rooms",
+            new ChatRoomCreateRequest("C3", NoProject, false, false, false, false, false, null));
+
+        using var put = await http.PutAsJsonAsync(
+            $"/api/chat/rooms/{first.GetProperty("id").GetInt32()}/report-schedule",
+            new { every = 2, weekday = "friday", at = "09:00", timeZone = zone, writtenFor = "client" }, Web);
+        Assert.True(put.IsSuccessStatusCode, $"setting the schedule answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+    }
+
+    /// <summary>A report the first room has been sent, covering the fortnight before it: a sent <c>report</c> message and the post that queued it.</summary>
+    private static async Task SeedLastPostAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+        var now = DateTimeOffset.UtcNow;
+
+        var room = await db.ChatRooms.SingleAsync(r => r.Name == Scheduled);
+        const string subject = "report:seeded-1";
+        db.ChatMessages.Add(new EfHatchChatMessage
+        {
+            RoomId = room.Id, WorkspaceId = room.WorkspaceId, Kind = "report", Subject = subject, Content = "{}",
+            Revision = 1, SentRevision = 1, QueuedAt = now.AddDays(-3), PendingSince = now.AddDays(-3),
+        });
+        db.ChatRoomReportPosts.Add(new EfHatchChatRoomReportPost
+        {
+            RoomId = room.Id, Subject = subject, CoversFrom = now.AddDays(-17), CoversTo = now.AddDays(-3),
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<JsonElement> PostJsonAsync(HttpClient http, string path, object body)
+    {
+        using var response = await http.PostAsJsonAsync(path, body, Web);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"POST {path} answered {(int)response.StatusCode}: {text}");
+
+        return JsonDocument.Parse(text).RootElement.Clone();
+    }
+
+    private static async Task<List<JsonElement>> SchedulesAsync(string baseUrl)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        var text = await http.GetStringAsync("/api/chat/report-schedules");
+
+        return [.. JsonDocument.Parse(text).RootElement.EnumerateArray().Select(e => e.Clone())];
     }
 
     /// <summary>How many elements match a Playwright selector, so <c>:text-is</c> works.</summary>
