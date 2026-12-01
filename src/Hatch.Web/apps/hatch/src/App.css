@@ -6123,7 +6123,12 @@ input.hatch-inline-title-input {
   }
 }
 
-/* ---- The chart under the row: capabilities delivered over time ----
+/* The switch between the section's two views, on its own line. */
+.hatch-ambition-progress__views {
+  margin-top: var(--sp-3);
+}
+
+/* ---- The chart under the switch: capabilities delivered over time ----
    One svg stretched over the plot draws the lines and the fan, and its strokes
    keep their width however it is stretched. The words and the marks with
    tooltips are placed in percent over it. */
@@ -6334,6 +6339,96 @@ input.hatch-inline-title-input {
 .hatch-ambition-chart__key--range {
   height: var(--sp-3);
   background: var(--capability-not-started);
+}
+
+/* ---- By stage: every capability under the stage its work has reached ----
+   Five columns side by side on a desk, in tracks a long word cannot push
+   wider, and one under another on a phone. */
+.hatch-capability-stages {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+
+.hatch-capability-stages__column {
+  min-width: 0;
+}
+
+.hatch-capability-stages__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--line-strong);
+  font-size: var(--t-label);
+  font-weight: 700;
+}
+
+.hatch-capability-stages__count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-capability-stages__cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-capability-stages__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-capability-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+
+.hatch-capability-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The first line stands level with the number in the dot. */
+.hatch-capability-card__words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: var(--sp-1);
+  font-size: var(--t-label);
+}
+
+/* Waiting on a decision: the amber border and tint, and the words that say so. */
+.hatch-capability-card--waiting {
+  border-color: var(--capability-waiting);
+  background: var(--warn-ground);
+}
+
+.hatch-capability-card__waiting {
+  color: var(--warn-ink);
+  font-weight: 700;
+}
+
+@media (max-width: 40rem) {
+  .hatch-capability-stages {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .hatch-ambition-budget-spent {
@@ -7881,9 +7976,10 @@ input.hatch-inline-title-input {
   padding: 0;
 }
 
-.hatch-ambition-card__dot {
+.hatch-capability-dot {
   box-sizing: border-box;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   min-width: var(--sp-6);
@@ -7899,33 +7995,33 @@ input.hatch-inline-title-input {
 }
 
 /* Delivered: filled. */
-.hatch-ambition-card__dot--holds {
+.hatch-capability-dot--holds {
   border-color: var(--capability-holds);
   background: var(--capability-holds);
   color: var(--on-capability-holds);
 }
 
 /* In progress: a ring. */
-.hatch-ambition-card__dot--in-flight {
+.hatch-capability-dot--in-flight {
   border-color: var(--capability-in-flight);
 }
 
 /* Waiting on a decision: the amber ring on its own tint, with the warning ink,
    which reads at 4.5:1 in both themes where white or ink on the amber fill does
    not in the light one. */
-.hatch-ambition-card__dot--waiting {
+.hatch-capability-dot--waiting {
   border-color: var(--capability-waiting);
   background: var(--warn-ground);
   color: var(--warn-ink);
 }
 
 /* Not started: a dashed ring. */
-.hatch-ambition-card__dot--not-started {
+.hatch-capability-dot--not-started {
   border-style: dashed;
   border-color: var(--capability-not-started);
 }
 
-.hatch-ambition-card__dot:focus-visible {
+.hatch-capability-dot:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }

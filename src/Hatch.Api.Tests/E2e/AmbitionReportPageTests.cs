@@ -4411,7 +4411,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                 chipHidden: li.querySelector('.hatch-ambition-chip')?.getAttribute('aria-hidden') ?? null,
                 dot: li.querySelector('.hatch-ambition-chip__dot')?.className ?? null,
               })),
-              dots: [...card.querySelectorAll('.hatch-ambition-card__dot')].map((d) => {
+              dots: [...card.querySelectorAll('.hatch-capability-dot')].map((d) => {
                 const style = getComputedStyle(d);
                 const ground = style.backgroundColor === 'rgba(0, 0, 0, 0)' ? sheetGround : style.backgroundColor;
 
@@ -4420,7 +4420,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
                   label: d.getAttribute('aria-label'),
                   role: d.getAttribute('role'),
                   tabindex: d.getAttribute('tabindex'),
-                  state: [...d.classList].find((c) => c.startsWith('hatch-ambition-card__dot--')) ?? null,
+                  state: [...d.classList].find((c) => c.startsWith('hatch-capability-dot--')) ?? null,
                   box: box(d),
                   background: style.backgroundColor,
                   ink: style.color,
@@ -4617,7 +4617,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         for (var i = 0; i < dots.Count; i++)
         {
             Assert.Equal((i + 1).ToString(CultureInfo.InvariantCulture), Str(dots[i], "text"));
-            Assert.Equal($"hatch-ambition-card__dot--{states[i]}", Str(dots[i], "state"));
+            Assert.Equal($"hatch-capability-dot--{states[i]}", Str(dots[i], "state"));
             var named = i == 1 ? $"{CardNamedCapability}. " : "";
             Assert.Equal($"Capability {i + 1}. {named}{s.Statements[i]}. {(team ? teamWords : clientWords)[i]}.", Str(dots[i], "label"));
         }
@@ -4689,7 +4689,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await SetThemeAsync(harness, deadline, "light");
         await deadline.BoundAsync("returning to the client's words", () => page.Locator($"{ToolbarGroup} button:text-is(\"Client\")").ClickAsync());
         await WaitForReaderAsync(harness, deadline, "Client");
-        var dot = (int number) => page.Locator($"{Cards} .hatch-ambition-card >> nth=0").Locator($".hatch-ambition-card__dot:text-is(\"{number}\")");
+        var dot = (int number) => page.Locator($"{Cards} .hatch-ambition-card >> nth=0").Locator($".hatch-capability-dot:text-is(\"{number}\")");
 
         async Task<JsonElement> ReadAsync(string label, string heading, bool focused = true)
         {

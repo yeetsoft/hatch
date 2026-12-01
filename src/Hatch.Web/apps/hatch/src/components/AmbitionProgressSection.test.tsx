@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AmbitionProgressSection } from './AmbitionProgressSection';
 import type { AmbitionProgress, Issue, Status } from '../types';
@@ -44,6 +44,7 @@ const progress = (over: Partial<AmbitionProgress> = {}): AmbitionProgress =>
     startedAt: '2026-11-01T12:00:00Z',
     deliveries: [{ day: '2026-11-10', count: 3, capabilities: [], landed: [] }],
     scopeSteps: [{ at: '2026-11-01T12:00:00Z', scope: 4 }],
+    openEpics: [],
     capabilities: [],
     ...over,
   }) as AmbitionProgress;
@@ -70,6 +71,32 @@ describe('AmbitionProgressSection', () => {
     expect(html.slice(0, html.indexOf('hatch-ambition-chart'))).not.toContain('role="img"');
     expect(html).not.toMatch(/hatch-ambition-chip"[^>]*aria-hidden/);
     expect(html).toContain('tabindex="0"');
+  });
+
+  it('draws a switch between the row and the chart, which a first visit shows', () => {
+    const html = render();
+
+    expect(html).toContain('role="group" aria-label="Progress view"');
+    expect(html).toMatch(/aria-pressed="true">Over time</);
+    expect(html).toMatch(/aria-pressed="false">By stage</);
+    expect(html.indexOf('Progress view')).toBeGreaterThan(html.indexOf('hatch-ambition-progress__line'));
+    expect(html.indexOf('hatch-ambition-chart')).toBeGreaterThan(html.indexOf('Progress view'));
+    expect(html).not.toContain('hatch-capability-stages');
+  });
+
+  describe('left on the stage view', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('draws the columns and no chart, under the same chip and line', () => {
+      vi.stubGlobal('window', { localStorage: { getItem: () => 'stage' } });
+      const html = render();
+
+      expect(html).toMatch(/aria-pressed="true">By stage</);
+      expect(html).toContain('hatch-capability-stages');
+      expect(html).not.toContain('hatch-ambition-chart');
+      expect(html).toContain('12 days sooner');
+      expect(html).toContain('Likely done 9 – 12 Dec, at the pace so far');
+    });
   });
 
   it('draws the chart under the row, with its sentence', () => {
@@ -102,6 +129,7 @@ describe('AmbitionProgressSection', () => {
 
     expect(html).toContain('Loading…');
     expect(html).not.toContain('hatch-ambition-progress"');
+    expect(html).not.toContain('Progress view');
     expect(html).not.toContain('hatch-ambition-chart');
   });
 
@@ -112,6 +140,7 @@ describe('AmbitionProgressSection', () => {
     expect(html).toContain('It did not load');
     expect(html).not.toContain('Loading…');
     expect(html).not.toContain('hatch-ambition-chart');
+    expect(html).not.toContain('Progress view');
   });
 
   it('says why there is no range', () => {

@@ -118,13 +118,13 @@ describe('a client card', () => {
   });
 
   it('draws a numbered dot for each capability, spoken, in the client’s words', () => {
-    expect(count(html, 'class="hatch-ambition-card__dot ')).toBe(4);
+    expect(count(html, 'class="hatch-capability-dot ')).toBe(4);
     expect(html).toContain('aria-label="Capability 1. Card form. A donor can pay by card. Delivered."');
     expect(html).toContain('aria-label="Capability 3. Refunds are possible. Waiting on a decision."');
-    expect(html).toContain('hatch-ambition-card__dot--holds');
-    expect(html).toContain('hatch-ambition-card__dot--in-flight');
-    expect(html).toContain('hatch-ambition-card__dot--waiting');
-    expect(html).toContain('hatch-ambition-card__dot--not-started');
+    expect(html).toContain('hatch-capability-dot--holds');
+    expect(html).toContain('hatch-capability-dot--in-flight');
+    expect(html).toContain('hatch-capability-dot--waiting');
+    expect(html).toContain('hatch-capability-dot--not-started');
     expect(html.match(/tabindex="0"/g)).toHaveLength(4);
   });
 

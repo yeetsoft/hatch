@@ -57,7 +57,7 @@ describe('the dots', () => {
   });
 
   it('are round, numbered and sized from the ladder', () => {
-    const dot = declarationsOf('.hatch-ambition-card__dot');
+    const dot = declarationsOf('.hatch-capability-dot');
 
     expect(dot['border-radius']).toBe('var(--r-pill)');
     expect(dot.height).toBe('var(--sp-6)');
@@ -65,21 +65,21 @@ describe('the dots', () => {
   });
 
   it('take the capability bar’s colours', () => {
-    expect(declarationsOf('.hatch-ambition-card__dot--holds').background).toBe('var(--capability-holds)');
-    expect(declarationsOf('.hatch-ambition-card__dot--holds').color).toBe('var(--on-capability-holds)');
-    expect(declarationsOf('.hatch-ambition-card__dot--in-flight')['border-color']).toBe('var(--capability-in-flight)');
-    expect(declarationsOf('.hatch-ambition-card__dot--waiting')['border-color']).toBe('var(--capability-waiting)');
-    expect(declarationsOf('.hatch-ambition-card__dot--not-started')['border-color']).toBe(
+    expect(declarationsOf('.hatch-capability-dot--holds').background).toBe('var(--capability-holds)');
+    expect(declarationsOf('.hatch-capability-dot--holds').color).toBe('var(--on-capability-holds)');
+    expect(declarationsOf('.hatch-capability-dot--in-flight')['border-color']).toBe('var(--capability-in-flight)');
+    expect(declarationsOf('.hatch-capability-dot--waiting')['border-color']).toBe('var(--capability-waiting)');
+    expect(declarationsOf('.hatch-capability-dot--not-started')['border-color']).toBe(
       'var(--capability-not-started)',
     );
   });
 
   it('tell not started from in progress by the ring’s line, not its colour alone', () => {
-    expect(declarationsOf('.hatch-ambition-card__dot--not-started')['border-style']).toBe('dashed');
+    expect(declarationsOf('.hatch-capability-dot--not-started')['border-style']).toBe('dashed');
   });
 
   it('show focus', () => {
-    expect(declarationsOf('.hatch-ambition-card__dot:focus-visible').outline).toBe('2px solid var(--primary)');
+    expect(declarationsOf('.hatch-capability-dot:focus-visible').outline).toBe('2px solid var(--primary)');
   });
 
   it('use no colour that is not a token', () => {
