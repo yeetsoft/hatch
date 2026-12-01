@@ -290,6 +290,10 @@ needs the same two lines changed:
 - "this in its description:", before the block a session files, becomes "this as
   the issue's text, which a key files as its Specification:".
 
+A third, `RewordCloseoutRowToReadTheBrief`, rewords one line of the closeout row,
+which now reads "each child - its brief". A closeout row you edited needs "its
+description" changed to "its brief" on that one line.
+
 ## The runner after an upgrade
 
 Download the runner again from **Agents → Get the runner**. That page prints

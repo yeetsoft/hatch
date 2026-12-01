@@ -348,11 +348,12 @@ A row that writes a ticket's text writes it in the
 [Specification](issues#description-and-specification) and leaves the description
 as the person wrote it: breaking down an epic, a story or a task, reflecting,
 shaping an ambition and the final analysis. The rows that implement a ticket,
-verify an epic and answer a question only read that text, and call it the brief,
-which is what [the prompt hands over](what-a-session-is-told): the Specification
-where the issue has one, and the description where it has none. A reflection
-reads an earlier reflection's hypotheses from their Specification, and files each
-new hypothesis block as the issue's text, which a key files as its Specification.
+close out a parent, verify an epic and answer a question only read that text, and
+call it the brief, which is what
+[the prompt hands over](what-a-session-is-told): the Specification where the
+issue has one, and the description where it has none. A reflection reads an
+earlier reflection's hypotheses from their Specification, and files each new
+hypothesis block as the issue's text, which a key files as its Specification.
 
 The *Breakdown → Backlog, epics* row also searches [the Dream Board](dreams)
 for dreams that bear on the epic it is turning into a plan — woven or
