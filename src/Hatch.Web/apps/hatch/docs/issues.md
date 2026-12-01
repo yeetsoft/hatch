@@ -49,10 +49,12 @@ The API asks for these rules and never enforces them. A ticket that breaks one i
 
 An issue carries two texts. They are kept apart on purpose.
 
-- The **description** is what a person wrote. A session never edits it.
-- The **specification** is a second text on the issue, for what Hatch has to say about it. Anyone who may edit an issue may write it, a key or a person, through the same edit that writes the description.
+- The **description** is what a person wrote. A session never edits it, and the API holds it to that: a key that sends a changed description is refused.
+- The **specification** is a second text on the issue, for what Hatch has to say about it. Anyone who may edit an issue may write it, a key or a person. The one edit takes both fields.
 
 A session writes the Specification, its plan and acceptance criteria included, and leaves the description to the person, who may always edit their own.
+
+The refusal is a 403 with one sentence: `changing an issue's description is a person's call, not an agent's - a session writes "specification"`. It fires when a key sends a description that differs from the one the issue holds, character for character. Clearing a description counts, and so does sending one to an issue that has none. Nothing in a refused request is written: no field, no event, no change to the updated time. A key that cannot see the issue still gets a 404. A key that sends back exactly the description the issue holds is not refused, and the rest of its edit goes through, so a session that reads an issue and writes it back still works. A person's edit of a description is never refused.
 
 Each text has its own history: a change to the description writes `redescribed`, and a change to the specification writes `respecified`, each holding the text before and after. Both read empty on a new issue and share one length limit. The API also says who last wrote each text and whether that was a person or a key (`descriptionWrittenBy`, `descriptionWrittenByKind`, `specificationWrittenBy`, `specificationWrittenByKind`).
 

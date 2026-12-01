@@ -579,6 +579,7 @@ public class IssuesController(
 
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
+        if (await DescriptionRefusal(request.Description, issue, ct) is { } notAPersonDescription) return notAPersonDescription;
 
         if (Invalid(request.Title?.Trim(), request.Description, request.Type, required: false, specification: request.Specification?.Trim()) is { } invalid)
             return BadRequest(invalid);
@@ -1647,6 +1648,25 @@ public class IssuesController(
     private async Task<ObjectResult?> ProjectMoveRefusal(int? projectId, CancellationToken ct) =>
         projectId is not null && await caller.IsProgramAsync(ct)
             ? new ObjectResult("moving an issue to another project is a person's call, not an agent's")
+            {
+                StatusCode = StatusCodes.Status403Forbidden,
+            }
+            : null;
+
+    /// <summary>
+    /// A person, not a key. The description is the person's own words, so a
+    /// key never changes it - a session writes the Specification instead. Fires
+    /// only on a description that differs, character for character, from the
+    /// one the issue holds (the comparison the edit itself makes), so a key
+    /// that sends the held text back unchanged is not refused. The held
+    /// description is never null: an issue with none holds <c>""</c>, so
+    /// sending text to it differs and clearing one differs. Placed after the
+    /// load, so a key that cannot see the issue still gets 404, and before
+    /// anything is staged, so a refusal writes nothing.
+    /// </summary>
+    private async Task<ObjectResult?> DescriptionRefusal(string? description, EfHatchIssue issue, CancellationToken ct) =>
+        description is not null && description != issue.Description && await caller.IsProgramAsync(ct)
+            ? new ObjectResult("changing an issue's description is a person's call, not an agent's - a session writes \"specification\"")
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             }
