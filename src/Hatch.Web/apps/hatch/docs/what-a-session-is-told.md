@@ -320,6 +320,15 @@ again. Where the brief is the Specification that sentence is left off, because
   moves on without a stall (see [Stalls](one-increment-and-the-loop#stalls)).
   A check's prompt carries it too.
 
+Every prompt, a check's included, also says that the description is the person's
+and that the API refuses a key's change to it, so the session writes the
+Specification instead. This holds whatever the playbook row says: a row a person
+edited, or one in a repository's [playbook file](playbooks#the-matrix),
+may still say to rewrite the description. A session whose row said so is asked to
+say so in its comment, so the operator knows which row to bring up to date. The
+prompt says it because the prompt is the one text every runner on this build
+carries.
+
 ### How it should read
 
 Always, on every prompt, whatever the playbook row says. It states how a

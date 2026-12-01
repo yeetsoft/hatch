@@ -95,7 +95,11 @@ public sealed class BuildIncrementTests
 
         var prompt = Prompt.Compose(Fixtures.BuildWork(Key), build: found);
 
-        var section = prompt[prompt.IndexOf("## The failing build", StringComparison.Ordinal)..];
+        // Up to the shared tail, so what every prompt carries is not counted
+        // against this section's cap.
+        var section = prompt[
+            prompt.IndexOf("## The failing build", StringComparison.Ordinal)..
+            prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(section) < Prompt.MaxBuildSectionBytes + 5120);
         Assert.Contains("_log left out: this section is at its size cap - `gh run view --job 505 --log-failed` prints it_", prompt, StringComparison.Ordinal);
         Assert.Contains("check0", prompt, StringComparison.Ordinal);
