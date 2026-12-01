@@ -42,6 +42,7 @@ const schedule = (over: Partial<NonNullable<ChatReportScheduleRow['schedule']>> 
   at: '09:00',
   timeZone: 'Europe/Berlin',
   writtenFor: 'team' as const,
+  attachPdf: false,
   setBy: 'Someone',
   setAt: '2026-01-01T00:00:00Z',
   // Friday 29 January 2027, 09:00 in Berlin (+1).
@@ -76,6 +77,7 @@ describe('a row as it opens', () => {
       weekday: 'friday',
       at: '09:00',
       writtenFor: 'client',
+      attachPdf: false,
     });
     expect(DEFAULT_FIELDS.ticked).toBe(false);
   });
@@ -83,7 +85,22 @@ describe('a row as it opens', () => {
   it('ticks a room with a schedule and shows what it holds, in the zone it was set in', () => {
     const opened = rowFromRoom(row({ schedule: schedule({ every: 4, writtenFor: 'team' }) }), 'Europe/Berlin');
 
-    expect(opened).toEqual({ ticked: true, every: 4, weekday: 'friday', at: '09:00', writtenFor: 'team' });
+    expect(opened).toEqual({
+      ticked: true,
+      every: 4,
+      weekday: 'friday',
+      at: '09:00',
+      writtenFor: 'team',
+      attachPdf: false,
+    });
+  });
+
+  it('carries the PDF tick, in the zone it was set in and in another', () => {
+    const withPdf = row({ schedule: schedule({ attachPdf: true }) });
+
+    expect(rowFromRoom(withPdf, 'Europe/Berlin').attachPdf).toBe(true);
+    expect(rowFromRoom(withPdf, 'America/New_York').attachPdf).toBe(true);
+    expect(rowFromRoom(row({ schedule: schedule() }), 'America/New_York').attachPdf).toBe(false);
   });
 
   it("shows a schedule set in another zone at the reader's own weekday and time", () => {
@@ -100,7 +117,14 @@ describe('a row as it opens', () => {
 });
 
 describe('whether a row changed', () => {
-  const held: RowFields = { ticked: true, every: 2, weekday: 'friday', at: '09:00', writtenFor: 'client' };
+  const held: RowFields = {
+    ticked: true,
+    every: 2,
+    weekday: 'friday',
+    at: '09:00',
+    writtenFor: 'client',
+    attachPdf: false,
+  };
 
   it('is not changed when nobody touched it', () => {
     expect(rowChanged(held, { ...held })).toBe(false);
@@ -112,12 +136,14 @@ describe('whether a row changed', () => {
     expect(rowChanged(held, { ...held, weekday: 'monday' })).toBe(true);
     expect(rowChanged(held, { ...held, at: '10:00' })).toBe(true);
     expect(rowChanged(held, { ...held, writtenFor: 'team' })).toBe(true);
+    expect(rowChanged(held, { ...held, attachPdf: true })).toBe(true);
     expect(rowChanged(held, { ...held, ticked: false })).toBe(true);
     expect(rowChanged(DEFAULT_FIELDS, { ...DEFAULT_FIELDS, ticked: true })).toBe(true);
   });
 
   it('ignores the fields of a room that is not ticked and had no schedule', () => {
     expect(rowChanged(DEFAULT_FIELDS, { ...DEFAULT_FIELDS, every: 4 })).toBe(false);
+    expect(rowChanged(DEFAULT_FIELDS, { ...DEFAULT_FIELDS, attachPdf: true })).toBe(false);
   });
 
   it('checks the time only of a ticked row', () => {
@@ -213,6 +239,16 @@ describe("a room's schedule, as one line on its card", () => {
     expect(scheduleLine(set({ writtenFor: 'client' }), 'Europe/Berlin', NOW)).toBe(
       'Progress report: every 2 weeks on Friday at 09:00, written for the client. Next post Friday 29 January.',
     );
+  });
+
+  it('says it is with the PDF, before the full stop, where the schedule attaches one', () => {
+    expect(scheduleLine(set({ writtenFor: 'client', attachPdf: true }), 'Europe/Berlin', NOW)).toBe(
+      'Progress report: every 2 weeks on Friday at 09:00, written for the client, with the PDF. Next post Friday 29 January.',
+    );
+    expect(scheduleLine(set({ attachPdf: true }), 'America/New_York', NOW)).toContain(
+      'written for the team, with the PDF. Set in Europe/Berlin time.',
+    );
+    expect(scheduleLine(set(), 'Europe/Berlin', NOW)).not.toContain('with the PDF');
   });
 
   it('says every week for one, and the team where it is written for them', () => {

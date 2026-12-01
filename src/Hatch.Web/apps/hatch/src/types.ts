@@ -4384,6 +4384,8 @@ export interface ChatReportSchedule {
   at: string;
   timeZone: string;
   writtenFor: 'client' | 'team';
+  /** Whether each post also carries the report as a PDF file. */
+  attachPdf: boolean;
   setBy: string;
   setAt: string;
   nextPostAt: string;
@@ -4425,6 +4427,7 @@ export interface ChatReportScheduleBody {
   at: string;
   timeZone: string;
   writtenFor: 'client' | 'team';
+  attachPdf: boolean;
 }
 
 /** Whether a report was queued, and the sentence where it was not. Mirrors ChatReportPostedDto. */

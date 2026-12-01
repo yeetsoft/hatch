@@ -7162,6 +7162,31 @@ input.hatch-inline-title-input {
   min-width: 0;
 }
 
+.hatch-report-schedule-attach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-report-schedule-attach__tick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-report-schedule-attach__tick input {
+  margin-top: 0.25em;
+}
+
+.hatch-report-schedule-attach__note {
+  margin: 0;
+  font-size: var(--t-meta);
+  overflow-wrap: anywhere;
+}
+
 .hatch-report-schedule-fields__next {
   margin: 0;
   font-size: var(--t-meta);
@@ -7208,7 +7233,8 @@ input.hatch-inline-title-input {
     min-height: 44px;
   }
 
-  .hatch-report-schedule__tick {
+  .hatch-report-schedule__tick,
+  .hatch-report-schedule-attach__tick {
     min-height: 44px;
   }
 }

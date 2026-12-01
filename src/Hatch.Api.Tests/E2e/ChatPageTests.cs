@@ -643,8 +643,8 @@ public class ChatPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Words(Scheduled));
 
             // ---- Light, then dark: the same path, with the switch and the frequency turned the other way.
-            await SchedulePassAsync(harness, deadline, baseUrl, "light", profileName, phone, changelogTo: true, every: "4", everyWords: "every 4 weeks");
-            await SchedulePassAsync(harness, deadline, baseUrl, "dark", profileName, phone, changelogTo: false, every: "1", everyWords: "every week");
+            await SchedulePassAsync(harness, deadline, baseUrl, "light", profileName, phone, changelogTo: true, every: "4", everyWords: "every 4 weeks", pdfTo: true);
+            await SchedulePassAsync(harness, deadline, baseUrl, "dark", profileName, phone, changelogTo: false, every: "1", everyWords: "every week", pdfTo: false);
 
             harness.AssertNoPageErrors();
         }
@@ -660,7 +660,7 @@ public class ChatPageTests(ITestOutputHelper output)
     }
 
     private async Task SchedulePassAsync(
-        E2eHarness harness, Deadline deadline, string baseUrl, string theme, string profileName, bool phone, bool changelogTo, string every, string everyWords)
+        E2eHarness harness, Deadline deadline, string baseUrl, string theme, string profileName, bool phone, bool changelogTo, string every, string everyWords, bool pdfTo)
     {
         await SetThemeAsync(harness, deadline, theme);
         await harness.WaitForFunctionAsync(
@@ -672,7 +672,7 @@ public class ChatPageTests(ITestOutputHelper output)
         var first = await TextAsync(harness, deadline, Words(Scheduled));
         output.WriteLine($"{profileName} {theme}: {first}");
         Assert.Matches(
-            @"^Progress report: every \d weeks? on Friday at 09:00, written for the client\. Next post (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]+( \d{4})?\. Last post \d{1,2} [A-Z][a-z]+( \d{4})?, covering .+\.$",
+            @"^Progress report: every \d weeks? on Friday at 09:00, written for the client(, with the PDF)?\. Next post (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{1,2} [A-Z][a-z]+( \d{4})?\. Last post \d{1,2} [A-Z][a-z]+( \d{4})?, covering .+\.$",
             first);
         Assert.DoesNotContain("Set in", first);
         Assert.Equal(1, await CountAsync(harness, deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Edit\")"));
@@ -716,6 +716,14 @@ public class ChatPageTests(ITestOutputHelper output)
             [$"Save, the progress report schedule for #{Scheduled}", $"Remove schedule, the progress report for #{Scheduled}", $"Cancel, the progress report schedule for #{Scheduled}"],
             open.GetProperty("labels").EnumerateArray().Select(l => l.GetString()!).ToList());
 
+
+        // The PDF tick is on the card too, named for its room; the pass turns it to the other way from how it found it.
+        var pdfBox = $"[aria-label=\"Attach the PDF, #{Scheduled}\"]";
+        await harness.WaitForVisibleAsync(deadline, pdfBox);
+        Assert.NotEqual(pdfTo, await CheckedAsync(harness, deadline, pdfBox));
+        await harness.ClickAsync(deadline, pdfBox);
+        Assert.Equal(pdfTo, await CheckedAsync(harness, deadline, pdfBox));
+
         await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Save\")");
         await harness.WaitForHiddenAsync(deadline, everyBox);
         await harness.WaitForFunctionAsync(
@@ -723,11 +731,21 @@ public class ChatPageTests(ITestOutputHelper output)
             "([sel, words]) => (document.querySelector(sel)?.textContent ?? '').includes(words)", new object[] { Words(Scheduled), everyWords });
         Assert.Contains(everyWords, await TextAsync(harness, deadline, Words(Scheduled)));
         Assert.Contains("Last post", await TextAsync(harness, deadline, Words(Scheduled)));
+        var line = await TextAsync(harness, deadline, Words(Scheduled));
+        Assert.Contains(pdfTo ? "written for the client, with the PDF. Next post" : "written for the client. Next post", line);
         Assert.Equal(changelogTo, await CheckedAsync(harness, deadline, switchBox));
 
         var saved = (await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("schedule");
         Assert.Equal(int.Parse(every), saved.GetProperty("every").GetInt32());
+        Assert.Equal(pdfTo, saved.GetProperty("attachPdf").GetBoolean());
         Assert.True((await SchedulesAsync(baseUrl)).Single(r => r.GetProperty("channelName").GetString() == Scheduled).GetProperty("changelog").GetBoolean() == changelogTo);
+
+        // Edit again: the tick is where it was saved, and Cancel leaves it.
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Edit\")");
+        await harness.WaitForVisibleAsync(deadline, pdfBox);
+        Assert.Equal(pdfTo, await CheckedAsync(harness, deadline, pdfBox));
+        await harness.ClickAsync(deadline, $"{ScheduleGroup(Scheduled)} button:text-is(\"Cancel\")");
+        await harness.WaitForHiddenAsync(deadline, pdfBox);
 
         // The second room: set one, then remove it, with its switch where it was.
         var unscheduledSwitch = ChangelogSwitch(Unscheduled);

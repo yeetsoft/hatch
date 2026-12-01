@@ -146,7 +146,14 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
 
   const saveSchedule = (room: ChatRoom, f: RowFields) =>
     writeSchedule(room, () =>
-      putReportSchedule(room.id, { every: f.every, weekday: f.weekday, at: f.at, timeZone: zone, writtenFor: f.writtenFor }),
+      putReportSchedule(room.id, {
+        every: f.every,
+        weekday: f.weekday,
+        at: f.at,
+        timeZone: zone,
+        writtenFor: f.writtenFor,
+        attachPdf: f.attachPdf,
+      }),
     );
   const removeSchedule = (room: ChatRoom) => writeSchedule(room, () => deleteReportSchedule(room.id));
 
