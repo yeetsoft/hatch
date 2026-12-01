@@ -556,7 +556,7 @@ public class IssuesController(
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
 
-        if (Invalid(request.Title?.Trim(), request.Description, request.Type, required: false) is { } invalid)
+        if (Invalid(request.Title?.Trim(), request.Description, request.Type, required: false, specification: request.Specification?.Trim()) is { } invalid)
             return BadRequest(invalid);
 
         if (!ReadEdit(request, out var edit, out var editError)) return BadRequest(editError);
@@ -955,6 +955,14 @@ public class IssuesController(
         {
             events.Add(Event(actor, EfHatchIssueEvent.Redescribed, new { from = issue.Description, to = description }, now));
             issue.Description = description;
+        }
+
+        // The specification is a text of its own: a change writes its own event,
+        // never a redescribed one, and neither a key nor a person is refused.
+        if (edit.Specification is { } specification && specification != issue.Specification)
+        {
+            events.Add(Event(actor, EfHatchIssueEvent.Respecified, new { from = issue.Specification, to = specification }, now));
+            issue.Specification = specification;
         }
 
         if (edit.Type is { } type && type != issue.Type)
@@ -1713,12 +1721,13 @@ public class IssuesController(
         string? PullRequestUrl,
         int? ProjectId,
         bool? MoveDescendants,
-        string? FiledFromKey)
+        string? FiledFromKey,
+        string? Specification = null)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
-            && ParentKey is null && FiledFromKey is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null;
+            && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null;
     }
 
     /// <summary>
@@ -1748,7 +1757,8 @@ public class IssuesController(
             pullRequestUrl,
             request.ProjectId,
             request.MoveDescendants,
-            request.FiledFromKey);
+            request.FiledFromKey,
+            request.Specification?.Trim());
 
         return true;
     }
@@ -1827,13 +1837,15 @@ public class IssuesController(
     /// is what separates them: a create needs a title and a type, a patch may
     /// mention neither.
     /// </summary>
-    private static string? Invalid(string? title, string? description, string? type, bool required = true)
+    private static string? Invalid(string? title, string? description, string? type, bool required = true, string? specification = null)
     {
         if (required && string.IsNullOrEmpty(title)) return "an issue needs a title";
         if (title is { Length: > EfHatchIssue.MaxTitleLength })
             return $"a title is at most {EfHatchIssue.MaxTitleLength} characters";
         if (description is { Length: > EfHatchIssue.MaxDescriptionLength })
             return $"a description is at most {EfHatchIssue.MaxDescriptionLength} characters";
+        if (specification is { Length: > EfHatchIssue.MaxSpecificationLength })
+            return $"a specification is at most {EfHatchIssue.MaxSpecificationLength} characters";
         if (required || type is not null)
             if (!EfHatchIssue.IsValidType(type))
                 return $"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"{type}\"";

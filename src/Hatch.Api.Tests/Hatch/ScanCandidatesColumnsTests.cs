@@ -13,11 +13,12 @@ namespace Hatch.Api.Tests.Hatch;
 /// </summary>
 public class ScanCandidatesColumnsTests
 {
-    /// <summary>The only two the scan's read leaves unset: the text, and the vector built from it.</summary>
-    private static readonly string[] LeftOut = [nameof(EfHatchIssue.Description), nameof(EfHatchIssue.SearchVector)];
+    /// <summary>The only three the scan's read leaves unset: the two texts, and the vector built from the description.</summary>
+    private static readonly string[] LeftOut =
+        [nameof(EfHatchIssue.Description), nameof(EfHatchIssue.Specification), nameof(EfHatchIssue.SearchVector)];
 
     [Fact]
-    public void EveryMappedPropertyOfAnIssue_IsSetByTheScansRead_ExceptTheDescriptionAndItsSearchVector()
+    public void EveryMappedPropertyOfAnIssue_IsSetByTheScansRead_ExceptTheTwoTextsAndTheSearchVector()
     {
         using var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -36,11 +37,12 @@ public class ScanCandidatesColumnsTests
             $"ScanCandidates.Columns leaves {string.Join(", ", missing)} unset, so a scan's fold would read the default. " +
             "Add each to the member initialiser, beside the others.");
 
-        // The two left out stay the only two: a name here that is also bound has
+        // The three left out stay the only three: a name here that is also bound has
         // been put back, and the scan reads the text again.
         Assert.All(LeftOut, name => Assert.DoesNotContain(name, bound));
         // The vector is mapped by the Npgsql provider only, so the in-memory model
         // this test reads does not hold it; the text is on both.
         Assert.Contains(nameof(EfHatchIssue.Description), mapped);
+        Assert.Contains(nameof(EfHatchIssue.Specification), mapped);
     }
 }

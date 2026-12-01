@@ -346,10 +346,10 @@ an `IssueCardDto` carries it, not just this one.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/issues/{key}` | One issue, the full `IssueDto` |
+| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
 | POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists |
-| PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""` |
+| PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. It never touches `description` or writes `redescribed`, and a key is not refused - nor is a person. `POST /issues` and the bulk edit take none |
 | POST | `/issues/bulk` | One edit applied to many issues by key |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
 | POST | `/issues/{key}/move` | The drag: a column and the neighbours it landed between |
@@ -623,7 +623,7 @@ one; `404` for no such key.
 |---|---|---|---|
 | GET | `/issues/{key}/comments` | key | The thread, oldest first |
 | POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message |
-| GET | `/issues/{key}/events` | key | The audit trail, newest first |
+| GET | `/issues/{key}/events` | key | The audit trail, newest first. An edit of the description writes `redescribed`; an edit of the specification writes `respecified`, each with payload `{ from, to }` |
 | GET | `/questions` | key | Every question in the house, oldest first |
 | GET | `/issues/{key}/questions` | key | The same, for one issue |
 | GET | `/ballot` | key | Every waiting question, each under the chain of issues that encloses it |

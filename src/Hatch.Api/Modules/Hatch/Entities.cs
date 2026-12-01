@@ -1006,6 +1006,8 @@ public class EfHatchIssue
 {
     public const int MaxTitleLength = 300;
     public const int MaxDescriptionLength = 200_000;
+    /// <summary>The same limit as a description: it is a second text of the same kind.</summary>
+    public const int MaxSpecificationLength = MaxDescriptionLength;
     public const int MaxTypeLength = 16;
 
     /// <summary>
@@ -1073,6 +1075,14 @@ public class EfHatchIssue
     /// somebody wrote, and a change of renderer is a frontend change.
     /// </summary>
     public string Description { get; set; } = "";
+
+    /// <summary>
+    /// A second text on the issue, for what Hatch has to say about it, kept
+    /// apart from <see cref="Description"/> so a session never edits what a
+    /// person wrote. Markdown, empty by default. Like the description it is
+    /// left out of a scan and read only where the description is.
+    /// </summary>
+    public string Specification { get; set; } = "";
 
     /// <remarks>
     /// A concurrency token: every <c>UPDATE</c> of an issue row carries
@@ -2982,6 +2992,7 @@ public class EfHatchIssueEvent
     public const string Created = "created";
     public const string Retitled = "retitled";
     public const string Redescribed = "redescribed";
+    public const string Respecified = "respecified";
     public const string Retyped = "retyped";
     public const string StatusChanged = "status_changed";
 

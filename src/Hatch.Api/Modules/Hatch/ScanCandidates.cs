@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// The rows a scan walks, read without the two columns it never judges by: the
-/// description and the search vector built from it. A scan reads the whole
-/// board's walkable columns, so what it costs must not follow how much people
+/// The rows a scan walks, read without the three columns it never judges by: the
+/// description, the specification beside it and the search vector built from
+/// the description. A scan reads the whole board's walkable columns, so what it costs must not follow how much people
 /// write in descriptions.
 ///
 /// <para>What a scan needs from a description is its length, and only where a
@@ -23,7 +23,8 @@ internal static class ScanCandidates
 {
     /// <summary>
     /// Every mapped scalar of <see cref="EfHatchIssue"/> except
-    /// <see cref="EfHatchIssue.Description"/> and
+    /// <see cref="EfHatchIssue.Description"/>,
+    /// <see cref="EfHatchIssue.Specification"/> and
     /// <see cref="EfHatchIssue.SearchVector"/>. A column added to the entity must
     /// be added here, or a fold reads its default: the guard test walks this
     /// expression and names the property that is missing.
@@ -195,28 +196,34 @@ internal static class ScanCandidates
     }
 
     /// <summary>
-    /// Loads the description of one row, for a route that answers with it. The
+    /// Loads the description and the specification of one row, for a route that answers with them. The
     /// text may already be there: a row <see cref="LoadBriefsAsync"/> loaded is left alone.
     /// </summary>
     internal static async Task LoadDescriptionAsync(HatchContext db, EfHatchIssue issue, CancellationToken ct)
     {
-        issue.Description = await db.Issues.AsNoTracking()
+        var text = await db.Issues.AsNoTracking()
             .Where(i => i.Id == issue.Id)
-            .Select(i => i.Description)
-            .FirstOrDefaultAsync(ct) ?? "";
+            .Select(i => new { i.Id, i.Description, i.Specification })
+            .FirstOrDefaultAsync(ct);
+        issue.Description = text?.Description ?? "";
+        issue.Specification = text?.Specification ?? "";
     }
 
-    /// <summary>Loads the description of every row in <paramref name="issues"/>, in one statement - the queue's default answer carries them.</summary>
+    /// <summary>Loads the description and the specification of every row in <paramref name="issues"/>, in one statement - the queue's default answer carries them.</summary>
     internal static async Task LoadDescriptionsAsync(HatchContext db, IReadOnlyCollection<EfHatchIssue> issues, CancellationToken ct)
     {
         if (issues.Count == 0) return;
         var ids = issues.Select(i => i.Id).ToList();
         var text = (await db.Issues.AsNoTracking()
                 .Where(i => ids.Contains(i.Id))
-                .Select(i => new { i.Id, i.Description })
+                .Select(i => new { i.Id, i.Description, i.Specification })
                 .ToListAsync(ct))
-            .ToDictionary(t => t.Id, t => t.Description);
+            .ToDictionary(t => t.Id);
         foreach (var issue in issues)
-            if (text.TryGetValue(issue.Id, out var description)) issue.Description = description;
+        {
+            if (!text.TryGetValue(issue.Id, out var read)) continue;
+            issue.Description = read.Description;
+            issue.Specification = read.Specification;
+        }
     }
 }
