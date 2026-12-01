@@ -114,7 +114,7 @@ public class GooseFindingBugController(
                     project.Id, "bug", FindingBugs.Title(finding), FindingBugs.Description(finding, options.Value), null, null, null),
                 priority, ct,
                 preApproval: preApproval,
-                statusId: request?.StatusId);
+                statusId: request?.StatusId, boardWrote: true);
 
             if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 

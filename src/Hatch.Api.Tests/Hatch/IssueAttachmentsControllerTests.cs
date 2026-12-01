@@ -134,6 +134,23 @@ public class IssueAttachmentsControllerTests
     }
 
     [Fact]
+    public async Task AKeysUpload_BecomesTheDescriptionsLastWriter_OverAPersonsText()
+    {
+        var w = await NewAsync(person: false);
+        var key = await w.IssueAsync("A person's words.");
+        var row = await w.Db.Issues.SingleAsync();
+        row.DescriptionWrittenBy = "Nathan";
+        row.DescriptionWrittenByKind = "person";
+        await w.Db.SaveChangesAsync();
+
+        Value(await w.PostAsync(key, Pdf, "report.pdf", "application/pdf"));
+
+        var read = await w.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal("hatch", read.DescriptionWrittenBy);
+        Assert.Equal("key", read.DescriptionWrittenByKind);
+    }
+
+    [Fact]
     public async Task APersonsUpload_RecordsWhoMadeIt()
     {
         var w = await NewAsync(person: true);

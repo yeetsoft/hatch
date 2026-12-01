@@ -35,6 +35,22 @@ public class QuestionPromoteTests
     }
 
     [Fact]
+    public async Task APromotion_NamesThePerson_AsTheAmbitionsDescriptionWriter()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var id = await h.AskAsync(ambition, "Which way?");
+        await h.AnswerAsync(ambition, id, "least surprise over least typing");
+        Assert.Null((await h.IssueAsync(ambition)).DescriptionWrittenBy);
+
+        await h.PromoteAsync(ambition, id);
+
+        var read = await h.IssueAsync(ambition);
+        Assert.Equal("Nathan", read.DescriptionWrittenBy);
+        Assert.Equal("person", read.DescriptionWrittenByKind);
+    }
+
+    [Fact]
     public async Task ASentenceGiven_OverridesTheAnswer()
     {
         var h = await NewAsync();
