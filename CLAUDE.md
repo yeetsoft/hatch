@@ -128,13 +128,15 @@ it; `./scripts/hatch.sh ask AER-12 "..."` is the call it describes.
 A `hatch.${DOMAIN}/issues/AER-12` link, or a bare `AER-12`:
 
 ```
-GET  ${HATCH_BASE}/api/issues/AER-12          # title, description, status, parent, children
+GET  ${HATCH_BASE}/api/issues/AER-12          # title, description, specification, status, parent, children
 GET  ${HATCH_BASE}/api/issues/AER-12/comments
 GET  ${HATCH_BASE}/api/issues/AER-12/questions?open=false   # decisions asked for, and given
 GET  ${HATCH_BASE}/api/issues/AER-12/events   # what has happened to it, newest first
 ```
 
-Read it, then get to work. The description is markdown and is the brief.
+Read it, then get to work. The brief is the Specification where the ticket has one and the
+description where it has none. The description is the person's: a session writes the
+Specification and never the description.
 
 ### Filing work: see `docs/hatch-planning.md`
 
@@ -149,7 +151,7 @@ A separate file, since an implementation increment never needs it and this
 one loads on every increment. Two rules from it matter enough to repeat:
 
 - **An epic takes stories; a story takes tasks.** Plan on the ticket, not in a
-  chat log — acceptance criteria go in the description, in a form somebody else
+  chat log — acceptance criteria go in the Specification, in a form somebody else
   could check.
 - **Filing stories in order is not saying they are ordered.** Work that must
   land in sequence says so with `./scripts/hatch.sh depends`, one call per edge.
@@ -157,6 +159,8 @@ one loads on every increment. Two rules from it matter enough to repeat:
 ### Implementing a ticket
 
 - Move it to **in progress** before starting — that is the board's whole job.
+- A plan or a note a session adds to the ticket goes in the Specification, never
+  the description: the description is the person's, and they may always edit it.
 - `POST /api/issues/AER-12/comments` with the commit sha and branch —
   the ticket is where somebody looks in six months.
 - Record a pull request with `./scripts/hatch.sh pr AER-12 <url>`, named the

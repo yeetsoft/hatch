@@ -16,8 +16,10 @@ The canonical route table, with every verb and every refusal, is
 
 A planning session leaves the plan **on the ticket**, not in a chat log:
 
-- `PATCH /api/issues/AER-12` with a `description` carrying the acceptance
-  criteria — what "done" means, in a form somebody else could check.
+- `PATCH /api/issues/AER-12` with a `specification` carrying the acceptance
+  criteria — what "done" means, in a form somebody else could check. The
+  description is the person's own words and stays as written; a session never
+  edits it.
 - `POST /api/issues` with `parentKey: "AER-12"` for each story or task the
   work breaks into. An epic takes stories; a story takes tasks.
 - `./scripts/hatch.sh depends <waits> <waited on>` for each pair that must land
@@ -31,13 +33,13 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
 
 ## The two dates
 
-Both go on the same `PATCH` as the description, and either may be a date
+Both go on the same `PATCH` as the specification, and either may be a date
 (`2027-08-15`) or an instant (`2027-09-01T17:00:00Z`); `""` clears one.
 
 - `readyAt` — the day the work *can* start. An issue whose ready date has not
   arrived is folded off the board, so anything waiting on a soak test, a renewal
   window or a date on a calendar is filed now and surfaces on its own. Prefer
-  this to a note in a description saying "not until March", which is a note
+  this to a note in the text saying "not until March", which is a note
   nobody will see in March.
 - `dueAt` — the day it is *owed*, drawn on the card and warming from three days
   out. A past date is accepted without comment.

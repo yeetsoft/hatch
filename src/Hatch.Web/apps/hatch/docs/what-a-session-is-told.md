@@ -43,6 +43,10 @@ did. Where there is one, two lines stand above it:
 The person's description does not ride along in the prompt. The brief limit
 bounds what a prompt carries, and two texts would let one ticket cost twice what
 the limit allows; a session that needs the person's words runs `hatch show`.
+A ticket with no brief at all prints `_No brief. That is itself worth noting on
+the ticket._` where the text would be. Where a move has a size limit, a section
+says the next increment reads a brief of at most that many characters, and that
+the board sends a longer brief back for another analysis session.
 
 ### Principles
 
@@ -99,7 +103,7 @@ built and stored nowhere.
 - Each dream recorded on the draft, newest first, as `Dream <id>` with
   `(source: ...)` where it has one, and its words in full, each line quoted
   with `> `.
-- Each file the description links, in the order the links first appear and once
+- Each file the ticket links, in the order the links first appear and once
   each: its name, its content type and its size in bytes, then the command that
   fetches it, `hatch attachment get <id>`. A link to a file that is no longer
   stored is listed by its id as deleted, with no command, and the session is told
@@ -108,14 +112,14 @@ built and stored nowhere.
 It then says how to read a file, one paragraph for each kind that is listed. An
 image: fetch it and open it with the file-reading tool. A video: the session may
 not be able to open one, so it tries what the machine has for pulling still
-frames out of it. Where nothing can, it writes in the description that the video
+frames out of it. Where nothing can, it writes in the Specification that the video
 was not read, and asks the person what it shows with `hatch ask`. Any other
 file: open it if it is text, and say it was not read if it is not. Whenever any
 file is listed, the section ends by saying never to describe a file the session
 did not open.
 
 With no dreams and no files it is one line: the person gave neither, so shape
-the draft from the description alone. The same field, `shaping`, is on the
+the draft from the person's words alone. The same field, `shaping`, is on the
 `GET /work/{key}` answer; an older `hatch` that does not know it still has the
 description, which carries the words and the links.
 
@@ -248,9 +252,10 @@ into the comment thread.
 
 When the brief was over the playbook's size limit for a move and the ticket was
 sent back unanalysed. A ticket that can take children is told to cut the work
-into child tasks, each under the limit. One that cannot is told to trim its
-description to the slice it keeps and file the excess as new tasks under the
-same parent.
+into child tasks, each under the limit. One that cannot is told to write the
+Specification as the slice it keeps and file the excess as new tasks under the
+same parent, and that the limit measures the Specification where there is one,
+so a short one brings it under and the description is left alone.
 
 These three sections are independent: each appears under its own trigger, and a
 ticket can carry any of them, or none.
@@ -406,7 +411,7 @@ proposed instead, with `hatch api POST /api/playbook-proposals`, said
 on the ticket, and left for a person to apply on the Playbooks page.
 
 An answering dispatch ends differently, because it moves nothing. It says to
-answer only if the ambition's description, its answered questions or the
+answer only if the ambition's brief, its answered questions or the
 repository settles the question, and gives the call with the question's own
 issue key and id filled in: `hatch answer <key> <id> "<text>"`, the first line
 the decision and the lines after it where it was found. Otherwise it says to

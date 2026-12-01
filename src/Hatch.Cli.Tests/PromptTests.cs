@@ -436,6 +436,7 @@ public sealed class PromptTests
         Assert.Contains("hatch answer AER-30 77 \"<text>\"", closing, StringComparison.Ordinal);
         Assert.Contains("hatch comment AER-30 \"...\"", closing, StringComparison.Ordinal);
         Assert.Contains("the context does not settle it", closing, StringComparison.Ordinal);
+        Assert.Contains("brief, its answered questions or the repository settles it:", closing, StringComparison.Ordinal);
         Assert.Contains("Move nothing, cut no branch, and open no pull request", closing, StringComparison.Ordinal);
         Assert.DoesNotContain("should be in", closing, StringComparison.Ordinal);
         Assert.DoesNotContain("judge", closing, StringComparison.Ordinal);
@@ -602,6 +603,7 @@ public sealed class PromptTests
         Assert.Contains($"- notes.txt  text/plain, 12 bytes  hatch attachment get {NotesId}", text, StringComparison.Ordinal);
         Assert.Contains("An image: fetch it, then open it with the file-reading tool.", text, StringComparison.Ordinal);
         Assert.Contains("Never describe a file you did not open.", text, StringComparison.Ordinal);
+        Assert.Contains("The files the ticket links:", text, StringComparison.Ordinal);
         Assert.DoesNotContain("A video:", text, StringComparison.Ordinal);
     }
 
@@ -611,7 +613,7 @@ public sealed class PromptTests
         var text = Section(Prompt.Compose(ShapeWork(Given())));
 
         Assert.Equal(
-            "## What you were given\n\nThe person gave no dreams and no files. Shape the draft from its description alone.\n\n",
+            "## What you were given\n\nThe person gave no dreams and no files. Shape the draft from the person's words alone.\n\n",
             text);
     }
 
@@ -623,7 +625,7 @@ public sealed class PromptTests
         Assert.Contains("A video: you may not be able to open one.", withVideo, StringComparison.Ordinal);
         Assert.Contains("still", withVideo, StringComparison.Ordinal);
         Assert.Contains("write in the", withVideo, StringComparison.Ordinal);
-        Assert.Contains("description that the video was not read", withVideo, StringComparison.Ordinal);
+        Assert.Contains("Specification that the video was not read", withVideo, StringComparison.Ordinal);
         Assert.Contains("hatch ask AER-12 \"What does the video <name> show?\"", withVideo, StringComparison.Ordinal);
         Assert.DoesNotContain("An image:", withVideo, StringComparison.Ordinal);
 
@@ -641,6 +643,7 @@ public sealed class PromptTests
         Assert.DoesNotContain("An image:", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Any other file", text, StringComparison.Ordinal);
         Assert.Contains("Never describe a file you did not open.", text, StringComparison.Ordinal);
+        Assert.Contains("The files the ticket links:", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -850,7 +853,7 @@ public sealed class PromptTests
     public void A_ticket_with_no_description_says_that_is_worth_noting()
     {
         var work = Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", description: ""));
-        Assert.Contains("_No description. That is itself worth noting on the ticket._",
+        Assert.Contains("_No brief. That is itself worth noting on the ticket._",
             Prompt.Compose(work), StringComparison.Ordinal);
     }
 
@@ -1063,6 +1066,8 @@ public sealed class PromptTests
 
         Assert.Contains("## This ticket was sent back", prompt, StringComparison.Ordinal);
         Assert.Contains("file the excess as new sibling tasks under the same parent", prompt, StringComparison.Ordinal);
+        Assert.Contains("write the Specification as the slice it keeps", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("trim this description", prompt, StringComparison.Ordinal);
     }
 
     // ---- The brief is the Specification where the issue has one ----
@@ -1122,7 +1127,10 @@ public sealed class PromptTests
 
         var prompt = Prompt.Compose(work);
 
-        Assert.DoesNotContain("Specification", prompt, StringComparison.Ordinal);
+        // Reaching Hatch tells every session it may write a Specification; what is
+        // absent is the ticket's own Specification block, above that section.
+        var aboveReaching = prompt[..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
+        Assert.DoesNotContain("Specification", aboveReaching, StringComparison.Ordinal);
         Assert.DoesNotContain("The person's own description is on the ticket too", prompt, StringComparison.Ordinal);
         Assert.Contains(
             "MOVING_LINE\n\nThe brief.\n\n".Replace("MOVING_LINE", "moving:   In Progress -> In Review"),
@@ -1145,6 +1153,7 @@ public sealed class PromptTests
         Assert.Contains(
             "The next increment reads a brief of at most 8,000 characters; this one is 1,500.",
             prompt, StringComparison.Ordinal);
+        Assert.Contains("The board sends a longer brief back for another analysis session", prompt, StringComparison.Ordinal);
     }
 
     // ---- HA-1205: the next row's brief limit, alongside this one's length ----
@@ -1161,6 +1170,7 @@ public sealed class PromptTests
         Assert.Contains(
             "The next increment reads a brief of at most 8,000 characters; this one is 6,214.",
             prompt, StringComparison.Ordinal);
+        Assert.Contains("The board sends a longer brief back for another analysis session", prompt, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1550,6 +1560,58 @@ public sealed class PromptTests
     }
 
     // ---- HA-377: the prompt's fixed part has a character budget (4,000, raised to 4,500 for the dangerous call, HA-1605, and to 5,000 for the depends call, AR-51, and to 5,500 for the playbook-proposals call, HA-1644, and to 6,200 for how a ticket should read, HA-2327, and to 6,600 for opening the pull request with hatch pr, HA-2716, and to 7,000 for the machine-fault paragraph, HA-2754) ----
+
+    [Fact]
+    public void The_reaching_hatch_block_says_a_session_writes_a_specification()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12"));
+
+        Assert.Contains("writing a Specification and setting dates", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("editing descriptions", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_sent_back_ticket_that_takes_no_children_is_told_the_limit_reads_the_specification()
+    {
+        var work = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", type: "task"),
+            sentBack: new SentBackDto(Length: 5000, Limit: 4000, CanTakeChildren: false));
+
+        Assert.Contains(
+            "The limit measures the Specification where there is one, so a short one brings it under; leave the description alone.",
+            Prompt.Compose(work), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_prompt_tells_a_session_to_write_the_description()
+    {
+        var overTheLimit = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", description: new string('x', 6214)),
+            nextBriefLimit: 8000);
+        var sentBack = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", type: "task"),
+            sentBack: new SentBackDto(Length: 5000, Limit: 4000, CanTakeChildren: false));
+        var prompts = new[]
+        {
+            Prompt.Compose(overTheLimit),
+            Prompt.Compose(sentBack),
+            Prompt.Compose(ShapeWork(Given())),
+            Prompt.Compose(ShapeWork(Given(files: [new WorkFileDto(ClipId, "tour.mp4", "video/mp4", 9000)]))),
+            Prompt.Compose(AnswerWork()),
+        };
+
+        foreach (var prompt in prompts)
+        {
+            foreach (var old in new[]
+            {
+                "longer description", "trim this description", "from its description alone",
+                "The files the description", "editing descriptions",
+            })
+            {
+                Assert.DoesNotContain(old, prompt, StringComparison.Ordinal);
+            }
+        }
+    }
 
     [Fact]
     public void The_fixed_part_of_the_prompt_stays_under_five_thousand_characters()
