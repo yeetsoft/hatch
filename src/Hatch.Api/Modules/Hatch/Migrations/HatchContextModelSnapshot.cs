@@ -1449,6 +1449,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DescriptionWrittenBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("DescriptionWrittenByKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1573,6 +1581,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Specification")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("SpecificationWrittenBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("SpecificationWrittenByKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<DateTimeOffset?>("StalledAt")
                         .HasColumnType("timestamp with time zone");

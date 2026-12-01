@@ -107,6 +107,7 @@ public partial class QuestionPromoteController(
         });
 
         ambition.Description = to;
+        IssueTextWriters.SetDescription(ambition, await IssueTextWriters.CallerAsync(caller, ct), to);
         ambition.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 

@@ -1091,6 +1091,25 @@ public record IssueClaimDto(
 /// wherever the description is left empty, since a scan loads neither. Last
 /// and defaulted so a runner older than the board still reads the answer.
 /// </param>
+/// <param name="DescriptionWrittenBy">
+/// Who last wrote the description - a person's or an API key's name, never a
+/// person id. Null where the description was written before this was kept,
+/// where the board composed it, or where it is empty. Last and defaulted for
+/// the reason <paramref name="Specification"/> is.
+/// </param>
+/// <param name="DescriptionWrittenByKind">
+/// <c>"person"</c> or <c>"key"</c>: which kind of caller last wrote the
+/// description, since a person and a key may share a name. Null wherever
+/// <paramref name="DescriptionWrittenBy"/> is.
+/// </param>
+/// <param name="SpecificationWrittenBy">
+/// Who last wrote the Specification - a person's or an API key's name. Null
+/// where it was written before this was kept, or where it is empty.
+/// </param>
+/// <param name="SpecificationWrittenByKind">
+/// <c>"person"</c> or <c>"key"</c>: which kind of caller last wrote the
+/// Specification. Null wherever <paramref name="SpecificationWrittenBy"/> is.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1174,7 +1193,11 @@ public record IssueDto(
     string? PullRequestRecordedBy = null,
     string? PullRequestRecordedByKind = null,
     WaitingPullRequestDto? WaitingPullRequest = null,
-    string Specification = "")
+    string Specification = "",
+    string? DescriptionWrittenBy = null,
+    string? DescriptionWrittenByKind = null,
+    string? SpecificationWrittenBy = null,
+    string? SpecificationWrittenByKind = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -

@@ -1084,6 +1084,40 @@ public class EfHatchIssue
     /// </summary>
     public string Specification { get; set; } = "";
 
+    /// <summary>
+    /// Who last wrote <see cref="Description"/> - a person's or a key's name.
+    /// Null means written before this column existed, composed by the board,
+    /// or empty. It says who wrote the text last, and nothing of who wrote it
+    /// first.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DescriptionWrittenBy { get; set; }
+
+    /// <summary>
+    /// <see cref="Hatch.Api.Services.Auth.ActorKind.Person"/> or
+    /// <see cref="Hatch.Api.Services.Auth.ActorKind.Key"/>: which kind of
+    /// caller last wrote <see cref="Description"/>. Null wherever
+    /// <see cref="DescriptionWrittenBy"/> is.
+    /// </summary>
+    [MaxLength(EfHatchComment.MaxAuthorKindLength)]
+    public string? DescriptionWrittenByKind { get; set; }
+
+    /// <summary>
+    /// Who last wrote <see cref="Specification"/> - a person's or a key's
+    /// name. Null means written before this column existed, or empty.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? SpecificationWrittenBy { get; set; }
+
+    /// <summary>
+    /// <see cref="Hatch.Api.Services.Auth.ActorKind.Person"/> or
+    /// <see cref="Hatch.Api.Services.Auth.ActorKind.Key"/>: which kind of
+    /// caller last wrote <see cref="Specification"/>. Null wherever
+    /// <see cref="SpecificationWrittenBy"/> is.
+    /// </summary>
+    [MaxLength(EfHatchComment.MaxAuthorKindLength)]
+    public string? SpecificationWrittenByKind { get; set; }
+
     /// <remarks>
     /// A concurrency token: every <c>UPDATE</c> of an issue row carries
     /// <c>AND "StatusId" = &lt;the value read&gt;</c>, so a request that read the
