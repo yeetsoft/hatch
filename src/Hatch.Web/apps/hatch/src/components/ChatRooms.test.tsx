@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CARRIES_NONE, ChannelPicker, RemoveRoomDialog, RoomCard, type RoomTest } from './ChatRooms';
-import type { ChatChannel, ChatRoom, Project } from '../types';
+import type { ChatChannel, ChatReportScheduleRow, ChatRoom, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -137,6 +137,71 @@ describe('a room card', () => {
 
   it('shows a failed change under the card', () => {
     expect(card(room(), { failure: 'that project is not bound' })).toContain('that project is not bound');
+  });
+});
+
+describe("a room card's report schedule", () => {
+  const read = (row: ChatReportScheduleRow | null) => ({
+    state: { kind: 'read' as const, row },
+    zone: 'Europe/Berlin',
+    now: new Date('2027-01-20T12:00:00Z'),
+    saving: false,
+    onSave: async () => true,
+    onRemove: async () => true,
+  });
+  const withSchedule = (r: ChatRoom, schedule: ReturnType<typeof read>, bound: Project[] = BOUND) =>
+    renderToStaticMarkup(
+      <RoomCard room={r} boundProjects={bound} busy={false} schedule={schedule} onPatch={noop} onTest={noop} onRemove={noop} />,
+    );
+  const sched = (over: Partial<ChatReportScheduleRow> = {}): ChatReportScheduleRow => ({
+    roomId: 5,
+    channelName: 'general',
+    workspaceId: 7,
+    workspaceName: 'Acme',
+    projects: ['AER'],
+    carriesOthers: false,
+    changelog: false,
+    questions: false,
+    problems: false,
+    schedule: null,
+    lastPost: null,
+    ...over,
+  });
+
+  it('draws no schedule where the card is given none', () => {
+    expect(card(room())).not.toContain('Progress report');
+  });
+
+  it('draws the line after the projects, and before the test button', () => {
+    const html = withSchedule(room(), read(sched()));
+
+    expect(html).toContain('No progress report is scheduled.');
+    expect(html.indexOf('Every bound project')).toBeLessThan(html.indexOf('No progress report'));
+    expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('Send a test message'));
+  });
+
+  it('keeps it apart from the four switches', () => {
+    const html = withSchedule(room(), read(sched()));
+
+    expect(html.match(/type="checkbox"/g)).toHaveLength(4);
+  });
+
+  it('says a report needs a project where chosen projects carry none', () => {
+    const html = withSchedule(room({ allProjects: false, projectIds: [] }), read(null));
+
+    expect(html).toContain('A progress report needs a project, and this room carries none.');
+    expect(html).toContain(CARRIES_NONE);
+  });
+
+  it('says it where every bound project is chosen and none is bound', () => {
+    const html = withSchedule(room(), read(null), []);
+
+    expect(html).toContain('A progress report needs a project, and this room carries none.');
+    expect(html).not.toContain(CARRIES_NONE);
+  });
+
+  it('names the schedule for its room', () => {
+    expect(withSchedule(room(), read(sched()))).toContain('aria-label="Progress report, #general"');
   });
 });
 

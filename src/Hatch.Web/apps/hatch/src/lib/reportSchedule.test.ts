@@ -4,6 +4,10 @@ import {
   canSetSchedule,
   carriesLine,
   coversWords,
+  lastPostLine,
+  NEEDS_PROJECT,
+  NO_SCHEDULE,
+  scheduleLine,
   nextPostLine,
   nextPostWords,
   postedSentence,
@@ -199,5 +203,57 @@ describe("the dialog's sentences", () => {
     expect(postedSentence({ queued: true })).toBe('Queued');
     expect(postedSentence({ queued: false, reason: 'Nothing to report.' })).toBe('Nothing to report.');
     expect(postedSentence({ queued: false })).toBe('Nothing was queued.');
+  });
+});
+
+describe("a room's schedule, as one line on its card", () => {
+  const set = (over = {}) => row({ schedule: schedule(over) });
+
+  it('says how often, the day and time, who it is for, and the next post', () => {
+    expect(scheduleLine(set({ writtenFor: 'client' }), 'Europe/Berlin', NOW)).toBe(
+      'Progress report: every 2 weeks on Friday at 09:00, written for the client. Next post Friday 29 January.',
+    );
+  });
+
+  it('says every week for one, and the team where it is written for them', () => {
+    expect(scheduleLine(set({ every: 1 }), 'Europe/Berlin', NOW)).toContain('every week on Friday');
+    expect(scheduleLine(set({ every: 4 }), 'Europe/Berlin', NOW)).toContain('every 4 weeks on Friday');
+    expect(scheduleLine(set(), 'Europe/Berlin', NOW)).toContain('written for the team.');
+  });
+
+  it("is on the reader's clock, and names the zone it was set in", () => {
+    // 09:00 Berlin is 03:00 in New York, still Friday.
+    const out = scheduleLine(set(), 'America/New_York', NOW);
+
+    expect(out).toContain('on Friday at 03:00');
+    expect(out).toContain('Set in Europe/Berlin time. Next post Friday 29 January.');
+  });
+
+  it('keeps quiet about the zone where the reader is in it', () => {
+    expect(scheduleLine(set(), 'Europe/Berlin', NOW)).not.toContain('Set in');
+  });
+
+  it('adds the year only where the next post is not this year', () => {
+    expect(scheduleLine(set(), 'Europe/Berlin', new Date('2026-12-30T12:00:00Z'))).toContain('Next post Friday 29 January 2027.');
+  });
+
+  it('says no report is scheduled where there is no schedule', () => {
+    expect(scheduleLine(row(), 'Europe/Berlin', NOW)).toBe(NO_SCHEDULE);
+    expect(NO_SCHEDULE).toBe('No progress report is scheduled.');
+    expect(NEEDS_PROJECT).toBe('A progress report needs a project, and this room carries none.');
+  });
+});
+
+describe('the last post', () => {
+  it('says when it went out and what it covered', () => {
+    const last = { at: '2027-01-15T08:00:00Z', covers: { from: '2027-01-01T23:00:00Z', to: '2027-01-15T08:00:00Z' } };
+
+    expect(lastPostLine(last, 'Europe/Berlin', NOW)).toBe('Last post 15 January, covering 2 – 15 January.');
+  });
+
+  it('adds the year where it was not this one', () => {
+    const last = { at: '2026-12-18T08:00:00Z', covers: { from: '2026-12-04T08:00:00Z', to: '2026-12-18T08:00:00Z' } };
+
+    expect(lastPostLine(last, 'Europe/Berlin', NOW)).toBe('Last post 18 December 2026, covering 4 – 18 December 2026.');
   });
 });

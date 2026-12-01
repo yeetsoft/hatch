@@ -1,5 +1,5 @@
 import { reportTitle } from './ambitionReport';
-import type { ChatReportNextPost, ChatReportScheduleRow, Me } from '../types';
+import type { ChatReportLastPost, ChatReportNextPost, ChatReportScheduleRow, Me } from '../types';
 
 /**
  * What the report's schedule dialog and a room's own schedule fields need that is not drawing: who
@@ -203,6 +203,43 @@ export function nextPostWords(next: ChatReportNextPost, zone: string, now: Date)
   const covering = coversWords(new Date(next.nextCovers.from), new Date(next.nextCovers.to), zone, now);
 
   return `${post.weekday} ${dayWords(post, nowYear)} at ${TWO(post.hour)}:${TWO(post.minute)}, covering ${covering}`;
+}
+
+/** What a room's card says where no schedule is set. */
+export const NO_SCHEDULE = 'No progress report is scheduled.';
+
+/** What a room's card says where the room carries no project, so there is nothing to report on. */
+export const NEEDS_PROJECT = 'A progress report needs a project, and this room carries none.';
+
+/** What a room's card says where the schedules could not be read. */
+export const SCHEDULE_UNREAD = 'Could not read the report schedule.';
+
+/**
+ * A room's schedule as one line on its card: "Progress report: every 2 weeks on Friday at 09:00,
+ * written for the client. Next post Friday 29 January." Day and time are on the reader's clock; where
+ * the schedule was set in another zone, the line says which. The next post is the server's instant,
+ * only worded here.
+ */
+export function scheduleLine(row: ChatReportScheduleRow, zone: string, now: Date): string {
+  const schedule = row.schedule;
+  if (!schedule) return NO_SCHEDULE;
+
+  const fields = rowFromRoom(row, zone);
+  const every = fields.every === 1 ? 'every week' : `every ${fields.every} weeks`;
+  const post = partsIn(new Date(schedule.nextPostAt), zone);
+  const next = `${post.weekday} ${dayWords(post, partsIn(now, zone).year)}`;
+  const elsewhere = schedule.timeZone !== zone ? ` Set in ${schedule.timeZone} time.` : '';
+
+  return `Progress report: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.writtenFor}.${elsewhere} Next post ${next}.`;
+}
+
+/** The last scheduled post that went out, and what it covered: "Last post 15 January, covering 2 – 15
+    January." */
+export function lastPostLine(lastPost: ChatReportLastPost, zone: string, now: Date): string {
+  const sent = partsIn(new Date(lastPost.at), zone);
+  const covering = coversWords(new Date(lastPost.covers.from), new Date(lastPost.covers.to), zone, now);
+
+  return `Last post ${dayWords(sent, partsIn(now, zone).year)}, covering ${covering}.`;
 }
 
 /** Where the "Next post" read stands. */

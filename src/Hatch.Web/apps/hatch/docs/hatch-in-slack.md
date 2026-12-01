@@ -77,6 +77,14 @@ You need:
      ticked. If **Chosen projects** is picked and none is ticked, the room says
      **This room carries no project.** It posts nothing for any project. It does
      not fall back to every project.
+   - A line for the progress report, apart from the switches. It reads
+     **Progress report: every 2 weeks on Friday at 09:00, written for the
+     client. Next post Friday 29 January.**, or **No progress report is
+     scheduled.** Where a scheduled post has gone out, it goes on with **Last
+     post 15 January, covering 2 – 15 January.** Beside it is **Edit**, or
+     **Schedule the report** where there is none. A room that carries no project
+     says a report needs one, and **Schedule the report** is off. See
+     [From a room's card](#from-a-rooms-card).
 
    **Remove room** asks first, and names the channel. Nothing in Slack is
    touched, and the channel can be added again.
@@ -806,7 +814,9 @@ accepts, a throttle and an outage are the workspace's, as for any message.
 
 A room can hold a **schedule** for the progress report. A schedule says how
 often the report posts, on which weekday, at what time of day, in which time
-zone, and who it is written for.
+zone, and who it is written for. It can be set [from the report
+itself](#from-the-report-itself) or [from the room's card](#from-a-rooms-card)
+on the Chat screen; both open the same fields.
 
 A schedule holds:
 
@@ -838,6 +848,30 @@ fields is the server's reckoning, read from the route that previews a schedule
 that is not saved. Times are in your own time zone. **Post one now** posts to the
 ticked rooms with what their rows show and saves nothing. See
 [Report mode](ambitions#report-mode).
+
+### From a room's card
+
+The Chat screen shows each room's schedule on its own card, under the projects
+and apart from the four switches. A schedule is not a fifth switch: it has a day
+and a time, and it posts whatever the switches say. The line reads **Progress
+report: every 2 weeks on Friday at 09:00, written for the client. Next post
+Friday 29 January.** A room with none reads **No progress report is
+scheduled.** Where the room has had a scheduled post, the line goes on with
+**Last post 15 January, covering 2 – 15 January.**
+
+**Edit**, or **Schedule the report** where there is none, opens the same fields
+the report's dialog draws, for this one room: how often, the weekday, the time
+and who it is written for, with the same "Next post" line from the server.
+**Save** writes it, **Remove schedule** removes it, and **Cancel** leaves it as
+it was. A refused write shows as a sentence on the card, and the fields stay
+open.
+
+Times are in your own time zone. Where the schedule was set in another zone, the
+line says so: **Set in Europe/Berlin time.** A room that carries no project has
+no schedule to show, so its card says a progress report needs a project, and
+**Schedule the report** is off. Changing a switch or a project leaves the line
+as it was, and saving or removing a schedule leaves the switches and projects as
+they were; the card reads the schedule again after each.
 
 ### Who may set one
 
