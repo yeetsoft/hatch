@@ -83,7 +83,13 @@ describe('AmbitionStages', () => {
     expect(team).toContain('Waiting on a person');
   });
 
-  it('draws no issue key', () => {
-    expect(html).not.toContain('AER-7');
+  it('draws no issue key to a client, anywhere in the columns', () => {
+    expect(html).not.toMatch(/[A-Z]+-\d+/);
+  });
+
+  it('draws no issue key to the team either: the key is in a tooltip, which opens on hover', () => {
+    const team = renderToStaticMarkup(<AmbitionStages progress={progress} reader="team" />);
+
+    expect(team).not.toMatch(/[A-Z]+-\d+/);
   });
 });

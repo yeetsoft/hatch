@@ -445,6 +445,25 @@ describe('the Progress section on an ambition', () => {
     expect(progressHeader(late, -300).line).toBe('Likely done 9 – 12 Dec, at the pace so far');
   });
 
+  it('says why there is no range in the board’s words, to the team', () => {
+    const line = (over: Parameters<typeof row>[0]) => progressHeader(read({ likely: null, ...over }), 0, 'team').line;
+
+    expect(line({ now: { reason: 'too-early', needs: 2 } })).toBe(
+      'Too early to say: 2 more capabilities must hold before there is a forecast',
+    );
+    expect(line({ now: { reason: 'too-early', needs: 1 } })).toBe(
+      'Too early to say: 1 more capability must hold before there is a forecast',
+    );
+    expect(line({ now: { reason: 'complete', needs: null } })).toBe('Every capability holds');
+    expect(line({ now: { reason: 'no-pace', needs: null } })).toBe('Nothing came to hold lately, so there is no forecast');
+  });
+
+  it('words a range the same for either reader', () => {
+    const late = read({ likely: range('2026-12-09', '2026-12-12') });
+
+    expect(progressHeader(late, 0, 'team')).toEqual(progressHeader(late, 0, 'client'));
+  });
+
   it('says why there is no range', () => {
     const line = (over: Parameters<typeof row>[0]) => progressHeader(read({ likely: null, ...over }), 0).line;
 

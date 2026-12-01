@@ -115,6 +115,12 @@ describe('stageColumns', () => {
     expect(columns[4].cards[0].none).toBe('Delivered. No open epic serves it.');
   });
 
+  it('says a delivered capability with no open epic holds, to the team', () => {
+    const columns = stageColumns(progress([capability(1, { stage: 'delivered', state: 'delivered' })]), 'team');
+
+    expect(columns[4].cards[0].none).toBe('Holds. No open epic serves it.');
+  });
+
   it('says that no open epic serves any other yet', () => {
     const columns = stageColumns(progress([capability(1)]), 'client');
 

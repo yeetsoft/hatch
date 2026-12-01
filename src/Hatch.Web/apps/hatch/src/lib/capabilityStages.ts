@@ -61,7 +61,10 @@ export function stageColumns(progress: AmbitionProgress, reader: Reader): StageC
 
           return title === undefined ? [] : [{ key, title }];
         });
-        const none = stage === 'delivered' ? 'Delivered. No open epic serves it.' : 'No open epic serves it yet.';
+        const none =
+          stage === 'delivered'
+            ? `${stageWords('delivered', reader)}. No open epic serves it.`
+            : 'No open epic serves it yet.';
 
         return {
           id: capability.id,

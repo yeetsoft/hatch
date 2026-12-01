@@ -7,6 +7,7 @@ import { IssueSection } from './IssueSection';
 import { fromImplementation } from '../lib/columns';
 import { progressHeader, type ProgressHeader } from '../lib/ambitionForecast';
 import { readProgressView, writeProgressView, type ProgressView } from '../lib/capabilityStages';
+import { DEFAULT_READER, readStoredReader, type Reader } from '../lib/reportSettings';
 import type { AmbitionProgress, Issue, Status } from '../types';
 
 /**
@@ -14,7 +15,9 @@ import type { AmbitionProgress, Issue, Status } from '../types';
  * far the likely finish moved over the last two weeks, one line saying when it
  * is likely done, or why there is no forecast. Under them a switch picks one of
  * two views: the chart of capabilities delivered over time, or every capability
- * under the stage its work has reached. The browser remembers which.
+ * under the stage its work has reached. The browser remembers which. The words
+ * follow Report mode's Written for choice, which the browser remembers too;
+ * this section has no switch for it.
  *
  * Drawn only for an ambition whose column is the implementation column or one
  * right of it - work has begun there, so a forecast means something. Every date
@@ -35,10 +38,14 @@ export function AmbitionProgressSection({
   progress: AmbitionProgress | null;
   error: string | null;
 }) {
+  /* Report mode's Written for choice, as this browser remembers it; Client where
+     none is. Read ahead of the early return so the hook count never changes. */
+  const [reader] = useState<Reader>(() => readStoredReader() ?? DEFAULT_READER);
+
   if (issue.type !== 'ambition' || !fromImplementation(statuses, issue.statusId)) return null;
 
   const offsetMinutes = -new Date().getTimezoneOffset();
-  const header = progress && progressHeader(progress, offsetMinutes);
+  const header = progress && progressHeader(progress, offsetMinutes, reader);
 
   return (
     <IssueSection id="ambition-progress" title="Progress" className="hatch-ambition-section">
@@ -50,7 +57,7 @@ export function AmbitionProgressSection({
           <p className="hatch-ambition-progress__line">{header.line}</p>
         </div>
       )}
-      {!error && progress && <Views progress={progress} offsetMinutes={offsetMinutes} />}
+      {!error && progress && <Views progress={progress} offsetMinutes={offsetMinutes} reader={reader} />}
     </IssueSection>
   );
 }
@@ -62,7 +69,15 @@ const VIEWS: readonly { value: ProgressView; label: string }[] = [
 
 /** The switch, and under it the view it is set to. A component of its own
     because the section returns early, ahead of where a hook could be called. */
-function Views({ progress, offsetMinutes }: { progress: AmbitionProgress; offsetMinutes: number }) {
+function Views({
+  progress,
+  offsetMinutes,
+  reader,
+}: {
+  progress: AmbitionProgress;
+  offsetMinutes: number;
+  reader: Reader;
+}) {
   const [view, setView] = useState(readProgressView);
   const choose = (next: ProgressView) => {
     setView(next);
@@ -75,9 +90,9 @@ function Views({ progress, offsetMinutes }: { progress: AmbitionProgress; offset
         <SegmentedControl label="Progress view" options={VIEWS} value={view} onSelect={choose} />
       </div>
       {view === 'time' ? (
-        <AmbitionProgressChart progress={progress} offsetMinutes={offsetMinutes} />
+        <AmbitionProgressChart progress={progress} offsetMinutes={offsetMinutes} reader={reader} />
       ) : (
-        <AmbitionStages progress={progress} />
+        <AmbitionStages progress={progress} reader={reader} />
       )}
     </>
   );
