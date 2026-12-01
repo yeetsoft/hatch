@@ -50,9 +50,10 @@ public class ChatController(
     /// <summary>
     /// What is waiting to be sent, what was dropped, and what the chat service
     /// last said, per workspace. Its own route, because these numbers move every
-    /// few seconds and the workspace list does not. The counts come from the
-    /// message query filter, so a scoped admin does not count a message about a
-    /// project hidden from them.
+    /// few seconds and the workspace list does not. The message counts come from
+    /// the message query filter, so a scoped admin does not count a message about
+    /// a project hidden from them. A message's file counts too: only a report has
+    /// one, and a report's message names no project.
     /// </summary>
     [HttpGet("delivery")]
     [RequireAdmin]
@@ -72,12 +73,24 @@ public class ChatController(
             })
             .ToDictionaryAsync(c => c.WorkspaceId, ct);
 
+        // A sent file has no row. One that could not be made has no bytes, and is not waiting.
+        var files = await db.ChatMessageFiles.AsNoTracking()
+            .GroupBy(f => f.WorkspaceId)
+            .Select(g => new
+            {
+                WorkspaceId = g.Key,
+                Waiting = g.Count(f => f.DroppedAt == null && f.Bytes != null),
+                Dropped = g.Count(f => f.DroppedAt != null),
+            })
+            .ToDictionaryAsync(c => c.WorkspaceId, ct);
+
         var rows = workspaces.Select(w =>
         {
             counts.TryGetValue(w.Id, out var c);
+            files.TryGetValue(w.Id, out var f);
 
             return new ChatWorkspaceDeliveryDto(
-                w.Id, c?.Waiting ?? 0, c?.Dropped ?? 0, w.LastRefusal, w.LastRefusalAt, w.SendFailingSince,
+                w.Id, (c?.Waiting ?? 0) + (f?.Waiting ?? 0), (c?.Dropped ?? 0) + (f?.Dropped ?? 0), w.LastRefusal, w.LastRefusalAt, w.SendFailingSince,
                 w.ListeningSince, w.ListenFailingSince, w.ListenLastRefusal);
         }).ToList();
 

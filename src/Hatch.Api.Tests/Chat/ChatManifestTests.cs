@@ -6,14 +6,14 @@ namespace Hatch.Api.Tests.Chat;
 
 /// <summary>
 /// The Slack app manifest an admin pastes into Slack's own screen. It asks for
-/// six bot scopes and nothing that needs Slack to call Hatch: no events, no
+/// seven bot scopes and nothing that needs Slack to call Hatch: no events, no
 /// redirect and no request URL, and so no address of this install in it. Socket
 /// mode and interactivity are on, since Hatch reaches Slack and not the other way.
 /// </summary>
 public class ChatManifestTests
 {
     private static readonly string[] Scopes =
-        ["chat:write", "channels:read", "groups:read", "users:read", "users:read.email", "im:write"];
+        ["chat:write", "channels:read", "groups:read", "users:read", "users:read.email", "im:write", "files:write"];
 
     private static string Manifest() =>
         new SlackChatProvider(new StubHttpClientFactory(new StubHttpMessageHandler()), NullLogger<SlackChatProvider>.Instance).Manifest();
@@ -40,7 +40,7 @@ public class ChatManifestTests
     }
 
     [Fact]
-    public void TheManifest_AsksForExactlyTheSixBotScopes()
+    public void TheManifest_AsksForExactlyTheSevenBotScopes()
     {
         using var document = JsonDocument.Parse(Manifest());
 

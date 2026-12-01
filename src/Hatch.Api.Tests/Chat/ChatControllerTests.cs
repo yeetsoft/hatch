@@ -670,6 +670,45 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task GetDelivery_CountsAMessagesFile_WaitingWithItsBytes_AndDropped_UnderItsWorkspace()
+    {
+        var h = NewHarness(publicUrl: "https://hatch.example.com");
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        var globex = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(GlobexToken), default));
+        var a = await AddProjectAsync(h.Db, "AAA");
+        var room = await AddRoomAsync(h.Db, acme.Id);
+        var outbox = new ChatOutbox(h.Db, new FakeTimeProvider(Now));
+        var content = new ChatMessageContent("Progress report", null, [], []);
+        var made = ChatFile.Of("report.pdf", [1, 2, 3]);
+        // Its message and its file both waiting.
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:a", room, content, default, made);
+        // Sent, with its file still to go.
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:b", room, content, default, made);
+        // Dropped, and its file with it.
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:c", room, content, default, made);
+        // A file that could not be made waits for nothing.
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:now:1:d", room, content, default, ChatFile.NotMade("no"));
+        await h.Db.SaveChangesAsync();
+
+        (await h.Db.ChatMessages.SingleAsync(m => m.Subject == "report:now:1:b")).SentRevision = 1;
+        var dropped = await h.Db.ChatMessages.SingleAsync(m => m.Subject == "report:now:1:c");
+        dropped.DroppedAt = Now;
+        var gone = await h.Db.ChatMessageFiles.SingleAsync(f => f.MessageId == dropped.Id);
+        gone.DroppedAt = Now;
+        gone.Bytes = null;
+        h.Db.ChatMessages.Add(Message(room, acme.Id, a, "issue:1"));
+        await h.Db.SaveChangesAsync();
+
+        var delivery = Value(await h.Chat.GetDelivery(default));
+
+        // Messages a, d and the changelog wait, with the files of a and b; message c and its file are dropped.
+        var row = delivery.Workspaces.Single(w => w.WorkspaceId == acme.Id);
+        Assert.Equal((5, 2), (row.Waiting, row.Dropped));
+        var other = delivery.Workspaces.Single(w => w.WorkspaceId == globex.Id);
+        Assert.Equal((0, 0), (other.Waiting, other.Dropped));
+    }
+
+    [Fact]
     public async Task GetDelivery_WithNoPublicAddress_SaysLinksAreOff()
     {
         var h = NewHarness();

@@ -572,6 +572,41 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatMessageFile", b =>
+                {
+                    b.Property<long>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Bytes")
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset?>("DroppedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("LastRefusal")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("PendingSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("MessageId");
+
+                    b.ToTable("ChatMessageFiles", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatProblem", b =>
                 {
                     b.Property<long>("Id")
@@ -731,6 +766,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<TimeOnly>("At")
                         .HasColumnType("time without time zone");
+
+                    b.Property<bool>("AttachPdf")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Every")
                         .HasColumnType("integer");
@@ -3729,6 +3767,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Link");
 
                     b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatMessageFile", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchChatMessage", "Message")
+                        .WithOne()
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchChatMessageFile", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatRoom", b =>

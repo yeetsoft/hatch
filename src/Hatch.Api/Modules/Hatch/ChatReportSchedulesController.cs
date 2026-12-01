@@ -33,7 +33,7 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/chat")]
 public partial class ChatReportSchedulesController(
-    HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ReportPoster poster,
+    HatchContext db, ICallerIdentity caller, TimeProvider time, ChatOutbox outbox, ReportPoster poster, ReportPdf pdfs,
     ILogger<ChatReportSchedulesController> logger) : ControllerBase
 {
     private static readonly string[] Weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -78,12 +78,13 @@ public partial class ChatReportSchedulesController(
         var nextPostAt = ReportScheduleClock.NextPost(asked.Spec, now);
         var actor = await caller.ActorNameAsync(ct);
         var setBy = actor.Length > PersonName.MaxChars ? actor[..PersonName.MaxChars] : actor;
+        var attachPdf = request.AttachPdf == true;
 
         var row = await db.ChatRoomReportSchedules.FirstOrDefaultAsync(s => s.RoomId == id, ct);
         if (row is null)
         {
             row = new EfHatchChatRoomReportSchedule { RoomId = id, TimeZone = asked.ZoneName, WrittenFor = asked.WrittenFor, SetBy = setBy };
-            Fill(row, asked, setBy, now, nextPostAt);
+            Fill(row, asked, attachPdf, setBy, now, nextPostAt);
             db.ChatRoomReportSchedules.Add(row);
 
             try
@@ -99,13 +100,13 @@ public partial class ChatReportSchedulesController(
                 row = await db.ChatRoomReportSchedules.FirstOrDefaultAsync(s => s.RoomId == id, ct);
                 if (row is null) throw;
 
-                Fill(row, asked, setBy, now, nextPostAt);
+                Fill(row, asked, attachPdf, setBy, now, nextPostAt);
                 await db.SaveChangesAsync(ct);
             }
         }
         else
         {
-            Fill(row, asked, setBy, now, nextPostAt);
+            Fill(row, asked, attachPdf, setBy, now, nextPostAt);
             await db.SaveChangesAsync(ct);
         }
 
@@ -168,7 +169,8 @@ public partial class ChatReportSchedulesController(
     /// room carries, read without the caller's scope so the caller is shown none of it, and the period the
     /// schedule would cover: from the room's last scheduled post that was sent, or with none, today and the
     /// 6, 13 or 27 days before it in the zone sent. The room's schedule, switches and projects are left as
-    /// they were, and a post now is not remembered as the last.
+    /// they were, and a post now is not remembered as the last. Asked with <c>attachPdf</c>, the report is
+    /// printed for the same projects and period and sent as a file under the message.
     /// </summary>
     /// <remarks>
     /// Checked in order: the body, then the room (unknown is <c>404</c>, one that carries no project is
@@ -202,7 +204,17 @@ public partial class ChatReportSchedulesController(
         if (composed.Outcome == ReportOutcome.CarriesNone) return Conflict(CarriesNone);
         if (composed.Outcome == ReportOutcome.Nothing) return new ChatReportPostedDto(false, NothingToReport);
 
-        await outbox.QueueToRoomAsync(ChatMessageKind.Report, $"report:now:{id}:{Guid.NewGuid():N}", id, composed.Content!, ct);
+        // Made now, once, and kept with the message: a retry sends these bytes and prints nothing.
+        ChatFile? file = null;
+        if (request.AttachPdf == true)
+        {
+            file = await ReportChatFile.MakeAsync(pdfs, carried, start, end, zone, who, logger, ct);
+
+            // A print takes long enough for the room to have been removed meanwhile.
+            if (await RowAsync(id, ct) is null) return NotFound();
+        }
+
+        await outbox.QueueToRoomAsync(ChatMessageKind.Report, $"report:now:{id}:{Guid.NewGuid():N}", id, composed.Content!, ct, file);
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Chat room {RoomId} report posted now by {Actor}, every {Every}, in {Zone}", id, await caller.ActorNameAsync(ct), every, name);
@@ -259,13 +271,15 @@ public partial class ChatReportSchedulesController(
         return (new Asked(new ReportScheduleSpec(every!.Value, (DayOfWeek)day, TimeOnly.ParseExact(clock, "HH:mm"), zone), name!, who ?? ""), null);
     }
 
-    private static void Fill(EfHatchChatRoomReportSchedule row, Asked asked, string setBy, DateTimeOffset now, DateTimeOffset nextPostAt)
+    private static void Fill(
+        EfHatchChatRoomReportSchedule row, Asked asked, bool attachPdf, string setBy, DateTimeOffset now, DateTimeOffset nextPostAt)
     {
         row.Every = asked.Spec.Every;
         row.Weekday = asked.Spec.Weekday;
         row.At = asked.Spec.At;
         row.TimeZone = asked.ZoneName;
         row.WrittenFor = asked.WrittenFor;
+        row.AttachPdf = attachPdf;
         row.SetBy = setBy;
         row.SetAt = now;
         row.NextPostAt = nextPostAt.ToUniversalTime();
@@ -353,6 +367,6 @@ public partial class ChatReportSchedulesController(
 
         return new ChatReportScheduleDto(
             s.Every, Weekdays[(int)s.Weekday], s.At.ToString("HH:mm"), s.TimeZone, s.WrittenFor, s.SetBy, s.SetAt, s.NextPostAt,
-            new ChatReportCoversDto(covers.From, covers.To));
+            new ChatReportCoversDto(covers.From, covers.To), s.AttachPdf);
     }
 }

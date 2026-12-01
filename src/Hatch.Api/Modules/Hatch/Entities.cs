@@ -5565,6 +5565,9 @@ public class EfHatchChatRoomReportSchedule
     [MaxLength(MaxWrittenForLength)]
     public required string WrittenFor { get; set; }
 
+    /// <summary>Whether each post sends the report as a PDF under its message.</summary>
+    public bool AttachPdf { get; set; }
+
     /// <summary>The name of the person who last saved it, kept as text so it still reads after the person is gone.</summary>
     [MaxLength(Common.PersonName.MaxChars)]
     public required string SetBy { get; set; }
@@ -5740,6 +5743,53 @@ public class EfHatchChatMessage
     public DateTimeOffset? DroppedAt { get; set; }
 
     [MaxLength(MaxRefusalLength)]
+    public string? LastRefusal { get; set; }
+}
+
+/// <summary>
+/// The file that goes under one queued message: the progress report as a PDF.
+/// Made once, when the message is queued, so a retry sends the same bytes. A row
+/// of its own, so the message table and the reads of it carry no bytes.
+/// </summary>
+/// <remarks>
+/// <para>The sender posts it to the message's own room, and only after the
+/// message: <see cref="PendingSince"/> is null until the message has been sent.
+/// A file that was sent has no row. A dropped one keeps its row and loses its
+/// bytes, so it is still counted. A file that could not be made is a row with no
+/// bytes and the sentence saying why.</para>
+///
+/// <para>It goes with its message. It names no project, so it has no query
+/// filter: only a report has one, and a report's message names no project
+/// either.</para>
+/// </remarks>
+[Table("ChatMessageFiles")]
+public class EfHatchChatMessageFile
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public long MessageId { get; set; }
+
+    public EfHatchChatMessage? Message { get; set; }
+
+    /// <summary>The message's own workspace, so the files are counted by it.</summary>
+    public int WorkspaceId { get; set; }
+
+    /// <summary>The name the file is posted under, or null where none was made.</summary>
+    public string? FileName { get; set; }
+
+    /// <summary>The file itself, or null where none was made or it was dropped.</summary>
+    public byte[]? Bytes { get; set; }
+
+    /// <summary>When the message was sent, so the file's day began. Null while it waits.</summary>
+    public DateTimeOffset? PendingSince { get; set; }
+
+    public DateTimeOffset? NextAttemptAt { get; set; }
+    public int Attempts { get; set; }
+
+    /// <summary>Set when the sender gave up on the file. A dropped row is left alone.</summary>
+    public DateTimeOffset? DroppedAt { get; set; }
+
+    /// <summary>What was last said against the file: why it was not made, or why it was refused.</summary>
+    [MaxLength(EfHatchChatMessage.MaxRefusalLength)]
     public string? LastRefusal { get; set; }
 }
 

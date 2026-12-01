@@ -142,11 +142,14 @@ builder.Services.AddScoped<Hatch.Api.Services.Printing.ReportPdf>();
 builder.Services.AddHttpClient(GoogleOAuthService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<IGoogleOAuthService, GoogleOAuthService>();
 
-// Chat workspaces. Slack's one endpoint, auth.test, is called with an absolute
-// URL, so the named client carries no BaseAddress. Same timeout and the same
-// fail-soft convention as Google's: a slow Slack leaves the admin with a
-// sentence, it never stalls a request.
-builder.Services.AddHttpClient(SlackChatProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+// Chat workspaces. Slack's endpoints are called with absolute URLs, so the
+// named client carries no BaseAddress. Same timeout and the same fail-soft
+// convention as Google's: a slow Slack leaves the admin with a sentence, it
+// never stalls a request. The factory's own loggers are off, since they write
+// each request's address, and the one for a file upload or a button's reply is
+// a credential. SlackChatProvider logs what it calls.
+builder.Services.AddHttpClient(SlackChatProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
+    .RemoveAllLoggers();
 builder.Services.AddScoped<IChatProvider, SlackChatProvider>();
 
 // Auth (docs/auth-architecture.md). AuthMiddleware and AuthController both run

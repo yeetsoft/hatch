@@ -5,6 +5,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
@@ -78,6 +79,40 @@ public class ChatReportSchedulesControllerTests
         Assert.IsType<NoContentResult>(await h.Schedules.DeleteReportSchedule(room, default));
         Assert.Null(Single(await h.Schedules.GetReportSchedules(null, default)).Schedule);
         Assert.Equal(0, await h.Db.ChatRoomReportSchedules.CountAsync());
+    }
+
+    [Fact]
+    public async Task AttachPdf_IsKept_OnThePut_AndTheGet_AndNotAskingIsFalse()
+    {
+        var h = NewHarness();
+        await SeedAsync(h);
+        var room = await AddRoomAsync(h.Db, h.WorkspaceId);
+
+        // Left out, as a caller from before the field sends it.
+        Assert.False(Value(await h.Schedules.PutReportSchedule(room, Weekly(), default)).Schedule!.AttachPdf);
+
+        var asked = Value(await h.Schedules.PutReportSchedule(room, Weekly() with { AttachPdf = true }, default));
+        Assert.True(asked.Schedule!.AttachPdf);
+        Assert.True(Single(await h.Schedules.GetReportSchedules(null, default)).Schedule!.AttachPdf);
+        Assert.True((await h.Db.ChatRoomReportSchedules.AsNoTracking().SingleAsync()).AttachPdf);
+
+        // A save replaces the whole schedule, so null turns it off again.
+        Assert.False(Value(await h.Schedules.PutReportSchedule(room, Weekly(), default)).Schedule!.AttachPdf);
+        Assert.False(Single(await h.Schedules.GetReportSchedules(null, default)).Schedule!.AttachPdf);
+
+        Assert.False(Value(await h.Schedules.PutReportSchedule(room, Weekly() with { AttachPdf = false }, default)).Schedule!.AttachPdf);
+    }
+
+    [Theory]
+    [InlineData("{}", null)]
+    [InlineData("{\"attachPdf\":null}", null)]
+    [InlineData("{\"attachPdf\":true}", true)]
+    public void AttachPdf_ReadsFromEitherRequest_AsTheWireSendsIt(string json, bool? expected)
+    {
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+
+        Assert.Equal(expected, System.Text.Json.JsonSerializer.Deserialize<ChatReportScheduleRequest>(json, options)!.AttachPdf);
+        Assert.Equal(expected, System.Text.Json.JsonSerializer.Deserialize<ChatReportPostRequest>(json, options)!.AttachPdf);
     }
 
     [Fact]
@@ -606,7 +641,10 @@ public class ChatReportSchedulesControllerTests
     }
 
     private static ChatReportSchedulesController Controller(HatchContext db, DbContextOptions<HatchContext> options, TimeProvider time, string actor) =>
-        new(db, new StubCaller(actor), time, new ChatOutbox(db, time), new ReportPoster(db, options, new ChatLinks(Options.Create(new HatchOptions())), new StubActorDirectory(), time), NullLogger<ChatReportSchedulesController>.Instance)
+        new(db, new StubCaller(actor), time, new ChatOutbox(db, time),
+            new ReportPoster(db, options, new ChatLinks(Options.Create(new HatchOptions())), new StubActorDirectory(), time),
+            new ReportPdf(db, new StubReportPrinter(), options, new StubActorDirectory(), time),
+            NullLogger<ChatReportSchedulesController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

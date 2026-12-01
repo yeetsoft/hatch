@@ -29,6 +29,10 @@ public class QueryFilterModelAuditTests
             "The projects a person's scope names. The resolver reads it to learn what a caller may see, so a "
             + "filter on it would ask the answer to find itself; it holds ids and no content, and only the "
             + "people-and-scopes routes, which are an admin's alone, return it.",
+        ["EfHatchChatMessageFile"] =
+            "A message's file, which reaches a project only through the message. Only a report has one, and a "
+            + "report's message names no project, so every caller already reads it. The sender, a job, reads the "
+            + "bytes; the one route that reads the table, an admin's, returns counts.",
     };
 
     private static IModel Model()

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Printing;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
@@ -40,6 +41,7 @@ public class ChatReportJobTests
         public required ChatOutboxSeed Seed { get; init; }
         public required int WorkspaceId { get; init; }
         public CapturingLogger Log { get; } = new();
+        public StubReportPrinter Printer { get; } = new();
         public ChatReportJob Job => JobOn(H.Db);
 
         public HatchContext Db => H.Db;
@@ -47,19 +49,24 @@ public class ChatReportJobTests
         public ReportPoster Poster(HatchContext db) =>
             new(db, H.Options, new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin })), new StubActorDirectory(), H.Time);
 
-        public ChatReportJob JobOn(HatchContext db) => new(db, Poster(db), new ChatOutbox(db, H.Time), H.Time, Log);
+        public ChatReportJob JobOn(HatchContext db) => new(
+            db, Poster(db), new ChatOutbox(db, H.Time), new ReportPdf(db, Printer, H.Options, new StubActorDirectory(), H.Time), H.Time, Log);
+
+        public Task<List<EfHatchChatMessageFile>> FilesAsync() =>
+            Db.ChatMessageFiles.AsNoTracking().OrderBy(f => f.MessageId).ToListAsync();
 
         public Task<int> RoomAsync(string channel = "general", bool allProjects = true, int[]? chosen = null) =>
             Seed.RoomAsync(WorkspaceId, channel, false, false, false, false, allProjects, chosen);
 
         /// <summary>A schedule stored as the controller would, but due when the test says.</summary>
         public async Task ScheduleAsync(
-            int room, DateTimeOffset nextPostAt, int every = 1, string zone = "Europe/Berlin", string writtenFor = "client")
+            int room, DateTimeOffset nextPostAt, int every = 1, string zone = "Europe/Berlin", string writtenFor = "client",
+            bool attachPdf = false)
         {
             Db.ChatRoomReportSchedules.Add(new EfHatchChatRoomReportSchedule
             {
                 RoomId = room, Every = every, Weekday = DayOfWeek.Friday, At = new TimeOnly(9, 0), TimeZone = zone, WrittenFor = writtenFor,
-                SetBy = "Root", SetAt = Now, NextPostAt = nextPostAt,
+                SetBy = "Root", SetAt = Now, NextPostAt = nextPostAt, AttachPdf = attachPdf,
             });
             await Db.SaveChangesAsync();
         }
@@ -353,6 +360,138 @@ public class ChatReportJobTests
         Assert.Contains("theirs", all);
         Assert.Contains("ours", only);
         Assert.DoesNotContain("theirs", only);
+    }
+
+    // ---- The PDF ----
+
+    [Fact]
+    public async Task AScheduleThatAsksForThePdf_QueuesItWithTheMessage_MadeOnceAndKept()
+    {
+        var w = await NewAsync();
+        await w.RunningAsync();
+        var room = await w.RoomAsync();
+        await w.ScheduleAsync(room, Friday4Dec, writtenFor: "team", attachPdf: true);
+
+        await w.TickAtAsync(Friday4Dec.AddSeconds(30));
+        await w.TickAtAsync(Friday4Dec.AddSeconds(90));
+
+        var message = Assert.Single(await w.ReportsAsync());
+        var file = Assert.Single(await w.FilesAsync());
+        Assert.Equal(message.Id, file.MessageId);
+        Assert.Equal("Hatch and Operations progress 2026-12-04.pdf", file.FileName);
+        Assert.Equal(StubReportPrinter.Pdf(1), file.Bytes);
+
+        // The file covers the message's own period, in the schedule's zone and for whoever it says.
+        var (printed, _) = Assert.Single(w.Printer.Handed);
+        var post = Assert.Single(await w.PostsAsync());
+        Assert.Equal((post.CoversFrom.ToString("O"), post.CoversTo.ToString("O")), (printed.Dates!.From, printed.Dates.To));
+        Assert.Equal(("team", 60), (printed.Reader, printed.OffsetMinutes));
+    }
+
+    [Fact]
+    public async Task AScheduleThatDoesNotAsk_PrintsNothing()
+    {
+        var w = await NewAsync();
+        await w.RunningAsync();
+        var room = await w.RoomAsync();
+        await w.ScheduleAsync(room, Friday4Dec);
+
+        await w.TickAtAsync(Friday4Dec.AddSeconds(5));
+
+        Assert.Single(await w.ReportsAsync());
+        Assert.Empty(await w.FilesAsync());
+        Assert.Empty(w.Printer.Handed);
+    }
+
+    [Fact]
+    public async Task ATickMakesFivePdfs_AndTheRestAreDueOnTheNext_WhileAScheduleThatAsksForNoneStillPosts()
+    {
+        var w = await NewAsync();
+        await w.RunningAsync();
+        var rooms = new List<int>();
+        for (var i = 0; i < ChatReportJob.MaxPdfsPerTick + 2; i++)
+        {
+            rooms.Add(await w.RoomAsync($"room-{i}"));
+            await w.ScheduleAsync(rooms[i], Friday4Dec.AddSeconds(i), attachPdf: true);
+        }
+
+        var plain = await w.RoomAsync("plain");
+        await w.ScheduleAsync(plain, Friday4Dec.AddSeconds(30));
+
+        await w.TickAtAsync(Friday4Dec.AddMinutes(1));
+
+        Assert.Equal(5, ChatReportJob.MaxPdfsPerTick);
+        Assert.Equal(5, w.Printer.Handed.Count);
+        Assert.Equal(5, (await w.FilesAsync()).Count);
+        Assert.Equal([.. rooms.Take(5), plain], (await w.ReportsAsync()).Select(m => m.RoomId!.Value));
+        // Left as they were, so still due.
+        Assert.Equal(Friday4Dec.AddSeconds(5), await w.NextPostAtAsync(rooms[5]));
+        Assert.Equal(Friday4Dec.AddSeconds(6), await w.NextPostAtAsync(rooms[6]));
+
+        // The same job again: the count is a tick's, not the job's.
+        var job = w.Job;
+        await job.RunAsync(CancellationToken.None);
+
+        Assert.Equal(7, w.Printer.Handed.Count);
+        Assert.Equal(8, (await w.ReportsAsync()).Count);
+        Assert.Equal(Friday11Dec, await w.NextPostAtAsync(rooms[6]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APdfThatCannotBeMade_StillQueuesTheMessage_AndMovesOn(bool throws)
+    {
+        var w = await NewAsync();
+        await w.RunningAsync();
+        var room = await w.RoomAsync();
+        await w.ScheduleAsync(room, Friday4Dec, attachPdf: true);
+        if (throws) w.Printer.Throws = new TimeoutException("the print gave up");
+        else w.Printer.Sentence = "no browser is installed";
+
+        await w.TickAtAsync(Friday4Dec.AddSeconds(5));
+
+        Assert.Single(await w.ReportsAsync());
+        Assert.Single(await w.PostsAsync());
+        Assert.Equal(Friday11Dec, await w.NextPostAtAsync(room));
+        var file = Assert.Single(await w.FilesAsync());
+        Assert.Null(file.Bytes);
+        Assert.StartsWith("the PDF could not be made: ", file.LastRefusal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AScheduleSavedOrRemovedWhileItsPdfWasPrinting_IsLeftAsTheAdminLeftIt(bool removed)
+    {
+        var w = await NewAsync();
+        await w.RunningAsync();
+        var room = await w.RoomAsync();
+        await w.ScheduleAsync(room, Friday4Dec, attachPdf: true);
+        w.Printer.While = async () =>
+        {
+            await using var admin = new HatchContext(w.H.Options);
+            var row = await admin.ChatRoomReportSchedules.SingleAsync(s => s.RoomId == room);
+            if (removed)
+            {
+                admin.ChatRoomReportSchedules.Remove(row);
+            }
+            else
+            {
+                row.SetAt = Friday4Dec;
+                row.NextPostAt = Friday18Dec;
+            }
+
+            await admin.SaveChangesAsync();
+        };
+
+        await w.TickAtAsync(Friday4Dec.AddSeconds(5));
+
+        Assert.Empty(await w.ReportsAsync());
+        Assert.Empty(await w.PostsAsync());
+        Assert.Empty(await w.FilesAsync());
+        if (removed) Assert.Empty(await w.Db.ChatRoomReportSchedules.AsNoTracking().ToListAsync());
+        else Assert.Equal(Friday18Dec, await w.NextPostAtAsync(room));
     }
 
     // ---- The clocks ----
