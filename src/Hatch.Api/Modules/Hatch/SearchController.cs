@@ -172,6 +172,7 @@ public class SearchController(
                 TitleMatched = false,
                 PreviousTitleMatched = false,
                 DescriptionMatched = false,
+                SpecificationMatched = false,
                 CommentMatched = false,
                 WorkLogMatched = false,
             })
@@ -218,6 +219,8 @@ public class SearchController(
                 PreviousTitleMatched = EF.Functions.ToTsVector(SearchQuery.Config, i.PreviousTitles)
                     .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)),
                 DescriptionMatched = EF.Functions.ToTsVector(SearchQuery.Config, i.Description)
+                    .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)),
+                SpecificationMatched = EF.Functions.ToTsVector(SearchQuery.Config, i.Specification)
                     .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)),
                 CommentMatched = db.Comments.Any(c => c.IssueId == i.Id &&
                     c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
@@ -302,10 +305,11 @@ public class SearchController(
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope);
 
-            var matched = new List<string>(5);
+            var matched = new List<string>(6);
             if (i.TitleMatched) matched.Add("title");
             if (i.PreviousTitleMatched) matched.Add("previous-title");
             if (i.DescriptionMatched) matched.Add("description");
+            if (i.SpecificationMatched) matched.Add("specification");
             if (i.CommentMatched) matched.Add("comment");
             if (i.WorkLogMatched) matched.Add("work-log");
 
