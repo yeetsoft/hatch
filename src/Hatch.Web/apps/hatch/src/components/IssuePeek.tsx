@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Modal, ProjectMark } from '@hatch/ui';
 import { getIssue, getIssueQuestions, patchIssue, setPriority, setPreApproval } from '../api/client';
+import { AddDescription } from './AddDescription';
 import { DescriptionEditor } from './DescriptionEditor';
 import { PriorityControl } from './PriorityControl';
 import { PreApprovalControl } from './PreApprovalControl';
@@ -16,7 +17,7 @@ import { askToDelete } from '../lib/deletion';
 import { isSettled } from '../lib/columns';
 import { inheritedSentences } from '../lib/inherited';
 import { message } from '../lib/errors';
-import { descriptionHeading, hasSpecification, specificationHeading, textPatch, type IssueText } from '../lib/issueTexts';
+import { descriptionHeading, hasDescription, hasSpecification, specificationHeading, textPatch, type IssueText } from '../lib/issueTexts';
 import { moveBlocked } from '../lib/protectedColumns';
 import { fromQuestion } from '../lib/questions';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -546,16 +547,31 @@ export function PeekTexts({
       <div className="hatch-peek-description">
         {/* The key is load-bearing: it is what gives a second card a fresh
             draft and a fresh preview flag rather than the first card's. */}
-        <DescriptionEditor
-          key={cardKey}
-          title={head(descriptionHeading(texts.descriptionWrittenByKind))}
-          value={texts.description}
-          onSave={(next) => onSave('description', next)}
-          error={errors?.description ?? null}
-          editorClassName="hatch-peek-box"
-          previewClassName="hatch-peek-box"
-          rows={8}
-        />
+        {hasSpecification(texts.specification) && !hasDescription(texts.description) ? (
+          // A Specification with no description: say so, and offer to write
+          // one, rather than an empty box or a writer's name (HA-2929).
+          <AddDescription
+            key={cardKey}
+            title={head('Description')}
+            value={texts.description}
+            onSave={(next) => onSave('description', next)}
+            error={errors?.description ?? null}
+            editorClassName="hatch-peek-box"
+            previewClassName="hatch-peek-box"
+            rows={8}
+          />
+        ) : (
+          <DescriptionEditor
+            key={cardKey}
+            title={head(descriptionHeading(texts.descriptionWrittenByKind))}
+            value={texts.description}
+            onSave={(next) => onSave('description', next)}
+            error={errors?.description ?? null}
+            editorClassName="hatch-peek-box"
+            previewClassName="hatch-peek-box"
+            rows={8}
+          />
+        )}
       </div>
       {hasSpecification(texts.specification) && (
         <div className="hatch-peek-description hatch-issue-section--highlight">

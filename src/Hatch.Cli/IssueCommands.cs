@@ -256,10 +256,17 @@ public sealed class IssueCommands(Cli cli)
         {
             // Two texts, read apart: each under a heading that says who wrote
             // it, so a reader can tell a person's words from Hatch's.
-            cli.Say.Line(DescriptionHeading(issue.DescriptionWrittenByKind));
-            cli.Say.Lines(string.IsNullOrWhiteSpace(issue.Description)
-                ? ["(none)"]
-                : issue.Description.ReplaceLineEndings("\n").Split('\n'));
+            if (string.IsNullOrWhiteSpace(issue.Description))
+            {
+                // No words, so no writer: a person may once have cleared it, and
+                // "written by a person" over nothing says they wrote what they did not.
+                cli.Say.Line("description: (none)");
+            }
+            else
+            {
+                cli.Say.Line(DescriptionHeading(issue.DescriptionWrittenByKind));
+                cli.Say.Lines(issue.Description.ReplaceLineEndings("\n").Split('\n'));
+            }
             cli.Say.Line("");
             cli.Say.Line(SpecificationHeading(issue.SpecificationWrittenByKind));
             cli.Say.Lines(issue.Specification.ReplaceLineEndings("\n").Split('\n'));

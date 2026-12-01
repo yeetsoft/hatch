@@ -57,12 +57,14 @@ import { Choice } from '../components/Choice';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
 import { Command } from '../components/Command';
+import { AddDescription } from '../components/AddDescription';
 import { DescriptionEditor } from '../components/DescriptionEditor';
 import { IssueFacts } from '../components/IssueFacts';
 import { IssuePicker } from '../components/IssuePicker';
 import { IssueSection } from '../components/IssueSection';
 import {
   descriptionHeading,
+  hasDescription,
   hasSpecification,
   specificationHeading,
   textPatch,
@@ -2879,8 +2881,21 @@ export function Texts({
   const coarse = useCoarsePointer();
   const specified = hasSpecification(issue.specification);
 
+  // A Specification with no description: nothing to fold and no writer to
+  // name, so the page says so and offers to write one (HA-2929).
+  const noDescription = specified && !hasDescription(issue.description);
+
   return (
     <>
+      {noDescription ? (
+        <AddDescription
+          title={null}
+          value={issue.description}
+          onSave={(next) => onSave('description', next)}
+          editorClassName="hatch-grows"
+          projectId={issue.projectId}
+        />
+      ) : (
       <IssueSection
         id={specified ? 'description-with-specification' : 'description'}
         title={descriptionHeading(issue.descriptionWrittenByKind)}
@@ -2903,6 +2918,7 @@ export function Texts({
           projectId={issue.projectId}
         />
       </IssueSection>
+      )}
       {specified && (
         <IssueSection id="specification" title={specificationHeading(issue.specificationWrittenByKind)} highlight>
           <DescriptionEditor

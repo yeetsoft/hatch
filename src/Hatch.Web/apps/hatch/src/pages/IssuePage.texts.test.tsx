@@ -44,7 +44,42 @@ const peek = (over: Parameters<typeof texts>[0]) => {
   );
 };
 
+const BLANKS = ['', '  \n '];
+
 describe('the issue page texts', () => {
+  it('stands a line and a button where a Specification has no description', () => {
+    for (const description of BLANKS) {
+      const html = page({
+        description,
+        descriptionWrittenByKind: 'person',
+        specification: 'What Hatch says.',
+        specificationWrittenByKind: 'key',
+      });
+
+      const line = html.indexOf('No person has written a description.');
+      expect(line).toBeGreaterThanOrEqual(0);
+      expect(html.indexOf('Add a description')).toBeGreaterThan(-1);
+      const specification = html.indexOf('Specification, written by Hatch');
+      expect(line).toBeLessThan(specification);
+      expect(html.indexOf('Add a description')).toBeLessThan(specification);
+      // The only <details> is the Specification's own, open: no fold for the description, no empty box, no writer.
+      const [only, ...rest] = html.split('<details').slice(1);
+      expect(rest).toHaveLength(0);
+      expect(only).toMatch(/^[^>]*\sopen=""/);
+      expect(html.indexOf('<details')).toBeGreaterThan(line);
+      expect(html).not.toContain('<textarea');
+      expect(html).not.toContain('No description yet.');
+      expect(html).not.toContain('written by a person');
+    }
+  });
+
+  it('keeps the folded description while one exists beside a Specification', () => {
+    const html = page({ specification: 'What Hatch says.', specificationWrittenByKind: 'key' });
+
+    expect(html).not.toContain('No person has written a description.');
+    expect(html).not.toContain('Add a description');
+  });
+
   it('draws the description first, folded, then the highlighted Specification', () => {
     const html = page({ specification: 'What Hatch says.', specificationWrittenByKind: 'key' });
 
@@ -82,6 +117,33 @@ describe('the issue page texts', () => {
 });
 
 describe('the peek texts', () => {
+  it('stands a line and a button where a Specification has no description', () => {
+    for (const description of BLANKS) {
+      const html = peek({
+        description,
+        descriptionWrittenByKind: 'person',
+        specification: 'What Hatch says.',
+        specificationWrittenByKind: 'key',
+      });
+
+      const specification = html.indexOf('Specification, written by Hatch');
+      expect(html.indexOf('No person has written a description.')).toBeGreaterThanOrEqual(0);
+      expect(html.indexOf('No person has written a description.')).toBeLessThan(specification);
+      expect(html.indexOf('Add a description')).toBeGreaterThan(-1);
+      expect(html.indexOf('Add a description')).toBeLessThan(specification);
+      expect(html).not.toContain('<textarea');
+      expect(html).not.toContain('No description yet.');
+      expect(html).not.toContain('written by a person');
+    }
+  });
+
+  it('keeps an empty description with no Specification as it was', () => {
+    const html = peek({ description: '' });
+
+    expect(html).not.toContain('Add a description');
+    expect(html).toContain('No description yet.');
+  });
+
   it('draws both, the Specification second and highlighted, neither folded', () => {
     const html = peek({
       specification: 'What Hatch says.',
