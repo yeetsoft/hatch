@@ -2369,7 +2369,7 @@ export interface Playbook {
   answersQuestions: boolean;
   /** True for the row a session works out what a change to an ambition does to its epics in flight on; it edits nothing. */
   worksOutChanges: boolean;
-  /** True for the row a session shapes a draft ambition on - its title, description and capabilities; it edits nothing in the tree. */
+  /** True for the row a session shapes a draft ambition on - its title, Specification and capabilities; it edits nothing in the tree. */
   shapesAmbition: boolean;
   /** Seconds a claim under this row may go without a word, or null to inherit the server's lapse. */
   quietLimitSeconds: number | null;
