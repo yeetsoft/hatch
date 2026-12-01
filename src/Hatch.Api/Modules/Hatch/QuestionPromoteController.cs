@@ -115,6 +115,7 @@ public partial class QuestionPromoteController(
         {
             ambition.Specification = to;
             IssueTextWriters.SetSpecification(ambition, writer, to);
+            await IssueTextWriters.MarkChangedByPersonAsync(db, ambition.Id, ct);
         }
         else
         {

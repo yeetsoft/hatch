@@ -218,6 +218,7 @@ public class ImportController(HatchContext db, IActorDirectory actors, PlanImpor
                 });
 
                 db.Issues.Add(issue);
+                IssueTextWriters.RecordFiled(db, issue);
                 count++;
                 if (parent is null && ChangelogTasks.JustClosed(null, status, issue)) closed.Add(issue);
                 return issue;

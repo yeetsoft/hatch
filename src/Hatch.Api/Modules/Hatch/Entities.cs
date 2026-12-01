@@ -4058,6 +4058,34 @@ public class EfHatchIssueDependency
 }
 
 /// <summary>
+/// The breakdown an issue was last given: the description its Specification was
+/// written from, the Specification as a session wrote it, and whether a person
+/// has changed the Specification since.
+/// </summary>
+/// <remarks>
+/// A table of its own, not columns on <see cref="EfHatchIssue"/>: scans read
+/// issues without their texts, both texts may be 200,000 characters, and no
+/// scan loads this. One row per issue that has a Specification; the rules that
+/// set, mark and remove it are in <see cref="IssueTextWriters"/>.
+/// </remarks>
+[Table("IssueBreakdowns")]
+public class EfHatchIssueBreakdown
+{
+    [Key]
+    public long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The description as the session that wrote the Specification was handed it.</summary>
+    public required string Description { get; set; }
+
+    /// <summary>The Specification as that session last wrote it.</summary>
+    public required string Specification { get; set; }
+
+    /// <summary>A person has changed the Specification since a session wrote it.</summary>
+    public bool ChangedByPerson { get; set; }
+}
+
+/// <summary>
 /// A runner this issue skips, and why - see docs/hatch.md, "Decisions taken".
 /// </summary>
 /// <remarks>

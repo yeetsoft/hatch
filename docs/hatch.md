@@ -1249,6 +1249,34 @@ project move leaves it alone. The issue read carries `filedFromKey` and
 database holds is what somebody wrote, and changing renderer is a frontend
 change.
 
+`Specification` sits beside `Description`, a text of its own: a session writes
+it and never the description, and a person may write either. An issue with a
+Specification also records its **last breakdown**, one `IssueBreakdowns` row
+(`EfHatchIssueBreakdown`, keyed by the issue, deleted with it): the description
+the Specification was written from, the Specification as a session wrote it,
+and a mark saying a person has changed the Specification since. It is a table
+of its own, not columns on the issue, because both texts may be 200,000
+characters and no scan reads it. The rules are in
+[`IssueTextWriters.cs`](../src/Hatch.Api/Modules/Hatch/IssueTextWriters.cs):
+
+- Filed with a Specification, by anyone or by the board: both texts as filed,
+  unmarked.
+- A key changes the Specification while the issue stands left of the column
+  where code is written (`Columns.LeftOfImplementation`): the row takes the new
+  Specification and the description the session was handed, and the mark is
+  cleared. The description handed over is the `from` of the first saved
+  `redescribed` event at or after the claim began where the key holds the
+  issue's live claim, and the description held before the edit otherwise. In
+  the implementation column or right of it a key's write changes nothing.
+- A person changes the Specification, by edit or by promoting an answer to a
+  principle: the texts stay and the mark is set.
+- Clearing the Specification removes the row. A person writing a first
+  Specification on an issue that has none makes no row, and an attachment or a
+  description edit, by anyone, changes nothing.
+
+Nothing a person can see changes yet: the row is read by the work answer and
+the session prompt, which come after.
+
 **The two dates are a pair with different jobs.** `ReadyAt` is a *gate*: an
 issue whose ready date has not arrived is folded off the board, which is what
 lets a ticket be filed the moment it is thought of rather than the moment it can

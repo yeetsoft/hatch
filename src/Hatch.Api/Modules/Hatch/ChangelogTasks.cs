@@ -227,6 +227,7 @@ public static class ChangelogTasks
 
             project.NextIssueNumber++;
             db.Issues.Add(issue);
+            var breakdown = IssueTextWriters.RecordFiled(db, issue);
             db.IssueEvents.Add(filed);
             db.ChangelogTasks.Add(record);
 
@@ -239,13 +240,13 @@ public static class ChangelogTasks
             {
                 // Only what this attempt staged: the caller still holds tracked
                 // entities of its own, so the tracker is not cleared.
-                foreach (var staged in new object[] { record, filed, created, issue })
+                foreach (var staged in new object?[] { record, filed, created, breakdown, issue }.OfType<object>())
                     db.Entry(staged).State = EntityState.Detached;
                 await db.Entry(project).ReloadAsync(ct);
             }
             catch (DbUpdateException)
             {
-                foreach (var staged in new object[] { record, filed, created, issue })
+                foreach (var staged in new object?[] { record, filed, created, breakdown, issue }.OfType<object>())
                     db.Entry(staged).State = EntityState.Detached;
                 await db.Entry(project).ReloadAsync(ct);
 

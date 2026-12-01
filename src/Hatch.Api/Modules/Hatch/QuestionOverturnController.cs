@@ -171,6 +171,7 @@ public class QuestionOverturnController(
             db.Comments.Add(comment);
             db.IssueEvents.Add(answered);
             db.Issues.Add(task);
+            var breakdown = IssueTextWriters.RecordFiled(db, task);
 
             try
             {
@@ -178,13 +179,13 @@ public class QuestionOverturnController(
             }
             catch (DbUpdateException) when (attempt < MintAttempts)
             {
-                Unstage(project, comment, answered, task, created);
+                Unstage(project, comment, answered, task, created, breakdown);
                 await db.Entry(project).ReloadAsync(ct);
                 continue;
             }
             catch (DbUpdateException)
             {
-                Unstage(project, comment, answered, task, created);
+                Unstage(project, comment, answered, task, created, breakdown);
                 return Conflict("could not mint an issue number - try again");
             }
 
@@ -256,9 +257,9 @@ public class QuestionOverturnController(
     /// Only what this attempt staged: the project goes back to what it was read
     /// as by the reload the caller does next, and everything else is dropped.
     /// </summary>
-    private void Unstage(EfHatchProject project, params object[] staged)
+    private void Unstage(EfHatchProject project, params object?[] staged)
     {
-        foreach (var entity in staged) db.Entry(entity).State = EntityState.Detached;
+        foreach (var entity in staged.OfType<object>()) db.Entry(entity).State = EntityState.Detached;
         db.Entry(project).State = EntityState.Unchanged;
     }
 }
