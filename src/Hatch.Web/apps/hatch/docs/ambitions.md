@@ -243,9 +243,46 @@ Every date and figure comes from `GET /ambitions/progress`, read for this
 ambition alone; the page works none out. The read is made apart from the rest of
 the page, so while it loads the section says "Loading…", and where it fails the
 section says so in its own line and every other section still draws. On a phone
-the chip stacks above the line, and nothing scrolls sideways. The chart of
-progress and the view of each stage come later; until they do the section holds
-this one row.
+the chip stacks above the line, and nothing scrolls sideways.
+
+### Reading the chart
+
+Under the row, one chart shows the capabilities delivered over time against the
+capabilities the ambition holds. It counts capabilities, never percentages:
+whole numbers stand up the side and months run along the bottom. The legend under
+it names each mark the chart draws.
+
+- **Delivered** is the green step line, tinted beneath. It runs from the day the
+  ambition started to today and steps up on each day capabilities were delivered.
+  A capability that held and later stopped holding is not on it, so the line only
+  rises, and it ends at the count the header's bar shows as holding.
+- **Capabilities in the ambition** is the dark step line. It opens at the count
+  the ambition started with. Each later day that changed the count is a step,
+  labelled with its size and day, such as "+1 capability, 2 Jan". Several changes
+  on one day make one step. Past today the line runs on dashed, at today's count.
+  Where two labels would run into each other, one is left out; its tooltip still
+  says it.
+- **In progress** is the short blue bar at today. It rises from the delivered
+  count by the number of capabilities in flight, and is not drawn with none.
+- **Today** is the black line.
+- **Likely range** is the grey fan. It runs from the delivered count today to the
+  scope line at each end of the range.
+- **Likely finish** is the green band lying on the scope line across the same
+  range.
+
+Where there is no range there is no fan and no band, and the line above the chart
+says why. The chart starts on the day the ambition started, or at its first
+capability where it has no start day. It ends a week past the likely range, or
+four weeks past today where there is none, and never more than 26 weeks past
+today: a range that runs further is cut at the edge, with its end date written
+there.
+
+Each step of either line, the blue bar, the fan and the band has a tooltip, which
+opens on hover or on keyboard focus: the day, what changed and the count after
+it, or, for the fan and the band, the likely range in words. A screen reader hears
+one sentence for the whole chart: how many of how many capabilities are
+delivered, and the likely range or why there is none. The view of each stage
+comes later.
 
 ## Passes
 

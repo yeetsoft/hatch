@@ -21,6 +21,11 @@ namespace Hatch.Api.Tests.E2e;
 /// opens on focus; on the phone the chip stacks above the line and nothing
 /// scrolls sideways. Run at the desktop viewport in Chromium and at the
 /// <c>iPhone 14 Pro</c> profile in WebKit.
+///
+/// HA-2881's too: under that row, one chart of capabilities delivered over time,
+/// drawn for each of the three in the light theme and the dark one. The marks it
+/// holds, their tooltips from the keyboard, its colours, and that it fits the
+/// width with no label over another.
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionProgressPageTests(ITestOutputHelper output)
@@ -35,7 +40,48 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
 
     private const string ProgressSection = ".hatch-ambition-progress";
 
+    private const string Chart = ".hatch-ambition-chart";
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The chart's words, marks, colours and boxes, and the page's width against the viewport's, read in one script so they are one moment.</summary>
+    private const string ChartScript = """
+        () => {
+          const chart = document.querySelector('.hatch-ambition-chart');
+          const all = (selector) => [...(chart?.querySelectorAll(selector) ?? [])];
+          const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height }; };
+          const style = (selector, property) => { const el = chart?.querySelector(selector); return el ? getComputedStyle(el)[property] : null; };
+          const token = (name) => {
+            const probe = document.createElement('span');
+            probe.style.color = `var(${name})`;
+            document.body.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+          };
+          return {
+            sentence: chart?.querySelector('svg')?.getAttribute('aria-label') ?? null,
+            legend: all('.hatch-ambition-chart__legend li').map((li) => li.textContent),
+            marks: all('[tabindex="0"]').map((el) => ({ kind: el.className.split(' ')[0].replace('hatch-ambition-chart__', ''), words: el.getAttribute('aria-label'), box: box(el) })),
+            labels: all('.hatch-ambition-chart__label').map((el) => ({ words: el.textContent, box: box(el) })),
+            ticks: all('.hatch-ambition-chart__tick').map((el) => el.textContent),
+            months: all('.hatch-ambition-chart__month').map((el) => el.textContent),
+            chartBox: chart ? box(chart) : null,
+            plotBox: chart ? box(chart.querySelector('.hatch-ambition-chart__plot')) : null,
+            delivered: style('.hatch-ambition-chart__delivered', 'stroke'),
+            scope: style('.hatch-ambition-chart__scope', 'stroke'),
+            bar: style('.hatch-ambition-chart__bar', 'backgroundColor'),
+            fan: style('.hatch-ambition-chart__fan', 'fill'),
+            band: style('.hatch-ambition-chart__finish', 'backgroundColor'),
+            holds: token('--capability-holds'),
+            inFlight: token('--capability-in-flight'),
+            notStarted: token('--capability-not-started'),
+            ink: token('--ink'),
+            innerWidth: window.innerWidth,
+            scrollWidth: document.documentElement.scrollWidth,
+          };
+        }
+        """;
 
     /// <summary>The sections' titles in page order, the Progress row's words and boxes, and the page's width against the viewport's, read in one script so they are one moment.</summary>
     private const string MeasureScript = """
@@ -101,7 +147,7 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
             var rangeLine = range.GetProperty("lineText").GetString()!;
             Assert.StartsWith("Likely done ", rangeLine);
             Assert.EndsWith(", at the pace so far", rangeLine);
-            Assert.Equal("Epics (0)", range.GetProperty("epicsTitle").GetString());
+            Assert.Equal("Epics (1)", range.GetProperty("epicsTitle").GetString());
             AssertOrder(range);
             AssertRowLayout(range, phone);
 
@@ -115,6 +161,21 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
             Assert.Contains("1 capability was added on ", tip);
             output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-progress-{profileName}-tooltip")}");
 
+            // The chart of the ambition with a range: every mark, and the bar for the one capability in progress.
+            var rangeChart = await DrawChartAsync(harness, deadline, profileName, "range", phone);
+            Assert.Equal(
+                ["Delivered", "Capabilities in the ambition", "In progress", "Today", "Likely finish", "Likely range"],
+                Strings(rangeChart, "legend"));
+            Assert.StartsWith("3 of 4 capabilities are delivered. Likely done ", rangeChart.GetProperty("sentence").GetString());
+            Assert.Equal(["range", "finish", "step", "step", "step", "step", "bar"], Kinds(rangeChart));
+            Assert.StartsWith("+1 capability, ", Assert.Single(rangeChart.GetProperty("labels").EnumerateArray()).GetProperty("words").GetString());
+            Assert.Equal(["0", "1", "2", "3", "4"], Strings(rangeChart, "ticks"));
+
+            // Each tooltip opens from the keyboard: the bar's counts, and the fan's range in words.
+            Assert.Contains("Today: 3 Delivered, 1 In progress, of 4", await FocusAsync(harness, deadline, $"{Chart}__bar"));
+            Assert.Contains("Likely to finish ", await FocusAsync(harness, deadline, $"{Chart}__range"));
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-chart-{profileName}-range-tooltip")}");
+
             // Too early: one of three delivered, so two more are needed before there is a forecast.
             var early = await OpenAsync(harness, deadline, baseUrl, seeded.TooEarly, profileName, "too-early", phone);
             Assert.Equal("Too early to say", early.GetProperty("chipText").GetString());
@@ -122,12 +183,27 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
             AssertOrder(early);
             AssertRowLayout(early, phone);
 
+            // No range, so no fan and no band.
+            var earlyChart = await DrawChartAsync(harness, deadline, profileName, "too-early", phone);
+            Assert.Equal(["Delivered", "Capabilities in the ambition", "Today"], Strings(earlyChart, "legend"));
+            Assert.Equal(["step"], Kinds(earlyChart));
+            Assert.Equal(
+                "1 of 3 capabilities are delivered. Too early to say: 2 more capabilities must be delivered before there is a forecast.",
+                earlyChart.GetProperty("sentence").GetString());
+
             // Complete: its one capability delivered.
             var complete = await OpenAsync(harness, deadline, baseUrl, seeded.Complete, profileName, "complete", phone);
             Assert.Equal("Complete", complete.GetProperty("chipText").GetString());
             Assert.Equal("Every capability is delivered", complete.GetProperty("lineText").GetString());
             AssertOrder(complete);
             AssertRowLayout(complete, phone);
+
+            var completeChart = await DrawChartAsync(harness, deadline, profileName, "complete", phone);
+            Assert.Equal(["Delivered", "Capabilities in the ambition", "Today"], Strings(completeChart, "legend"));
+            Assert.Equal(["step"], Kinds(completeChart));
+            Assert.Equal(
+                "1 of 1 capability is delivered. Every capability is delivered.",
+                completeChart.GetProperty("sentence").GetString());
 
             // Left of the implementation column: no section, and the epics card still reads Epics.
             await harness.GoToAsync(deadline, $"/issues/{seeded.NotStarted}");
@@ -177,6 +253,84 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
         return measured;
     }
 
+    /// <summary>The chart of the open page, drawn in the light theme and then the dark one: measured, screenshotted and checked, and the theme left light.</summary>
+    private async Task<JsonElement> DrawChartAsync(E2eHarness harness, Deadline deadline, string profileName, string label, bool phone)
+    {
+        await harness.WaitForVisibleAsync(deadline, Chart);
+
+        var measured = default(JsonElement);
+        foreach (var theme in new[] { "dark", "light" })
+        {
+            await harness.EvaluateAsync<bool>(
+                deadline, $"setting the {theme} theme", """
+                (theme) => {
+                  document.documentElement.setAttribute('data-theme', theme);
+                  document.activeElement?.blur();
+                  document.querySelector('.hatch-ambition-chart')?.scrollIntoView({ block: 'center' });
+                  return true;
+                }
+                """, theme);
+            measured = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the {label} chart", ChartScript);
+            output.WriteLine($"{profileName} {label} {theme} chart: {measured}");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"ambition-chart-{profileName}-{label}-{theme}")}");
+            AssertFits(measured, phone);
+            AssertChartLayout(measured);
+        }
+
+        return measured;
+    }
+
+    /// <summary>The colours are the capability bar's tokens, the chart and its labels stay inside the plot's width, and no label stands over another.</summary>
+    private static void AssertChartLayout(JsonElement measured)
+    {
+        string? Colour(string name) => measured.GetProperty(name).ValueKind == JsonValueKind.Null ? null : measured.GetProperty(name).GetString();
+        foreach (var (mark, token) in new[] { ("delivered", "holds"), ("scope", "ink"), ("bar", "inFlight"), ("fan", "notStarted"), ("band", "holds") })
+            if (Colour(mark) is { } colour) Assert.Equal(Colour(token), colour);
+
+        var chart = measured.GetProperty("chartBox");
+        var plot = measured.GetProperty("plotBox");
+        Assert.True(chart.GetProperty("right").GetDouble() <= measured.GetProperty("innerWidth").GetDouble() + Tolerance, $"the chart is wider than the page: {measured}");
+        Assert.True(plot.GetProperty("height").GetDouble() > 100, $"the plot has no height: {measured}");
+
+        var labels = measured.GetProperty("labels").EnumerateArray().Select(l => l.GetProperty("box")).ToList();
+        foreach (var label in labels)
+        {
+            Assert.True(label.GetProperty("left").GetDouble() >= plot.GetProperty("left").GetDouble() - Tolerance, $"a label runs off the left of the plot: {measured}");
+            Assert.True(label.GetProperty("right").GetDouble() <= plot.GetProperty("right").GetDouble() + Tolerance, $"a label runs off the right of the plot: {measured}");
+        }
+        for (var i = 1; i < labels.Count; i++)
+            Assert.True(labels[i - 1].GetProperty("right").GetDouble() <= labels[i].GetProperty("left").GetDouble() + Tolerance, $"two labels run into each other: {measured}");
+
+        // A label may reach past today, where the likely range lies on the same line.
+        foreach (var band in measured.GetProperty("marks").EnumerateArray().Where(m => m.GetProperty("kind").GetString() == "finish").Select(m => m.GetProperty("box")))
+            foreach (var label in labels)
+                Assert.False(Overlaps(label, band), $"a label stands over the likely range: {measured}");
+    }
+
+    private static bool Overlaps(JsonElement a, JsonElement b) =>
+        a.GetProperty("left").GetDouble() < b.GetProperty("right").GetDouble() - Tolerance
+        && b.GetProperty("left").GetDouble() < a.GetProperty("right").GetDouble() - Tolerance
+        && a.GetProperty("top").GetDouble() < b.GetProperty("bottom").GetDouble() - Tolerance
+        && b.GetProperty("top").GetDouble() < a.GetProperty("bottom").GetDouble() - Tolerance;
+
+    /// <summary>Focuses a mark and returns what its tooltip then says.</summary>
+    private async Task<string> FocusAsync(E2eHarness harness, Deadline deadline, string selector)
+    {
+        await deadline.BoundAsync($"focusing {selector}", () => harness.Page!.Locator(selector).FocusAsync());
+        await harness.WaitForVisibleAsync(deadline, ".hatch-callout");
+        var tip = await harness.EvaluateAsync<string>(
+            deadline, "reading the tooltip", "() => [...document.querySelectorAll('.hatch-callout')].map((c) => c.textContent).join(' | ')");
+        output.WriteLine($"{selector} tooltip: {tip}");
+
+        return tip;
+    }
+
+    private static string?[] Strings(JsonElement measured, string name) =>
+        measured.GetProperty(name).EnumerateArray().Select(e => e.GetString()).ToArray();
+
+    private static string?[] Kinds(JsonElement measured) =>
+        measured.GetProperty("marks").EnumerateArray().Select(m => m.GetProperty("kind").GetString()).ToArray();
+
     /// <summary>The order: header card, Progress, then the ambition's own Description.</summary>
     private static void AssertOrder(JsonElement measured)
     {
@@ -216,8 +370,8 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
     /// <summary>
     /// The implementation column ticked, then four ambitions, each with a
     /// capability or more. The first has four capabilities, three delivered 20,
-    /// 12 and 5 days ago, the fourth added 10 days ago, and was started 30 days
-    /// ago. The second has three, one delivered 5 days ago. The third has one,
+    /// 12 and 5 days ago, the fourth added 10 days ago and served by an open
+    /// epic, and was started 30 days ago. The second has three, one delivered 5 days ago. The third has one,
     /// delivered 3 days ago. The first three are moved into the implementation
     /// column; the fourth stays where it was filed, left of it.
     /// </summary>
@@ -239,6 +393,8 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
         var delivered = new Dictionary<long, DateTimeOffset>();
         var added = new Dictionary<long, DateTimeOffset>();
         var started = new Dictionary<string, DateTimeOffset>();
+        // Ambition key to its last capability.
+        var last = new Dictionary<string, long>();
 
         async Task<IssueDto> FileAsync(string title, int[] heldDaysAgo, int capabilities, int startedDaysAgo, int? lastAddedDaysAgo = null)
         {
@@ -249,6 +405,7 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
             {
                 var capability = (await PostAsync<CapabilityCreateRequest, CapabilityDto>(
                     http, $"/api/issues/{ambition.Key}/capabilities", new($"{title}, part {i + 1}", "Look at it and count"))).Id;
+                last[ambition.Key] = capability;
                 if (lastAddedDaysAgo is { } ago && i == capabilities - 1) added[capability] = now.AddDays(-ago);
                 if (i >= heldDaysAgo.Length) continue;
 
@@ -271,6 +428,13 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
             var moveText = await move.Content.ReadAsStringAsync();
             Assert.True(move.IsSuccessStatusCode, $"POST /api/issues/{ambition.Key}/move answered {(int)move.StatusCode}: {moveText}");
         }
+
+        // An open epic serving the one capability of the first still to be delivered, so it is in progress.
+        var epic = await PostAsync<IssueCreateRequest, IssueDto>(
+            http, "/api/issues", new(project.Id, "epic", "A form for orders", null, range.Key, null, null));
+        using var served = await http.PutAsJsonAsync($"/api/issues/{epic.Key}/serves", new IssueServesWriteRequest([last[range.Key]]), Web);
+        var servedText = await served.Content.ReadAsStringAsync();
+        Assert.True(served.IsSuccessStatusCode, $"PUT /api/issues/{epic.Key}/serves answered {(int)served.StatusCode}: {servedText}");
 
         // Put every date back, as the report's own case does: the verdicts and the events they came from.
         using var scope = services.CreateScope();

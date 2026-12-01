@@ -41,6 +41,10 @@ const progress = (over: Partial<AmbitionProgress> = {}): AmbitionProgress =>
     },
     moved: { kind: 'sooner', days: -12 },
     because: [{ day: '2026-11-21', added: 2, removed: 0 }],
+    startedAt: '2026-11-01T12:00:00Z',
+    deliveries: [{ day: '2026-11-10', count: 3, capabilities: [], landed: [] }],
+    scopeSteps: [{ at: '2026-11-01T12:00:00Z', scope: 4 }],
+    capabilities: [],
     ...over,
   }) as AmbitionProgress;
 
@@ -62,9 +66,19 @@ describe('AmbitionProgressSection', () => {
   it('leaves the chip to a screen reader, and describes it by its tooltip', () => {
     const html = render();
 
-    expect(html).not.toContain('role="img"');
+    /* The row alone: the chart under it names itself as pictures. */
+    expect(html.slice(0, html.indexOf('hatch-ambition-chart'))).not.toContain('role="img"');
     expect(html).not.toMatch(/hatch-ambition-chip"[^>]*aria-hidden/);
     expect(html).toContain('tabindex="0"');
+  });
+
+  it('draws the chart under the row, with its sentence', () => {
+    const html = render();
+
+    expect(html.indexOf('hatch-ambition-chart')).toBeGreaterThan(html.indexOf('hatch-ambition-progress__line'));
+    expect(html).toContain(
+      'aria-label="3 of 4 capabilities are delivered. Likely done 9 – 12 Dec, at the pace so far."',
+    );
   });
 
   it('keeps its own storage key and the shared section class', () => {
@@ -88,6 +102,7 @@ describe('AmbitionProgressSection', () => {
 
     expect(html).toContain('Loading…');
     expect(html).not.toContain('hatch-ambition-progress"');
+    expect(html).not.toContain('hatch-ambition-chart');
   });
 
   it('says the read failed, and nothing else', () => {
@@ -96,6 +111,7 @@ describe('AmbitionProgressSection', () => {
     expect(html).toContain('text-danger');
     expect(html).toContain('It did not load');
     expect(html).not.toContain('Loading…');
+    expect(html).not.toContain('hatch-ambition-chart');
   });
 
   it('says why there is no range', () => {

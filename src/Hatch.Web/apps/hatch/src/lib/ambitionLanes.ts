@@ -30,10 +30,10 @@ export const LEGEND = [
 
 /** How far the axis runs before the earliest start, and past today or the
     latest range drawn. */
-const MARGIN_DAYS = 7;
+export const MARGIN_DAYS = 7;
 
 /** The furthest the axis runs past today, however late a range falls: 26 weeks. */
-const CAP_DAYS = 182;
+export const CAP_DAYS = 182;
 
 /** A dot's width in px, `--sp-6`, and the room left between two. Two dots whose
     middles are closer than this would touch, and are drawn as one. */
