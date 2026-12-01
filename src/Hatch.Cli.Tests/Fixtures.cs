@@ -41,7 +41,8 @@ public static class Fixtures
         int? wipLimit = null, string? stalledWhy = null, int statusId = 3,
         string? preApproval = null, string? preApprovalFrom = null,
         string? localModel = null, string? localModelFrom = null,
-        IReadOnlyList<LandingDto>? landings = null) =>
+        IReadOnlyList<LandingDto>? landings = null,
+        string specification = "", string? specificationWrittenBy = null, string? specificationWrittenByKind = null) =>
         new(
             Key: key, ProjectId: 1, ProjectKey: "AER", Type: type, Title: title, Description: description,
             StatusId: statusId, Rank: 1000, ParentKey: parentKey, ChildKeys: [], DependsOnKeys: [], DependentKeys: [],
@@ -54,7 +55,9 @@ public static class Fixtures
             PreApprovalFrom: preApprovalFrom,
             LocalModel: localModel ?? LocalModelLevels.NoneName,
             LocalModelFrom: localModelFrom,
-            WipLimit: wipLimit, StalledWhy: stalledWhy, Landings: landings);
+            WipLimit: wipLimit, StalledWhy: stalledWhy, Landings: landings,
+            Specification: specification, SpecificationWrittenBy: specificationWrittenBy,
+            SpecificationWrittenByKind: specificationWrittenByKind);
 
     public static IssueCardDto Card(string key, string type = "task", string title = "A child", int statusId = 3) =>
         new(key, "AER", type, title, statusId, 1000, null, null, null);

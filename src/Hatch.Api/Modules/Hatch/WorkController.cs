@@ -912,7 +912,7 @@ public class WorkController(
             HopKinds.Under => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("under", parent?.Key))),
             HopKinds.SendBack => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(
                 from, target, ("sendback", true),
-                ("length", issue.Description.Length), ("limit", playbook?.BriefLimit))),
+                ("length", IssueBrief.Length(issue)), ("limit", playbook?.BriefLimit))),
             HopKinds.Approve => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("preapproved", true))),
             HopKinds.Close when closedByNoCodeSetting => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("approved", "nocode"), ("nocode", true))),
             HopKinds.Close when closedBySetting => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("approved", "setting"))),

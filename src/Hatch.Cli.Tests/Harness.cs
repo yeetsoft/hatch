@@ -542,6 +542,9 @@ public sealed class FakeWorkspace
     /// <summary>Every <c>Since</c>, as the paths it was asked about, in order.</summary>
     public List<IReadOnlyList<string>> SinceAsked { get; } = [];
 
+    /// <summary>Every <c>Since</c>, as the date it was asked from, in order.</summary>
+    public List<DateTimeOffset> SinceAt { get; } = [];
+
     /// <summary>What <c>ReadBlob</c> answers, per checkout/trunk/path - absent unless a test says.</summary>
     public Dictionary<(string Path, string Trunk, string BlobPath), BlobRead> BlobsFor { get; } = [];
 
@@ -663,6 +666,7 @@ public sealed class FakeWorkspace
         {
             owner.Calls.Add($"since {path}");
             owner.SinceAsked.Add(paths);
+            owner.SinceAt.Add(at);
             return owner.SinceFor.GetValueOrDefault(path) ?? [];
         }
 

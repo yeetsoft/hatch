@@ -265,6 +265,13 @@ again; a launcher at version 2 or less needs one last download to get that. A ru
 `--no-restart` or `--once`, or one run from a checkout by `scripts/hatch.sh` or
 `scripts\hatch.ps1`, never changes build this way.
 
+A runner older than the build that hands a session the Specification reads the
+`description` and nothing else, and works from it. Where a ticket has a
+Specification, that runner is handed the person's own words rather than the
+Specification, and its prompt says nothing of either. The board measures the
+brief limit against the Specification regardless, so the two can disagree about
+what a session was given until the runner is on the new build.
+
 ## Links an older `hatch` wrote
 
 A pull request, a preemption comment or a `hatch work` read-out names an issue

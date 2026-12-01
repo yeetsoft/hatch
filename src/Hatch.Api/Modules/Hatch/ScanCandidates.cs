@@ -121,7 +121,8 @@ internal static class ScanCandidates
     private static Expression<Func<EfHatchIssue, Read>> BuildWithLength()
     {
         var issue = Columns.Parameters[0];
-        var length = Expression.Property(Expression.Property(issue, nameof(EfHatchIssue.Description)), nameof(string.Length));
+        // The brief's length is the rule in IssueBrief, rebound to this lambda's parameter.
+        var length = new ParameterReplacer(IssueBrief.LengthOf.Parameters[0], issue).Visit(IssueBrief.LengthOf.Body)!;
         var body = Expression.MemberInit(
             Expression.New(typeof(Read)),
             Expression.Bind(typeof(Read).GetProperty(nameof(Read.Row))!, Columns.Body),
@@ -129,7 +130,12 @@ internal static class ScanCandidates
         return Expression.Lambda<Func<EfHatchIssue, Read>>(body, issue);
     }
 
-    /// <summary>The rows, in the order <paramref name="ordered"/> gave them, and each one's description length in characters.</summary>
+    private sealed class ParameterReplacer(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : node;
+    }
+
+    /// <summary>The rows, in the order <paramref name="ordered"/> gave them, and each one's brief length in characters.</summary>
     internal sealed record Rows(List<EfHatchIssue> Issues, IReadOnlyDictionary<long, int> Characters);
 
     /// <summary>
@@ -167,9 +173,10 @@ internal static class ScanCandidates
     }
 
     /// <summary>
-    /// Loads the description of each row whose brief could be over the limit that
-    /// applies to it, in one statement, and none otherwise. .NET counts UTF-16
-    /// units and Postgres counts characters, so a description of n characters is
+    /// Loads the description and the specification of each row whose brief (see
+    /// <see cref="IssueBrief"/>) could be over the limit that applies to it, in
+    /// one statement, and none otherwise. .NET counts UTF-16
+    /// units and Postgres counts characters, so a brief of n characters is
     /// between n and 2n long to the folds: <c>2n &lt;= ceiling</c> can never be over.
     /// The text, where it is loaded, gives the exact length the sentence prints.
     /// </summary>
@@ -192,11 +199,15 @@ internal static class ScanCandidates
         var ids = needed.Select(i => i.Id).ToList();
         var text = await db.Issues.AsNoTracking()
             .Where(i => ids.Contains(i.Id))
-            .Select(i => new { i.Id, i.Description })
+            .Select(i => new { i.Id, i.Description, i.Specification })
             .ToListAsync(ct);
-        var byId = text.ToDictionary(t => t.Id, t => t.Description);
+        var byId = text.ToDictionary(t => t.Id);
         foreach (var issue in needed)
-            if (byId.TryGetValue(issue.Id, out var description)) issue.Description = description;
+        {
+            if (!byId.TryGetValue(issue.Id, out var read)) continue;
+            issue.Description = read.Description;
+            issue.Specification = read.Specification;
+        }
     }
 
     /// <summary>

@@ -765,6 +765,25 @@ public sealed class LifecycleTests
     }
 
     [Fact]
+    public async Task A_dry_run_on_an_issue_holding_both_texts_prints_the_specification_as_the_brief()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1", issue: Fixtures.Issue(
+                "AER-1", description: "The person's own words.", specification: "What the session is to build.",
+                specificationWrittenBy: "a-runner", specificationWrittenByKind: "key")));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.Contains("The ticket's Specification, written by a session:", printed, StringComparison.Ordinal);
+        Assert.Contains("The person's own description is on the ticket too; `hatch show AER-1` prints both.", printed, StringComparison.Ordinal);
+        Assert.Contains("What the session is to build.", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("The person's own words.", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("would only print it again", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_lost_lease_puts_the_tree_back_and_writes_nothing()
     {
         using var h = new Harness();
@@ -1376,6 +1395,54 @@ public sealed class LifecycleTests
         Assert.Contains("Deps: drop postgres", prompt);
         Assert.Contains("On purpose.", prompt);
         Assert.Equal([".hatch/dependencies.json"], Assert.Single(h.Workspace.SinceAsked));
+    }
+
+    [Fact]
+    public async Task A_brief_that_is_a_specification_is_dated_by_its_last_respecified_event()
+    {
+        using var h = new Harness();
+        var respecified = DateTimeOffset.Parse("2026-11-20T00:00:00Z");
+        var redescribed = DateTimeOffset.Parse("2026-11-25T00:00:00Z");
+        var work = Fixtures.Work(
+            "AER-1", from: "In Review",
+            issue: Fixtures.Issue(
+                "AER-1", description: "No path here.", specification: "Add to `.hatch/dependencies.json`.",
+                specificationWrittenByKind: "key")) with { Kind = WorkKinds.Advance };
+        Board(h, work: work);
+        h.Wire.Json("GET", "/api/issues/AER-1/events", new[]
+        {
+            new IssueEventDto(3, "somebody", "redescribed", null, redescribed),
+            new IssueEventDto(2, "somebody", "respecified", null, respecified),
+            new IssueEventDto(1, "somebody", "created", null, DateTimeOffset.UnixEpoch),
+        });
+        h.Workspace.Entry = (path, _) => On(path);
+        h.Workspace.SinceFor[h.Root] = Landed();
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Equal([".hatch/dependencies.json"], Assert.Single(h.Workspace.SinceAsked));
+        Assert.Equal(respecified, Assert.Single(h.Workspace.SinceAt));
+    }
+
+    [Fact]
+    public async Task A_brief_that_is_a_description_is_still_dated_by_its_last_redescribed_event()
+    {
+        using var h = new Harness();
+        var respecified = DateTimeOffset.Parse("2026-11-20T00:00:00Z");
+        var redescribed = DateTimeOffset.Parse("2026-11-25T00:00:00Z");
+        Board(h, work: Naming());
+        h.Wire.Json("GET", "/api/issues/AER-1/events", new[]
+        {
+            new IssueEventDto(3, "somebody", "respecified", null, respecified),
+            new IssueEventDto(2, "somebody", "redescribed", null, redescribed),
+            new IssueEventDto(1, "somebody", "created", null, DateTimeOffset.UnixEpoch),
+        });
+        h.Workspace.Entry = (path, _) => On(path);
+        h.Workspace.SinceFor[h.Root] = Landed();
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Equal(redescribed, Assert.Single(h.Workspace.SinceAt));
     }
 
     [Fact]

@@ -180,13 +180,14 @@ public sealed class Lifecycle(Runtime runtime)
     /// events read that fails or finds no date, and paths nothing touched.
     /// </summary>
     /// <remarks>
-    /// The brief's time is its last description edit, else its creation - never
+    /// The brief's time is the last edit of the text handed over as the brief - the
+    /// Specification where it has one, else the description - else its creation - never
     /// <see cref="IssueDto.UpdatedAt"/>, which any move between columns bumps.
     /// </remarks>
     public async Task<IReadOnlyList<RepoSince>> SinceAsync(WorkDto work, Checkouts.Choice chosen, CancellationToken ct)
     {
         if (work.Kind != WorkKinds.Advance) return [];
-        if (BriefPaths.Extract(work.Issue.Description) is not { Count: > 0 } paths) return [];
+        if (BriefPaths.Extract(Briefs.Text(work.Issue)) is not { Count: > 0 } paths) return [];
 
         IReadOnlyList<IssueEventDto> events;
         try
@@ -198,7 +199,9 @@ public sealed class Lifecycle(Runtime runtime)
             return [];
         }
 
-        var set = (events.FirstOrDefault(e => e.Kind == "redescribed") ?? events.FirstOrDefault(e => e.Kind == "created"))?.At;
+        // The brief is the Specification where there is one, so it was set when that was last written.
+        var setBy = Briefs.HasSpecification(work.Issue) ? "respecified" : "redescribed";
+        var set = (events.FirstOrDefault(e => e.Kind == setBy) ?? events.FirstOrDefault(e => e.Kind == "created"))?.At;
         if (set is not { } at) return [];
 
         var found = new List<RepoSince>();

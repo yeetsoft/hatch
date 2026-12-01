@@ -1065,6 +1065,88 @@ public sealed class PromptTests
         Assert.Contains("file the excess as new sibling tasks under the same parent", prompt, StringComparison.Ordinal);
     }
 
+    // ---- The brief is the Specification where the issue has one ----
+
+    [Fact]
+    public void A_specification_a_session_wrote_is_the_brief_and_says_so()
+    {
+        var work = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue(
+                "AER-12", description: "The person's words.", specification: "The Specification text.",
+                specificationWrittenBy: "a-runner", specificationWrittenByKind: "key"));
+
+        var prompt = Prompt.Compose(work);
+
+        var ticket = prompt.IndexOf("## The ticket", StringComparison.Ordinal);
+        var reaching = prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal);
+        var specification = prompt.IndexOf("The Specification text.", StringComparison.Ordinal);
+        Assert.True(ticket < specification && specification < reaching, "the Specification is under ## The ticket");
+        Assert.DoesNotContain("The person's words.", prompt, StringComparison.Ordinal);
+        Assert.Contains("The ticket's Specification, written by a session:\n", prompt, StringComparison.Ordinal);
+        Assert.Contains("The person's own description is on the ticket too; `hatch show AER-12` prints both.\n", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("`hatch show` would only print it again", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_specification_a_person_edited_says_a_person_did()
+    {
+        var work = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue(
+                "AER-12", description: "The person's words.", specification: "The Specification text.",
+                specificationWrittenBy: "somebody", specificationWrittenByKind: "person"));
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.Contains("The Specification text.", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("The person's words.", prompt, StringComparison.Ordinal);
+        Assert.Contains("The ticket's Specification, last edited by a person:\n", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_specification_with_no_named_writer_names_none()
+    {
+        var work = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", specification: "The Specification text."));
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.Contains("The ticket's Specification:\n", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("written by a session", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("edited by a person", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_issue_with_no_specification_gets_the_prompt_it_always_did()
+    {
+        var work = Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", description: "The brief."));
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.DoesNotContain("Specification", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("The person's own description is on the ticket too", prompt, StringComparison.Ordinal);
+        Assert.Contains(
+            "MOVING_LINE\n\nThe brief.\n\n".Replace("MOVING_LINE", "moving:   In Progress -> In Review"),
+            prompt, StringComparison.Ordinal);
+        Assert.Contains(
+            "The key is already in the environment.\nThe ticket above is the brief exactly as it stands - `hatch show` would only print it again.\n\n```",
+            prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_brief_limit_sentence_reads_the_specifications_length_not_the_descriptions()
+    {
+        var work = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue(
+                "AER-12", description: new string('x', 6214), specification: new string('y', 1500)),
+            nextBriefLimit: 8000);
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.Contains(
+            "The next increment reads a brief of at most 8,000 characters; this one is 1,500.",
+            prompt, StringComparison.Ordinal);
+    }
+
     // ---- HA-1205: the next row's brief limit, alongside this one's length ----
 
     [Fact]

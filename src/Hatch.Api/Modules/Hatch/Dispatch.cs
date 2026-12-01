@@ -3492,8 +3492,8 @@ public sealed class Dispatch(
             return new Blocking($"sent back {sendBackStreak} times in a row, at this board's limit of " +
                    $"{claimed.Claims!.StallResumeLimit} - held for a person now, not sent back again", BlockedKinds.Person);
 
-        if (playbook?.BriefLimit is { } limit && family.Children(issue.Id).Count == 0 && issue.Description.Length > limit)
-            return new Blocking($"its brief is {issue.Description.Length.ToString("N0", CultureInfo.InvariantCulture)} characters, " +
+        if (playbook?.BriefLimit is { } limit && family.Children(issue.Id).Count == 0 && IssueBrief.Length(issue) > limit)
+            return new Blocking($"its brief is {IssueBrief.Length(issue).ToString("N0", CultureInfo.InvariantCulture)} characters, " +
                    $"and this move is spawned on at most {limit.ToString("N0", CultureInfo.InvariantCulture)} - cut it into tasks first", BlockedKinds.Other);
 
         if (repoSourced is { Fold: { } fold }) return new Blocking(fold, BlockedKinds.Other);
@@ -3676,7 +3676,7 @@ public sealed class Dispatch(
     {
         if (playbook?.BriefLimit is not { } limit) return false;
         if (family.Children(issue.Id).Count != 0) return false;
-        if (issue.Description.Length <= limit) return false;
+        if (IssueBrief.Length(issue) <= limit) return false;
         if (Columns.SendBack(statuses) is not { } sendBack) return false;
 
         var board = Columns.Board(statuses);

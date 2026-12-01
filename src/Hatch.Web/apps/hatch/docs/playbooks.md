@@ -158,7 +158,8 @@ cancels the session outright, the same as a lost lease, because a budget
 crossed twice over is not a decision left for the session itself to make.
 
 **The brief limit** is the one that moves a ticket rather than spending
-against it. A childless issue whose description is longer than its matched
+against it. A childless issue whose brief - its Specification where it has one,
+its description where it has none - is longer than its matched
 row's brief limit is never dispatched under that row: the sendback hop carries
 it back instead, with no session and nothing spent, to the column that feeds
 the one where code gets written, because a brief that long has not been cut
