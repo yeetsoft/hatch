@@ -37,6 +37,20 @@ public class GooseFindingBugControllerTests
     }
 
     [Fact]
+    public async Task TheBugsDescription_NamesNoWriter_ItIsTheBoardsOwnText()
+    {
+        var h = await NewAsync();
+        var finding = await h.FindingAsync("train-ready", "AER", "AER-12", h.ProjectId);
+
+        Value(await h.Bug.PostBug(finding.Id, null, default));
+
+        var bug = await h.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.NotEmpty(bug.Description);
+        Assert.Null(bug.DescriptionWrittenBy);
+        Assert.Null(bug.DescriptionWrittenByKind);
+    }
+
+    [Fact]
     public async Task Filing_StoresTheBugOnTheFinding()
     {
         var h = await NewAsync();

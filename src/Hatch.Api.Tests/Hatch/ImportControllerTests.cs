@@ -37,6 +37,24 @@ public class ImportControllerTests
     }
 
     [Fact]
+    public async Task AnImportedIssue_NamesTheCallerAsItsDescriptionsWriter_OnlyWhereItHasOne()
+    {
+        var h = await NewAsync();
+
+        await h.ImportAsync("pjm.md", Plan);
+
+        var issues = h.Db.Issues.AsNoTracking().ToList();
+        Assert.NotEmpty(issues);
+        Assert.All(issues, i =>
+        {
+            Assert.Equal(string.IsNullOrWhiteSpace(i.Description) ? null : "Nathan", i.DescriptionWrittenBy);
+            Assert.Equal(string.IsNullOrWhiteSpace(i.Description) ? null : "person", i.DescriptionWrittenByKind);
+            Assert.Null(i.SpecificationWrittenBy);
+        });
+        Assert.Contains(issues, i => i.DescriptionWrittenBy == "Nathan");
+    }
+
+    [Fact]
     public async Task EachIssue_HangsUnderTheOneAboveIt()
     {
         var h = await NewAsync();

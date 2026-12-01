@@ -388,10 +388,11 @@ public class IssuesController(
     /// not a change from anything. <paramref name="setBy"/> is the person who
     /// chose the levels, written only beside a level above none or normal: the
     /// trunk-failure bug and the weave file with none, so theirs never cross a
-    /// project line.
+    /// project line. <paramref name="boardWrote"/> says the description is text
+    /// the board composed itself, so no writer is named over it.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null)
+        IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type) is { } invalid) return BadRequest(invalid);
@@ -504,6 +505,9 @@ public class IssuesController(
                 CreatedAt = now,
                 UpdatedAt = now,
             };
+
+            if (!boardWrote)
+                IssueTextWriters.SetDescription(issue, await IssueTextWriters.CallerAsync(caller, ct), issue.Description);
 
             // The mint and the issue in one SaveChanges. NextIssueNumber is a
             // concurrency token, so a second request that read the same number
@@ -945,6 +949,11 @@ public class IssuesController(
 
         var events = new List<EfHatchIssueEvent>();
 
+        // Asked only when a text is changing, so an edit of anything else pays no read.
+        var writer = edit.Description is not null || edit.Specification is not null
+            ? await IssueTextWriters.CallerAsync(caller, ct)
+            : default;
+
         if (edit.Title is { Length: > 0 } title && title != issue.Title)
         {
             events.Add(Event(actor, EfHatchIssueEvent.Retitled, new { from = issue.Title, to = title }, now));
@@ -955,6 +964,7 @@ public class IssuesController(
         {
             events.Add(Event(actor, EfHatchIssueEvent.Redescribed, new { from = issue.Description, to = description }, now));
             issue.Description = description;
+            IssueTextWriters.SetDescription(issue, writer, description);
         }
 
         // The specification is a text of its own: a change writes its own event,
@@ -963,6 +973,7 @@ public class IssuesController(
         {
             events.Add(Event(actor, EfHatchIssueEvent.Respecified, new { from = issue.Specification, to = specification }, now));
             issue.Specification = specification;
+            IssueTextWriters.SetSpecification(issue, writer, specification);
         }
 
         if (edit.Type is { } type && type != issue.Type)

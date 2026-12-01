@@ -58,6 +58,7 @@ public class IssueAttachmentsController(HatchContext db, TimeProvider time, ICal
             At = now,
         });
         issue.Description = to;
+        IssueTextWriters.SetDescription(issue, await IssueTextWriters.CallerAsync(caller, ct), to);
         issue.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 

@@ -155,6 +155,7 @@ public class ImportController(HatchContext db, IActorDirectory actors, PlanImpor
 
         var columns = PlanColumns.From(statuses);
         var actor = await caller.ActorNameAsync(ct);
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
         var now = time.GetUtcNow();
 
         for (var attempt = 1; ; attempt++)
@@ -192,6 +193,8 @@ public class ImportController(HatchContext db, IActorDirectory actors, PlanImpor
                     CreatedBy = actor,
                     CreatedAt = now,
                     UpdatedAt = now,
+                    DescriptionWrittenBy = string.IsNullOrWhiteSpace(description) ? null : writer.Name,
+                    DescriptionWrittenByKind = string.IsNullOrWhiteSpace(description) ? null : writer.Kind,
                     // Creation has no previous column, so a null `from` and
                     // `current`: a terminal landing is stamped closed at `now`.
                     ClosedAt = Columns.ClosedAt(null, status, now, null),
