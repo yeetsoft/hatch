@@ -245,17 +245,20 @@ public class ScanReadsNoDescriptionTests
 
     // ---- What the SQL may say ----
 
-    /// <summary><c>length(i."Description")</c>, the one place the candidate read names the column.</summary>
-    private static readonly Regex LengthOfDescription = new(
-        @"length\(\w+\.""Description""\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    /// <summary>
+    /// <c>length(i."Specification")</c> or <c>length(i."Description")</c>: the one place the candidate read names either
+    /// column, in the <c>CASE</c> that is the brief's length (<see cref="IssueBrief.LengthOf"/>).
+    /// </summary>
+    private static readonly Regex LengthOfText = new(
+        @"length\(\w+\.""(Description|Specification)""\)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>A statement that selects the text: the column outside <c>length()</c>.</summary>
     private static bool IsTextRead(ReadCounter.Statement s) =>
-        LengthOfDescription.Replace(s.Sql, "").Contains("\"Description\"", StringComparison.Ordinal);
+        LengthOfText.Replace(s.Sql, "").Contains("\"Description\"", StringComparison.Ordinal);
 
-    /// <summary>A statement that names the specification column at all.</summary>
+    /// <summary>A statement that selects the specification text: the column outside <c>length()</c>.</summary>
     private static bool NamesSpecification(ReadCounter.Statement s) =>
-        s.Sql.Contains("\"Specification\"", StringComparison.Ordinal);
+        LengthOfText.Replace(s.Sql, "").Contains("\"Specification\"", StringComparison.Ordinal);
 
     /// <summary>
     /// No statement selects the search vector. No statement selects the text, bar
@@ -370,13 +373,16 @@ public class ScanReadsNoDescriptionTests
         void File(EfHatchProject project, string title, string description, EfHatchStatus status, ref int n)
         {
             n++;
+            // A specification is the brief wherever there is one, so only the first row carries one: a short one, which
+            // leaves what every row does with its limit as it was, and still shows the column coming through the routes.
+            var specification = title == "short" ? SpecificationOf(title) : "";
             db.Issues.Add(new EfHatchIssue
             {
-                ProjectId = project.Id, Number = n, Type = "story", Title = title, Description = description, Specification = SpecificationOf(title), StatusId = status.Id,
+                ProjectId = project.Id, Number = n, Type = "story", Title = title, Description = description, Specification = specification, StatusId = status.Id,
                 Rank = 1024L * ++rank, CreatedBy = "bo", CreatedAt = Now.AddDays(-30), UpdatedAt = Now.AddDays(-1),
             });
             descriptions[$"{project.Key}-{n}"] = description;
-            specifications[$"{project.Key}-{n}"] = SpecificationOf(title);
+            specifications[$"{project.Key}-{n}"] = specification;
         }
 
         foreach (var (title, description, inDoing) in Rows) File(aer, title, description, inDoing ? doing : todo, ref number);

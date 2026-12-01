@@ -52,8 +52,15 @@ public static class Prompt
         if (issue.DueAt is { Length: > 0 }) lines.Add($"due:      {issue.DueAt}");
 
         lines.Add("");
-        lines.Add(issue.Description.Length > 0
-            ? issue.Description
+        var briefIsSpecification = Briefs.HasSpecification(issue);
+        if (briefIsSpecification)
+        {
+            lines.Add(SpecificationIs(issue.SpecificationWrittenByKind));
+            lines.Add($"The person's own description is on the ticket too; `hatch show {key}` prints both.");
+            lines.Add("");
+        }
+        lines.Add(Briefs.Text(issue).Length > 0
+            ? Briefs.Text(issue)
             : "_No description. That is itself worth noting on the ticket._");
         lines.Add("");
 
@@ -67,7 +74,7 @@ public static class Prompt
         {
             lines.Add("## How long the brief may be");
             lines.Add("");
-            lines.Add($"The next increment reads a brief of at most {limit.ToString("N0", CultureInfo.InvariantCulture)} characters; this one is {issue.Description.Length.ToString("N0", CultureInfo.InvariantCulture)}.");
+            lines.Add($"The next increment reads a brief of at most {limit.ToString("N0", CultureInfo.InvariantCulture)} characters; this one is {Briefs.Length(issue).ToString("N0", CultureInfo.InvariantCulture)}.");
             lines.Add("The board sends a longer description back for another analysis session, so write");
             lines.Add("the brief under that - and where the plan will not fit, cut it into child tasks");
             lines.Add("that each do.");
@@ -265,9 +272,22 @@ public static class Prompt
             staysPut: issue.Type == "ambition" && work.FromStatus.Id == work.ToStatus?.Id && work.Answering is null
                 && work.Changing is null,
             answering: work.Answering, changing: work.Changing, shaping: work.Shaping is not null,
-            readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList()));
+            readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
+            briefIsSpecification: briefIsSpecification));
         return string.Join('\n', lines);
     }
+
+    /// <summary>
+    /// The line above a Specification handed over as the brief: whether a
+    /// session wrote it or a person last edited it, and neither where the read
+    /// names no writer.
+    /// </summary>
+    internal static string SpecificationIs(string? writtenByKind) => writtenByKind switch
+    {
+        "key" => "The ticket's Specification, written by a session:",
+        "person" => "The ticket's Specification, last edited by a person:",
+        _ => "The ticket's Specification:",
+    };
 
     /// <summary>
     /// What a question's level means for the session building past it - the
@@ -930,12 +950,17 @@ public static class Prompt
         bool asksReleaseNote = false, string? issueType = null, bool startsHere = false,
         bool deniesGitWrites = false, bool offersNoCode = true, string? releaseNoteFor = null,
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
-        WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false) =>
+        WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
+        bool briefIsSpecification = false) =>
     [
         "## Reaching Hatch",
         "",
         $"Run these from the repository root{WhichRoot(repositories)}. The key is already in the environment.",
-        "The ticket above is the brief exactly as it stands - `hatch show` would only print it again.",
+        // Where the brief is the Specification, `hatch show` prints the person's
+        // description beside it, so it is no longer only the brief again.
+        ..(briefIsSpecification
+            ? Array.Empty<string>()
+            : new[] { "The ticket above is the brief exactly as it stands - `hatch show` would only print it again." }),
         "",
         "```",
         $"hatch comments {key}          the comments alone, since the brief above is already current",

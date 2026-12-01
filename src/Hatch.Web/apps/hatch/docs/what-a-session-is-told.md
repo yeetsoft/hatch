@@ -27,7 +27,22 @@ runner writes them. Only some appear on any one prompt; each says when.
 Always. The key, the type and the title; the move, which reads as an advance
 from one column to another, as resolving conflicts with the trunk, or as fixing
 a failing build; the parent and the ready and due dates, where the ticket has
-them; and then the description, which is the brief.
+them; and then the brief.
+
+The brief is the ticket's Specification where it has one, and its description
+where it has none. A ticket with no Specification gets the prompt it always
+did. Where there is one, two lines stand above it:
+
+- A line saying whose text it is: `The ticket's Specification, written by a
+  session:` where a session last wrote it, `The ticket's Specification, last
+  edited by a person:` where a person did, and `The ticket's Specification:`
+  where the board names no writer.
+- A line saying the person's own description is on the ticket too, and that
+  `hatch show KEY` prints both.
+
+The person's description does not ride along in the prompt. The brief limit
+bounds what a prompt carries, and two texts would let one ticket cost twice what
+the limit allows; a session that needs the person's words runs `hatch show`.
 
 ### Principles
 
@@ -202,9 +217,11 @@ and 10 paths, and a path nothing touched adds nothing.
 
 The section says plainly that the brief predates those commits, so a change it
 asks for that undoes one of them is a question for the operator
-(`hatch ask`), not an instruction to follow. The brief's date is its last
-description edit, or its creation if it was never edited; a move between
-columns does not change it. Where the board's events cannot be read, there is
+(`hatch ask`), not an instruction to follow. The paths are read from the text
+handed over as the brief. Its date is the last time that text was written: the
+last `respecified` event where the brief is the Specification, otherwise the
+last description edit, or the ticket's creation if it was never edited; a move
+between columns does not change it. Where the board's events cannot be read, there is
 no section rather than a guess.
 
 ### Its children
@@ -276,7 +293,9 @@ its plan.
 Always. The `hatch` commands a session makes, to be run from the repository
 root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `depends`, `dangerous`, and `api` for
 everything else. The key is already in the environment, and the brief above is already
-current, so there is no `show`. Two things change it:
+current, so there is no `show`: the prompt says `hatch show` would only print it
+again. Where the brief is the Specification that sentence is left off, because
+`hatch show` prints the person's description beside it. Two things change it:
 
 - On a check's column, `hatch verdict` stands where `start` and `move` would,
   because a check ends with a verdict, not a move.
