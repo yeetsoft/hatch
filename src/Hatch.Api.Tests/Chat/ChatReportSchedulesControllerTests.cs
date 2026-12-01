@@ -51,7 +51,7 @@ public class ChatReportSchedulesControllerTests
         Assert.Equal("friday", saved.Weekday);
         Assert.Equal("09:00", saved.At);
         Assert.Equal("Europe/Berlin", saved.TimeZone);
-        Assert.Equal("client", saved.WrittenFor);
+        Assert.Equal("client", saved.Written);
         Assert.Equal("Root", saved.SetBy);
         Assert.Equal(Now, saved.SetAt);
         Assert.Equal(FridayNineInBerlin, saved.NextPostAt);
@@ -68,7 +68,7 @@ public class ChatReportSchedulesControllerTests
         Assert.Equal("monday", replaced.Weekday);
         Assert.Equal("17:30", replaced.At);
         Assert.Equal("America/New_York", replaced.TimeZone);
-        Assert.Equal("team", replaced.WrittenFor);
+        Assert.Equal("team", replaced.Written);
         Assert.Equal(Now.AddDays(3), replaced.SetAt);
 
         // Sat 12-05 12:00Z; the next Monday 17:30 in New York (-5) is Mon 12-07 22:30Z, and four weeks cover 27 days back from its day.
@@ -171,8 +171,8 @@ public class ChatReportSchedulesControllerTests
     [InlineData(1, "friday", "09:00", "Mars/Olympus_Mons", "client", "the server does not know a time zone called Mars/Olympus_Mons")]
     [InlineData(1, "friday", "09:00", "", "client", "timeZone must name a time zone, such as Europe/Berlin")]
     [InlineData(1, "friday", "09:00", null, "client", "timeZone must name a time zone, such as Europe/Berlin")]
-    [InlineData(1, "friday", "09:00", "Europe/Berlin", "boss", "writtenFor must be client or team")]
-    [InlineData(1, "friday", "09:00", "Europe/Berlin", null, "writtenFor must be client or team")]
+    [InlineData(1, "friday", "09:00", "Europe/Berlin", "boss", "written must be client or team")]
+    [InlineData(1, "friday", "09:00", "Europe/Berlin", null, "written must be client or team")]
     public async Task EachBadField_IsABadRequest_ThatSaysWhatIsWrong_AndSavesNothing(
         int? every, string? weekday, string? at, string? timeZone, string? writtenFor, string sentence)
     {

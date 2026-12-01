@@ -1385,7 +1385,7 @@ export const getReportNextPost = (
 };
 export const postReportNow = (
   roomId: number,
-  body: { writtenFor: 'client' | 'team'; every: number; timeZone: string; attachPdf: boolean },
+  body: { written: 'client' | 'team'; every: number; timeZone: string; attachPdf: boolean },
 ) =>
   fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/report`, { method: 'POST', ...asJson(body) });
 

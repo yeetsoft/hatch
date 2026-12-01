@@ -139,7 +139,7 @@ export function ReportScheduleForm({
               weekday: f.weekday,
               at: f.at,
               timeZone: zone,
-              writtenFor: f.writtenFor,
+              written: f.written,
               attachPdf: f.attachPdf,
             });
           } else {
@@ -177,7 +177,7 @@ export function ReportScheduleForm({
         const f = fields[row.roomId];
         try {
           const answer = await postReportNow(row.roomId, {
-            writtenFor: f.writtenFor,
+            written: f.written,
             every: f.every,
             timeZone: zone,
             attachPdf: f.attachPdf,

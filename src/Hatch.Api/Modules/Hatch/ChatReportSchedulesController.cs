@@ -71,7 +71,7 @@ public partial class ChatReportSchedulesController(
     {
         if (await RowAsync(id, ct) is null) return NotFound();
 
-        var (asked, refusal) = Validate(request.Every, request.Weekday, request.At, request.TimeZone, request.WrittenFor, withWrittenFor: true);
+        var (asked, refusal) = Validate(request.Every, request.Weekday, request.At, request.TimeZone, request.Written, withWrittenFor: true);
         if (asked is null) return BadRequest(refusal);
 
         var now = time.GetUtcNow();
@@ -181,8 +181,8 @@ public partial class ChatReportSchedulesController(
     [RequireAdmin]
     public async Task<ActionResult<ChatReportPostedDto>> PostReport(int id, ChatReportPostRequest request, CancellationToken ct)
     {
-        var who = request.WrittenFor?.Trim().ToLowerInvariant();
-        if (who is not ("client" or "team")) return BadRequest(WrittenForRefusal);
+        var who = request.Written?.Trim().ToLowerInvariant();
+        if (who is not ("client" or "team")) return BadRequest(WrittenRefusal);
         if (EveryRefusal(request.Every) is { } everyRefusal) return BadRequest(everyRefusal);
         var (zone, name, zoneRefusal) = ZoneOf(request.TimeZone);
         if (zone is null) return BadRequest(zoneRefusal);
@@ -222,7 +222,7 @@ public partial class ChatReportSchedulesController(
         return new ChatReportPostedDto(true);
     }
 
-    private const string WrittenForRefusal = "writtenFor must be client or team";
+    private const string WrittenRefusal = "written must be client or team";
 
     private static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
 
@@ -249,7 +249,7 @@ public partial class ChatReportSchedulesController(
     /// <summary>
     /// Checks the fields in the order the schedule reads, and says what is wrong
     /// with the first that fails, in a sentence. The preview has no
-    /// <c>writtenFor</c> to check, and says so with <paramref name="withWrittenFor"/>.
+    /// <c>written</c> to check, and says so with <paramref name="withWrittenFor"/>.
     /// </summary>
     private static (Asked? Asked, string? Refusal) Validate(
         int? every, string? weekday, string? at, string? timeZone, string? writtenFor, bool withWrittenFor)
@@ -266,7 +266,7 @@ public partial class ChatReportSchedulesController(
         if (zone is null) return (null, zoneRefusal);
 
         var who = writtenFor?.Trim().ToLowerInvariant();
-        if (withWrittenFor && who is not ("client" or "team")) return (null, WrittenForRefusal);
+        if (withWrittenFor && who is not ("client" or "team")) return (null, WrittenRefusal);
 
         return (new Asked(new ReportScheduleSpec(every!.Value, (DayOfWeek)day, TimeOnly.ParseExact(clock, "HH:mm"), zone), name!, who ?? ""), null);
     }

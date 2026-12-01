@@ -151,7 +151,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
         weekday: f.weekday,
         at: f.at,
         timeZone: zone,
-        writtenFor: f.writtenFor,
+        written: f.written,
         attachPdf: f.attachPdf,
       }),
     );
