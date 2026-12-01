@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   UNDESCRIBED_TITLE,
+  briefOf,
   bugColumnName,
   closedFindings,
   evidenceLines,
@@ -254,6 +255,22 @@ describe('ordering', () => {
     const runs = [run({ id: 1, lastRanAt: ago(30) }), run({ id: 2, lastRanAt: ago(1) }), run({ id: 3, lastRanAt: ago(10) })];
     expect(runsNewestFirst(runs).map((r) => r.id)).toEqual([2, 3, 1]);
     expect(runsNewestFirst([])).toEqual([]);
+  });
+});
+
+describe('briefOf', () => {
+  it('reads the Specification where the bug has one', () => {
+    expect(briefOf({ description: 'what the person wrote', specification: 'what Hatch wrote' })).toBe('what Hatch wrote');
+  });
+
+  it('reads the description where the Specification is empty or only white space', () => {
+    expect(briefOf({ description: 'what the person wrote', specification: '' })).toBe('what the person wrote');
+    expect(briefOf({ description: 'what the person wrote', specification: '  \n ' })).toBe('what the person wrote');
+  });
+
+  it('reads the description of a bug from a board that sends no Specification', () => {
+    const older = { description: 'what the person wrote' } as Parameters<typeof briefOf>[0];
+    expect(briefOf(older)).toBe('what the person wrote');
   });
 });
 

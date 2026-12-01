@@ -181,6 +181,13 @@ export const runsNewestFirst = (runs: GooseRun[]): GooseRun[] =>
 export const bugColumnName = (statuses: Status[], issue: Pick<Issue, 'statusId'>): string | null =>
   statuses.find((s) => s.id === issue.statusId)?.name ?? null;
 
+/**
+ * The text a bug's card reads as its brief: the Specification where there is one, and the
+ * description where there is none. White space alone counts as none.
+ */
+export const briefOf = (issue: Pick<Issue, 'description' | 'specification'>): string =>
+  (issue.specification ?? '').trim() !== '' ? issue.specification : issue.description;
+
 /** One session's report on a bug: what it said it did, when, and which runner. */
 export interface SessionReport {
   id: number;

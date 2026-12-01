@@ -802,6 +802,8 @@ export interface Issue {
   type: IssueType;
   title: string;
   description: string;
+  /** What Hatch has to say about the issue, beside the person's description. Empty where there is none. */
+  specification: string;
   statusId: number;
   rank: number;
   parentKey: string | null;

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getEvents, getIssue, getStatuses, getWorkLog } from '../api/client';
 import { message } from '../lib/errors';
-import { agoWords, bugColumnName, sessionReports } from '../lib/goose';
+import { agoWords, briefOf, bugColumnName, sessionReports } from '../lib/goose';
 import { ProseClamp } from './ProseClamp';
 import type { Issue, IssueEvent, Status, WorkLogEntry } from '../types';
 
@@ -17,9 +17,9 @@ interface Loaded {
  * What came of a finding handed to an agent: the bug's key and column, the
  * brief it was filed with, and what each session on it reported.
  *
- * Nothing here is stored for the finding. The brief is the bug's description,
- * the reports are its work log, and the runner is read off the event that
- * released each session - see `sessionReports`.
+ * Nothing here is stored for the finding. The brief is the bug's Specification, or its
+ * description where it has none - see `briefOf`. The reports are its work log, and the
+ * runner is read off the event that released each session - see `sessionReports`.
  *
  * Reads again whenever `refreshed` changes, which is the page's own poll, and
  * keeps what it drew meanwhile so the region does not blink.
@@ -50,6 +50,7 @@ export function GooseFindingBug({ bugKey, refreshed, now }: { bugKey: string; re
 
   const column = bugColumnName(loaded.statuses, loaded.issue);
   const reports = sessionReports(loaded.entries, loaded.events);
+  const brief = briefOf(loaded.issue);
 
   return (
     <section className="hatch-goose-bug" aria-label={`Bug ${bugKey}`}>
@@ -59,10 +60,10 @@ export function GooseFindingBug({ bugKey, refreshed, now }: { bugKey: string; re
       </h4>
 
       <h5 className="hatch-goose-label">The brief</h5>
-      {loaded.issue.description.trim() === '' ? (
+      {brief.trim() === '' ? (
         <p className="hatch-goose-note">The bug has no description.</p>
       ) : (
-        <ProseClamp source={loaded.issue.description} limit={4} />
+        <ProseClamp source={brief} limit={4} />
       )}
 
       <h5 className="hatch-goose-label">What each session reported</h5>

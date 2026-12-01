@@ -31,6 +31,7 @@ const issue = (over: Partial<Issue> = {}): Issue => ({
   type: 'task',
   title: 'A task',
   description: '',
+  specification: '',
   statusId: 1,
   rank: 0,
   parentKey: null,

@@ -57,7 +57,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
     /// a story beneath the epic folds nothing: the walk only goes up.
     ///
     /// <para>A row also says what the ambition is for, what waits on the reader and what it
-    /// has cost. <c>summary</c> is <see cref="AmbitionSummary.Of"/> of the description.
+    /// has cost. <c>summary</c> is <see cref="AmbitionSummary.Of"/> of the Specification, or of the description where there is none.
     /// <c>decisions</c> counts the open hold-level questions on the ambition and on everything
     /// beneath it that the reader may see: other levels, answered questions and ones on closed
     /// issues are left out, and <paramref name="projectId"/> does not narrow it, as it does not
@@ -101,6 +101,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 i.WipLimit,
                 i.BudgetUsd,
                 i.Description,
+                i.Specification,
             })
             .ToListAsync(ct);
         if (ambitions.Count == 0) return Array.Empty<AmbitionRowDto>();
@@ -181,7 +182,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                     e.Serves,
                     e.Why is not null,
                     e.Why)).ToList(),
-                AmbitionSummary.Of(a.Description),
+                AmbitionSummary.Of(IssueTexts.Chosen(a.Description, a.Specification)),
                 decisions.GetValueOrDefault(a.Id),
                 budget,
                 priorities.Disclose(a.Id).ChildBeyondScope,
@@ -270,13 +271,13 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
             .OrderBy(i => i.Status!.SortOrder)
             .ThenBy(i => i.Rank)
             .ThenBy(i => i.Id)
-            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.StartedAt })
+            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.Specification, i.StartedAt })
             .ToListAsync(ct);
         if (ambitions.Count == 0) return Array.Empty<AmbitionProgressDto>();
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
         var subjects = ambitions
-            .Select(a => new AmbitionReads.ProgressSubject(a.Id, a.ProjectId, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, start))
+            .Select(a => new AmbitionReads.ProgressSubject(a.Id, a.ProjectId, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(IssueTexts.Chosen(a.Description, a.Specification)), a.StartedAt, start))
             .ToList();
 
         return (await Reads.ProgressRowsAsync(priorities, subjects, end, readAt, offsetMinutes, ct)).Rows.ToArray();

@@ -1233,6 +1233,26 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
+    public async Task Pr_with_a_url_writes_each_issues_specification_where_it_has_one_and_its_description_where_it_has_none()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("PATCH", "/api/issues/AER-12", Fixtures.Issue(
+            "AER-12", "task", "The task", "task brief", parentKey: "AER-11", pullRequestUrl: PrUrl, statusId: 3,
+            specification: "task specification"));
+        h.Wire.Json("GET", "/api/issues/AER-11", Fixtures.Issue(
+            "AER-11", "story", "The story", "story brief", parentKey: "AER-10", statusId: 3, specification: "  \n "));
+        h.Wire.Json("GET", "/api/issues/AER-10", Fixtures.Issue(
+            "AER-10", "epic", "The epic", "epic brief", statusId: 3));
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).PrAsync(["AER-12", PrUrl], default));
+
+        Assert.True(PullRequestEnvelopeReader.TryRead(Assert.Single(h.Forge.BodyEdits).Body, out var envelope, out _));
+        Assert.Equal(PullRequestEnvelope.CurrentVersion, envelope!.Version);
+        Assert.Equal(["task specification", "story brief", "epic brief"], envelope.Chain.Select(i => i.Description));
+    }
+
+    [Fact]
     public async Task Pr_with_a_url_a_second_time_leaves_one_envelope_and_the_rest_of_the_body_alone()
     {
         using var h = new CliHarness();

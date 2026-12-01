@@ -451,7 +451,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
             .OrderBy(i => i.Status!.SortOrder)
             .ThenBy(i => i.Rank)
             .ThenBy(i => i.Id)
-            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.StatusId })
+            .Select(i => new { i.Id, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Description, i.Specification, i.StatusId })
             .ToListAsync(ct);
         if (candidates.Count == 0) return [];
 
@@ -475,7 +475,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
             if (stage is not (AmbitionStage.Ready or AmbitionStage.Shaping)) continue;
 
             coming.Add(new AmbitionReportComingDto(
-                IssueKey.Format(c.ProjectKey, c.Number), c.ProjectKey, c.Title, stage, capabilities, AmbitionSummary.Of(c.Description)));
+                IssueKey.Format(c.ProjectKey, c.Number), c.ProjectKey, c.Title, stage, capabilities, AmbitionSummary.Of(IssueTexts.Chosen(c.Description, c.Specification))));
         }
 
         return coming;
@@ -543,6 +543,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
                 i.Number,
                 i.Title,
                 i.Description,
+                i.Specification,
                 i.StatusId,
                 i.StartedAt,
                 i.CreatedAt,
@@ -566,7 +567,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
                 var begun = sinceStart ? AmbitionProgress.StartOfDay(a.StartedAt ?? a.CreatedAt, offsetMinutes) : start;
 
                 return new ProgressSubject(
-                    a.Id, a.ProjectId, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(a.Description), a.StartedAt, begun > end ? end : begun);
+                    a.Id, a.ProjectId, a.ProjectKey, a.Number, a.Title, AmbitionSummary.Of(IssueTexts.Chosen(a.Description, a.Specification)), a.StartedAt, begun > end ? end : begun);
             })
             .ToList();
 
