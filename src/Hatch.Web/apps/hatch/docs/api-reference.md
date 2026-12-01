@@ -346,7 +346,7 @@ an `IssueCardDto` carries it, not just this one.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a key that attaches a file to a person's description. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the description is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), text the board composed itself (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. They are last on `IssueDto` and default to null, and a scan reads them |
+| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the description is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), text the board composed itself (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. They are last on `IssueDto` and default to null, and a scan reads them |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
 | POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. It never touches `description` or writes `redescribed`, and a key is not refused - nor is a person. `POST /issues` and the bulk edit take none |
@@ -739,9 +739,11 @@ sentence, one over 500 characters, a comment that is not a question on the issue
 question with no answer, an issue with no ambition above it at any depth, and a sentence
 already a bullet under the ambition's `## Principles` heading, compared trimmed and
 without case. It appends `- <sentence>` after the last bullet under that heading, adding
-the heading itself when the ambition's description has none, and writes two events on the
-ambition in the one save: `redescribed`, payload `{ from, to }` as any description edit
-writes, and `principle_promoted`, payload `{ questionId, issueKey, principle }`. An
+the heading itself when the text has none. The text is the ambition's Specification where
+it has one, with the person named as its last writer, and its description where it has
+none. It writes two events on the ambition in the one save: `respecified` for the
+Specification or `redescribed` for the description, payload `{ from, to }` as any edit of
+that text writes, and `principle_promoted`, payload `{ questionId, issueKey, principle }`. An
 unknown key is a `404`.
 
 Every write here leaves an event carrying the caller's name as the actor, so
@@ -1154,7 +1156,7 @@ whose body is the sentence saying why, and the server logs it once as a warning.
 | GET | `/attachments` | key | Describes the files named in `ids`, in the order asked |
 | GET | `/attachments/{id}` | key | Downloads one, always as a file under its stored name |
 | POST | `/attachments` | key | Uploads one file (multipart `file`, up to 25 MB), linked to a project with `projectId`; a key's upload must name one |
-| POST | `/issues/{key}/attachments` | key | Uploads one file (multipart `file`, up to 25 MB) onto the issue: stored under its project, linked at the end of its description |
+| POST | `/issues/{key}/attachments` | key | Uploads one file (multipart `file`, up to 25 MB) onto the issue: stored under its project, linked at the end of the Specification where the caller is a key and of the description where it is a person |
 | DELETE | `/attachments/{id}` | **person** | Removes one |
 | GET | `/images/{id}` | key | The inline view of an attachment that is an image |
 | POST | `/import/preview` | key | What uploaded `.md` files would become; reads/writes nothing |
@@ -1190,9 +1192,10 @@ not a valid type. The name is the last path segment of the one sent, cut to
 `nosniff`, so a file labelled `text/html` is saved and never rendered.
 `POST /issues/{key}/attachments` looks the issue up first, so an unknown or
 out-of-scope key is a 404 with or without a file; no file, an empty file, a file
-over 25 MB and a link that would pass the description length limit are each a
-400 with nothing stored; the change is logged as a redescribe under the
-caller's name. Any size over the limit is answered
+over 25 MB and a link that would pass the length limit of the text it is written to
+are each a 400 with nothing stored. A key's link ends the Specification and is logged
+as `respecified`; a person's ends the description and is logged as `redescribed`, each
+under the caller's name. Any size over the limit is answered
 `That file is larger than 25 MB.`, and a multipart body far over it is refused
 before the issue is looked up.
 `GET /attachments` takes `ids` as a comma-separated list: it leaves out an id
@@ -1898,7 +1901,7 @@ claim may go without a word; null inherits the server's quiet lapse) and
 `MaxRunSeconds` (seconds a session may run before it is cut off; null means no
 limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a row a session runs on to answer one question; the match never returns it, and a row is never also a check, a row that works out changes or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
 `WorksOutChanges` (a row a session runs on to work out what a change to an ambition does to its epics in flight; the match never returns it, and a row is never also a check, a row that answers questions or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
-`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, description and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
+`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, Specification and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
 `Source` - `"board"` or `"project"`, by whether `ProjectId` names one - and
 `UnreachableReason`.
 `UnreachableReason` is read-only and null wherever the dispatcher could pick

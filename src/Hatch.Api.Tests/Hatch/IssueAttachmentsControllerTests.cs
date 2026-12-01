@@ -13,7 +13,8 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// A file uploaded onto an issue: stored under the issue's project, linked at
-/// the end of its description in the same save. Who may reach the route is held
+/// the end of a text in the same save: a key's link ends the Specification, a
+/// person's ends the description. Who may reach the route is held
 /// by <c>AdminSurfaceTests</c> and the scope matrix, so these test the action.
 /// </summary>
 public class IssueAttachmentsControllerTests
@@ -129,12 +130,14 @@ public class IssueAttachmentsControllerTests
 
         Value(await w.PostAsync(key, Pdf, "report.pdf", "application/pdf"));
 
-        Assert.Equal("hatch", (await w.Db.IssueEvents.SingleAsync()).Actor);
+        var evt = await w.Db.IssueEvents.SingleAsync();
+        Assert.Equal("hatch", evt.Actor);
+        Assert.Equal(EfHatchIssueEvent.Respecified, evt.Kind);
         Assert.Null((await w.Db.Attachments.SingleAsync()).CreatedById);
     }
 
     [Fact]
-    public async Task AKeysUpload_BecomesTheDescriptionsLastWriter_OverAPersonsText()
+    public async Task AKeysUpload_LinksFromTheSpecification_AndLeavesAPersonsDescriptionAlone()
     {
         var w = await NewAsync(person: false);
         var key = await w.IssueAsync("A person's words.");
@@ -143,11 +146,51 @@ public class IssueAttachmentsControllerTests
         row.DescriptionWrittenByKind = "person";
         await w.Db.SaveChangesAsync();
 
-        Value(await w.PostAsync(key, Pdf, "report.pdf", "application/pdf"));
+        var dto = Value(await w.PostAsync(key, Pdf, "report.pdf", "application/pdf"));
 
         var read = await w.Db.Issues.AsNoTracking().SingleAsync();
-        Assert.Equal("hatch", read.DescriptionWrittenBy);
-        Assert.Equal("key", read.DescriptionWrittenByKind);
+        Assert.Equal("A person's words.", read.Description);
+        Assert.Equal("Nathan", read.DescriptionWrittenBy);
+        Assert.Equal("person", read.DescriptionWrittenByKind);
+        Assert.Equal($"[report.pdf](/api/attachments/{dto.Id})", read.Specification);
+        Assert.Equal("hatch", read.SpecificationWrittenBy);
+        Assert.Equal("key", read.SpecificationWrittenByKind);
+    }
+
+    [Fact]
+    public async Task AKeysUpload_OntoASpecification_AppendsAfterOneBlankLine_AndRecordsFromAndTo()
+    {
+        var w = await NewAsync(person: false);
+        var key = await w.IssueAsync("Text.");
+        var row = await w.Db.Issues.SingleAsync();
+        row.Specification = "Hatch's words.";
+        await w.Db.SaveChangesAsync();
+
+        var dto = Value(await w.PostAsync(key, Pdf, "report.pdf", "application/pdf"));
+
+        var read = await w.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal($"Hatch's words.\n\n[report.pdf](/api/attachments/{dto.Id})", read.Specification);
+        var payload = JsonDocument.Parse((await w.Db.IssueEvents.SingleAsync()).Payload!).RootElement;
+        Assert.Equal("Hatch's words.", payload.GetProperty("from").GetString());
+        Assert.Equal(read.Specification, payload.GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public async Task APersonsUpload_LeavesTheSpecificationAlone()
+    {
+        var w = await NewAsync(person: true);
+        var key = await w.IssueAsync("Text.");
+        var row = await w.Db.Issues.SingleAsync();
+        row.Specification = "Hatch's words.";
+        await w.Db.SaveChangesAsync();
+
+        var dto = Value(await w.PostAsync(key, Pdf, "report.pdf", "application/pdf"));
+
+        var read = await w.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal($"Text.\n\n[report.pdf](/api/attachments/{dto.Id})", read.Description);
+        Assert.Equal("Hatch's words.", read.Specification);
+        Assert.Equal("person", read.DescriptionWrittenByKind);
+        Assert.Equal(EfHatchIssueEvent.Redescribed, (await w.Db.IssueEvents.SingleAsync()).Kind);
     }
 
     [Fact]
@@ -265,6 +308,29 @@ public class IssueAttachmentsControllerTests
             result,
             $"That file's link would make the description longer than {EfHatchIssue.MaxDescriptionLength} characters.",
             description);
+    }
+
+    [Fact]
+    public async Task ASpecificationTheLinkWouldPushPastTheLimit_Is400WithItsSentence_AndNothingChanges()
+    {
+        var w = await NewAsync(person: false);
+        var key = await w.IssueAsync("Text.");
+        var specification = new string('x', EfHatchIssue.MaxSpecificationLength - 10);
+        var row = await w.Db.Issues.SingleAsync();
+        row.Specification = specification;
+        await w.Db.SaveChangesAsync();
+
+        var result = await w.PostAsync(key, Pdf, "report.pdf", "application/pdf");
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(
+            $"That file's link would make the specification longer than {EfHatchIssue.MaxSpecificationLength} characters.",
+            bad.Value);
+        Assert.Empty(w.Db.Attachments);
+        Assert.Empty(w.Db.IssueEvents);
+        var read = await w.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal(specification, read.Specification);
+        Assert.Equal("Text.", read.Description);
     }
 
     // ---- Append ----

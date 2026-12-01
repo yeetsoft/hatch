@@ -9,7 +9,8 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// A file put onto an issue: stored under the issue's project and linked at the
-/// end of its description, in one save.
+/// end of a text, in one save. A key's link ends the Specification; a person's
+/// ends the description.
 /// </summary>
 [ApiController]
 [Route("api/issues/{key}/attachments")]
@@ -21,8 +22,8 @@ public class IssueAttachmentsController(HatchContext db, TimeProvider time, ICal
     /// is judged, so an unknown or out-of-scope key is a 404 whatever the
     /// request holds, short of a body the server cuts off for its size:
     /// <see cref="RefuseOversizeUploadAttribute"/> refuses that one before the
-    /// lookup. Two uploads at once can race on the description, as two edits of
-    /// it can.
+    /// lookup. Two uploads at once can race on the text they write, as two edits
+    /// of it can.
     /// </summary>
     /// <remarks>
     /// <paramref name="file"/> is nullable for the reason given on
@@ -42,23 +43,36 @@ public class IssueAttachmentsController(HatchContext db, TimeProvider time, ICal
         var (row, refusal) = await AttachmentsController.ReadAsync(file, issue.ProjectId, await caller.PersonIdAsync(ct), now, ct);
         if (row is null) return BadRequest(refusal);
 
-        var from = issue.Description;
-        var to = Append(from, AmbitionShape.Link(new ShapeFile(row.Id, row.FileName, row.ContentType)));
-        if (to.Length > EfHatchIssue.MaxDescriptionLength)
-            return BadRequest($"That file's link would make the description longer than {EfHatchIssue.MaxDescriptionLength} characters.");
+        var link = AmbitionShape.Link(new ShapeFile(row.Id, row.FileName, row.ContentType));
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
+        var byKey = writer.Kind == ActorKind.Key;
 
-        var actor = await caller.ActorNameAsync(ct);
+        // A key's link goes into the Specification, which is Hatch's text; a
+        // person's goes into the description, which is theirs.
+        var from = byKey ? issue.Specification : issue.Description;
+        var to = Append(from, link);
+        var limit = byKey ? EfHatchIssue.MaxSpecificationLength : EfHatchIssue.MaxDescriptionLength;
+        if (to.Length > limit)
+            return BadRequest($"That file's link would make the {(byKey ? "specification" : "description")} longer than {limit} characters.");
 
         db.Attachments.Add(row);
         issue.Events.Add(new EfHatchIssueEvent
         {
-            Actor = actor,
-            Kind = EfHatchIssueEvent.Redescribed,
+            Actor = writer.Name,
+            Kind = byKey ? EfHatchIssueEvent.Respecified : EfHatchIssueEvent.Redescribed,
             Payload = JsonSerializer.Serialize(new { from, to }),
             At = now,
         });
-        issue.Description = to;
-        IssueTextWriters.SetDescription(issue, await IssueTextWriters.CallerAsync(caller, ct), to);
+        if (byKey)
+        {
+            issue.Specification = to;
+            IssueTextWriters.SetSpecification(issue, writer, to);
+        }
+        else
+        {
+            issue.Description = to;
+            IssueTextWriters.SetDescription(issue, writer, to);
+        }
         issue.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
