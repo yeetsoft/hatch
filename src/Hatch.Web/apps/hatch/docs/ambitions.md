@@ -247,10 +247,10 @@ the chip stacks above the line, and nothing scrolls sideways.
 
 ### Reading the chart
 
-Under the row, one chart shows the capabilities delivered over time against the
-capabilities the ambition holds. It counts capabilities, never percentages:
-whole numbers stand up the side and months run along the bottom. The legend under
-it names each mark the chart draws.
+Under the switch, set to **Over time**, one chart shows the capabilities
+delivered over time against the capabilities the ambition holds. It counts
+capabilities, never percentages: whole numbers stand up the side and months run
+along the bottom. The legend under it names each mark the chart draws.
 
 - **Delivered** is the green step line, tinted beneath. It runs from the day the
   ambition started to today and steps up on each day capabilities were delivered.
@@ -281,8 +281,48 @@ Each step of either line, the blue bar, the fan and the band has a tooltip, whic
 opens on hover or on keyboard focus: the day, what changed and the count after
 it, or, for the fan and the band, the likely range in words. A screen reader hears
 one sentence for the whole chart: how many of how many capabilities are
-delivered, and the likely range or why there is none. The view of each stage
-comes later.
+delivered, and the likely range or why there is none.
+
+### The stage view
+
+Under the likely-finish line is a switch, **Over time | By stage**, and under it
+the view it is set to. The chip and the line show in both views. A first visit shows Over time,
+the chart above. The browser remembers the choice, and it holds for every
+ambition.
+
+**By stage** is five columns, in this order: Not started, Planned, Building, In
+review and Delivered. Each is headed with how many capabilities stand in it. A
+column with none is still drawn and says "No capabilities". Each capability is a
+card in the column of its stage, in position order, with its number in a dot and
+its short name. The first of these that is true puts a capability in its column:
+
+- **Delivered.** Its newest verdict is holds, whatever its epics say.
+- **Not started.** No open epic serves it.
+- **In review.** An open epic serving it stands in the review column, or in a
+  column to its right.
+- **Building.** An open epic serving it stands in the implementation column, or
+  in a column to its right.
+- **Planned.** An open epic serves it and none has reached the implementation
+  column.
+
+Where several open epics serve one capability, the furthest of them decides.
+
+The dot is the one on a [report card](#reading-a-card), in the same colour for the
+same state. A capability [waiting on a decision](#the-state-of-each-capability) has an
+amber card and dot in whichever column it stands, and the card says "Waiting on a
+decision".
+
+Hovering a card, or reaching it with Tab, opens a tooltip headed with its number,
+such as "Capability 3", that names by title each open epic serving it. With no
+such epic it says "Delivered. No open epic serves it." for a delivered
+capability, and "No open epic serves it yet." otherwise.
+
+The counts agree with the header card's [bar](#the-capability-bar). Delivered is
+what the bar counts as holding, and Not started is what it counts as not started.
+Planned, Building and In review together are what it counts as in flight and as
+waiting on a person, and the amber cards are the ones waiting. On a phone the
+columns stack, each under its heading, and nothing scrolls sideways. Light and
+dark both use the capability bar's own colours.
 
 ## Passes
 
