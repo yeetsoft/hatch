@@ -47,6 +47,15 @@ public class DescriptionWriteAuditTests
         [("QuestionPromoteController", "ambition.Description = to;")] = (1,
             "A person's promotion of a principle onto an ambition with no Specification. A key is refused "
             + "before anything is read."),
+        [("IssueTextWriters", "Description = issue.Description,")] = (1,
+            "Writes the breakdown row's own copy of the description as filed, not the issue's. The issue's "
+            + "description is read, never assigned."),
+        [("IssueTextWriters", "Description = description,")] = (1,
+            "Writes the breakdown row's own copy of the description a session was handed, not the issue's. "
+            + "The issue's description is left as it is."),
+        [("IssueTextWriters", "row.Description = description;")] = (1,
+            "Refreshes the breakdown row's copy of the description a session was handed. It is a record about "
+            + "the issue, and the issue's own description is not touched."),
         [("ScanCandidates", "issue.Description = read.Description;")] = (2,
             "Fills an untracked scan row with the text an answer needs. It is never attached to the context, "
             + "so nothing is saved."),

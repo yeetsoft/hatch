@@ -537,6 +537,7 @@ public class IssuesController(
             object createdPayload = new { type = issue.Type, title = issue.Title };
             issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
             db.Issues.Add(issue);
+            IssueTextWriters.RecordFiled(db, issue);
 
             try
             {
@@ -975,6 +976,11 @@ public class IssuesController(
             ? await IssueTextWriters.CallerAsync(caller, ct)
             : default;
 
+        // The description as it stands before this request, taken ahead of the
+        // description block: one request may change both texts, and the
+        // breakdown records the description the Specification was written from.
+        var descriptionBefore = issue.Description;
+
         if (edit.Title is { Length: > 0 } title && title != issue.Title)
         {
             events.Add(Event(actor, EfHatchIssueEvent.Retitled, new { from = issue.Title, to = title }, now));
@@ -995,6 +1001,23 @@ public class IssuesController(
             events.Add(Event(actor, EfHatchIssueEvent.Respecified, new { from = issue.Specification, to = specification }, now));
             issue.Specification = specification;
             IssueTextWriters.SetSpecification(issue, writer, specification);
+
+            // What Hatch remembers of the last breakdown - see IssueTextWriters.
+            // Judged by the column the issue stood in when the request arrived:
+            // the column change, if any, is staged further down.
+            if (string.IsNullOrWhiteSpace(specification))
+                await IssueTextWriters.RemoveBreakdownAsync(db, issue.Id, ct);
+            else if (writer.Kind == ActorKind.Key)
+            {
+                var board = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
+                if (Columns.LeftOfImplementation(board, issue.StatusId))
+                {
+                    var handed = await IssueTextWriters.HandedDescriptionAsync(db, claims, issue, actor, descriptionBefore, now, ct);
+                    await IssueTextWriters.RecordKeyRespecifiedAsync(db, issue, handed, ct);
+                }
+            }
+            else
+                await IssueTextWriters.MarkChangedByPersonAsync(db, issue.Id, ct);
         }
 
         if (edit.Type is { } type && type != issue.Type)

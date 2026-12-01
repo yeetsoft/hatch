@@ -362,6 +362,35 @@ public class ColumnsTests
         Assert.False(Columns.AtOrPastImplementation(board, done.Id));
     }
 
+    [Fact]
+    public void LeftOfImplementation_IsTrueOnlyOnTheBoardAndLeftOfTheColumnWhereCodeIsWritten()
+    {
+        var todo = S(1, "To Do", 10);
+        var doing = S(2, "Doing", 20);
+        var parked = S(3, "Parked", 30, deferred: true);
+        var review = S(4, "Review", 40);
+        var done = S(5, "Done", 50, terminal: true);
+        var board = new List<EfHatchStatus> { todo, doing, parked, review, done };
+
+        Assert.True(Columns.LeftOfImplementation(board, todo.Id));
+        Assert.False(Columns.LeftOfImplementation(board, doing.Id));
+        Assert.False(Columns.LeftOfImplementation(board, review.Id));
+        Assert.False(Columns.LeftOfImplementation(board, done.Id));
+        Assert.False(Columns.LeftOfImplementation(board, parked.Id));
+        Assert.False(Columns.LeftOfImplementation(board, 99));
+    }
+
+    [Fact]
+    public void NoImplementationColumn_NothingIsLeftOfIt()
+    {
+        var review = S(1, "Review", 10);
+        var done = S(2, "Done", 20, terminal: true);
+        var board = new List<EfHatchStatus> { review, done };
+
+        Assert.False(Columns.LeftOfImplementation(board, review.Id));
+        Assert.False(Columns.LeftOfImplementation(board, done.Id));
+    }
+
     const string Never = " - this row can never run";
 
     [Fact]

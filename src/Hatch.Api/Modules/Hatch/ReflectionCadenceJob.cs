@@ -81,6 +81,7 @@ public class ReflectionCadenceJob(HatchContext db, RankService ranks, TimeProvid
                 current.NextIssueNumber++;
                 current.ReflectionLastPeriodStart = windowEnd;
                 db.Issues.Add(issue);
+                IssueTextWriters.RecordFiled(db, issue);
 
                 try
                 {

@@ -372,6 +372,30 @@ public class QuestionPromoteTests
     }
 
     [Fact]
+    public async Task APromoteIntoTheSpecification_MarksTheBreakdownChangedByAPerson_AndLeavesItsTexts()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        await h.SetSpecificationByKeyAsync(ambition, "## Principles\n\n- from the Specification");
+        var issueId = (await h.Db.Issues.SingleAsync(i => i.Title == "a ambition")).Id;
+        h.Db.IssueBreakdowns.Add(new EfHatchIssueBreakdown
+        {
+            IssueId = issueId, Description = "the words it was written from", Specification = "## Principles\n\n- from the Specification",
+        });
+        await h.Db.SaveChangesAsync();
+        var id = await h.AskAsync(ambition, "Which way?");
+        await h.AnswerAsync(ambition, id, "something new");
+
+        await h.PromoteAsync(ambition, id);
+
+        h.Db.ChangeTracker.Clear();
+        var row = await h.Db.IssueBreakdowns.AsNoTracking().SingleAsync();
+        Assert.True(row.ChangedByPerson);
+        Assert.Equal("the words it was written from", row.Description);
+        Assert.Equal("## Principles\n\n- from the Specification", row.Specification);
+    }
+
+    [Fact]
     public async Task WithNoSpecification_TheDescriptionTakesTheBullet_AsARedescribedEvent()
     {
         var h = await NewAsync();

@@ -1685,6 +1685,27 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueBreakdown", b =>
+                {
+                    b.Property<long>("IssueId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("ChangedByPerson")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Specification")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("IssueId");
+
+                    b.ToTable("IssueBreakdowns", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueDependency", b =>
                 {
                     b.Property<long>("Id")
@@ -4005,6 +4026,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Project");
 
                     b.Navigation("Status");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueBreakdown", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
+                        .WithOne()
+                        .HasForeignKey("Hatch.Api.Modules.Hatch.EfHatchIssueBreakdown", "IssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Issue");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueDependency", b =>

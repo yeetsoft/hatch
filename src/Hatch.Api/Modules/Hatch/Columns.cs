@@ -229,6 +229,19 @@ public static class Columns
         AtOrPastImplementationIds(statuses).Contains(statusId);
 
     /// <summary>
+    /// Whether a column is on the board and stands left of the column where
+    /// code is written: work there is still being broken down. False on a
+    /// board with no implementation column, where
+    /// <see cref="AtOrPastImplementationIds"/> is empty and would otherwise
+    /// read as "all left". A terminal column is past implementation and a
+    /// deferred one is off the board, so neither is left of it.
+    /// </summary>
+    public static bool LeftOfImplementation(List<EfHatchStatus> statuses, int statusId) =>
+        Implementation(statuses) is not null
+        && Board(statuses).Any(s => s.Id == statusId)
+        && !AtOrPastImplementationIds(statuses).Contains(statusId);
+
+    /// <summary>
     /// Every column <see cref="AtOrPastImplementation"/> is true of, worked out
     /// once - for the caller that asks it of every issue on the board.
     /// </summary>

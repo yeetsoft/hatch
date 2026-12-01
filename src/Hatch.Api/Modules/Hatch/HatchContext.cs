@@ -81,6 +81,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchWipLimit> WipLimits => Set<EfHatchWipLimit>();
     public DbSet<EfHatchIssueDependency> Dependencies => Set<EfHatchIssueDependency>();
     public DbSet<EfHatchIssueRunnerOmission> RunnerOmissions => Set<EfHatchIssueRunnerOmission>();
+    public DbSet<EfHatchIssueBreakdown> IssueBreakdowns => Set<EfHatchIssueBreakdown>();
     public DbSet<EfHatchDreamThread> DreamThreads => Set<EfHatchDreamThread>();
     public DbSet<EfHatchDreamRemand> DreamRemands => Set<EfHatchDreamRemand>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
@@ -459,6 +460,15 @@ public class HatchContext : DbContext, IModuleContext
             e.HasOne(r => r.Issue)
                 .WithMany()
                 .HasForeignKey(r => r.IssueId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Cascade: a breakdown means nothing once the issue it describes is gone.
+        modelBuilder.Entity<EfHatchIssueBreakdown>(e =>
+        {
+            e.HasOne(b => b.Issue)
+                .WithOne()
+                .HasForeignKey<EfHatchIssueBreakdown>(b => b.IssueId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -1060,6 +1070,7 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchVerdict>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
         modelBuilder.Entity<EfHatchContribution>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
         modelBuilder.Entity<EfHatchIssueRunnerOmission>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
+        modelBuilder.Entity<EfHatchIssueBreakdown>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
         modelBuilder.Entity<EfHatchRunnerFailureIssue>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
         modelBuilder.Entity<EfHatchIssueDependency>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
