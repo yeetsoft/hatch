@@ -34,9 +34,9 @@ public static partial class Principles
     /// where they are equal trimmed and case-insensitively, as <see cref="Contains(string, string, string)"/> compares.
     /// </summary>
     /// <remarks>
-    /// Both texts are read because the writers still write the description: a promoted
-    /// answer adds its bullet there. Reading the Specification alone would drop the
-    /// principles from every prompt the day somebody wrote one without the heading.
+    /// Both texts are read because a person may write either: a promoted answer lands in
+    /// the Specification where there is one and in the description where there is not.
+    /// Reading one alone would drop the other's principles from every prompt.
     /// </remarks>
     public static IReadOnlyList<string> Read(string description, string? specification)
     {

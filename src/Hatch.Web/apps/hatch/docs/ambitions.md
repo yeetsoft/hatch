@@ -1613,9 +1613,9 @@ could not be downloaded."
 
 An ambition's description can hold a `## Principles` heading, with one bullet per principle beneath it, and so can its Specification. Both texts are read: the list is the description's bullets in the order written, then any bullet the Specification adds, each once. Two bullets are the same where they match trimmed and without regard to case. Those headings, on an ambition's own two texts, are the only place anything reads a principle from - an epic that is not an ambition carries none, whatever a heading of the same name on its own description might say.
 
-Both are read, and not the Specification alone, because a press on an answered question still writes to the description. A session that read only the Specification would lose every principle from its prompt the day somebody wrote one without that heading.
+Both are read because a person may write either: a press on an answered question lands in the Specification where the ambition has one, and in the description where it has none. A session that read only one would lose the other's principles from its prompt.
 
-Every session dispatched on an issue under an ambition, at any depth, is told each principle in its prompt, straight after the ticket's own description - see [the prompt, section by section](what-a-session-is-told#principles). A person can edit the bullets by hand, the way any description is edited, and the next session dispatched reads whatever is there.
+Every session dispatched on an issue under an ambition, at any depth, is told each principle in its prompt, straight after the ticket's own description - see [the prompt, section by section](what-a-session-is-told#principles). A person can edit the bullets by hand, the way either text is edited, and the next session dispatched reads whatever is there.
 
 A person can also grow the list with a press rather than typing a bullet: promoting an answered question appends its sentence as one, under the heading, adding the heading itself where the ambition had none yet. [Questions and decisions](questions-and-decisions#making-an-answer-a-principle) says where the press sits and what it does.
 

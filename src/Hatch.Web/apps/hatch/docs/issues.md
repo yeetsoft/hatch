@@ -54,7 +54,7 @@ An issue carries two texts. They are kept apart on purpose.
 
 Each text has its own history: a change to the description writes `redescribed`, and a change to the specification writes `respecified`, each holding the text before and after. Both read empty on a new issue and share one length limit. The API also says who last wrote each text and whether that was a person or a key (`descriptionWrittenBy`, `descriptionWrittenByKind`, `specificationWrittenBy`, `specificationWrittenByKind`).
 
-Readers pick the text they show on purpose. Most read the Specification where the issue has one and the description where it has none: an ambition's one-line summary, the Ballot's excerpt, the chain `hatch pr` writes into a pull request, and the card for a bug filed from a finding. An ambition's principles and the files a shaping session is handed read both texts, since promoting an answer and attaching a file still write to the description. Remanding an issue to the Dream Board reads the description, the person's own words, and falls back to the Specification only where the description is empty.
+Readers pick the text they show on purpose. Most read the Specification where the issue has one and the description where it has none: an ambition's one-line summary, the Ballot's excerpt, the chain `hatch pr` writes into a pull request, and the card for a bug filed from a finding. An ambition's principles and the files a shaping session is handed read both texts, since each write follows the writer: a key's attached file links from the Specification and a person's from the description, and promoting an answer lands in the Specification where the ambition has one and in the description where it has none. Remanding an issue to the Dream Board reads the description, the person's own words, and falls back to the Specification only where the description is empty.
 
 ### How the page and the peek draw them
 
@@ -657,7 +657,9 @@ unlinked.
 
 A session can attach a file too: it uploads with its key to the issue it names,
 and the board stores the file under that issue's project and links it at the end
-of the description (`POST /api/attachments` with a project still works, and
+of the Specification, opening it where there is none, and writes `respecified`
+under the key's name. A person's attachment links from the end of the description
+instead, and writes `redescribed`. (`POST /api/attachments` with a project still works, and
 the session links what comes back itself). An MP4,
 QuickTime or WebM video is stored as a video whatever type it was sent with.
 
