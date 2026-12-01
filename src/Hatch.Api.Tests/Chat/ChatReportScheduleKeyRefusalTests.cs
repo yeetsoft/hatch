@@ -77,10 +77,10 @@ public class ChatReportScheduleKeyRefusalTests
         var read = (HttpMethod.Get, "/api/chat/report-schedules", (string?)null);
         var closed = new (HttpMethod Method, string Path, string? Json)[]
         {
-            (HttpMethod.Put, $"/api/chat/rooms/{room}/report-schedule", """{"every":1,"weekday":"friday","at":"09:00","timeZone":"Europe/Berlin","writtenFor":"client"}"""),
+            (HttpMethod.Put, $"/api/chat/rooms/{room}/report-schedule", """{"every":1,"weekday":"friday","at":"09:00","timeZone":"Europe/Berlin","written":"client"}"""),
             (HttpMethod.Delete, $"/api/chat/rooms/{room}/report-schedule", null),
             (HttpMethod.Get, $"/api/chat/rooms/{room}/report-schedule/next?every=1&weekday=friday&at=09:00&timeZone=Europe/Berlin", null),
-            (HttpMethod.Post, $"/api/chat/rooms/{room}/report", """{"writtenFor":"client","every":1,"timeZone":"Europe/Berlin"}"""),
+            (HttpMethod.Post, $"/api/chat/rooms/{room}/report", """{"written":"client","every":1,"timeZone":"Europe/Berlin"}"""),
         };
 
         async Task<(HttpStatusCode Status, string Body)> SendAsync(HttpClient client, string label, (HttpMethod Method, string Path, string? Json) route)

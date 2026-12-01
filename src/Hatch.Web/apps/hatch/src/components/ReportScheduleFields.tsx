@@ -92,8 +92,8 @@ export function ReportScheduleFields({
           <SegmentedControl
             label={`Written for, ${room}`}
             options={WRITTEN_FOR}
-            value={value.writtenFor}
-            onSelect={(writtenFor) => set({ writtenFor })}
+            value={value.written}
+            onSelect={(written) => set({ written })}
           />
         </div>
       </div>

@@ -288,16 +288,16 @@ public class ChatReportPostTests(ITestOutputHelper output)
     // ---- The body ----
 
     [Theory]
-    [InlineData(null, 2, "Europe/Berlin", "writtenFor must be client or team")]
-    [InlineData("boss", 2, "Europe/Berlin", "writtenFor must be client or team")]
+    [InlineData(null, 2, "Europe/Berlin", "written must be client or team")]
+    [InlineData("boss", 2, "Europe/Berlin", "written must be client or team")]
     [InlineData("client", null, "Europe/Berlin", "every must be 1, 2 or 4 weeks")]
     [InlineData("client", 3, "Europe/Berlin", "every must be 1, 2 or 4 weeks")]
     [InlineData("client", 0, "Europe/Berlin", "every must be 1, 2 or 4 weeks")]
     [InlineData("client", 2, null, "timeZone must name a time zone, such as Europe/Berlin")]
     [InlineData("client", 2, "", "timeZone must name a time zone, such as Europe/Berlin")]
     [InlineData("client", 2, "Mars/Olympus_Mons", "the server does not know a time zone called Mars/Olympus_Mons")]
-    // Only the first that fails is said, in the order writtenFor, every, timeZone.
-    [InlineData("boss", 7, "Mars/Olympus_Mons", "writtenFor must be client or team")]
+    // Only the first that fails is said, in the order written, every, timeZone.
+    [InlineData("boss", 7, "Mars/Olympus_Mons", "written must be client or team")]
     [InlineData("client", 7, "Mars/Olympus_Mons", "every must be 1, 2 or 4 weeks")]
     public async Task EachBadField_IsABadRequest_ThatSaysWhatIsWrong_AndQueuesNothing(
         string? writtenFor, int? every, string? timeZone, string sentence)
@@ -311,6 +311,24 @@ public class ChatReportPostTests(ITestOutputHelper output)
         Assert.Equal(sentence, Assert.IsType<BadRequestObjectResult>(result.Result).Value);
         Assert.Empty(await ReportsAsync(w));
         Assert.Empty(await w.Db.ChatSubjects.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ABodyThatStillSaysWrittenFor_HasNoWritten_AndIsABadRequestNamingWritten()
+    {
+        var w = await NewAsync();
+        await RunningAsync(w);
+        var room = await w.RoomAsync();
+        var schedules = w.Controller();
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        var post = JsonSerializer.Deserialize<ChatReportPostRequest>("""{"writtenFor":"client","every":2,"timeZone":"Europe/Berlin"}""", web)!;
+        var put = JsonSerializer.Deserialize<ChatReportScheduleRequest>(
+            """{"every":1,"weekday":"friday","at":"09:00","timeZone":"Europe/Berlin","writtenFor":"client"}""", web)!;
+
+        Assert.Equal("written must be client or team", Assert.IsType<BadRequestObjectResult>((await schedules.PostReport(room, post, default)).Result).Value);
+        Assert.Equal("written must be client or team", Assert.IsType<BadRequestObjectResult>((await schedules.PutReportSchedule(room, put, default)).Result).Value);
+        Assert.Empty(await ReportsAsync(w));
     }
 
     [Fact]

@@ -41,7 +41,7 @@ const schedule = (over: Partial<NonNullable<ChatReportScheduleRow['schedule']>> 
   weekday: 'friday',
   at: '09:00',
   timeZone: 'Europe/Berlin',
-  writtenFor: 'team' as const,
+  written: 'team' as const,
   attachPdf: false,
   setBy: 'Someone',
   setAt: '2026-01-01T00:00:00Z',
@@ -76,21 +76,21 @@ describe('a row as it opens', () => {
       every: 2,
       weekday: 'friday',
       at: '09:00',
-      writtenFor: 'client',
+      written: 'client',
       attachPdf: false,
     });
     expect(DEFAULT_FIELDS.ticked).toBe(false);
   });
 
   it('ticks a room with a schedule and shows what it holds, in the zone it was set in', () => {
-    const opened = rowFromRoom(row({ schedule: schedule({ every: 4, writtenFor: 'team' }) }), 'Europe/Berlin');
+    const opened = rowFromRoom(row({ schedule: schedule({ every: 4, written: 'team' }) }), 'Europe/Berlin');
 
     expect(opened).toEqual({
       ticked: true,
       every: 4,
       weekday: 'friday',
       at: '09:00',
-      writtenFor: 'team',
+      written: 'team',
       attachPdf: false,
     });
   });
@@ -122,7 +122,7 @@ describe('whether a row changed', () => {
     every: 2,
     weekday: 'friday',
     at: '09:00',
-    writtenFor: 'client',
+    written: 'client',
     attachPdf: false,
   };
 
@@ -135,7 +135,7 @@ describe('whether a row changed', () => {
     expect(rowChanged(held, { ...held, every: 4 })).toBe(true);
     expect(rowChanged(held, { ...held, weekday: 'monday' })).toBe(true);
     expect(rowChanged(held, { ...held, at: '10:00' })).toBe(true);
-    expect(rowChanged(held, { ...held, writtenFor: 'team' })).toBe(true);
+    expect(rowChanged(held, { ...held, written: 'team' })).toBe(true);
     expect(rowChanged(held, { ...held, attachPdf: true })).toBe(true);
     expect(rowChanged(held, { ...held, ticked: false })).toBe(true);
     expect(rowChanged(DEFAULT_FIELDS, { ...DEFAULT_FIELDS, ticked: true })).toBe(true);
@@ -236,13 +236,13 @@ describe("a room's schedule, as one line on its card", () => {
   const set = (over = {}) => row({ schedule: schedule(over) });
 
   it('says how often, the day and time, who it is for, and the next post', () => {
-    expect(scheduleLine(set({ writtenFor: 'client' }), 'Europe/Berlin', NOW)).toBe(
+    expect(scheduleLine(set({ written: 'client' }), 'Europe/Berlin', NOW)).toBe(
       'Progress report: every 2 weeks on Friday at 09:00, written for the client. Next post Friday 29 January.',
     );
   });
 
   it('says it is with the PDF, before the full stop, where the schedule attaches one', () => {
-    expect(scheduleLine(set({ writtenFor: 'client', attachPdf: true }), 'Europe/Berlin', NOW)).toBe(
+    expect(scheduleLine(set({ written: 'client', attachPdf: true }), 'Europe/Berlin', NOW)).toBe(
       'Progress report: every 2 weeks on Friday at 09:00, written for the client, with the PDF. Next post Friday 29 January.',
     );
     expect(scheduleLine(set({ attachPdf: true }), 'America/New_York', NOW)).toContain(

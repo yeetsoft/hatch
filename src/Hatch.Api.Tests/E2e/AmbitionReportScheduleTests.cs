@@ -150,7 +150,7 @@ public class AmbitionReportScheduleTests(ITestOutputHelper output)
             Assert.Equal(4, set.GetProperty("every").GetInt32());
             Assert.Equal("friday", set.GetProperty("weekday").GetString());
             Assert.Equal("09:00", set.GetProperty("at").GetString());
-            Assert.Equal("client", set.GetProperty("writtenFor").GetString());
+            Assert.Equal("client", set.GetProperty("written").GetString());
             Assert.True(set.GetProperty("attachPdf").GetBoolean(), "the PDF tick was not saved");
             var zone = await harness.EvaluateAsync<string>(deadline, "reading the browser's zone", "() => Intl.DateTimeFormat().resolvedOptions().timeZone");
             Assert.Equal(zone, set.GetProperty("timeZone").GetString());
