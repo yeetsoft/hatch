@@ -6951,6 +6951,141 @@ input.hatch-inline-title-input {
   margin: 0;
 }
 
+/* The schedule dialog: one row for each room, the room's name over what it carries, then its fields
+   when it is ticked. Everything may shrink below its words and wrap, so nothing scrolls sideways.
+   Theme tokens only, so light and dark both follow. */
+.hatch-report-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-report-schedule p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-report-schedule__rooms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.hatch-report-schedule__room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-in);
+}
+
+.hatch-report-schedule__tick {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-weight: 600;
+}
+
+.hatch-report-schedule__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-report-schedule__carries {
+  font-size: var(--t-meta);
+}
+
+.hatch-report-schedule__note {
+  font-size: var(--t-meta);
+}
+
+.hatch-report-schedule__note:empty {
+  display: none;
+}
+
+.hatch-report-schedule__foot {
+  font-size: var(--t-meta);
+}
+
+.hatch-report-schedule__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.hatch-report-schedule-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin-top: var(--sp-2);
+}
+
+.hatch-report-schedule-fields__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+  min-width: 0;
+}
+
+.hatch-report-schedule-fields__next {
+  margin: 0;
+  font-size: var(--t-meta);
+  overflow-wrap: anywhere;
+}
+
+/* A label over its control. */
+.hatch-report-schedule-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hatch-report-schedule-field__label {
+  font-size: var(--t-meta);
+  color: var(--muted);
+}
+
+.hatch-report-schedule-field select,
+.hatch-report-schedule-field input[type='time'] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* On a phone the fields stack and each takes the row. */
+@media (max-width: 40rem) {
+  .hatch-report-schedule-fields__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hatch-report-schedule-field {
+    align-items: stretch;
+  }
+}
+
+/* The same touch target, and the same literal, as Button's. */
+@media (pointer: coarse) {
+  .hatch-report-schedule-field select,
+  .hatch-report-schedule-field input[type='time'] {
+    min-height: 44px;
+  }
+
+  .hatch-report-schedule__tick {
+    min-height: 44px;
+  }
+}
+
 .hatch-report-note-dialog textarea {
   width: 100%;
   min-width: 0;

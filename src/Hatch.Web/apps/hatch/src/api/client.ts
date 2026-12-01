@@ -72,6 +72,10 @@ import type {
   ChatRoom,
   ChatRoomCreate,
   ChatRoomPatch,
+  ChatReportNextPost,
+  ChatReportPosted,
+  ChatReportScheduleBody,
+  ChatReportScheduleRow,
   ChatTestResult,
   ChatDelivery,
   ChatWorkspace,
@@ -1355,6 +1359,32 @@ export const deleteChatRoom = (roomId: number) =>
   fetchJson<void>(`/api/chat/rooms/${seg(String(roomId))}`, { method: 'DELETE' });
 export const testChatRoom = (roomId: number) =>
   fetchJson<ChatTestResult>(`/api/chat/rooms/${seg(String(roomId))}/test`, { method: 'POST' });
+
+/** The rooms that carry a project the caller may see, each with its report schedule or null.
+    `projectIds` narrows them to the rooms that carry one of those projects. */
+export const getReportSchedules = (projectIds?: number[]) => {
+  const params = new URLSearchParams();
+  for (const id of projectIds ?? []) params.append('projectId', String(id));
+  const query = params.toString();
+  return fetchJson<ChatReportScheduleRow[]>(`/api/chat/report-schedules${query ? `?${query}` : ''}`);
+};
+export const putReportSchedule = (roomId: number, body: ChatReportScheduleBody) =>
+  fetchJson<ChatReportScheduleRow>(`/api/chat/rooms/${seg(String(roomId))}/report-schedule`, {
+    method: 'PUT',
+    ...asJson(body),
+  });
+export const deleteReportSchedule = (roomId: number) =>
+  fetchJson<void>(`/api/chat/rooms/${seg(String(roomId))}/report-schedule`, { method: 'DELETE' });
+/** When a schedule that is not saved would next post: the one reckoning the dialog's line is drawn from. */
+export const getReportNextPost = (
+  roomId: number,
+  q: { every: number; weekday: string; at: string; timeZone: string },
+) => {
+  const params = new URLSearchParams({ every: String(q.every), weekday: q.weekday, at: q.at, timeZone: q.timeZone });
+  return fetchJson<ChatReportNextPost>(`/api/chat/rooms/${seg(String(roomId))}/report-schedule/next?${params}`);
+};
+export const postReportNow = (roomId: number, body: { writtenFor: 'client' | 'team'; every: number; timeZone: string }) =>
+  fetchJson<ChatReportPosted>(`/api/chat/rooms/${seg(String(roomId))}/report`, { method: 'POST', ...asJson(body) });
 
 /**
  * The grant this browser holds - how the Users page knows which session row is

@@ -34,6 +34,7 @@ export function ReportToolbar({
   link,
   pdfHref = '',
   datesName = null,
+  onSchedule,
 }: {
   covering: Covering;
   reader: Reader;
@@ -47,6 +48,9 @@ export function ReportToolbar({
   /** The period an address named by two instants, as the fourth choice reads it
       ("2 – 15 January"). Where there is none the choice is not drawn. */
   datesName?: string | null;
+  /** Opens the schedule dialog. Given only for a person who may set a schedule; where it is left
+      off the Share menu does not name it. */
+  onSchedule?: () => void;
 }) {
   const { message, copy } = useCopyAnnounce();
   const pdf = useReportPdf(pdfHref);
@@ -97,6 +101,11 @@ export function ReportToolbar({
           <Menu.Item as="a" className="hatch-ambition-report-pdf" {...pdfLink}>
             {pdfLabel}
           </Menu.Item>
+          {onSchedule && (
+            <Menu.Item as="button" type="button" onClick={onSchedule}>
+              Post to Slack on a schedule…
+            </Menu.Item>
+          )}
         </Menu>
         <span className="hatch-ambition-report-share__status" role="status">
           {message}
