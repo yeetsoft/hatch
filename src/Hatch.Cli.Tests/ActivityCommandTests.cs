@@ -60,6 +60,13 @@ public sealed class ActivityCommandTests
     }
 
     [Fact]
+    public void Specification_edits_are_counted_in_their_own_words()
+    {
+        Assert.Equal("2 specification edits", ActivityCommand.KindWords("respecified", 2));
+        Assert.Equal("1 specification edit", ActivityCommand.KindWords("respecified", 1));
+    }
+
+    [Fact]
     public void A_kind_the_words_do_not_know_is_spelled_out_from_its_own_name()
     {
         Assert.Equal("2 something new", ActivityCommand.KindWords("something_new", 2));

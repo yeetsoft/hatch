@@ -793,7 +793,7 @@ All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statu
 `createdFrom`/`createdTo`, `closedFrom`/`closedTo`, `limit` (1-200, default
 50) and `offset`; with `q`, best match first and closed-ahead-of-open among
 equals, without it newest first (closed, else created). Each hit's `matched`
-lists which of `title`, `previous-title`, `description`, `comment`,
+lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
 `work-log` found it, in that order; the hit also carries `previousTitles`,
 the issue's own previous titles newest first, whether or not
 `previous-title` matched - empty on an issue never retitled. `/plan` takes an

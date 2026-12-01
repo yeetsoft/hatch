@@ -88,6 +88,22 @@ the table - claims, comments, moves - to stall for as long as the build takes,
 and longer on a larger table. Stop `api` first (`docker compose stop api`), then
 run `migrate`, then start `api` again.
 
+The migration `AddIssueSpecificationToSearchVector` is the other kind: it
+changes a stored, generated column rather than adding an index alone.
+Postgres cannot alter such a column in place, so the migration drops
+`Issues.SearchVector`, adds it back with the Specification in its expression,
+which rewrites every issue row, and builds `IX_Issues_SearchVector` again. The
+rewrite is where the time goes. On 130,000 issues (about 200 MB, each with a
+description of about 1.5 KB and a Specification of about 1.2 KB) the drop took
+about half a second, the rewrite about 38 seconds, and the index about 0.7 of a
+second, so the whole migration took about 39 seconds. That text repeats a small
+vocabulary, which makes the index build quicker than it will be on real prose,
+so read the index figure as a floor. For those 39 seconds the table is locked
+against writes and reads: an issue search, or any read of `Issues`, waits too,
+because the column is gone for part of it. Time grows with the size of the
+issue texts, not only with the number of issues. The same advice holds: stop
+`api` first, run `migrate`, then start `api` again.
+
 ## Reading its log
 
 ```
