@@ -23,6 +23,7 @@ export function IssueSection({
   count,
   defaultOpen = true,
   className,
+  highlight = false,
   children,
 }: {
   /** The section's storage key - kebab-case, matching the row in the table
@@ -36,14 +37,33 @@ export function IssueSection({
   /** Added after `hatch-issue-section`. The ambition page's sections pass
       `hatch-ambition-section` so they share one gap under the heading. */
   className?: string;
+  /** Draws the section as the highlighted one: Hatch's own text beside a
+      person's (the Specification). */
+  highlight?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => sectionOpens(readSectionStates(), id, defaultOpen));
 
+  /* A section is remembered by its name, so a caller that changes the name
+     (the description is folded under its own name once a Specification
+     exists) must get that name's choice, not the old one's. Re-seeded while
+     rendering, as IssuePeek resets on a key change. Not a `key` on the
+     section: a remount would drop a description draft when the first
+     Specification arrives on a poll. */
+  const [seenId, setSeenId] = useState(id);
+  if (seenId !== id) {
+    setSeenId(id);
+    setOpen(sectionOpens(readSectionStates(), id, defaultOpen));
+  }
+
+  const classes = ['hatch-issue-section', className, highlight ? 'hatch-issue-section--highlight' : '']
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <Card>
       <details
-        className={className ? `hatch-issue-section ${className}` : 'hatch-issue-section'}
+        className={classes}
         open={open}
         onToggle={(e) => {
           const next = e.currentTarget.open;

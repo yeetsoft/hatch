@@ -60,6 +60,11 @@ const issue = (over: Partial<Issue> = {}): Issue => ({
   stallResumeSeconds: 0,
   mergeChecks: [],
   wipLimit: null,
+  specification: '',
+  descriptionWrittenBy: null,
+  specificationWrittenBy: null,
+  descriptionWrittenByKind: null,
+  specificationWrittenByKind: null,
   ...over,
 });
 

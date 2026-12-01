@@ -5655,6 +5655,14 @@ input.hatch-inline-title-input {
   }
 }
 
+/* Hatch's own text beside a person's (the Specification): a tinted ground and
+   a rule down the left edge, so which is which reads at a glance. */
+.hatch-issue-section--highlight {
+  background: var(--primary-bg);
+  border-left: 3px solid var(--primary);
+  padding-left: var(--sp-2);
+}
+
 .hatch-description-editor {
   width: 100%;
   font-family: var(--mono);

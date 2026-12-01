@@ -52,7 +52,18 @@ An issue carries two texts. They are kept apart on purpose.
 - The **description** is what a person wrote. A session never edits it.
 - The **specification** is a second text on the issue, for what Hatch has to say about it. Anyone who may edit an issue may write it, a key or a person, through the same edit that writes the description.
 
-Each text has its own history: a change to the description writes `redescribed`, and a change to the specification writes `respecified`, each holding the text before and after. Both read empty on a new issue and share one length limit. Nothing reads the specification yet.
+Each text has its own history: a change to the description writes `redescribed`, and a change to the specification writes `respecified`, each holding the text before and after. Both read empty on a new issue and share one length limit. The API also says who last wrote each text and whether that was a person or a key (`descriptionWrittenBy`, `descriptionWrittenByKind`, `specificationWrittenBy`, `specificationWrittenByKind`). Other parts of Hatch do not read the specification yet.
+
+### How the page and the peek draw them
+
+The issue page and the board's peek draw the two texts the same way, in the same order.
+
+- The description comes first, wherever the page draws it. Where a person last wrote it, its heading says so: "Description, written by a person". Otherwise it says only "Description".
+- The specification follows at once, in a section of its own with a tinted ground and a rule down its left edge, so you can tell at a glance which words are Hatch's. Its heading says "Specification, written by Hatch" where a key wrote it, and "Specification, edited by a person" once a person has changed it.
+- An issue with no specification shows no empty section for one. The section appears once the specification exists.
+- Once a specification exists, the description is folded when the page opens, and a press opens it. The page remembers that choice for every issue that has both texts, apart from the choice it remembers for issues that have a description alone. The peek does not fold anything.
+- Each text has its own editor, and saving one sends that text alone. After a person saves the specification, its heading says a person edited it without a reload.
+- The History section draws a specification edit as it draws a description edit.
 
 ## Keys and numbering
 
