@@ -1898,7 +1898,7 @@ claim may go without a word; null inherits the server's quiet lapse) and
 `MaxRunSeconds` (seconds a session may run before it is cut off; null means no
 limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a row a session runs on to answer one question; the match never returns it, and a row is never also a check, a row that works out changes or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
 `WorksOutChanges` (a row a session runs on to work out what a change to an ambition does to its epics in flight; the match never returns it, and a row is never also a check, a row that answers questions or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
-`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, description and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
+`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, Specification and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
 `Source` - `"board"` or `"project"`, by whether `ProjectId` names one - and
 `UnreachableReason`.
 `UnreachableReason` is read-only and null wherever the dispatcher could pick

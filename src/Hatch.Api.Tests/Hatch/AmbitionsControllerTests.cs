@@ -439,7 +439,7 @@ public class AmbitionsControllerTests
         var h = await NewAsync();
         await h.FileAsync("ambition", "a", statusId: h.Idea);
 
-        await h.AssertStageAsync("shaping", "It is being shaped into a title, a description and capabilities.");
+        await h.AssertStageAsync("shaping", "It is being shaped into a title, a Specification and capabilities.");
     }
 
     [Fact]

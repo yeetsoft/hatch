@@ -235,10 +235,11 @@ nothing but the prompt keeps a session to that. These go further:
   flag](#rows-that-work-out-changes) below.
 - **The row that shapes an ambition** carries the same denied-tools list. A
   session on it reads a draft ambition's comments and events, writes its title
-  and description in the ambition's shape, adds each capability as a row with a
-  short name, asks where the brief leaves a choice that is the person's, and
-  records the dreams it drew on. It lists no epics, files no work and never starts
-  the ambition. It sits on the reflection row's edge, and the ordinary match never
+  and its Specification in the ambition's shape, leaving the description as the
+  person wrote it, adds each capability as a row with a short name, asks where
+  the brief leaves a choice that is the person's, and records the dreams it drew
+  on. It lists no epics, files no work and never starts the ambition. It sits on
+  the reflection row's edge, and the ordinary match never
   returns it: see [the flag](#rows-that-shape-ambitions) below.
 - **A check playbook** is the only kind of row that cannot move its ticket at
   all. While its claim is held, a key's move of that ticket is refused; the
@@ -296,7 +297,7 @@ a project's trunk cannot flag a row.
 ### Rows that shape ambitions
 
 A row can be flagged as shaping an ambition. It is for the session that is
-asked to turn a draft ambition into a title, a description and a table of
+asked to turn a draft ambition into a title, a Specification and a table of
 capabilities. A row is a check, answers questions, works out changes or shapes
 an ambition - never more than one - and a save that sets two is refused with
 those words. The flag is set beside the other three, on the Playbooks page, and
@@ -328,13 +329,13 @@ The column names below are the stock ones.
 
 | Transition | Types / shape | What it does | Edits or judges |
 |---|---|---|---|
-| Breakdown → Backlog | epics | Asks for a brief title and a summary, then turns a captured idea into an epic: rewrites the description, files stories under it and sequences them | Judges |
-| Breakdown → Backlog | stories | Asks for a brief title and a summary, then writes at most five acceptance criteria and cuts the plan into tasks; a story that needs more becomes an epic | Judges |
-| Breakdown → Backlog | tasks and bugs | Asks for a brief title, then formalises a note: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
-| Breakdown → Review | reflections | Reads the board's own history for a window, writes the report, files each recommendation and hypothesis linked back to it, and declares no code | Judges, with denied tools |
-| Breakdown → Backlog | ambitions | Shapes a draft ambition: writes its title and description, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
+| Breakdown → Backlog | epics | Asks for a brief title and a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them | Judges |
+| Breakdown → Backlog | stories | Asks for a brief title and a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks; a story that needs more becomes an epic | Judges |
+| Breakdown → Backlog | tasks and bugs | Asks for a brief title, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
+| Breakdown → Review | reflections | Reads the board's own history for a window, writes the report as the Specification, files each recommendation and hypothesis linked back to it, and declares no code | Judges, with denied tools |
+| Breakdown → Backlog | ambitions | Shapes a draft ambition: writes its title and Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
-| To Do → In Progress | any type | Final analysis: sharpens the criteria, writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one | Judges |
+| To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one | Judges |
 | In Progress → In Progress | ambitions | Reads the ambition's capabilities against the trunk, records a verdict on each, and carves as many epics under it as its own limit allows | Judges, with denied tools |
 | In Progress → In Progress | ambition questions | Reads what the ambition and the trunk say and answers one question, or leaves it open | Judges, with denied tools |
 | In Progress → In Progress | ambition changes | Reads one change to an ambition and each epic it names, and gives each epic exactly one outcome | Judges, with denied tools |
@@ -342,6 +343,14 @@ The column names below are the stock ones.
 | In Progress → In Review | any type, parent | Closeout: verifies the ticket against the trunk once its children are done, and comments the verdict opening with one sentence saying whether it holds | Judges |
 | In Progress → In Review | epics | Verifies the epic's own criteria against the trunk, comments the verdict opening with one sentence saying whether it holds, and files what is missing | Judges |
 | In Review → In Review | every type | The review row: fixes a conflict or a failing build on the branch, and nothing else | **Edits** |
+
+A row that writes a ticket's text writes it in the
+[Specification](issues#description-and-specification) and leaves the description
+as the person wrote it: breaking down an epic, a story or a task, reflecting,
+shaping an ambition and the final analysis. The rows that implement a ticket,
+verify an epic and answer a question only read that text, and call it the brief,
+which is what [the prompt hands over](what-a-session-is-told): the Specification
+where the issue has one, and the description where it has none.
 
 The *Breakdown → Backlog, epics* row also searches [the Dream Board](dreams)
 for dreams that bear on the epic it is turning into a plan — woven or

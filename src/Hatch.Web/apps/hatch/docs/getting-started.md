@@ -187,9 +187,10 @@ columns before anything is chosen to be built:
 
 - **Draft** is yours, and nothing reads it. Write what you want in the
   description, then drag the epic to **Breakdown**.
-- **Breakdown** is a session's. The stock *breakdown (epic)* playbook rewrites
-  the description as the epic's overview, files stories under it and moves it
-  on to **Backlog**. That session is the first `hatch work`, in the next part.
+- **Breakdown** is a session's. The stock *breakdown (epic)* playbook writes
+  the epic's overview in its Specification, leaving your description as you wrote
+  it, files stories under it and moves it on to **Backlog**. That session is the
+  first `hatch work`, in the next part.
 - **Backlog** is yours again, and it is the gate: specified work waiting to be
   chosen. The stories a session files are born here too.
 
