@@ -803,6 +803,46 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task Work_ADraftOnTheShapingRow_ListsTheFilesEitherTextLinks_EachOnce()
+    {
+        var (h, draft, _) = await DraftAsync(x => x.Inbox);
+
+        var fromDescription = Guid.NewGuid();
+        var fromSpecification = Guid.NewGuid();
+        foreach (var id in new[] { fromDescription, fromSpecification })
+            h.Db.Attachments.Add(new EfHatchAttachment
+            {
+                Id = id, Bytes = [1], ContentType = "image/png", FileName = $"{id}.png", Size = 1, CreatedAt = Now,
+            });
+        draft.Description = $"The person attached [one](/api/attachments/{fromDescription}).";
+        draft.Specification = $"Hatch links [two](/api/attachments/{fromSpecification}) and the first again /api/attachments/{fromDescription}.";
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(draft), null, default));
+
+        var shaping = Assert.IsType<WorkShapingDto>(work.Shaping);
+        Assert.Equal([fromDescription, fromSpecification], shaping.Files.Select(f => f.Id));
+    }
+
+    [Fact]
+    public async Task Work_ADraftWithNoSpecification_ListsTheFilesItsDescriptionLinksAsBefore()
+    {
+        var (h, draft, _) = await DraftAsync(x => x.Inbox);
+
+        var only = Guid.NewGuid();
+        h.Db.Attachments.Add(new EfHatchAttachment
+        {
+            Id = only, Bytes = [1], ContentType = "image/png", FileName = "only.png", Size = 1, CreatedAt = Now,
+        });
+        draft.Description = $"See /api/images/{only}.";
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(draft), null, default));
+
+        Assert.Equal([only], Assert.IsType<WorkShapingDto>(work.Shaping).Files.Select(f => f.Id));
+    }
+
+    [Fact]
     public async Task Work_ADraftOnTheShapingRow_CarriesItsDreamsAndTheFilesItsDescriptionLinks()
     {
         var (h, draft, _) = await DraftAsync(x => x.Inbox);
@@ -3517,6 +3557,36 @@ public class WorkControllerTests
         await h.Db.SaveChangesAsync();
 
         Assert.Null(Value(await h.Work.GetWork(Key(ambition), null, default)).Ambition);
+    }
+
+    [Fact]
+    public async Task Work_OnAnAmbitionHoldingPrinciplesInBothTexts_CarriesBoth_TheDescriptionsFirst_EachOnce()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "two texts", h.InProgress);
+        ambition.Description = "## Principles\n\n- from the description\n- said in both\n";
+        ambition.Specification = "## Principles\n\n- from the Specification\n- SAID IN BOTH\n";
+        await h.Db.SaveChangesAsync();
+        var story = await h.FileAsync("story", "under it", h.Todo, parentId: ambition.Id);
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal(["from the description", "said in both", "from the Specification"], work.Ambition!.Principles);
+    }
+
+    [Fact]
+    public async Task Work_OnAnAmbitionWhoseSpecificationHoldsThePrinciplesAlone_StillCarriesThem()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "spec only", h.InProgress);
+        ambition.Description = "Just prose from the person.";
+        ambition.Specification = "## Principles\n\n- written where Hatch writes\n";
+        await h.Db.SaveChangesAsync();
+        var story = await h.FileAsync("story", "under it", h.Todo, parentId: ambition.Id);
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal(["written where Hatch writes"], work.Ambition!.Principles);
     }
 
     [Fact]

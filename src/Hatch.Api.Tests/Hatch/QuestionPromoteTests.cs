@@ -325,6 +325,48 @@ public class QuestionPromoteTests
     }
 
     [Fact]
+    public async Task ASentenceTheSpecificationAlreadyHolds_Is400_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        await h.SetDescriptionAsync(ambition, "Prose only, with no principles in it.");
+        await h.SetSpecificationAsync(ambition, """
+            ## Principles
+
+            - least surprise over least typing
+            """);
+        var id = await h.AskAsync(ambition, "Which way?");
+        await h.AnswerAsync(ambition, id, "  LEAST SURPRISE OVER LEAST TYPING  ");
+
+        var result = await h.Promote.Promote(ambition, id, new QuestionPromoteRequest(null), default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("already a principle", (string)bad.Value!);
+        Assert.Empty(await h.EventsOnAsync(ambition));
+        Assert.Equal("Prose only, with no principles in it.", (await h.IssueAsync(ambition)).Description);
+    }
+
+    [Fact]
+    public async Task ASentenceNeitherTextHolds_LandsInTheDescription_AndTheSpecificationIsLeftAlone()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        await h.SetDescriptionAsync(ambition, "## Principles\n\n- from the description");
+        await h.SetSpecificationAsync(ambition, "## Principles\n\n- from the Specification");
+        var id = await h.AskAsync(ambition, "Which way?");
+        await h.AnswerAsync(ambition, id, "something new");
+
+        await h.PromoteAsync(ambition, id);
+
+        var issue = await h.IssueAsync(ambition);
+        Assert.Equal(["from the description", "something new"], Principles.Read(issue.Description));
+        Assert.Equal("## Principles\n\n- from the Specification", issue.Specification);
+        Assert.Equal(
+            ["from the description", "something new", "from the Specification"],
+            Principles.Read(issue.Description, issue.Specification));
+    }
+
+    [Fact]
     public async Task AnIssueThatIsNotThere_IsNotFound()
     {
         var h = await NewAsync();
@@ -402,6 +444,14 @@ public class QuestionPromoteTests
             var issue = await Db.Issues.WithKey(projectKey, number).SingleAsync();
             issue.Description = description;
             await Db.SaveChangesAsync();
+        }
+
+        /// <summary>Sets the Specification the way a person or a session does: through the issue patch.</summary>
+        public async Task SetSpecificationAsync(string key, string specification)
+        {
+            var patch = new IssuePatchRequest(
+                null, null, null, null, null, null, null, null, null, null, FiledFromKey: null, Specification: specification);
+            Value(await Issues.PatchIssue(key, patch, default));
         }
 
         /// <summary>

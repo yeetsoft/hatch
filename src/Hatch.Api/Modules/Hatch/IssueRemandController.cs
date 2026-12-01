@@ -159,12 +159,15 @@ public class IssueRemandController(HatchContext db, IActorDirectory actors, Rank
     }
 
     /// <summary>
-    /// The title, a blank line, then the description - the title alone when
-    /// there is no description - cut to what a dream may hold.
+    /// The title, a blank line, then the description - cut to what a dream may hold. The
+    /// description is the person's own words, and a dream is their idea going back to the
+    /// Dream Board, so that is what it carries. Where the description is empty it carries the
+    /// Specification instead, so the dream is never a bare title; with neither, the title alone.
     /// </summary>
     private static string DreamBody(EfHatchIssue root)
     {
-        var body = $"{root.Title}\n\n{root.Description}".Trim();
+        var text = string.IsNullOrWhiteSpace(root.Description) ? root.Specification : root.Description;
+        var body = $"{root.Title}\n\n{text}".Trim();
         return body.Length > EfHatchComment.MaxBodyLength ? body[..EfHatchComment.MaxBodyLength] : body;
     }
 

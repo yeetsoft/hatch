@@ -17,12 +17,14 @@ internal static class PullRequestEnvelopes
         var names = (await board.StatusesAsync(ct)).ToDictionary(s => s.Id, s => s.Name);
         var origin = board.Client.Origin;
 
+        // The text goes in the field that holds the description, so the chain keeps its shape and its
+        // version. An older board sends no Specification, which reads empty and falls back to the description.
         var chain = new List<PullRequestEnvelopeIssue>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var issue = own; issue is not null && seen.Add(issue.Key) && chain.Count < MaxChain;)
         {
             chain.Add(new PullRequestEnvelopeIssue(
-                issue.Key, issue.Title, issue.Type, issue.Description,
+                issue.Key, issue.Title, issue.Type, IssueTexts.Chosen(issue.Description, issue.Specification),
                 names.GetValueOrDefault(issue.StatusId), issue.ParentKey,
                 $"{origin}/issues/{issue.Key}"));
 
