@@ -31,7 +31,7 @@ const scheduled = row({
     weekday: 'friday',
     at: '09:00',
     timeZone: 'Europe/Berlin',
-    writtenFor: 'client',
+    written: 'client',
     attachPdf: false,
     setBy: 'Someone',
     setAt: '2027-01-01T00:00:00Z',

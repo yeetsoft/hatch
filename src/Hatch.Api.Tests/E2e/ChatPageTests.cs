@@ -847,7 +847,7 @@ public class ChatPageTests(ITestOutputHelper output)
 
         using var put = await http.PutAsJsonAsync(
             $"/api/chat/rooms/{first.GetProperty("id").GetInt32()}/report-schedule",
-            new { every = 2, weekday = "friday", at = "09:00", timeZone = zone, writtenFor = "client" }, Web);
+            new { every = 2, weekday = "friday", at = "09:00", timeZone = zone, written = "client" }, Web);
         Assert.True(put.IsSuccessStatusCode, $"setting the schedule answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
     }
 

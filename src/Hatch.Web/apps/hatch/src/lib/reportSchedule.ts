@@ -33,7 +33,7 @@ export interface RowFields {
   weekday: Weekday;
   /** `HH:mm`, on the reader's clock. */
   at: string;
-  writtenFor: 'client' | 'team';
+  written: 'client' | 'team';
   /** Whether each post also attaches the report as a PDF. */
   attachPdf: boolean;
 }
@@ -44,7 +44,7 @@ export const DEFAULT_FIELDS: RowFields = {
   every: 2,
   weekday: 'friday',
   at: '09:00',
-  writtenFor: 'client',
+  written: 'client',
   attachPdf: false,
 };
 
@@ -116,7 +116,7 @@ export function rowFromRoom(row: ChatReportScheduleRow, zone: string): RowFields
       every: schedule.every,
       weekday: stored ? (schedule.weekday as Weekday) : DEFAULT_FIELDS.weekday,
       at: schedule.at,
-      writtenFor: schedule.writtenFor,
+      written: schedule.written,
       attachPdf: schedule.attachPdf,
     };
   }
@@ -127,7 +127,7 @@ export function rowFromRoom(row: ChatReportScheduleRow, zone: string): RowFields
     every: schedule.every,
     weekday: when.weekday.toLowerCase() as Weekday,
     at: `${TWO(when.hour)}:${TWO(when.minute)}`,
-    writtenFor: schedule.writtenFor,
+    written: schedule.written,
     attachPdf: schedule.attachPdf,
   };
 }
@@ -150,7 +150,7 @@ export function rowChanged(initial: RowFields, current: RowFields): boolean {
     initial.every !== current.every ||
     initial.weekday !== current.weekday ||
     initial.at !== current.at ||
-    initial.writtenFor !== current.writtenFor ||
+    initial.written !== current.written ||
     initial.attachPdf !== current.attachPdf
   );
 }
@@ -239,7 +239,7 @@ export function scheduleLine(row: ChatReportScheduleRow, zone: string, now: Date
 
   const pdf = fields.attachPdf ? ', with the PDF' : '';
 
-  return `Progress report: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.writtenFor}${pdf}.${elsewhere} Next post ${next}.`;
+  return `Progress report: ${every} on ${weekdayLabel(fields.weekday)} at ${fields.at}, written for the ${fields.written}${pdf}.${elsewhere} Next post ${next}.`;
 }
 
 /** The last scheduled post that went out, and what it covered: "Last post 15 January, covering 2 – 15

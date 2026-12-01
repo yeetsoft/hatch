@@ -4383,7 +4383,7 @@ export interface ChatReportSchedule {
   weekday: string;
   at: string;
   timeZone: string;
-  writtenFor: 'client' | 'team';
+  written: 'client' | 'team';
   /** Whether each post also carries the report as a PDF file. */
   attachPdf: boolean;
   setBy: string;
@@ -4426,7 +4426,7 @@ export interface ChatReportScheduleBody {
   weekday: string;
   at: string;
   timeZone: string;
-  writtenFor: 'client' | 'team';
+  written: 'client' | 'team';
   attachPdf: boolean;
 }
 
