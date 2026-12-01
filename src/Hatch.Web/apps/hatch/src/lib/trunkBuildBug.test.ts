@@ -85,6 +85,10 @@ const ISSUE: Issue = {
   mergeChecks: [],
   buildChecks: [],
   wipLimit: null,
+  descriptionWrittenBy: null,
+  specificationWrittenBy: null,
+  descriptionWrittenByKind: null,
+  specificationWrittenByKind: null,
 };
 
 describe('defaultBugFields', () => {
