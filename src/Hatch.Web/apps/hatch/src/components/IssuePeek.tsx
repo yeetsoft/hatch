@@ -16,6 +16,7 @@ import { askToDelete } from '../lib/deletion';
 import { isSettled } from '../lib/columns';
 import { inheritedSentences } from '../lib/inherited';
 import { message } from '../lib/errors';
+import { descriptionHeading, hasSpecification, specificationHeading, textPatch, type IssueText } from '../lib/issueTexts';
 import { moveBlocked } from '../lib/protectedColumns';
 import { fromQuestion } from '../lib/questions';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -23,17 +24,33 @@ import { preApprovalStamp, priorityStamp } from '../lib/peekLevels';
 import { scopedPath } from '../lib/scope';
 import { useScope } from '../lib/useScope';
 import { useStandalone } from '../lib/viewport';
-import type { AssigneeDirectory, IssueCard, Project, Question, Status } from '../types';
+import type { AssigneeDirectory, Issue, IssueCard, IssueWriterKind, Project, Question, Status } from '../types';
 
-/** What the peek had to ask for, and the card it asked about. `description`
+/** The two texts the peek reads and who last wrote each. */
+export interface PeekTextsValue {
+  description: string;
+  specification: string;
+  descriptionWrittenByKind: IssueWriterKind | null;
+  specificationWrittenByKind: IssueWriterKind | null;
+}
+
+const textsOf = (issue: Issue): PeekTextsValue => ({
+  description: issue.description,
+  specification: issue.specification ?? '',
+  descriptionWrittenByKind: issue.descriptionWrittenByKind ?? null,
+  specificationWrittenByKind: issue.specificationWrittenByKind ?? null,
+});
+
+/** What the peek had to ask for, and the card it asked about. `texts`
     undefined is "not here yet", which is what the Loading line reads off; so is
     `pullRequestUrl`, where null is the server saying there is none. */
 interface Asked {
   key: string | null;
-  description?: string;
+  texts?: PeekTextsValue;
   pullRequestUrl?: string | null;
   loadError?: string;
-  saveError?: string;
+  /** What the last save of each text was refused with. */
+  saveError?: Partial<Record<IssueText, string>>;
   /** The card's own open questions, fetched only while it has any - undefined
       is "not back yet". */
   questions?: Question[];
@@ -204,7 +221,7 @@ export function IssuePeek({
     if (!key) return;
     getIssue(key)
       .then((issue) => apply(key, {
-          description: issue.description,
+          texts: textsOf(issue),
           pullRequestUrl: issue.pullRequestUrl,
         }),
       )
@@ -234,15 +251,17 @@ export function IssuePeek({
      no card draws a description, so there is nothing out there for this to
      change. */
   const save = useCallback(
-    async (next: string): Promise<boolean> => {
+    async (which: IssueText, next: string): Promise<boolean> => {
       if (!key) return false;
       apply(key, { saveError: undefined });
       try {
-        const issue = await patchIssue(key, { description: next });
-        apply(key, { description: issue.description, pullRequestUrl: issue.pullRequestUrl });
+        // That text alone: saving one must not re-send the other.
+        const issue = await patchIssue(key, textPatch(which, next));
+        // From the answer, so the heading follows a save with no reload.
+        apply(key, { texts: textsOf(issue), pullRequestUrl: issue.pullRequestUrl });
         return true;
       } catch (err) {
-        apply(key, { saveError: message(err) });
+        apply(key, { saveError: { [which]: message(err) } });
         return false;
       }
     },
@@ -342,7 +361,6 @@ export function IssuePeek({
   // Shipped or shelved: either way nobody is waiting on the date any more, so
   // the due chip stops warning. The same call the issue page makes.
   const stopped = isSettled(status);
-  const head = <h4 className="hatch-section-title">Description</h4>;
 
   return (
     <Modal
@@ -479,33 +497,81 @@ export function IssuePeek({
             />
           ))}
 
-        <div className="hatch-peek-description">
-          {asked.loadError ? (
-            <>
-              <div className="hatch-section-head">{head}</div>
-              <p className="text-danger">{asked.loadError}</p>
-            </>
-          ) : asked.description === undefined ? (
-            <>
-              <div className="hatch-section-head">{head}</div>
-              <p className="text-muted">Loading…</p>
-            </>
-          ) : (
-            /* The key is load-bearing: it is what gives a second card a fresh
-               draft and a fresh preview flag rather than the first card's. */
-            <DescriptionEditor
-              key={card.key}
-              title={head}
-              value={asked.description}
-              onSave={save}
-              error={asked.saveError ?? null}
-              editorClassName="hatch-peek-box"
-              previewClassName="hatch-peek-box"
-              rows={8}
-            />
-          )}
-        </div>
+        <PeekTexts
+          cardKey={card.key}
+          texts={asked.texts}
+          loadError={asked.loadError}
+          errors={asked.saveError}
+          onSave={save}
+        />
       </div>
     </Modal>
+  );
+}
+
+/**
+ * The description, then - where the issue has one - the Specification, each in
+ * a box of its own with its own editor. A function of its props alone, so a
+ * static render can hold it: the effect that loads the texts never runs there.
+ * The description does not fold here, and neither text is clamped.
+ */
+export function PeekTexts({
+  cardKey,
+  texts,
+  loadError,
+  errors,
+  onSave,
+}: {
+  cardKey: string;
+  /** Undefined while the read is out. */
+  texts?: PeekTextsValue;
+  loadError?: string;
+  errors?: Partial<Record<IssueText, string>>;
+  onSave: (which: IssueText, next: string) => Promise<boolean>;
+}) {
+  const head = (text: string) => <h4 className="hatch-section-title">{text}</h4>;
+
+  if (loadError || texts === undefined) {
+    const title = head('Description');
+    return (
+      <div className="hatch-peek-description">
+        <div className="hatch-section-head">{title}</div>
+        {loadError ? <p className="text-danger">{loadError}</p> : <p className="text-muted">Loading…</p>}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="hatch-peek-description">
+        {/* The key is load-bearing: it is what gives a second card a fresh
+            draft and a fresh preview flag rather than the first card's. */}
+        <DescriptionEditor
+          key={cardKey}
+          title={head(descriptionHeading(texts.descriptionWrittenByKind))}
+          value={texts.description}
+          onSave={(next) => onSave('description', next)}
+          error={errors?.description ?? null}
+          editorClassName="hatch-peek-box"
+          previewClassName="hatch-peek-box"
+          rows={8}
+        />
+      </div>
+      {hasSpecification(texts.specification) && (
+        <div className="hatch-peek-description hatch-issue-section--highlight">
+          <DescriptionEditor
+            key={cardKey}
+            noun="specification"
+            title={head(specificationHeading(texts.specificationWrittenByKind))}
+            value={texts.specification}
+            onSave={(next) => onSave('specification', next)}
+            error={errors?.specification ?? null}
+            editorClassName="hatch-peek-box"
+            previewClassName="hatch-peek-box"
+            rows={8}
+          />
+        </div>
+      )}
+    </>
   );
 }

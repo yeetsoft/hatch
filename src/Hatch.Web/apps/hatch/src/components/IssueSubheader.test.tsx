@@ -83,6 +83,10 @@ const issue = (over: Partial<Issue> = {}): Issue => ({
   mergeChecks: [],
   buildChecks: [],
   wipLimit: null,
+  descriptionWrittenBy: null,
+  specificationWrittenBy: null,
+  descriptionWrittenByKind: null,
+  specificationWrittenByKind: null,
   ...over,
 });
 

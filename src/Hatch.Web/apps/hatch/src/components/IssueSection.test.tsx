@@ -47,6 +47,24 @@ describe('IssueSection', () => {
     expect(closedHtml).toContain('<details class="hatch-issue-section">');
   });
 
+  it('adds the highlight class only when asked', () => {
+    stubStorage();
+
+    const plain = renderToStaticMarkup(
+      <IssueSection id="description" title="Description">
+        <p>body</p>
+      </IssueSection>,
+    );
+    const lit = renderToStaticMarkup(
+      <IssueSection id="specification" title="Specification" highlight>
+        <p>body</p>
+      </IssueSection>,
+    );
+
+    expect(plain).not.toContain('hatch-issue-section--highlight');
+    expect(lit).toContain('class="hatch-issue-section hatch-issue-section--highlight"');
+  });
+
   it('draws a count in parens when one is given, and nothing when it is not', () => {
     stubStorage();
 

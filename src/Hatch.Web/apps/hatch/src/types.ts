@@ -997,7 +997,15 @@ export interface Issue {
       Readable by anybody a dispatch reaches and writable only by a person,
       through its own route - see IssueWipLimitController. */
   wipLimit: number | null;
+  /** Who last wrote each text, by name; null where unknown or empty. */
+  descriptionWrittenBy: string | null;
+  specificationWrittenBy: string | null;
+  /** Whether that writer was a person or an API key. Null wherever the name is. */
+  descriptionWrittenByKind: IssueWriterKind | null;
+  specificationWrittenByKind: IssueWriterKind | null;
 }
+
+export type IssueWriterKind = 'person' | 'key';
 
 /** An ordinary note, a question that needs deciding, the answer to one, or a
     message to whichever session is working the issue. Mirrors
@@ -1438,6 +1446,7 @@ export type IssueEventKind =
   | 'created'
   | 'retitled'
   | 'redescribed'
+  | 'respecified'
   | 'retyped'
   | 'status_changed'
   | 'parent_changed'
@@ -1904,6 +1913,7 @@ export interface IssueCreateRequest {
 export interface IssuePatchRequest {
   title?: string | null;
   description?: string | null;
+  specification?: string | null;
   type?: IssueType | null;
   statusId?: number | null;
   parentKey?: string | null;

@@ -61,6 +61,13 @@ import { DescriptionEditor } from '../components/DescriptionEditor';
 import { IssueFacts } from '../components/IssueFacts';
 import { IssuePicker } from '../components/IssuePicker';
 import { IssueSection } from '../components/IssueSection';
+import {
+  descriptionHeading,
+  hasSpecification,
+  specificationHeading,
+  textPatch,
+  type IssueText,
+} from '../lib/issueTexts';
 import { SectionNote } from '../components/SectionNote';
 import { IssueSubheader } from '../components/IssueSubheader';
 import { MarkdownEditor } from '../components/MarkdownEditor';
@@ -1309,7 +1316,7 @@ export function IssuePage() {
         error={ambitionProgressError}
       />
 
-      {issue.type === 'ambition' && <Description issue={issue} onSave={(description) => save({ description })} />}
+      {issue.type === 'ambition' && <Texts issue={issue} onSave={(which, next) => save(textPatch(which, next))} />}
 
       {/* Drawn where something may be filed under this issue, and where
           something already is. The second arm is not redundant: a retype does
@@ -1403,7 +1410,7 @@ export function IssuePage() {
         deferred={board.statuses.find((s) => s.id === issue.statusId)?.isDeferred ?? false}
       />
 
-      {issue.type !== 'ambition' && <Description issue={issue} onSave={(description) => save({ description })} />}
+      {issue.type !== 'ambition' && <Texts issue={issue} onSave={(which, next) => save(textPatch(which, next))} />}
 
       <ReleaseNote issue={issue} onSave={saveReleaseNote} error={releaseNoteError} />
 
@@ -2851,31 +2858,65 @@ function InlineTitle({ issue, onSave }: { issue: Issue; onSave: (title: string) 
 }
 
 /**
- * The description: raw markdown in a textarea, with a preview toggle. Stored
- * and edited raw on purpose - what the database holds is what somebody wrote.
+ * The issue's two texts: the description, first, and - once the issue has one -
+ * Hatch's Specification after it, drawn as the highlighted section. Raw
+ * markdown in a textarea with a preview toggle, each text with its own editor;
+ * stored and edited raw on purpose - what the database holds is what somebody
+ * wrote. Saving one text sends that text alone (`textPatch`).
+ *
+ * Once a Specification exists the description is folded when the page opens,
+ * under a section name of its own: `IssueSection` remembers open or closed by
+ * name for every issue at once, so sharing the plain name would let one press on
+ * any issue's description decide the fold for all of them.
  */
-function Description({ issue, onSave }: { issue: Issue; onSave: (description: string) => Promise<boolean> }) {
+export function Texts({
+  issue,
+  onSave,
+}: {
+  issue: Issue;
+  onSave: (which: IssueText, next: string) => Promise<boolean>;
+}) {
   const coarse = useCoarsePointer();
+  const specified = hasSpecification(issue.specification);
 
   return (
-    <IssueSection id="description" title="Description">
-      {/* `title={null}`: IssueSection already draws the heading in the
-          summary, so DescriptionEditor's own `.hatch-section-head` row holds
-          only the Edit/Preview/Save group - it is `justify-content:
-          space-between`, so they still sit right. A <button> inside a
-          <summary> would toggle the <details> on every press unless the
-          handler stopped propagation, which is a trap rather than a feature;
-          keeping the actions in the body avoids it rather than working around
-          it. */}
-      <DescriptionEditor
-        title={null}
-        value={issue.description}
-        onSave={onSave}
-        editorClassName="hatch-grows"
-        clampTo={coarse ? 3 : null}
-        projectId={issue.projectId}
-      />
-    </IssueSection>
+    <>
+      <IssueSection
+        id={specified ? 'description-with-specification' : 'description'}
+        title={descriptionHeading(issue.descriptionWrittenByKind)}
+        defaultOpen={!specified}
+      >
+        {/* `title={null}`: IssueSection already draws the heading in the
+            summary, so DescriptionEditor's own `.hatch-section-head` row holds
+            only the Edit/Preview/Save group - it is `justify-content:
+            space-between`, so they still sit right. A <button> inside a
+            <summary> would toggle the <details> on every press unless the
+            handler stopped propagation, which is a trap rather than a feature;
+            keeping the actions in the body avoids it rather than working around
+            it. */}
+        <DescriptionEditor
+          title={null}
+          value={issue.description}
+          onSave={(next) => onSave('description', next)}
+          editorClassName="hatch-grows"
+          clampTo={coarse ? 3 : null}
+          projectId={issue.projectId}
+        />
+      </IssueSection>
+      {specified && (
+        <IssueSection id="specification" title={specificationHeading(issue.specificationWrittenByKind)} highlight>
+          <DescriptionEditor
+            title={null}
+            noun="specification"
+            value={issue.specification}
+            onSave={(next) => onSave('specification', next)}
+            editorClassName="hatch-grows"
+            clampTo={coarse ? 3 : null}
+            projectId={issue.projectId}
+          />
+        </IssueSection>
+      )}
+    </>
   );
 }
 
