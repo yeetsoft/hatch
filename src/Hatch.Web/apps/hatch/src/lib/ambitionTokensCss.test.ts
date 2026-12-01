@@ -68,6 +68,8 @@ const COLOUR_PROPERTIES = new Set([
   'border-bottom',
   'border-left',
   'border-color',
+  'fill',
+  'stroke',
 ]);
 const RADIUS_PROPERTIES = new Set([
   'border-radius',

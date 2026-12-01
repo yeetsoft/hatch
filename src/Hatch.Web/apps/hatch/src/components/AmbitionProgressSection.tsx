@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import { Callout, useCallout } from '@hatch/ui';
 import { Chip } from './AmbitionForecast';
+import { AmbitionProgressChart } from './AmbitionProgressChart';
 import { IssueSection } from './IssueSection';
 import { fromImplementation } from '../lib/columns';
 import { progressHeader, type ProgressHeader } from '../lib/ambitionForecast';
@@ -8,14 +9,16 @@ import type { AmbitionProgress, Issue, Status } from '../types';
 
 /**
  * An ambition's likely finish, right under its header card: a chip saying how
- * far the likely finish moved over the last two weeks, and one line saying when
- * it is likely done, or why there is no forecast.
+ * far the likely finish moved over the last two weeks, one line saying when it
+ * is likely done, or why there is no forecast, and under them the chart of
+ * capabilities delivered over time.
  *
  * Drawn only for an ambition whose column is the implementation column or one
  * right of it - work has begun there, so a forecast means something. Every date
  * and figure is the read's; `lib/ambitionForecast`'s `progressHeader` words
- * them, and this places them. The read is `GET /api/ambitions/progress`, held
- * by the page and tolerant of failure, so the rest of the page draws either way.
+ * the row, `lib/ambitionProgressChart` works out the chart, and this places
+ * them. The read is `GET /api/ambitions/progress`, held by the page and
+ * tolerant of failure, so the rest of the page draws either way.
  */
 export function AmbitionProgressSection({
   issue,
@@ -30,7 +33,8 @@ export function AmbitionProgressSection({
 }) {
   if (issue.type !== 'ambition' || !fromImplementation(statuses, issue.statusId)) return null;
 
-  const header = progress && progressHeader(progress, -new Date().getTimezoneOffset());
+  const offsetMinutes = -new Date().getTimezoneOffset();
+  const header = progress && progressHeader(progress, offsetMinutes);
 
   return (
     <IssueSection id="ambition-progress" title="Progress" className="hatch-ambition-section">
@@ -42,6 +46,7 @@ export function AmbitionProgressSection({
           <p className="hatch-ambition-progress__line">{header.line}</p>
         </div>
       )}
+      {!error && progress && <AmbitionProgressChart progress={progress} offsetMinutes={offsetMinutes} />}
     </IssueSection>
   );
 }

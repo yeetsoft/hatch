@@ -148,7 +148,7 @@ const PACE: Record<Likely['basis'], string> = {
 };
 
 /** "Likely to finish between 25 and 30 January, at the pace so far". */
-function rangeTip(range: Likely, now: Date, offsetMinutes: number): string {
+export function rangeTip(range: Likely, now: Date, offsetMinutes: number): string {
   const days = daysOf(range, offsetMinutes);
   const when = rangeWords(days, todayOf(now, offsetMinutes), longDay, ' and ');
 
@@ -181,7 +181,7 @@ export interface Shape {
 /** From the middle of its first day to the middle of its last, never left of
     today's line. One narrower than `minUnits` is widened about its middle, and
     held between today and the right edge. */
-function shapeOf(range: Likely, scale: Scale, now: Date, offsetMinutes: number, minUnits: number): Shape {
+export function shapeOf(range: Likely, scale: Scale, now: Date, offsetMinutes: number, minUnits: number): Shape {
   const today = nowX(scale, now);
   const middle = (day: string) => Math.max(today, xOf(scale, dayStart(day, offsetMinutes) + 12 * HOUR_MS));
   const days = daysOf(range, offsetMinutes);
