@@ -9236,7 +9236,7 @@ to the reflection and no parent in whichever project
 flagged. A hypothesis is an issue filed with `filedFromKey` set to the
 reflection and no parent, a `readyAt` on its read-after date, a dependency
 edge (`hatch depends <hypothesis key> <key>`) on the issue its `Change` line
-names, and two sections in its description: the `## Hypothesis` block of
+names, and two sections in its Specification: the `## Hypothesis` block of
 four lines - the metric, the baseline (its window and value), the change
 (what moves, and the key of the issue carrying it) and the read-after date -
 and a `## How to read it` section naming the comparison, the verdict rule
