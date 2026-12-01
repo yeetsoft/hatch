@@ -1274,8 +1274,11 @@ characters and no scan reads it. The rules are in
   Specification on an issue that has none makes no row, and an attachment or a
   description edit, by anyone, changes nothing.
 
-Nothing a person can see changes yet: the row is read by the work answer and
-the session prompt, which come after.
+The work answer reads the row: on a move that starts left of the column where
+code is written, it carries the earlier description, and the earlier
+Specification where a person changed it, wherever each differs from the text the
+issue holds (`sinceBreakdown` on `GET /api/work/{key}` and
+`GET /api/work/next`). The session prompt does not print it yet.
 
 **The two dates are a pair with different jobs.** `ReadyAt` is a *gate*: an
 issue whose ready date has not arrived is folded off the board, which is what
