@@ -395,7 +395,23 @@ public class IssuesController(
         IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false)
     {
         var title = request.Title?.Trim();
-        if (Invalid(title, request.Description, request.Type) is { } invalid) return BadRequest(invalid);
+        if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
+            return BadRequest(invalid);
+
+        // Who is writing, read once. A key's text is its Specification, so a key
+        // that sends both texts is refused before anything is minted; a person's
+        // two texts each go to their own field. The board's own text keeps the
+        // description it was given, with nobody named.
+        var writer = boardWrote ? default : await IssueTextWriters.CallerAsync(caller, ct);
+        var description = request.Description ?? "";
+        var specification = request.Specification ?? "";
+        if (!boardWrote && writer.Kind == ActorKind.Key)
+        {
+            if (!string.IsNullOrWhiteSpace(description) && !string.IsNullOrWhiteSpace(specification))
+                return BadRequest("a key's text is its Specification - send one of description or specification, not both");
+            if (!string.IsNullOrWhiteSpace(description)) specification = description;
+            description = "";
+        }
 
         if (!ReadMoment(request.ReadyAt, "readyAt", out var readyAt, out var momentError)) return BadRequest(momentError);
         if (!ReadMoment(request.DueAt, "dueAt", out var dueAt, out momentError)) return BadRequest(momentError);
@@ -486,7 +502,8 @@ public class IssuesController(
                 Number = project.NextIssueNumber,
                 Type = request.Type,
                 Title = title!,
-                Description = request.Description ?? "",
+                Description = description,
+                Specification = specification,
                 StatusId = status.Id,
                 ParentId = parent.Issue?.Id,
                 FiledFromId = filedFrom.Issue?.Id,
@@ -507,7 +524,10 @@ public class IssuesController(
             };
 
             if (!boardWrote)
-                IssueTextWriters.SetDescription(issue, await IssueTextWriters.CallerAsync(caller, ct), issue.Description);
+            {
+                IssueTextWriters.SetDescription(issue, writer, issue.Description);
+                IssueTextWriters.SetSpecification(issue, writer, issue.Specification);
+            }
 
             // The mint and the issue in one SaveChanges. NextIssueNumber is a
             // concurrency token, so a second request that read the same number

@@ -57,6 +57,17 @@ public sealed class WorkModelFamilyTests
     private const string NotOffered = "AER-1 in Todo runs on fable - this runner's claude does not offer it";
 
     [Fact]
+    public async Task Work_declares_that_it_reads_the_specification()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1") with { Blocked = NotOffered });
+
+        await new WorkCommand(h.Runtime).RunAsync(["AER-1"], default);
+
+        Assert.Contains("specification=true", h.Wire.To("GET", "/api/work/AER-1")[0].Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_row_the_board_folds_for_its_model_refuses_with_the_boards_sentence_and_claims_nothing()
     {
         using var h = new Harness();

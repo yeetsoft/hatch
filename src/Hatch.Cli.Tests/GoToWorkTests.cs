@@ -1081,6 +1081,18 @@ public sealed class GoToWorkTests
     }
 
     [Fact]
+    public async Task The_named_work_read_declares_the_specification_and_the_queue_read_does_not()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.All(h.Wire.To("GET", Queue), c => Assert.DoesNotContain("specification=", c.Query));
+        Assert.All(h.Wire.To("GET", "/api/work/AER-1"), c => Assert.Contains("specification=true", c.Query));
+    }
+
+    [Fact]
     public async Task With_no_models_given_the_reads_carry_everything_the_agent_offers()
     {
         using var h = new Harness();

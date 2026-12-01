@@ -156,6 +156,14 @@ public class WorkController(
     /// nothing; a hop is never folded. A bad entry is refused with a 400
     /// carrying the same sentence.
     /// </param>
+    /// <param name="specification">
+    /// <c>true</c> declares that the caller reads the issue's Specification
+    /// beside its description, and is handed both texts as they are. Absent
+    /// (or <c>false</c>) is an older runner that reads <c>description</c> alone:
+    /// where the issue has a Specification, its text comes under
+    /// <c>description</c>, with its writer, and <c>specification</c> is left as
+    /// it is.
+    /// </param>
     [HttpGet("next")]
     public async Task<ActionResult<WorkDto>> GetNextWork(
         [FromQuery] int offsetMinutes = 0,
@@ -176,7 +184,8 @@ public class WorkController(
         [FromQuery] string? signing = null,
         [FromQuery] string? signingWhy = null,
         [FromQuery] string? forge = null,
-        [FromQuery] string? forgeWhy = null)
+        [FromQuery] string? forgeWhy = null,
+        [FromQuery] bool? specification = null)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -204,7 +213,7 @@ public class WorkController(
         // gets its own, in one statement.
         await ScanCandidates.LoadDescriptionAsync(db, clear.Issue, ct);
 
-        return await ResolveAsync(clear.Issue, scan.Statuses, scan.Loop, scan.Pace, scan.Gate, scan.Family, scan.Claims, scan.Repos, scan.Wip, scan.Epics, scan.Tags ?? TagDeclaration.Unjudged, scan.Models ?? ModelDeclaration.Unjudged, hasDeclared, Asking(runner), scan.Refusal, scan.Signing ?? signs, scan.Forge ?? forges, ct);
+        return await ResolveAsync(clear.Issue, scan.Statuses, scan.Loop, scan.Pace, scan.Gate, scan.Family, scan.Claims, scan.Repos, scan.Wip, scan.Epics, scan.Tags ?? TagDeclaration.Unjudged, scan.Models ?? ModelDeclaration.Unjudged, hasDeclared, Asking(runner), scan.Refusal, scan.Signing ?? signs, scan.Forge ?? forges, ct, readsSpecification: specification == true);
     }
 
     /// <summary>
@@ -733,6 +742,14 @@ public class WorkController(
     /// nothing; a hop is never folded. A bad entry is refused with a 400
     /// carrying the same sentence.
     /// </param>
+    /// <param name="specification">
+    /// <c>true</c> declares that the caller reads the issue's Specification
+    /// beside its description, and is handed both texts as they are. Absent
+    /// (or <c>false</c>) is an older runner that reads <c>description</c> alone:
+    /// where the issue has a Specification, its text comes under
+    /// <c>description</c>, with its writer, and <c>specification</c> is left as
+    /// it is.
+    /// </param>
     [HttpGet("{key}")]
     public async Task<ActionResult<WorkDto>> GetWork(
         string key, [FromQuery] Guid? heldToken = null,
@@ -749,7 +766,8 @@ public class WorkController(
         [FromQuery] string? signing = null,
         [FromQuery] string? signingWhy = null,
         [FromQuery] string? forge = null,
-        [FromQuery] string? forgeWhy = null)
+        [FromQuery] string? forgeWhy = null,
+        [FromQuery] bool? specification = null)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -794,7 +812,8 @@ public class WorkController(
             signs,
             forges,
             ct,
-            askPeers: true);
+            askPeers: true,
+            readsSpecification: specification == true);
     }
 
     /// <summary>
@@ -1644,7 +1663,7 @@ public class WorkController(
         FamilyGate family, ClaimGate claimed, RepositoryDeclaration repos, WipSection? wip,
         IReadOnlyDictionary<long, EpicLimit> epics, TagDeclaration tags, ModelDeclaration models, HasDeclaration has, RunnerAsking? asking,
         RunnerRefusal? runnerRefusal, SigningDeclaration signing, ForgeDeclaration forge, CancellationToken ct,
-        bool askPeers = false)
+        bool askPeers = false, bool readsSpecification = false)
     {
         var from = statuses.First(s => s.Id == issue.StatusId);
 
@@ -1790,6 +1809,19 @@ public class WorkController(
         var buildPast = await BuildPastAsync(issue, ct);
 
         var issueDto = await IssueProjection.ToDtoAsync(db, actors, issue, claims, claimed.Now, ct);
+
+        // A runner that does not declare it reads the Specification asks for
+        // the brief by `description` alone, so where the issue has a
+        // Specification that is what it is handed there, with its writer, so
+        // the one DTO never names a person over a key's words. The Specification
+        // field stays as it is. The queue, `show` and the hop carry no brief.
+        if (!readsSpecification && !string.IsNullOrWhiteSpace(issueDto.Specification))
+            issueDto = issueDto with
+            {
+                Description = issueDto.Specification,
+                DescriptionWrittenBy = issueDto.SpecificationWrittenBy,
+                DescriptionWrittenByKind = issueDto.SpecificationWrittenByKind,
+            };
 
         var landing = inReview && (await _dispatch.LandedAsync([issue], claimed.Now, ct)).TryGetValue(issue.Id, out var landed)
             ? landed

@@ -34,8 +34,58 @@ public class IssueTextWritersTests
         Assert.Null(person.SpecificationWrittenByKind);
 
         var key = await h.ReadAsync(byKey.Key);
-        Assert.Equal("a-runner", key.DescriptionWrittenBy);
-        Assert.Equal("key", key.DescriptionWrittenByKind);
+        Assert.Equal("a key's words", key.Specification);
+        Assert.Equal("a-runner", key.SpecificationWrittenBy);
+        Assert.Equal("key", key.SpecificationWrittenByKind);
+        Assert.Equal("", key.Description);
+        Assert.Null(key.DescriptionWrittenBy);
+        Assert.Null(key.DescriptionWrittenByKind);
+    }
+
+    [Fact]
+    public async Task AKeyFilingWithSpecification_StoresItAsTheSpecification()
+    {
+        var h = await NewAsync();
+        h.BecomeAKey();
+
+        var filed = await h.FileAsync("", specification: "the brief");
+
+        var read = await h.ReadAsync(filed.Key);
+        Assert.Equal("the brief", read.Specification);
+        Assert.Equal("a-runner", read.SpecificationWrittenBy);
+        Assert.Equal("key", read.SpecificationWrittenByKind);
+        Assert.Equal("", read.Description);
+        Assert.Null(read.DescriptionWrittenBy);
+    }
+
+    [Fact]
+    public async Task APersonSendingBothTexts_GetsEachInItsOwnField()
+    {
+        var h = await NewAsync();
+
+        var filed = await h.FileAsync("my words", specification: "my brief");
+
+        var read = await h.ReadAsync(filed.Key);
+        Assert.Equal("my words", read.Description);
+        Assert.Equal("my brief", read.Specification);
+        Assert.Equal("Nathan", read.DescriptionWrittenBy);
+        Assert.Equal("person", read.DescriptionWrittenByKind);
+        Assert.Equal("Nathan", read.SpecificationWrittenBy);
+        Assert.Equal("person", read.SpecificationWrittenByKind);
+    }
+
+    [Fact]
+    public async Task AKeySendingBothTexts_IsRefused_AndNothingIsFiled()
+    {
+        var h = await NewAsync();
+        h.BecomeAKey();
+
+        var result = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "story", "a thing", "words", null, null, null, Specification: "brief"), default);
+
+        var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("a key's text is its Specification", refused.Value!.ToString());
+        Assert.Empty(await h.Db.Issues.ToListAsync());
     }
 
     [Fact]
@@ -171,9 +221,9 @@ public class IssueTextWritersTests
             Caller.Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now };
         }
 
-        public async Task<IssueDto> FileAsync(string description) =>
+        public async Task<IssueDto> FileAsync(string description, string? specification = null) =>
             Created(await Issues.CreateIssue(
-                new IssueCreateRequest(ProjectId, "story", "a thing", description, null, null, null), default));
+                new IssueCreateRequest(ProjectId, "story", "a thing", description, null, null, null, Specification: specification), default));
 
         public async Task PatchAsync(string key, string? title = null, string? description = null, string? specification = null)
         {

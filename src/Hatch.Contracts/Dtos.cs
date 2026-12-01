@@ -1667,6 +1667,13 @@ public record ClaimHeartbeatRequest(
 /// is <c>none</c>. A person's call: a key that names it is refused. Born in
 /// the one save, with no second event.
 /// </param>
+/// <param name="Specification">
+/// The issue's Specification, born with it. Absent (or null) is none. A key's
+/// text is always its Specification, so a key may send this or
+/// <paramref name="Description"/> but not both: the one text it sends is stored
+/// as the Specification and the description is left empty. A person's two
+/// texts go into their own fields as sent.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -1679,7 +1686,8 @@ public record IssueCreateRequest(
     string? Priority = null,
     string? PreApproval = null,
     string? FiledFromKey = null,
-    string? LocalModel = null);
+    string? LocalModel = null,
+    string? Specification = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which

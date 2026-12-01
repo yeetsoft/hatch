@@ -156,6 +156,7 @@ public class ImportController(HatchContext db, IActorDirectory actors, PlanImpor
         var columns = PlanColumns.From(statuses);
         var actor = await caller.ActorNameAsync(ct);
         var writer = await IssueTextWriters.CallerAsync(caller, ct);
+        var keyWrote = writer.Kind == ActorKind.Key;
         var now = time.GetUtcNow();
 
         for (var attempt = 1; ; attempt++)
@@ -186,19 +187,23 @@ public class ImportController(HatchContext db, IActorDirectory actors, PlanImpor
                     Number = project.NextIssueNumber++,
                     Type = type,
                     Title = title,
-                    Description = description,
+                    Description = keyWrote ? "" : description,
+                    Specification = keyWrote ? description : "",
                     StatusId = statusId,
                     Parent = parent,
                     Rank = rank,
                     CreatedBy = actor,
                     CreatedAt = now,
                     UpdatedAt = now,
-                    DescriptionWrittenBy = string.IsNullOrWhiteSpace(description) ? null : writer.Name,
-                    DescriptionWrittenByKind = string.IsNullOrWhiteSpace(description) ? null : writer.Kind,
                     // Creation has no previous column, so a null `from` and
                     // `current`: a terminal landing is stamped closed at `now`.
                     ClosedAt = Columns.ClosedAt(null, status, now, null),
                 };
+
+                // A key's text is its Specification and a person's is the
+                // description; the footer travels with the text either way.
+                IssueTextWriters.SetDescription(issue, writer, issue.Description);
+                IssueTextWriters.SetSpecification(issue, writer, issue.Specification);
 
                 // One event, and it is `imported` rather than `created`: the
                 // trail should say this issue was copied out of a file and name
