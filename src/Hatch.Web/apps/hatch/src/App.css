@@ -6123,6 +6123,219 @@ input.hatch-inline-title-input {
   }
 }
 
+/* ---- The chart under the row: capabilities delivered over time ----
+   One svg stretched over the plot draws the lines and the fan, and its strokes
+   keep their width however it is stretched. The words and the marks with
+   tooltips are placed in percent over it. */
+.hatch-ambition-chart {
+  min-width: 0;
+  margin-top: var(--sp-4);
+}
+
+/* The numbers, the plot and under it the months. The room above is for the
+   label of a change that reaches the top of the plot. */
+.hatch-ambition-chart__frame {
+  display: grid;
+  grid-template-columns: var(--sp-8) minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  padding-top: var(--sp-6);
+}
+
+.hatch-ambition-chart__side,
+.hatch-ambition-chart__months {
+  position: relative;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-ambition-chart__tick {
+  position: absolute;
+  right: 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.hatch-ambition-chart__plot {
+  position: relative;
+  min-width: 0;
+  height: calc(var(--sp-10) * 5);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.hatch-ambition-chart__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.hatch-ambition-chart__fan {
+  fill: var(--capability-not-started);
+}
+
+.hatch-ambition-chart__tint {
+  fill: var(--capability-holds);
+  fill-opacity: 0.18;
+}
+
+.hatch-ambition-chart__scope,
+.hatch-ambition-chart__delivered,
+.hatch-ambition-chart__today {
+  fill: none;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.hatch-ambition-chart__scope,
+.hatch-ambition-chart__today {
+  stroke: var(--ink);
+}
+
+.hatch-ambition-chart__scope--ahead {
+  stroke-dasharray: 6 4;
+}
+
+.hatch-ambition-chart__delivered {
+  stroke: var(--capability-holds);
+}
+
+.hatch-ambition-chart__label,
+.hatch-ambition-chart__end {
+  position: absolute;
+  z-index: 1;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--t-label);
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Over its change, and clear of the line and of a likely range lying on it. */
+.hatch-ambition-chart__label {
+  transform: translateY(calc(-100% - var(--sp-2)));
+}
+
+/* The end date of a range cut at the edge, under the band. */
+.hatch-ambition-chart__end {
+  right: 0;
+  transform: translateY(var(--sp-2));
+}
+
+.hatch-ambition-chart__range,
+.hatch-ambition-chart__finish,
+.hatch-ambition-chart__step,
+.hatch-ambition-chart__bar {
+  position: absolute;
+  border-radius: var(--r-chip);
+}
+
+/* The likely range, lying on the scope line. */
+.hatch-ambition-chart__finish {
+  height: var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--capability-holds);
+  transform: translateY(-50%);
+}
+
+.hatch-ambition-chart__finish--cut {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* Nothing to see: the line beneath is the mark, and this is what is pointed at.
+   A step too small to point at is still given room. */
+.hatch-ambition-chart__step {
+  width: var(--sp-4);
+  min-height: var(--sp-4);
+  transform: translateX(-50%);
+}
+
+.hatch-ambition-chart__bar {
+  width: var(--sp-2);
+  min-height: 4px;
+  background: var(--capability-in-flight);
+  transform: translateX(-50%);
+}
+
+.hatch-ambition-chart__range:focus-visible,
+.hatch-ambition-chart__finish:focus-visible,
+.hatch-ambition-chart__step:focus-visible,
+.hatch-ambition-chart__bar:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* A name at the right edge is cut rather than widening the page. */
+.hatch-ambition-chart__months {
+  grid-column: 2;
+  overflow: hidden;
+  height: var(--sp-5);
+  margin-top: var(--sp-1);
+}
+
+.hatch-ambition-chart__month {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.hatch-ambition-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-ambition-chart__legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.hatch-ambition-chart__key {
+  display: inline-block;
+  width: var(--sp-6);
+}
+
+.hatch-ambition-chart__key--delivered {
+  border-top: 2px solid var(--capability-holds);
+}
+
+.hatch-ambition-chart__key--scope {
+  border-top: 2px solid var(--ink);
+}
+
+.hatch-ambition-chart__key--in-progress {
+  width: var(--sp-2);
+  height: var(--sp-4);
+  border-radius: var(--r-chip);
+  background: var(--capability-in-flight);
+}
+
+.hatch-ambition-chart__key--today {
+  width: 0;
+  height: var(--sp-4);
+  border-left: 2px solid var(--ink);
+}
+
+.hatch-ambition-chart__key--finish {
+  height: var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--capability-holds);
+}
+
+.hatch-ambition-chart__key--range {
+  height: var(--sp-3);
+  background: var(--capability-not-started);
+}
+
 .hatch-ambition-budget-spent {
   font-weight: 700;
   color: var(--ink);

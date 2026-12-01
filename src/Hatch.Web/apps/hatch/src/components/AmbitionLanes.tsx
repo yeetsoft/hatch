@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { useId, type CSSProperties, type RefObject } from 'react';
 import { Callout, useCallout } from '@hatch/ui';
 import { ForecastChip, ForecastDates, ForecastMarks, ForecastMove, Marked } from './AmbitionForecast';
 import { CapabilityBar } from './AmbitionHeader';
@@ -43,6 +43,7 @@ import {
 } from '../lib/ambitionLanes';
 import type { Reader } from '../lib/reportSettings';
 import type { Scale } from '../lib/timeline';
+import { useWidth } from '../lib/useWidth';
 import { usePhone } from '../lib/viewport';
 import type { AmbitionProgressEpic, AmbitionReport, AmbitionReportRow, Status } from '../types';
 
@@ -50,27 +51,6 @@ import type { AmbitionProgressEpic, AmbitionReport, AmbitionReportRow, Status } 
     a static render's, which runs no effect. */
 const DESK_WIDTH = 640;
 const PHONE_WIDTH = 300;
-
-/** The px width of the element the returned ref is put on, as it changes. Which
-    dots would overlap depends on it. */
-function useWidth(fallback: number): [(element: HTMLElement | null) => void, number] {
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
-
-  useLayoutEffect(() => {
-    if (!element) return;
-
-    const measure = () => setWidth(element.getBoundingClientRect().width);
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-
-    return () => observer.disconnect();
-  }, [element]);
-
-  return [setElement, width || fallback];
-}
 
 /**
  * One lane for each ambition the report counts, on one time axis: where each
