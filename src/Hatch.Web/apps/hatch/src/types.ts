@@ -4370,6 +4370,69 @@ export interface ChatTestResult {
   reason: string | null;
 }
 
+/** The stretch a progress report covers. Mirrors ChatReportCoversDto. */
+export interface ChatReportCovers {
+  from: string;
+  to: string;
+}
+
+/** A room's report schedule. `weekday` is the English name in lower case, `at` is `HH:mm` on the
+    clock in `timeZone`, `nextPostAt` is an instant. Mirrors ChatReportScheduleDto. */
+export interface ChatReportSchedule {
+  every: number;
+  weekday: string;
+  at: string;
+  timeZone: string;
+  writtenFor: 'client' | 'team';
+  setBy: string;
+  setAt: string;
+  nextPostAt: string;
+  nextCovers: ChatReportCovers;
+}
+
+/** A room's last scheduled post that was sent. Mirrors ChatReportLastPostDto. */
+export interface ChatReportLastPost {
+  at: string;
+  covers: ChatReportCovers;
+}
+
+/** A room that carries a project the caller may see, with its schedule or null.
+    Mirrors ChatReportScheduleRowDto. */
+export interface ChatReportScheduleRow {
+  roomId: number;
+  channelName: string;
+  workspaceId: number;
+  workspaceName: string;
+  projects: string[];
+  carriesOthers: boolean;
+  changelog: boolean;
+  questions: boolean;
+  problems: boolean;
+  schedule: ChatReportSchedule | null;
+  lastPost: ChatReportLastPost | null;
+}
+
+/** What a schedule that is not saved would do next. Mirrors ChatReportNextPostDto. */
+export interface ChatReportNextPost {
+  nextPostAt: string;
+  nextCovers: ChatReportCovers;
+}
+
+/** The fields of a schedule a person sets. Mirrors ChatReportScheduleRequest. */
+export interface ChatReportScheduleBody {
+  every: number;
+  weekday: string;
+  at: string;
+  timeZone: string;
+  writtenFor: 'client' | 'team';
+}
+
+/** Whether a report was queued, and the sentence where it was not. Mirrors ChatReportPostedDto. */
+export interface ChatReportPosted {
+  queued: boolean;
+  reason?: string;
+}
+
 /** The app manifest to create the chat app from. Mirrors ChatManifestDto. */
 export interface ChatManifest {
   provider: string;
