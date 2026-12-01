@@ -326,7 +326,11 @@ public static class IssueProjection
                 PullRequestRecordedBy: issue.PullRequestRecordedBy,
                 PullRequestRecordedByKind: issue.PullRequestRecordedByKind,
                 WaitingPullRequest: WaitingPullRequest.ToDto(issue),
-                Specification: issue.Specification);
+                Specification: issue.Specification,
+                DescriptionWrittenBy: issue.DescriptionWrittenBy,
+                DescriptionWrittenByKind: issue.DescriptionWrittenByKind,
+                SpecificationWrittenBy: issue.SpecificationWrittenBy,
+                SpecificationWrittenByKind: issue.SpecificationWrittenByKind);
         });
     }
 

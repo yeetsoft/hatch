@@ -745,7 +745,8 @@ public class ProjectsController(
         var created = await issues.CreateIssueAsync(
             new IssueCreateRequest(id, "reflection", title, description, null, null, null),
             PriorityLevels.Normal, ct,
-            statusId: row.FromStatusId);
+            statusId: row.FromStatusId,
+            boardWrote: true);
 
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 
