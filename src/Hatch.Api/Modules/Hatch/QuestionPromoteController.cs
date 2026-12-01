@@ -83,7 +83,7 @@ public partial class QuestionPromoteController(
 
         var ambition = await db.Issues.FirstAsync(i => i.Id == ambitionId.Value, ct);
 
-        if (Principles.Contains(ambition.Description, sentence))
+        if (Principles.Contains(ambition.Description, ambition.Specification, sentence))
             return BadRequest($"\"{sentence}\" is already a principle of {await IssueProjection.KeyOfAsync(db, ambition.Id, ct)}");
 
         var from = ambition.Description;

@@ -158,6 +158,24 @@ public class BallotControllerTests
     }
 
     [Fact]
+    public async Task TheExcerpt_IsTheSpecifications_WhereThereIsOne_AndTheDescriptions_WhereThereIsNone()
+    {
+        var h = await NewAsync();
+        var both = await h.FileAsync("task", "both", description: "the person wrote this", specification: "hatch wrote this");
+        var blank = await h.FileAsync("task", "blank", description: "the person wrote this", specification: " \n ");
+        var plain = await h.FileAsync("task", "plain", description: "only a description");
+        await h.AskAsync(both, "?");
+        await h.AskAsync(blank, "?");
+        await h.AskAsync(plain, "?");
+
+        var roots = Value(await h.Ballot.GetBallot(null, default)).Roots;
+
+        Assert.Equal("hatch wrote this", roots.Single(r => r.Key == h.Key(both)).Excerpt);
+        Assert.Equal("the person wrote this", roots.Single(r => r.Key == h.Key(blank)).Excerpt);
+        Assert.Equal("only a description", roots.Single(r => r.Key == h.Key(plain)).Excerpt);
+    }
+
+    [Fact]
     public async Task AnExcerptOverThreeHundredCharacters_IsCutWithAFullStop()
     {
         var h = await NewAsync();
@@ -487,7 +505,8 @@ public class BallotControllerTests
         private int next = 1;
 
         public async Task<EfHatchIssue> FileAsync(
-            string type, string title, int? statusId = null, long? parentId = null, int? project = null, string description = "")
+            string type, string title, int? statusId = null, long? parentId = null, int? project = null, string description = "",
+            string specification = "")
         {
             var issue = new EfHatchIssue
             {
@@ -496,6 +515,7 @@ public class BallotControllerTests
                 Type = type,
                 Title = title,
                 Description = description,
+                Specification = specification,
                 StatusId = statusId ?? Todo,
                 Rank = 1024,
                 ParentId = parentId,

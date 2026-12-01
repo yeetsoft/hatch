@@ -185,7 +185,8 @@ ambition's tree in a fifth:
   anything, and a skipped question comes round again after the last. A switch
   under the header, **By issue**, shows the list instead, which lists every
   waiting question under the issues that enclose it, each issue drawn with the
-  first lines of its description above its questions, and a child issue nested
+  first lines of its Specification (its description where it has no
+  Specification) above its questions, and a child issue nested
   inside its parent. It answers in place: each question is drawn as the issue
   page draws it, a look-back question with the same **Keep** and **Overturn**
   as the card, with who asked and when, its options as buttons with the
@@ -297,7 +298,7 @@ Where a question has an ambition above it, at any depth, its answer can become o
 
 Both start with the sentence prefilled from the answer, collapsed to one line, and it is the person's to edit before pressing **Promote** - an answer like `per-node` is not a rule anyone could hold to as written. It is a person's press alone: a key is refused, the way it is refused setting a question's level ([the three levels](#the-three-levels)).
 
-The press appends the sentence as a bullet under the ambition's `## Principles` heading, adding the heading itself where the ambition had none. Success names the ambition - *Now a principle of* and a link; a refusal shows the server's own sentence and keeps what was typed. The ambition's History shows it as `principle_promoted`, beside the `redescribed` row the same edit writes - the two land in the one save, so they read together.
+The press refuses a sentence that the ambition's description or its Specification already holds as a principle. Otherwise it appends the sentence as a bullet under the ambition's `## Principles` heading in the description, adding the heading itself where the description had none. It never writes the Specification. Success names the ambition - *Now a principle of* and a link; a refusal shows the server's own sentence and keeps what was typed. The ambition's History shows it as `principle_promoted`, beside the `redescribed` row the same edit writes - the two land in the one save, so they read together.
 
 ## Where the answer lives afterwards
 

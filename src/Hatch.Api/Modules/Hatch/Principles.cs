@@ -26,7 +26,30 @@ public static partial class Principles
     /// blank lines, prose, a level-3-or-deeper heading - is skipped. No
     /// <c>## Principles</c> heading anywhere returns an empty list.
     /// </summary>
-    public static IReadOnlyList<string> Read(string description)
+    public static IReadOnlyList<string> Read(string description) => ReadOne(description);
+
+    /// <summary>
+    /// The principles of an ambition that holds two texts: the description's bullets in
+    /// order, then any bullet the Specification adds, each once. Two bullets are the same
+    /// where they are equal trimmed and case-insensitively, as <see cref="Contains(string, string, string)"/> compares.
+    /// </summary>
+    /// <remarks>
+    /// Both texts are read because the writers still write the description: a promoted
+    /// answer adds its bullet there. Reading the Specification alone would drop the
+    /// principles from every prompt the day somebody wrote one without the heading.
+    /// </remarks>
+    public static IReadOnlyList<string> Read(string description, string? specification)
+    {
+        var principles = new List<string>(ReadOne(description));
+        var seen = new HashSet<string>(principles.Select(p => p.Trim()), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var principle in ReadOne(specification ?? ""))
+            if (seen.Add(principle.Trim())) principles.Add(principle);
+
+        return principles;
+    }
+
+    private static List<string> ReadOne(string description)
     {
         var principles = new List<string>();
         var inSection = false;
@@ -61,7 +84,14 @@ public static partial class Principles
     /// what a promote refuses as a duplicate.
     /// </summary>
     public static bool Contains(string description, string sentence) =>
-        Read(description).Any(p => string.Equals(p.Trim(), sentence.Trim(), StringComparison.OrdinalIgnoreCase));
+        ReadOne(description).Any(p => string.Equals(p.Trim(), sentence.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether <paramref name="sentence"/> is already a principle in the description or in the
+    /// Specification - what a promote refuses as a duplicate.
+    /// </summary>
+    public static bool Contains(string description, string? specification, string sentence) =>
+        Contains(description, sentence) || Contains(specification ?? "", sentence);
 
     /// <summary>
     /// <paramref name="description"/> with <c>- <paramref name="principle"/></c>

@@ -135,6 +135,38 @@ public class IssueRemandControllerTests
     }
 
     [Fact]
+    public async Task ARootHoldingBothTexts_MakesADreamOfItsTitleAndItsDescription()
+    {
+        var h = await NewAsync();
+        var both = await h.SeedAsync("epic", "both texts", h.Open, parentId: null, description: "the person's words");
+        await SetSpecificationAsync(h, both, "what Hatch wrote");
+
+        var dream = Created(await h.Controller.Remand(both.Key, new DreamRemandRequest(h.Shelf.Id), default)).Dream;
+
+        Assert.Equal("both texts\n\nthe person's words", dream.Body);
+    }
+
+    [Fact]
+    public async Task ARootWithNoDescriptionButASpecification_MakesADreamOfItsTitleAndItsSpecification()
+    {
+        var h = await NewAsync();
+        var spec = await h.SeedAsync("epic", "only a specification", h.Open, parentId: null, description: "  ");
+        await SetSpecificationAsync(h, spec, "what Hatch wrote");
+
+        var dream = Created(await h.Controller.Remand(spec.Key, new DreamRemandRequest(h.Shelf.Id), default)).Dream;
+
+        Assert.Equal("only a specification\n\nwhat Hatch wrote", dream.Body);
+    }
+
+    private static async Task SetSpecificationAsync(Harness h, Seeded issue, string specification)
+    {
+        var row = await h.Db.Issues.SingleAsync(i => i.Id == issue.Id);
+        row.Specification = specification;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+    }
+
+    [Fact]
     public async Task APayload_NamesTheDreamAndTheColumn_AndSaysWhichIssueWasTheRoot()
     {
         var h = await NewAsync();

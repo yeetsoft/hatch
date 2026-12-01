@@ -26,7 +26,7 @@ public static partial class ShapeBrief
             .Select(d => new WorkDreamDto(d.Id, d.Body, d.Source))
             .ToListAsync(ct);
 
-        var linked = LinkedFiles(issue.Description);
+        var linked = LinkedFiles(issue.Description, issue.Specification);
         var stored = linked.Count == 0
             ? []
             : (await AttachmentsController.Metadata(db, linked).ToListAsync(ct)).ToDictionary(a => a.Id);
@@ -41,18 +41,23 @@ public static partial class ShapeBrief
     }
 
     /// <summary>
-    /// The ids of the files a description links through <c>/api/attachments/</c>
-    /// or <c>/api/images/</c>, each once, in the order they first appear.
+    /// The ids of the files either text links through <c>/api/attachments/</c>
+    /// or <c>/api/images/</c>, each once: the description's links in the order they first
+    /// appear, then any the Specification adds. Both are read because attaching a file still
+    /// adds its link to the description.
     /// </summary>
-    internal static IReadOnlyList<Guid> LinkedFiles(string? description)
+    internal static IReadOnlyList<Guid> LinkedFiles(string? description, string? specification)
     {
-        if (string.IsNullOrEmpty(description)) return [];
-
         var seen = new HashSet<Guid>();
         var ids = new List<Guid>();
-        foreach (Match m in FileLink().Matches(description))
+        foreach (var text in new[] { description, specification })
         {
-            if (Guid.TryParse(m.Groups["id"].Value, out var id) && seen.Add(id)) ids.Add(id);
+            if (string.IsNullOrEmpty(text)) continue;
+
+            foreach (Match m in FileLink().Matches(text))
+            {
+                if (Guid.TryParse(m.Groups["id"].Value, out var id) && seen.Add(id)) ids.Add(id);
+            }
         }
 
         return ids;
