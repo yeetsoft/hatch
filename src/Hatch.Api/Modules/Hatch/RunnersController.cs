@@ -53,7 +53,11 @@ public class RunnersController(
     /// included, with its config - plus one for every visible heartbeat row no
     /// key claims. <c>?live=true</c> narrows that to the entries actually
     /// answering lately, the list the board and the Runners page both draw by
-    /// default.
+    /// default. <c>?live=true&amp;quiet=true</c> also keeps a runner whose loop is
+    /// not live while its key, not revoked, has called within the runner-gone
+    /// bound - what <c>hatch runners</c> reads, so a quiet loop is listed
+    /// rather than left out. The flag does nothing without <c>live</c>, and the
+    /// board and the Runners page, which do not send it, read what they did.
     /// </summary>
     /// <remarks>
     /// Three whole reads and a join in memory - see <see cref="Runner.JoinAsync"/>
@@ -67,7 +71,7 @@ public class RunnersController(
     /// </remarks>
     [HttpGet]
     [RequireRole(PersonRole.User, AcceptKey = true)]
-    public async Task<ActionResult<IReadOnlyList<RunnerDto>>> GetRunners(CancellationToken ct, [FromQuery] bool live = false)
+    public async Task<ActionResult<IReadOnlyList<RunnerDto>>> GetRunners(CancellationToken ct, [FromQuery] bool live = false, [FromQuery] bool quiet = false)
     {
         var now = time.GetUtcNow();
         var (all, personId) = await VisibleAsync(ct);
@@ -78,7 +82,7 @@ public class RunnersController(
 
         var joined = await Runner.JoinAsync(db, keys, ct);
         var visible = joined.Where(r => all || r.OwnerPersonId == personId).ToList();
-        if (live) visible = visible.Where(r => r.IsLive(runners, sessions, now)).ToList();
+        if (live) visible = visible.Where(r => r.IsLive(runners, sessions, now) || (quiet && r.IsQuiet(runners, now))).ToList();
 
         var held = await runners.HeldAsync(db, claims, now, ct);
         var drivers = await runners.DriversAsync(db, keys, now, ct);

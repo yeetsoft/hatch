@@ -114,6 +114,87 @@ public sealed class RunnersCommandTests
     }
 
     [Fact]
+    public async Task A_row_that_drives_projects_closes_with_them_after_its_bound_projects_and_one_that_drives_none_does_not()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(Now));
+        h.Wire.Json("GET", "/api/runners", new List<RunnerDto>
+        {
+            ARunner(name: "driver", projects: ["HA"]) with { Drives = ["HA", "AER"] },
+            ARunner(name: "bystander", projects: ["HA"]) with { Drives = [] },
+            ARunner(name: "older"),
+        });
+        h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
+
+        await new RunnersCommand(h.Cli).RunAsync([], default);
+
+        var lines = h.Said.Split('\n');
+        string Row(string name) => lines.Single(l => l.StartsWith(name, StringComparison.Ordinal));
+        Assert.EndsWith("  projects HA  drives HA AER", Row("driver"));
+        Assert.EndsWith("  projects HA", Row("bystander"));
+        Assert.DoesNotContain("drives", Row("older"));
+    }
+
+    [Fact]
+    public async Task A_quiet_loop_whose_key_called_within_the_bound_reads_loop_not_beating_with_both_times()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(Now));
+        h.Wire.Json("GET", "/api/runners", new List<RunnerDto>
+        {
+            ARunner(name: "quiet", goneAfterSeconds: 90, lastSeenAt: Now - TimeSpan.FromHours(3)) with { LastUsedAt = Now - TimeSpan.FromMinutes(1) },
+            ARunner(name: "unborn", goneAfterSeconds: 90) with { LastSeenAt = null, LastUsedAt = Now - TimeSpan.FromMinutes(1) },
+        });
+        h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
+
+        await new RunnersCommand(h.Cli).RunAsync([], default);
+
+        var lines = h.Said.Split('\n');
+        string Row(string name) => lines.Single(l => l.StartsWith(name, StringComparison.Ordinal));
+        Assert.Contains("loop not beating", Row("quiet"));
+        Assert.Contains("loop last beat 3h ago, key last called 1m ago", Row("quiet"));
+        Assert.DoesNotContain("gone", Row("quiet"));
+        Assert.Contains("loop not beating", Row("unborn"));
+        Assert.Contains("loop never beat, key last called 1m ago", Row("unborn"));
+    }
+
+    [Fact]
+    public async Task A_silent_loop_whose_key_is_revoked_or_silent_too_keeps_reading_gone()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(Now));
+        h.Wire.Json("GET", "/api/runners", new List<RunnerDto>
+        {
+            ARunner(name: "revoked", goneAfterSeconds: 90, lastSeenAt: Now - TimeSpan.FromHours(3)) with { LastUsedAt = Now - TimeSpan.FromSeconds(5), RevokedAt = Now - TimeSpan.FromHours(1) },
+            ARunner(name: "silent", goneAfterSeconds: 90, lastSeenAt: Now - TimeSpan.FromHours(3)) with { LastUsedAt = Now - TimeSpan.FromSeconds(91) },
+        });
+        h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
+
+        await new RunnersCommand(h.Cli).RunAsync([], default);
+
+        var lines = h.Said.Split('\n');
+        foreach (var name in new[] { "revoked", "silent" })
+        {
+            var row = lines.Single(l => l.StartsWith(name, StringComparison.Ordinal));
+            Assert.Contains("gone", row);
+            Assert.DoesNotContain("loop not beating", row);
+            Assert.DoesNotContain("key last called", row);
+        }
+    }
+
+    [Fact]
+    public async Task The_plain_list_and_json_ask_the_same_read_for_the_same_runners()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(Now));
+        h.Wire.Json("GET", "/api/runners", new List<RunnerDto> { ARunner() });
+        h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
+
+        await new RunnersCommand(h.Cli).RunAsync([], default);
+        await new RunnersCommand(h.Cli).RunAsync(["--json"], default);
+
+        var calls = h.Wire.To("GET", "/api/runners");
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("?live=true&quiet=true", calls[0].Query);
+        Assert.Equal(calls[0].Query, calls[1].Query);
+    }
+    [Fact]
     public async Task A_row_with_dependencies_closes_with_them_before_its_projects_and_a_row_with_none_does_not()
     {
         using var h = new CliHarness(clock: new FrozenClock(Now));
@@ -293,12 +374,12 @@ public sealed class RunnersCommandTests
     }
 
     [Fact]
-    public async Task A_row_never_heard_from_prints_gone_and_says_so_whatever_its_key_has_done()
+    public async Task A_row_never_heard_from_prints_gone_and_says_so_when_its_key_has_not_called_within_the_bound()
     {
         using var h = new CliHarness(clock: new FrozenClock(Now));
         h.Wire.Json("GET", "/api/runners", new List<RunnerDto>
         {
-            ARunner(name: "silent") with { LastSeenAt = null, LastUsedAt = Now - TimeSpan.FromSeconds(5) },
+            ARunner(name: "silent") with { LastSeenAt = null, LastUsedAt = Now - TimeSpan.FromHours(5) },
         });
         h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
 
