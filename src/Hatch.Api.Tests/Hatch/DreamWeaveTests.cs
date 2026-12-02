@@ -121,6 +121,7 @@ public class DreamWeaveTests
 
             Assert.Contains("Replace the `Weave: ` title", section);
             Assert.Contains("a handful of words", section);
+            Assert.Contains("unless the prompt says the title is locked", section);
             Assert.Contains("summary of at most three short paragraphs", section);
             Assert.Contains("before any heading", section);
             Assert.Contains("quote the dreams after it", section);

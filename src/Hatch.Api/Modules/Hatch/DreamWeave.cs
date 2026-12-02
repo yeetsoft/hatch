@@ -91,7 +91,7 @@ public static partial class DreamWeave
         sb.AppendLine();
         sb.AppendLine("Rewrite this Specification as the epic's own, quoting the dreams it rests on. A dream that bears on the epic but falls outside it becomes a story under it, or a comment on this ticket saying why not.");
         sb.AppendLine();
-        sb.AppendLine("Replace the `Weave: ` title with one of a handful of words that says the thing itself. Open the Specification with a summary of at most three short paragraphs, before any heading, and quote the dreams after it. The rules for both are under \"How a ticket reads\" on the Issues page of the docs.");
+        sb.AppendLine("Replace the `Weave: ` title with one of a handful of words that says the thing itself, unless the prompt says the title is locked. Open the Specification with a summary of at most three short paragraphs, before any heading, and quote the dreams after it. The rules for both are under \"How a ticket reads\" on the Issues page of the docs.");
         sb.AppendLine();
         sb.AppendLine("## Recording what you drew on");
         sb.AppendLine();

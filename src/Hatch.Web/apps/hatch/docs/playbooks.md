@@ -234,8 +234,8 @@ nothing but the prompt keeps a session to that. These go further:
   edge, and the ordinary match never returns it: see [the
   flag](#rows-that-work-out-changes) below.
 - **The row that shapes an ambition** carries the same denied-tools list. A
-  session on it reads a draft ambition's comments and events, writes its title
-  and its Specification in the ambition's shape, leaving the description as the
+  session on it reads a draft ambition's comments and events, keeps to its title's
+  level, writes its Specification in the ambition's shape, leaving the description as the
   person wrote it, adds each capability as a row with a short name, asks where
   the brief leaves a choice that is the person's, and records the dreams it drew
   on. It lists no epics, files no work and never starts the ambition. It sits on
@@ -329,11 +329,11 @@ The column names below are the stock ones.
 
 | Transition | Types / shape | What it does | Edits or judges |
 |---|---|---|---|
-| Breakdown → Backlog | epics | Asks for a brief title and a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them | Judges |
-| Breakdown → Backlog | stories | Asks for a brief title and a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks; a story that needs more becomes an epic | Judges |
-| Breakdown → Backlog | tasks and bugs | Asks for a brief title, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
+| Breakdown → Backlog | epics | Keeps to the title's level and asks for a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them | Judges |
+| Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks; a story that needs more becomes an epic | Judges |
+| Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
-| Breakdown → Backlog | ambitions | Shapes a draft ambition: writes its title and Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
+| Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
 | To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one | Judges |
 | In Progress → In Progress | ambitions | Reads the ambition's capabilities against the trunk, records a verdict on each, and carves as many epics under it as its own limit allows | Judges, with denied tools |
@@ -343,6 +343,17 @@ The column names below are the stock ones.
 | In Progress → In Review | any type, parent | Closeout: verifies the ticket against the trunk once its children are done, and comments the verdict opening with one sentence saying whether it holds | Judges |
 | In Progress → In Review | epics | Verifies the epic's own criteria against the trunk, comments the verdict opening with one sentence saying whether it holds, and files what is missing | Judges |
 | In Review → In Review | every type | The review row: fixes a conflict or a failing build on the branch, and nothing else | **Edits** |
+
+The four stock rows that give the ticket in hand a title - the epic, story and task
+breakdown rows and the row that shapes an ambition - keep to its
+[title level](issues#title-level), which the prompt names. At `rewrite`, or where the
+prompt says the board made the title up, the row asks for the title it always did: a
+handful of words, or one short line that names the change for a task. At `tidy` it
+fixes spelling, grammar and length and leaves the title recognisably as written, and at
+`locked` it leaves it. Where the prompt names no level, the row sends the session to
+`titleLevel` and `titleStandIn` on `GET /api/issues/<KEY>`. A row a person edited keeps
+its words, so it may still say to retitle; the prompt's own line on the level reaches
+the session all the same, and at `locked` the API refuses the change.
 
 A row that writes a ticket's text writes it in the
 [Specification](issues#description-and-specification) and leaves the description
