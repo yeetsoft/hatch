@@ -15,13 +15,15 @@ namespace Hatch.Api.Tests.E2e;
 /// against the real host and the built bundle on a desk and a phone profile.
 /// Nothing is stubbed.
 ///
-/// <para>Two tickets are filed through the API and then marked through
+/// <para>Three tickets are filed through the API and then marked through
 /// <see cref="HatchContext"/>, since only the upgrade sets these: one left
-/// whole, carrying a reason, and one split, carrying none and a
-/// <c>texts_split</c> event. The first shows the line; a saved edit to its
+/// whole, carrying a reason, one split, carrying none and a <c>texts_split</c>
+/// event, and one left whole for the name Hatch gives a caller it cannot
+/// identify (HA-2972). The first shows the line; a saved edit to its
 /// description takes the line away with no reload. The second shows no line,
-/// and its history words the event. A screenshot of each is left in the case's
-/// artifact directory.</para>
+/// and its history words the event. The third says what that name is, on its
+/// page and, at a desk, on the board's peek - a phone opens a card as a page.
+/// A screenshot of each is left in the case's artifact directory.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class IssueLeftWholePageTests(ITestOutputHelper output)
@@ -35,6 +37,11 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
 
     private const string Line =
         "Left whole when old tickets were split: a person edited the description after a session rewrote it. Editing the description takes this line away.";
+
+    private const string UnattributedLine =
+        "Left whole when old tickets were split: part of its history was written under \"operator\", the name Hatch gives a caller it cannot identify. Editing the description takes this line away.";
+
+    private const string PeekDescription = "[aria-modal='true'] .hatch-peek-description";
 
     private const string SplitWords = "the session's description became the Specification, and the person's last description came back";
 
@@ -77,7 +84,7 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            var (whole, split) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
+            var (whole, split, unattributed) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
 
             // 1. The ticket left whole shows the line, under the description's heading and ahead of its editor.
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{whole}", reducedMotion: true);
@@ -124,6 +131,26 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
             Assert.DoesNotContain("→", words);
             await harness.FullPageScreenshotAsync(deadline, "3-split-history");
 
+            // 5. The ticket left whole for the unattributed name says what that name is.
+            await deadline.BoundAsync("going to the unattributed ticket", () => p.GotoAsync($"/issues/{unattributed}"));
+            await deadline.BoundAsync("waiting for its line", () => line.WaitForAsync());
+            Assert.Equal(UnattributedLine, (await deadline.BoundAsync("reading its line", () => line.InnerTextAsync())).Trim());
+            await deadline.BoundAsync("bringing its line into view", () => line.EvaluateAsync("el => el.scrollIntoView({ block: 'center' })"));
+            output.WriteLine($"{where} page: {await harness.ScreenshotAsync(deadline, "4-unattributed-page")}");
+
+            // 6. The board's peek says it in the same words.
+            if (profile is null)
+            {
+                await harness.GoToAsync(deadline, "/");
+                var card = $"[data-issue-key='{unattributed}']";
+                await harness.WaitForVisibleAsync(deadline, card);
+                await deadline.BoundAsync("peeking the card", () => p.Locator(card).ClickAsync());
+                var peeked = p.Locator($"{PeekDescription} p.text-muted", new() { HasTextString = Opening });
+                await deadline.BoundAsync("waiting for the peek's line", () => peeked.WaitForAsync());
+                Assert.Equal(UnattributedLine, (await deadline.BoundAsync("reading the peek's line", () => peeked.InnerTextAsync())).Trim());
+                output.WriteLine($"{where} peek: {await harness.ScreenshotAsync(deadline, "5-unattributed-peek")}");
+            }
+
             harness.AssertNoPageErrors();
             output.WriteLine($"{where}: the line showed on the ticket left whole, went on an edit, and the split read in words.");
         }
@@ -138,8 +165,11 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>A project and two tasks: the first marked as left whole, the second carrying the event of a split. Only the upgrade sets either.</summary>
-    private static async Task<(string Whole, string Split)> SeedAsync(string baseUrl, IServiceProvider services)
+    /// <summary>
+    /// A project and three tasks: the first marked as left whole, the second carrying the event of a split, the third left
+    /// whole for the unattributed name. Only the upgrade sets any of it.
+    /// </summary>
+    private static async Task<(string Whole, string Split, string Unattributed)> SeedAsync(string baseUrl, IServiceProvider services)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -148,12 +178,22 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
             http, "/api/issues", new(project.Id, "task", "Left whole", "A person wrote this.", null, null, null));
         var split = await PostAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "task", "Split", "A person wrote this.", null, null, null));
+        var unattributed = await PostAsync<IssueCreateRequest, IssueDto>(
+            http, "/api/issues", new(project.Id, "task", "Typed unsigned", "Typed with nobody signed in.", null, null, null));
 
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
 
         var wholeRow = db.Issues.Single(i => i.Project!.Key == "E2E" && i.Title == "Left whole");
         wholeRow.LeftWholeReason = LeftWholeReasons.PersonAfterSession;
+
+        var unattributedRow = db.Issues.Single(i => i.Project!.Key == "E2E" && i.Title == "Typed unsigned");
+        unattributedRow.LeftWholeReason = LeftWholeReasons.UnknownWriter;
+        unattributedRow.LeftWholeName = LeftWholeReasons.UnattributedName;
+        // As the upgrade leaves one: filed under the name, and no writer named for the description.
+        unattributedRow.CreatedBy = LeftWholeReasons.UnattributedName;
+        unattributedRow.DescriptionWrittenBy = null;
+        unattributedRow.DescriptionWrittenByKind = null;
 
         var splitRow = db.Issues.Single(i => i.Project!.Key == "E2E" && i.Title == "Split");
         db.IssueEvents.Add(new EfHatchIssueEvent
@@ -172,7 +212,7 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
         });
         await db.SaveChangesAsync();
 
-        return (whole.Key, split.Key);
+        return (whole.Key, split.Key, unattributed.Key);
     }
 
     private static async Task<string?> ReadReasonAsync(string baseUrl, string key)

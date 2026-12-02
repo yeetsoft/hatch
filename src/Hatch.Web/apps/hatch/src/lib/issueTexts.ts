@@ -35,23 +35,30 @@ export function hasDescription(text: string | null | undefined): boolean {
     person" over nothing would say they wrote words they did not. */
 export const NO_DESCRIPTION_LINE = 'No person has written a description.';
 
+/** The name a history records for a caller Hatch could not identify
+    (LeftWholeReasons.UnattributedName). It is left whole whoever holds it
+    today, so its sentence says what it is. */
+const UNATTRIBUTED_NAME = 'operator';
+
 /** The line a ticket left whole carries under the description's heading, or
-    null where the board says nothing of the sort. The four sentences are the
-    ones `hatch show` says (LeftWholeSentence), so the page and the command
-    line agree. A reason this build does not know draws no line rather than a
-    word it cannot explain. */
+    null where the board says nothing of the sort. The sentences are the ones
+    `hatch show` says (LeftWholeSentence), so the page and the command line
+    agree. A reason this build does not know draws no line rather than a word it
+    cannot explain. */
 export function leftWholeLine(reason: string | null | undefined, name: string | null | undefined): string | null {
   const named = name ? `the name "${name}"` : 'a name';
   const sentence =
-    reason === 'unknown_writer'
-      ? `${named} in its history is no person's and no key's today`
-      : reason === 'shared_name'
-        ? `${named} in its history is both a person's and a key's`
-        : reason === 'person_after_session'
-          ? 'a person edited the description after a session rewrote it'
-          : reason === 'broken_history'
-            ? 'its history does not join up'
-            : null;
+    reason === 'unknown_writer' && name === UNATTRIBUTED_NAME
+      ? `part of its history was written under "${name}", the name Hatch gives a caller it cannot identify`
+      : reason === 'unknown_writer'
+        ? `${named} in its history is no person's and no key's today`
+        : reason === 'shared_name'
+          ? `${named} in its history is both a person's and a key's`
+          : reason === 'person_after_session'
+            ? 'a person edited the description after a session rewrote it'
+            : reason === 'broken_history'
+              ? 'its history does not join up'
+              : null;
   return sentence === null
     ? null
     : `Left whole when old tickets were split: ${sentence}. Editing the description takes this line away.`;

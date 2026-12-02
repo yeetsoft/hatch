@@ -614,7 +614,9 @@ board always sends it.
 issue that was not left whole. The reason is one of four words and nothing else is
 stored there: `unknown_writer` and `shared_name` come with the name in the issue's
 history that made the board leave it whole, `person_after_session` and
-`broken_history` come with no name. No route sets either field: `PATCH
+`broken_history` come with no name. An `unknown_writer` with the name `operator`
+means part of the history was written by a caller Hatch could not identify,
+whoever goes by that name today. No route sets either field: `PATCH
 /api/issues/{key}`, the bulk edit and `POST /api/issues` take no such members, and a
 body that carries them is treated as if it did not. A person's change to the
 description clears both, in the same save as the `redescribed` event - through the

@@ -18,12 +18,17 @@ internal enum WriterKind { Neither, Person, Key, Both }
 /// holds it - revoked or not, since a revoked key still wrote what it wrote -
 /// or where it is one of the board's own names. Built once and answered from
 /// memory, since the upgrade asks about thousands of names.
+///
+/// <para><see cref="CallerIdentity.Unattributed"/> is nobody's, whoever holds
+/// it today: it is what a history records for a caller Hatch could not
+/// identify, a person typing with nobody signed in among them, so it is never
+/// looked up.</para>
 /// </summary>
 internal sealed class IssueTextWriterDirectory
 {
     /// <summary>The board's own names, which are a key's: it writes as a program does.</summary>
     internal static readonly IReadOnlyList<string> BoardNames =
-        [ReflectionCadenceJob.Actor, CallerIdentity.Unattributed, "Hatch"];
+        [ReflectionCadenceJob.Actor, "Hatch"];
 
     private readonly HashSet<string> people;
     private readonly HashSet<string> keys;
@@ -54,7 +59,7 @@ internal sealed class IssueTextWriterDirectory
 
     internal WriterKind KindOf(string? name)
     {
-        if (name is null) return WriterKind.Neither;
+        if (name is null or CallerIdentity.Unattributed) return WriterKind.Neither;
 
         var person = people.Contains(name);
         var key = keys.Contains(name);

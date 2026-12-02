@@ -94,6 +94,27 @@ public class IssueTextSplitTests
         await h.AssertNothingElseAsync(id);
     }
 
+    /// <summary>A person and a key both go by the name in the directory here, and neither is asked.</summary>
+    [SkippableTheory]
+    [InlineData("operator", null, "typed words")]
+    [InlineData("operator", "Claude", "newer words")]
+    [InlineData("Ada", "operator", "newer words")]
+    public async Task ATicketUnderTheUnattributedName_IsLeftWhole_WithTheName(string createdBy, string? editor, string held)
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync(createdBy, "typed words", editor is null ? null : [(editor, "newer words")])).Id;
+
+        await h.RunAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal(held, issue.Description);
+        Assert.Equal("", issue.Specification);
+        Assert.Equal((LeftWholeReasons.UnknownWriter, "operator"), (issue.LeftWholeReason, issue.LeftWholeName));
+        Assert.Null(issue.DescriptionWrittenBy);
+        await h.AssertNothingElseAsync(id);
+        Assert.Equal(editor is null ? 0 : 1, (await h.EventsAsync(id, EfHatchIssueEvent.Redescribed)).Count);
+    }
+
     [SkippableFact]
     public async Task ANameThatIsAPersonsAndAKeys_LeavesTheTicketWhole_WithTheName()
     {
@@ -180,18 +201,20 @@ public class IssueTextSplitTests
         await h.AssertNothingElseAsync(id);
     }
 
-    [SkippableFact]
-    public async Task ATicketUnderABoardName_IsReadAsAKeys_UnderThatName()
+    [SkippableTheory]
+    [InlineData("the board")]
+    [InlineData("Hatch")]
+    public async Task ATicketUnderABoardName_IsReadAsAKeys_UnderThatName(string name)
     {
         await using var h = await NewAsync();
-        var id = (await h.FileAsync(ReflectionCadenceJob.Actor, "the board's words")).Id;
+        var id = (await h.FileAsync(name, "the board's words")).Id;
 
         await h.RunAsync();
 
         var issue = await h.IssueAsync(id);
         Assert.Equal("", issue.Description);
         Assert.Equal("the board's words", issue.Specification);
-        Assert.Equal((ReflectionCadenceJob.Actor, "key"), (issue.SpecificationWrittenBy, issue.SpecificationWrittenByKind));
+        Assert.Equal((name, "key"), (issue.SpecificationWrittenBy, issue.SpecificationWrittenByKind));
     }
 
     [SkippableFact]
@@ -301,9 +324,9 @@ public class IssueTextSplitTests
         await h.RunAsync();
 
         var line = Assert.Single(h.Logger.Information);
-        Assert.Contains("read 9, split 2, key's text alone 2, named a person 1, left whole for "
-            + "1 unknown writer, 1 shared name, 1 person after session, 1 broken history", line);
-        foreach (var secret in new[] { "SP-", "person words", "key rewrite", "key text", "old words", "Ghost", "Dual", "Ada", "held spec", "newer words" })
+        Assert.Contains("read 13, split 2, key's text alone 3, named a person 1, left whole for "
+            + "4 unknown writer, 1 shared name, 1 person after session, 1 broken history", line);
+        foreach (var secret in new[] { "SP-", "person words", "key rewrite", "key text", "old words", "typed words", "Ghost", "Dual", "Ada", "operator", "held spec", "newer words" })
             Assert.DoesNotContain(secret, line);
     }
 
@@ -407,7 +430,10 @@ public class IssueTextSplitTests
         public required int StatusId { get; init; }
         public CapturingLogger Logger { get; } = new();
 
-        /// <summary>The people and keys the histories name: Ada and Lou are people, Claude is a key, Dual is both.</summary>
+        /// <summary>
+        /// The people and keys the histories name: Ada and Lou are people, Claude is a key, Dual is both. A
+        /// person and a key hold <c>operator</c> too, which the directory never asks them about.
+        /// </summary>
         public async Task<IssueTextWriterDirectory> DirectoryAsync()
         {
             var core = new AppDbContext(
@@ -416,6 +442,8 @@ public class IssueTextSplitTests
             core.Add(new EfPerson { Id = Guid.NewGuid(), Name = "Dual", CreatedAt = T0, UpdatedAt = T0 });
             core.Add(Key("Claude"));
             core.Add(Key("Dual"));
+            core.Add(new EfPerson { Id = Guid.NewGuid(), Name = CallerIdentity.Unattributed, CreatedAt = T0, UpdatedAt = T0 });
+            core.Add(Key(CallerIdentity.Unattributed));
             await core.SaveChangesAsync();
 
             var options = Wrap(new AuthOptions { Enabled = false, LocalPerson = new LocalPersonOptions { Name = "" } });
@@ -526,6 +554,12 @@ public class IssueTextSplitTests
             await FileAsync("Ada", "one", [("Claude", "two"), ("Ada", "three")]);
             await FileAsync("Ada", "one", [("Claude", "two")], description: "something else");
             await FileAsync(ReflectionCadenceJob.Actor, "the board's words");
+            await FileAsync("Hatch", "Hatch's words");
+
+            // Under the name of a caller nobody could identify: left whole, all three.
+            await FileAsync(CallerIdentity.Unattributed, "typed words");
+            await FileAsync(CallerIdentity.Unattributed, "typed words", [("Claude", "newer words")]);
+            await FileAsync("Ada", "person words", [(CallerIdentity.Unattributed, "typed words")]);
 
             // Not read: white space alone, a person already named, and no text.
             await FileAsync("Ghost", " \t\r\n ");
