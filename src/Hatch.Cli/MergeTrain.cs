@@ -53,6 +53,11 @@ public sealed class MergeTrain : IAsyncDisposable
 
     private readonly CancellationTokenSource _stop = new();
     private Task? _clock;
+    private Task? _ask;
+
+    // Whether the list of driven projects has aged out and not yet been refreshed: the tick that sees
+    // it clear says so once.
+    private bool _agedOut;
 
     /// <summary>
     /// How often a review row whose build is still <c>pending</c> or <c>none</c> is asked about again:
@@ -66,7 +71,49 @@ public sealed class MergeTrain : IAsyncDisposable
     {
         var train = new MergeTrain { ReviewInterval = reviewInterval };
         train._clock = Task.Run(() => train.ClockAsync(runtime, interval, train._stop.Token), CancellationToken.None);
+        train._ask = Task.Run(() => train.AskAsync(runtime, train._stop.Token), CancellationToken.None);
         return train;
+    }
+
+    /// <summary>
+    /// Keeps the list of driven projects fresh while the main loop is busy on one long ticket and sends
+    /// no beat. It reads the runner as the board sees it - the election and the board's own bound, in one
+    /// answer - and moves no last-seen time on the board: a hung loop must not read as live because the
+    /// train asked. It starts only once a first beat has answered, since an early empty answer would say
+    /// the board told this runner nothing. A read that fails changes nothing, so the list ages.
+    /// It is its own task beside the tick so a slow tick cannot starve it.
+    /// </summary>
+    private async Task AskAsync(Runtime runtime, CancellationToken ct)
+    {
+        try
+        {
+            while (!runtime.Readout.DrivesTold)
+                await Task.Delay(TimeSpan.FromSeconds(1), runtime.Clock, ct);
+
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    var answer = await runtime.QuietBoard.RunnerAsync(runtime.RunnerName, ct);
+                    if (answer?.Drives is { } drives)
+                    {
+                        if (answer.GoneAfterSeconds > 0)
+                            runtime.Readout.SetDriveBound(TimeSpan.FromSeconds(answer.GoneAfterSeconds));
+                        runtime.Readout.SetDrives(drives);
+                    }
+                }
+                catch (Exception e) when (e is HttpRequestException or HatchException)
+                {
+                    // Nothing changes: the list ages, and a loop the board cannot be asked about stops driving.
+                }
+
+                var wait = runtime.Readout.DriveBound / 3;
+                await Task.Delay(wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait, runtime.Clock, ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task ClockAsync(Runtime runtime, TimeSpan interval, CancellationToken ct)
@@ -88,9 +135,10 @@ public sealed class MergeTrain : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        if (_clock is { } clock)
+        foreach (var task in new[] { _clock, _ask })
         {
-            try { await clock; }
+            if (task is null) continue;
+            try { await task; }
             catch (Exception)
             {
                 // Whatever the clock died of, it is not a reason to fail the
@@ -120,6 +168,8 @@ public sealed class MergeTrain : IAsyncDisposable
             if (!_saidBefore.Contains(line)) runtime.Say.Complain(line);
         }
 
+        SayAgedOut(runtime, Complain);
+
         try
         {
             await TickCoreAsync(runtime, Complain, ct);
@@ -147,6 +197,29 @@ public sealed class MergeTrain : IAsyncDisposable
         _walking[key] = sentence;
         if (_walkedOn.TryGetValue(key, out var before) && string.Equals(before, sentence, StringComparison.Ordinal))
             complain($"hatch: {key} - the board would not take the merge - {sentence}");
+    }
+
+    /// <summary>
+    /// A list of driven projects the board has not confirmed within its bound drives nothing (see
+    /// <see cref="ReadoutState.Drives"/>), and the terminal says so once, naming the projects. The line
+    /// carries the bound and not the time since, so the train's said-once rule keeps it to one line.
+    /// When the board names a project for this runner again, one line says it drives again.
+    /// </summary>
+    private void SayAgedOut(Runtime runtime, Action<string> complain)
+    {
+        if (runtime.Readout.DrivesAgedOut)
+        {
+            _agedOut = true;
+            var projects = string.Join(", ", runtime.Readout.DrivenProjects.Order(StringComparer.Ordinal));
+            complain($"hatch: the board has not confirmed this runner drives {projects} in "
+                + $"{(int)runtime.Readout.DriveBound.TotalSeconds} seconds - this runner has stopped driving "
+                + (runtime.Readout.DrivenProjects.Count == 1 ? "it" : "them"));
+        }
+        else if (_agedOut && runtime.Readout.DrivenProjects is { Count: > 0 } named)
+        {
+            _agedOut = false;
+            runtime.Say.Line($"hatch: the board names {string.Join(", ", named.Order(StringComparer.Ordinal))} for this runner again - it drives again");
+        }
     }
 
     private async Task TickCoreAsync(Runtime runtime, Action<string> complain, CancellationToken ct)

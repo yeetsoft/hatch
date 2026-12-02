@@ -784,6 +784,83 @@ public sealed class LifecycleTests
     }
 
     [Fact]
+    public async Task A_dry_run_prints_the_changed_description_when_the_board_sends_what_it_was()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1",
+            issue: Fixtures.Issue(
+                "AER-1", description: "Make the button green.", specification: "What the session is to build.",
+                specificationWrittenBy: "a-runner", specificationWrittenByKind: "key"),
+            sinceBreakdown: new WorkSinceBreakdownDto("Make the button blue.", null)));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.Contains("## The description has changed", printed, StringComparison.Ordinal);
+        Assert.Contains("Make the button [-blue.-] {+green.+}", printed, StringComparison.Ordinal);
+        Assert.Contains("What the session is to build.", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dry_run_prints_the_specification_a_person_edited_when_the_board_sends_what_it_was()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1",
+            issue: Fixtures.Issue(
+                "AER-1", description: "The person's own words.", specification: "Build the new thing.",
+                specificationWrittenBy: "a-person", specificationWrittenByKind: "person"),
+            sinceBreakdown: new WorkSinceBreakdownDto(null, "Build the old thing.")));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.Contains("## A person edited the Specification", printed, StringComparison.Ordinal);
+        Assert.Contains("Build the [-old-] {+new+} thing.", printed, StringComparison.Ordinal);
+        Assert.Contains("Keep their change. A rewrite of the Specification carries it through, and does not put back what they took out.", printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("## The description has changed", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dry_run_prints_both_sections_in_order_when_the_board_sends_both_texts()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1",
+            issue: Fixtures.Issue(
+                "AER-1", description: "Make the button green.", specification: "Build the new thing.",
+                specificationWrittenBy: "a-person", specificationWrittenByKind: "person"),
+            sinceBreakdown: new WorkSinceBreakdownDto("Make the button blue.", "Build the old thing.")));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        var description = printed.IndexOf("## The description has changed", StringComparison.Ordinal);
+        var specification = printed.IndexOf("## A person edited the Specification", StringComparison.Ordinal);
+        Assert.True(description >= 0 && specification > description, "the description's section, then the Specification's");
+        Assert.Contains("Make the button [-blue.-] {+green.+}", printed[description..specification], StringComparison.Ordinal);
+        Assert.Contains("Build the [-old-] {+new+} thing.", printed[specification..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dry_run_against_a_board_that_sends_no_record_prints_the_prompt_as_before()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1",
+            issue: Fixtures.Issue(
+                "AER-1", description: "Make the button green.", specification: "What the session is to build.",
+                specificationWrittenBy: "a-runner", specificationWrittenByKind: "key")));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.DoesNotContain("The description has changed", printed, StringComparison.Ordinal);
+        Assert.Contains("What the session is to build.", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_lost_lease_puts_the_tree_back_and_writes_nothing()
     {
         using var h = new Harness();

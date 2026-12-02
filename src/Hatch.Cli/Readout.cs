@@ -66,6 +66,17 @@ public sealed class ReadoutState
     private string? _usageSource;
     private string? _usageProbeOff;
     private IReadOnlySet<string>? _drives;
+    private DateTimeOffset _drivesAt;
+    private TimeSpan _driveBound = DefaultDriveBound;
+    private readonly TimeProvider _clock;
+
+    /// <summary>
+    /// How long a list of driven projects is good for when the board has not said:
+    /// the board's own default for how long a runner may go unheard from.
+    /// </summary>
+    public static readonly TimeSpan DefaultDriveBound = TimeSpan.FromSeconds(90);
+
+    public ReadoutState(TimeProvider? clock = null) => _clock = clock ?? TimeProvider.System;
 
     /// <summary>A session is about to be spawned. Clears whatever idle line was showing.</summary>
     public void BeginIncrement(string key, string title, string what, string? issueUrl, DateTimeOffset startedAt, long? budgetTokens = null)
@@ -105,16 +116,49 @@ public sealed class ReadoutState
         lock (_gate) _runner = runner;
     }
 
-    /// <summary>The project keys this runner is elected to drive, refreshed on every real heartbeat.</summary>
+    /// <summary>
+    /// The project keys this runner is elected to drive, refreshed on every real heartbeat
+    /// and on the merge train's own ask. Dated: the list is good for the board's bound
+    /// (see <see cref="SetDriveBound"/>) and no longer, so a loop the board has stopped
+    /// hearing from stops driving rather than going on for as long as the process lives.
+    /// </summary>
     public void SetDrives(IReadOnlyList<string> projectKeys)
     {
-        lock (_gate) _drives = projectKeys.ToHashSet(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            _drives = projectKeys.ToHashSet(StringComparer.Ordinal);
+            _drivesAt = _clock.GetUtcNow();
+        }
     }
 
-    /// <summary>Whether this runner is elected to drive the merge train for a project.</summary>
+    /// <summary>The board's own bound on how long a runner may go unheard from; a non-positive one is ignored.</summary>
+    public void SetDriveBound(TimeSpan bound)
+    {
+        if (bound <= TimeSpan.Zero) return;
+        lock (_gate) _driveBound = bound;
+    }
+
+    /// <summary>How long a list of driven projects is good for.</summary>
+    public TimeSpan DriveBound
+    {
+        get { lock (_gate) return _driveBound; }
+    }
+
+    private bool Aged => _clock.GetUtcNow() - _drivesAt > _driveBound;
+
+    /// <summary>Whether this runner is elected to drive the merge train for a project, by a list not yet aged out.</summary>
     public bool Drives(string projectKey)
     {
-        lock (_gate) return _drives?.Contains(projectKey) == true;
+        lock (_gate) return _drives?.Contains(projectKey) == true && !Aged;
+    }
+
+    /// <summary>
+    /// Whether the board has told this runner it drives a project, and has not said so
+    /// within the bound. Distinct from "told it drives nothing", which is never aged.
+    /// </summary>
+    public bool DrivesAgedOut
+    {
+        get { lock (_gate) return _drives is { Count: > 0 } && Aged; }
     }
 
     /// <summary>
