@@ -24,9 +24,14 @@ public sealed class RunnersCommand(Cli cli)
         "  One line per runner that has spoken to this Hatch lately, most recently",
         "  heard from first: its name, what it is doing, the ticket it holds (or",
         "  none), and how long ago it last heartbeat. A row closes with the projects",
-        "  it is bound to, the models it advertises and, where it refuses any, the",
-        "  models it refuses and, where it is marked to take work first, the word",
-        "  preferred. The row is followed by one indented line per live session",
+        "  it is bound to, the projects it drives (the ones it is the elected",
+        "  driver for), the models it advertises and, where it refuses",
+        "  any, the models it refuses and, where it is marked to take work first,",
+        "  the word preferred. A runner whose loop is not beating but whose key",
+        "  has called the board within its gone bound is listed too, its state",
+        "  `loop not beating`, with when the loop last beat and when the key last",
+        "  called; a revoked key, or one silent past the bound, is not. The row is",
+        "  followed by one indented line per live session",
         "  beneath it: where, agent, OS, state. A runner's current failures follow",
         "  as `failing` lines. A caller with nothing to see prints one sentence",
         "  saying so.",
@@ -67,7 +72,7 @@ public sealed class RunnersCommand(Cli cli)
 
         if (json)
         {
-            const string path = "/api/runners?live=true";
+            const string path = Board.RunnersPath;
             var answer = await cli.Board.Client.Send(HttpMethod.Get, path, null, ct);
             if (!answer.Ok)
             {
@@ -172,7 +177,7 @@ public sealed class RunnersCommand(Cli cli)
     private static IReadOnlyList<string> Render(IReadOnlyList<RunnerDto> rows, IReadOnlyList<StatusDto> statuses, DateTimeOffset now)
     {
         var table = new List<(string Runner, string State, string Ticket, string Heard)> { ("runner", "state", "ticket", "heard") };
-        table.AddRange(rows.Select(r => (r.Name, State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", (r.LastSeenAt is { } heard ? Format.Ago(now - heard) : "never heard from") + Facts(r, now) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
+        table.AddRange(rows.Select(r => (r.Name, NotBeating(r, now) ? NotBeatingWords : State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", Heard(r, now) + Facts(r, now) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Drives(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
 
         var runnerWidth = table.Max(r => r.Runner.Length);
         var stateWidth = table.Max(r => r.State.Length);
@@ -345,6 +350,45 @@ public sealed class RunnersCommand(Cli cli)
     /// </summary>
     private static string Bound(RunnerDto row) =>
         row.Projects.Count > 0 ? $"  projects {string.Join(" ", row.Projects)}" : "";
+
+    /// <summary>
+    /// The projects a runner is elected to drive, after the projects it is bound
+    /// to; nothing where it drives none, so a row without them reads as it always
+    /// has. An older board sends none.
+    /// </summary>
+    private static string Drives(RunnerDto row) =>
+        row.Drives is { Count: > 0 } drives ? $"  drives {string.Join(" ", drives)}" : "";
+
+    public const string NotBeatingWords = "loop not beating";
+
+    /// <summary>
+    /// Whether this row is a runner whose key still calls the board though its
+    /// loop is not beating: its own state word would read <c>gone</c>, its key is
+    /// not revoked, and the key has called within the runner's own gone bound -
+    /// the bound the board listed it by. Read off the row, so it needs no field
+    /// of its own; a key silent past the bound keeps the <c>gone</c> reading.
+    /// </summary>
+    private static bool NotBeating(RunnerDto row, DateTimeOffset now) =>
+        (row.LastSeenAt is not { } seen || (now - seen).TotalSeconds > row.GoneAfterSeconds)
+        && row.RevokedAt is null
+        && row.LastUsedAt is { } used && (now - used).TotalSeconds <= row.GoneAfterSeconds;
+
+    /// <summary>
+    /// The heard cell: how long ago the runner was heard from, or for a loop that
+    /// is not beating when the loop last beat and when its key last called.
+    /// </summary>
+    private static string Heard(RunnerDto row, DateTimeOffset now)
+    {
+        if (NotBeating(row, now))
+        {
+            var called = Format.Ago(now - row.LastUsedAt!.Value);
+            return row.LastSeenAt is { } beat
+                ? $"loop last beat {Format.Ago(now - beat)}, key last called {called}"
+                : $"loop never beat, key last called {called}";
+        }
+
+        return row.LastSeenAt is { } heard ? Format.Ago(now - heard) : "never heard from";
+    }
 
     /// <summary>
     /// The models a runner advertises, closing its row after its projects;

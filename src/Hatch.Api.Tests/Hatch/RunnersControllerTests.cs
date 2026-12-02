@@ -4349,6 +4349,73 @@ public class RunnersControllerTests
         Assert.Equal(3, (await h.ListAllAsync()).Count);
     }
 
+    /// <summary>
+    /// A key whose only session the sweep ended, a minute past the horizon, and whose last call was
+    /// <paramref name="usedAgo"/> before now. Another key is minted last so the controller reads the stored use.
+    /// </summary>
+    private static async Task<EfApiKey> QuietKeyAsync(Harness h, string name, TimeSpan usedAgo, bool revoke = false)
+    {
+        var key = await h.AddKeyAsync(name);
+        var session = NewSession(key.Id, Now, Runner);
+        session.EndedAt = Now;
+        h.Db.RunnerSessions.Add(session);
+        await h.Db.SaveChangesAsync();
+
+        h.Time.Advance(TimeSpan.FromSeconds(Horizon + 1));
+
+        var stored = await h.CoreDb.ApiKeys.SingleAsync(k => k.Id == key.Id);
+        stored.LastUsedAt = h.Time.GetUtcNow() - usedAgo;
+        await h.CoreDb.SaveChangesAsync();
+        if (revoke) await h.RevokeKeyAsync(key.Id);
+        else await h.AddKeyAsync("bystander-" + name);
+        return key;
+    }
+
+    [Fact]
+    public async Task Quiet_ListsAKeyWhoseSessionEndedAndWhoseKeyCalledWithinTheBound_AndLiveAloneDoesNot()
+    {
+        var h = await NewAsync();
+        var key = await QuietKeyAsync(h, "quiet-loop", TimeSpan.FromSeconds(10));
+
+        Assert.Empty(await h.ListAsync());
+        var row = Assert.Single(await h.ListQuietAsync());
+        Assert.Equal(key.Name, row.Name);
+        Assert.Equal(Now, row.LastSeenAt);
+        Assert.True(row.LastUsedAt > row.LastSeenAt);
+        Assert.Equal(Horizon, row.GoneAfterSeconds);
+    }
+
+    [Fact]
+    public async Task Quiet_DropsAKeyWhoseLastCallIsPastTheBound()
+    {
+        var h = await NewAsync();
+        await QuietKeyAsync(h, "silent", TimeSpan.FromSeconds(Horizon + 1));
+
+        Assert.Empty(await h.ListQuietAsync());
+    }
+
+    [Fact]
+    public async Task Quiet_DropsARevokedKeyThatCalledWithinTheBound()
+    {
+        var h = await NewAsync();
+        await QuietKeyAsync(h, "revoked", TimeSpan.FromSeconds(10), revoke: true);
+
+        Assert.Empty(await h.ListQuietAsync());
+    }
+
+    [Fact]
+    public async Task Quiet_DropsAKeyThatNeverCalled_AndABeatWithNoKey()
+    {
+        var h = await NewAsync();
+        await h.AddKeyAsync("never-called");
+        await h.BeatAsync("here:/checkouts/aged", new RunnerHeartbeatRequest());
+
+        h.Time.Advance(TimeSpan.FromHours(2) + TimeSpan.FromSeconds(1));
+        await h.BeatAsync("here:/checkouts/fresh", new RunnerHeartbeatRequest());
+
+        Assert.Equal(["here:/checkouts/fresh"], (await h.ListQuietAsync()).Select(r => r.Name));
+    }
+
     [Fact]
     public async Task AConfigRow_OverridesTheBeatsOwnBoundsAndTags()
     {
@@ -8436,6 +8503,9 @@ public class RunnersControllerTests
         public async Task<IReadOnlyList<RunnerDto>> ListAsync() => Value(await Runners.GetRunners(default, live: true));
 
         public async Task<IReadOnlyList<RunnerDto>> ListAllAsync() => Value(await Runners.GetRunners(default, live: false));
+
+        /// <summary>The list <c>hatch runners</c> reads: the live runners and the quiet loops whose key still calls.</summary>
+        public async Task<IReadOnlyList<RunnerDto>> ListQuietAsync() => Value(await Runners.GetRunners(default, live: true, quiet: true));
 
         public async Task<RunnerDto?> GetAsync(string name)
         {

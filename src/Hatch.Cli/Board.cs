@@ -206,7 +206,15 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// what that means.
     /// </summary>
     public async Task<IReadOnlyList<RunnerDto>> RunnersAsync(CancellationToken ct) =>
-        await Client.GetAsync<List<RunnerDto>>("/api/runners?live=true", ct) ?? [];
+        await Client.GetAsync<List<RunnerDto>>(RunnersPath, ct) ?? [];
+
+    /// <summary>
+    /// The one read <c>hatch runners</c> makes, plain list and <c>--json</c> alike,
+    /// so the two never name different runners: the live ones, and those whose
+    /// key still calls though their loop is not beating (<c>quiet</c>). An older
+    /// board ignores the second flag and answers the live ones alone.
+    /// </summary>
+    public const string RunnersPath = "/api/runners?live=true&quiet=true";
 
     /// <summary>One named runner, whole - <c>GET /api/runners/{name}</c>.</summary>
     public Task<RunnerDto?> RunnerAsync(string name, CancellationToken ct) =>

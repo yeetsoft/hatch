@@ -66,6 +66,16 @@ missing. **Gone** is a runner that has had sessions and has none live now.
 
 A quiet loop is gone, and a gone runner holds no work back: the board judges it by its own beats - its heartbeat and its sessions - and never by its key still calling the board. A key that has never beat and never had a session has no last-heard time at all; where a runner's last-heard time is drawn, such as the runner strip in the queue, it says `never heard from`.
 
+**From a terminal,** `hatch runners` says who is live and who is driving. A
+runner's row closes with `drives HA AER` where it is the elected driver for
+those projects, and with nothing where it drives none. A runner whose loop has
+stopped beating while its key still calls the board is listed too, as `loop not
+beating`, with `loop last beat 3h ago, key last called 2m ago` beside it: the
+key is working and the loop is not, which is a loop to restart. A key that has
+not called for the runner's silence limit is left out, as is a revoked one. The
+Runners page and the board draw the list without those quiet loops. `hatch
+runners --json` is the same read.
+
 A session is live when it has not ended and has been heard from within the
 runner's silence limit. Silence beats everything else: a runner that has stopped
 answering reads `Gone` whatever it was last asked to do. Silence is ninety

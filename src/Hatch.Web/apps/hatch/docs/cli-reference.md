@@ -646,7 +646,9 @@ heard from first: its name, what it is doing, the ticket it holds (or
 *none*), and how long ago it last heartbeat. A caller with nothing to see
 prints one sentence saying so. It writes nothing.
 
-The `heard` column is the loop's own last word - its heartbeat or its sessions' last beat - and never the key's last use, so a key that still calls the board after its loop stopped beating reads `gone`. A runner that never beat and never had a session reads `gone` and `never heard from`. `--json` carries both: `lastSeenAt` (null for such a runner) is the loop's, and `lastUsedAt` is the key's.
+The `heard` column is the loop's own last word - its heartbeat or its sessions' last beat - and never the key's last use, so a key that still calls the board after its loop stopped beating reads `loop not beating` (below), and one that has not called either reads `gone`. A runner that never beat and never had a session, and whose key has not called within the bound, reads `gone` and `never heard from`. `--json` carries both: `lastSeenAt` (null for such a runner) is the loop's, and `lastUsedAt` is the key's.
+
+The list also holds a runner whose key still calls the board though its loop is not beating: the key is not revoked and has called within the runner's own gone bound. That row reads `loop not beating` in the state column, and its heard column says when the loop last beat and when the key last called, `loop last beat 3h ago, key last called 2m ago`, or `loop never beat, key last called 2m ago` where it never beat. A key that has not called within the bound is left out, and a revoked key is never listed this way. The plain list and `--json` both ask `GET /api/runners?live=true&quiet=true`, so they name the same runners; a board built before `quiet` ignores it and lists the live runners alone.
 
 A runner whose own agent is not starting, or is signed out, reads `agent not
 starting` or `needs signing in` in place of its ordinary state - ranked under
@@ -732,6 +734,11 @@ closes its line with `  projects FIL AER`,
 the keys space-separated. A runner bound to none ends its line as it always did.
 The Runners page shows the same list comma-separated, `projects HA, AER`,
 read-only, drawn from the runner's own flags.
+
+A runner elected to drive projects (the same list `--json` carries as `drives`)
+adds `  drives HA AER` after its projects, the keys space-separated; one that
+drives nothing prints nothing extra. An older board sends no `drives`, and the
+row reads as it did.
 
 A runner that advertises models closes its line with them after any projects,
 `  models haiku sonnet opus fable`, the ids space-separated; one that advertises
