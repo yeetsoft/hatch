@@ -65,6 +65,7 @@ import { IssuePicker } from '../components/IssuePicker';
 import { IssueSection } from '../components/IssueSection';
 import {
   descriptionHeading,
+  leftWholeLine,
   hasDescription,
   hasSpecification,
   specificationHeading,
@@ -2908,6 +2909,10 @@ export function Texts({
   // name, so the page says so and offers to write one (HA-2929).
   const noDescription = specified && !hasDescription(issue.description);
 
+  // Said only where the upgrade left this ticket whole. A person's save of the
+  // description reads back null, so the line goes when the page reloads.
+  const leftWhole = leftWholeLine(issue.leftWholeReason, issue.leftWholeName);
+
   return (
     <>
       {noDescription ? (
@@ -2932,6 +2937,7 @@ export function Texts({
             handler stopped propagation, which is a trap rather than a feature;
             keeping the actions in the body avoids it rather than working around
             it. */}
+        {leftWhole && <p className="text-muted">{leftWhole}</p>}
         <DescriptionEditor
           title={null}
           value={issue.description}

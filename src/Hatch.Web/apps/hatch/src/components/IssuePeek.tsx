@@ -17,7 +17,7 @@ import { askToDelete } from '../lib/deletion';
 import { isSettled } from '../lib/columns';
 import { inheritedSentences } from '../lib/inherited';
 import { message } from '../lib/errors';
-import { descriptionHeading, hasDescription, hasSpecification, specificationHeading, textPatch, type IssueText } from '../lib/issueTexts';
+import { descriptionHeading, hasDescription, leftWholeLine, hasSpecification, specificationHeading, textPatch, type IssueText } from '../lib/issueTexts';
 import { moveBlocked } from '../lib/protectedColumns';
 import { fromQuestion } from '../lib/questions';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -33,6 +33,9 @@ export interface PeekTextsValue {
   specification: string;
   descriptionWrittenByKind: IssueWriterKind | null;
   specificationWrittenByKind: IssueWriterKind | null;
+  /** Why the upgrade left this ticket whole, and the name it names - see Issue. */
+  leftWholeReason?: string | null;
+  leftWholeName?: string | null;
 }
 
 const textsOf = (issue: Issue): PeekTextsValue => ({
@@ -40,6 +43,8 @@ const textsOf = (issue: Issue): PeekTextsValue => ({
   specification: issue.specification ?? '',
   descriptionWrittenByKind: issue.descriptionWrittenByKind ?? null,
   specificationWrittenByKind: issue.specificationWrittenByKind ?? null,
+  leftWholeReason: issue.leftWholeReason ?? null,
+  leftWholeName: issue.leftWholeName ?? null,
 });
 
 /** What the peek had to ask for, and the card it asked about. `texts`
@@ -542,6 +547,8 @@ export function PeekTexts({
     );
   }
 
+  const leftWhole = leftWholeLine(texts.leftWholeReason, texts.leftWholeName);
+
   return (
     <>
       <div className="hatch-peek-description">
@@ -564,6 +571,7 @@ export function PeekTexts({
           <DescriptionEditor
             key={cardKey}
             title={head(descriptionHeading(texts.descriptionWrittenByKind))}
+            note={leftWhole && <p className="text-muted">{leftWhole}</p>}
             value={texts.description}
             onSave={(next) => onSave('description', next)}
             error={errors?.description ?? null}

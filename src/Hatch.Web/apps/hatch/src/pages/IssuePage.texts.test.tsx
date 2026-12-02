@@ -169,3 +169,55 @@ describe('the peek texts', () => {
     expect(peek({ descriptionWrittenByKind: 'key' })).not.toContain('written by a person');
   });
 });
+
+describe('the line on a ticket left whole', () => {
+  const unescape = (html: string) => html.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&amp;', '&');
+  const TAIL = ' Editing the description takes this line away.';
+  const PREFIX = 'Left whole when old tickets were split: ';
+
+  const cases: Array<[string, string | null, string]> = [
+    ['unknown_writer', 'Nell', 'the name "Nell" in its history is no person\'s and no key\'s today'],
+    ['shared_name', 'Nell', 'the name "Nell" in its history is both a person\'s and a key\'s'],
+    ['person_after_session', null, 'a person edited the description after a session rewrote it'],
+    ['broken_history', null, 'its history does not join up'],
+  ];
+
+  const left = (reason: string | null, name: string | null) => ({
+    ...texts(),
+    leftWholeReason: reason,
+    leftWholeName: name,
+  });
+
+  const onPage = (over: object) => {
+    stubWindow();
+    return unescape(
+      renderToStaticMarkup(<Texts issue={{ projectId: 1, ...texts(), ...over } as Issue} onSave={() => Promise.resolve(true)} />),
+    );
+  };
+  const onPeek = (over: object) => {
+    stubWindow();
+    return unescape(renderToStaticMarkup(<PeekTexts cardKey="HA-1" texts={{ ...texts(), ...over }} onSave={() => Promise.resolve(true)} />));
+  };
+
+  it.each(cases)('draws the line for %s on the page and the peek, after the heading and before the editor', (reason, name, sentence) => {
+    const over = left(reason, name);
+    for (const html of [onPage(over), onPeek(over)]) {
+      const line = `${PREFIX}${sentence}.${TAIL}`;
+      expect(html).toContain(`<p class="text-muted">${line}</p>`);
+      expect(html.indexOf('Description')).toBeLessThan(html.indexOf(line));
+      expect(html.indexOf(line)).toBeLessThan(html.indexOf('What a person asked for.'));
+    }
+  });
+
+  it('says a name where a name reason arrives with none', () => {
+    expect(onPage(left('unknown_writer', null))).toContain(`${PREFIX}a name in its history is no person's and no key's today.`);
+    expect(onPeek(left('shared_name', null))).toContain(`${PREFIX}a name in its history is both a person's and a key's.`);
+  });
+
+  it('draws no line for a null reason, an absent one or a word it does not know', () => {
+    for (const over of [left(null, null), {}, left('mystery', 'Nell')]) {
+      expect(onPage(over)).not.toContain('Left whole');
+      expect(onPeek(over)).not.toContain('Left whole');
+    }
+  });
+});

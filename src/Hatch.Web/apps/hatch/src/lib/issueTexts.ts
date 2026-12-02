@@ -35,6 +35,28 @@ export function hasDescription(text: string | null | undefined): boolean {
     person" over nothing would say they wrote words they did not. */
 export const NO_DESCRIPTION_LINE = 'No person has written a description.';
 
+/** The line a ticket left whole carries under the description's heading, or
+    null where the board says nothing of the sort. The four sentences are the
+    ones `hatch show` says (LeftWholeSentence), so the page and the command
+    line agree. A reason this build does not know draws no line rather than a
+    word it cannot explain. */
+export function leftWholeLine(reason: string | null | undefined, name: string | null | undefined): string | null {
+  const named = name ? `the name "${name}"` : 'a name';
+  const sentence =
+    reason === 'unknown_writer'
+      ? `${named} in its history is no person's and no key's today`
+      : reason === 'shared_name'
+        ? `${named} in its history is both a person's and a key's`
+        : reason === 'person_after_session'
+          ? 'a person edited the description after a session rewrote it'
+          : reason === 'broken_history'
+            ? 'its history does not join up'
+            : null;
+  return sentence === null
+    ? null
+    : `Left whole when old tickets were split: ${sentence}. Editing the description takes this line away.`;
+}
+
 /** The button that opens the description for its first writing. */
 export const ADD_DESCRIPTION_LABEL = 'Add a description';
 
