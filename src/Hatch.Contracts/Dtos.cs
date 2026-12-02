@@ -1112,6 +1112,12 @@ public record IssueClaimDto(
 /// <c>"person"</c> or <c>"key"</c>: which kind of caller last wrote the
 /// Specification. Null wherever <paramref name="SpecificationWrittenBy"/> is.
 /// </param>
+/// <param name="TitleLevel">
+/// How far a session may change this issue's title - <c>"rewrite"</c>,
+/// <c>"tidy"</c> or <c>"locked"</c>, see <see cref="TitleLevels"/>. The issue's
+/// own, never inherited. Null only where a board sent none, which is how a
+/// runner newer than its board tells; this board always sends it.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1199,7 +1205,8 @@ public record IssueDto(
     string? DescriptionWrittenBy = null,
     string? DescriptionWrittenByKind = null,
     string? SpecificationWrittenBy = null,
-    string? SpecificationWrittenByKind = null)
+    string? SpecificationWrittenByKind = null,
+    string? TitleLevel = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1554,6 +1561,43 @@ public static class LocalModelLevels
             PreferName => (Prefer, true),
             NoneName => (None, true),
             _ => (None, false),
+        };
+        return ok;
+    }
+}
+
+/// <summary>
+/// The three levels an issue's title can sit at - how far a session may change
+/// it, see <see cref="EfHatchIssue.TitleLevel"/>. Tidy is zero, so a column
+/// that was never written reads as the default.
+/// </summary>
+public static class TitleLevels
+{
+    public const int Tidy = 0;
+    public const int Rewrite = 1;
+    public const int Locked = 2;
+
+    public const string TidyName = "tidy";
+    public const string RewriteName = "rewrite";
+    public const string LockedName = "locked";
+
+    /// <summary>The level's name, for the wire - see <see cref="TryParse"/> for the reverse. An unknown number reads tidy.</summary>
+    public static string Name(int level) => level switch
+    {
+        Locked => LockedName,
+        Rewrite => RewriteName,
+        _ => TidyName,
+    };
+
+    /// <summary>The name's level, or <see langword="false"/> for anything that is not one of the three.</summary>
+    public static bool TryParse(string? name, out int level)
+    {
+        (level, var ok) = name switch
+        {
+            LockedName => (Locked, true),
+            RewriteName => (Rewrite, true),
+            TidyName => (Tidy, true),
+            _ => (Tidy, false),
         };
         return ok;
     }
@@ -3483,6 +3527,13 @@ public record PreApprovalRequest(string Level);
 /// for the same reason <see cref="PreApprovalRequest"/> is.
 /// </summary>
 public record LocalModelRequest(string Level);
+
+/// <summary>
+/// The level to set, by name - <c>"rewrite"</c>, <c>"tidy"</c> or
+/// <c>"locked"</c> - see <see cref="TitleLevels"/>. One required string for the
+/// same reason <see cref="LocalModelRequest"/> is.
+/// </summary>
+public record TitleLevelRequest(string Level);
 
 /// <summary>
 /// The level to set on a question, by name - <c>"hold"</c>, <c>"build"</c> or

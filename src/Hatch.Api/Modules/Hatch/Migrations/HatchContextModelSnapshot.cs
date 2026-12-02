@@ -1612,6 +1612,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<int>("TitleLevel")
+                        .HasColumnType("integer");
+
                     b.Property<NpgsqlTsVector>("TitleVector")
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()

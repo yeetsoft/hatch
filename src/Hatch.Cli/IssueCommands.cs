@@ -186,6 +186,14 @@ public sealed class IssueCommands(Cli cli)
             cli.Say.Line($"local model:  {issue.LocalModel}{localModelFrom}");
         }
 
+        // Said for every level, tidy too, since tidy is a setting a person may
+        // want to see and not merely an absence. Said only where the board sent
+        // a level: a board older than this command sends none, and a line for
+        // a level nobody can read would be a guess. The title level is the
+        // issue's own, so there is no ancestor to name.
+        if (issue.TitleLevel is { Length: > 0 } titleLevel)
+            cli.Say.Line($"title level:  {titleLevel} - {TitleLevelAllows(titleLevel)}");
+
         // Said only where the ticket requires a tag, and naming where each tag
         // beyond its own came from, the way the levels above name an ancestor.
         if (issue.RunnerTags.Count > 0)
@@ -360,6 +368,19 @@ public sealed class IssueCommands(Cli cli)
         clauses.Add($"filed {c.FiledAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC by {c.FiledBy}");
         return $"contribution: {string.Join(", ", clauses)}";
     }
+
+    /// <summary>
+    /// A few words on what a title level lets a session do. Plain about what the
+    /// level is for, and silent on whether anything keeps to it yet. A level this
+    /// command does not know, from a board newer than it, is given as it came.
+    /// </summary>
+    private static string TitleLevelAllows(string level) => level switch
+    {
+        TitleLevels.TidyName => "a session may fix its wording, not change what it says",
+        TitleLevels.RewriteName => "a session may reword it freely",
+        TitleLevels.LockedName => "a session may not change it",
+        _ => "set by a person",
+    };
 
     private static string Listed(IReadOnlyList<string> items) =>
         items.Count == 1

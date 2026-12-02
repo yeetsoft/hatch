@@ -788,7 +788,11 @@ that is expedited, emergency, low, economy, paused, express or pre-approved
 says so, and a level it holds only because an ancestor carries it names that
 ancestor. A ticket at a local-model level of `prefer` or `require` prints a
 `local model:` line, naming the ancestor when the level is inherited, and a
-ticket at `none` prints nothing. A ticket in an expedited or paused project also gets a
+ticket at `none` prints nothing. Every ticket the board sent a title level for
+prints a `title level:` line on its own, `tidy` included, with a few words on what
+the level allows: `title level:  locked - a session may not change it`. It is the
+ticket's own level, so no ancestor is named, and against a board that sends no
+level there is no such line. A ticket in an expedited or paused project also gets a
 `priority:  project <KEY> expedited` or `paused` line after its own, and a
 normal project prints nothing. A ticket whose parent is in a project outside your scope prints `parent:   in a project outside your scope`
 instead of a key, and one with a child there adds `children: some are in a project outside your scope`;

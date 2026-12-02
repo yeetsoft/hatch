@@ -330,7 +330,8 @@ public static class IssueProjection
                 DescriptionWrittenBy: issue.DescriptionWrittenBy,
                 DescriptionWrittenByKind: issue.DescriptionWrittenByKind,
                 SpecificationWrittenBy: issue.SpecificationWrittenBy,
-                SpecificationWrittenByKind: issue.SpecificationWrittenByKind);
+                SpecificationWrittenByKind: issue.SpecificationWrittenByKind,
+                TitleLevel: TitleLevels.Name(issue.TitleLevel));
         });
     }
 
