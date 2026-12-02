@@ -1656,6 +1656,33 @@ public sealed class Dispatch(
                 ? $"{sentence} - its pull request is written and waits for the driver, last heard from {Minutes((int)(now - d.LastSeenAt).TotalSeconds)} ago, to open it"
                 : "its pull request is written and waits, and no live runner is eligible to drive this project's merges";
 
+    /// <summary>
+    /// What an actionable merges row says about who acts on it. The elected driver stays the answer
+    /// to who should drive; the runner that last acted on the train (the act HA-2948 stores) is named
+    /// beside it, and only when it is not that driver, by name. A project nobody has acted on, or one
+    /// whose last act was the driver's own, reads exactly as it did before.
+    /// </summary>
+    private static string MergesDriverSentence(
+        string sentence, (string Name, DateTimeOffset LastSeenAt)? driver, EfHatchProject project, DateTimeOffset now)
+    {
+        var actor = project.TrainActBy;
+        var differs = actor is not null && project.TrainActAt is not null
+            && !string.Equals(actor, driver?.Name, StringComparison.Ordinal);
+        var acted = differs ? Ago(now - project.TrainActAt!.Value) : null;
+
+        if (driver is { } d)
+        {
+            var heard = $"{Minutes((int)(now - d.LastSeenAt).TotalSeconds)} ago";
+            return differs
+                ? $"{sentence} - elected driver {d.Name}, last heard from {heard}, but {actor} last acted on this train {acted}"
+                : $"{sentence} - for the driver, last heard from {heard}";
+        }
+
+        return differs
+            ? $"no live runner is eligible to drive this project's merges; {actor} last acted on this train {acted}"
+            : "no live runner is eligible to drive this project's merges";
+    }
+
     private static string Minutes(int seconds)
     {
         var minutes = seconds / 60;
@@ -3116,11 +3143,7 @@ public sealed class Dispatch(
             // same reason the waiting clause above is not repeated here. Only
             // a row that reads as actionable names who is acting on it.
             if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
-                return new Blocking(
-                    driver is { } d
-                        ? $"{judgement.Sentence} - for the driver, last heard from {Minutes((int)(claimed.Now - d.LastSeenAt).TotalSeconds)} ago"
-                        : "no live runner is eligible to drive this project's merges",
-                    BlockedKinds.Other);
+                return new Blocking(MergesDriverSentence(judgement.Sentence, driver, issue.Project!, claimed.Now), BlockedKinds.Other);
 
             return new Blocking(judgement.Sentence, BlockedKinds.Other);
         }

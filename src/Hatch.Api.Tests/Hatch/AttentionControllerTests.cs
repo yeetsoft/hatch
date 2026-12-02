@@ -3043,6 +3043,174 @@ public class AttentionControllerTests : IDisposable
         Assert.Empty(stalled);
     }
 
+    // ---- The train an unelected runner is driving (HA-2950) ----
+
+    private static readonly TimeSpan GoneBound = TimeSpan.FromSeconds(new HatchOptions().RunnerGoneAfterSeconds);
+
+    /// <summary>
+    /// The project's last-act fields, written straight as HA-2948 stores them:
+    /// who acted, what, on which issue and when, whether they were elected,
+    /// and when the unbroken run of unelected acts began.
+    /// </summary>
+    private static async Task ActAsync(
+        Harness h, int projectId, string by, long? issueId, DateTimeOffset at, bool elected, DateTimeOffset? since,
+        string kind = TrainActKinds.Merged)
+    {
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == projectId);
+        project.TrainActBy = by;
+        project.TrainActKind = kind;
+        project.TrainActIssueId = issueId;
+        project.TrainActAt = at;
+        project.TrainActElected = elected;
+        project.TrainOffElectionSince = elected ? null : since;
+        await h.Db.SaveChangesAsync();
+    }
+
+    private static async Task<IReadOnlyList<UnelectedDriverDto>> UnelectedAsync(Harness h) =>
+        Value(await h.Attention.GetAttention(default)).UnelectedDrivers!;
+
+    [Fact]
+    public async Task Attention_ListsAProjectWhoseUnelectedRunnerActedAgainAfterTheBound()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        await h.RunnerAsync("here:/two", null, standing: true);
+        var since = Now.AddMinutes(-30);
+        var at = since + GoneBound + TimeSpan.FromSeconds(1);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, at, elected: false, since);
+
+        var row = Assert.Single(await UnelectedAsync(h));
+
+        Assert.Equal(new UnelectedDriverDto("AER", "Hatch", "here:/one", "here:/two", TrainActKinds.Merged, Key(issue), at, since), row);
+    }
+
+    [Fact]
+    public async Task Attention_LeavesOutAnUnelectedRunnerInsideTheBound()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        var since = Now.AddMinutes(-30);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, since + GoneBound, elected: false, since);
+
+        Assert.Empty(await UnelectedAsync(h));
+    }
+
+    [Fact]
+    public async Task Attention_LeavesOutASingleUnelectedAct_HoweverOldItIs()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        var at = Now.AddMinutes(-10);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, at, elected: false, since: at);
+        h.Time.Advance(GoneBound + TimeSpan.FromMinutes(5));
+
+        Assert.Empty(await UnelectedAsync(h));
+    }
+
+    [Fact]
+    public async Task Attention_DropsTheRowOnceTheElectedDriverActs()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        var since = Now.AddMinutes(-30);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, Now.AddMinutes(-1), elected: false, since);
+        Assert.Single(await UnelectedAsync(h));
+
+        await ActAsync(h, h.ProjectId, "here:/two", issue.Id, Now, elected: true, since: null);
+
+        Assert.Empty(await UnelectedAsync(h));
+    }
+
+    [Fact]
+    public async Task Attention_DropsTheRowTwoHoursAfterTheNewestAct()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        var since = Now.AddMinutes(-30);
+        var at = Now.AddMinutes(-1);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, at, elected: false, since);
+
+        h.Time.Advance(TimeSpan.FromSeconds(Runners.RetentionSeconds) - TimeSpan.FromMinutes(1));
+        var kept = await UnelectedAsync(h);
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        var gone = await UnelectedAsync(h);
+
+        Assert.Single(kept);
+        Assert.Empty(gone);
+    }
+
+    [Fact]
+    public async Task Attention_NeverListsAProjectWhoseLastActWasByItsElectedDriver()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, Now, elected: true, since: null);
+        await h.RunnerAsync("here:/two", null, standing: true);
+        h.Time.Advance(GoneBound + TimeSpan.FromMinutes(5));
+
+        Assert.Empty(await UnelectedAsync(h));
+    }
+
+    [Fact]
+    public async Task Attention_NamesNoElectedRunnerWhereNoneIsElected()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        var since = Now.AddMinutes(-30);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, Now.AddMinutes(-1), elected: false, since);
+
+        var row = Assert.Single(await UnelectedAsync(h));
+
+        Assert.Equal("here:/one", row.Runner);
+        Assert.Null(row.ElectedRunner);
+    }
+
+    [Fact]
+    public async Task Attention_NamesTheIssueOfTheAct_AndNullWhereItIsGone()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "head", h.Todo);
+        var other = await h.AddProjectAsync("OTH");
+        var since = Now.AddMinutes(-30);
+        await ActAsync(h, h.ProjectId, "here:/one", issue.Id, Now.AddMinutes(-1), elected: false, since, TrainActKinds.BroughtCurrent);
+        await ActAsync(h, other, "here:/one", 987654, Now.AddMinutes(-1), elected: false, since, TrainActKinds.Landed);
+
+        var rows = await UnelectedAsync(h);
+
+        Assert.Equal(["AER", "OTH"], rows.Select(r => r.ProjectKey));
+        Assert.Equal(Key(issue), rows[0].IssueKey);
+        Assert.Equal(TrainActKinds.BroughtCurrent, rows[0].Act);
+        Assert.Null(rows[1].IssueKey);
+        Assert.Equal(TrainActKinds.Landed, rows[1].Act);
+    }
+
+    [Fact]
+    public async Task Attention_ShowsAScopedReaderOnlyTheUnelectedRowsOfTheirProjects()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var since = Now.AddMinutes(-30);
+        await ActAsync(h, h.ProjectId, "here:/one", null, Now.AddMinutes(-1), elected: false, since);
+        await ActAsync(h, other, "here:/one", null, Now.AddMinutes(-1), elected: false, since);
+
+        var whole = await UnelectedAsync(h);
+        var seen = Value(await h.AttentionFor(h.ProjectId).GetAttention(default)).UnelectedDrivers!;
+
+        Assert.Equal(2, whole.Count);
+        Assert.Equal("AER", Assert.Single(seen).ProjectKey);
+    }
+
+    [Fact]
+    public async Task Attention_AnswersAnEmptyUnelectedList_OnABoardWithNoRoomForAReviewColumn()
+    {
+        var h = await OneColumnAsync();
+
+        var rows = Value(await h.Attention.GetAttention(default)).UnelectedDrivers;
+
+        Assert.NotNull(rows);
+        Assert.Empty(rows);
+    }
+
     // ---- The merges column half (HA-466) ----
 
     [Fact]

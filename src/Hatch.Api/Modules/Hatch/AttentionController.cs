@@ -112,6 +112,9 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // A stalled train is a project's, not a column's - whatever the board's shape.
         var trainStalled = await TrainStalledAsync(ct);
 
+        // So is a runner acting on a train it was not elected to drive.
+        var unelectedDrivers = await UnelectedDriversAsync(ct);
+
         // What the goose found, and whether it is still looking - both whatever the board's shape.
         var findings = await FindingsAsync(ct);
         var goose = await GooseAsync(ct);
@@ -142,7 +145,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // that is an answer rather than an error: the section draws its empty
         // state and the control stays quiet about a half that cannot exist here.
         if (Columns.AwaitingReview(statuses) is not { } review)
-            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures);
+            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers);
 
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
@@ -257,7 +260,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         return new AttentionDto(
             reviews, withoutPr, questions, conflicts, failingBuilds, reviewsHeldBack, trunkBuilds, exhausted,
             approvedHeld, approvedWaiting, landingHeld, noCodeHeld, deadlocked, backupRow, waitingOnARunner, trainStalled, runnerCapacity, stalled, dispatch.StallResumeSeconds,
-            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures);
+            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers);
     }
 
     /// <summary>
@@ -433,6 +436,53 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
 
         return rows
             .Select(r => new TrainStalledDto(r.ProjectKey, r.ProjectName, r.PassedOver, r.Elected, r.HeadKey, r.At, reasons.GetValueOrDefault(r.IssueId)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Every project whose merge train a runner that was not its elected
+    /// driver has been acting on for longer than the runner-gone bound, read
+    /// off the project's stored last-act fields alone (HA-2948): the last act
+    /// was not elected, the unbroken run of such acts - first act to newest -
+    /// outlasted <see cref="Runners.GoneAfterSeconds"/>, and the newest act is
+    /// within <see cref="Runners.RetentionSeconds"/> of now. A lone act never
+    /// lists: that is the election moving between a loop's ask and its act.
+    /// A run that went quiet and then acts again is still one run, so its
+    /// first new act lists at once. The elected driver now is a fact about now,
+    /// so it is read fresh and never stored.
+    /// </summary>
+    private async Task<IReadOnlyList<UnelectedDriverDto>> UnelectedDriversAsync(CancellationToken ct)
+    {
+        var candidates = await db.Projects.AsNoTracking()
+            .Where(p => p.TrainActElected == false && p.TrainOffElectionSince != null)
+            .OrderBy(p => p.Key)
+            .Select(p => new { p.Id, p.Key, p.Name, p.TrainActBy, p.TrainActKind, p.TrainActIssueId, p.TrainActAt, p.TrainOffElectionSince })
+            .ToListAsync(ct);
+
+        // In memory: comparing a DateTimeOffset in SQL is not portable across providers.
+        var now = time.GetUtcNow();
+        var oldest = now.AddSeconds(-Runners.RetentionSeconds);
+        var listed = candidates
+            .Where(p => p.TrainActBy is not null && p.TrainActKind is not null && p.TrainActAt is { } at && p.TrainOffElectionSince is { } since
+                && at >= oldest
+                && at - since > TimeSpan.FromSeconds(runners.GoneAfterSeconds))
+            .ToList();
+
+        if (listed.Count == 0) return [];
+
+        var drivers = await runners.ProjectDriversAsync(db, keys, now, ct);
+
+        var issueIds = listed.Where(p => p.TrainActIssueId is not null).Select(p => p.TrainActIssueId!.Value).ToList();
+        var numbersById = await db.Issues.AsNoTracking().Where(i => issueIds.Contains(i.Id))
+            .Select(i => new { i.Id, i.Number }).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
+
+        return listed
+            .Select(p => new UnelectedDriverDto(
+                p.Key, p.Name, p.TrainActBy!,
+                drivers.TryGetValue(p.Id, out var driver) ? driver.Name : null,
+                p.TrainActKind!,
+                p.TrainActIssueId is { } issueId && numbersById.TryGetValue(issueId, out var number) ? IssueKey.Format(p.Key, number) : null,
+                p.TrainActAt!.Value, p.TrainOffElectionSince!.Value))
             .ToList();
     }
 

@@ -127,11 +127,14 @@ public class DispatchReadCostTests
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
         // on a runner - plus what the route reads besides. It still grows with
-        // the board: see GrowsWithBoardSize.
-        [(Attention, 100, 1)] = 50,
-        [(Attention, 100, 4)] = 50,
-        [(Attention, 1000, 1)] = 165,
-        [(Attention, 1000, 4)] = 165,
+        // the board: see GrowsWithBoardSize. One statement more since HA-2950: the
+        // Projects read that finds a train an unelected runner is driving. It
+        // is one read whatever the board or the fleet; a project it lists adds
+        // the elected-driver and ticket-key reads, which this board has none of.
+        [(Attention, 100, 1)] = 51,
+        [(Attention, 100, 4)] = 51,
+        [(Attention, 1000, 1)] = 166,
+        [(Attention, 1000, 4)] = 166,
     };
 
     // ---- The shape ----

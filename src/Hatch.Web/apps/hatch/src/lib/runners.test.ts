@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acceleratorLabel,
+  actedOnLines,
   heardPhrase,
   activityParts,
   activityWords,
@@ -821,6 +822,37 @@ describe('drivesLabel', () => {
 
   it('joins two or more projects', () => {
     expect(drivesLabel(runner({ drives: ['AER', 'HA'] }))).toBe('driving AER, HA');
+  });
+});
+
+describe('actedOnLines', () => {
+  const now = new Date('2026-01-01T12:00:00Z');
+  const acted = { project: 'AER', act: 'merged', issueKey: 'AER-7', at: '2026-01-01T11:57:00Z' };
+  const annie = runner({ name: 'Annie Edison', actedOn: [acted] });
+
+  it('says nothing for a runner that has acted on no train, or from a board that predates the field', () => {
+    expect(actedOnLines(runner(), [], now)).toEqual([]);
+    expect(actedOnLines(runner({ actedOn: [] }), [], now)).toEqual([]);
+  });
+
+  it('says it once, with no difference, where the runner is elected itself', () => {
+    const jeff = runner({ name: 'Jeff Winger', drives: ['AER'], actedOn: [acted] });
+
+    expect(actedOnLines(jeff, [jeff], now)).toEqual(['AER, having merged AER-7 3 minutes ago']);
+  });
+
+  it('names the elected runner in the one sentence where another drives the train', () => {
+    const jeff = runner({ name: 'Jeff Winger', drives: ['AER'] });
+
+    expect(actedOnLines(annie, [jeff, annie], now)).toEqual([
+      'AER, having merged AER-7 3 minutes ago, though Jeff Winger is elected to drive it',
+    ]);
+  });
+
+  it('says so where nobody is elected', () => {
+    expect(actedOnLines(annie, [annie], now)).toEqual([
+      'AER, having merged AER-7 3 minutes ago, though no runner is elected to drive it',
+    ]);
   });
 });
 
