@@ -250,9 +250,19 @@ public sealed record LimitPushed(LimitPush Outcome, string? Branch, string? Sha,
 /// Whether this increment's commits are to be unsigned, read at each call - see
 /// <see cref="UnsignedCommits"/>. Null is never, which is every command but the loop's.
 /// </param>
+/// <param name="refused">
+/// Called with git's own line each time a call is refused for want of credentials -
+/// see <see cref="GitProcess.Refusal"/>. The loop passes the one that records the checkout's
+/// forge sign-in as failing. Null is nobody to tell, which is every command but the loop's.
+/// </param>
+/// <param name="remoteLimit">
+/// How long a call that talks to the remote - fetch, ls-remote, push - has before it is ended.
+/// Null is <see cref="GitProcess.RemoteLimit"/>; a test passes milliseconds.
+/// </param>
 public sealed partial class Workspace(
     string root, string? configuredBase, Action<string> say, Action<string> complain, Workspace.GitRunner? git = null,
-    Workspace.GitBytesRunner? gitBytes = null, UnsignedCommits? unsigned = null)
+    Workspace.GitBytesRunner? gitBytes = null, UnsignedCommits? unsigned = null, Action<string>? refused = null,
+    TimeSpan? remoteLimit = null)
     : IWorkspace
 {
     /// <summary>Git in a directory: its exit code, standard output and standard error.</summary>
@@ -543,6 +553,13 @@ public sealed partial class Workspace(
 
     private Ran Git(params string[] args)
     {
+        var ran = GitOnce(args);
+        if (!ran.Ok && GitProcess.Refusal(ran.Err) is { } why) refused?.Invoke(why);
+        return ran;
+    }
+
+    private Ran GitOnce(string[] args)
+    {
         if (git is not null)
         {
             args = Signed(args, null);
@@ -554,28 +571,12 @@ public sealed partial class Workspace(
         {
             FileName = "git",
             WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
         };
-        foreach (var arg in Signed(args, start)) start.ArgumentList.Add(arg);
+        var signed = Signed(args, start);
+        foreach (var arg in signed) start.ArgumentList.Add(arg);
 
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null) return new Ran(-1, "", "");
-
-            // Both at once: a command with more to say on stderr than a pipe
-            // holds would otherwise wait for a reader that is busy on stdout.
-            var stderr = process.StandardError.ReadToEndAsync();
-            var stdout = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return new Ran(process.ExitCode, stdout, stderr.GetAwaiter().GetResult());
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return new Ran(-1, "", "");
-        }
+        var result = GitProcess.Run(start, GitProcess.TalksToRemote(signed) ? remoteLimit ?? GitProcess.RemoteLimit : null);
+        return new Ran(result.Code, result.Out, result.Err);
     }
 
     /// <summary>
@@ -594,31 +595,10 @@ public sealed partial class Workspace(
         {
             FileName = "git",
             WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
         };
         foreach (var arg in Signed(args, start)) start.ArgumentList.Add(arg);
 
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null) return (-1, [], "");
-
-            // Both at once, as Git does: a command with more to say on stderr
-            // than a pipe holds would otherwise wait for a reader that is busy
-            // on stdout.
-            var stderr = process.StandardError.ReadToEndAsync();
-
-            using var buffer = new MemoryStream();
-            process.StandardOutput.BaseStream.CopyTo(buffer);
-
-            process.WaitForExit();
-            return (process.ExitCode, buffer.ToArray(), stderr.GetAwaiter().GetResult());
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return (-1, [], "");
-        }
+        var result = GitProcess.RunBytes(start);
+        return (result.Code, result.Out, result.Err);
     }
 }

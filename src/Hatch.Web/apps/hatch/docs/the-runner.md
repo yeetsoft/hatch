@@ -984,6 +984,17 @@ where the project binds one, and never with `--show-token`. The answer is one of
 It cannot prompt, since its input is closed, and it ends `gh` and anything it
 started when the time is up.
 
+**Git has a credential of its own.** `gh auth status` reads `gh`'s token, and git
+does not use it: git asks the credential manager, or an SSH key. A token can be
+fine while git's credential has lapsed. So when `gh` says it is signed in, the
+check also runs `git ls-remote --exit-code origin HEAD` in the checkout, inside
+the same fifteen seconds. If the remote refuses git for want of credentials - a
+`401` or `403`, `Authentication failed`, `could not read Username`, `terminal
+prompts disabled`, `Permission denied (publickey)` - the answer is `fails`, and
+the reason is the line git printed. Any other way that call can fail, or run out
+of time, is no news about the sign-in and leaves `works` standing. The next
+section says what a lapse does and how to mend it.
+
 **At the start.** `go-to-work`, `do-my-work` and `work` run the check in each
 checkout they serve, all at once. For one that answers `fails` they print one
 line: what `gh` said, and that builds and pull requests will not be read or
@@ -1065,6 +1076,46 @@ the issue, after its words in both lists: *Its agent is signed out since 7:40pm
 - cost HA-12, HA-15*. A failure that cost none draws as before. The issue page's
 History draws the other side of it
 ([One increment and the loop](one-increment-and-the-loop)).
+
+### When git's sign-in lapses
+
+Every git the runner starts runs with its prompts off: `GCM_INTERACTIVE=never`
+and `GIT_TERMINAL_PROMPT=0` are set, its input is closed, and it opens no window.
+Git Credential Manager used to answer a lapsed credential by opening a sign-in
+window on the desktop and waiting for somebody to use it. The loop is one thread
+and sat on that window with its heartbeat still saying `works`, so the merge
+train stayed with a runner that could not move it. Now git fails with an error
+instead.
+
+A fetch, `ls-remote` or push also has a time limit of two minutes. One that runs
+past it is ended with everything it started, and counts as a failed call with
+`git did not answer within 120s`: the loop tries again at the next pass. A clone
+and git's local reads have no limit.
+
+When git is refused for want of credentials, in any call:
+
+- the runner records that checkout's forge sign-in as `fails`, with git's line,
+  masked and cut to 200 characters, as the reason;
+- the next heartbeat carries `forge=fails`, and the board leaves the runner out of
+  the merge train election, as it does for any failing forge;
+- the runner's page shows the same **Failing** entry as for `gh`, *Cannot reach
+  its forge since 7:40pm*, with git's line as the reason;
+- no window opens, and the loop keeps going with whatever else it can do.
+
+A refusal is not asked about once and forgotten. A `fails` is checked every pass,
+at most once a minute, so the runner comes back on its own about a minute after
+the credential is mended, with no restart.
+
+**To mend it,** on the runner's machine, in the checkout the runner shows as
+failing, run `git ls-remote origin` from a terminal. If it asks you to sign in,
+do so through the credential manager, or run `gh auth setup-git` to have git use
+`gh`'s own token. When that command prints a commit and no error, the next check
+says `works` and the runner is elected again.
+
+A prompt this cannot turn off - an SSH key's passphrase asked on the terminal, a
+credential helper that ignores both settings - is what the time limit is for: the
+call is ended and tried again, and the sign-in check still finds the refusal when
+git reports one.
 
 ## Preferred
 
