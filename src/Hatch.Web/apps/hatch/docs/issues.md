@@ -80,6 +80,40 @@ section is capped on its own ([the prompt's sections](what-a-session-is-told)).
 
 A change in spacing alone is no change for either text.
 
+### Changing your mind part-way
+
+A person who has started work and then changes their mind edits the description,
+then moves the ticket to the column where tickets are broken down. Not the
+backlog: a hop carries an express ticket out of the backlog with no session, so
+nothing would revise it. This is a person's move. It is not the move a ticket
+makes when its brief is over the playbook's limit and it is sent back
+unanalysed.
+
+Once the ticket is there, with work under it:
+
+- **Everything under it waits**, at any depth, until the ticket is moved on
+  again to the column that feeds implementation. No session is spawned for a
+  child and no hop carries one. A session that already holds a child finishes
+  its increment first. The issues page and `hatch queue` say why each child
+  waits.
+- **The next session is the breakdown session**, and it is shown what changed:
+  the words taken out of the description and the words put in, the playbook's
+  own words on what to do with the children, and where each child stands. See
+  [What the next breakdown session is shown](#what-the-next-breakdown-session-is-shown)
+  and [the prompt's sections](what-a-session-is-told#the-description-has-changed).
+- **It revises, and does not start again.** It brings the Specification in line
+  with the description as it now reads. It rewrites the Specification of an
+  unfinished child the change touches, keeping any edit a person made to it. It
+  files what is now missing. It leaves finished work alone: a child that has
+  merged stays merged, and a change that undoes it is a new child.
+- **It asks before dropping a child.** Where an unfinished child is no longer
+  needed, the session asks on that child, says what changed, and names two
+  choices, shelve it or keep it. That child waits for the person's answer. The
+  session moves no child to a terminal or deferred column; that stays a
+  person's.
+
+Moving the ticket on lifts the wait for everything under it at once.
+
 ### How the page and the peek draw them
 
 The issue page and the board's peek draw the two texts the same way, in the same order.

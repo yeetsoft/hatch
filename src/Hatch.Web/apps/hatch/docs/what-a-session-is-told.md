@@ -72,6 +72,13 @@ the ticket back to be broken down again, gets the breakdown session next: work
 under it waits until the revised ticket is moved on, so nothing is built from
 the old Specification in the meantime. See [Its children](#its-children).
 
+The stock breakdown rows carry the words on what to do with the children, above
+the rule, so a session sent back to a ticket with work under it is told in one
+place what changed, what its row says to do about the children, and where each
+child stands (see [Its children](#its-children)). A person sends a ticket back
+by moving it to the column where tickets are broken down; [Changing your mind
+part-way](issues#changing-your-mind-part-way) says what then happens.
+
 It says the person's description has changed since the Specification above was
 written from it, and how to read the marks: a word marked `[-like this-]` was
 taken out, a word marked `{+like this+}` was put in, and a line such as
@@ -297,11 +304,13 @@ When the ticket has any. Each child's key, type, title and the column it is in
 now, so a session working an epic or a story sees where its parts stand
 without asking the board.
 
-A ticket sent back to be broken down again, with work under it, is the work a
-session gets next; its children are not handed out. Each reads as waiting on
-that ticket, at any depth, until it is moved back to the column that feeds
-implementation. A child a session already holds keeps its claim and finishes
-its increment.
+A ticket a person sent back to be broken down again, by moving it to the column
+where tickets are broken down, with work under it, is the work a session gets
+next; its children are not handed out. Each reads as waiting on that ticket, at
+any depth, until it is moved back to the column that feeds implementation. A
+child a session already holds keeps its claim and finishes its increment. A child
+the session has asked about, to shelve it or keep it, waits for the person's
+answer as well. See [Changing your mind part-way](issues#changing-your-mind-part-way).
 
 ### This ticket was let go
 

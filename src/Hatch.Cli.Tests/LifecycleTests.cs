@@ -803,6 +803,24 @@ public sealed class LifecycleTests
     }
 
     [Fact]
+    public async Task A_dry_run_on_a_parent_sent_back_prints_the_rows_words_the_change_and_where_each_child_stands()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-12", PromptTests.SentBackWithChildren());
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-12", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        var row = printed.IndexOf("Where the prompt lists its children, revise them and file no second set.", StringComparison.Ordinal);
+        var change = printed.IndexOf("## The description has changed", StringComparison.Ordinal);
+        var children = printed.IndexOf("## Its children", StringComparison.Ordinal);
+        Assert.True(row >= 0 && change > row && children > change, "the row's words, the change, then the children");
+        Assert.Contains("Make the button [-blue.-] {+green.+}", printed[change..children], StringComparison.Ordinal);
+        Assert.Contains("(To Do)", printed[children..], StringComparison.Ordinal);
+        Assert.Contains("(In Review)", printed[children..], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_dry_run_prints_the_specification_a_person_edited_when_the_board_sends_what_it_was()
     {
         using var h = new Harness();
