@@ -241,7 +241,8 @@ public interface IForge
 /// </remarks>
 public sealed partial class GhForge(
     string path, string? canonical,
-    Func<string, IReadOnlyDictionary<string, string>, IReadOnlyList<string>, CancellationToken, Task<GhForge.Ran>>? run = null)
+    Func<string, IReadOnlyDictionary<string, string>, IReadOnlyList<string>, CancellationToken, Task<GhForge.Ran>>? run = null,
+    Func<string, TimeSpan, CancellationToken, Task<GhForge.Ran>>? gitCheck = null)
     : IForge
 {
     /// <summary>What a process said. <c>-1</c> with nothing on stderr is a binary that is not there.</summary>
@@ -258,6 +259,12 @@ public sealed partial class GhForge(
 
     private readonly Func<string, IReadOnlyDictionary<string, string>, IReadOnlyList<string>, CancellationToken, Task<Ran>> _run =
         run ?? Execute;
+
+    /// <summary>
+    /// <c>git ls-remote --exit-code origin HEAD</c> in a checkout, given how long it has: what git said.
+    /// The seam <see cref="CheckSignInAsync"/> asks git through, so a test needs no git.
+    /// </summary>
+    private readonly Func<string, TimeSpan, CancellationToken, Task<Ran>> _gitCheck = gitCheck ?? AskGit;
 
     public async Task<ForgeAnswer> ReadAsync(string sha, CancellationToken ct)
     {
@@ -560,7 +567,10 @@ public sealed partial class GhForge(
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// <c>gh auth status --active</c>, never with <c>--show-token</c>. Exit 0 is signed in. A host that
+    /// <c>gh auth status --active</c>, never with <c>--show-token</c>, and then - where <c>gh</c> is
+    /// signed in - one <c>git ls-remote</c> in the checkout, since git has a credential of its own that
+    /// <c>gh</c> does not read. Git refused for want of credentials is <c>fails</c> with git's own line;
+    /// any other way it can fail, or run out of time, leaves <c>works</c> standing. Exit 0 is signed in. A host that
     /// cannot be reached also exits 1, and then prints <c>- The token in ... is invalid.</c> above its
     /// <c>Error:</c> line, which is wrong for a network fault - so the <c>Error:</c> line is judged first
     /// and a network fault is no answer. Any other failure is <c>fails</c>, with the first line that says
@@ -571,6 +581,7 @@ public sealed partial class GhForge(
         // A local path has no host, and nothing to sign in to.
         if (canonical is { } c && (c.StartsWith('/') || c.StartsWith('.'))) return new ForgeSignInAnswer(null, null);
 
+        var started = System.Diagnostics.Stopwatch.StartNew();
         using var ending = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ending.CancelAfter(limit);
 
@@ -585,7 +596,7 @@ public sealed partial class GhForge(
             return new ForgeSignInAnswer(null, null);
         }
 
-        if (ran.Code == 0) return new ForgeSignInAnswer(ForgeSignInStates.Works, null);
+        if (ran.Code == 0) return await CheckGitAsync(limit, started, ct);
         if (ran.Code == -1 && ran.Err.Length == 0) return new ForgeSignInAnswer(ForgeSignInStates.Fails, Why(ran));
 
         var lines = ran.Err.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Select(StripMark).ToList();
@@ -600,6 +611,48 @@ public sealed partial class GhForge(
         if (why is { Length: > RunnerForge.MaxWhyLength }) why = why[..RunnerForge.MaxWhyLength];
         return new ForgeSignInAnswer(ForgeSignInStates.Fails, why ?? $"gh exited {ran.Code}");
     }
+
+    /// <summary>
+    /// Whether git, which keeps its own credential, can talk to the remote. Only a refusal for want of
+    /// credentials counts: a network fault, a missing remote or running out of time is weather and says
+    /// nothing about the sign-in, so <c>works</c> stands.
+    /// </summary>
+    private async Task<ForgeSignInAnswer> CheckGitAsync(TimeSpan limit, System.Diagnostics.Stopwatch started, CancellationToken ct)
+    {
+        var left = limit - started.Elapsed;
+        if (left < TimeSpan.FromSeconds(1)) left = TimeSpan.FromSeconds(1);
+
+        Ran ran;
+        try
+        {
+            ran = await _gitCheck(path, left, ct);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new ForgeSignInAnswer(ForgeSignInStates.Works, null);
+        }
+
+        if (ran.Code != 0 && GitProcess.Refusal(ran.Err) is { } line)
+        {
+            var why = Scrub.Lines([line]).FirstOrDefault() ?? line;
+
+            // Scrub appends an ellipsis past its own cap, which would make 201.
+            if (why.Length > RunnerForge.MaxWhyLength) why = why[..RunnerForge.MaxWhyLength];
+            return new ForgeSignInAnswer(ForgeSignInStates.Fails, why);
+        }
+
+        return new ForgeSignInAnswer(ForgeSignInStates.Works, null);
+    }
+
+    /// <summary>The real <c>git ls-remote</c>: hardened, in the checkout, ended at <paramref name="limit"/>.</summary>
+    private static Task<Ran> AskGit(string dir, TimeSpan limit, CancellationToken ct) => Task.Run(() =>
+    {
+        var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = dir };
+        foreach (var arg in new[] { "ls-remote", "--exit-code", "origin", "HEAD" }) start.ArgumentList.Add(arg);
+
+        var result = GitProcess.Run(start, limit);
+        return new Ran(result.Code, result.Out, result.Err);
+    }, ct);
 
     /// <summary><c>X Failed to log in</c> and <c>- The token in ...</c> to the sentence after the mark.</summary>
     private static string StripMark(string line) =>

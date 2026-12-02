@@ -319,32 +319,12 @@ public static class Checkouts
     /// </summary>
     internal static string? Toplevel(string dir)
     {
-        var start = new ProcessStartInfo
-        {
-            FileName = "git",
-            WorkingDirectory = dir,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+        var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = dir };
         start.ArgumentList.Add("rev-parse");
         start.ArgumentList.Add("--show-toplevel");
 
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null) return null;
-
-            var stdout = process.StandardOutput.ReadToEnd();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
-
-            return process.ExitCode == 0 && stdout.Trim().Length > 0 ? Path.GetFullPath(stdout.Trim()) : null;
-        }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException)
-        {
-            return null;
-        }
+        var result = GitProcess.Run(start);
+        return result.Ok && result.Out.Trim().Length > 0 ? Path.GetFullPath(result.Out.Trim()) : null;
     }
 
     /// <summary>
@@ -355,33 +335,13 @@ public static class Checkouts
     /// </summary>
     internal static string? Origin(string root)
     {
-        var start = new ProcessStartInfo
-        {
-            FileName = "git",
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+        var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = root };
         start.ArgumentList.Add("remote");
         start.ArgumentList.Add("get-url");
         start.ArgumentList.Add("origin");
 
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null) return null;
-
-            var stdout = process.StandardOutput.ReadToEnd();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
-
-            return process.ExitCode == 0 && stdout.Trim().Length > 0 ? stdout.Trim() : null;
-        }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
-        {
-            return null;
-        }
+        var result = GitProcess.Run(start);
+        return result.Ok && result.Out.Trim().Length > 0 ? result.Out.Trim() : null;
     }
 
     /// <summary>

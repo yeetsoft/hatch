@@ -61,8 +61,8 @@ public static class GitSigning
     {
         var env = new Dictionary<string, string?>(environment ?? new Dictionary<string, string?>())
         {
-            ["GIT_TERMINAL_PROMPT"] = "0",
         };
+        GitProcess.Prompts(env);
 
         async Task<ProbeResult> Git(params string[] args) =>
             await Detect.ProbeIn("git", args, limit, ct, root, env);

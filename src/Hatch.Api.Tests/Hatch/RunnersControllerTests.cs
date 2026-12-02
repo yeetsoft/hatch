@@ -2694,6 +2694,60 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task TheOnlyRunnerOnAStandingHead_IsPassedOverAfterTheStallWindow_AndTheEventNamesNobodyElected()
+    {
+        // HA-2957: a runner stuck on a git sign-in window kept beating and kept being elected, and no
+        // driver_stalled event was written. Nobody else could take the head, and the watch is meant to
+        // say so all the same.
+        var h = await NewAsync(runnerGoneAfterSeconds: 3600);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var head = await h.SeedMergingHeadAsync();
+        var key = IssueKey.Format("AER", head.Number);
+
+        // One beat a minute for eleven minutes: the window is ten.
+        for (var minute = 0; minute <= 11; minute++)
+        {
+            var beat = await h.BeatAsync("here:/only", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+            if (minute < 10) Assert.Equal(["AER"], beat.Drives);
+            h.Time.Advance(TimeSpan.FromMinutes(1));
+        }
+
+        var @event = Assert.Single(await h.EventsAsync(key), e => e.Kind == EfHatchIssueEvent.DriverStalled);
+        var payload = JsonDocument.Parse(@event.Payload!).RootElement;
+        Assert.Equal("here:/only", payload.GetProperty("passedOver").GetString());
+        Assert.Equal(JsonValueKind.Null, payload.GetProperty("elected").ValueKind);
+    }
+
+    [Fact]
+    public async Task ARunnerThatStopsBeating_LeavesTheHeadWithNoDriver_AndNoStallIsWritten_ThoughOtherRunnersKeepBeating()
+    {
+        // HA-2957, why the stall watch stayed quiet: the loop is one thread, so a runner stuck in a git call
+        // stops beating, and ninety seconds on the board no longer counts it live. A project nobody live can
+        // drive has nobody to pass over - the watch clears rather than strand the head - and the goose's
+        // train-ready finding is what speaks for it. Runners that cannot drive the project may beat all they like.
+        var h = await NewAsync(runnerGoneAfterSeconds: 90);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var head = await h.SeedMergingHeadAsync();
+        var key = IssueKey.Format("AER", head.Number);
+
+        var first = await h.BeatAsync("here:/stuck", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        Assert.Equal(["AER"], first.Drives);
+
+        // The stuck runner never beats again. Another runner, with no checkout of this repository, beats every minute.
+        for (var minute = 0; minute < 30; minute++)
+        {
+            h.Time.Advance(TimeSpan.FromMinutes(1));
+            var other = await h.BeatAsync("here:/elsewhere", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/other.git"]));
+            Assert.Empty(other.Drives!);
+        }
+
+        Assert.DoesNotContain(await h.EventsAsync(key), e => e.Kind == EfHatchIssueEvent.DriverStalled);
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync();
+        Assert.Null(project.TrainWatchedIssueId);
+        Assert.Null(project.TrainWatchedSince);
+    }
+
+    [Fact]
     public async Task ThePassOver_AddsTheRunnerToTheRoster_AndAHeartbeatWithAnotherRunnerLiveLeavesItThere()
     {
         var h = await NewAsync(runnerGoneAfterSeconds: 3600);

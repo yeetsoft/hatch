@@ -20,11 +20,21 @@ public sealed class ForgeSignInTests
         public List<(string Dir, IReadOnlyDictionary<string, string> Env, string[] Args)> Calls { get; } = [];
         public Func<string[], CancellationToken, Task<GhForge.Ran>> Answer { get; set; } = (_, _) => Task.FromResult(new GhForge.Ran(0, "", ""));
 
+        /// <summary>Where git was asked, and for how long it had.</summary>
+        public List<(string Dir, TimeSpan Limit)> GitCalls { get; } = [];
+
+        /// <summary>What git said to <c>ls-remote</c>; fine, unless a test says otherwise.</summary>
+        public GhForge.Ran GitSays { get; set; } = new(0, "", "");
+
         public GhForge Forge(string path = "/checkout", string? canonical = "forge.example/owner/repo") =>
             new(path, canonical, (dir, env, args, ct) =>
             {
                 Calls.Add((dir, env, [.. args]));
                 return Answer([.. args], ct);
+            }, (dir, limit, ct) =>
+            {
+                GitCalls.Add((dir, limit));
+                return Task.FromResult(GitSays);
             });
 
         public void Says(int code, string err = "", string output = "") =>
@@ -68,6 +78,93 @@ public sealed class ForgeSignInTests
         var answer = await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
 
         Assert.Equal(new ForgeSignInAnswer("works", null), answer);
+    }
+
+    // ---- Git has a credential of its own ----
+
+    [Fact]
+    public async Task Git_is_asked_in_the_checkout_once_gh_is_signed_in()
+    {
+        var runs = new Runs();
+
+        var answer = await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Equal(new ForgeSignInAnswer("works", null), answer);
+        var call = Assert.Single(runs.GitCalls);
+        Assert.Equal("/checkout", call.Dir);
+        Assert.True(call.Limit <= GhForge.Limit);
+    }
+
+    [Fact]
+    public async Task A_git_the_credential_refuses_fails_with_gits_own_line_though_gh_is_signed_in()
+    {
+        var runs = new Runs();
+        runs.GitSays = new GhForge.Ran(128, "",
+            "fatal: could not read Username for 'https://forge.example': terminal prompts disabled\n");
+
+        var answer = await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Equal(new ForgeSignInAnswer("fails", "fatal: could not read Username for 'https://forge.example': terminal prompts disabled"), answer);
+    }
+
+    [Fact]
+    public async Task A_key_in_what_git_wrote_is_masked()
+    {
+        var runs = new Runs();
+        runs.GitSays = new GhForge.Ran(128, "", "remote: Invalid username or password. hatch_ak_0123456789abcdef\n");
+
+        var answer = await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Equal("fails", answer.State);
+        Assert.Equal($"remote: Invalid username or password. {Scrub.Marker}", answer.Why);
+    }
+
+    [Theory]
+    [InlineData(128, "fatal: unable to access 'https://forge.example/o/r.git/': Could not resolve host: forge.example")]
+    [InlineData(128, "fatal: 'origin' does not appear to be a git repository")]
+    [InlineData(-1, "git did not answer within 15s")]
+    [InlineData(-1, "")]
+    public async Task A_git_that_fails_any_other_way_leaves_works_standing(int code, string err)
+    {
+        var runs = new Runs();
+        runs.GitSays = new GhForge.Ran(code, "", err);
+
+        var answer = await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Equal(new ForgeSignInAnswer("works", null), answer);
+    }
+
+    [Fact]
+    public async Task A_gh_that_fails_runs_no_git()
+    {
+        var runs = new Runs();
+        runs.Says(1, "You are not logged into any accounts on forge.example\n");
+
+        await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Empty(runs.GitCalls);
+    }
+
+    [Fact]
+    public async Task A_gh_that_could_not_reach_the_host_runs_no_git_either()
+    {
+        var runs = new Runs();
+        runs.Says(1, UnreachableHost);
+
+        await runs.Forge().CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Empty(runs.GitCalls);
+    }
+
+    [Fact]
+    public async Task A_local_path_asks_neither_gh_nor_git()
+    {
+        var runs = new Runs();
+
+        await runs.Forge(canonical: "/srv/repo.git").CheckSignInAsync(GhForge.Limit, default);
+
+        Assert.Empty(runs.Calls);
+        Assert.Empty(runs.GitCalls);
     }
 
     [Fact]
