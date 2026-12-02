@@ -271,7 +271,7 @@ public sealed class IssueCommandsTests
 
         await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
 
-        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "stand-in:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
+        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "stand-in:", "left whole:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
             Assert.DoesNotContain(absent, h.Said);
     }
 
@@ -724,6 +724,62 @@ public sealed class IssueCommandsTests
         Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
 
         Assert.DoesNotContain("stand-in", h.Said);
+    }
+
+    [Theory]
+    [InlineData("unknown_writer", "ghost", "the name \"ghost\" in its history is no person's and no key's today")]
+    [InlineData("shared_name", "Nathan", "the name \"Nathan\" in its history is both a person's and a key's")]
+    [InlineData("person_after_session", null, "a person edited the description after a session rewrote it")]
+    [InlineData("broken_history", null, "its history does not join up")]
+    [InlineData("a_newer_reason", null, "a_newer_reason")]
+    public async Task Show_says_why_an_issue_was_left_whole_under_the_stand_in_line(string reason, string? name, string sentence)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json(
+            "GET", "/api/issues/AER-12",
+            AnIssue() with { TitleLevel = "tidy", TitleStandIn = true, LeftWholeReason = reason, LeftWholeName = name });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        var lines = h.Said.Split((char)10).Select(l => l.TrimEnd((char)13)).ToList();
+        var standIn = lines.FindIndex(l => l.StartsWith("stand-in:"));
+        Assert.True(standIn >= 0);
+        Assert.Equal($"left whole:   {sentence}", lines[standIn + 1]);
+    }
+
+    [Fact]
+    public async Task Show_says_why_an_issue_was_left_whole_with_no_stand_in()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json(
+            "GET", "/api/issues/AER-12",
+            AnIssue() with { TitleLevel = "tidy", LeftWholeReason = "broken_history" });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("left whole:   its history does not join up", h.Said);
+        Assert.DoesNotContain("stand-in", h.Said);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Show_says_nothing_of_left_whole_when_there_is_no_reason_or_the_board_sends_none(string? reason)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json(
+            "GET", "/api/issues/AER-12",
+            AnIssue() with { TitleLevel = "tidy", LeftWholeReason = reason, LeftWholeName = null });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.DoesNotContain("left whole", h.Said);
     }
 
     [Fact]

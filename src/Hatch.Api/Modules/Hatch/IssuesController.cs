@@ -1002,6 +1002,9 @@ public class IssuesController(
             events.Add(Event(actor, EfHatchIssueEvent.Redescribed, new { from = issue.Description, to = description }, now));
             issue.Description = description;
             IssueTextWriters.SetDescription(issue, writer, description);
+            // A person's change to the description takes the left-whole mark
+            // off. A key cannot reach here: DescriptionRefusal has refused it.
+            issue.ClearLeftWhole();
         }
 
         // The specification is a text of its own: a change writes its own event,

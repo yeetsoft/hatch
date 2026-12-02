@@ -201,6 +201,13 @@ public sealed class IssueCommands(Cli cli)
         if (issue.TitleStandIn == true)
             cli.Say.Line("stand-in:     the title is one the board made up - a session may replace it");
 
+        // Said only where the board sent a reason: null is the ordinary issue
+        // and a board older than this command sends nothing, and neither needs
+        // a line. A reason this command does not know, from a board newer than
+        // it, is given as the word it came as.
+        if (issue.LeftWholeReason is { Length: > 0 } leftWhole)
+            cli.Say.Line($"left whole:   {LeftWholeSentence(leftWhole, issue.LeftWholeName)}");
+
         // Said only where the ticket requires a tag, and naming where each tag
         // beyond its own came from, the way the levels above name an ancestor.
         if (issue.RunnerTags.Count > 0)
@@ -387,6 +394,20 @@ public sealed class IssueCommands(Cli cli)
         TitleLevels.RewriteName => "a session may reword it freely",
         TitleLevels.LockedName => "a session may not change it",
         _ => "set by a person",
+    };
+
+    /// <summary>
+    /// The sentence for a left-whole reason. The four are fixed here and the issue
+    /// page says the same ones. A reason this command does not know is given as it
+    /// came, so a newer board's reason is not hidden.
+    /// </summary>
+    private static string LeftWholeSentence(string reason, string? name) => reason switch
+    {
+        LeftWholeReasons.UnknownWriter => $"the name \"{name}\" in its history is no person's and no key's today",
+        LeftWholeReasons.SharedName => $"the name \"{name}\" in its history is both a person's and a key's",
+        LeftWholeReasons.PersonAfterSession => "a person edited the description after a session rewrote it",
+        LeftWholeReasons.BrokenHistory => "its history does not join up",
+        _ => reason,
     };
 
     private static string Listed(IReadOnlyList<string> items) =>

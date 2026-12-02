@@ -1476,6 +1476,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool?>("HumanWork")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("LeftWholeName")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("LeftWholeReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<int>("LocalModel")
                         .HasColumnType("integer");
 

@@ -610,6 +610,18 @@ for good; an edit that sends the title back unchanged leaves it. It is no level:
 marked issue reads `tidy`, and setting the level leaves the mark as it was.
 `titleStandIn` is optional on the wire - absent means the board sent none; this
 board always sends it.
+`IssueDto` also carries `leftWholeReason` and `leftWholeName`, both null on an
+issue that was not left whole. The reason is one of four words and nothing else is
+stored there: `unknown_writer` and `shared_name` come with the name in the issue's
+history that made the board leave it whole, `person_after_session` and
+`broken_history` come with no name. No route sets either field: `PATCH
+/api/issues/{key}`, the bulk edit and `POST /api/issues` take no such members, and a
+body that carries them is treated as if it did not. A person's change to the
+description clears both, in the same save as the `redescribed` event - through the
+edit, a file they attach or a principle they promote. Sending the description back
+unchanged clears nothing, a key cannot change a description so a key never clears
+it, and a change to the Specification, the title or the type leaves it. Both are
+optional on the wire - absent means the board sent none; this board always sends them.
 `human-work` takes `human`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
 writes a `human_work_changed` event naming both sides, and needs no approver -
 any person may set it, and a key is 403'd with "marking an issue as human work

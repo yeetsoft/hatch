@@ -1615,6 +1615,38 @@ public class EfHatchIssue
     public bool TitleStandIn { get; set; }
 
     /// <summary>
+    /// Why the upgrade left this issue's description whole - one of the words in
+    /// <see cref="Hatch.Contracts.LeftWholeReasons"/> - or null. Null on every
+    /// issue filed so far and on every issue any path files.
+    /// </summary>
+    /// <remarks>
+    /// No route sets it; only the upgrade writes it. Cleared, with
+    /// <see cref="LeftWholeName"/>, by <see cref="ClearLeftWhole"/> the first time
+    /// a person changes the description.
+    /// </remarks>
+    [MaxLength(32)]
+    public string? LeftWholeReason { get; set; }
+
+    /// <summary>
+    /// The name in the history that made the upgrade leave the description whole.
+    /// Set beside <c>unknown_writer</c> and <c>shared_name</c>, null beside the
+    /// other two reasons and wherever <see cref="LeftWholeReason"/> is null.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? LeftWholeName { get; set; }
+
+    /// <summary>
+    /// Takes the left-whole mark off. Called where a person changes the
+    /// description, in the same save as the <c>redescribed</c> event, and only
+    /// once the text has actually changed. It assigns no description.
+    /// </summary>
+    public void ClearLeftWhole()
+    {
+        LeftWholeReason = null;
+        LeftWholeName = null;
+    }
+
+    /// <summary>
     /// Which runners may implement this issue, as a jsonb array in the order
     /// they were written - normalised, case folded and deduplicated by
     /// <see cref="Hatch.Contracts.RunnerTags"/> before a tag ever reaches this
