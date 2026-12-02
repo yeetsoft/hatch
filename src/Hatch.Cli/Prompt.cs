@@ -282,7 +282,8 @@ public static class Prompt
                 && work.Changing is null,
             answering: work.Answering, changing: work.Changing, shaping: work.Shaping is not null,
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
-            briefIsSpecification: briefIsSpecification));
+            briefIsSpecification: briefIsSpecification,
+            titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true));
         return string.Join('\n', lines);
     }
 
@@ -1067,6 +1068,45 @@ public static class Prompt
         && string.Equals(destination.Name, implementation, StringComparison.Ordinal);
 
     /// <summary>
+    /// How far the session may change the title of the ticket in hand, by the
+    /// level the board sent. Nothing for a board that sends none, or a level this
+    /// build does not know, so the prompt reads as it did. A stand-in title the
+    /// board made up may be replaced, unless the level is locked.
+    /// </summary>
+    private static IEnumerable<string> TitleWords(string? level, bool standIn)
+    {
+        string[] allowed = level switch
+        {
+            TitleLevels.RewriteName =>
+            [
+                "The title of this ticket is at level `rewrite`: you may give it a new title.",
+            ],
+            TitleLevels.TidyName =>
+            [
+                "The title of this ticket is at level `tidy`: you may fix its spelling,",
+                "grammar and length, and it must stay recognisably as written.",
+            ],
+            TitleLevels.LockedName =>
+            [
+                "The title of this ticket is at level `locked`: change nothing about it. The",
+                "API refuses a key's retitle.",
+            ],
+            _ => [],
+        };
+
+        if (allowed.Length == 0)
+        {
+            return [];
+        }
+
+        string[] holds = ["The level holds whatever the playbook above says."];
+        string[] stand = standIn && level != TitleLevels.LockedName
+            ? ["The board made this title up, so you may replace it."]
+            : [];
+        return [.. allowed, .. holds, .. stand, ""];
+    }
+
+    /// <summary>
     /// The part that is the same for every ticket: how to reach Hatch, what to
     /// do with a decision that is not the implementer's, and where the
     /// increment ends.
@@ -1079,7 +1119,7 @@ public static class Prompt
         bool deniesGitWrites = false, bool offersNoCode = true, string? releaseNoteFor = null,
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
-        bool briefIsSpecification = false) =>
+        bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false) =>
     [
         "## Reaching Hatch",
         "",
@@ -1136,6 +1176,7 @@ public static class Prompt
         "the playbook above says, so write the Specification instead. If the playbook",
         "told you to write the description, say so in your comment.",
         "",
+        ..TitleWords(titleLevel, titleStandIn),
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             "When one issue cannot start until another lands, say so with",

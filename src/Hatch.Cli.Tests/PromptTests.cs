@@ -1595,6 +1595,64 @@ public sealed class PromptTests
         }
     }
 
+    [Theory]
+    [InlineData("rewrite", "The title of this ticket is at level `rewrite`: you may give it a new title.\n")]
+    [InlineData(
+        "tidy",
+        "The title of this ticket is at level `tidy`: you may fix its spelling,\n"
+        + "grammar and length, and it must stay recognisably as written.\n")]
+    [InlineData(
+        "locked",
+        "The title of this ticket is at level `locked`: change nothing about it. The\n"
+        + "API refuses a key's retitle.\n")]
+    public void Every_prompt_names_the_title_s_level_and_what_it_allows(string level, string words)
+    {
+        const string holds = "The level holds whatever the playbook above says.\n";
+        var issue = Fixtures.Issue("AER-12") with { TitleLevel = level };
+        var prompts = new[]
+        {
+            Prompt.Compose(Fixtures.Work("AER-12", issue: issue)),
+            Prompt.Compose(Fixtures.Work("AER-12", issue: issue, isCheck: true)),
+        };
+
+        foreach (var prompt in prompts)
+        {
+            var said = prompt.IndexOf(words + holds, StringComparison.Ordinal);
+
+            Assert.True(said > prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal), prompt);
+            Assert.True(said < prompt.IndexOf("## When you cannot decide", StringComparison.Ordinal), prompt);
+        }
+    }
+
+    [Theory]
+    [InlineData("rewrite", true)]
+    [InlineData("tidy", true)]
+    [InlineData("locked", false)]
+    public void A_title_the_board_made_up_may_be_replaced_unless_it_is_locked(string level, bool says)
+    {
+        const string standIn = "The board made this title up, so you may replace it.";
+        var issue = Fixtures.Issue("AER-12") with { TitleLevel = level, TitleStandIn = true };
+        var plain = Fixtures.Issue("AER-12") with { TitleLevel = level, TitleStandIn = false };
+
+        Assert.Equal(says, Prompt.Compose(Fixtures.Work("AER-12", issue: issue)).Contains(standIn, StringComparison.Ordinal));
+        Assert.DoesNotContain(standIn, Prompt.Compose(Fixtures.Work("AER-12", issue: plain)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("sealed")]
+    public void A_board_that_sends_no_title_level_leaves_the_prompt_as_it_was(string? level)
+    {
+        var bare = Prompt.Compose(Fixtures.Work("AER-12"));
+        var prompt = Prompt.Compose(Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12") with { TitleLevel = level, TitleStandIn = true }));
+
+        Assert.Equal(bare, prompt);
+        Assert.DoesNotContain("The title of this ticket", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("The board made this title up", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_sent_back_ticket_that_takes_no_children_is_told_the_limit_reads_the_specification()
     {

@@ -407,6 +407,18 @@ say so in its comment, so the operator knows which row to bring up to date. The
 prompt says it because the prompt is the one text every runner on this build
 carries.
 
+Straight after it, every prompt names the [title level](issues#title-level) of the
+ticket in hand and what it allows. At `rewrite`, the session may give the ticket a
+new title. At `tidy`, it may fix spelling, grammar and length, and the title must
+stay recognisably as written. At `locked`, it changes nothing, and the API refuses a
+key's retitle. A line follows saying the level holds whatever the playbook above
+says, since a row a person edited may still ask for something else. Where the title
+is a stand-in the board made up and the level is not `locked`, one more sentence says
+so and that the session may replace it; at `locked` nothing is said about a stand-in.
+The words speak of the ticket in hand, and the next section, on how a ticket
+should read, still speaks of what a session files. Against a board that sends no
+level, the prompt has no line about the title.
+
 ### How it should read
 
 Always, on every prompt, whatever the playbook row says. It states how a
