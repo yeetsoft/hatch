@@ -8661,6 +8661,22 @@ no-driver one on the next scan, with no beat needed. The sentence reaches
 `hatch queue` and `GET /api/work/queue` as the row's ordinary blocked
 sentence, with no new field.
 
+The train's last act (HA-2949) is named beside the driver, never in its
+place. The project row's `TrainActBy` and `TrainActAt` (HA-2948) are read off
+`issue.Project`, with no new query, in `Dispatch.MergesDriverSentence`. A
+project nobody has acted on, or whose last act was by the elected driver
+(compared by name against the election now, not the stored `elected` flag),
+reads exactly as above. With a driver and another runner A that last acted:
+`"{judgement} - elected driver {D}, last heard from {n} ago, but {A} last acted
+on this train {ago}"`. With no runner elected and one that has acted:
+`no live runner is eligible to drive this project's merges; {A} last acted on
+this train {ago}`. `Dispatch.Ago` words the age. A review row whose written
+pull request waits to be opened (`WaitingToBeOpened`) keeps its own sentence
+and does not carry the clause. The train panel and the Runners page say the
+same through the stored act (`trainDriver` on `GET /projects`, `actedOn` on
+`GET /runners`) and never work out who acted themselves; a short difference is
+normal and the alarm for a long one is HA-2950's.
+
 **A pull request on the wrong ticket is put right by the runner.** In the merge
 train's tick (`MergeTrain.TickCoreAsync`), `PullRequestRepair`
 (`MisplacedPullRequests.cs`) runs after the pull request half reads the open

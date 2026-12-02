@@ -8,14 +8,14 @@ import {
   queueMarker,
   queueTally,
   queueWords,
-  trainDriverWords,
+  trainActWords,
 } from '../lib/queue';
 import { runnerStrip } from '../lib/runners';
 import { ClaimBadge } from './ClaimBadge';
 import { Choice } from './Choice';
 import { TypeBadge } from './TypeBadge';
 import { StatusPill } from './StatusPill';
-import type { IssueCard, QueueEntry, Runner } from '../types';
+import type { IssueCard, ProjectTrainAct, QueueEntry, Runner } from '../types';
 import type { QueueStatus } from '../lib/useQueue';
 
 /**
@@ -30,6 +30,7 @@ export function QueueModal({
   onClose,
   status,
   queue,
+  acts,
   error,
   runner,
   runners,
@@ -43,6 +44,8 @@ export function QueueModal({
   onClose: () => void;
   status: QueueStatus;
   queue: QueueEntry[];
+  /** Each project's stored last train act by key; omitted reads as nobody having acted. */
+  acts?: ReadonlyMap<string, ProjectTrainAct>;
   error: string | null;
   runner: string | null;
   /** Null until the first answer; the strip draws nothing for it. */
@@ -57,7 +60,7 @@ export function QueueModal({
   const showClaim = anyClaimed(queue);
   const tally = queueTally(queue);
   const list = runners ?? [];
-  const trains = mergeTrains(queue, list);
+  const trains = mergeTrains(queue, list, acts);
 
   return (
     <Modal
@@ -175,7 +178,7 @@ export function QueueModal({
               <div className="hatch-queue-train-title">
                 <span className="hatch-queue-train-project">{train.projectKey}</span>
                 <Text tone="muted" className="hatch-queue-train-driver">
-                  {trainDriverWords(train.driver)}
+                  {trainActWords(train.driver, train.act, now)}
                 </Text>
               </div>
               <ul className="hatch-queue-train-rows">

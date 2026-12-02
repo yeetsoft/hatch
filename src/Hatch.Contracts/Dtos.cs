@@ -6030,6 +6030,16 @@ public static class TrainActKinds
 public record ProjectTrainActDto(
     string Runner, string Act, string? IssueKey, DateTimeOffset At, bool Elected, DateTimeOffset? OffElectionSince);
 
+/// <summary>
+/// One project's merge train a runner last acted on - a row of <see cref="RunnerDto.ActedOn"/>.
+/// The stored act <see cref="ProjectTrainActDto"/> carries, read from the runner's side.
+/// </summary>
+/// <param name="Project">The project's key.</param>
+/// <param name="Act">One of <see cref="TrainActKinds"/>.</param>
+/// <param name="IssueKey">The ticket the act was on, or null where the issue no longer resolves to a key.</param>
+/// <param name="At">When the act happened.</param>
+public record RunnerActedOnDto(string Project, string Act, string? IssueKey, DateTimeOffset At);
+
 /// <summary>What a forge says the reviews on a pull request add up to. The values are the wire spellings, hyphens included.</summary>
 public static class ReviewDecisions
 {
@@ -6530,6 +6540,13 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// live loop's own heartbeat - see <see cref="Hatch.Api.Modules.Hatch.Runners.DriversAsync"/>.
 /// Empty for a runner driving nothing, including every <c>once</c> runner.
 /// </param>
+/// <param name="ActedOn">
+/// The projects whose merge train this runner is the last to have acted on,
+/// kept beside <paramref name="Drives"/> and never replacing it: the stored act
+/// (<see cref="ProjectTrainActDto"/>) read from the runner's side, limited to
+/// the projects the viewer can see. Empty for a runner that has acted on none;
+/// null from a Hatch too old to answer it.
+/// </param>
 /// <param name="DrivesTold">
 /// The project keys the newest live session's last heartbeat was answered with
 /// - what that loop was told, drawn beside <paramref name="Drives"/>, which is
@@ -6745,7 +6762,8 @@ public record RunnerDto(
     string? SigningWhy = null,
     string? Forge = null,
     string? ForgeWhy = null,
-    IReadOnlyList<RunnerFailureDto> Failures = null!)
+    IReadOnlyList<RunnerFailureDto> Failures = null!,
+    IReadOnlyList<RunnerActedOnDto>? ActedOn = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.

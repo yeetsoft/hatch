@@ -45,11 +45,14 @@ import type { Runner, RunnerPatchRequest, RunnerSession, Status } from '../types
     sessions are not this screen's to show as live. */
 function SessionsCards({
   runner,
+  runners,
   live,
   now,
   reload,
 }: {
   runner: Runner;
+  /** Every runner on the page, so a session's detail can name who is elected where this one last acted. */
+  runners: readonly Runner[];
   live: RunnerSession[];
   now: Date;
   reload: () => Promise<void>;
@@ -109,6 +112,7 @@ function SessionsCards({
                 key={session.id}
                 session={session}
                 runner={runner}
+                runners={runners}
                 now={now}
                 actions={actions}
                 onRefusal={setRefusal}
@@ -327,7 +331,7 @@ export function RunnerDetail() {
         <RunnerFailures runner={runner} />
         <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
         <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
-        <SessionsCards runner={runner} live={live} now={now} reload={reload} />
+        <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
       </>
     );
   }
@@ -339,7 +343,7 @@ export function RunnerDetail() {
       <RunnerFailures runner={runner} />
       <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
       <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
-      <SessionsCards runner={runner} live={live} now={now} reload={reload} />
+      <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
     </>
   );
 }
