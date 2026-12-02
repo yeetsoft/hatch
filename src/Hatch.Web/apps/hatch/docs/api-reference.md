@@ -465,6 +465,7 @@ not mint an issue number - try again".
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | One of three named levels. Records the caller as `PreApprovalSetBy` (cleared at `none`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`express`/`none`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
+| title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
 | human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit` |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
@@ -576,6 +577,19 @@ event naming both sides, and needs no approver - any person may set it, and a ke
 403'd. `IssueDto` and `IssueCardDto` carry `localModel`, `localModelOwn` and
 `localModelFrom`, read live from the nearest ancestor that is not `none`. An unknown
 name 400s, naming the levels. Nothing in dispatch reads the level yet.
+`title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
+answers the issue read. Any person who may edit the issue may set it. A change writes
+one `title_level_changed` event, `{ from, to }` with each side a level's name;
+setting the level the issue already holds writes no event and leaves `UpdatedAt`
+alone. `IssueDto` carries `titleLevel`, the issue's own and never inherited - a
+child under a locked parent reads `tidy` - and a new issue reads `tidy`, filed by a
+person, a key or the board, as does every issue filed before the level existed.
+`IssueDto.titleLevel` is optional: absent means the board sent none. Filing takes no
+level: `POST /issues` and plan import have no field for one. A name that is not a
+level is a 400, `"frozen" is not a title level - rewrite, tidy or locked`. A key is
+refused with a 403, "setting an issue's title level is a person's call, not an
+agent's", before the issue is looked up, so the answer tells a key nothing. Nothing
+yet keeps to the level.
 `human-work` takes `human`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
 writes a `human_work_changed` event naming both sides, and needs no approver -
 any person may set it, and a key is 403'd with "marking an issue as human work
@@ -2855,6 +2869,7 @@ PUT    /issues/{key}/expedite
 PUT    /issues/{key}/pre-approval
 PUT    /issues/{key}/express
 PUT    /issues/{key}/local-model
+PUT    /issues/{key}/title-level
 PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold
 PATCH  /issues/{key}/playbook

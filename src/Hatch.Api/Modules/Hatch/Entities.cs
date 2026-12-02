@@ -1587,6 +1587,19 @@ public class EfHatchIssue
     public int LocalModel { get; set; }
 
     /// <summary>
+    /// How far a session may change this issue's title - a
+    /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
+    /// Tidy is zero, so every row that exists, and every row any filing path
+    /// writes, reads Tidy.
+    /// </summary>
+    /// <remarks>
+    /// The issue's own and never inherited: a child under a locked parent reads
+    /// Tidy. Only a person sets it. Nothing keeps to it yet - it is stored,
+    /// served and shown.
+    /// </remarks>
+    public int TitleLevel { get; set; }
+
+    /// <summary>
     /// Which runners may implement this issue, as a jsonb array in the order
     /// they were written - normalised, case folded and deduplicated by
     /// <see cref="Hatch.Contracts.RunnerTags"/> before a tag ever reaches this
@@ -3198,6 +3211,13 @@ public class EfHatchIssueEvent
     /// by name, the same as <see cref="PreApprovalChanged"/>.
     /// </summary>
     public const string LocalModelChanged = "local_model_changed";
+
+    /// <summary>
+    /// The issue's title level changed - see <see cref="EfHatchIssue.TitleLevel"/>.
+    /// The payload carries both sides by name as <c>from</c> and <c>to</c>, the
+    /// same as <see cref="LocalModelChanged"/>.
+    /// </summary>
+    public const string TitleLevelChanged = "title_level_changed";
 
     /// <summary>
     /// A question's level changed - see <see cref="EfHatchComment.Level"/>. The

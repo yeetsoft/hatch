@@ -1202,7 +1202,27 @@ through the gate that was supposed to stop it.
 `WaitingPrTitle`/`WaitingPrBody`/`WaitingPrBranch`/`WaitingPrSha`/`WaitingPrRemote`/`WaitingPrRunner`/`WaitingPrWhy`/`WaitingPrAt`
 (one [waiting pull request](#a-pull-request-waiting-to-be-opened), flat nullable columns, all set or all null),
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
-`CreatedBy`, `CreatedAt`, `UpdatedAt`.
+`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`.
+
+**An issue carries a title level - how far a session may change its title.**
+`TitleLevel` is an integer column on the issue, one of three
+(`TitleLevels` in `Hatch.Contracts`): `tidy` (0, the default), `rewrite` (1)
+and `locked` (2). Tidy is zero so every issue filed before the column existed,
+and every issue any path files, reads `tidy`. It is the issue's **own and never
+inherited**: a child under a locked parent reads `tidy`, so the read carries one
+field, `titleLevel` on `IssueDto`, where the local-model level carries three.
+`titleLevel` is optional on the wire - absent means the board sent none, which is
+how a runner newer than its board tells; this board always sends it. Written only
+through its own route, `PUT /issues/{key}/title-level`
+(`IssueTitleLevelController.PutIssueTitleLevel`), `{ level }` one of the three
+names - a person's call, never a key's, the same reach as Local model
+(`IssueLocalModelController`): any person who may edit the issue may set it, and a
+key is `403` before the issue is looked up. An unknown name is `400`, naming the
+three. Sending the level the issue already holds writes nothing, adds no event
+and leaves `UpdatedAt` where it was; a change writes `title_level_changed` with
+`{ from, to }`, each one of the three names, and sets `UpdatedAt`. **Nothing
+keeps to the level yet**: no retitle is refused and no session is told. It is
+stored, served and shown, in `hatch show` as a `title level:` line.
 
 The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of
@@ -4009,7 +4029,8 @@ declaration that was set aside, beside `remote` and `verdict` or `pullRequest`),
 was written, replaced, removed, or cleared by recording a url - payload `{ from, to }`,
 each side `{ title, branch, sha }` or null, and `pullRequest` carrying the url on the last),
 `model_override_changed`, `effort_override_changed`, `assignee_changed`,
-`priority_changed`, `express_changed`, `question_level_changed` (a person set a
+`priority_changed`, `express_changed`, `title_level_changed` (a person set how far a session may change the
+title - payload `{ from, to }`, both by name: `rewrite`, `tidy` or `locked`), `question_level_changed` (a person set a
 question's level - payload `{ questionId, from, to }`, both by name), `wip_limit_changed` (an epic's [Stories
 at once](#stories-at-once) was set, changed or cleared - payload `{ from, to }`,
 either side null rather than the default), `dependency_added`,

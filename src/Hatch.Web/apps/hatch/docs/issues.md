@@ -411,6 +411,26 @@ wins, and a row with no local model runs as it does today. The work answer
 says which model the session runs on, and `modelFellBack` where it is the
 ordinary one.
 
+## Title level
+
+A level on each issue that says how far a session may change its title. There
+are three, by name: `rewrite`, `tidy` and `locked`. `tidy` is the default, and
+every issue starts there, whoever filed it, and every issue filed before the level
+existed reads `tidy` too.
+
+The level is each issue's own. It is not read from a parent: a story under a
+locked epic is `tidy` until somebody sets it otherwise. Filing an issue takes no
+level, so it is set afterwards.
+
+A person sets it, with `PUT /api/issues/{key}/title-level`, and any person who may
+edit the issue may. An API key cannot: the call is refused, since how far a session
+may touch a title a person wrote is the person's to say. Each change is written to
+the issue's history as a `title_level_changed` event naming the level it was and the
+level it became, and setting the level the issue already holds writes nothing.
+
+`hatch show` prints the level on a `title level:` line, with a few words on what it
+allows. The level is only recorded for now.
+
 ## Human work
 
 A three-state override saying who works a ticket: `inherit` (the default),

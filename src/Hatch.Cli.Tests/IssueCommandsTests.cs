@@ -271,7 +271,7 @@ public sealed class IssueCommandsTests
 
         await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
 
-        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
+        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
             Assert.DoesNotContain(absent, h.Said);
     }
 
@@ -662,6 +662,37 @@ public sealed class IssueCommandsTests
         Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
 
         Assert.DoesNotContain("local model", h.Said);
+    }
+
+    [Theory]
+    [InlineData("tidy", "a session may fix its wording, not change what it says")]
+    [InlineData("rewrite", "a session may reword it freely")]
+    [InlineData("locked", "a session may not change it")]
+    public async Task Show_says_the_title_level_on_a_line_of_its_own_with_what_it_allows(string level, string allows)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { TitleLevel = level });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        var line = Assert.Single(h.Said.Split('\n'), l => l.StartsWith("title level:"));
+        Assert.Equal($"title level:  {level} - {allows}", line.TrimEnd('\r'));
+        Assert.DoesNotContain("inherited", line);
+    }
+
+    [Fact]
+    public async Task Show_says_no_title_level_when_the_board_sends_none()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { TitleLevel = null });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.DoesNotContain("title level", h.Said);
     }
 
     [Fact]
