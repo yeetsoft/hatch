@@ -1962,7 +1962,13 @@ public class WorkController(
             changing is null ? null : WorkOutChanges.ToDto(changing),
             // What the person gave the draft, read now and stored nowhere. Not on a
             // hop: no session is spawned for one.
-            shaping && !hopped ? await ShapeBrief.ReadAsync(db, issue, ct) : null);
+            shaping && !hopped ? await ShapeBrief.ReadAsync(db, issue, ct) : null,
+            // What a person changed since the last breakdown, for a session sent
+            // to break the issue down again. Compared with the entity's own
+            // texts: issueDto may hold the Specification under description.
+            !hopped && Columns.LeftOfImplementation(statuses, issue.StatusId)
+                ? await SinceBreakdown.ReadAsync(db, issue, ct)
+                : null);
     }
 
     /// <summary>

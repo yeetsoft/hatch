@@ -4129,6 +4129,13 @@ public record DreamRemandResultDto(
 /// dispatch, and on an older board's answer. Present with two empty lists where
 /// the dispatch is for shaping and nothing was given.
 /// </param>
+/// <param name="SinceBreakdown">
+/// The earlier text of the description, and of the Specification, where a person
+/// has changed either since the issue was last broken down. Set only for a move
+/// that starts left of the column where code is written, on an issue that holds a
+/// Specification and has a recorded breakdown. Null on every other dispatch, on a
+/// hop, where neither text differs, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -4168,7 +4175,8 @@ public record WorkDto(
     WorkQuestionDto? Answering = null,
     bool AllowsUnsignedCommits = true,
     WorkChangeDto? Changing = null,
-    WorkShapingDto? Shaping = null);
+    WorkShapingDto? Shaping = null,
+    WorkSinceBreakdownDto? SinceBreakdown = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -4214,6 +4222,22 @@ public record WorkChangeDto(
 public record WorkShapingDto(
     IReadOnlyList<WorkDreamDto> Dreams,
     IReadOnlyList<WorkFileDto> Files);
+
+/// <summary>
+/// What a person changed since the issue was last broken down: each text as it
+/// stood then. A session compares it with the text the issue holds now. At least
+/// one of the two is set.
+/// </summary>
+/// <param name="DescriptionWas">
+/// The description the last breakdown was written from, where the issue's
+/// description differs from it. Empty where the description was empty then. Null
+/// where it is unchanged.
+/// </param>
+/// <param name="SpecificationWas">
+/// The Specification as a session last wrote it, where a person has changed it
+/// since and it differs. Null otherwise.
+/// </param>
+public record WorkSinceBreakdownDto(string? DescriptionWas, string? SpecificationWas);
 
 /// <summary>One dream recorded on a draft, in full.</summary>
 /// <param name="Id">The dream's id, which the session names when it records the dreams it drew on.</param>

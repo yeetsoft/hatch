@@ -1683,6 +1683,18 @@ description, once each, with `id`, `fileName`, `contentType`, `size` and `delete
 - true, with the rest null, for a file that is no longer stored. It is read when
 the answer is built and nothing is stored for it. With nothing given it is
 present with two empty lists.
+The `WorkDto` also carries `sinceBreakdown`, which says what a person changed
+since the issue was last broken down. It holds `descriptionWas`, the description
+the Specification was written from, where the description the issue holds differs
+from it, and `specificationWas`, the Specification as a session last wrote it,
+where a person has changed it since and the one the issue holds differs. Either
+is null where it does not apply, and an empty `descriptionWas` means the
+description was empty then. Texts are compared exactly, character for character.
+It is set where the move starts in a column left of the one where code is written
+and the issue holds a Specification with a recorded breakdown. The whole field is
+null where both texts would be, on every other dispatch, on a hop, and on an
+older board's answer. It does not depend on `specification=true`, and
+`GET /work/queue` does not carry it.
 
 `next`, `queue` and `{key}` take `remote`, `standing`, `clones` to declare a
 caller's checkouts (any one opts into the repository fold), plus
