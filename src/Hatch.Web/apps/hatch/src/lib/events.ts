@@ -245,6 +245,14 @@ export function describe(event: IssueEvent): string {
     return "the Specification it held was kept, and no person's description was found";
   }
 
+  /* A board upgraded before HA-2972 had already split this ticket's texts
+     while part of its history was written under "operator" (HA-2973). Said
+     in words for the same reason texts_split is: an arrow between two texts
+     would say nothing a person could read. */
+  if (event.kind === 'texts_put_back') {
+    return 'both texts were put back as they stood before the split, since part of the history was written under "operator"';
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }

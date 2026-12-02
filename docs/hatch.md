@@ -372,7 +372,10 @@ naming none, and then returns before the host starts; serving mode never runs
 one. A step may assume it is the only run, and must be safe to run again.
 `HatchModule` registers the one there is:
 [`IssueTextSplitStep`](../src/Hatch.Api/Modules/Hatch/IssueTextSplit.cs), which
-splits each old issue's texts from its history, once, and logs what it did.
+splits each old issue's texts from its history, once, logs what it did, and then
+runs `IssueTextPutBack`, which puts back such a ticket a board upgraded before
+HA-2972 had already split under `operator` - see [Put back](#issue) under the
+upgrade's own account.
 
 EF Core's `MigrateAsync` reads `__EFMigrationsHistory` - one row per applied
 `MigrationId` - and applies every migration in its assembly whose
@@ -1428,6 +1431,24 @@ page, under "Tickets filed before the texts were kept apart".
   migration: it has no logger or settings, and the local person's name is a
   setting. A hosted service at serving start, like `SecretReseal`: it splits under
   readers. A marker row: the issues' own state says it ran.
+- **Put back.** A board upgraded before HA-2972 had already split a ticket whose
+  history named `operator`, as a key's - the fix above came after. Right after the
+  split, `IssueTextPutBack`
+  ([`IssueTextPutBack.cs`](../src/Hatch.Api/Modules/Hatch/IssueTextPutBack.cs)) finds
+  such a ticket - one that still carries its `texts_split` event with no
+  `texts_put_back` after it, or one the old step left whole under
+  `person_after_session` or `shared_name` for `operator` - and, where nobody has
+  changed it since (its texts match the split's own `to`, and no later
+  `redescribed` or `respecified` follows it), puts both texts back as the split's
+  `from` held them, clears their writers, follows the breakdown row the same way
+  the split does, and marks the ticket left whole for `unknown_writer`, named
+  `operator` - the mark `person_after_session` or `shared_name` for `operator`
+  moves the same way with no event. One `texts_put_back` event, `{ from, to }`
+  the same shape as `texts_split`, says what moved; the `texts_split` event
+  stays. A ticket somebody has changed since is left exactly as it is, and read
+  again on every start, since there is no marker for it. The log is one line:
+  how many it put back, how many it left because somebody changed them, and how
+  many marks it changed on the others; or that there was nothing to read.
 
 **The two dates are a pair with different jobs.** `ReadyAt` is a *gate*: an
 issue whose ready date has not arrived is folded off the board, which is what
@@ -4132,6 +4153,11 @@ written on the closed issue by the actor `the board`), `texts_split` (the [upgra
 texts - a key's words moved out of the description - payload
 `{ from: { description, specification }, to: { description, specification } }`,
 both texts as they were and as they are, written once by the actor `the board`),
+`texts_put_back` (the upgrade put such a ticket's texts back, where part of its
+history was written under `operator` and a board upgraded before HA-2972 had
+already split it - same payload shape, both texts as they stood before the
+split and as they stand now, written once by the actor `the board` beside the
+`texts_split` event it answers, which stays - see [Put back](#issue)),
 `ready_changed`, `due_changed`,
 `pull_request_changed`,
 `no_code_changed` (an issue's [no-code declaration](#finished-with-no-code) was

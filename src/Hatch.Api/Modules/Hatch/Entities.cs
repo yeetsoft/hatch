@@ -3185,6 +3185,18 @@ public class EfHatchIssueEvent
     public const string TextsSplit = "texts_split";
 
     /// <summary>
+    /// A board upgraded before HA-2972 had already split this issue's texts
+    /// while part of its history was written under <c>operator</c> - see
+    /// <see cref="IssueTextPutBack"/>. Both texts went back as the
+    /// <see cref="TextsSplit"/> event's <c>from</c> held them. The payload is
+    /// <c>{ from: { description, specification }, to: { description, specification } }</c>,
+    /// both texts as they were (the split's own <c>to</c>) and as they are
+    /// now. Written by <c>the board</c>, once per issue, beside the
+    /// <see cref="TextsSplit"/> event, which stays.
+    /// </summary>
+    public const string TextsPutBack = "texts_put_back";
+
+    /// <summary>
     /// The issue moved to another project, carrying the subtree under it
     /// along with it unless a caller asked otherwise. The payload's
     /// <c>from</c> and <c>to</c> are display keys, on every issue the move

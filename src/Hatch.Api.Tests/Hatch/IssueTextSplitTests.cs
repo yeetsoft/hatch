@@ -24,6 +24,7 @@ public class IssueTextSplitTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset PutBackNow = new(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
 
     // ---- One case each ----
 
@@ -380,6 +381,358 @@ public class IssueTextSplitTests
         Assert.Equal(ServiceLifetime.Scoped, step.Lifetime);
     }
 
+    // ---- Putting split texts back under operator (HA-2973) ----
+    //
+    // A board upgraded before HA-2972 had already split a ticket whose history
+    // named `operator`, reading it as a key's. Seeded by running the split as
+    // it stands under the real key "Claude" and then renaming "Claude" to
+    // "operator" in CreatedBy, redescribed actors and both writer names
+    // (Harness.RenameClaudeToOperatorAsync) - the rows the old step would have
+    // written, since HA-2972 changed only how the name is read, not what the
+    // split wrote.
+
+    [SkippableFact]
+    public async Task ATextOnlyOperatorWrote_IsPutBack_WithTheMark()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Claude", "operator words")).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+
+        await h.PutBackAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal("operator words", issue.Description);
+        Assert.Equal("", issue.Specification);
+        Assert.Null(issue.DescriptionWrittenBy);
+        Assert.Null(issue.SpecificationWrittenBy);
+        Assert.Equal((LeftWholeReasons.UnknownWriter, CallerIdentity.Unattributed), (issue.LeftWholeReason, issue.LeftWholeName));
+        Assert.Null(await h.RowAsync(id));
+
+        var putBack = Assert.Single(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+        Assert.Equal(ReflectionCadenceJob.Actor, putBack.Actor);
+        Assert.Equal(PutBackNow, putBack.At);
+        using var doc = JsonDocument.Parse(putBack.Payload!);
+        Assert.Equal("", doc.RootElement.GetProperty("from").GetProperty("description").GetString());
+        Assert.Equal("operator words", doc.RootElement.GetProperty("from").GetProperty("specification").GetString());
+        Assert.Equal("operator words", doc.RootElement.GetProperty("to").GetProperty("description").GetString());
+        Assert.Equal("", doc.RootElement.GetProperty("to").GetProperty("specification").GetString());
+
+        Assert.Single(await h.EventsAsync(id, EfHatchIssueEvent.TextsSplit));
+    }
+
+    [SkippableFact]
+    public async Task OperatorThenAKey_IsPutBack_WithTheMark()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Claude", "first", [("Nova", "key words")])).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+
+        await h.PutBackAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal("key words", issue.Description);
+        Assert.Equal("", issue.Specification);
+        Assert.Equal((LeftWholeReasons.UnknownWriter, CallerIdentity.Unattributed), (issue.LeftWholeReason, issue.LeftWholeName));
+        Assert.Null(await h.RowAsync(id));
+    }
+
+    [SkippableFact]
+    public async Task APersonThenOperatorThenAKey_IsPutBack_WithTheMark()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Ada", "person text", [("Claude", "operator edit"), ("Nova", "key words")])).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+
+        await h.PutBackAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal("key words", issue.Description);
+        Assert.Equal("", issue.Specification);
+        Assert.Null(issue.DescriptionWrittenBy);
+        Assert.Equal((LeftWholeReasons.UnknownWriter, CallerIdentity.Unattributed), (issue.LeftWholeReason, issue.LeftWholeName));
+    }
+
+    [SkippableFact]
+    public async Task ASplitThatHeldASpecification_IsPutBack_KeepingItsWriterAndRowMark()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Ada", "person words", [("Claude", "key rewrite")], specification: "held spec",
+            tweak: i =>
+            {
+                i.SpecificationWrittenBy = "Dual";
+                i.SpecificationWrittenByKind = "key";
+            })).Id;
+        await h.AddRowAsync(id, "key rewrite", "held spec", changedByPerson: true);
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+
+        await h.PutBackAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal("key rewrite", issue.Description);
+        Assert.Null(issue.DescriptionWrittenBy);
+        Assert.Equal("held spec", issue.Specification);
+        Assert.Equal(("Dual", "key"), (issue.SpecificationWrittenBy, issue.SpecificationWrittenByKind));
+        Assert.Equal((LeftWholeReasons.UnknownWriter, CallerIdentity.Unattributed), (issue.LeftWholeReason, issue.LeftWholeName));
+
+        var row = await h.RowAsync(id);
+        Assert.NotNull(row);
+        Assert.Equal("key rewrite", row.Description);
+        Assert.Equal("held spec", row.Specification);
+        Assert.True(row.ChangedByPerson);
+
+        // The record's own next read shows no change: the row followed the put-back description.
+        Assert.Null(SinceBreakdown.Compare(row.Description, row.Specification, row.ChangedByPerson, issue.Description, issue.Specification));
+        Assert.Null(await SinceBreakdown.ReadAsync(h.Db, issue, default));
+    }
+
+    [SkippableFact]
+    public async Task ATicketEditedSinceTheSplit_IsLeftExactlyAsItWas()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Claude", "operator words")).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+        await h.AddEventAsync(id, EfHatchIssueEvent.Redescribed, "Ada", "", "a person's edit", Now.AddHours(1));
+        await h.SetDescriptionAsync(id, "a person's edit");
+        var before = await h.SnapshotAsync();
+
+        await h.PutBackAsync();
+
+        Assert.Equal(before, await h.SnapshotAsync());
+        Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+    }
+
+    [SkippableFact]
+    public async Task ATicketRespecifiedSinceTheSplit_IsLeftExactlyAsItWas()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Claude", "operator words")).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+        await h.AddEventAsync(id, EfHatchIssueEvent.Respecified, "Ada", "operator words", "a person's spec", Now.AddHours(1));
+        await h.SetSpecificationAsync(id, "a person's spec");
+        var before = await h.SnapshotAsync();
+
+        await h.PutBackAsync();
+
+        Assert.Equal(before, await h.SnapshotAsync());
+        Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+    }
+
+    [SkippableFact]
+    public async Task ATicketEditedAndEditedBackSinceTheSplit_IsLeftExactlyAsItWas_SinceTheEditRenamedTheWriters()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Claude", "operator words")).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+        await h.AddEventAsync(id, EfHatchIssueEvent.Redescribed, "Ada", "", "a change", Now.AddHours(1));
+        await h.AddEventAsync(id, EfHatchIssueEvent.Redescribed, "Ada", "a change", "", Now.AddHours(2));
+        var before = await h.SnapshotAsync();
+
+        await h.PutBackAsync();
+
+        Assert.Equal(before, await h.SnapshotAsync());
+        Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+    }
+
+    [SkippableFact]
+    public async Task APersonAfterSessionMarkWithOperatorAmongWriters_IsReMarkedUnknownWriter()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync(CallerIdentity.Unattributed, "whole text",
+            tweak: i => i.LeftWholeReason = LeftWholeReasons.PersonAfterSession)).Id;
+
+        await h.PutBackAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal("whole text", issue.Description);
+        Assert.Equal((LeftWholeReasons.UnknownWriter, CallerIdentity.Unattributed), (issue.LeftWholeReason, issue.LeftWholeName));
+        Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+        Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsSplit));
+    }
+
+    [SkippableFact]
+    public async Task ASharedNameMarkForOperator_IsReMarkedUnknownWriter()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Ada", "whole text", [(CallerIdentity.Unattributed, "edited text")],
+            tweak: i =>
+            {
+                i.LeftWholeReason = LeftWholeReasons.SharedName;
+                i.LeftWholeName = CallerIdentity.Unattributed;
+            })).Id;
+
+        await h.PutBackAsync();
+
+        var issue = await h.IssueAsync(id);
+        Assert.Equal("edited text", issue.Description);
+        Assert.Equal((LeftWholeReasons.UnknownWriter, CallerIdentity.Unattributed), (issue.LeftWholeReason, issue.LeftWholeName));
+        Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+    }
+
+    [SkippableFact]
+    public async Task AMarkForAnotherNameOrReasonOrWithNoOperator_StaysUntouched()
+    {
+        await using var h = await NewAsync();
+        var otherSharedName = (await h.FileAsync(CallerIdentity.Unattributed, "a",
+            tweak: i =>
+            {
+                i.LeftWholeReason = LeftWholeReasons.SharedName;
+                i.LeftWholeName = "Dual";
+            })).Id;
+        var unknownWriter = (await h.FileAsync(CallerIdentity.Unattributed, "b",
+            tweak: i =>
+            {
+                i.LeftWholeReason = LeftWholeReasons.UnknownWriter;
+                i.LeftWholeName = "Ghost";
+            })).Id;
+        var brokenHistory = (await h.FileAsync(CallerIdentity.Unattributed, "c",
+            tweak: i => i.LeftWholeReason = LeftWholeReasons.BrokenHistory)).Id;
+        var noOperatorAtAll = (await h.FileAsync("Ada", "d",
+            tweak: i => i.LeftWholeReason = LeftWholeReasons.PersonAfterSession)).Id;
+        var before = await h.SnapshotAsync();
+
+        await h.PutBackAsync();
+
+        Assert.Equal(before, await h.SnapshotAsync());
+        foreach (var id in new[] { otherSharedName, unknownWriter, brokenHistory, noOperatorAtAll })
+            Assert.Empty(await h.EventsAsync(id, EfHatchIssueEvent.TextsPutBack));
+        Assert.Contains("there was nothing to read", Assert.Single(h.Logger.Information));
+    }
+
+    [SkippableFact]
+    public async Task ASplitTicketWithoutOperator_IsLeftAsItIs()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync("Ada", "person words", [("Claude", "key rewrite")]);
+        await h.RunAsync();
+        var before = await h.SnapshotAsync();
+
+        h.Logger.Lines.Clear();
+        await h.PutBackAsync();
+
+        Assert.Equal(before, await h.SnapshotAsync());
+        Assert.Contains("there was nothing to read", Assert.Single(h.Logger.Information));
+    }
+
+    [SkippableFact]
+    public async Task ASecondRun_ChangesNoRow()
+    {
+        await using var h = await NewAsync();
+        var id = (await h.FileAsync("Claude", "operator words")).Id;
+        await h.RunAsync();
+        await h.RenameClaudeToOperatorAsync(id);
+
+        await h.PutBackAsync();
+        var after = await h.SnapshotAsync();
+
+        h.Logger.Lines.Clear();
+        await h.PutBackAsync();
+
+        Assert.Equal(after, await h.SnapshotAsync());
+        Assert.Contains("there was nothing to read", Assert.Single(h.Logger.Information));
+    }
+
+    [SkippableFact]
+    public async Task TheLog_CountsPutBackChangedAndMarksChanged_NamingNoTicketAndPrintingNoText()
+    {
+        await using var h = await NewAsync();
+        var putBack1 = (await h.FileAsync("Claude", "operator words")).Id;
+        var putBack2 = (await h.FileAsync("Claude", "first", [("Nova", "key words")])).Id;
+        var changed = (await h.FileAsync("Claude", "operator words two")).Id;
+
+        await h.RunAsync();
+
+        await h.RenameClaudeToOperatorAsync(putBack1);
+        await h.RenameClaudeToOperatorAsync(putBack2);
+        await h.RenameClaudeToOperatorAsync(changed);
+        await h.AddEventAsync(changed, EfHatchIssueEvent.Redescribed, "Ada", "", "a change", Now.AddHours(1));
+        await h.SetDescriptionAsync(changed, "a change");
+
+        await h.FileAsync(CallerIdentity.Unattributed, "whole", tweak: i => i.LeftWholeReason = LeftWholeReasons.PersonAfterSession);
+        await h.FileAsync("Ada", "whole2", [(CallerIdentity.Unattributed, "edited")],
+            tweak: i =>
+            {
+                i.LeftWholeReason = LeftWholeReasons.SharedName;
+                i.LeftWholeName = CallerIdentity.Unattributed;
+            });
+
+        h.Logger.Lines.Clear();
+        await h.PutBackAsync();
+
+        var line = Assert.Single(h.Logger.Information);
+        Assert.Contains("put back 2, left because changed 1, marks changed 2", line);
+        foreach (var secret in new[] { "operator words", "key words", "whole", "edited", "Claude", "Ada", "Nova", "operator", "SP-" })
+            Assert.DoesNotContain(secret, line);
+    }
+
+    [SkippableFact]
+    public async Task ManyTickets_AreTakenInBatchesByPutBack_AndAFailurePartWayKeepsTheSavedBatchesForTheNextRun()
+    {
+        await using var h = await NewAsync();
+        for (var n = 0; n < 230; n++)
+        {
+            var issue = h.NewIssue(CallerIdentity.Unattributed, $"whole text {n}");
+            issue.LeftWholeReason = LeftWholeReasons.PersonAfterSession;
+            h.Db.Issues.Add(issue);
+        }
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        var failing = new FailingContext(h.Options, failOn: 2);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => IssueTextPutBack.RunAsync(failing, PutBackNow, h.Logger, default));
+        await failing.DisposeAsync();
+
+        var error = Assert.Single(h.Logger.Lines, l => l.Level == LogLevel.Error).Message;
+        Assert.Contains("batch 2", error);
+        Assert.DoesNotContain("whole text", error);
+
+        h.Db.ChangeTracker.Clear();
+        Assert.Equal(100, await h.Db.Issues.CountAsync(i => i.LeftWholeReason == LeftWholeReasons.UnknownWriter));
+
+        h.Logger.Lines.Clear();
+        await h.PutBackAsync();
+
+        Assert.Equal(230, await h.Db.Issues.CountAsync(i => i.LeftWholeReason == LeftWholeReasons.UnknownWriter));
+        Assert.Equal(0, await h.Db.IssueEvents.CountAsync(e => e.Kind == EfHatchIssueEvent.TextsPutBack));
+    }
+
+    [SkippableFact]
+    public async Task AStartOverWithNoOperatorTickets_RunsNoQueryThatLoadsAnIssuesText()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync("Ada", "person words", [("Claude", "key rewrite")]);
+        await h.RunAsync();
+
+        var interceptor = new NoTextColumnInterceptor();
+        var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(h.ConnectionString).AddInterceptors(interceptor).Options;
+        await using var watched = new HatchContext(options);
+
+        await IssueTextPutBack.RunAsync(watched, PutBackNow, h.Logger, default);
+
+        Assert.False(interceptor.SawTextColumn);
+    }
+
+    private sealed class NoTextColumnInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public bool SawTextColumn;
+
+        public override System.Data.Common.DbDataReader ReaderExecuted(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandExecutedEventData eventData, System.Data.Common.DbDataReader result)
+        {
+            if (command.CommandText.Contains("\"Description\"", StringComparison.Ordinal)
+                || command.CommandText.Contains("\"Specification\"", StringComparison.Ordinal))
+                SawTextColumn = true;
+            return result;
+        }
+    }
+
     // ---- Harness ----
 
     private static async Task<Harness> NewAsync()
@@ -395,7 +748,7 @@ public class IssueTextSplitTests
         db.AddRange(project, todo);
         await db.SaveChangesAsync();
 
-        return new Harness { Db = db, Options = options, ProjectId = project.Id, StatusId = todo.Id };
+        return new Harness { Db = db, Options = options, ConnectionString = connectionString, ProjectId = project.Id, StatusId = todo.Id };
     }
 
     private sealed class FailingContext(DbContextOptions<HatchContext> options, int failOn) : HatchContext(options)
@@ -426,13 +779,14 @@ public class IssueTextSplitTests
 
         public required HatchContext Db { get; init; }
         public required DbContextOptions<HatchContext> Options { get; init; }
+        public required string ConnectionString { get; init; }
         public required int ProjectId { get; init; }
         public required int StatusId { get; init; }
         public CapturingLogger Logger { get; } = new();
 
         /// <summary>
-        /// The people and keys the histories name: Ada and Lou are people, Claude is a key, Dual is both. A
-        /// person and a key hold <c>operator</c> too, which the directory never asks them about.
+        /// The people and keys the histories name: Ada and Lou are people, Claude and Nova are keys, Dual is
+        /// both. A person and a key hold <c>operator</c> too, which the directory never asks them about.
         /// </summary>
         public async Task<IssueTextWriterDirectory> DirectoryAsync()
         {
@@ -441,6 +795,7 @@ public class IssueTextSplitTests
             core.Add(new EfPerson { Id = Guid.NewGuid(), Name = "Ada", CreatedAt = T0, UpdatedAt = T0 });
             core.Add(new EfPerson { Id = Guid.NewGuid(), Name = "Dual", CreatedAt = T0, UpdatedAt = T0 });
             core.Add(Key("Claude"));
+            core.Add(Key("Nova"));
             core.Add(Key("Dual"));
             core.Add(new EfPerson { Id = Guid.NewGuid(), Name = CallerIdentity.Unattributed, CreatedAt = T0, UpdatedAt = T0 });
             core.Add(Key(CallerIdentity.Unattributed));
@@ -465,6 +820,66 @@ public class IssueTextSplitTests
         {
             Db.ChangeTracker.Clear();
             await IssueTextSplit.RunAsync(Db, await DirectoryAsync(), Now, Logger, default);
+            Db.ChangeTracker.Clear();
+        }
+
+        public async Task PutBackAsync()
+        {
+            Db.ChangeTracker.Clear();
+            await IssueTextPutBack.RunAsync(Db, PutBackNow, Logger, default);
+            Db.ChangeTracker.Clear();
+        }
+
+        /// <summary>
+        /// Rewrites <c>Claude</c> to <c>operator</c> everywhere a split under that key could have left it:
+        /// <c>CreatedBy</c>, a writer name, or a <c>redescribed</c> actor. The rows the old step, before
+        /// HA-2972, would have written under the unattributed name, built by splitting under a real key
+        /// first and renaming it after - see the comment on this ticket.
+        /// </summary>
+        public async Task RenameClaudeToOperatorAsync(long issueId)
+        {
+            var issue = await Db.Issues.SingleAsync(i => i.Id == issueId);
+            if (issue.CreatedBy == "Claude") issue.CreatedBy = CallerIdentity.Unattributed;
+            if (issue.DescriptionWrittenBy == "Claude") issue.DescriptionWrittenBy = CallerIdentity.Unattributed;
+            if (issue.SpecificationWrittenBy == "Claude") issue.SpecificationWrittenBy = CallerIdentity.Unattributed;
+
+            var redescribed = await Db.IssueEvents
+                .Where(e => e.IssueId == issueId && e.Kind == EfHatchIssueEvent.Redescribed && e.Actor == "Claude")
+                .ToListAsync();
+            foreach (var e in redescribed) e.Actor = CallerIdentity.Unattributed;
+
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        /// <summary>A later edit, as if a person made it after the upgrade mis-split the ticket.</summary>
+        public async Task AddEventAsync(long issueId, string kind, string actor, string from, string to, DateTimeOffset at)
+        {
+            Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issueId,
+                Actor = actor,
+                Kind = kind,
+                Payload = JsonSerializer.Serialize(new { from, to }),
+                At = at,
+            });
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        public async Task SetDescriptionAsync(long issueId, string description)
+        {
+            var issue = await Db.Issues.SingleAsync(i => i.Id == issueId);
+            issue.Description = description;
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        public async Task SetSpecificationAsync(long issueId, string specification)
+        {
+            var issue = await Db.Issues.SingleAsync(i => i.Id == issueId);
+            issue.Specification = specification;
+            await Db.SaveChangesAsync();
             Db.ChangeTracker.Clear();
         }
 

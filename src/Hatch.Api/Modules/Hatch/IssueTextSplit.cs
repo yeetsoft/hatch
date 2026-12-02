@@ -27,6 +27,7 @@ internal sealed class IssueTextSplitStep(
     {
         var directory = await IssueTextWriterDirectory.BuildAsync(core, settings, auth, ct);
         await IssueTextSplit.RunAsync(db, directory, time.GetUtcNow(), logger, ct);
+        await IssueTextPutBack.RunAsync(db, time.GetUtcNow(), logger, ct);
     }
 }
 

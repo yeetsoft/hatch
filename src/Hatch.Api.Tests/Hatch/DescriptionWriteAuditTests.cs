@@ -66,6 +66,15 @@ public class DescriptionWriteAuditTests
         [("IssueTextSplit", "row.Description = keptText;")] = (1,
             "Follows the issue's new description on an existing breakdown row, with its mark kept. It is the "
             + "row's own copy, and the issue's description is not touched here."),
+        [("IssueTextPutBack", "issue.Description = from.Description;")] = (1,
+            "HA-2973. A board upgraded before HA-2972 already split this ticket's texts under operator; this "
+            + "puts the description back to what the split's own from held, read from the stored event only."),
+        [("IssueTextPutBack", "Description = issue.Description,")] = (1,
+            "Writes the new breakdown row's own copy of the description the put-back just set, so the next "
+            + "breakdown shows no change. The issue's description is assigned on the line above its row."),
+        [("IssueTextPutBack", "row.Description = issue.Description;")] = (1,
+            "Follows the issue's put-back description on an existing breakdown row. It is the row's own copy, "
+            + "and the issue's description is not touched here."),
         [("ScanCandidates", "issue.Description = read.Description;")] = (2,
             "Fills an untracked scan row with the text an answer needs. It is never attached to the context, "
             + "so nothing is saved."),

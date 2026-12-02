@@ -1501,6 +1501,7 @@ export type IssueEventKind =
   | 'local_model_changed'
   | 'title_level_changed'
   | 'texts_split'
+  | 'texts_put_back'
   | 'question_level_changed'
   | 'principle_promoted'
   | 'one_pr_changed'

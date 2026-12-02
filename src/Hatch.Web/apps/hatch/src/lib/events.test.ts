@@ -432,6 +432,14 @@ describe('describe, a split of the two texts', () => {
   });
 });
 
+describe('describe, a put-back of the two texts', () => {
+  it('says both texts were put back, naming operator', () => {
+    expect(describeEvent(event({ kind: 'texts_put_back', payload: { from: { description: 'S', specification: 'P' }, to: { description: 'P', specification: '' } } }))).toBe(
+      'both texts were put back as they stood before the split, since part of the history was written under "operator"',
+    );
+  });
+});
+
 describe('kindBadge', () => {
   it('badges a title level change as title level, never title level changed', () => {
     expect(kindBadge('title_level_changed')).toBe('title level');
@@ -439,6 +447,10 @@ describe('kindBadge', () => {
 
   it('badges a split of the texts as texts split', () => {
     expect(kindBadge('texts_split')).toBe('texts split');
+  });
+
+  it('badges a put-back of the texts as texts put back', () => {
+    expect(kindBadge('texts_put_back')).toBe('texts put back');
   });
 
   it('draws every other kind as it always was', () => {
