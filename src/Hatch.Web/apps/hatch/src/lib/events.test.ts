@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describe as describeEvent, short } from './events';
+import { describe as describeEvent, kindBadge, short } from './events';
 import type { IssueEvent } from '../types';
 
 const event = (over: Partial<IssueEvent> = {}): IssueEvent => ({
@@ -375,5 +375,34 @@ describe('short', () => {
   it('cuts a long value rather than wrapping it', () => {
     const long = 'x'.repeat(80);
     expect(short(long)).toBe(`${'x'.repeat(60)}…`);
+  });
+});
+
+describe('describe, title level events', () => {
+  it('says the two words and what the new level allows', () => {
+    expect(describeEvent(event({ kind: 'title_level_changed', payload: { from: 'tidy', to: 'locked' } }))).toBe(
+      'Tidy → Locked: a session may not change it',
+    );
+    expect(describeEvent(event({ kind: 'title_level_changed', payload: { from: 'locked', to: 'rewrite' } }))).toBe(
+      'Locked → Rewrite: a session may give it a new title',
+    );
+  });
+
+  it('reads a row with no sides as blank rather than throwing', () => {
+    expect(describeEvent(event({ kind: 'title_level_changed', payload: null }))).toBe('');
+  });
+
+  it('keeps a name it does not know', () => {
+    expect(describeEvent(event({ kind: 'title_level_changed', payload: { from: 'tidy', to: 'odd' } }))).toBe('Tidy → odd');
+  });
+});
+
+describe('kindBadge', () => {
+  it('badges a title level change as title level, never title level changed', () => {
+    expect(kindBadge('title_level_changed')).toBe('title level');
+  });
+
+  it('draws every other kind as it always was', () => {
+    expect(kindBadge('local_model_changed')).toBe('local model changed');
   });
 });

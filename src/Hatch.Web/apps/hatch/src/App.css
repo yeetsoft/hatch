@@ -5458,14 +5458,16 @@ button.hatch-chip {
    than under the row, as the status band does. */
 .hatch-status-bar .hatch-priority-band,
 .hatch-status-bar .hatch-preapproval-band,
-.hatch-status-bar .hatch-localmodel-band {
+.hatch-status-bar .hatch-localmodel-band,
+.hatch-status-bar .hatch-titlelevel-band {
   order: 1;
 }
 
 /* A key-holder's words, at the size of the pills they stand in for. */
 .hatch-status-bar .hatch-priority-said,
 .hatch-status-bar .hatch-preapproval-said,
-.hatch-status-bar .hatch-localmodel-said {
+.hatch-status-bar .hatch-localmodel-said,
+.hatch-status-bar .hatch-titlelevel-said {
   font-size: var(--t-section);
 }
 
@@ -11838,6 +11840,196 @@ input.hatch-inline-title-input {
 .hatch-localmodel-step.require.here {
   background: color-mix(in srgb, var(--primary) 70%, var(--ink));
   color: var(--on-accent);
+}
+
+/* The title-level pill, on the issue page: `.hatch-localmodel-pill` in the same
+   shape, with a light for each level - rewrite green, tidy yellow, locked red -
+   from the success, warn and danger tokens, which hold in both colour schemes.
+   The pill is tinted with the light's own ink for its words, and each level
+   draws a glyph of its own and its word, so the lights tell apart without
+   colour. Tidy is the default level and so the one most pills wear. */
+.hatch-titlelevel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--light, var(--line-strong));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--light, var(--ink)) 16%, var(--card));
+  color: var(--light-ink, var(--ink));
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hatch-titlelevel-pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.hatch-titlelevel-pill.rewrite,
+.hatch-titlelevel-said.rewrite,
+.hatch-titlelevel-band.rewrite,
+.hatch-titlelevel-step.rewrite {
+  --light: var(--success);
+  --light-ink: var(--success-ink);
+}
+
+.hatch-titlelevel-pill.tidy,
+.hatch-titlelevel-said.tidy,
+.hatch-titlelevel-band.tidy,
+.hatch-titlelevel-step.tidy {
+  --light: var(--warn);
+  --light-ink: var(--warn-ink);
+}
+
+.hatch-titlelevel-pill.locked,
+.hatch-titlelevel-said.locked,
+.hatch-titlelevel-band.locked,
+.hatch-titlelevel-step.locked {
+  --light: var(--danger);
+  --light-ink: var(--danger-ink);
+}
+
+/* The pill's button chrome and caret - `.hatch-localmodel-pill-press`/`-caret`, renamed. */
+.hatch-titlelevel-pill-press {
+  transition:
+    box-shadow var(--transition),
+    opacity var(--transition);
+}
+
+.hatch-titlelevel-pill-press:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hatch-titlelevel-pill-press[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hatch-titlelevel-pill-caret {
+  transition: transform var(--transition);
+}
+
+.hatch-titlelevel-pill-press[aria-expanded='true'] .hatch-titlelevel-pill-caret {
+  transform: rotate(180deg);
+}
+
+/* `.hatch-localmodel-pill-lg`, renamed. */
+.hatch-titlelevel-pill-lg {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--t-section);
+}
+
+.hatch-titlelevel-pill-lg .hatch-titlelevel-pill-caret {
+  width: 16px;
+  height: 16px;
+}
+
+/* What a reader who may not press it sees instead: the level as a word. */
+.hatch-titlelevel-said {
+  color: var(--light-ink, var(--muted));
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* The band under the pill, tinted by the held level's own light. */
+.hatch-titlelevel-band {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: color-mix(in srgb, var(--light, var(--line-strong)) 10%, var(--card));
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--light, var(--line-strong));
+  border-radius: var(--r);
+  animation: hatch-peek-status-in var(--transition) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatch-titlelevel-band {
+    animation: none;
+  }
+}
+
+/* One button per level. Each carries its word and a sentence, so a step is
+   wider than a pill: they wrap, and stack to a column at phone width. */
+.hatch-titlelevel-steps {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.hatch-titlelevel-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-0-5, 2px);
+  max-width: 22rem;
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--light, var(--line-strong));
+  border-radius: var(--r);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-label);
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.hatch-titlelevel-step:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--light, var(--line-strong)) 14%, transparent);
+}
+
+.hatch-titlelevel-step-word {
+  font-weight: 700;
+  color: var(--light-ink, var(--ink));
+}
+
+.hatch-titlelevel-step-allows {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* The level this issue already holds. Disabled rather than merely marked -
+   pressing it would write an event saying the level moved from tidy to tidy. */
+.hatch-titlelevel-step.here {
+  background: color-mix(in srgb, var(--light, var(--line-strong)) 12%, var(--card));
+  border-width: 2px;
+  cursor: default;
+  opacity: 1;
+}
+
+.hatch-titlelevel-step.here .hatch-titlelevel-step-allows {
+  color: var(--ink);
+}
+
+/* The line a stand-in title adds under the steps. */
+.hatch-titlelevel-standin {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .hatch-titlelevel-steps {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .hatch-titlelevel-step {
+    max-width: none;
+    width: 100%;
+  }
 }
 
 /* A column says in its header that it is holding a question, because the card

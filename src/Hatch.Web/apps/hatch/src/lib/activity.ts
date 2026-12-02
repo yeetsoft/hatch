@@ -163,6 +163,7 @@ const KIND_WORDS: Record<string, [string, string]> = {
   redescribed: ['description edit', 'description edits'],
   respecified: ['specification edit', 'specification edits'],
   retyped: ['retype', 'retypes'],
+  title_level_changed: ['title level change', 'title level changes'],
   parent_changed: ['reparent', 'reparents'],
   assignee_changed: ['assignment', 'assignments'],
   priority_changed: ['priority change', 'priority changes'],

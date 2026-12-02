@@ -1228,7 +1228,7 @@ call, not an agent's", with nothing written. A held title sent back is not refus
 person never is (and leaves the level locked), a locked stand-in still refuses a key,
 and at `rewrite` and `tidy` nothing is refused: the API judges locked alone, and the
 bulk edit takes no title. `TitleWriteAuditTests` lists every line that retitles an
-existing issue. No session is told the level yet. It is stored, served and shown, in `hatch show` as a `title level:` line.
+existing issue. Every session is told the level in its prompt, by name and with what it allows (`Prompt.TitleWords`), and the issue page shows it as a pill in the status band that a person presses to set it. It is stored, served and shown, in `hatch show` as a `title level:` line.
 
 **An issue marks a title the board made up itself.** `TitleStandIn` is a boolean
 column, false by default, true on an issue the board filed under a title it
@@ -1244,7 +1244,7 @@ that sends the same title back is no retitle and leaves it. **It is no level**:
 a marked issue reads `tidy` like any other, and setting the title level
 (`IssueTitleLevelController`) neither reads nor changes the mark. It is served as
 `titleStandIn` on `IssueDto`, optional on the wire, and `hatch show` says so on
-a `stand-in:` line. Nothing keeps to it yet: a stand-in is only marked.
+a `stand-in:` line. The prompt tells a session of the mark, and the issue page's title-level band says so while the level is not `locked`.
 
 The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of

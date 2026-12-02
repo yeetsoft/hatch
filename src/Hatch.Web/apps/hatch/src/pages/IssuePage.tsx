@@ -33,6 +33,7 @@ import {
   setAssignee,
   setPriority,
   setLocalModel,
+  setTitleLevel,
   setHumanWork,
   setPreApproval,
   setHold,
@@ -120,7 +121,7 @@ import { dependencyCandidates, dependencyLookupFilter } from '../lib/dependencie
 import { filedFromCandidates, filedFromLookupFilter } from '../lib/filedFrom';
 import { deleteQuestion } from '../lib/deletion';
 import { firstLine } from '../lib/dreams';
-import { describe } from '../lib/events';
+import { describe, kindBadge } from '../lib/events';
 import { message } from '../lib/errors';
 import { agoPhrase } from '../lib/claim';
 import { DatedAt } from '../components/DatedAt';
@@ -177,6 +178,7 @@ import type {
   IssueRollup,
   IssueType,
   LocalModel,
+  TitleLevel,
   HumanWork,
   Project,
   Question,
@@ -257,6 +259,7 @@ export function IssuePage() {
   const [preApprovalBusy, setPreApprovalBusy] = useState(false);
   /* A local-model save is already out - the same shape as `preApprovalBusy`. */
   const [localModelBusy, setLocalModelBusy] = useState(false);
+  const [titleLevelBusy, setTitleLevelBusy] = useState(false);
   /* A human-work save is already out - the same shape as `preApprovalBusy`. */
   const [humanWorkBusy, setHumanWorkBusy] = useState(false);
   /* A runner-tags save is already out - the same shape as `preApprovalBusy`. */
@@ -772,6 +775,24 @@ export function IssuePage() {
     [key, load],
   );
 
+  /* How far a session may change the title. Its own call for the reason
+     `savePreApproval` is - its own endpoint - and otherwise exactly
+     `saveLocalModel`. */
+  const saveTitleLevel = useCallback(
+    async (level: TitleLevel) => {
+      setTitleLevelBusy(true);
+      try {
+        await setTitleLevel(key, level);
+        await load();
+      } catch (err) {
+        setError(message(err));
+      } finally {
+        setTitleLevelBusy(false);
+      }
+    },
+    [key, load],
+  );
+
   /* Who works the issue. Its own call for the reason `savePreApproval` is -
      its own endpoint - and otherwise exactly it. */
   const saveHumanWork = useCallback(
@@ -1096,6 +1117,7 @@ export function IssuePage() {
         preApprovalBusy={preApprovalBusy}
         localModelBusy={localModelBusy}
         humanWorkBusy={humanWorkBusy}
+        titleLevelBusy={titleLevelBusy}
         onMove={(statusId) => void moveStatus(statusId)}
         onRemand={(statusId) => remanding.ask(remandOffer(board, key, statusId))}
         blocked={(status) => moveBlocked(status, project, issue)}
@@ -1103,6 +1125,7 @@ export function IssuePage() {
         onPreApproval={(level) => void savePreApproval(level)}
         onLocalModel={(level) => void saveLocalModel(level)}
         onHumanWork={(value) => void saveHumanWork(value)}
+        onTitleLevel={(level) => void saveTitleLevel(level)}
       />
 
       <Card>
@@ -3206,7 +3229,7 @@ function EventTrail({ events }: { events: IssueEvent[] }) {
         {events.map((event) => (
           <li key={event.id} className="hatch-event">
             <span className="text-muted">{new Date(event.at).toLocaleString()}</span>
-            <Badge>{event.kind.replaceAll('_', ' ')}</Badge>
+            <Badge>{kindBadge(event.kind)}</Badge>
             <span>{event.actor}</span>
             {event.kind === 'claim_released' && typeof event.payload?.failure === 'string' ? (
               <ReleaseFailure event={event} />

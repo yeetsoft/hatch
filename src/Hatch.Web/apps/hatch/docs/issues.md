@@ -428,6 +428,21 @@ may touch a title a person wrote is the person's to say. Each change is written 
 the issue's history as a `title_level_changed` event naming the level it was and the
 level it became, and setting the level the issue already holds writes nothing.
 
+On the issue page the level is a pill in the status band, after Human work, under
+its own label, Title level. It wears the level's word and a shape of its own: a green
+light for `rewrite`, a yellow one for `tidy` and a red one for `locked`. The word and the
+shape say the level too, so it never rests on colour alone. Pressed, it opens a band
+with one step for each level, and each step carries its word and a sentence on what
+it allows: at `rewrite` a session may give the title a new title, at `tidy` it may fix
+spelling, grammar and length and the title stays recognisably as written, and at
+`locked` it may not change it. A press saves the level and the pill shows it. The step
+for the level the issue holds is marked and cannot be pressed. Where the title is a
+stand-in the board made up and the level is not `locked`, the band adds a line saying
+so and that a session may still replace it. Any person who may edit the issue may press
+it; the pill opens no gate and has no approver lock. A key holder sees the word alone,
+with no button. The board's peek has no Title level pill. The history says the change
+in words, `Tidy → Locked: a session may not change it`, under a `title level` badge.
+
 `hatch show` prints the level on a `title level:` line, with a few words on what it
 allows. A session is told the level on every prompt, by name and with what it allows,
 whatever its playbook row says (see [what a session is
