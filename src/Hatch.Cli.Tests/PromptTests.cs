@@ -2052,6 +2052,43 @@ public sealed class PromptTests
         Assert.DoesNotContain("size cap", specificationSection, StringComparison.Ordinal);
     }
 
+    // ---- HA-2956: a person changes their mind part-way ----
+
+    // Hatch.Cli.Tests cannot see the migration that words the stock rows, so this is the
+    // children paragraph of the story row in it, copied.
+    internal const string RowOnTheChildren =
+        "Where the prompt lists its children, revise them and file no second set. Leave a\n"
+        + "finished child, one in a terminal column or the column that merges, as it is.\n"
+        + "Rewrite the Specification of an unfinished child the change touches, keeping any\n"
+        + "edit a person made to it.";
+
+    /// <summary>A parent sent back to the breakdown column: a changed description, two children, and the row's words.</summary>
+    internal static WorkDto SentBackWithChildren() =>
+        Fixtures.Work(
+            "AER-12",
+            from: "To Do",
+            issue: Fixtures.Issue("AER-12", description: "Make the button green.", specification: "Spec.", specificationWrittenByKind: "key"),
+            sinceBreakdown: new WorkSinceBreakdownDto("Make the button blue.", null),
+            children: [Fixtures.Card("AER-13", statusId: 2), Fixtures.Card("AER-14", statusId: 4)])
+        with { Playbook = Fixtures.Playbook() with { Prompt = RowOnTheChildren } };
+
+    [Fact]
+    public void A_parent_sent_back_prints_the_rows_words_the_changed_description_and_where_each_child_stands_in_that_order()
+    {
+        var prompt = Prompt.Compose(SentBackWithChildren());
+
+        var row = prompt.IndexOf("Where the prompt lists its children, revise them and file no second set.", StringComparison.Ordinal);
+        var change = prompt.IndexOf("## The description has changed", StringComparison.Ordinal);
+        var children = prompt.IndexOf("## Its children", StringComparison.Ordinal);
+
+        Assert.True(row >= 0, "the row's words on the children");
+        Assert.True(change > row, "the changed description comes after the row's words");
+        Assert.True(children > change, "the children come after the changed description");
+        Assert.Contains("Make the button [-blue.-] {+green.+}", prompt[change..children], StringComparison.Ordinal);
+        Assert.Contains("AER-13  [task]  A child  (To Do)", prompt[children..], StringComparison.Ordinal);
+        Assert.Contains("AER-14  [task]  A child  (In Review)", prompt[children..], StringComparison.Ordinal);
+    }
+
     // ---- HA-1210: a session is pointed at hatch-planning.md, never the whole of hatch.md ----
 
     [Fact]
