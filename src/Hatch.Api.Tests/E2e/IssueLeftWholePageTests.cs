@@ -45,6 +45,8 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
 
     private const string SplitWords = "the session's description became the Specification, and the person's last description came back";
 
+    private const string PutBackWords = "both texts were put back as they stood before the split, since part of the history was written under \"operator\"";
+
     /// <summary>The description's section, found by its heading, which may or may not carry the writer.</summary>
     private const string DescriptionSection = "details.hatch-issue-section:has(> summary:has-text(\"Description\"))";
 
@@ -84,7 +86,7 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            var (whole, split, unattributed) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
+            var (whole, split, putBack, unattributed) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
 
             // 1. The ticket left whole shows the line, under the description's heading and ahead of its editor.
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{whole}", reducedMotion: true);
@@ -131,6 +133,24 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
             Assert.DoesNotContain("→", words);
             await harness.FullPageScreenshotAsync(deadline, "3-split-history");
 
+            // 4b. A board upgraded before HA-2972 had already split a ticket under "operator"; the put-back
+            // ticket's history shows both the split and the put-back, badged "texts put back".
+            await deadline.BoundAsync("going to the put-back ticket", () => p.GotoAsync($"/issues/{putBack}"));
+            await deadline.BoundAsync("waiting for the description", () => p.Locator(DescriptionSection).WaitForAsync());
+            // The History section's open state is remembered page-wide (IssueSection), so the client-side
+            // navigation above may already have it open from the split ticket - click only where it is not.
+            var historyDetails = p.Locator("details.hatch-issue-section:has(> summary:has-text(\"History\"))");
+            if (!await deadline.BoundAsync("reading the history section's open state", () => historyDetails.EvaluateAsync<bool>("el => el.open")))
+                await deadline.BoundAsync("opening the history", () => p.Locator("summary.hatch-section-title", new() { HasTextString = "History" }).ClickAsync());
+            var putBackBadge = p.Locator(".hatch-event .hatch-badge", new() { HasTextString = "texts put back" });
+            await deadline.BoundAsync("waiting for the texts put back badge", () => putBackBadge.First.WaitForAsync());
+            var putBackRow = p.Locator(".hatch-event", new() { HasTextString = "texts put back" });
+            var putBackWords = await deadline.BoundAsync("reading the put-back row", () => putBackRow.First.InnerTextAsync());
+            Assert.Contains(PutBackWords, putBackWords);
+            Assert.Equal(1, await deadline.BoundAsync("counting the split row", () =>
+                p.Locator(".hatch-event", new() { HasTextString = "texts split" }).CountAsync()));
+            await harness.FullPageScreenshotAsync(deadline, "3b-putback-history");
+
             // 5. The ticket left whole for the unattributed name says what that name is.
             await deadline.BoundAsync("going to the unattributed ticket", () => p.GotoAsync($"/issues/{unattributed}"));
             await deadline.BoundAsync("waiting for its line", () => line.WaitForAsync());
@@ -166,10 +186,11 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// A project and three tasks: the first marked as left whole, the second carrying the event of a split, the third left
-    /// whole for the unattributed name. Only the upgrade sets any of it.
+    /// A project and four tasks: the first marked as left whole, the second carrying the event of a split, the
+    /// third carrying both a split and the put-back HA-2973 writes for a board upgraded before HA-2972, the
+    /// fourth left whole for the unattributed name. Only the upgrade sets any of it.
     /// </summary>
-    private static async Task<(string Whole, string Split, string Unattributed)> SeedAsync(string baseUrl, IServiceProvider services)
+    private static async Task<(string Whole, string Split, string PutBack, string Unattributed)> SeedAsync(string baseUrl, IServiceProvider services)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -178,6 +199,8 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
             http, "/api/issues", new(project.Id, "task", "Left whole", "A person wrote this.", null, null, null));
         var split = await PostAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "task", "Split", "A person wrote this.", null, null, null));
+        var putBack = await PostAsync<IssueCreateRequest, IssueDto>(
+            http, "/api/issues", new(project.Id, "task", "Put back", "Typed with nobody signed in.", null, null, null));
         var unattributed = await PostAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "task", "Typed unsigned", "Typed with nobody signed in.", null, null, null));
 
@@ -210,9 +233,45 @@ public class IssueLeftWholePageTests(ITestOutputHelper output)
                 Web),
             At = DateTimeOffset.UtcNow,
         });
+
+        var putBackRow = db.Issues.Single(i => i.Project!.Key == "E2E" && i.Title == "Put back");
+        putBackRow.LeftWholeReason = LeftWholeReasons.UnknownWriter;
+        putBackRow.LeftWholeName = LeftWholeReasons.UnattributedName;
+        putBackRow.CreatedBy = LeftWholeReasons.UnattributedName;
+        putBackRow.DescriptionWrittenBy = null;
+        putBackRow.DescriptionWrittenByKind = null;
+        db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = putBackRow.Id,
+            Actor = "the board",
+            Kind = EfHatchIssueEvent.TextsSplit,
+            Payload = JsonSerializer.Serialize(
+                new
+                {
+                    from = new { description = "Typed with nobody signed in.", specification = "" },
+                    to = new { description = "", specification = "Typed with nobody signed in." },
+                },
+                Web),
+            At = DateTimeOffset.UtcNow,
+        });
+        db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = putBackRow.Id,
+            Actor = "the board",
+            Kind = EfHatchIssueEvent.TextsPutBack,
+            Payload = JsonSerializer.Serialize(
+                new
+                {
+                    from = new { description = "", specification = "Typed with nobody signed in." },
+                    to = new { description = "Typed with nobody signed in.", specification = "" },
+                },
+                Web),
+            At = DateTimeOffset.UtcNow,
+        });
+
         await db.SaveChangesAsync();
 
-        return (whole.Key, split.Key, unattributed.Key);
+        return (whole.Key, split.Key, putBack.Key, unattributed.Key);
     }
 
     private static async Task<string?> ReadReasonAsync(string baseUrl, string key)

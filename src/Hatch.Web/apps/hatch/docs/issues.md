@@ -148,6 +148,8 @@ Nothing was lost. Every text the split moved is in the other field or in the tic
 
 No ticket's brief changed. A session is handed the same words it was handed before, and the record of the last breakdown followed the split, so a ticket under way was not disturbed.
 
+A board upgraded before the fix in the paragraph above had already split such a ticket, under the name `operator`, as a key's. The next upgrade puts it back: both texts go back as they stood before the split, and the ticket is left whole for the unknown writer `operator`, the same way a ticket upgraded after the fix would have been. A ticket somebody has since changed - its texts, or a later edit to either - is left exactly as it is. The History section shows a `texts_put_back` event on each ticket this puts back, beside the `texts_split` event it answers, which stays.
+
 ### Left whole
 
 Hatch leaves a ticket whole where its history cannot say who wrote the text. It would not guess, since a wrong guess puts a person's words under Hatch's heading with nobody told. Nothing is wrong with the ticket. It reads as it did before the upgrade.
