@@ -368,6 +368,29 @@ public class RunnersController(
         // rather than carried as a ghost id nothing on the board can show.
         dto = dto with { StatusIds = dto.StatusIds.Where(statusIds.Contains).ToList() };
 
+        // The trains this runner last acted on, read off the stored act each
+        // project carries (HA-2948) and never worked out here. Kept beside
+        // Drives: the election is not touched. A project the viewer cannot see
+        // is left out, the same as Drives.
+        var acted = await db.Projects.AsNoTracking()
+            .Where(p => p.TrainActBy == runner.Name && p.TrainActKind != null && p.TrainActAt != null)
+            .OrderBy(p => p.Key)
+            .Select(p => new { p.Key, p.TrainActKind, p.TrainActIssueId, p.TrainActAt })
+            .ToListAsync(ct);
+        acted = acted.Where(p => visibleKeys.Contains(p.Key)).ToList();
+        var actedIssueIds = acted.Where(p => p.TrainActIssueId is not null).Select(p => p.TrainActIssueId!.Value).ToList();
+        var actedNumbers = actedIssueIds.Count == 0
+            ? new Dictionary<long, int>()
+            : await db.Issues.AsNoTracking().Where(i => actedIssueIds.Contains(i.Id))
+                .Select(i => new { i.Id, i.Number }).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
+        dto = dto with
+        {
+            ActedOn = acted.Select(p => new RunnerActedOnDto(
+                p.Key, p.TrainActKind!,
+                p.TrainActIssueId is { } issueId && actedNumbers.TryGetValue(issueId, out var number) ? IssueKey.Format(p.Key, number) : null,
+                p.TrainActAt!.Value)).ToList(),
+        };
+
         // A beat-less key with no legacy row still has what its live loop
         // sessions declared, the same union RunnerDeclaration.OfAsync folds.
         var loop = runner.Sessions?.Where(s => sessions.IsLive(s, now) && s.Kind == EfHatchRunner.LoopKind).ToList() ?? [];

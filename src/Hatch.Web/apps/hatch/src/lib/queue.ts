@@ -1,7 +1,8 @@
 /* Drawing a pass over the queue: the sentence each row says, the marker it
    carries, and the tally a header line reads off. */
 
-import type { IssueCard, QueueEntry, Runner } from '../types';
+import type { IssueCard, ProjectTrainAct, QueueEntry, Runner } from '../types';
+import { agoPhrase } from './claim';
 import { conflictedChecks } from './mergeCheck';
 import { failedBuilds } from './buildCheck';
 import { HttpError } from './errors';
@@ -200,12 +201,22 @@ export interface MergeTrain {
   rows: readonly QueueEntry[];
   /** The key of this train's head row, or null if every row is hold/pushback. */
   headKey: string | null;
+  /** The elected driver - the board's answer to who should drive. Never the runner that last acted. */
   driver: string | null;
+  /** The stored last act on this train, as the project carries it, or null where nobody has acted
+      (or the projects read failed). Read, never worked out here. */
+  act: ProjectTrainAct | null;
 }
 
 /** Groups every queue row carrying `mergeWork` into its project's train, in
-    first-appearance order, and names each train's head and driver. */
-export function mergeTrains(queue: readonly QueueEntry[], runners: readonly Runner[]): MergeTrain[] {
+    first-appearance order, and names each train's head, driver and last act.
+    `acts` is each project's stored last act by key; a project missing from it
+    has none to show. */
+export function mergeTrains(
+  queue: readonly QueueEntry[],
+  runners: readonly Runner[],
+  acts: ReadonlyMap<string, ProjectTrainAct> = new Map(),
+): MergeTrain[] {
   const order: string[] = [];
   const rows = new Map<string, QueueEntry[]>();
   for (const row of queue) {
@@ -226,8 +237,45 @@ export function mergeTrains(queue: readonly QueueEntry[], runners: readonly Runn
       rows: projectRows,
       headKey: head?.issue.key ?? null,
       driver: runners.find((r) => r.drives.includes(projectKey))?.name ?? null,
+      act: acts.get(projectKey) ?? null,
     };
   });
+}
+
+/** What a runner did to a train's ticket, as a phrase that follows "having" or "which last":
+    `merged HA-12`, `brought HA-12 current`. A ticket that no longer resolves reads as `a ticket`;
+    an act word this build does not know reads as `acted on` so the line still says something true. */
+export function actPhrase(act: string, issueKey: string | null): string {
+  const ticket = issueKey ?? 'a ticket';
+  switch (act) {
+    case 'merged':
+      return `merged ${ticket}`;
+    case 'brought-current':
+      return `brought ${ticket} current`;
+    case 'pushed-back':
+      return `pushed ${ticket} back`;
+    case 'opened-pull-request':
+      return `opened ${ticket}'s pull request`;
+    case 'landed':
+      return `landed ${ticket}`;
+    default:
+      return `acted on ${ticket}`;
+  }
+}
+
+/** The driver clause a train's row reads, with the last act beside it. The elected driver stays
+    the answer to who should drive; the runner that last acted is named beside it, never instead.
+    - No act recorded: exactly `trainDriverWords`.
+    - The act was the elected driver's: it is named once.
+    - Otherwise one sentence names both, or - with nobody elected - the runner that acted. The
+      comparison is by name against the election now, not the `elected` flag the act was stored
+      with, which may have gone stale. */
+export function trainActWords(driver: string | null, act: ProjectTrainAct | null, now: Date): string {
+  if (act === null) return trainDriverWords(driver);
+  const did = `${actPhrase(act.act, act.issueKey)} ${agoPhrase(act.at, now)}`;
+  if (driver === act.runner) return `driven by ${driver}, which last ${did}`;
+  if (driver === null) return `no runner is driving it, but ${act.runner} last acted on it, having ${did}`;
+  return `elected driver ${driver}, but ${act.runner} last acted on it, having ${did}`;
 }
 
 /** The driver clause a train's row reads, matching the tone `runners.ts`'s
