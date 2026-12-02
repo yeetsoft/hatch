@@ -11,11 +11,23 @@ import {
   queueMarker,
   queueTally,
   queueWords,
+  actPhrase,
   takersWords,
+  trainActWords,
   trainDriverWords,
 } from './queue';
 import { HttpError } from './errors';
-import type { BuildCheck, Issue, IssueCard, IssueClaim, MergeCheck, QueueEntry, Runner, Status } from '../types';
+import type {
+  BuildCheck,
+  Issue,
+  IssueCard,
+  IssueClaim,
+  MergeCheck,
+  ProjectTrainAct,
+  QueueEntry,
+  Runner,
+  Status,
+} from '../types';
 
 const status = (over: Partial<Status> = {}): Status => ({
   id: 1,
@@ -580,6 +592,85 @@ describe('mergeTrains', () => {
 
     expect(trains.find((t) => t.projectKey === 'AER')?.driver).toBe('Jeff Winger');
     expect(trains.find((t) => t.projectKey === 'BER')?.driver).toBeNull();
+  });
+});
+
+const trainAct = (over: Partial<ProjectTrainAct> = {}): ProjectTrainAct => ({
+  runner: 'Jeff Winger',
+  act: 'merged',
+  issueKey: 'AER-7',
+  at: '2026-01-01T11:57:00Z',
+  elected: true,
+  offElectionSince: null,
+  ...over,
+});
+
+describe('mergeTrains last act', () => {
+  const row = entry({ issue: issue({ key: 'AER-1', projectKey: 'AER', mergeWork: { kind: 'merge', sentence: '' } }) });
+
+  it('carries the stored act beside the elected driver, never in its place', () => {
+    const act = trainAct({ runner: 'Annie Edison', elected: false });
+
+    const [train] = mergeTrains([row], [runner({ drives: ['AER'] })], new Map([['AER', act]]));
+
+    expect(train.driver).toBe('Jeff Winger');
+    expect(train.act).toBe(act);
+  });
+
+  it('has no act for a project the map lacks, or with no map', () => {
+    expect(mergeTrains([row], [])[0].act).toBeNull();
+    expect(mergeTrains([row], [], new Map([['BER', trainAct()]]))[0].act).toBeNull();
+  });
+});
+
+describe('actPhrase', () => {
+  it('says each act in words, with the ticket', () => {
+    expect(actPhrase('merged', 'AER-7')).toBe('merged AER-7');
+    expect(actPhrase('brought-current', 'AER-7')).toBe('brought AER-7 current');
+    expect(actPhrase('pushed-back', 'AER-7')).toBe('pushed AER-7 back');
+    expect(actPhrase('opened-pull-request', 'AER-7')).toBe("opened AER-7's pull request");
+    expect(actPhrase('landed', 'AER-7')).toBe('landed AER-7');
+  });
+
+  it('reads a ticket that no longer resolves, and an act word it does not know, without failing', () => {
+    expect(actPhrase('merged', null)).toBe('merged a ticket');
+    expect(actPhrase('rebased', 'AER-7')).toBe('acted on AER-7');
+  });
+});
+
+describe('trainActWords', () => {
+  const now = new Date('2026-01-01T12:00:00Z');
+
+  it('reads exactly as trainDriverWords where nobody has acted', () => {
+    expect(trainActWords('Jeff Winger', null, now)).toBe(trainDriverWords('Jeff Winger'));
+    expect(trainActWords(null, null, now)).toBe('no runner is driving it');
+  });
+
+  it('names the runner once, with the act, when the elected driver acted last', () => {
+    const words = trainActWords('Jeff Winger', trainAct(), now);
+
+    expect(words).toBe('driven by Jeff Winger, which last merged AER-7 3 minutes ago');
+    expect(words.match(/Jeff Winger/g)).toHaveLength(1);
+    expect(words).not.toContain('but');
+  });
+
+  it('names both in one sentence when another runner acted last', () => {
+    const words = trainActWords('Jeff Winger', trainAct({ runner: 'Annie Edison', elected: false }), now);
+
+    expect(words).toBe('elected driver Jeff Winger, but Annie Edison last acted on it, having merged AER-7 3 minutes ago');
+  });
+
+  it('compares by name against the election now, not the stored elected flag', () => {
+    // Stored elected: true when it acted, but another runner is elected now.
+    const words = trainActWords('Annie Edison', trainAct({ elected: true }), now);
+
+    expect(words).toContain('elected driver Annie Edison, but Jeff Winger last acted');
+  });
+
+  it('names the runner that acted where nobody is elected', () => {
+    expect(trainActWords(null, trainAct({ runner: 'Annie Edison', elected: false }), now)).toBe(
+      'no runner is driving it, but Annie Edison last acted on it, having merged AER-7 3 minutes ago',
+    );
   });
 });
 

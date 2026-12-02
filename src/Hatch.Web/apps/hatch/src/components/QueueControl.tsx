@@ -32,7 +32,7 @@ export function QueueControl({
   /** The console's way in, and the arrival from another page's `>queue`. */
   handle?: Ref<QueueHandle>;
 }) {
-  const { status, queue, error, runner, load, choose } = useQueue();
+  const { status, queue, acts, error, runner, load, choose } = useQueue();
   const [open, setOpen] = useState(false);
 
   const openQueue = () => {
@@ -62,6 +62,7 @@ export function QueueControl({
         onClose={() => setOpen(false)}
         status={status}
         queue={queue}
+        acts={acts}
         error={error}
         runner={runner}
         runners={runners}
