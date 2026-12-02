@@ -2362,6 +2362,20 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task APressedReflection_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+
+        var filed = Value(await h.Projects.PostReflect(created.Id, default));
+
+        Assert.True(filed.TitleStandIn);
+        IssueKey.TryParse(filed.Key, out var projectKey, out var number);
+        Assert.True((await h.Db.Issues.WithKey(projectKey, number).SingleAsync()).TitleStandIn);
+    }
+
+    [Fact]
     public async Task ACadenceOf7_FilesA7DayWindow()
     {
         var h = await NewAsync();

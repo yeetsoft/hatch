@@ -194,6 +194,7 @@ public static class ChangelogTasks
                 Number = taskNumber,
                 Type = "task",
                 Title = title,
+                TitleStandIn = true,
                 Specification = string.Format(
                     CultureInfo.InvariantCulture, SpecificationTemplate,
                     canonical, key, closed.ClosedAt!.Value.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),

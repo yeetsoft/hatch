@@ -1202,7 +1202,7 @@ through the gate that was supposed to stop it.
 `WaitingPrTitle`/`WaitingPrBody`/`WaitingPrBranch`/`WaitingPrSha`/`WaitingPrRemote`/`WaitingPrRunner`/`WaitingPrWhy`/`WaitingPrAt`
 (one [waiting pull request](#a-pull-request-waiting-to-be-opened), flat nullable columns, all set or all null),
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
-`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`.
+`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`.
 
 **An issue carries a title level - how far a session may change its title.**
 `TitleLevel` is an integer column on the issue, one of three
@@ -1223,6 +1223,22 @@ and leaves `UpdatedAt` where it was; a change writes `title_level_changed` with
 `{ from, to }`, each one of the three names, and sets `UpdatedAt`. **Nothing
 keeps to the level yet**: no retitle is refused and no session is told. It is
 stored, served and shown, in `hatch show` as a `title level:` line.
+
+**An issue marks a title the board made up itself.** `TitleStandIn` is a boolean
+column, false by default, true on an issue the board filed under a title it
+composed: a weave, a shaped draft, a reflection (filed when it is due, or by the
+press that files one now), a changelog task, the task a question overturn files,
+the bug for a failing trunk build and the bug filed from a finding. Those eight
+paths set it at filing and nothing else does: an issue a person files, one a key
+files and one plan import files all read false, and so does every issue filed
+before the column existed, since the row cannot say for certain which of its
+titles the board made up. `EfHatchIssue.Retitle` clears it the first time the
+title actually changes, whoever changes it, and nothing sets it again; an edit
+that sends the same title back is no retitle and leaves it. **It is no level**:
+a marked issue reads `tidy` like any other, and setting the title level
+(`IssueTitleLevelController`) neither reads nor changes the mark. It is served as
+`titleStandIn` on `IssueDto`, optional on the wire, and `hatch show` says so on
+a `stand-in:` line. Nothing keeps to it yet: a stand-in is only marked.
 
 The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of

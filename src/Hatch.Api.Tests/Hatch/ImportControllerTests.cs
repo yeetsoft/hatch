@@ -37,6 +37,18 @@ public class ImportControllerTests
     }
 
     [Fact]
+    public async Task AnImportedIssue_IsNoStandIn()
+    {
+        var h = await NewAsync();
+
+        await h.ImportAsync("pjm.md", Plan);
+
+        var issues = h.Db.Issues.AsNoTracking().ToList();
+        Assert.NotEmpty(issues);
+        Assert.All(issues, i => Assert.False(i.TitleStandIn));
+    }
+
+    [Fact]
     public async Task AnImportedIssue_NamesTheCallerAsItsDescriptionsWriter_OnlyWhereItHasOne()
     {
         var h = await NewAsync();

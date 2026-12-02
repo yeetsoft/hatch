@@ -194,6 +194,13 @@ public sealed class IssueCommands(Cli cli)
         if (issue.TitleLevel is { Length: > 0 } titleLevel)
             cli.Say.Line($"title level:  {titleLevel} - {TitleLevelAllows(titleLevel)}");
 
+        // Said only where the board sent true: false is the ordinary issue and
+        // a board older than this command sends nothing, and neither needs a
+        // line. The mark is no level, so it sits beside the level's line and
+        // does not change it.
+        if (issue.TitleStandIn == true)
+            cli.Say.Line("stand-in:     the title is one the board made up - a session may replace it");
+
         // Said only where the ticket requires a tag, and naming where each tag
         // beyond its own came from, the way the levels above name an ancestor.
         if (issue.RunnerTags.Count > 0)

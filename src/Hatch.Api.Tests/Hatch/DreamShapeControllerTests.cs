@@ -59,6 +59,19 @@ public class DreamShapeControllerTests
     }
 
     [Fact]
+    public async Task ADraft_IsFiledUnderATitleTheBoardCutFromThePersonsWords_SoItIsMarkedAStandIn()
+    {
+        var h = await NewAsync();
+        await AddShapingRowAsync(h);
+
+        var dto = Created(await h.Controller.PostShape(new DreamShapeRequest(h.ProjectId, "just words"), default));
+
+        Assert.True(dto.TitleStandIn);
+        Assert.True((await h.Db.Issues.SingleAsync()).TitleStandIn);
+        Assert.Equal("just words", dto.Description);
+    }
+
+    [Fact]
     public async Task WordsAlone_FileADraftWithNoDreamsRecorded()
     {
         var h = await NewAsync();

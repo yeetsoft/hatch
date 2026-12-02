@@ -271,7 +271,7 @@ public sealed class IssueCommandsTests
 
         await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
 
-        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
+        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "stand-in:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
             Assert.DoesNotContain(absent, h.Said);
     }
 
@@ -693,6 +693,37 @@ public sealed class IssueCommandsTests
         Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
 
         Assert.DoesNotContain("title level", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_says_the_title_is_a_stand_in_beside_the_title_level()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { TitleLevel = "tidy", TitleStandIn = true });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        var lines = h.Said.Split((char)10).Select(l => l.TrimEnd((char)13)).ToList();
+        var level = lines.FindIndex(l => l.StartsWith("title level:"));
+        Assert.True(level >= 0);
+        Assert.Equal("stand-in:     the title is one the board made up - a session may replace it", lines[level + 1]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    public async Task Show_says_nothing_of_a_stand_in_when_it_is_false_or_the_board_sends_none(bool? mark)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { TitleLevel = "tidy", TitleStandIn = mark });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.DoesNotContain("stand-in", h.Said);
     }
 
     [Fact]

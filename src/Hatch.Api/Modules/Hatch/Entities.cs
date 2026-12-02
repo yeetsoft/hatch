@@ -1600,6 +1600,21 @@ public class EfHatchIssue
     public int TitleLevel { get; set; }
 
     /// <summary>
+    /// True while this issue still carries a title the board composed itself -
+    /// a weave's, a shaped draft's, a reflection's, a changelog task's, an
+    /// overturn task's, a trunk-build bug's or a finding bug's - and nobody has
+    /// retitled it since. False on every other issue, and on every row filed
+    /// before the mark existed.
+    /// </summary>
+    /// <remarks>
+    /// Set only at filing, by the eight paths that compose a title. Cleared by
+    /// <see cref="Retitle"/> the first time the title actually changes, and never
+    /// set again. It is no level: <see cref="TitleLevel"/> and this are
+    /// independent, and setting one leaves the other as it was.
+    /// </remarks>
+    public bool TitleStandIn { get; set; }
+
+    /// <summary>
     /// Which runners may implement this issue, as a jsonb array in the order
     /// they were written - normalised, case folded and deduplicated by
     /// <see cref="Hatch.Contracts.RunnerTags"/> before a tag ever reaches this
@@ -1925,10 +1940,14 @@ public class EfHatchIssue
     /// the new one - so the list holds each title once and never the current
     /// one, and retitling A to B and back to A leaves only B on it. A line
     /// break in either title is folded to a space first, so a title is
-    /// always one line.
+    /// always one line. The first change of the title also clears
+    /// <see cref="TitleStandIn"/>; sending the same title back is no change and
+    /// leaves it.
     /// </summary>
     public void Retitle(string to)
     {
+        if (to != Title) TitleStandIn = false;
+
         var fromLine = OneLine(Title);
         var toLine = OneLine(to);
 

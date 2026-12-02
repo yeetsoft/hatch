@@ -63,6 +63,47 @@ public class IssueRetitleTests
         Assert.Equal(["the gasket and the sprocket"], issue.PreviousTitlesNewestFirst());
     }
 
+    [Fact]
+    public void ANewIssue_IsNoStandIn()
+    {
+        Assert.False(Issue("the gasket").TitleStandIn);
+    }
+
+    [Fact]
+    public void Retitle_ToANewTitle_ClearsTheStandInMark()
+    {
+        var issue = Issue("Weave: the next thread");
+        issue.TitleStandIn = true;
+
+        issue.Retitle("Find the next thread");
+
+        Assert.False(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public void Retitle_ToTheSameTitle_KeepsTheStandInMark()
+    {
+        var issue = Issue("Weave: the next thread");
+        issue.TitleStandIn = true;
+
+        issue.Retitle("Weave: the next thread");
+
+        Assert.True(issue.TitleStandIn);
+        Assert.Empty(issue.PreviousTitlesNewestFirst());
+    }
+
+    [Fact]
+    public void ALaterRetitle_NeverBringsTheMarkBack_EvenToTheBoardsOwnTitle()
+    {
+        var issue = Issue("Weave: the next thread");
+        issue.TitleStandIn = true;
+
+        issue.Retitle("Find the next thread");
+        issue.Retitle("Weave: the next thread");
+
+        Assert.False(issue.TitleStandIn);
+    }
+
     private static EfHatchIssue Issue(string title) => new()
     {
         ProjectId = 1,

@@ -68,6 +68,7 @@ public class ReflectionCadenceJob(HatchContext db, RankService ranks, TimeProvid
                     Number = current.NextIssueNumber,
                     Type = "reflection",
                     Title = title,
+                    TitleStandIn = true,
                     Specification = specification,
                     StatusId = row.FromStatusId,
                     ParentId = null,

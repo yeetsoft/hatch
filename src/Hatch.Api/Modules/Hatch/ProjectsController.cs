@@ -759,7 +759,7 @@ public class ProjectsController(
             new IssueCreateRequest(id, "reflection", title, null, null, null, null, Specification: specification),
             PriorityLevels.Normal, ct,
             statusId: row.FromStatusId,
-            boardWrote: true);
+            boardWrote: true, titleStandIn: true);
 
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 

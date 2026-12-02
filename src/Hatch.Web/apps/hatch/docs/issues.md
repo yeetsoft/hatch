@@ -431,6 +431,17 @@ level it became, and setting the level the issue already holds writes nothing.
 `hatch show` prints the level on a `title level:` line, with a few words on what it
 allows. The level is only recorded for now.
 
+Separately from the level, an issue can be marked as carrying a title the board made
+up itself. These are the titles the board composes when it files an issue: a weave,
+a shaped draft, a reflection, a changelog task, the task a question overturn files,
+the bug for a failing trunk build and the bug filed from a finding. An issue a
+person files, one a key files, one plan import files, and every issue filed before
+the mark existed, is not marked, since nothing records which old titles the board
+composed. The mark goes the first time anybody retitles the issue, a person or a
+key, and never comes back; sending the same title again leaves it. The mark is no
+level - a marked issue still reads `tidy`, and setting the level leaves the mark
+alone - and `hatch show` says so on a `stand-in:` line.
+
 ## Human work
 
 A three-state override saying who works a ticket: `inherit` (the default),
