@@ -6,7 +6,7 @@
    been waiting are all pure functions of one answer from the server, and every
    one of them is pinned in attention.test.ts. */
 
-import type { Attention, AttentionFinding, AttentionGoose, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, WaitingOnARunner } from '../types';
+import type { Attention, AttentionFinding, AttentionGoose, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /** Resting or loud. Named for what it is doing rather than for how it looks, so
     a later change to the loud state's colour is not a rename. `isWaiting` is
@@ -105,6 +105,7 @@ export function attentionCount(attention: Attention | null): number {
     (attention.runnerCapacity?.filter((r) => r.takers.length === 0).length ?? 0) +
     (attention.backup ? 1 : 0) +
     (attention.runnerFailures?.length ?? 0) +
+    (attention.unelectedDrivers?.length ?? 0) +
     (attention.stalled?.filter((s) => s.kind === 'person' && !s.held).length ?? 0)
   );
 }
@@ -367,6 +368,37 @@ export function trainStalledWords(t: TrainStalled): string {
   return t.electedRunner === null ? `${passedOver} - no other runner is eligible` : `${passedOver} - handed to ${t.electedRunner}`;
 }
 
+/**
+ * What an "Unelected drivers" row says: who has been acting on the project's
+ * train, for how long (its first act to its newest), and who the elected driver
+ * is now - or that none is.
+ */
+export function unelectedDriverWords(u: UnelectedDriver): string {
+  const run = waitedWords(u.since, new Date(u.at));
+  const acting = `${u.runner} has been acting on ${u.projectName}'s train for ${run}`;
+  return u.electedRunner === null ? `${acting} - no runner is elected` : `${acting} - ${u.electedRunner} is the elected driver`;
+}
+
+/** What a train act reads as with the ticket it was on: `merged AER-12`. */
+const ACT_WORDS: Record<string, (ticket: string) => string> = {
+  merged: (t) => `merged ${t}`,
+  'brought-current': (t) => `brought ${t} current`,
+  'pushed-back': (t) => `pushed ${t} back`,
+  'opened-pull-request': (t) => `opened a pull request for ${t}`,
+  landed: (t) => `landed ${t}`,
+};
+
+/**
+ * An "Unelected drivers" row's second line: the newest act, its ticket and how
+ * long ago - `merged AER-12, 3 minutes ago`. A ticket that is gone reads as such.
+ */
+export function unelectedDriverActWords(u: UnelectedDriver, now: Date): string {
+  const ticket = u.issueKey ?? 'a ticket that is gone';
+  const act = (ACT_WORDS[u.act] ?? ((t: string) => `acted on ${t}`))(ticket);
+  const ago = waitedWords(u.at, now);
+  return ago === 'just asked' || ago === 'waiting' ? `${act}, just now` : `${act}, ${ago} ago`;
+}
+
 /** The longest a stalled train's reason runs before it is cut: one line of a row, not a paragraph. */
 const TRAIN_STALLED_REASON_CHARS = 200;
 
@@ -540,12 +572,13 @@ export function groupCollapsed(sectionRowCounts: number[]): boolean {
  * the first - a group holding only that must not fold away.
  */
 export function humanSectionRowCounts(attention: Attention | null): number[] {
-  if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  if (attention === null) return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   return [
     (attention.findings ?? []).length + (attention.goose?.stopped ? 1 : 0),
     (attention.trunkBuilds ?? []).length,
     attention.backup ? 1 : 0,
     (attention.trainStalled ?? []).length,
+    (attention.unelectedDrivers ?? []).length,
     (attention.deadlocked ?? []).length,
     (attention.questions ?? []).length,
     (attention.stalled ?? []).length,

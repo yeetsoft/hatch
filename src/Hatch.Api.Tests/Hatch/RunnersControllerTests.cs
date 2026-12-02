@@ -1741,6 +1741,54 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task ARunner_AnswersTheTrainsItLastActedOn_BesideWhatItDrives()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var key = await h.AddKeyAsync("session-only");
+        h.Db.RunnerSessions.Add(NewSession(key.Id, Now, "here:/checkouts/one", remotes: "git@example.com:o/r.git"));
+        await h.Db.SaveChangesAsync();
+        await h.FileAsync();
+        var issue = await h.Db.Issues.SingleAsync(i => i.ProjectId == h.ProjectId);
+
+        // Nobody has acted: the field is there and empty, and the election is untouched.
+        var before = await h.OneAsync();
+        Assert.Empty(before.ActedOn!);
+        Assert.Equal(["AER"], before.Drives);
+
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.TrainActBy = "session-only";
+        project.TrainActKind = TrainActKinds.Merged;
+        project.TrainActIssueId = issue.Id;
+        project.TrainActAt = Now;
+        project.TrainActElected = true;
+        await h.Db.SaveChangesAsync();
+
+        var after = await h.OneAsync();
+        var acted = Assert.Single(after.ActedOn!);
+        Assert.Equal("AER", acted.Project);
+        Assert.Equal(TrainActKinds.Merged, acted.Act);
+        Assert.Equal(IssueKey.Format("AER", issue.Number), acted.IssueKey);
+        Assert.Equal(Now, acted.At);
+        Assert.Equal(["AER"], after.Drives);
+    }
+
+    [Fact]
+    public async Task ARunner_IsNotToldOfATrainAnotherRunnerLastActedOn()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest());
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.TrainActBy = "some-other-loop";
+        project.TrainActKind = TrainActKinds.Merged;
+        project.TrainActAt = Now;
+        project.TrainActElected = false;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Empty((await h.OneAsync()).ActedOn!);
+    }
+
+    [Fact]
     public async Task ASessionWhoseAgentIsDown_IsNeitherAPeerNorElectedDriver()
     {
         var h = await NewAsync();

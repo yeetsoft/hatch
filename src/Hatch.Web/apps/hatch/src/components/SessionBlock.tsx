@@ -21,12 +21,14 @@ import type { Runner, RunnerSession } from '../types';
 export function SessionBlock({
   session,
   runner,
+  runners,
   now,
   actions,
   onRefusal,
 }: {
   session: RunnerSession;
   runner: Runner;
+  runners?: readonly Runner[];
   now: Date;
   actions: SessionActions;
   onRefusal: (refusal: string | null) => void;
@@ -58,7 +60,7 @@ export function SessionBlock({
       <TokenBudget session={session} />
       <EffectiveBounds session={session} />
 
-      <MachineDetails session={session} runner={runner} now={now} />
+      <MachineDetails session={session} runner={runner} runners={runners} now={now} />
 
       <SessionControls session={session} runner={runner} now={now} actions={actions} onRefusal={onRefusal} />
     </li>

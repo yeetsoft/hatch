@@ -13451,6 +13451,87 @@ public class WorkControllerTests
         Assert.Equal("its branch holds main and its build passes - for the driver, last heard from 1 minute ago", entry.Blocked);
     }
 
+    // ---- The queue's sentence beside the train's last act (HA-2949) ----
+
+    private static async Task RecordTrainActAsync(Harness h, EfHatchIssue issue, string runner)
+    {
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.TrainActBy = runner;
+        project.TrainActKind = TrainActKinds.Merged;
+        project.TrainActIssueId = issue.Id;
+        project.TrainActAt = h.Time.GetUtcNow();
+        project.TrainActElected = false;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task MergeColumn_WhenAnotherRunnerLastActed_NamesTheElectedDriverAndTheOneThatActed()
+    {
+        var h = await NewAsync();
+        var driver = RunnerName();
+        await AddLoopRunnerAsync(h, driver, row => row.Standing = true);
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "ready to merge", approved.Id);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+        await RecordTrainActAsync(h, issue, "the-other-loop");
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        Assert.Equal(
+            $"its branch holds main and its build passes - elected driver {driver}, last heard from 1 minute ago, but the-other-loop last acted on this train 1 minute ago",
+            entry.Blocked);
+        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task MergeColumn_WhenTheElectedDriverLastActed_SaysNothingOfADifference()
+    {
+        var h = await NewAsync();
+        var driver = RunnerName();
+        await AddLoopRunnerAsync(h, driver, row => row.Standing = true);
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "ready to merge", approved.Id);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+        await RecordTrainActAsync(h, issue, driver);
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        Assert.Equal("its branch holds main and its build passes - for the driver, last heard from 1 minute ago", entry.Blocked);
+    }
+
+    [Fact]
+    public async Task MergeColumn_WithNobodyElectedAndARunnerThatActed_NamesTheOneThatActed()
+    {
+        var h = await NewAsync();
+        var key = await h.AddKeyAsync(RunnerName());
+        await h.AddSessionAsync(key, "here:/one", standing: true, forge: RunnerForge.Fails, forgeWhy: "signed out");
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "ready to merge", approved.Id);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+        await RecordTrainActAsync(h, issue, "the-other-loop");
+
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        Assert.Equal(
+            "no live runner is eligible to drive this project's merges; the-other-loop last acted on this train 5 minutes ago",
+            entry.Blocked);
+    }
+
     [Fact]
     public async Task MergeColumn_WhoseOnlyLiveRunnerSaysTheForgeFails_ReadsTheNoDriverSentence()
     {

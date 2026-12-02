@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { QueueModal } from './QueueModal';
 import type { QueueStatus } from '../lib/useQueue';
-import type { Issue, IssueCard, IssueClaim, QueueEntry, Runner, Status } from '../types';
+import type { Issue, IssueCard, IssueClaim, ProjectTrainAct, QueueEntry, Runner, Status } from '../types';
 
 const status = (over: Partial<Status> = {}): Status => ({
   id: 1,
@@ -226,6 +226,7 @@ const render = (
   runners: Runner[] | null = [],
   onChoose: (runner: string | null) => void = () => {},
   now?: Date,
+  acts?: ReadonlyMap<string, ProjectTrainAct>,
 ) =>
   renderToStaticMarkup(
     <MemoryRouter>
@@ -234,6 +235,7 @@ const render = (
         onClose={() => {}}
         status={status}
         queue={queue}
+        acts={acts}
         error={error}
         runner={runnerChoice}
         runners={runners}
@@ -443,6 +445,56 @@ describe('QueueModal', () => {
     const html = render('ready', [row], null, [], () => {}, null, [runner({ name: 'Jeff Winger', drives: ['AER'] })]);
 
     expect(html).toContain('driven by Jeff Winger');
+  });
+
+  describe('the last act on a train', () => {
+    const row = entry({ issue: issue({ key: 'AER-1', projectKey: 'AER', mergeWork: { kind: 'merge', sentence: '' } }) });
+    const at = new Date('2026-01-01T12:00:00Z');
+    const act = (over: Partial<ProjectTrainAct> = {}): ReadonlyMap<string, ProjectTrainAct> =>
+      new Map([
+        [
+          'AER',
+          {
+            runner: 'Jeff Winger',
+            act: 'merged',
+            issueKey: 'AER-7',
+            at: '2026-01-01T11:57:00Z',
+            elected: true,
+            offElectionSince: null,
+            ...over,
+          },
+        ],
+      ]);
+    const drives = [runner({ name: 'Jeff Winger', drives: ['AER'] })];
+
+    it('names the runner once, with ticket and age, when the elected driver acted last', () => {
+      const html = render('ready', [row], null, [], () => {}, null, drives, () => {}, at, act());
+
+      expect(html).toContain('driven by Jeff Winger, which last merged AER-7 3 minutes ago');
+      expect(html).not.toContain('last acted on it');
+    });
+
+    it('names both in one sentence when another runner acted last', () => {
+      const other = act({ runner: 'Annie Edison', elected: false });
+      const html = render('ready', [row], null, [], () => {}, null, drives, () => {}, at, other);
+
+      expect(html).toContain(
+        'elected driver Jeff Winger, but Annie Edison last acted on it, having merged AER-7 3 minutes ago',
+      );
+    });
+
+    it('names the runner that acted where nobody is elected', () => {
+      const other = act({ runner: 'Annie Edison', elected: false });
+      const html = render('ready', [row], null, [], () => {}, null, [], () => {}, at, other);
+
+      expect(html).toContain('no runner is driving it, but Annie Edison last acted on it');
+    });
+
+    it('reads as before for a project nobody has acted on', () => {
+      const html = render('ready', [row], null, [], () => {}, null, drives, () => {}, at, new Map());
+
+      expect(html).toContain('driven by Jeff Winger<');
+    });
   });
 
   it('separates two projects into their own train blocks', () => {
