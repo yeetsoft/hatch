@@ -1,3 +1,4 @@
+import { titleLevelStep, titleLevelWord } from './titleLevel';
 import { overrideLine } from './wipOverride';
 import type { IssueEvent } from '../types';
 
@@ -210,6 +211,16 @@ export function describe(event: IssueEvent): string {
     return `serves ${after} ${after === 1 ? 'capability' : 'capabilities'}, was ${before}`;
   }
 
+  /* A title-level change carries { from, to }, each the level's name. Said as
+     the two words and what the new level allows, so the row reads as a
+     sentence rather than as `tidy → locked`. */
+  if (event.kind === 'title_level_changed') {
+    if (from === undefined && to === undefined) return '';
+    const next = titleLevelStep(typeof to === 'string' ? to : null);
+    const allows = typeof to === 'string' && next.name === to ? `: ${next.allows.replace(/^A session /, 'a session ').replace(/\.$/, '')}` : '';
+    return `${titleLevelWord(from)} → ${titleLevelWord(to)}${allows}`;
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }
@@ -218,4 +229,11 @@ export function short(value: unknown): string {
   if (value === null || value === undefined) return 'none';
   const text = String(value);
   return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+}
+
+/** The badge on a history row: the kind's own name with its underscores as
+    spaces, except where that would read as a sentence about nothing - a title
+    level change is badged `title level`, since the row says what changed. */
+export function kindBadge(kind: string): string {
+  return kind === 'title_level_changed' ? 'title level' : kind.replaceAll('_', ' ');
 }

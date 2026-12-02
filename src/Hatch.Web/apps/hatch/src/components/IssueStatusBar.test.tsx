@@ -26,6 +26,8 @@ const issue = (over: Partial<Issue> = {}): Issue =>
     humanWork: 'agent',
     humanWorkOwn: 'inherit',
     humanWorkFrom: null,
+    titleLevel: 'tidy',
+    titleStandIn: false,
     ...over,
   }) as Issue;
 
@@ -40,31 +42,35 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       preApprovalBusy={false}
       localModelBusy={false}
       humanWorkBusy={false}
+      titleLevelBusy={false}
       onMove={() => {}}
       blocked={() => null}
       onPriority={() => {}}
       onPreApproval={() => {}}
       onLocalModel={() => {}}
       onHumanWork={() => {}}
+      onTitleLevel={() => {}}
     />,
   );
 
 describe('IssueStatusBar', () => {
-  it('reads Status, Priority, Pre-approval, Local model, Human work left to right, each a closed pill of the large size', () => {
+  it('reads Status, Priority, Pre-approval, Local model, Human work, Title level left to right, each a closed pill of the large size', () => {
     const html = render(issue(), directory());
 
-    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<'].map((label) =>
+    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Title level<'].map((label) =>
       html.indexOf(label),
     );
     expect(at.every((i) => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
 
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(5);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
     expect(html).toContain('hatch-status-pill-lg');
     expect(html).toContain('hatch-priority-pill-lg');
     expect(html).toContain('hatch-preapproval-pill-lg');
     expect(html).toContain('hatch-localmodel-pill-lg');
     expect(html).toContain('hatch-humanwork-pill-lg');
+    expect(html).toContain('hatch-titlelevel-pill-lg');
+    expect(html).toContain('Title level: Tidy. Set HA-14&#x27;s title level');
   });
 
   it('says where an inherited level came from', () => {
@@ -116,5 +122,30 @@ describe('IssueStatusBar', () => {
     expect(html).not.toContain('hatch-priority-pill');
     expect(html).not.toContain('hatch-preapproval-pill');
     expect(html).not.toContain('hatch-humanwork-pill');
+  });
+});
+
+describe('IssueStatusBar, title level', () => {
+  it('wears the level word on a pill of its own, with the word on the label', () => {
+    const html = render(issue({ titleLevel: 'locked' }), directory());
+
+    expect(html).toContain('Title level: Locked');
+    expect(html).toContain('hatch-titlelevel-pill');
+    expect(html).not.toContain('hatch-titlelevel-band');
+  });
+
+  it('reads tidy where the board sent no level', () => {
+    const html = render(issue({ titleLevel: undefined }), directory());
+
+    expect(html).toContain('Title level: Tidy');
+  });
+
+  it('gives a key holder the word and no button for it', () => {
+    const html = render(issue({ titleLevel: 'rewrite' }), directory('key'));
+
+    expect(html).toContain('hatch-titlelevel-said');
+    expect(html).toContain('Rewrite');
+    expect(html).not.toContain('hatch-titlelevel-pill');
+    expect(html).not.toContain('Set HA-14&#x27;s title level');
   });
 });

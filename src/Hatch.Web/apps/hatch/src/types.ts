@@ -321,6 +321,9 @@ export interface ContributionRecord {
     `require` runs on nothing else. */
 export type LocalModel = 'none' | 'prefer' | 'require';
 
+/** How far a session may change an issue's title - see TitleLevels. Never inherited. */
+export type TitleLevel = 'rewrite' | 'tidy' | 'locked';
+
 /** Who works an issue: `human` is a person's own, `agent` is the loop's, and
     `inherit` takes the nearest ancestor's own value, or `agent` with nothing
     set. See HumanWorkValues. */
@@ -919,6 +922,14 @@ export interface Issue {
       level is this issue's own, or none. See IssueCard.localModelFrom and
       IssueDto.LocalModelFrom. */
   localModelFrom: string | null;
+  /** How far a session may change this issue's title - see IssueDto.TitleLevel.
+      Its own, never inherited. Absent from a board that sends none, which reads
+      as tidy. */
+  titleLevel?: TitleLevel;
+  /** True while the title is one the board composed itself and nobody has
+      retitled since, so a session may still replace it - see
+      IssueDto.TitleStandIn. */
+  titleStandIn?: boolean;
   /** Who works this issue, live - see IssueCard.humanWork and IssueDto.HumanWork. */
   humanWork: HumanWork;
   /** This issue's own override - see IssueCard.humanWorkOwn and IssueDto.HumanWorkOwn. */
@@ -1483,6 +1494,7 @@ export type IssueEventKind =
   | 'express_changed'
   | 'pre_approval_changed'
   | 'local_model_changed'
+  | 'title_level_changed'
   | 'question_level_changed'
   | 'principle_promoted'
   | 'one_pr_changed'

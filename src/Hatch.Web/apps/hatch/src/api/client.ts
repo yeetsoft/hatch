@@ -42,6 +42,7 @@ import type {
   ImportResult,
   Issue,
   LocalModel,
+  TitleLevel,
   IssueBulkEditRequest,
   IssueBulkResult,
   IssueCard,
@@ -563,6 +564,15 @@ export const setPreApproval = (key: string, level: 'none' | 'express' | 'preappr
     an API key - see IssueLocalModelController. */
 export const setLocalModel = (key: string, level: LocalModel) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/local-model`, {
+    method: 'PUT',
+    ...asJson({ level }),
+  });
+
+/** How far a session may change an issue's title. Its own route, as the local
+    model's is, and open to any person who may edit the issue - see
+    IssueTitleLevelController. */
+export const setTitleLevel = (key: string, level: TitleLevel) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/title-level`, {
     method: 'PUT',
     ...asJson({ level }),
   });
