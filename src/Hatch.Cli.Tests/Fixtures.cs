@@ -108,7 +108,8 @@ public static class Fixtures
         WorkQuestionDto? answering = null,
         bool allowsUnsignedCommits = true,
         WorkChangeDto? changing = null,
-        WorkShapingDto? shaping = null) =>
+        WorkShapingDto? shaping = null,
+        WorkSinceBreakdownDto? sinceBreakdown = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -143,7 +144,8 @@ public static class Fixtures
             Answering: answering,
             AllowsUnsignedCommits: allowsUnsignedCommits,
             Changing: changing,
-            Shaping: shaping);
+            Shaping: shaping,
+            SinceBreakdown: sinceBreakdown);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(
