@@ -10112,6 +10112,156 @@ public class WorkControllerTests
         Assert.False(entry.Hop);
     }
 
+    // ---- A stopped child stays stopped ----
+    //
+    // A person asked whether to shelve or keep a child finds it where the
+    // session left it. Each test asks on the child only, never on the running
+    // parent, and each carries a control: the same child with no question
+    // moves, so the question is the only thing holding it.
+
+    private static async Task<EfHatchIssue> RunningEpicAsync(Harness h)
+    {
+        await h.TickWipAsync(h.InProgress, h.Review);
+        return await h.FileAsync("epic", "the running epic", h.InProgress);
+    }
+
+    [Fact]
+    public async Task AChildInTheFeederColumn_WithAQuestion_IsNotHandedOut_AndTheQueueNamesTheQuestion()
+    {
+        var h = await NewAsync();
+        var epic = await RunningEpicAsync(h);
+        var child = await h.FileAsync("story", "the stopped child", h.Todo, parentId: epic.Id);
+        await h.ExpressAsync(child);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.AskAsync(child, "shelve it or keep it?");
+
+        var entry = EntryFor(await h.Work.GetQueue(0, null, default), child);
+        var work = Value(await h.Work.GetWork(Key(child), null, default));
+
+        Assert.False(entry.Hop);
+        Assert.Contains("unanswered question", entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+        Assert.Contains("unanswered question", work.Blocked);
+        Assert.Equal(h.Todo, (await h.Db.Issues.FirstAsync(i => i.Id == child.Id)).StatusId);
+    }
+
+    [Fact]
+    public async Task AChildInTheBacklog_WithAQuestion_IsNotPulledByTheUnderHop()
+    {
+        var h = await NewAsync();
+        await h.TickExpressSkipsAsync(h.Inbox);
+        var epic = await RunningEpicAsync(h);
+        var control = await h.FileAsync("story", "no question", h.Inbox, parentId: epic.Id);
+        var child = await h.FileAsync("story", "the stopped child", h.Inbox, parentId: epic.Id);
+        await h.AskAsync(child, "shelve it or keep it?");
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        Assert.True(EntryFor(queue, control).Hop);
+        Assert.Equal(HopKinds.Under, EntryFor(queue, control).HopKind);
+        Assert.False(EntryFor(queue, child).Hop);
+        Assert.Contains("unanswered question", EntryFor(queue, child).Blocked);
+    }
+
+    [Fact]
+    public async Task AChildInTheFeederColumn_WithAQuestion_IsNotPulledByTheParentHop()
+    {
+        var h = await NewAsync();
+        await h.TickParentPullsAsync(h.Todo);
+        var story = await h.FileAsync("story", "the running story", h.InProgress);
+        var control = await h.FileAsync("task", "no question", h.Todo, parentId: story.Id);
+        var child = await h.FileAsync("task", "the stopped child", h.Todo, parentId: story.Id);
+        await h.AskAsync(child, "shelve it or keep it?");
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        Assert.True(EntryFor(queue, control).Hop);
+        Assert.Equal(HopKinds.Parent, EntryFor(queue, control).HopKind);
+        Assert.False(EntryFor(queue, child).Hop);
+        Assert.Contains("unanswered question", EntryFor(queue, child).Blocked);
+    }
+
+    [Fact]
+    public async Task AChildInReview_WithAQuestion_IsNotCarriedByTheApproveHop()
+    {
+        var h = await NewAsync();
+        await AddApprovedAsync(h);
+        var epic = await RunningEpicAsync(h);
+        var control = await ReadyToMergeAsync(h, parentId: epic.Id);
+        var child = await h.FileAsync("story", "the stopped child", h.Review, parentId: epic.Id);
+        await h.PreApprovedAsync(child);
+        await h.SetPullRequestAsync(child, "https://example.com/o/r/pull/2");
+        await h.VerdictAsync(child, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(child, BuildVerdicts.Passed);
+        await h.AskAsync(child, "shelve it or keep it?");
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        Assert.True(EntryFor(queue, control).Hop);
+        Assert.Equal(HopKinds.Approve, EntryFor(queue, control).HopKind);
+        Assert.False(EntryFor(queue, child).Hop);
+        Assert.Contains("unanswered question", EntryFor(queue, child).Blocked);
+    }
+
+    [Fact]
+    public async Task AChildInReview_WithAQuestion_IsNotCarriedByTheCloseHop()
+    {
+        var h = await NewAsync();
+        var epic = await RunningEpicAsync(h);
+        var control = await h.FileAsync("story", "no question", h.Review, parentId: epic.Id);
+        await h.PreApprovedAsync(control);
+        await h.FileAsync("task", "its only task", h.Done, parentId: control.Id);
+        var child = await h.FileAsync("story", "the stopped child", h.Review, parentId: epic.Id);
+        await h.PreApprovedAsync(child);
+        await h.FileAsync("task", "its only task", h.Done, parentId: child.Id);
+        await h.AskAsync(child, "shelve it or keep it?");
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        Assert.True(EntryFor(queue, control).Hop);
+        Assert.Equal(HopKinds.Close, EntryFor(queue, control).HopKind);
+        Assert.False(EntryFor(queue, child).Hop);
+        Assert.Contains("unanswered question", EntryFor(queue, child).Blocked);
+    }
+
+    [Fact]
+    public async Task AChildsQuestion_ShowsInTheHouseList_NamingTheChild()
+    {
+        var h = await NewAsync();
+        var epic = await RunningEpicAsync(h);
+        var child = await h.FileAsync("story", "the stopped child", h.Todo, parentId: epic.Id);
+        var other = await h.FileAsync("story", "an unrelated story", h.Inbox);
+        await h.AskAsync(child, "shelve it or keep it?");
+        await h.AskAsync(other, "per-node or global?");
+
+        var questions = Value(await new QuestionsController(h.Db).GetQuestions());
+
+        var mine = Assert.Single(questions, q => q.IssueKey == Key(child));
+        Assert.Equal("the stopped child", mine.IssueTitle);
+        Assert.Equal("shelve it or keep it?", mine.Body);
+        Assert.Contains(questions, q => q.IssueKey == Key(other));
+    }
+
+    [Fact]
+    public async Task AnsweringAChildsQuestion_LetsItMoveAgain_AndMovesNothing()
+    {
+        var h = await NewAsync();
+        await h.TickExpressSkipsAsync(h.Inbox);
+        var epic = await RunningEpicAsync(h);
+        var child = await h.FileAsync("story", "the stopped child", h.Inbox, parentId: epic.Id);
+        var question = await h.AskAsync(child, "shelve it or keep it?");
+        Assert.False(EntryFor(await h.Work.GetQueue(0, null, default), child).Hop);
+        var before = await h.Db.Issues.AsNoTracking().FirstAsync(i => i.Id == child.Id);
+
+        await h.AnswerAsync(child, question, "keep it");
+
+        var after = await h.Db.Issues.AsNoTracking().FirstAsync(i => i.Id == child.Id);
+        var entry = EntryFor(await h.Work.GetQueue(0, null, default), child);
+        Assert.Equal((before.StatusId, before.Rank), (after.StatusId, after.Rank));
+        Assert.Null(entry.Blocked);
+        Assert.True(entry.Hop);
+    }
+
     // ---- Question levels: hold folds every move, build folds what would merge or close ----
 
     private static async Task<EfHatchComment> AskAtAsync(Harness h, EfHatchIssue issue, string level)

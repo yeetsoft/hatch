@@ -2714,7 +2714,19 @@ at the head of the train), `at` and `reason` (the head issue's newest comment,
 which a driver that skips a head writes, or null when it has none). It is
 empty, not null, when no train is stalled, and the panel draws nothing for an
 empty list; unlike `waitingOnARunner` it is not counted, since the row clears
-only when the head moves on. `runnerCapacity`
+only when the head moves on. `unelectedDrivers` lists the projects whose merge
+train a runner that was not its elected driver has been acting on for longer than
+the runner-gone bound, ordered by project key. It reads the project's stored last
+act alone: the last act was not elected, the run of such acts, from its first to
+its newest, outlasted the bound, and the newest act is under two hours old. A
+single act never lists. Each entry carries `projectKey`, `projectName`,
+`runner` (who acted), `electedRunner` (the elected driver now, null when none
+is elected), `act` (one of `merged`, `brought-current`, `pushed-back`,
+`opened-pull-request` or `landed`), `issueKey` (the ticket the act was on,
+null once it is gone), `at` (the newest act) and `since` (when the run began).
+It is empty, not null, when there is none, a reader sees only the projects they
+may see, and unlike `trainStalled` it is counted and lights the control, with
+no pill. `runnerCapacity`
 lists the projects whose clear implementation steps no live runner, or only
 one, can take - always computed, with no query flag - ordered by project key;
 each entry carries `projectKey`, `steps` (how many clear implementation steps
