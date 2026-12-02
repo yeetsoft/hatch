@@ -41,7 +41,29 @@ export interface Attachment {
   createdAt: string;
 }
 
+/** A project's merge train's own last driver act, stored by the board when it happens.
+    Mirrors ProjectTrainActDto. `act` is one of `merged`, `brought-current`, `pushed-back`,
+    `opened-pull-request`, `landed`; a word this build does not know reads as a plain act. */
+export interface ProjectTrainAct {
+  runner: string;
+  act: string;
+  issueKey: string | null;
+  at: string;
+  elected: boolean;
+  offElectionSince: string | null;
+}
+
+/** One train a runner last acted on, read from the runner's side. Mirrors RunnerActedOnDto. */
+export interface RunnerActedOn {
+  project: string;
+  act: string;
+  issueKey: string | null;
+  at: string;
+}
+
 export interface Project {
+  /** This project's merge train's last driver act, or null/absent where nobody has acted. See ProjectDto.TrainDriver. */
+  trainDriver?: ProjectTrainAct | null;
   id: number;
   key: string;
   name: string;
@@ -3068,6 +3090,23 @@ export interface TrainStalled {
   reason: string | null;
 }
 
+/** A project whose merge train a runner that was not its elected driver has
+    been acting on for longer than the runner-gone bound. `act` is one of the
+    train act kinds (`merged`, `brought-current`, `pushed-back`,
+    `opened-pull-request`, `landed`); `issueKey` is null when that issue is
+    gone; `electedRunner` is null when no runner is elected now; `since` is
+    when the run of unelected acts began. Mirrors UnelectedDriverDto. */
+export interface UnelectedDriver {
+  projectKey: string;
+  projectName: string;
+  runner: string;
+  electedRunner: string | null;
+  act: string;
+  issueKey: string | null;
+  at: string;
+  since: string;
+}
+
 /** One open goose finding: a condition a check watched stand longer than its
     own bound. Mirrors AttentionFindingDto. */
 export interface AttentionFinding {
@@ -3268,6 +3307,11 @@ export interface Attention {
       checks in, and one that died never does. Absent from a board that
       predates it. */
   trainStalled?: TrainStalled[];
+  /** The projects whose merge train a runner that was not its elected driver
+      has been acting on for longer than the runner-gone bound, newest act
+      under two hours old. Counted, like the backup row, and adds no pill.
+      Absent from a board that predates it. */
+  unelectedDrivers?: UnelectedDriver[];
   /** The merge column's issues the loop is still progressing on its own.
       Absent from a board that predates them. */
   approvedWaiting?: ApprovedWaiting[];
@@ -4041,6 +4085,9 @@ export interface Runner {
   /** What this runner cannot do now, one row per kind per checkout it is heard from at.
       Absent from a board that predates it; read as none. Mirrors RunnerDto.Failures. */
   failures?: RunnerFailure[];
+  /** The trains this runner is the last to have acted on, beside `drives` and never instead of it.
+      Absent from a board that predates it; read as none. Mirrors RunnerDto.ActedOn. */
+  actedOn?: RunnerActedOn[];
 }
 
 /** One thing a runner could not do, from when it began to when it ended. `kind` is a word
