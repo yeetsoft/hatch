@@ -6649,7 +6649,7 @@ public record RunnerDto(
     string Name,
     string Kind,
     DateTimeOffset FirstSeenAt,
-    DateTimeOffset LastSeenAt,
+    DateTimeOffset? LastSeenAt,
     string? ClaimKey,
     string? Line,
     DateTimeOffset? LineAt,

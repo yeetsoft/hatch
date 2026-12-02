@@ -195,7 +195,7 @@ public class BoardHealthController(
                 ? stateLog.ClockTail(RunnerStateLog.SourcesOf(r), recorded[^1].At, now)
                 : [];
             inputs.Add(new RunnerLanes.RunnerInput(
-                r.Name, r.LastSeenAt, r.IsLive(runners, sessions, now), RunnerStateRule.Timeline(recorded, tail)));
+                r.Name, r.LastSeenAt ?? r.Key!.CreatedAt, r.IsLive(runners, sessions, now), RunnerStateRule.Timeline(recorded, tail)));
         }
 
         var stalls = (await ReadSinceAsync(EfHatchIssueEvent.Stalled, axis.From, ct))

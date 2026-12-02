@@ -646,6 +646,8 @@ heard from first: its name, what it is doing, the ticket it holds (or
 *none*), and how long ago it last heartbeat. A caller with nothing to see
 prints one sentence saying so. It writes nothing.
 
+The `heard` column is the loop's own last word - its heartbeat or its sessions' last beat - and never the key's last use, so a key that still calls the board after its loop stopped beating reads `gone`. A runner that never beat and never had a session reads `gone` and `never heard from`. `--json` carries both: `lastSeenAt` (null for such a runner) is the loop's, and `lastUsedAt` is the key's.
+
 A runner whose own agent is not starting, or is signed out, reads `agent not
 starting` or `needs signing in` in place of its ordinary state - ranked under
 `gone` and over `out of usage`, the same order the Runners page draws it in -

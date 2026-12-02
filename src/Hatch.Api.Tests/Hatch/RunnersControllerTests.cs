@@ -2040,6 +2040,44 @@ public class RunnersControllerTests
     private static Task<EfHatchRunnerSession> OnlySessionAsync(Harness h) =>
         h.Db.RunnerSessions.AsNoTracking().SingleAsync();
 
+
+    [SkippableFact]
+    public async Task LastSeenAt_IsTheSessionsLastBeat_NotTheKeysLaterUse()
+    {
+        var (h, key) = await KeyedAsync();
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: PausedWhere));
+
+        // The sweep ends the session once it has been quiet past the horizon, and the
+        // key goes on calling the board after that, as a loop merging pull requests does.
+        h.Time.Advance(TimeSpan.FromSeconds(Horizon + 1));
+        Assert.Empty(await h.ListAsync());
+        var ended = await h.Db.RunnerSessions.AsNoTracking().SingleAsync();
+        Assert.NotNull(ended.EndedAt);
+
+        var usedAt = Now.AddSeconds(Horizon + 30);
+        var stored = await h.CoreDb.ApiKeys.SingleAsync(k => k.Id == key.Id);
+        stored.LastUsedAt = usedAt;
+        await h.CoreDb.SaveChangesAsync();
+        h.Time.Advance(TimeSpan.FromSeconds(60));
+
+        // Minting another key drops the key list the controller read above, so the next read sees the new use.
+        await h.AddKeyAsync("bystander");
+
+        var row = Assert.Single(await h.ListAllAsync(), r => r.Name == key.Name);
+        Assert.Equal(ended.LastSeenAt, row.LastSeenAt);
+        Assert.Equal(usedAt, row.LastUsedAt);
+        Assert.True(row.LastUsedAt > row.LastSeenAt);
+    }
+
+    [SkippableFact]
+    public async Task AKeyThatNeverBeatAndNeverHadASession_AnswersANullLastSeenAt()
+    {
+        var (h, _) = await KeyedAsync();
+
+        var row = Assert.Single(await h.ListAllAsync());
+        Assert.Null(row.LastSeenAt);
+        Assert.Empty(row.Sessions);
+    }
     [SkippableFact]
     public async Task ASessionBeat_StoresTheSourceWithAReading_AndLeavesItAloneWithout()
     {

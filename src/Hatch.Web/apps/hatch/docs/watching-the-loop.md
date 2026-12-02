@@ -64,6 +64,8 @@ nobody has to act. **Not started** is a runner that has never had a session, and
 it is never drawn as **Gone**: a runner that has not started has not gone
 missing. **Gone** is a runner that has had sessions and has none live now.
 
+A quiet loop is gone, and a gone runner holds no work back: the board judges it by its own beats - its heartbeat and its sessions - and never by its key still calling the board. A key that has never beat and never had a session has no last-heard time at all; where a runner's last-heard time is drawn, such as the runner strip in the queue, it says `never heard from`.
+
 A session is live when it has not ended and has been heard from within the
 runner's silence limit. Silence beats everything else: a runner that has stopped
 answering reads `Gone` whatever it was last asked to do. Silence is ninety

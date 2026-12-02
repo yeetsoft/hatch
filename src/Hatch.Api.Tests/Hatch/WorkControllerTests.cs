@@ -3230,7 +3230,7 @@ public class WorkControllerTests
         Assert.Null(Only(await h.Work.GetQueue()).Blocked);
     }
 
-    public enum MarkedPeer { Claim, Paused, Exhausted, AgentDown, Until, OutOfRuns, Stale, Pulling, Gone }
+    public enum MarkedPeer { Claim, Paused, Exhausted, AgentDown, Until, OutOfRuns, Stale, Pulling, Gone, Retired, EndedSession }
 
     [Theory]
     [InlineData(MarkedPeer.Claim)]
@@ -3242,12 +3242,14 @@ public class WorkControllerTests
     [InlineData(MarkedPeer.Stale)]
     [InlineData(MarkedPeer.Pulling)]
     [InlineData(MarkedPeer.Gone)]
+    [InlineData(MarkedPeer.Retired)]
+    [InlineData(MarkedPeer.EndedSession)]
     public async Task Preferred_AMarkedRunnerThatIsNotFree_LeavesTheRowToTheUnmarkedOne(MarkedPeer state)
     {
         var h = await NewAsync();
         var issue = await h.FileAsync("task", "the marked runner is busy", h.Todo);
         var other = await h.FileAsync("task", "what the marked runner is holding", h.InProgress);
-        var marked = await KeyedRunnerAsync(h, preferred: true, beat: state != MarkedPeer.Gone, tweak: row =>
+        var marked = await KeyedRunnerAsync(h, preferred: true, beat: state is not (MarkedPeer.Gone or MarkedPeer.EndedSession), tweak: row =>
         {
             switch (state)
             {
@@ -3258,13 +3260,39 @@ public class WorkControllerTests
                 case MarkedPeer.OutOfRuns: row.MaxRuns = 3; row.Runs = 3; break;
                 case MarkedPeer.Stale: row.LastSeenAt = Now.AddDays(-1); break;
                 case MarkedPeer.Pulling: row.Pulling = true; break;
+                case MarkedPeer.Retired: row.RetiredAt = Now; break;
             }
         });
         var plain = await KeyedRunnerAsync(h, preferred: false);
         if (state == MarkedPeer.Claim) await h.ClaimAsync(other, by: marked.Name, runner: MarkedWhere);
+        // A loop the sweep ended: its key may still call the board, but it is not beating.
+        if (state == MarkedPeer.EndedSession)
+        {
+            var ended = await h.AddSessionAsync(marked, MarkedWhere);
+            ended.EndedAt = Now;
+            await h.Db.SaveChangesAsync();
+        }
 
         Assert.Null(Entry(await h.Work.GetQueue(runner: plain.Name), issue).Blocked);
         Assert.Null(Value(await h.Work.GetWork(Key(issue), runner: plain.Name)).Blocked);
+    }
+
+    [Fact]
+    public async Task Preferred_AMarkedRunnerWithOnlyAnEndedSession_HoldsNothingBack_AndNextGoesToTheOtherRunner()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "the marked runner went quiet", h.Todo);
+        var marked = await KeyedRunnerAsync(h, preferred: true, beat: false);
+        var plain = await KeyedRunnerAsync(h, preferred: false);
+
+        // The sweep ended the marked runner's only session; its key may go on calling the board.
+        var ended = await h.AddSessionAsync(marked, MarkedWhere);
+        ended.EndedAt = Now;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Null(Only(await h.Work.GetQueue(runner: plain.Name)).Blocked);
+        Assert.Null(Only(await h.Work.GetQueue(asRunner: plain.Name)).Blocked);
+        Assert.Equal(Key(issue), Value(await h.Work.GetNextWork(runner: plain.Name)).Issue.Key);
     }
 
     public enum MarkedRule { Tag, Omitted, RefusedModel, ColumnRule }

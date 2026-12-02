@@ -26,8 +26,26 @@ public sealed record Runner(EfApiKey? Key, EfHatchRunnerConfig? Config, EfHatchR
     /// </summary>
     public Guid? OwnerPersonId => Key is not null ? Key.OwnerPersonId : Beat?.ForPersonId;
 
-    /// <summary>The beat's own last heartbeat where there is one, else the key's own activity - minted, or last used.</summary>
-    public DateTimeOffset LastSeenAt => Beat?.LastSeenAt ?? Key!.LastUsedAt ?? Key!.CreatedAt;
+    /// <summary>
+    /// When this runner's loop last said it was there: the newest of its beat's
+    /// own heartbeat and every session's, ended ones too. Null for a runner that
+    /// never beat and never had a session. Never the key's last use - a key that
+    /// still calls the board is not a loop that is beating, and reading it as
+    /// one made a quiet loop look idle (the key's own use is
+    /// <see cref="EfApiKey.LastUsedAt"/>, answered beside this, not in place of it).
+    /// </summary>
+    public DateTimeOffset? LastSeenAt
+    {
+        get
+        {
+            var at = Beat?.LastSeenAt;
+            if (Sessions is not null)
+                foreach (var session in Sessions)
+                    if (at is null || session.LastSeenAt > at) at = session.LastSeenAt;
+
+            return at;
+        }
+    }
 
     /// <summary>
     /// Whether this entry counts as <c>live</c>: a key with no beat has never
@@ -92,7 +110,8 @@ public sealed record Runner(EfApiKey? Key, EfHatchRunnerConfig? Config, EfHatchR
         }
 
         return joined
-            .OrderByDescending(r => r.LastSeenAt)
+            .OrderByDescending(r => r.LastSeenAt.HasValue)
+            .ThenByDescending(r => r.LastSeenAt)
             .ThenBy(r => r.Name, StringComparer.Ordinal)
             .ToList();
     }
