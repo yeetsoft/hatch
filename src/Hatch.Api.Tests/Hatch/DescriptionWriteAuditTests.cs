@@ -56,6 +56,16 @@ public class DescriptionWriteAuditTests
         [("IssueTextWriters", "row.Description = description;")] = (1,
             "Refreshes the breakdown row's copy of the description a session was handed. It is a record about "
             + "the issue, and the issue's own description is not touched."),
+        [("IssueTextSplit", "issue.Description = keptText;")] = (1,
+            "The upgrade moves a key's text out of the description once, and sets the person's last text as the "
+            + "history shows it, or empty where no person wrote any. Run in migrate mode only; a person's words "
+            + "are kept exactly as stored."),
+        [("IssueTextSplit", "Description = keptText,")] = (1,
+            "Writes the new breakdown row's own copy of the description the upgrade just set, so the next breakdown "
+            + "shows no change. The issue's description is assigned on the line above its row."),
+        [("IssueTextSplit", "row.Description = keptText;")] = (1,
+            "Follows the issue's new description on an existing breakdown row, with its mark kept. It is the "
+            + "row's own copy, and the issue's description is not touched here."),
         [("ScanCandidates", "issue.Description = read.Description;")] = (2,
             "Fills an untracked scan row with the text an answer needs. It is never attached to the context, "
             + "so nothing is saved."),

@@ -3174,6 +3174,17 @@ public class EfHatchIssueEvent
     public const string ChangelogTaskFiled = "changelog_task_filed";
 
     /// <summary>
+    /// The upgrade split an old issue's texts: a key's words moved out of the
+    /// description, and the person's last words stayed in it - see
+    /// <see cref="IssueTextSplit"/>. The payload is
+    /// <c>{ from: { description, specification }, to: { description, specification } }</c>,
+    /// both texts as they were and as they are. Written by <c>the board</c>,
+    /// once per issue, in place of a <see cref="Redescribed"/> and a
+    /// <see cref="Respecified"/>.
+    /// </summary>
+    public const string TextsSplit = "texts_split";
+
+    /// <summary>
     /// The issue moved to another project, carrying the subtree under it
     /// along with it unless a caller asked otherwise. The payload's
     /// <c>from</c> and <c>to</c> are display keys, on every issue the move

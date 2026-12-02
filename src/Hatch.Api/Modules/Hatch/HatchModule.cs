@@ -22,6 +22,10 @@ public static class HatchModule
 
         services.AddModuleContext<HatchContext>(configuration, HatchContext.Schema);
 
+        // Scoped, because it holds the scoped contexts it walks. Migrate mode
+        // runs it after every migration; serving mode never does.
+        services.AddScoped<IModuleMigrationStep, IssueTextSplitStep>();
+
         // Scoped, because it reads and rewrites rows through the request's own
         // context - a renumbered column and the card that caused it have to
         // land in one SaveChanges.
