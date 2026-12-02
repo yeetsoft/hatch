@@ -433,6 +433,18 @@ allows. A session is told the level on every prompt, by name and with what it al
 whatever its playbook row says (see [what a session is
 told](what-a-session-is-told#reaching-hatch)).
 
+The stock playbook rows that give the ticket in hand a title keep to the level: the
+epic, story and task breakdown rows and the row that shapes an ambition. At `rewrite`,
+or where the prompt says the board made the title up, a row asks for the title it
+always did, a handful of words, or one short line that names the change for a task. At
+`tidy` it fixes spelling, grammar and length and leaves the title recognisably as
+written. At `locked` it leaves it. Where the prompt names no level, the row sends the
+session to `titleLevel` and `titleStandIn` on `GET /api/issues/<KEY>`, which any runner
+answers. The epic row no longer tells a weave by the letters `Weave: `; whether a title
+is a stand-in is the prompt's to say. A row a person edited keeps its words, so it may
+still say to retitle; the prompt's line on the level reaches the session all the same,
+and at `locked` the API refuses the change.
+
 At `locked`, the issue edit keeps to it. A key that sends a different title to a locked
 issue is refused with a 403 and one sentence, "this issue's title is locked - changing
 it is a person's call, not an agent's", and nothing in the request is written. A key

@@ -182,7 +182,7 @@ The brief the session reads is the epic's [Specification](issues#description-and
 
 What happens next happens off this page: the loop's epic-breakdown session
 reads the dreams the brief points at, gives the epic a title of its own in
-place of `Weave: <seed>`, writes the epic's Specification to open with a summary and
+place of `Weave: <seed>`, unless the epic's title is locked, writes the epic's Specification to open with a summary and
 quote the dreams after it, files its stories, and records which dreams it drew
 on - which
 is what puts a **woven into** chip on each of them, the same chip a dream
