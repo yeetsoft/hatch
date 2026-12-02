@@ -430,10 +430,13 @@ aimed at it. It is not shaped again, and it is never sent to a pass. A draft
 with a capability already on it - written by hand, with no session - reads
 `ready` the same way, whether or not the project has a shaping row.
 
-**What the queue says.** A draft with no row for its move reads
+**What the queue says.** A draft with no flagged row for its move reads
 `waits for a person to start it - move it into "<implementation column>"`,
 where the quoted name is the board's implementation column. It no longer asks
-for a playbook. Every other type with no row keeps the sentence it had.
+for a playbook. A row that does not shape ambitions never covers a draft,
+whatever its types: a row with its types left empty covers every other type on
+that move, but not a draft, so a generic row into the implementation column
+sends no session to it. Every other type with no row keeps the sentence it had.
 An open question on the draft holds it the way it holds any ticket, with the
 question's own sentence.
 

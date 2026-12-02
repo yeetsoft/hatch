@@ -453,13 +453,12 @@ public sealed class Dispatch(
                         ? checkRow
                         : Match(candidatePlaybooks, status.Id, rowTarget.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
 
-                    // A draft ambition standing in the from-column of the row that
-                    // shapes it is aimed at that row. Where it stands is its state: once
-                    // it stands in the to-column nothing aims at it, and a person who
-                    // moves it back gets it shaped again.
-                    if (ShapeStands(issue, status, statuses)
-                        && MatchShaping(candidatePlaybooks, status.Id, rowTarget.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId) is { } shapingRow)
-                        playbook = shapingRow;
+                    // A draft ambition is matched by the row that shapes it or by none:
+                    // never by an unflagged row, whatever its types. Where it stands is
+                    // its state: once it stands in the to-column nothing aims at it, and
+                    // a person who moves it back gets it shaped again. No row reads as
+                    // "waits for a person to start it" in Blocked.
+                    playbook = DraftRow(playbook, candidatePlaybooks, issue, status, rowTarget.Id, statuses, family.Children(issue.Id).Count > 0);
 
                     // An ambition with a change that qualifies is aimed at the row that
                     // works it out, ahead of a question and ahead of its pass. A board
@@ -4102,6 +4101,37 @@ public sealed class Dispatch(
             .ThenByDescending(p => p.Specificity)
             .ThenBy(p => p.Id)
             .FirstOrDefault();
+
+    /// <summary>
+    /// The row a draft ambition takes, where <see cref="ShapeStands"/> is true:
+    /// the shaping row for its move or none at all, never what
+    /// <see cref="Match"/> found. An unflagged row covers every type when its
+    /// types are left empty, an ambition included, but a draft is shaped by
+    /// the flagged row and started by a person, so no other row is aimed at it.
+    /// Null here reads as "waits for a person to start it" in
+    /// <see cref="Blocked"/>. Any other issue keeps <paramref name="matched"/>.
+    /// The one rule the scan, a named dispatch and the hop write all apply.
+    /// </summary>
+    public static EfHatchPlaybook? DraftRow(
+        EfHatchPlaybook? matched, List<EfHatchPlaybook> playbooks, EfHatchIssue issue,
+        EfHatchStatus from, int to, List<EfHatchStatus> statuses, bool isParent) =>
+        ShapeStands(issue, from, statuses)
+            ? MatchShaping(playbooks, from.Id, to, issue.Type, isParent, issue.ProjectId)
+            : matched;
+
+    /// <summary>
+    /// <see cref="DraftRow"/> for a caller holding a <see cref="PlaybookMatch"/>
+    /// rather than the rows: a draft is matched by the shaping row's own lookup
+    /// or by none, and <paramref name="shaping"/> says it was the shaping row.
+    /// </summary>
+    public async Task<(PlaybookMatch? Match, bool Shaping)> SettleDraftAsync(
+        PlaybookMatch? matched, EfHatchIssue issue, EfHatchStatus from, EfHatchStatus? to,
+        List<EfHatchStatus> statuses, bool isParent, CancellationToken ct)
+    {
+        if (to is null || !ShapeStands(issue, from, statuses)) return (matched, false);
+        var shapingMatch = await MatchShapingAsync(from.Id, to.Id, issue.Type, isParent, issue.ProjectId, ct);
+        return (shapingMatch, shapingMatch?.Playbook is not null);
+    }
 
     /// <summary>
     /// The playbook that would run a reflection for this project, out of rows

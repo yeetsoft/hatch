@@ -3498,6 +3498,93 @@ public class DispatchTests
         Assert.Equal("opus", row.Model);
     }
 
+    [Fact]
+    public async Task ScanAsync_ADraftInTheColumnBeforeImplementation_IsNotCoveredByAnUnflaggedRowWithNoTypes()
+    {
+        var h = await ShapingAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "haiku");
+        var draft = await h.FileAsync("ambition", "D", h.Todo);
+
+        var row = await PassRowForAsync(h, draft);
+
+        Assert.Equal(Waits, row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+        Assert.False(row.Hop);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ADraftOnAnEdgeWithOnlyAnUnflaggedRowWithNoTypes_WaitsInsteadOfBeingAimedAtIt()
+    {
+        var h = await ShapingAsync(flaggedRow: false);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, model: "haiku");
+        var draft = await h.FileAsync("ambition", "D", h.Inbox);
+
+        var row = await PassRowForAsync(h, draft);
+
+        Assert.Equal(Waits, row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+    }
+
+    [Theory]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    public async Task ScanAsync_AnOrdinaryTypeOnTheSameMove_IsStillCoveredByTheRowWithNoTypes(string type)
+    {
+        var h = await ShapingAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "haiku");
+        var issue = await h.FileAsync(type, "I", h.Todo);
+
+        var row = await PassRowForAsync(h, issue);
+
+        Assert.Null(row.Blocked);
+        Assert.Equal("haiku", row.Model);
+        Assert.Equal(h.InProgress, row.To!.Id);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APreApprovedDraftThatHopsIntoTheColumnBeforeImplementation_ThenWaitsForAPerson()
+    {
+        var h = await ShapingAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "haiku");
+        await h.TickExpressSkipsAsync(h.Inbox);
+        var draft = await h.FileAsync("ambition", "D", h.Inbox);
+        await h.PreApprovedAsync(draft);
+
+        var carried = await PassRowForAsync(h, draft);
+        Assert.Null(carried.Blocked);
+        Assert.True(carried.Hop);
+        Assert.Equal(h.Todo, carried.To!.Id);
+
+        draft.StatusId = h.Todo;
+        await h.Db.SaveChangesAsync();
+
+        var waiting = await PassRowForAsync(h, draft);
+        Assert.Equal(Waits, waiting.Blocked);
+        Assert.Equal(BlockedKinds.Person, waiting.BlockedKind);
+        Assert.False(waiting.Hop);
+    }
+
+    [Fact]
+    public async Task DraftRow_KeepsTheMatchForEveryTypeButADraft()
+    {
+        var h = await ShapingAsync();
+        var statuses = await h.Db.Statuses.OrderBy(s => s.SortOrder).ToListAsync();
+        var todo = statuses.Single(s => s.Id == h.Todo);
+        var generic = ShapesAmbitionRow(7, "", shapesAmbition: false, fromSort: h.Todo, toSort: h.InProgress);
+        var shaping = ShapesAmbitionRow(8, "ambition", shapesAmbition: true, fromSort: h.Todo, toSort: h.InProgress);
+
+        foreach (var type in new[] { "epic", "story", "task", "bug" })
+        {
+            var issue = await h.FileAsync(type, "I", h.Todo);
+            Assert.Same(generic, Dispatch.DraftRow(generic, [generic], issue, todo, h.InProgress, statuses, isParent: false));
+        }
+
+        var draft = await h.FileAsync("ambition", "D", h.Todo);
+        Assert.Null(Dispatch.DraftRow(generic, [generic], draft, todo, h.InProgress, statuses, isParent: false));
+        Assert.Same(shaping, Dispatch.DraftRow(generic, [generic, shaping], draft, todo, h.InProgress, statuses, isParent: false));
+    }
+
     // ---- An ambition's pass runs once on the same room ----
 
     private const string Settled = "a pass ran on it 2 hours ago and nothing has opened room since - the next runs when an epic under it closes or a person changes it";
