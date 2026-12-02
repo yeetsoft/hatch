@@ -821,6 +821,20 @@ public sealed class LifecycleTests
     }
 
     [Fact]
+    public async Task A_dry_run_prints_the_title_s_level_and_what_it_allows()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1", issue: Fixtures.Issue("AER-1") with { TitleLevel = "locked" }));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.Contains("The title of this ticket is at level `locked`: change nothing about it.", printed, StringComparison.Ordinal);
+        Assert.Contains("The level holds whatever the playbook above says.", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_dry_run_prints_the_specification_a_person_edited_when_the_board_sends_what_it_was()
     {
         using var h = new Harness();

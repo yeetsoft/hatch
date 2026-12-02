@@ -429,7 +429,9 @@ the issue's history as a `title_level_changed` event naming the level it was and
 level it became, and setting the level the issue already holds writes nothing.
 
 `hatch show` prints the level on a `title level:` line, with a few words on what it
-allows.
+allows. A session is told the level on every prompt, by name and with what it allows,
+whatever its playbook row says (see [what a session is
+told](what-a-session-is-told#reaching-hatch)).
 
 At `locked`, the issue edit keeps to it. A key that sends a different title to a locked
 issue is refused with a 403 and one sentence, "this issue's title is locked - changing
