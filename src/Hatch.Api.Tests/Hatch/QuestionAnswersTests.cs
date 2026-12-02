@@ -22,6 +22,7 @@ public class QuestionAnswersTests
     {
         var h = await NewAsync();
         var question = await h.AskAsync();
+        var statusBefore = (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == h.Issue.Id)).StatusId;
 
         var answer = await h.Answers.WriteAsync(h.Issue.Id, question.Id, "leaf-weighted", new AnsweringActor("Ada", ActorKind.Person), null, default);
 
@@ -34,6 +35,7 @@ public class QuestionAnswersTests
         var answered = await h.Db.IssueEvents.SingleAsync(e => e.Kind == EfHatchIssueEvent.Answered);
         Assert.Equal("Ada", answered.Actor);
         Assert.Equal("{\"questionId\":" + question.Id + "}", answered.Payload);
+        Assert.Equal(statusBefore, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == h.Issue.Id)).StatusId);
     }
 
     [Fact]
