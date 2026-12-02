@@ -60,6 +60,26 @@ Each text has its own history: a change to the description writes `redescribed`,
 
 Readers pick the text they show on purpose. Most read the Specification where the issue has one and the description where it has none: an ambition's one-line summary, the Ballot's excerpt, the chain `hatch pr` writes into a pull request, and the card for a bug filed from a finding. An ambition's principles and the files a shaping session is handed read both texts, since each write follows the writer: a key's attached file links from the Specification and a person's from the description, and promoting an answer lands in the Specification where the ambition has one and in the description where it has none. Remanding an issue to the Dream Board reads the description, the person's own words, and falls back to the Specification only where the description is empty.
 
+### What the next breakdown session is shown
+
+A session sent to break an issue down again is told what a person changed since
+a session last wrote the Specification. Each text is shown its own way, and each
+section is capped on its own ([the prompt's sections](what-a-session-is-told)).
+
+- A **changed description** appears as the words removed and the words added,
+  with the instruction to bring the Specification in line with it. It stops
+  being shown once a session rewrites the Specification while the issue stands
+  left of the column where code is written, since the board then takes the
+  description as the one that session worked from. It also stops if the person
+  puts the old words back.
+- A **person's edit of the Specification** appears as the words removed and
+  added, with the instruction to keep it: a rewrite carries their change
+  through and does not put back what they took out. It stops being shown on the
+  same rewrite, and if the person puts the old words back. A session's own
+  later writing is never shown as a person's.
+
+A change in spacing alone is no change for either text.
+
 ### How the page and the peek draw them
 
 The issue page and the board's peek draw the two texts the same way, in the same order.

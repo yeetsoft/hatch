@@ -83,13 +83,44 @@ The change is capped at 40 KB. Past the cap the section prints the lines that
 fit, says how many it left out, and says that `hatch api GET
 /api/issues/KEY/events` holds every version of the description.
 
+### A person edited the Specification
+
+Only when a person has edited the Specification since a session last wrote it.
+The board sends the Specification as that session wrote it, and only where a
+person made the edit, so a session's own writing is never shown as a person's.
+The prompt compares it with the Specification as it now reads, word by word, and
+prints the section only where the two hold different words. A change in spacing
+alone is no change, and a board that sends no record prints no section. It comes
+straight after the changed description where one prints, and straight after the
+principles where it does not, ahead of every other section.
+
+It says a person has edited the Specification above since a session last wrote
+it, and how to read the marks, in the same words the changed description uses,
+since that section may not be there. The edit follows in a fence longer than any
+run of backticks inside it, from the Specification as a session last wrote it to
+the Specification as it now reads. The section ends with three instructions:
+
+- Keep their change. A rewrite of the Specification carries it through, and does
+  not put back what they took out.
+- The change may also hold a note a later session added, or a link to an
+  attached file. Keep those too.
+- Where their change and the changed description disagree, ask with `hatch ask`
+  and stop.
+
+The change is capped at 40 KB, counted on its own: a changed description at its
+cap does not shorten it, nor the reverse. Past the cap the section prints the
+lines that fit, says how many it left out, and says that `hatch api GET
+/api/issues/KEY/events` holds every version of the Specification. The line above
+the brief, "The ticket's Specification, last edited by a person:", stays as it
+is.
+
 ### The question to answer
 
 Only when the dispatch is an answering one: an ambition sent to answer an open
 `build` or `merge` question beneath it
 ([what a session may answer](questions-and-decisions#what-a-session-may-answer)).
-It comes after the principles and after the changed description where one prints,
-ahead of the repositories. It names the
+It comes after the principles, after the changed description and after the
+edited Specification where either prints, ahead of the repositories. It names the
 question's issue by key and title, as a link where the ambition's own link can
 be used to make one and as the bare key where it cannot, and says who asked the
 question and when. Then it gives the question as it was asked and every option
