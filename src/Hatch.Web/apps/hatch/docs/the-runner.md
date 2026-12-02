@@ -1082,6 +1082,8 @@ free*. A marked runner is never told this. The mark is not a refusal and takes
 nothing away from anyone: with no marked runner free, the row is clear as it
 always was.
 
+Only a beating loop is free. A marked runner whose loop has stopped beating - its sessions swept, its row retired or silent past the gone horizon - is gone, and holds no work back, however often its key still calls the board to read the review queue or report a merge. A claim it renews at one checkout does not make its row at another checkout live.
+
 `hatch runners` closes a marked runner's row with `  preferred`, after the
 column rule, and `--json` carries `preferred` on every row
 ([`hatch runners`](cli-reference#runners)).

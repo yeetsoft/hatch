@@ -3881,9 +3881,12 @@ export interface Runner {
   name: string;
   kind: RunnerKind;
   firstSeenAt: string;
-  /** The last heartbeat. Whether a runner is here, gone, or no longer drawn at
+  /** The loop's own last word: the newest of its heartbeat and any of its
+      sessions' last beats, ended ones too. Null for a key that never beat and
+      never had a session, which reads as gone. Never the key's last use - that
+      is `lastUsedAt`. Whether a runner is here, gone, or no longer drawn at
       all is arithmetic against this and `goneAfterSeconds`. */
-  lastSeenAt: string;
+  lastSeenAt: string | null;
   /** The issue it holds right now, or null between increments. */
   claimKey: string | null;
   /** The column name of the issue it holds, or null with no claim. */

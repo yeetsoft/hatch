@@ -172,7 +172,7 @@ public sealed class RunnersCommand(Cli cli)
     private static IReadOnlyList<string> Render(IReadOnlyList<RunnerDto> rows, IReadOnlyList<StatusDto> statuses, DateTimeOffset now)
     {
         var table = new List<(string Runner, string State, string Ticket, string Heard)> { ("runner", "state", "ticket", "heard") };
-        table.AddRange(rows.Select(r => (r.Name, State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", Format.Ago(now - r.LastSeenAt) + Facts(r, now) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
+        table.AddRange(rows.Select(r => (r.Name, State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", (r.LastSeenAt is { } heard ? Format.Ago(now - heard) : "never heard from") + Facts(r, now) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
 
         var runnerWidth = table.Max(r => r.Runner.Length);
         var stateWidth = table.Max(r => r.State.Length);
@@ -393,9 +393,9 @@ public sealed class RunnersCommand(Cli cli)
     /// under their own names.
     /// </summary>
     private static string State(
-        DateTimeOffset lastSeenAt, int goneAfterSeconds, DateTimeOffset? exhaustedUntil, string state, string? claimKey, DateTimeOffset now,
+        DateTimeOffset? lastSeenAt, int goneAfterSeconds, DateTimeOffset? exhaustedUntil, string state, string? claimKey, DateTimeOffset now,
         DateTimeOffset? agentDownUntil = null, string? agentDownKind = null) =>
-        (now - lastSeenAt).TotalSeconds > goneAfterSeconds ? "gone"
+        lastSeenAt is not { } seen || (now - seen).TotalSeconds > goneAfterSeconds ? "gone"
         : agentDownUntil is { } d && d > now
             ? (agentDownKind == RunnerAgentDownKinds.SignedOut ? "needs signing in"
                 : agentDownKind == RunnerAgentDownKinds.BoardPaused ? "paused by the board"

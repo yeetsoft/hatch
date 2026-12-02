@@ -8397,6 +8397,11 @@ behind it while the others merge — `WorkControllerTests`'
 
 #### The merge train
 
+A runner's key calling `/api/work/review` or reporting a merge does not make that
+runner live: only its own beats do - see [Runners on the
+board](#runners-on-the-board) for what moves a runner's last-seen time and what
+does not.
+
 **One train per project.** `Dispatch.Train` (`Dispatch.cs:370-396`) groups a
 project's merges-column rows by `ProjectId` (`.GroupBy(i => i.ProjectId)`,
 `:377`) and returns one `TrainSlot` (`Position`, `IsHead`, `HeadKey` — the
@@ -11841,6 +11846,20 @@ heartbeat is not past `Runners.DropBefore`. HA-1937 adds the sessions below
 beside this join, not instead of it (`Runner.IsLive`) — a key with no sessions
 is judged exactly as it always was, and a key with some is judged by the beat
 and its sessions together.
+
+**What moves a runner's last-seen time, and what does not.** `lastSeenAt` on
+`GET /api/runners` is the loop's own word: the newest of its heartbeat row and
+every session's last beat, ended sessions included, and **null** for a key that
+never beat and never had a session. A claim it renews at its own checkout moves
+it too, since that bumps the row and the session at that checkout. Three things
+do not. The key's last use does not: a key that still calls the board - reading
+`/api/work/review`, reporting a merge - is not a loop that is beating, and it
+reads as gone once its session is swept. It is answered beside `lastSeenAt`, as
+`lastUsedAt`, and only there. A claim renewed at one checkout does not move the
+same key's row at another checkout. A retired row is never a peer, whatever its
+last beat. The Runners page and `hatch runners` read null as `gone`, and say the
+runner was never heard from; the dispatcher reads a runner with no live beat and
+no live session as holding nothing back.
 
 **It also says which repositories it serves.** Every heartbeat from
 `go-to-work` carries the `origin` of each checkout the runner holds,

@@ -293,6 +293,23 @@ public sealed class RunnersCommandTests
     }
 
     [Fact]
+    public async Task A_row_never_heard_from_prints_gone_and_says_so_whatever_its_key_has_done()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(Now));
+        h.Wire.Json("GET", "/api/runners", new List<RunnerDto>
+        {
+            ARunner(name: "silent") with { LastSeenAt = null, LastUsedAt = Now - TimeSpan.FromSeconds(5) },
+        });
+        h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
+
+        await new RunnersCommand(h.Cli).RunAsync([], default);
+
+        Assert.Contains("gone", h.Said);
+        Assert.Contains("never heard from", h.Said);
+        Assert.DoesNotContain("idle", h.Said);
+    }
+
+    [Fact]
     public async Task A_row_silent_past_its_own_gone_after_seconds_prints_gone_and_still_names_its_key()
     {
         using var h = new CliHarness(clock: new FrozenClock(Now));

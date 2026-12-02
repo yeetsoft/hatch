@@ -571,7 +571,10 @@ public class IssueClaimController(
             if (sessions > 0) keyId = key.Id;
         }
 
-        var byName = await db.LegacyRunners.Where(r => r.Name == claim.ClaimedBy)
+        // Only the row at the claim's own checkout: a key's old row at another
+        // checkout is not proof that checkout is beating, and bumping it kept a
+        // quiet loop counted as a peer that holds nothing.
+        var byName = await db.LegacyRunners.Where(r => r.Name == claim.ClaimedBy && (r.Where == null || r.Where == claim.Runner))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.LastSeenAt, now), ct);
 
         if (byName > 0) return new Beat(keyId, claim.ClaimedBy);

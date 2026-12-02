@@ -59,7 +59,8 @@ export function runnerActivity(runner: Runner, now: Date): RunnerActivity {
     sessions both carry them, which is why the badge on each is decided by the
     same function and cannot drift apart. */
 interface ActivityFacts {
-  lastSeenAt: string;
+  /** Null for a runner that never beat and never had a session: it reads as gone. */
+  lastSeenAt: string | null;
   goneAfterSeconds: number;
   exhaustedUntil: string | null;
   throttledUntil: string | null;
@@ -72,6 +73,10 @@ interface ActivityFacts {
 }
 
 function factsActivity(facts: ActivityFacts, now: Date): RunnerActivity {
+  // A loop never heard from is gone, not idle: nothing it did can be dated, and
+  // its key calling the board is not the loop beating.
+  if (facts.lastSeenAt === null) return 'gone';
+
   const beat = Date.parse(facts.lastSeenAt);
 
   // An unparseable heartbeat is the one case where "look at this" is the honest
@@ -283,7 +288,7 @@ export function runnerStrip(runners: readonly Runner[], now: Date): RunnerStripR
       tone: ACTIVITY_TONES[activity],
       claimKey,
       line: activity === 'working' ? runner.line : null,
-      ago: agoPhrase(runner.lastSeenAt, now),
+      ago: heardPhrase(runner.lastSeenAt, now),
       gone: activity === 'gone',
       preferred: runner.preferred ?? false,
     };
@@ -337,6 +342,11 @@ export function speakingSession(runner: Runner, now: Date): RunnerSession | null
   const winningRank = Math.max(...live.map((session) => RANK[sessionActivity(session, runner, now)]));
   const contenders = live.filter((session) => RANK[sessionActivity(session, runner, now)] === winningRank);
   return contenders.reduce((best, session) => (Date.parse(session.lastSeenAt) > Date.parse(best.lastSeenAt) ? session : best));
+}
+
+/** A runner's last-heard time in words: the loop's own word, or that it was never heard from at all. */
+export function heardPhrase(at: string | null, now: Date): string {
+  return at === null ? 'never heard from' : agoPhrase(at, now);
 }
 
 /** The newest `lastSeenAt` over every session a runner has ever carried -

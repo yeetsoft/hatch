@@ -194,7 +194,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         var effective = runner.Config is { } config ? Overlaid(beat, config) : beat;
 
         var dto = Project(effective, claim, drives, forName, canControl, order, yours, defaultMaxTokens, defaultMaxTokensPerHour)
-            with { OwnerPersonId = runner.OwnerPersonId };
+            with { OwnerPersonId = runner.OwnerPersonId, LastSeenAt = runner.LastSeenAt };
 
         if (runner.Config is { } tagged)
         {
@@ -224,7 +224,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         return dto;
     }
 
-    /// <summary>A key with no beat of its own, projected as though it had just started - so every field a beat guarantees non-null still is.</summary>
+    /// <summary>A key with no beat of its own, projected as though it had just started - so every field a beat guarantees non-null still is. Its last-seen time here is only the placeholder the non-null column needs; the DTO answers the runner's own, which is null for such a key.</summary>
     private static EfHatchRunner Transient(EfApiKey key) => new()
     {
         Name = key.Name,
