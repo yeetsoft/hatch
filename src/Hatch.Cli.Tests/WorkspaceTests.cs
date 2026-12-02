@@ -601,6 +601,34 @@ public sealed class WorkspaceTests : RepoFixture
     }
 
     [Fact]
+    public void A_fetch_refused_for_want_of_credentials_is_told_to_whoever_asked_once_with_gits_line()
+    {
+        const string line = "fatal: could not read Username for 'https://forge.example': terminal prompts disabled";
+        var told = new List<string>();
+        var ws = new Workspace(_work, "main", _said.Add, _complained.Add,
+            (dir, args) => args.Contains("fetch") ? (128, "", $"{line}\n") : Run(dir, args), refused: told.Add);
+
+        Assert.Equal(Reset.Later, ws.Prepare());
+
+        Assert.Equal([line], told);
+        Assert.Contains("hatch: could not fetch from origin", _complained);
+    }
+
+    [Fact]
+    public void A_fetch_that_fails_on_the_network_is_not_a_refusal_and_tells_nobody()
+    {
+        var told = new List<string>();
+        var ws = new Workspace(_work, "main", _said.Add, _complained.Add,
+            (dir, args) => args.Contains("fetch")
+                ? (128, "", "fatal: unable to access 'https://forge.example/o/r.git/': Could not resolve host: forge.example\n")
+                : Run(dir, args), refused: told.Add);
+
+        Assert.Equal(Reset.Later, ws.Prepare());
+
+        Assert.Empty(told);
+    }
+
+    [Fact]
     public void AbortMerge_clears_a_marked_merge_and_reports_its_own_marker_and_the_discarded_count()
     {
         Publish("ha-31-thing", "a.txt", "one\nBRANCH\nthree\n");

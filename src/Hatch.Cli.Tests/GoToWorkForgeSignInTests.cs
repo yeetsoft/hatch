@@ -383,4 +383,27 @@ public sealed class GoToWorkForgeSignInTests
 
         Assert.Equal([("/checkouts/a", (string?)null)], h.Forge.SignInAsked);
     }
+
+    // ---- A git the credential refuses ----
+
+    [Fact]
+    public async Task A_fetch_the_credential_refuses_shows_on_the_next_beat_as_a_failing_forge_with_gits_own_reason()
+    {
+        using var h = new Harness();
+        using var forge = new LapsedForge(silent: false);
+        using var checkout = new LapsedCheckout(forge);
+        var runtime = (h.Runtime with
+        {
+            Checkouts = [new CheckoutEntry(checkout.Root, forge.Url, Standing: true)],
+        }).WithGit();
+        Assert.Null(runtime.ForgeAnswer());
+
+        // The real workspace, over a real checkout whose origin wants a login nobody can give.
+        var reset = runtime.Workspace(checkout.Root, "main").Prepare();
+
+        Assert.Equal(Reset.Later, reset);
+        var (state, why) = runtime.ForgeAnswer()!.Value;
+        Assert.Equal("fails", state);
+        Assert.Contains("terminal prompts disabled", why, StringComparison.OrdinalIgnoreCase);
+    }
 }

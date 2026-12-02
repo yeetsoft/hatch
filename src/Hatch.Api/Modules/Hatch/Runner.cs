@@ -61,6 +61,16 @@ public sealed record Runner(EfApiKey? Key, EfHatchRunnerConfig? Config, EfHatchR
         Sessions?.Any(s => sessions.IsLive(s, now)) == true;
 
     /// <summary>
+    /// Whether this entry is a runner whose key still calls the board though
+    /// its loop is not live: a key that is not revoked and was last used
+    /// within the runner-gone bound, <see cref="Runners.IsHere"/>'s own edge,
+    /// so the two never disagree about it. A beat with no key is never quiet.
+    /// Asked only of an entry <see cref="IsLive"/> has already refused.
+    /// </summary>
+    public bool IsQuiet(Runners runners, DateTimeOffset now) =>
+        Key is { } k && k.IsLive(now) && k.LastUsedAt is { } used && runners.IsHere(used, now);
+
+    /// <summary>
     /// Every key, config, heartbeat and session, joined by name or by id - the
     /// key's own <see cref="EfApiKey.Name"/> against <see cref="EfHatchRunner.Name"/>,
     /// ordinal, and every session grouped by its own <see cref="EfHatchRunnerSession.ApiKeyId"/>

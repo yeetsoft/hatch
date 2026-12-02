@@ -336,7 +336,10 @@ public sealed partial record Runtime(
     /// <summary>The real ones, over whichever checkout each call names.</summary>
     public Runtime WithGit() => this with
     {
-        Workspace = (path, baseBranch) => new Workspace(path, baseBranch, Say.Line, Say.Complain, unsigned: Unsigned),
+        // A git the checkout's credential refuses is the forge sign-in failing there, said at once:
+        // the next beat carries it, and the board stops electing this runner.
+        Workspace = (path, baseBranch) => new Workspace(path, baseBranch, Say.Line, Say.Complain, unsigned: Unsigned,
+            refused: why => ForgeCache.Record(path, new ForgeSignInAnswer(ForgeSignInStates.Fails, why), Clock.GetUtcNow())),
         MakeForge = (path, canonical) => new GhForge(path, canonical),
         Self = () => new LoopSource(Root),
         SourceRevision = () => new GitSourceRevision(Root),

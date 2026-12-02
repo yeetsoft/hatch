@@ -215,26 +215,11 @@ public sealed partial class Workspace
         {
             FileName = "git",
             WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
         };
         foreach (var arg in Signed(args, start)) start.ArgumentList.Add(arg);
         if (env is not null) foreach (var (name, value) in env) start.Environment[name] = value;
 
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null) return new Ran(-1, "", "");
-
-            var stderr = process.StandardError.ReadToEndAsync();
-            var stdout = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return new Ran(process.ExitCode, stdout, stderr.GetAwaiter().GetResult());
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return new Ran(-1, "", "");
-        }
+        var result = GitProcess.Run(start, GitProcess.TalksToRemote(args) ? remoteLimit ?? GitProcess.RemoteLimit : null);
+        return new Ran(result.Code, result.Out, result.Err);
     }
 }

@@ -55,30 +55,10 @@ public sealed class GitSourceRevision(string root) : ISourceRevision
 
     private Ran Git(IReadOnlyList<string> args)
     {
-        var start = new ProcessStartInfo
-        {
-            FileName = "git",
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+        var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = root };
         foreach (var arg in args) start.ArgumentList.Add(arg);
 
-        try
-        {
-            using var process = Process.Start(start);
-            if (process is null) return new Ran(-1, "");
-
-            var stderr = process.StandardError.ReadToEndAsync();
-            var stdout = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            stderr.GetAwaiter().GetResult();
-            return new Ran(process.ExitCode, stdout);
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return new Ran(-1, "");
-        }
+        var result = GitProcess.Run(start);
+        return new Ran(result.Code, result.Out);
     }
 }

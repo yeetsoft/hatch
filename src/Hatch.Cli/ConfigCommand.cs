@@ -206,30 +206,12 @@ public sealed record ConfigCommand(
 
     private static bool DefaultCheckoutIgnoresEnv(string root)
     {
-        try
-        {
-            var start = new ProcessStartInfo
-            {
-                FileName = "git",
-                WorkingDirectory = root,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            start.ArgumentList.Add("check-ignore");
-            start.ArgumentList.Add("-q");
-            start.ArgumentList.Add(Path.Combine("scripts", ".env"));
+        var start = new ProcessStartInfo { FileName = "git", WorkingDirectory = root };
+        start.ArgumentList.Add("check-ignore");
+        start.ArgumentList.Add("-q");
+        start.ArgumentList.Add(Path.Combine("scripts", ".env"));
 
-            using var proc = Process.Start(start);
-            if (proc is null) return false;
-
-            proc.WaitForExit();
-            return proc.ExitCode == 0;
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
-        {
-            return false;
-        }
+        return GitProcess.Run(start).Ok;
     }
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
