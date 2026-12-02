@@ -688,7 +688,7 @@ one; `404` for no such key.
 |---|---|---|---|
 | GET | `/issues/{key}/comments` | key | The thread, oldest first |
 | POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message |
-| GET | `/issues/{key}/events` | key | The audit trail, newest first. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }` |
+| GET | `/issues/{key}/events` | key | The audit trail, newest first. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }`. When the upgrade splits an old issue's texts, `the board` writes one `texts_split` event on it, payload `{ from: { description, specification }, to: { description, specification } }`, both texts as they were and as they are, in place of a `redescribed` and a `respecified` |
 | GET | `/questions` | key | Every question in the house, oldest first |
 | GET | `/issues/{key}/questions` | key | The same, for one issue |
 | GET | `/ballot` | key | Every waiting question, each under the chain of issues that encloses it |

@@ -269,6 +269,12 @@ if (migrateMode)
         await moduleDb.Database.MigrateAsync();
     }
 
+    // What a module brings forward once its tables are current, found the same
+    // way and for the same reason: a step is registered by its module, and
+    // nothing here names one. Never reached in serving mode.
+    foreach (var step in scope.ServiceProvider.GetServices<IModuleMigrationStep>())
+        await step.RunAsync(app.Logger, app.Lifetime.ApplicationStopping);
+
     // The chicken-and-egg: only an Admin can promote a person, and every
     // person sign-in creates is Pending. So the first person to sign in on an
     // install with no Admin becomes one (GoogleSignInController), and this

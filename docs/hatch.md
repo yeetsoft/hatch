@@ -365,6 +365,15 @@ is the only one - in a loop, only in migrate mode, ahead of any serving
 replica. The loop stays for when a second module exists; a by-name call would
 be a second way to do the same thing.
 
+A module may also register a step with
+[`IModuleMigrationStep`](../src/Hatch.Api/Modules/IModuleMigrationStep.cs).
+After the loop, in migrate mode only, `Program.cs` runs every registered step,
+naming none, and then returns before the host starts; serving mode never runs
+one. A step may assume it is the only run, and must be safe to run again.
+`HatchModule` registers the one there is:
+[`IssueTextSplitStep`](../src/Hatch.Api/Modules/Hatch/IssueTextSplit.cs), which
+splits each old issue's texts from its history, once, and logs what it did.
+
 EF Core's `MigrateAsync` reads `__EFMigrationsHistory` - one row per applied
 `MigrationId` - and applies every migration in its assembly whose
 `MigrationId` is not already a row there, in ascending `MigrationId` order:
@@ -4053,7 +4062,11 @@ reader must not assume them; the hop flags - `express`, `pulled`, `merged`,
 null, on the issue that changed alone), `changelog_task_filed` (the board filed
 a [changelog task](#the-changelog-task) as this issue closed - payload
 `{ key, canonical }`, the task's display key and the repository it is for,
-written on the closed issue by the actor `the board`), `ready_changed`, `due_changed`,
+written on the closed issue by the actor `the board`), `texts_split` (the [upgrade](#migration-order) split an old issue's
+texts - a key's words moved out of the description - payload
+`{ from: { description, specification }, to: { description, specification } }`,
+both texts as they were and as they are, written once by the actor `the board`),
+`ready_changed`, `due_changed`,
 `pull_request_changed`,
 `no_code_changed` (an issue's [no-code declaration](#finished-with-no-code) was
 set, cleared by hand, or cleared by a move left of review - payload `{ from, to }`,
