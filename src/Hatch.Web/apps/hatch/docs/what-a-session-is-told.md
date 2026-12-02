@@ -67,6 +67,11 @@ alone, or a `\r\n` against a `\n`, is no change, and a board that sends no
 record prints no section. It comes straight after the principles, ahead of every
 other section.
 
+A person who changes the description of a ticket with work under it, and sends
+the ticket back to be broken down again, gets the breakdown session next: work
+under it waits until the revised ticket is moved on, so nothing is built from
+the old Specification in the meantime. See [Its children](#its-children).
+
 It says the person's description has changed since the Specification above was
 written from it, and how to read the marks: a word marked `[-like this-]` was
 taken out, a word marked `{+like this+}` was put in, and a line such as
@@ -291,6 +296,12 @@ no section rather than a guess.
 When the ticket has any. Each child's key, type, title and the column it is in
 now, so a session working an epic or a story sees where its parts stand
 without asking the board.
+
+A ticket sent back to be broken down again, with work under it, is the work a
+session gets next; its children are not handed out. Each reads as waiting on
+that ticket, at any depth, until it is moved back to the column that feeds
+implementation. A child a session already holds keeps its claim and finishes
+its increment.
 
 ### This ticket was let go
 
