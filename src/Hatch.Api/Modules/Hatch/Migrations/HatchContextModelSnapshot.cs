@@ -2519,6 +2519,25 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<DateTimeOffset?>("TrainActAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TrainActBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<bool?>("TrainActElected")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("TrainActIssueId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TrainActKind")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("TrainOffElectionSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("TrainStalledDriver")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");

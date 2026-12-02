@@ -3276,6 +3276,68 @@ public class ProjectsControllerTests
         Assert.Null((await h.Db.Issues.SingleAsync(i => i.Id == story.Id)).OnePullRequest);
     }
 
+    // ---- The merge train's last driver act (HA-2948) ----
+
+    [Fact]
+    public async Task GetProjects_AProjectNobodyHasActedOn_CarriesNoTrainDriver()
+    {
+        var h = await NewAsync();
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == h.ProjectId);
+
+        Assert.Null(read.TrainDriver);
+    }
+
+    [Fact]
+    public async Task GetProjects_CarriesTheProjectsLastAct_NamedByItsIssueKey()
+    {
+        var h = await NewAsync();
+        var (_, doing) = await BoardAsync(h);
+        var issue = await IssueAsync(h, "task", doing.Id);
+
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.TrainActBy = "hatch-loop";
+        project.TrainActKind = TrainActKinds.Merged;
+        project.TrainActIssueId = issue.Id;
+        project.TrainActAt = Now;
+        project.TrainActElected = true;
+        project.TrainOffElectionSince = null;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == h.ProjectId).TrainDriver;
+
+        Assert.NotNull(read);
+        Assert.Equal("hatch-loop", read.Runner);
+        Assert.Equal(TrainActKinds.Merged, read.Act);
+        Assert.Equal(IssueKey.Format("AER", issue.Number), read.IssueKey);
+        Assert.Equal(Now, read.At);
+        Assert.True(read.Elected);
+        Assert.Null(read.OffElectionSince);
+    }
+
+    [Fact]
+    public async Task GetProjects_AScopedCaller_IsNotToldAHiddenProjectsTrainAct()
+    {
+        var h = await NewAsync();
+        var hidden = await NewBoundProjectAsync(h, "HID");
+        var hiddenRow = await h.Db.Projects.SingleAsync(p => p.Id == hidden.Id);
+        hiddenRow.TrainActBy = "hatch-loop";
+        hiddenRow.TrainActKind = TrainActKinds.Merged;
+        hiddenRow.TrainActAt = Now;
+        hiddenRow.TrainActElected = true;
+        await h.Db.SaveChangesAsync();
+
+        var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var scopedController = new ProjectsController(
+            scoped, h.Time, new StubCaller { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
+            h.Actors, new ProjectAccess(scoped, h.Actors), NullLogger<ProjectsController>.Instance, new RankService(scoped), TestClaims.With());
+
+        var read = Value(await scopedController.GetProjects(default));
+
+        Assert.DoesNotContain(read, p => p.Id == hidden.Id);
+    }
+
     // ---- Harness ----
 
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01];
@@ -3286,6 +3348,7 @@ public class ProjectsControllerTests
     {
         public required ProjectsController Projects { get; init; }
         public required HatchContext Db { get; init; }
+        public required DbContextOptions<HatchContext> Options { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required int ProjectId { get; init; }
         public required StubActorDirectory Actors { get; init; }
@@ -3294,8 +3357,8 @@ public class ProjectsControllerTests
 
     private static async Task<Harness> NewAsync(bool program = false)
     {
-        var db = new HatchContext(
-            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
 
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         db.Add(project);
@@ -3334,6 +3397,7 @@ public class ProjectsControllerTests
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             },
             Db = db,
+            Options = options,
             Time = time,
             ProjectId = project.Id,
             Actors = actors,

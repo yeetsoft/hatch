@@ -57,6 +57,12 @@ public class ProjectsController(
         var personById = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).ToDictionary(a => a.Id);
         var me = await actors.MeAsync(ct);
 
+        // One query for every project's last-act issue key, rather than one
+        // per project - the same reason reposByProject above is batched.
+        var actIssueIds = projects.Where(p => p.TrainActIssueId is not null).Select(p => p.TrainActIssueId!.Value).ToList();
+        var numbersById = await db.Issues.Where(i => actIssueIds.Contains(i.Id))
+            .Select(i => new { i.Id, i.Number }).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
+
         return projects.Select(p =>
         {
             var rows = rowsByProject.GetValueOrDefault(p.Id, []);
@@ -67,7 +73,14 @@ public class ProjectsController(
             var canAdminister = me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Owner);
             var canApprove = canAdminister || (me is { Kind: ActorKind.Person } && rows.Any(row => row.PersonId == me.Id && row.Role == ProjectMemberRole.Approver));
 
-            return ToDto(p, counts.GetValueOrDefault(p.Id), reposByProject.GetValueOrDefault(p.Id, []), logosByProject.GetValueOrDefault(p.Id), members, canApprove, canAdminister, time.GetUtcNow());
+            var trainDriver = p.TrainActBy is null
+                ? null
+                : new ProjectTrainActDto(
+                    p.TrainActBy, p.TrainActKind!,
+                    p.TrainActIssueId is { } issueId && numbersById.TryGetValue(issueId, out var number) ? IssueKey.Format(p.Key, number) : null,
+                    p.TrainActAt!.Value, p.TrainActElected ?? false, p.TrainOffElectionSince);
+
+            return ToDto(p, counts.GetValueOrDefault(p.Id), reposByProject.GetValueOrDefault(p.Id, []), logosByProject.GetValueOrDefault(p.Id), members, canApprove, canAdminister, time.GetUtcNow(), trainDriver);
         }).ToList();
     }
 
@@ -1242,7 +1255,8 @@ public class ProjectsController(
 
     private static ProjectDto ToDto(
         EfHatchProject project, int issueCount, IReadOnlyList<ProjectRepositoryDto> repositories, DateTimeOffset? logoUpdatedAt,
-        IReadOnlyList<ProjectMemberDto> members, bool canApprove, bool canAdminister, DateTimeOffset now) =>
+        IReadOnlyList<ProjectMemberDto> members, bool canApprove, bool canAdminister, DateTimeOffset now,
+        ProjectTrainActDto? trainDriver = null) =>
         new(project.Id, project.Key, project.Name, issueCount, project.CreatedAt, project.Color, project.Icon, repositories, logoUpdatedAt,
             members, canApprove, canAdminister, project.Landing, project.ChecksRequired, project.OnePullRequest,
             PriorityLevels.Name(project.AutoHealBugPriority), PreApprovalLevels.Name(project.AutoHealBugPreApproval),
@@ -1260,7 +1274,8 @@ public class ProjectsController(
             project.Priority, project.PriorityBy, project.PriorityAt,
             project.FilesContributions, project.FilesContributionsBy, project.FilesContributionsAt,
             project.AllowsUnsignedCommits, project.AllowsUnsignedCommitsBy, project.AllowsUnsignedCommitsAt,
-            project.NextIssueNumber - 1);
+            project.NextIssueNumber - 1,
+            trainDriver);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique

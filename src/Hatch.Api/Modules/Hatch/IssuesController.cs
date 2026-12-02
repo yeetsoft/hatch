@@ -30,8 +30,13 @@ public class IssuesController(
     ICallerIdentity caller,
     TimeProvider time,
     IProjectAccess access,
-    ChangelogMessages? chat = null) : ControllerBase
+    ChangelogMessages? chat = null,
+    Runners? runners = null,
+    IAuthService? keys = null) : ControllerBase
 {
+    /// <summary>Null with no key service to elect against - see <see cref="WorkController"/>'s own field of the same shape.</summary>
+    private readonly TrainActs? _trainActs = runners is null || keys is null ? null : new TrainActs(db, runners, keys);
+
     /// <summary>
     /// How many times a create will re-read the project and try again. Five is
     /// far past what two humans and an agent can produce; the point of a bound
@@ -1105,10 +1110,23 @@ public class IssuesController(
             if (!string.IsNullOrWhiteSpace(edit.PullRequestUrl) && NoCode.Declared(issue))
                 events.Add(NoCode.SetAside(issue, new { pullRequest = edit.PullRequestUrl }, actor, now));
 
+            // Read before the clear below empties it: whether this patch is the
+            // loop recording the pull request it just opened from the issue's
+            // own waiting text, never a person's hatch pr and never a bulk edit -
+            // see IssuePatchRequest.OpenedWaitingPullRequest.
+            var openedFromWaiting = edit.OpenedWaitingPullRequest == true
+                && !string.IsNullOrWhiteSpace(edit.PullRequestUrl)
+                && WaitingPullRequest.Has(issue)
+                && _trainActs is not null
+                && await caller.IsProgramAsync(ct);
+
             // The pull request is open now, so the waiting one is spent.
             if (!string.IsNullOrWhiteSpace(edit.PullRequestUrl)
                 && WaitingPullRequest.ClearOnRecord(issue, edit.PullRequestUrl, actor, now) is { } spent)
                 events.Add(spent);
+
+            if (openedFromWaiting)
+                await _trainActs!.RecordAsync(issue.Project!, actor, TrainActKinds.OpenedPullRequest, issue.Id, now, ct);
 
             issue.PullRequestUrl = edit.PullRequestUrl;
             issue.PullRequestClosedAt = null;
@@ -1796,7 +1814,8 @@ public class IssuesController(
         int? ProjectId,
         bool? MoveDescendants,
         string? FiledFromKey,
-        string? Specification = null)
+        string? Specification = null,
+        bool? OpenedWaitingPullRequest = null)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
@@ -1832,7 +1851,8 @@ public class IssuesController(
             request.ProjectId,
             request.MoveDescendants,
             request.FiledFromKey,
-            request.Specification?.Trim());
+            request.Specification?.Trim(),
+            request.OpenedWaitingPullRequest);
 
         return true;
     }

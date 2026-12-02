@@ -441,6 +441,52 @@ public class EfHatchProject
     /// <see cref="ProjectsController.PutStoriesOnEpics"/>.
     /// </summary>
     public bool StoriesOnEpics { get; set; }
+
+    /// <summary>
+    /// The runner whose act this project's merge train last recorded - see
+    /// <see cref="TrainActs"/> and <see cref="Hatch.Contracts.TrainActKinds"/>.
+    /// A name rather than a foreign key, the same shape as
+    /// <see cref="RepoSourcedBy"/>. Null until the first act. The five act
+    /// fields below it are written together, in one <see cref="TrainActs.RecordAsync"/>
+    /// call, and the next act replaces every one of them whole.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? TrainActBy { get; set; }
+
+    /// <summary>
+    /// Which of <see cref="Hatch.Contracts.TrainActKinds"/> <see cref="TrainActBy"/>
+    /// last did. Null exactly when <see cref="TrainActBy"/> is.
+    /// </summary>
+    public string? TrainActKind { get; set; }
+
+    /// <summary>
+    /// The issue <see cref="TrainActBy"/>'s last act was on. No foreign key,
+    /// the same reason <see cref="TrainWatchedIssueId"/> carries none: the
+    /// issue it names may be deleted or moved to another project, and the
+    /// record still reads as "the last thing this runner did", not as a live
+    /// pointer. Null exactly when <see cref="TrainActBy"/> is.
+    /// </summary>
+    public long? TrainActIssueId { get; set; }
+
+    /// <summary>When <see cref="TrainActBy"/>'s last act happened. Null exactly when <see cref="TrainActBy"/> is.</summary>
+    public DateTimeOffset? TrainActAt { get; set; }
+
+    /// <summary>
+    /// Whether <see cref="TrainActBy"/> was this project's elected driver -
+    /// <see cref="Runners.ProjectDriversAsync"/> - at the moment of its last
+    /// act. Null exactly when <see cref="TrainActBy"/> is.
+    /// </summary>
+    public bool? TrainActElected { get; set; }
+
+    /// <summary>
+    /// The start of the current unbroken run of acts by runners that were not
+    /// this project's elected driver - cleared the moment an act by the
+    /// elected driver lands, and set to that act's own instant the moment a
+    /// not-elected runner's act follows one that was elected or follows none.
+    /// Null while the run is empty, which includes every project nobody has
+    /// acted on.
+    /// </summary>
+    public DateTimeOffset? TrainOffElectionSince { get; set; }
 }
 
 /// <summary>

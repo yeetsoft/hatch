@@ -43,7 +43,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/projects` | key | Every project, with issue count, `lastIssueNumber` (the highest number handed out, 0 for none), repositories, logo timestamp, members, `canApprove`/`canAdminister` for the caller |
+| GET | `/projects` | key | Every project, with issue count, `lastIssueNumber` (the highest number handed out, 0 for none), repositories, logo timestamp, members, `canApprove`/`canAdminister` for the caller, `trainDriver` (the merge train's last driver act, or null) |
 | POST | `/projects` | key | Creates one; the creating person (if any) becomes owner |
 | PATCH | `/projects/{id}` | key | Renames and/or rekeys; both optional, null leaves each alone |
 | DELETE | `/projects/{id}` | key | Deletes an empty project |
@@ -134,6 +134,18 @@ names the bad value), owner only, and resending the level a project already hold
 audit fields included (`priorityBy`, `priorityAt` on the `ProjectDto`). Every other answer is a `ProjectDto`
 throughout, and a list of `ProjectMemberDto` from the member and claim
 routes.
+
+`trainDriver` is `ProjectTrainActDto(Runner, Act, IssueKey, At, Elected, OffElectionSince)`
+or null for a project nobody has acted on - never a blank runner. `Act` is one
+of `merged`, `brought-current`, `pushed-back`, `opened-pull-request`,
+`landed`: the five acts [the merge train](review-pull-requests-and-the-merge-train#the-merge-train)
+records, each writing this and nothing else about the project row. `Runner`
+is always the calling key's name, whatever a request body itself says.
+`Elected` is whether `Runner` was the project's elected driver at the
+moment of that act; `OffElectionSince` is the start of the current unbroken
+run of acts by runners that were not elected, cleared the moment an elected
+runner acts. A caller whose scope hides the project is never told its row at
+all, `trainDriver` included.
 
 **Refusals worth naming.** DELETE a project 409s if it still holds issues,
 and separately 409s if a playbook still names it. A members PUT 403s if the
@@ -381,8 +393,12 @@ born at a level in the one save, with no second event; `LocalModel` takes `none`
 the same way, absent meaning `none`. `IssuePatchRequest`
 is `Title?`, `Description?`, `Type?`, `StatusId?`, `ParentKey?`, `ReadyAt?`,
 `DueAt?`, `PullRequestUrl?`, `ProjectId?`, `MoveDescendants?`, `WipOverride`,
-`FiledFromKey?` - `""` clears `ParentKey`, `FiledFromKey`, `ReadyAt`, `DueAt` or `PullRequestUrl` (no issue key,
-date or URL is ever legitimately empty, so the sentinel is unambiguous);
+`FiledFromKey?`, `Specification?`, `OpenedWaitingPullRequest?` - `""` clears `ParentKey`, `FiledFromKey`, `ReadyAt`, `DueAt` or `PullRequestUrl` (no issue key,
+date or URL is ever legitimately empty, so the sentinel is unambiguous).
+`OpenedWaitingPullRequest: true` records the project's [merge train act](#projects)
+when this same patch's `PullRequestUrl` is the one the calling runner just
+opened from the issue's own waiting pull request text - never a person's
+`hatch pr`, and never the bulk edit, which always leaves it absent;
 `ProjectId` has no clear sentinel, since an issue always belongs to some
 project; a null `MoveDescendants` reads as `true`, and `false` leaves the direct children where they are, still under the moved issue. A move never reads an absent `ParentKey` as the clear. `IssueBulkEditRequest`
 shares those fields, minus `Title`, `Description` and `PullRequestUrl`, which
@@ -1628,9 +1644,9 @@ the second half of this page, after the board's own.
 | GET | `/work/{key}` | The same dispatch answer for one named issue; `?dangerous=false`, `?specification=true`, `?model=`, `?agent=`, `?has=`, `?signing=` and `?signingWhy=` as on `/work/next`, and `?forge=` and `?forgeWhy=` too, read as on `/work/next` (a model the caller's runner does not offer, a dependency it lacks, or a forge that fails on a step that ends in a pull request, comes back blocked); `?runner=` names the caller's own runner - the calling key's own name where none is sent - so an issue omitted for it, on a model its key refuses, or left for a free runner marked preferred, comes back blocked |
 | POST | `/work/{key}/hop` | Carries an express issue, or a child its parent pulls, across its column with no session, folded the same as any other move - runner tags and omissions included (`?runner=` names the caller's own runner) |
 | POST | `/work/{key}/verdict` | Applies a check session's recorded verdict - passes it on, sends it back, or holds it for a person on a second fail in a row |
-| POST | `/work/{key}/merged` | Advances a reviewed issue whose pull request the forge says merged; of two reports of one merge, the first moves the issue and the second gets a `409` |
-| POST | `/work/{key}/pushback` | Carries a merge-column issue back to review once its branch conflicts or its build fails |
-| POST | `/work/{key}/landed` | Advances a trunk-landing issue once its commit is confirmed landed and the trunk is green |
+| POST | `/work/{key}/merged` | Advances a reviewed issue whose pull request the forge says merged; of two reports of one merge, the first moves the issue and the second gets a `409`; `MadeMerge: true` on the body also records the project's [merge train act](#projects) - absent, or a report of a merge made by hand or seen by another runner, records nothing |
+| POST | `/work/{key}/pushback` | Carries a merge-column issue back to review once its branch conflicts or its build fails; also records the project's [merge train act](#projects) |
+| POST | `/work/{key}/landed` | Advances a trunk-landing issue once its commit is confirmed landed and the trunk is green; also records the project's [merge train act](#projects) |
 | POST | `/work/{key}/closed` | Records that the pull request recorded on an issue closed without merging |
 
 All ten are a key's. This is the group a reader comes to the page for:
@@ -1720,7 +1736,9 @@ answers off that named runner's own row - its repositories, `mine` and
 any of them; where that key holds live loop sessions, the answer is judged
 off its beat row and those sessions together, never the beat row alone. The four write routes (`merged`, `pushback`, `closed`) take
 `PullRequestMergedRequest`/`PullRequestPushbackRequest`/`PullRequestClosedRequest(Url,
-Runner)`, comparing `Url` against what is recorded on the issue; `verdict`
+Runner)`, comparing `Url` against what is recorded on the issue -
+`PullRequestMergedRequest` also takes an optional `MadeMerge`, true only when
+the calling runner itself called `gh pr merge` for this pull request; `verdict`
 takes only `heldToken`, naming the claim the verdict was recorded under;
 `landed` takes no body at all and trusts nothing from its caller, re-reading
 the landing and the trunk build fresh.
@@ -1826,7 +1844,7 @@ not narrow the route, the action body does.
 | PUT | `/issues/{key}/merge-check` | Replaces the stored verdict for the issue's branch against one repository's trunk, and whether its diff changes `.hatch/playbooks.yaml` or `.hatch/dependencies.json` - either holds the merge train for a person, see [the merge train](review-pull-requests-and-the-merge-train#the-merge-train) |
 | PUT | `/issues/{key}/build-check` | Replaces the stored verdict for the build on the tip of the issue's branch in one repository |
 | PUT | `/issues/{key}/pull-request-state` | Replaces the stored mergeability, review decision and head sha for the issue's recorded pull request |
-| PUT | `/issues/{key}/brought-current` | Marks the issue as the one the train last brought current, and at which trunk sha |
+| PUT | `/issues/{key}/brought-current` | Marks the issue as the one the train last brought current, and at which trunk sha; also records the project's [merge train act](#projects) |
 | GET | `/trunk-builds` | Every repository trunk's stored build verdict |
 | PUT | `/trunk-builds` | Replaces the verdict for one repository's trunk |
 | POST | `/trunk-builds/{id}/bug` | Files the bug the attention panel's *File a bug* button asks for, from a failing trunk |
