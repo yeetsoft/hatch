@@ -1075,6 +1075,7 @@ public sealed class Harness : IDisposable
             Checkouts: [new CheckoutEntry(Root, "https://example.test/repo.git", Standing: true)],
             Heartbeat: heartbeat ?? Beat)
         {
+            Readout = new ReadoutState(Clock),
             Workspace = (path, baseBranch) => Workspace.For(path, baseBranch),
             MakeForge = (path, canonical) => Forge.For(path, canonical),
             ForgeProbe = (path, canonical, _) =>
