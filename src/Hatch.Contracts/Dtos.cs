@@ -2413,6 +2413,14 @@ public record ReviewDto(
 /// however often the passed-over runners check in. Empty, not null, when there
 /// is none, on every board shape. Defaults to null so an older client still reads.
 /// </param>
+/// <param name="UnelectedDrivers">
+/// Every project whose merge train a runner that was not its elected driver
+/// has been acting on for longer than the runner-gone bound, and whose newest
+/// such act is under two hours old, ordered by project key. Read off the
+/// project's stored last-act fields alone. Counted, as the backup row is, and
+/// adds no pill. Empty, not null, when there is none, on every board shape.
+/// Defaults to null so an older client still reads.
+/// </param>
 /// <param name="RunnerCapacity">
 /// One row per project whose clear implementation steps no live runner, or only
 /// one, can take, each with the reasons the rest cannot. Ordered by project key.
@@ -2495,7 +2503,8 @@ public record AttentionDto(
     IReadOnlyList<ProjectLineHeldDto>? HeldAtProjectLine = null,
     IReadOnlyList<AttentionFindingDto>? Findings = null,
     AttentionGooseDto? Goose = null,
-    IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null);
+    IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
+    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -2697,6 +2706,20 @@ public record ProjectLineHeldDto(string Key, string Title, string Type, string P
 /// <param name="At">When the train was passed over.</param>
 /// <param name="Reason">The head issue's newest comment - what a driver that skipped it said - or null when it has none.</param>
 public record TrainStalledDto(string ProjectKey, string ProjectName, string PassedOverRunner, string? ElectedRunner, string HeadKey, DateTimeOffset At, string? Reason = null);
+
+/// <summary>
+/// A project whose merge train a runner that was not its elected driver has
+/// been acting on - see <see cref="AttentionDto.UnelectedDrivers"/>.
+/// </summary>
+/// <param name="ProjectKey">The project's key.</param>
+/// <param name="ProjectName">The project's name.</param>
+/// <param name="Runner">The runner that acted without being elected.</param>
+/// <param name="ElectedRunner">The project's elected driver now, or null when no runner is elected. Not stored: a fact about now.</param>
+/// <param name="Act">What the runner last did, one of <see cref="TrainActKinds"/>.</param>
+/// <param name="IssueKey">The issue the act was on, or null when it no longer exists.</param>
+/// <param name="At">When the newest act happened.</param>
+/// <param name="Since">When the unbroken run of unelected acts began.</param>
+public record UnelectedDriverDto(string ProjectKey, string ProjectName, string Runner, string? ElectedRunner, string Act, string? IssueKey, DateTimeOffset At, DateTimeOffset Since);
 
 /// <summary>
 /// A project whose clear implementation steps no live runner, or only one, can

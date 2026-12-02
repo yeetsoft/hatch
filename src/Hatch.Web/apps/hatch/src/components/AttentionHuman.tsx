@@ -22,6 +22,8 @@ import {
   stalledWords,
   trainStalledReasonWords,
   trainStalledWords,
+  unelectedDriverActWords,
+  unelectedDriverWords,
   trunkBuildEmptyWords,
   trunkBuildHead,
   trunkIconTone,
@@ -221,6 +223,7 @@ export function AttentionHuman({
   const heldAtProjectLine = attention?.heldAtProjectLine ?? [];
   const runnerCapacity = attention?.runnerCapacity ?? [];
   const trainStalled = attention?.trainStalled ?? [];
+  const unelectedDrivers = attention?.unelectedDrivers ?? [];
   const stalled = attention?.stalled ?? [];
   const stallResumeSeconds = attention?.stallResumeSeconds ?? 0;
   const backup = attention?.backup ?? null;
@@ -325,6 +328,33 @@ export function AttentionHuman({
                 </li>
               );
             })}
+          </ul>
+        </section>
+      )}
+
+      {unelectedDrivers.length > 0 && (
+        <section className="hatch-attention-section">
+          <h3 className="hatch-attention-heading">Unelected drivers</h3>
+
+          <ul className="hatch-attention-rows">
+            {unelectedDrivers.map((u) => (
+              <li key={u.projectKey}>
+                <Link
+                  className="hatch-attention-row"
+                  to={u.issueKey ? `/issues/${u.issueKey}` : scopedPath(BOARD, [u.projectKey])}
+                >
+                  <span className="hatch-attention-row-head">
+                    {u.issueKey && <span className="hatch-attention-key">{u.issueKey}</span>}
+                    <span className="hatch-attention-title">{u.projectName}</span>
+                  </span>
+                  {/* nowrap and ellipsis, and two runner names are long: the title keeps the whole sentence reachable. */}
+                  <span className="hatch-attention-files" title={unelectedDriverWords(u)}>
+                    {unelectedDriverWords(u)}
+                  </span>
+                  <span className="hatch-attention-files">{unelectedDriverActWords(u, now)}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </section>
       )}

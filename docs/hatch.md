@@ -5234,6 +5234,41 @@ loop is already the one working on it — a pull request sitting in the Human
 group for that reason would be a link with nothing to do at the other end of
 it.
 
+### The train an unelected runner is driving
+
+`unelectedDrivers` lists the projects whose merge train a runner that was **not**
+its elected driver has been acting on, for longer than the runner-gone bound.
+It reads only the six fields on the project row that record the train's last
+act (`TrainActBy`, `TrainActKind`, `TrainActIssueId`, `TrainActAt`,
+`TrainActElected` and `TrainOffElectionSince`) and nothing else about the past.
+A project is listed when all three hold:
+
+- The last act was by a runner that was not elected when it acted (`TrainActElected` is false).
+- That unbroken run of such acts lasted longer than `Runners.GoneAfterSeconds`,
+  measured across the run, from its first act to its newest:
+  `TrainActAt - TrainOffElectionSince`. A lone act, with nothing after it, never
+  lists: that is the election moving between a loop's ask and its act (a loop
+  may act on a list up to one bound old).
+- The newest act is within `Runners.RetentionSeconds` (two hours) of now.
+
+A run that went quiet for two hours and then acts again is still one unbroken
+run, since no elected act came between, so its first new act lists at once.
+
+Each entry names the project, the runner that acted, the elected driver now
+(null where there is none), the last act and its ticket (null once the issue is
+gone) and when it happened. The elected driver is a fact about now, so it is
+read fresh at each request and never stored. The row goes when the elected
+driver acts, because the stored fields reset, or when two hours pass with no
+further act. A project whose last act was by its elected driver is never listed,
+however the election moves afterwards. A reader who may not see the project is
+not shown its row.
+
+It **lights the control and is counted**, one each, as the backup row is, and
+adds no pill. A person has to find the loop that is acting and stop it or
+restart it, and the stall watch's own row, which is listed and not counted, sat
+unread for two days. `attentionCount` counts it and its test says so. The stall
+watch and `train-ready` are left as they are.
+
 ### The issue in review whose build has failed
 
 `failingBuilds` is the fourth list, and it too does **not** light the control. It
