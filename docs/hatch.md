@@ -1257,11 +1257,12 @@ a marked issue reads `tidy` like any other, and setting the title level
 a `stand-in:` line. The prompt tells a session of the mark, and the issue page's title-level band says so while the level is not `locked`.
 
 **An issue can say it was left whole.** `LeftWholeReason` and `LeftWholeName` are two
-nullable columns, null on every issue filed so far and on every issue any path files.
+nullable columns, null on every issue any path files.
 The reason is one of four words, `LeftWholeReasons` in `Hatch.Contracts`: `unknown_writer`,
 `shared_name`, `person_after_session` and `broken_history`. The name is set beside the
-first two and null beside the other two. No route sets them, so nothing writes them yet
-but a test; the upgrade will. `EfHatchIssue.ClearLeftWhole` clears both the first time a
+first two and null beside the other two. No route sets them: the upgrade sets them, once,
+on an issue it could not split, as [The upgrade splits an issue that already
+exists](#issue) says below. `EfHatchIssue.ClearLeftWhole` clears both the first time a
 person changes the description - the edit, a file they attach or a principle they
 promote - in the same save as the `redescribed` event, and a key never reaches it,
 since a key cannot change a description. A change to the Specification, the title or
@@ -1362,6 +1363,68 @@ issue holds (`sinceBreakdown` on `GET /api/work/{key}` and
 `GET /api/work/next`). Work under a parent sent back to be broken down again
 waits for that session: see [What makes an issue
 actionable](#what-makes-an-issue-actionable).
+
+**The upgrade splits an issue that already exists.** An issue filed before the
+two texts were kept apart holds one, and a session's writing often sits over the
+person's. `IssueTextSplitStep`
+([`IssueTextSplit.cs`](../src/Hatch.Api/Modules/Hatch/IssueTextSplit.cs)) reads each
+from its history and splits it, once. The people-facing account is on the Issues
+page, under "Tickets filed before the texts were kept apart".
+
+- **When.** In migrate mode, after the module migrations, through
+  `IModuleMigrationStep`; never in serving mode. It is safe to run again, and
+  needs no marker: the state of the issues says it ran. See
+  [Migration order](#migration-order).
+- **Which.** Every issue whose description is not blank, names no writer or a
+  key, and carries no left-whole mark, closed ones too. It takes their ids first
+  and then the issues in batches of 100, each saved in one transaction, so a
+  text of 200,000 characters is never held thousands of times over.
+- **What it reads.** `IssueTextHistory.Read`
+  ([`IssueTextHistory.cs`](../src/Hatch.Api/Modules/Hatch/IssueTextHistory.cs)) is a
+  pure function of the issue, its `redescribed` events oldest first and an
+  `IssueTextWriterDirectory`
+  ([`IssueTextWriterDirectory.cs`](../src/Hatch.Api/Modules/Hatch/IssueTextWriterDirectory.cs)).
+  The first text is `CreatedBy`'s, and each event's actor wrote its `to`. Where the
+  issue names its description's writer, that settles the last text. A name is a
+  person's where a row of People holds it, or where it is the local person's with
+  the wall off; a key's where a row of ApiKeys holds it, revoked too, or where it is
+  one of the board's three names; both is `shared_name`, neither `unknown_writer`.
+- **The five answers.** `TextWriting.PersonsText`: the description stays and
+  names the person. `KeysText`: the description is emptied, the text becomes the
+  Specification and names the key. `Split`: the person's last text is the
+  description and names them, the key's last text is the Specification and names
+  the key. `PersonAfterSession`: left whole, since the last words are a person's
+  and a key wrote earlier. `CannotSay`: left whole for `unknown_writer`,
+  `shared_name` or `broken_history`, the last where an event's `from` is not the
+  `to` before it or the last `to` is not the text held. A Specification the issue
+  already holds is kept, and the key's older text stays in the event; a person who
+  cleared the text before a key wrote leaves nothing to keep, so that is `KeysText`.
+- **The event.** One `texts_split` by `the board`, `{ from, to }`, each
+  `{ description, specification }`. No `redescribed` or `respecified` is written,
+  and `UpdatedAt` is never assigned, so no list reorders.
+- **The record.** The issue's breakdown row follows the new description, and is
+  made where there is none; its mark of a person's change stays. Left alone, the
+  next breakdown would be shown the whole description as the person's change.
+- **The mark.** An issue left whole gets `LeftWholeReason`, and `LeftWholeName`
+  only with `unknown_writer` or `shared_name`, and no event: the history already
+  holds every text. A person's change to the description clears both
+  (`EfHatchIssue.ClearLeftWhole`), as [An issue can say it was left whole](#issue) says above. The
+  name stays on the issue so a later piece can count the issues held under each
+  name and split them once a person says whose it was; that is a dream on the
+  Dream Board, and nothing here does it.
+- **The log.** One line: how many it read and split, how many held only a key's
+  text, how many it named a person's, and how many it left whole for each reason;
+  or that there was nothing to read. It names no issue and prints no text. A batch
+  that fails logs the first and last issue id of its ids and rethrows; the batches
+  before it stay saved and the next migrate-mode start takes the rest.
+- **Rejected.** Guessing from how a text reads or from a name's shape: a wrong
+  guess puts a person's words under Hatch's heading unseen. Taking a name for a
+  key's because it once took a claim: a board can hold a person and sessions under
+  one name, and it would leave more issues whole. Restoring a person's first text
+  over a later edit: it moves their last words out of their description. A SQL
+  migration: it has no logger or settings, and the local person's name is a
+  setting. A hosted service at serving start, like `SecretReseal`: it splits under
+  readers. A marker row: the issues' own state says it ran.
 
 **The two dates are a pair with different jobs.** `ReadyAt` is a *gate*: an
 issue whose ready date has not arrived is folded off the board, which is what
