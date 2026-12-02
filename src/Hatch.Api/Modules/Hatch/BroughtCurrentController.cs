@@ -20,8 +20,11 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/issues/{key}/brought-current")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BroughtCurrentController(
-    HatchContext db, ICallerIdentity caller, TimeProvider time) : ControllerBase
+    HatchContext db, ICallerIdentity caller, TimeProvider time, Runners? runners = null, IAuthService? keys = null) : ControllerBase
 {
+    /// <summary>Null with no key service to elect against - see <see cref="WorkController"/>'s own field of the same shape.</summary>
+    private readonly TrainActs? _trainActs = runners is null || keys is null ? null : new TrainActs(db, runners, keys);
+
     /// <summary>
     /// Marks the issue as the one the train last brought current, and at which
     /// trunk sha.
@@ -38,7 +41,7 @@ public class BroughtCurrentController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
         var status = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == issue.StatusId, ct);
@@ -67,6 +70,9 @@ public class BroughtCurrentController(
             Payload = JsonSerializer.Serialize(new { trunk, trunkSha, runner = request.Runner?.Trim() }),
             At = now,
         });
+
+        if (_trainActs is not null)
+            await _trainActs.RecordAsync(issue.Project!, actor, TrainActKinds.BroughtCurrent, issue.Id, now, ct);
 
         await db.SaveChangesAsync(ct);
 

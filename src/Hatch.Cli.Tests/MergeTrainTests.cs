@@ -123,6 +123,24 @@ public sealed partial class MergeTrainTests
         Assert.Contains("hatch: AER-1 pull request merged -> Done", rig.H.Say.Said);
     }
 
+    /// <summary>The train made this merge itself, so the board's record of who last drove names it - HA-2948.</summary>
+    [Fact]
+    public async Task A_merge_the_train_made_itself_says_so_on_the_merged_request()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip);
+        rig.H.Forge.MergeAnswer = new(true, null);
+        rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+
+        Assert.True(Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>().MadeMerge);
+    }
+
     [Fact]
     public async Task A_merged_pull_request_advances_the_issue_on_state_alone_with_no_verdict_held_and_no_branch_left()
     {
@@ -1615,7 +1633,11 @@ public sealed partial class MergeTrainTests
         await rig.RunAsync();
 
         Assert.Equal([$"{rig.H.Root} {PrUrl}"], rig.H.Forge.PullRequestReads);
-        Assert.Equal(PrUrl, Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>().Url);
+        var merged = Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>();
+        Assert.Equal(PrUrl, merged.Url);
+        // Reporting a merge this runner only saw on the forge, not one it made
+        // itself - the board's record of who last drove names nothing for it.
+        Assert.Null(merged.MadeMerge);
         Assert.Contains("hatch: AER-1 pull request merged -> Done", rig.H.Say.Said);
     }
 

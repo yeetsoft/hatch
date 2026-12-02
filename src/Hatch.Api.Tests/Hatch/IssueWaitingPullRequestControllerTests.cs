@@ -275,6 +275,75 @@ public class IssueWaitingPullRequestControllerTests
         Assert.NotNull((await h.ReadAsync(issue.Key)).WaitingPullRequest);
     }
 
+    // ---- The merge train's act (HA-2948) ----
+
+    [Fact]
+    public async Task TheLoopRecordingWhatItOpenedFromTheWaitingText_RecordsTheTrainAct()
+    {
+        var h = await NewAsync(withTrainActs: true);
+        var issue = await h.FileAsync();
+        await h.WriteAsync(issue.Key);
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_x", Hash = [1], CreatedAt = Now };
+
+        Value(await h.Issues.PatchIssue(
+            issue.Key,
+            new IssuePatchRequest(null, null, null, null, null, null, null, PullRequest, null, null, OpenedWaitingPullRequest: true),
+            default));
+
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync();
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("hatch-loop", project.TrainActBy);
+        Assert.Equal(TrainActKinds.OpenedPullRequest, project.TrainActKind);
+        Assert.Equal(row.Id, project.TrainActIssueId);
+    }
+
+    [Fact]
+    public async Task HatchPr_NeverSetsTheFlag_SoItRecordsNothing()
+    {
+        var h = await NewAsync(withTrainActs: true);
+        var issue = await h.FileAsync();
+        await h.WriteAsync(issue.Key);
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_x", Hash = [1], CreatedAt = Now };
+
+        // hatch pr's own patch, with no OpenedWaitingPullRequest - RecordPullRequestAsync in IssueCommands.cs.
+        await h.PatchPullRequestAsync(issue.Key);
+
+        Assert.Null((await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId)).TrainActBy);
+    }
+
+    [Fact]
+    public async Task APersonRecordingTheUrl_RecordsNothing_EvenWithTheFlagSet()
+    {
+        var h = await NewAsync(withTrainActs: true);
+        var issue = await h.FileAsync();
+        await h.WriteAsync(issue.Key);
+
+        Value(await h.Issues.PatchIssue(
+            issue.Key,
+            new IssuePatchRequest(null, null, null, null, null, null, null, PullRequest, null, null, OpenedWaitingPullRequest: true),
+            default));
+
+        Assert.Null((await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId)).TrainActBy);
+    }
+
+    [Fact]
+    public async Task TheFlagWithNoWaitingTextToClear_RecordsNothing()
+    {
+        var h = await NewAsync(withTrainActs: true);
+        var issue = await h.FileAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_x", Hash = [1], CreatedAt = Now };
+
+        Value(await h.Issues.PatchIssue(
+            issue.Key,
+            new IssuePatchRequest(null, null, null, null, null, null, null, PullRequest, null, null, OpenedWaitingPullRequest: true),
+            default));
+
+        Assert.Null((await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId)).TrainActBy);
+    }
+
     // ---- Removing it ----
 
     [Fact]
@@ -326,7 +395,7 @@ public class IssueWaitingPullRequestControllerTests
     private static WaitingPullRequestRequest Request() =>
         new("Area: what changed", "the body", "ha-1-thing", Sha, Remote, "the forge refused the push");
 
-    private static async Task<Harness> NewAsync()
+    private static async Task<Harness> NewAsync(bool withTrainActs = false)
     {
         var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -343,12 +412,29 @@ public class IssueWaitingPullRequestControllerTests
         var caller = new StubCallerIdentity { Person = new EfPerson { Name = "a person", CreatedAt = Now, UpdatedAt = Now } };
         var actors = new StubActorDirectory();
 
+        // Only the one test below that reads the project's train act needs a
+        // real Runners and IAuthService wired in - every other test here
+        // leaves IssuesController's own fallback null, so it records nothing
+        // and asks the caller nothing extra.
+        Runners? runners = null;
+        IAuthService? keys = null;
+        if (withTrainActs)
+        {
+            runners = new Runners(
+                Microsoft.Extensions.Options.Options.Create(new HatchOptions()),
+                Microsoft.Extensions.Options.Options.Create(new AuthOptions()),
+                new StubHatchRevision());
+            keys = new AuthService(
+                new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options),
+                Microsoft.Extensions.Options.Options.Create(new AuthOptions()), time, Microsoft.Extensions.Logging.Abstractions.NullLogger<AuthService>.Instance);
+        }
+
         return new Harness
         {
             Db = db,
             Caller = caller,
             Controller = new IssueWaitingPullRequestController(db, actors, TestClaims.With(), caller, time),
-            Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
+            Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors), runners: runners, keys: keys),
             Contribution = new IssueContributionController(db, actors, TestClaims.With(), caller, time),
             Thread = new IssueThreadController(db, caller, time),
             Time = time,

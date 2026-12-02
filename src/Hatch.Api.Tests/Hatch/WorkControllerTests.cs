@@ -15099,6 +15099,177 @@ public class WorkControllerTests
         Assert.IsType<NotFoundResult>((await h.Work.LandedWork("AER-404", default)).Result);
     }
 
+    // ---- The project's train act (HA-2948) ----
+
+    [Fact]
+    public async Task MergedWork_SayingItMadeTheMerge_RecordsTheAct()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+
+        await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one", MadeMerge: true), default);
+
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("hatch-loop", project.TrainActBy);
+        Assert.Equal(TrainActKinds.Merged, project.TrainActKind);
+        Assert.Equal(issue.Id, project.TrainActIssueId);
+        Assert.Equal(Now, project.TrainActAt);
+    }
+
+    [Fact]
+    public async Task MergedWork_ReportingAMergeItDidNotMake_RecordsNothing()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+
+        await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
+
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Null(project.TrainActBy);
+    }
+
+    /// <summary>A loop built before HA-2948 sends only the two-argument constructor, which is this same request.</summary>
+    [Fact]
+    public async Task MergedWork_FromALoopThatPredatesTheField_RecordsNothing()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+
+        await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
+
+        Assert.Null((await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId)).TrainActBy);
+    }
+
+    [Fact]
+    public async Task MergedWork_NamesTheCallingKey_EvenWhenTheBodyNamesAnotherRunner()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        h.Caller.Key = new EfApiKey { Name = "the-actual-caller", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now };
+
+        await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "a-different-runner", MadeMerge: true), default);
+
+        Assert.Equal("the-actual-caller", (await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId)).TrainActBy);
+    }
+
+    [Fact]
+    public async Task PushbackWork_RecordsTheAct()
+    {
+        var h = await NewAsync();
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "its branch conflicts", approved.Id);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await h.VerdictAsync(issue, MergeVerdicts.Conflicted);
+
+        await h.Work.PushbackWork(
+            Key(issue), new PullRequestPushbackRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default);
+
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("hatch-loop", project.TrainActBy);
+        Assert.Equal(TrainActKinds.PushedBack, project.TrainActKind);
+        Assert.Equal(issue.Id, project.TrainActIssueId);
+    }
+
+    [Fact]
+    public async Task LandedWork_RecordsTheAct()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        var issue = await h.FileAsync("story", "direct", h.Review);
+        await h.LandingAsync(issue, Landed, containedBy: Landed);
+        await h.TrunkBuildAsync("main", Landed, BuildVerdicts.Passed);
+
+        await h.Work.LandedWork(Key(issue), default);
+
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("hatch-loop", project.TrainActBy);
+        Assert.Equal(TrainActKinds.Landed, project.TrainActKind);
+        Assert.Equal(issue.Id, project.TrainActIssueId);
+    }
+
+    [Fact]
+    public async Task TrainAct_TwoRunnersOneElected_TheOtherActingTwiceKeepsItsFirstActsTime_AndTheElectedOneClearsIt()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var elected = await h.AddKeyAsync(RunnerName());
+        await h.AddSessionAsync(elected, "here:/elected", remotes: "git@example.com:o/r.git", at: h.Time.GetUtcNow());
+
+        // Ten seconds older, so the tie-break (oldest FirstSeenAt) elects it -
+        // and every advance below stays well inside the 90-second liveness
+        // window, so neither session goes stale mid-test. AddSessionAsync's
+        // own "at" defaults to this file's fixed Now constant, not the
+        // harness's own clock, so it has to be given explicitly here or both
+        // sessions tie and the tie-break falls to a random GUID's ordering.
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        var other = await h.AddKeyAsync(RunnerName());
+        await h.AddSessionAsync(other, "here:/other", remotes: "git@example.com:o/r.git", at: h.Time.GetUtcNow());
+
+        var merges = await AddMergeColumnAsync(h);
+        var issueOne = await h.FileAsync("task", "its branch conflicts", merges);
+        await h.SetPullRequestAsync(issueOne, "https://example.com/o/r/pull/1");
+        await h.VerdictAsync(issueOne, MergeVerdicts.Conflicted);
+        h.Caller.Key = other;
+        await h.Work.PushbackWork(Key(issueOne), new PullRequestPushbackRequest("https://example.com/o/r/pull/1", "somewhere:/one"), default);
+
+        var afterFirst = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal(other.Name, afterFirst.TrainActBy);
+        Assert.False(afterFirst.TrainActElected);
+        var firstActAt = h.Time.GetUtcNow();
+        Assert.Equal(firstActAt, afterFirst.TrainOffElectionSince);
+
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        var issueTwo = await h.FileAsync("task", "its branch conflicts too", merges);
+        await h.SetPullRequestAsync(issueTwo, "https://example.com/o/r/pull/2");
+        await h.VerdictAsync(issueTwo, MergeVerdicts.Conflicted);
+        await h.Work.PushbackWork(Key(issueTwo), new PullRequestPushbackRequest("https://example.com/o/r/pull/2", "somewhere:/one"), default);
+
+        var afterSecond = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.False(afterSecond.TrainActElected);
+        Assert.Equal(firstActAt, afterSecond.TrainOffElectionSince);
+
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        var issueThree = await h.FileAsync("task", "its branch conflicts, elected", merges);
+        await h.SetPullRequestAsync(issueThree, "https://example.com/o/r/pull/3");
+        await h.VerdictAsync(issueThree, MergeVerdicts.Conflicted);
+        h.Caller.Key = elected;
+        await h.Work.PushbackWork(Key(issueThree), new PullRequestPushbackRequest("https://example.com/o/r/pull/3", "somewhere:/one"), default);
+
+        var afterElected = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.True(afterElected.TrainActElected);
+        Assert.Null(afterElected.TrainOffElectionSince);
+    }
+
+    [Fact]
+    public async Task BroughtCurrent_RecordsTheAct()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "merges", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "its branch is behind", merges.Id);
+        var runnersService = new Runners(
+            Options.Create(new HatchOptions()), Options.Create(new global::Hatch.Api.Services.Auth.AuthOptions()), new StubHatchRevision());
+
+        await new BroughtCurrentController(h.Db, h.Caller, h.Time, runnersService, h.Keys)
+            .PutBroughtCurrent(Key(issue), new BroughtCurrentRequest("main", new string('a', 40), "host:/checkout"), default);
+
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("hatch-loop", project.TrainActBy);
+        Assert.Equal(TrainActKinds.BroughtCurrent, project.TrainActKind);
+        Assert.Equal(issue.Id, project.TrainActIssueId);
+    }
+
     // ---- Closed: a runner reporting that the recorded pull request closed without merging ----
 
     [Fact]
