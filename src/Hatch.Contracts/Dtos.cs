@@ -55,6 +55,7 @@ namespace Hatch.Contracts;
 /// <param name="AllowsUnsignedCommitsBy">Who last changed <paramref name="AllowsUnsignedCommits"/>, or null until the first change - see <see cref="EfHatchProject.AllowsUnsignedCommitsBy"/>.</param>
 /// <param name="AllowsUnsignedCommitsAt">When <paramref name="AllowsUnsignedCommits"/> was last changed, or null until the first change - see <see cref="EfHatchProject.AllowsUnsignedCommitsAt"/>.</param>
 /// <param name="LastIssueNumber">The highest issue number this project has handed out, or 0 for none. Never lowered when an issue is deleted - see <see cref="EfHatchProject.NextIssueNumber"/>.</param>
+/// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -74,7 +75,8 @@ public record ProjectDto(
     string Priority = ProjectPriorities.Normal, string? PriorityBy = null, DateTimeOffset? PriorityAt = null,
     bool FilesContributions = false, string? FilesContributionsBy = null, DateTimeOffset? FilesContributionsAt = null,
     bool AllowsUnsignedCommits = true, string? AllowsUnsignedCommitsBy = null, DateTimeOffset? AllowsUnsignedCommitsAt = null,
-    int LastIssueNumber = 0)
+    int LastIssueNumber = 0,
+    ProjectTrainActDto? TrainDriver = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1732,6 +1734,14 @@ public record IssueCreateRequest(
 /// neither a key nor a person is refused. At most
 /// <see cref="EfHatchIssue.MaxSpecificationLength"/> characters.
 /// </param>
+/// <param name="OpenedWaitingPullRequest">
+/// True when this patch's <paramref name="PullRequestUrl"/> is the one the
+/// calling runner itself just opened from the issue's own waiting pull
+/// request text - never a person's <c>hatch pr</c>, and never a bulk edit,
+/// which leaves it absent. Records nothing unless the issue in fact had a
+/// waiting pull request at the moment this patch lands. See
+/// <see cref="TrainActKinds.OpenedPullRequest"/>.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -1745,7 +1755,8 @@ public record IssuePatchRequest(
     bool? MoveDescendants,
     bool WipOverride = false,
     string? FiledFromKey = null,
-    string? Specification = null);
+    string? Specification = null,
+    bool? OpenedWaitingPullRequest = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The
@@ -5752,7 +5763,14 @@ public record MergeCheckRequest(
 /// </summary>
 /// <param name="Url">The pull request the runner read as merged, compared against the one recorded on the issue.</param>
 /// <param name="Runner">The checkout that read it - <c>host:/path/to/checkout</c>, as <see cref="ClaimRequest.Runner"/> is. Not validated or persisted; it rides the body for shape parity with the requests that do use it.</param>
-public record PullRequestMergedRequest(string Url, string Runner);
+/// <param name="MadeMerge">
+/// True when the calling runner is the one that called <c>gh pr merge</c> for
+/// this pull request - never when it only saw the merge on the forge. Absent
+/// or false records nothing on the project's <see cref="ProjectTrainActDto"/>,
+/// which is the loop's own distinction and not a person's: a merge clicked by
+/// hand on the forge also leaves this absent. See <see cref="TrainActKinds.Merged"/>.
+/// </param>
+public record PullRequestMergedRequest(string Url, string Runner, bool? MadeMerge = null);
 
 /// <summary>
 /// A runner reporting that the pull request recorded on an issue closed
@@ -5946,6 +5964,48 @@ public static class MergeStates
 
     public static readonly IReadOnlyList<string> All = [Clean, Blocked, Behind, Dirty, Unstable, Draft, Unknown];
 }
+
+/// <summary>
+/// The five acts a project's merge train records on its own row - see
+/// <see cref="ProjectTrainActDto"/> and <c>TrainActs.RecordAsync</c>. The
+/// values are the wire spellings.
+/// </summary>
+public static class TrainActKinds
+{
+    /// <summary>A pull request merged - <c>POST /work/{key}/merged</c>, only when the caller made the merge itself.</summary>
+    public const string Merged = "merged";
+
+    /// <summary>A branch brought current from the trunk - <c>PUT /issues/{key}/brought-current</c>.</summary>
+    public const string BroughtCurrent = "brought-current";
+
+    /// <summary>A branch pushed back to review - <c>POST /work/{key}/pushback</c>.</summary>
+    public const string PushedBack = "pushed-back";
+
+    /// <summary>A waiting pull request opened - <c>PATCH /issues/{key}</c>, only when the caller opened it from its own waiting text.</summary>
+    public const string OpenedPullRequest = "opened-pull-request";
+
+    /// <summary>A ticket landed on the trunk with no pull request - <c>POST /work/{key}/landed</c>.</summary>
+    public const string Landed = "landed";
+}
+
+/// <summary>
+/// A project's merge train's own last driver act - who did it, what it was,
+/// on which ticket and when - and whether that runner was the project's
+/// elected driver at the time. Null on <see cref="ProjectDto.TrainDriver"/>
+/// for a project nobody has acted on.
+/// </summary>
+/// <param name="Runner">The calling key's name, never a name a request body carries.</param>
+/// <param name="Act">One of <see cref="TrainActKinds"/>.</param>
+/// <param name="IssueKey">The ticket the act was on, or null where the issue no longer resolves to a key.</param>
+/// <param name="At">When the act happened.</param>
+/// <param name="Elected">Whether <paramref name="Runner"/> was this project's elected driver at that moment.</param>
+/// <param name="OffElectionSince">
+/// The start of the current unbroken run of acts by runners that were not
+/// elected, or null while the latest act was by the elected driver, or while
+/// nobody has acted.
+/// </param>
+public record ProjectTrainActDto(
+    string Runner, string Act, string? IssueKey, DateTimeOffset At, bool Elected, DateTimeOffset? OffElectionSince);
 
 /// <summary>What a forge says the reviews on a pull request add up to. The values are the wire spellings, hyphens included.</summary>
 public static class ReviewDecisions

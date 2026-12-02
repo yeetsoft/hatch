@@ -115,7 +115,11 @@ public sealed class WaitingPullRequestOpener
         IssueDto? recorded;
         try
         {
-            recorded = await runtime.Board.PatchAsync(key, PullRequestRepair.Patch(url), ct);
+            // Unlike PullRequestRepair.Patch's own call, used to put a pull
+            // request right rather than to open one - this is the one patch
+            // that gets the flag, so the board's merge-train record names only
+            // what this runner opened from its own waiting text.
+            recorded = await runtime.Board.PatchAsync(key, PullRequestRepair.Patch(url) with { OpenedWaitingPullRequest = true }, ct);
         }
         catch (HatchException e)
         {

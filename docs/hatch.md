@@ -443,6 +443,23 @@ first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
 A project may
 also carry an uploaded logo, in its own table — see [Logo](#logo).
 
+Six more hold its merge train's last driver act — see [the merge train](#the-merge-train)
+for the five acts and the calls that write them, and `TrainActs.RecordAsync`
+(`Modules/Hatch/TrainActs.cs`) for the one writer. `TrainActBy` (the calling
+key's name, never a name a request body carries) and `TrainActKind` (one of
+`TrainActKinds.Merged/BroughtCurrent/PushedBack/OpenedPullRequest/Landed`) are
+null together, until the first act. `TrainActIssueId` names the issue the act
+was on, no foreign key - the same reason `TrainWatchedIssueId` carries none -
+and `TrainActAt` is when. `TrainActElected` is whether `TrainActBy` was the
+project's elected driver, `Runners.ProjectDriversAsync`, at that moment.
+`TrainOffElectionSince` is the start of the current unbroken run of acts by
+runners that were not elected - null while that run is empty, including every
+project nobody has acted on - and is cleared the moment an elected runner's
+act lands. All six are read back as `ProjectDto.TrainDriver`, a
+`ProjectTrainActDto` or null, on `GET /projects` alone; nothing else reads
+them, and a scoped caller's filtered project list already hides what it may
+not see.
+
 An owner alone sets how a project's work lands. `Landing`, `ChecksRequired` and
 `OnePullRequest` are written through `PUT /projects/{id}/landing`
 (`ProjectsController.PutLanding`) and nowhere else; `PATCH /projects/{id}`
@@ -8669,6 +8686,31 @@ none stored, the one entry). The trunk is the repository's base branch, else
 
 It asks nothing of a person, edits neither the title nor the body, and with no
 driver the text waits.
+
+**The board records who last drove.** Five acts, each one write, on
+`EfHatchProject`'s own row - see [Project](#project) for the six fields and
+`TrainActs.RecordAsync` (`Modules/Hatch/TrainActs.cs`) for the one writer
+every call site shares: `POST /work/{key}/merged`, only when the body says
+`MadeMerge: true`, which `MergeTrain.MergeApprovedAsync` sends and
+`ReadPullRequestsAsync`'s own report of a merge it only saw does not; `PUT
+/issues/{key}/brought-current`; `POST /work/{key}/pushback`; `POST
+/work/{key}/landed`; and `PATCH /issues/{key}`, only when the body says
+`OpenedWaitingPullRequest: true` and the issue in fact held a waiting pull
+request at that moment - `WaitingPullRequestOpener.OpenOneAsync` sends it on
+the one patch that opens from the text, `PullRequestRepair.Patch` (used both
+to put a misplaced pull request right and to file an outside one) never
+does, and neither does `hatch pr`. The runner named is always the calling
+key's own name, `ICallerIdentity.ActorNameAsync`, whatever a request body's
+own `Runner` field says - the same name every one of these calls already
+writes as its event's actor. Each write also reads `Runners.ProjectDriversAsync`
+fresh to say whether that runner was the project's elected driver at that
+moment, and keeps or clears `TrainOffElectionSince` accordingly. A merge a
+person clicked on the forge, and a merge or a pull-request open a loop built
+before this change reports, write nothing: the five calls above are the only
+way in, and an older loop simply never sends the two new fields. The record
+is read back as `ProjectDto.TrainDriver` on `GET /projects`, null for a
+project nobody has acted on - nothing else reads it, and HA-2949 and HA-2950
+are built to read it rather than work any of this out for themselves.
 
 #### Landing on the trunk
 

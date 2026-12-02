@@ -34,6 +34,12 @@ public class WorkController(
     private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners);
 
     /// <summary>
+    /// Null with no key service to elect against - the same guard
+    /// <see cref="TrainNotesAsync"/> reads before <see cref="Runners.DrivesAsync"/>.
+    /// </summary>
+    private readonly TrainActs? _trainActs = keys is null ? null : new TrainActs(db, runners, keys);
+
+    /// <summary>
     /// The issue an unattended run should pick up: the top of the rightmost
     /// column that still has work an agent may do.
     ///
@@ -1282,6 +1288,13 @@ public class WorkController(
             Payload = JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, to, ("merged", true))),
             At = now,
         });
+
+        // Only the runner that called gh pr merge itself, never one that only
+        // saw the merge on the forge or a merge a person clicked - see
+        // PullRequestMergedRequest.MadeMerge.
+        if (request.MadeMerge == true && _trainActs is not null)
+            await _trainActs.RecordAsync(issue.Project!, actor, TrainActKinds.Merged, issue.Id, now, ct);
+
         issue.Rank = await ranks.BottomAsync(to.Id, ct);
         issue.StatusId = to.Id;
         issue.ClosedAt = Columns.ClosedAt(from, to, now, issue.ClosedAt);
@@ -1437,6 +1450,9 @@ public class WorkController(
             CreatedAt = now,
         });
 
+        if (_trainActs is not null)
+            await _trainActs.RecordAsync(issue.Project!, actor, TrainActKinds.PushedBack, issue.Id, now, ct);
+
         issue.Rank = await ranks.BottomAsync(review.Id, ct);
         issue.StatusId = review.Id;
         issue.ClosedAt = Columns.ClosedAt(from, review, now, issue.ClosedAt);
@@ -1518,6 +1534,9 @@ public class WorkController(
             Body = LandingWork.Comment(repositories, landings, trunkBuilds),
             CreatedAt = now,
         });
+
+        if (_trainActs is not null)
+            await _trainActs.RecordAsync(issue.Project, actor, TrainActKinds.Landed, issue.Id, now, ct);
 
         issue.Rank = await ranks.BottomAsync(to.Id, ct);
         issue.StatusId = to.Id;

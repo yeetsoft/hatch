@@ -832,7 +832,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 try
                 {
                     result = await runtime.QuietBoard.MergedAsync(
-                        issue.Key, new PullRequestMergedRequest(url, runtime.RunnerName), ct);
+                        issue.Key, new PullRequestMergedRequest(url, runtime.RunnerName, MadeMerge: true), ct);
                 }
                 catch (HatchException e)
                 {

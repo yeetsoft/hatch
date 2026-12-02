@@ -109,7 +109,12 @@ public sealed partial class MergeTrainTests
         Assert.Equal(written.Title, opened.Title);
         Assert.Equal(written.Body, opened.Body);
 
-        Assert.Equal(WaitingUrl, Assert.Single(Patches(rig)).Read<IssuePatchRequest>().PullRequestUrl);
+        var patch = Assert.Single(Patches(rig)).Read<IssuePatchRequest>();
+        Assert.Equal(WaitingUrl, patch.PullRequestUrl);
+        // The board's record of who last drove names this patch, since it is
+        // the loop recording what it opened from the issue's own waiting text
+        // - HA-2948.
+        Assert.True(patch.OpenedWaitingPullRequest);
         Assert.Equal(WaitingUrl, board.Url);
         Assert.Null(board.Waiting);
 
@@ -174,7 +179,11 @@ public sealed partial class MergeTrainTests
         await rig.RunAsync();
 
         Assert.Empty(rig.H.Forge.Opened);
-        Assert.Equal(RepairUrl, Assert.Single(Patches(rig)).Read<IssuePatchRequest>().PullRequestUrl);
+        var patch = Assert.Single(Patches(rig)).Read<IssuePatchRequest>();
+        Assert.Equal(RepairUrl, patch.PullRequestUrl);
+        // Putting a misplaced pull request right is not opening one - the
+        // board's record of who last drove names nothing for it (HA-2948).
+        Assert.Null(patch.OpenedWaitingPullRequest);
         Assert.Equal(RepairUrl, board.Url);
         Assert.Null(board.Waiting);
         Assert.Contains(RepairUrl, Assert.Single(Comments(rig)).Read<CommentCreateRequest>().Body);
