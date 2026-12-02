@@ -66,6 +66,10 @@ public static class Prompt
 
         if (work.Ambition is { Principles.Count: > 0 } ambition) lines.AddRange(Principles(ambition));
 
+        if (work.SinceBreakdown?.DescriptionWas is { } descriptionWas
+            && TextChange.Compare(descriptionWas, issue.Description) is { } descriptionChange)
+            lines.AddRange(DescriptionChanged(descriptionChange, key));
+
         if (work.Answering is { } answering) lines.AddRange(QuestionToAnswer(answering, work.IssueUrl, key));
         if (work.Changing is { } changing) lines.AddRange(ChangeToWorkOut(changing, work.IssueUrl, key));
         if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping, key));
@@ -630,6 +634,9 @@ public static class Prompt
     /// <summary>The most bytes the last-check section spends on findings.</summary>
     public const int MaxCheckFindingsSectionBytes = 40 * 1024;
 
+    /// <summary>The most bytes the changed-description section spends on the change itself.</summary>
+    public const int MaxChangeSectionBytes = 40 * 1024;
+
     /// <summary>
     /// The facts of the failing build the playbook is about: for each repository,
     /// the branch and the sha; for each failing check, its name and link, and the
@@ -727,6 +734,62 @@ public static class Prompt
         yield return fence;
         foreach (var line in findings.ReplaceLineEndings("\n").Split('\n')) yield return line;
         yield return fence;
+        yield return "";
+    }
+
+    /// <summary>
+    /// The words a person removed from the description, and the words they added,
+    /// since the Specification was written from it. The board sends the text the
+    /// Specification was written from, so a description edited three times is one
+    /// change here, from that text to the text as it now reads.
+    /// </summary>
+    /// <remarks>
+    /// Capped: past <see cref="MaxChangeSectionBytes"/> the lines that fit are
+    /// printed, and the rest are counted and left to the issue's events.
+    /// </remarks>
+    private static IEnumerable<string> DescriptionChanged(IReadOnlyList<string> change, string key)
+    {
+        var shown = new List<string>();
+        var spent = 0;
+        foreach (var line in change)
+        {
+            var size = System.Text.Encoding.UTF8.GetByteCount(line) + 1;
+            if (spent + size > MaxChangeSectionBytes) break;
+            spent += size;
+            shown.Add(line);
+        }
+
+        yield return "## The description has changed";
+        yield return "";
+        yield return "The person's description has changed since the Specification above was written from it.";
+        yield return "Words marked `[-like this-]` were taken out. Words marked `{+like this+}` were put in.";
+        yield return "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.";
+        yield return "";
+
+        if (shown.Count > 0)
+        {
+            yield return "The change, from the text the Specification was written from to the text as it now reads:";
+            yield return "";
+
+            // A fence longer than any run of backticks in the change, so a
+            // description that contains a fence cannot end the block early.
+            var fence = new string('`', Math.Max(3, LongestBackticks(string.Join("\n", shown)) + 1));
+            yield return fence;
+            foreach (var line in shown) yield return line;
+            yield return fence;
+            yield return "";
+        }
+
+        if (shown.Count < change.Count)
+        {
+            var left = change.Count - shown.Count;
+            yield return $"_{left} {(left == 1 ? "line" : "lines")} of the change left out: this section is at its size cap._";
+            yield return $"`hatch api GET /api/issues/{key}/events` holds every version of the description.";
+            yield return "";
+        }
+
+        yield return $"Bring the Specification in line with the description as it now reads. `hatch show {key}` prints the description whole.";
+        yield return "Where the change contradicts something the Specification records as decided, ask with `hatch ask` and stop.";
         yield return "";
     }
 
