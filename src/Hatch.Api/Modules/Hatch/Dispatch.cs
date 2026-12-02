@@ -1034,7 +1034,8 @@ public sealed class Dispatch(
 
     /// <summary>A beat as a peer: here, running, and has budget left - the filter every peer read has always drawn.</summary>
     private static bool IsLiveBeat(EfHatchRunner beat, DateTimeOffset now, DateTimeOffset liveSince) =>
-        beat.LastSeenAt >= liveSince
+        beat.RetiredAt == null
+        && beat.LastSeenAt >= liveSince
         && beat.Kind == EfHatchRunner.LoopKind
         && beat.State == EfHatchRunner.Running
         && (beat.ExhaustedUntil == null || beat.ExhaustedUntil <= now)
@@ -1416,7 +1417,7 @@ public sealed class Dispatch(
     public sealed record ReadyPeer(string Id, string Name, string Where, DateTimeOffset LastSeenAt);
 
     /// <summary>One runner <see cref="Runner.JoinAsync"/> knows of at all, live or not, and the newest of its beat's or any of its sessions' heartbeats.</summary>
-    public sealed record KnownRunner(string Name, DateTimeOffset LastSeenAt);
+    public sealed record KnownRunner(string Name, DateTimeOffset? LastSeenAt);
 
     /// <summary>
     /// <see cref="ReadyBoardAsync"/>'s answer: every ready step the board holds,
@@ -1496,15 +1497,7 @@ public sealed class Dispatch(
             ? await Runner.JoinAsync(db, keys, ct, load?.RunnerConfigsByKeyId)
             : (await db.LegacyRunners.AsNoTracking().ToListAsync(ct)).Select(r => new Runner(null, null, r)).ToList();
 
-        return joined.Select(r =>
-        {
-            var at = r.Beat?.LastSeenAt;
-            if (r.Sessions is not null)
-                foreach (var session in r.Sessions)
-                    if (at is null || session.LastSeenAt > at) at = session.LastSeenAt;
-
-            return new KnownRunner(r.Name, at ?? r.LastSeenAt);
-        }).ToList();
+        return joined.Select(r => new KnownRunner(r.Name, r.LastSeenAt)).ToList();
     }
 
     /// <summary>

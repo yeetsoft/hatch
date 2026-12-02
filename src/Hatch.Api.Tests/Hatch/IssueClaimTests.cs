@@ -2844,6 +2844,42 @@ public class IssueClaimTests
         Assert.Equal(ghostSeenAt, (await h.RunnerAsync("ghost")).LastSeenAt);
     }
 
+    private const string OtherWhere = "somewhere:/checkouts/other";
+
+    [SkippableFact]
+    public async Task ABeat_LeavesTheKeysRowAtAnotherCheckoutAlone()
+    {
+        await using var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = LiveLoopKey();
+        var quietSeenAt = Now.AddHours(-1);
+        await h.AddRunnerAsync("live-loop", quietSeenAt, where: OtherWhere);
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue, SharedWhere);
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await BeatAsync(h, issue, token, null, null);
+
+        Assert.Equal(quietSeenAt, (await h.RunnerAsync("live-loop")).LastSeenAt);
+    }
+
+    [SkippableFact]
+    public async Task AReleaseWithTheToken_LeavesTheKeysRowAtAnotherCheckoutAlone()
+    {
+        await using var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = LiveLoopKey();
+        var quietSeenAt = Now.AddHours(-1);
+        await h.AddRunnerAsync("live-loop", quietSeenAt, where: OtherWhere);
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue, SharedWhere);
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.Claims.ReleaseClaim(issue, token, default);
+
+        Assert.Equal(quietSeenAt, (await h.RunnerAsync("live-loop")).LastSeenAt);
+    }
+
     [SkippableFact]
     public async Task ABeatWhoseClaimedByNamesNoRow_TouchesNothing()
     {
@@ -3182,12 +3218,13 @@ public class IssueClaimTests
         await h.BindRepositoryAsync("https://example.com/o/r");
         h.Caller.Person = null;
         h.Caller.Key = ElderKey();
-        await h.AddRunnerAsync("elder", Now, firstSeenAt: Now.AddDays(-1), remotes: "example.com/o/r");
+        // Elder's row sits at the checkout the claim is taken at: a claim
+        // heartbeat bumps the holder's row at that checkout and no other (a
+        // row at another checkout is covered by the "LeavesTheKeysRowAtAnother
+        // CheckoutAlone" tests).
+        await h.AddRunnerAsync("elder", Now, where: Runner, firstSeenAt: Now.AddDays(-1), remotes: "example.com/o/r");
         await h.AddRunnerAsync("younger", Now, remotes: "example.com/o/r");
         var issue = await h.FileAsync();
-        // The checkout the claim is taken at, not elder's own Where - a claim
-        // heartbeat finds its holder by ClaimedBy alone, so this proves the
-        // touch is not secretly riding on the two happening to match.
         var token = await h.TakeAsync(issue, Runner);
 
         for (var i = 0; i < 5; i++)

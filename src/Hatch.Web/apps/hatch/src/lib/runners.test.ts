@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acceleratorLabel,
+  heardPhrase,
   activityParts,
   activityWords,
   boundsChanged,
@@ -191,6 +192,20 @@ describe('runnerActivity', () => {
 
   it('reads a heartbeat it cannot parse as gone rather than as fine', () => {
     expect(runnerActivity(runner({ lastSeenAt: 'the other day' }), NOW)).toBe('gone');
+  });
+
+  it('reads a runner never heard from as gone, whatever its key has done since', () => {
+    // A null `lastSeenAt` is a key with no heartbeat and no session: there is no
+    // loop word to date, and the key calling the board is not a loop beating.
+    expect(runnerActivity(runner({ lastSeenAt: null }), NOW)).toBe('gone');
+    expect(runnerActivity(runner({ lastSeenAt: null, lastUsedAt: at(-1000) }), NOW)).toBe('gone');
+    expect(runnerActivity(runner({ lastSeenAt: null, claimKey: 'AER-12' }), NOW)).toBe('gone');
+  });
+
+  it('says a runner never heard from was never heard from', () => {
+    expect(heardPhrase(null, NOW)).toBe('never heard from');
+    expect(heardPhrase(at(-3 * 60 * 1000), NOW)).toBe('3 minutes ago');
+    expect(runnerStrip([runner({ lastSeenAt: null })], NOW)[0]).toMatchObject({ gone: true, ago: 'never heard from' });
   });
 
   it('names the ticket in the words on the row', () => {

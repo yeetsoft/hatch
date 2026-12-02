@@ -126,7 +126,7 @@ public sealed class ReadyNoRunnerCheck(HatchContext db, ReadyWork work, IOptions
         {
             evidence.Add(new GooseFindingEvidence("live runners", "no runner is live"));
             foreach (var runner in knownRunners.OrderBy(r => r.Name, StringComparer.Ordinal))
-                evidence.Add(new GooseFindingEvidence(runner.Name, runner.LastSeenAt.ToString("O")));
+                evidence.Add(new GooseFindingEvidence(runner.Name, runner.LastSeenAt?.ToString("O") ?? "never"));
         }
         else
         {
