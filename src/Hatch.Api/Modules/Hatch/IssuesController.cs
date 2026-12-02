@@ -590,6 +590,7 @@ public class IssuesController(
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
         if (await DescriptionRefusal(request.Description, issue, ct) is { } notAPersonDescription) return notAPersonDescription;
+        if (await TitleRefusal(request.Title, issue, ct) is { } notAPersonTitle) return notAPersonTitle;
 
         if (Invalid(request.Title?.Trim(), request.Description, request.Type, required: false, specification: request.Specification?.Trim()) is { } invalid)
             return BadRequest(invalid);
@@ -1712,6 +1713,28 @@ public class IssuesController(
     private async Task<ObjectResult?> DescriptionRefusal(string? description, EfHatchIssue issue, CancellationToken ct) =>
         description is not null && description != issue.Description && await caller.IsProgramAsync(ct)
             ? new ObjectResult("changing an issue's description is a person's call, not an agent's - a session writes \"specification\"")
+            {
+                StatusCode = StatusCodes.Status403Forbidden,
+            }
+            : null;
+
+    /// <summary>
+    /// A person, not a key, when the issue's title is locked. A person who locks
+    /// a title has made it theirs, so a key never retitles it - not even a
+    /// stand-in (<see cref="EfHatchIssue.TitleStandIn"/>). Only at
+    /// <see cref="TitleLevels.Locked"/>: at rewrite and tidy the session is
+    /// trusted with the title, and a person is never refused, whatever the level.
+    /// Fires only on a title the edit would actually change, compared the way
+    /// <see cref="StageEditAsync"/> compares it - trimmed, a blank one ignored -
+    /// so a key that sends the held title back, padded or not, is not refused.
+    /// Placed after the load, so a key that cannot see the issue still gets 404,
+    /// and before anything is staged, so a refusal writes nothing.
+    /// </summary>
+    private async Task<ObjectResult?> TitleRefusal(string? title, EfHatchIssue issue, CancellationToken ct) =>
+        issue.TitleLevel == TitleLevels.Locked
+        && title?.Trim() is { Length: > 0 } sent && sent != issue.Title
+        && await caller.IsProgramAsync(ct)
+            ? new ObjectResult("this issue's title is locked - changing it is a person's call, not an agent's")
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             }

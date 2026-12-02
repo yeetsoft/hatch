@@ -1220,9 +1220,15 @@ names - a person's call, never a key's, the same reach as Local model
 key is `403` before the issue is looked up. An unknown name is `400`, naming the
 three. Sending the level the issue already holds writes nothing, adds no event
 and leaves `UpdatedAt` where it was; a change writes `title_level_changed` with
-`{ from, to }`, each one of the three names, and sets `UpdatedAt`. **Nothing
-keeps to the level yet**: no retitle is refused and no session is told. It is
-stored, served and shown, in `hatch show` as a `title level:` line.
+`{ from, to }`, each one of the three names, and sets `UpdatedAt`. **Only `locked` is kept to, and only by the API**: `PatchIssue` calls
+`TitleRefusal` after the load and before anything is staged, and a key that sends a
+different title (trimmed, a blank one ignored - the comparison `StageEditAsync` makes)
+to a locked issue is `403`, "this issue's title is locked - changing it is a person's
+call, not an agent's", with nothing written. A held title sent back is not refused, a
+person never is (and leaves the level locked), a locked stand-in still refuses a key,
+and at `rewrite` and `tidy` nothing is refused: the API judges locked alone, and the
+bulk edit takes no title. `TitleWriteAuditTests` lists every line that retitles an
+existing issue. No session is told the level yet. It is stored, served and shown, in `hatch show` as a `title level:` line.
 
 **An issue marks a title the board made up itself.** `TitleStandIn` is a boolean
 column, false by default, true on an issue the board filed under a title it
