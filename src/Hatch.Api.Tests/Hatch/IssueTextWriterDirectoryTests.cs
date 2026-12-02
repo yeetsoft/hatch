@@ -1,6 +1,7 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -71,12 +72,42 @@ public class IssueTextWriterDirectoryTests
     [Theory]
     [InlineData("the board")]
     [InlineData("Hatch")]
-    [InlineData("operator")]
     public async Task TheBoardsOwnNames_AreKeys(string name)
     {
         var directory = await BuildAsync(_ => { });
 
         Assert.Equal(WriterKind.Key, directory.KindOf(name));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task TheUnattributedName_IsNobodys_WhoeverHoldsItToday(bool aPerson, bool aKey)
+    {
+        var directory = await BuildAsync(db =>
+        {
+            if (aPerson) db.Add(NewPerson(CallerIdentity.Unattributed));
+            if (aKey) db.Add(NewKey(CallerIdentity.Unattributed));
+        });
+
+        Assert.Equal(WriterKind.Neither, directory.KindOf(CallerIdentity.Unattributed));
+    }
+
+    [Fact]
+    public async Task TheUnattributedName_IsNobodys_WhereTheLocalPersonGoesByIt()
+    {
+        var directory = await BuildAsync(_ => { }, localFromSetting: CallerIdentity.Unattributed);
+
+        Assert.Equal(WriterKind.Neither, directory.KindOf(CallerIdentity.Unattributed));
+    }
+
+    /// <summary>The sentence a left-whole ticket shows is chosen on this word, so it is the one a history records.</summary>
+    [Fact]
+    public void TheNameTheSentencesKnow_IsTheOneACallerNobodyCanIdentifyGoesBy()
+    {
+        Assert.Equal(CallerIdentity.Unattributed, LeftWholeReasons.UnattributedName);
     }
 
     [Fact]

@@ -797,10 +797,12 @@ which nobody has retitled, prints a `stand-in:` line beside it - `stand-in:     
 title is one the board made up - a session may replace it` - and a ticket the board
 marks false, or sends no mark for, prints nothing. A ticket the board left whole
 prints a `left whole:` line under it, with the reason in words - `left whole:   the
-name "NAME" in its history is no person's and no key's today`, `the name "NAME" in
-its history is both a person's and a key's`, `a person edited the description after
-a session rewrote it` or `its history does not join up` - and against a board that
-sends no reason it prints no line. A ticket in an expedited or paused project also gets a
+name "NAME" in its history is no person's and no key's today`, `part of its history
+was written under "operator", the name Hatch gives a caller it cannot identify`
+(where the name is `operator`), `the name "NAME" in its history is both a person's
+and a key's`, `a person edited the description after a session rewrote it` or `its
+history does not join up` - and against a board that sends no reason it prints no
+line. A ticket in an expedited or paused project also gets a
 `priority:  project <KEY> expedited` or `paused` line after its own, and a
 normal project prints nothing. A ticket whose parent is in a project outside your scope prints `parent:   in a project outside your scope`
 instead of a key, and one with a child there adds `children: some are in a project outside your scope`;

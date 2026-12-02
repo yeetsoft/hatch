@@ -728,6 +728,7 @@ public sealed class IssueCommandsTests
 
     [Theory]
     [InlineData("unknown_writer", "ghost", "the name \"ghost\" in its history is no person's and no key's today")]
+    [InlineData("unknown_writer", "operator", "part of its history was written under \"operator\", the name Hatch gives a caller it cannot identify")]
     [InlineData("shared_name", "Nathan", "the name \"Nathan\" in its history is both a person's and a key's")]
     [InlineData("person_after_session", null, "a person edited the description after a session rewrote it")]
     [InlineData("broken_history", null, "its history does not join up")]

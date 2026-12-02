@@ -135,7 +135,7 @@ A ticket filed before the description and the specification were kept apart held
 
 It ran once, as the board was upgraded and before anything was served. Nobody pressed anything. It read every ticket that holds a description and names no person as its writer, closed ones too, and looked at who wrote each text in turn. The first text counts as written by whoever filed the ticket.
 
-Hatch tells a person's name from a key's by who holds the name today. A name is a person's where a person holds it, and the local person counts when the wall is off. It is a key's where a key holds it, and a revoked key still counts. The board's own names count as keys.
+Hatch tells a person's name from a key's by who holds the name today. A name is a person's where a person holds it, and the local person counts when the wall is off. It is a key's where a key holds it, and a revoked key still counts. The board has two names of its own, `the board` and `Hatch`, and both count as keys. One name is never looked up: `operator`, which a history holds where Hatch could not tell who was writing. A ticket with it in its history is [left whole](#left-whole).
 
 What it did to a ticket depends on what the history said:
 
@@ -152,9 +152,10 @@ No ticket's brief changed. A session is handed the same words it was handed befo
 
 Hatch leaves a ticket whole where its history cannot say who wrote the text. It would not guess, since a wrong guess puts a person's words under Hatch's heading with nobody told. Nothing is wrong with the ticket. It reads as it did before the upgrade.
 
-A ticket left whole says why, in one of four sentences. `hatch show` prints it on a `left whole:` line.
+A ticket left whole says why, in one of these sentences. `hatch show` prints it on a `left whole:` line.
 
 - **The name is no person's and no key's today.** A name in its history, which it prints, belongs to nobody now. It may be a key since renamed or removed.
+- **Part of its history was written under "operator".** That is the name Hatch gives a caller it cannot identify. A person typing with nobody signed in was recorded under it, and so was any other unidentified caller, so Hatch cannot say who wrote. It leaves the ticket whole even where a person or a key goes by that name today.
 - **The name is both a person's and a key's.** A person and a key hold the name, so Hatch cannot say which of them wrote.
 - **A person edited the description after a session rewrote it.** The last words are a person's, but most of them may be a session's. Splitting would move a person's last words out of their description, so it moves nothing.
 - **Its history does not join up.** The history joins up when each edit starts from the text the one before it left, and the last edit left the text the ticket holds. Where a step does not fit, Hatch cannot trust the rest.
@@ -163,6 +164,7 @@ A ticket left whole says why, in one of four sentences. `hatch show` prints it o
 
 - **Edit the description.** This takes the line away, and the text is then what you chose to leave there, as on any ticket. Any way of changing it counts: the edit, a file you attach, or a principle you promote. A change to the specification or the title does not take it away.
 - **Put words back by hand.** The History section lists every text the ticket has held, in its events. Copy the words you want from there into the description or the specification.
+- **On a ticket left whole for "operator".** Where the words are all yours, nothing has to be done: they are where you left them, and an edit of the description takes the line away. Where a session wrote some of them, move those into the specification by hand.
 - **Wait for a split by name.** A ticket left whole for a name may be split later, once a person says whose the name was. That idea is on [the Dream Board](dreams): a person says whether an old name was a person's or a key's, and the tickets left whole for it are split. The board does not do it yet. A ticket left whole for a name keeps that name on it, so those tickets can be found and counted.
 
 ## Keys and numbering

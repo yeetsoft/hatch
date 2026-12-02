@@ -397,12 +397,15 @@ public sealed class IssueCommands(Cli cli)
     };
 
     /// <summary>
-    /// The sentence for a left-whole reason. The four are fixed here and the issue
-    /// page says the same ones. A reason this command does not know is given as it
-    /// came, so a newer board's reason is not hidden.
+    /// The sentence for a left-whole reason. They are fixed here - one for each of
+    /// the four, and one for the name Hatch gives a caller it cannot identify - and
+    /// the issue page says the same ones. A reason this command does not know is
+    /// given as it came, so a newer board's reason is not hidden.
     /// </summary>
     private static string LeftWholeSentence(string reason, string? name) => reason switch
     {
+        LeftWholeReasons.UnknownWriter when name == LeftWholeReasons.UnattributedName =>
+            $"part of its history was written under \"{name}\", the name Hatch gives a caller it cannot identify",
         LeftWholeReasons.UnknownWriter => $"the name \"{name}\" in its history is no person's and no key's today",
         LeftWholeReasons.SharedName => $"the name \"{name}\" in its history is both a person's and a key's",
         LeftWholeReasons.PersonAfterSession => "a person edited the description after a session rewrote it",

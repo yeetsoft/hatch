@@ -1388,7 +1388,10 @@ page, under "Tickets filed before the texts were kept apart".
   issue names its description's writer, that settles the last text. A name is a
   person's where a row of People holds it, or where it is the local person's with
   the wall off; a key's where a row of ApiKeys holds it, revoked too, or where it is
-  one of the board's three names; both is `shared_name`, neither `unknown_writer`.
+  one of the board's two names, `the board` and `Hatch`; both is `shared_name`,
+  neither `unknown_writer`. `operator` (`CallerIdentity.Unattributed`) is never
+  looked up and is always neither: it is what a history records for a caller Hatch
+  could not identify, a person typing with nobody signed in among them.
 - **The five answers.** `TextWriting.PersonsText`: the description stays and
   names the person. `KeysText`: the description is emptied, the text becomes the
   Specification and names the key. `Split`: the person's last text is the

@@ -177,6 +177,7 @@ describe('the line on a ticket left whole', () => {
 
   const cases: Array<[string, string | null, string]> = [
     ['unknown_writer', 'Nell', 'the name "Nell" in its history is no person\'s and no key\'s today'],
+    ['unknown_writer', 'operator', 'part of its history was written under "operator", the name Hatch gives a caller it cannot identify'],
     ['shared_name', 'Nell', 'the name "Nell" in its history is both a person\'s and a key\'s'],
     ['person_after_session', null, 'a person edited the description after a session rewrote it'],
     ['broken_history', null, 'its history does not join up'],

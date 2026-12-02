@@ -165,6 +165,60 @@ public class IssueTextHistoryTests
         Assert.Equal(new TextWriting.CannotSay("unknown_writer", "Ghost"), result);
     }
 
+    // ---- The name of a caller nobody could identify ----
+
+    /// <summary>The three histories a ticket typed with nobody signed in can come to.</summary>
+    public static TheoryData<string> UnattributedHistories => new() { "only", "rewritten", "edited" };
+
+    private static (IssueHeldTexts Issue, RedescribedEvent[] Events) Unattributed(string history) => history switch
+    {
+        "only" => (Issue("typed", "operator"), []),
+        "rewritten" => (Issue("rewritten", "operator"), [Edit("Claude", "typed", "rewritten")]),
+        _ => (Issue("edited", "Ada"), [Edit("operator", "filed", "edited")]),
+    };
+
+    [Theory]
+    [MemberData(nameof(UnattributedHistories))]
+    public void AHistoryUnderTheUnattributedName_CannotBeSaid_WithTheName(string history)
+    {
+        var (issue, events) = Unattributed(history);
+
+        Assert.Equal(new TextWriting.CannotSay("unknown_writer", "operator"), Read(issue, events));
+    }
+
+    [Theory]
+    [MemberData(nameof(UnattributedHistories))]
+    public void TheUnattributedName_IsNeverLookedUp_ThoughAPersonOrAKeyHoldsItToday(string history)
+    {
+        var (issue, events) = Unattributed(history);
+        IssueTextWriterDirectory[] held =
+        [
+            new(["Ada", "operator"], ["Claude"]),
+            new(["Ada"], ["Claude", "operator"]),
+        ];
+
+        foreach (var directory in held)
+            Assert.Equal(
+                new TextWriting.CannotSay("unknown_writer", "operator"),
+                IssueTextHistory.Read(issue, events, directory));
+    }
+
+    [Theory]
+    [InlineData("the board")]
+    [InlineData("Hatch")]
+    public void ATextOnlyTheBoardWrote_IsAKeys_UnderEitherOfItsNames(string name)
+    {
+        Assert.Equal(new TextWriting.KeysText(name), Read(Issue("filed", name)));
+    }
+
+    [Fact]
+    public void ANamedWriter_SettlesTheLastText_ThoughTheNameIsTheUnattributedOne()
+    {
+        var result = Read(Issue("typed", "operator", "operator", ActorKind.Key));
+
+        Assert.Equal(new TextWriting.KeysText("operator"), result);
+    }
+
     // ---- The first text, and who filed it ----
 
     /// <summary>An imported ticket has an imported event where a created one would be; neither is read, only CreatedBy.</summary>

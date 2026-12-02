@@ -1632,7 +1632,10 @@ public static class TitleLevels
 /// </summary>
 public static class LeftWholeReasons
 {
-    /// <summary>A name in the history that is no person's and no key's today.</summary>
+    /// <summary>
+    /// A name in the history that is no person's and no key's today, or
+    /// <see cref="UnattributedName"/>.
+    /// </summary>
     public const string UnknownWriter = "unknown_writer";
     /// <summary>A name in the history that is both a person's and a key's.</summary>
     public const string SharedName = "shared_name";
@@ -1640,6 +1643,14 @@ public static class LeftWholeReasons
     public const string PersonAfterSession = "person_after_session";
     /// <summary>The history does not join up.</summary>
     public const string BrokenHistory = "broken_history";
+
+    /// <summary>
+    /// The name a history records for a caller Hatch could not identify. It is
+    /// nobody's as a writer whoever holds it today, so the sentence beside
+    /// <see cref="UnknownWriter"/> says what it is rather than who does not
+    /// hold it.
+    /// </summary>
+    public const string UnattributedName = "operator";
 
     /// <summary>True for exactly the four words.</summary>
     public static bool IsReason(string? value) =>
