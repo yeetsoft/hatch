@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AttentionHuman } from './AttentionHuman';
-import { findingWords, gooseStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, waitingOnARunnerEmptyWords } from '../lib/attention';
-import type { Attention, AttentionFinding, AttentionGoose, ApprovedHeld, ContributionHeld, Deadlocked, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, WaitingOnARunner } from '../types';
+import { findingWords, gooseStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords } from '../lib/attention';
+import type { Attention, AttentionFinding, AttentionGoose, ApprovedHeld, ContributionHeld, Deadlocked, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /* No DOM here, so this is structural - react-dom/server, the way
    Confirmations.test.tsx reads. What it pins is AC1's "same order, same
@@ -189,6 +189,18 @@ const trainStalled = (over: Partial<TrainStalled> = {}): TrainStalled => ({
   headKey: 'AER-31',
   at: '2026-09-09T12:00:00Z',
   reason: null,
+  ...over,
+});
+
+const unelectedDriver = (over: Partial<UnelectedDriver> = {}): UnelectedDriver => ({
+  projectKey: 'AER',
+  projectName: 'Aerie',
+  runner: 'laptop:/work/aerie',
+  electedRunner: 'desk:/work/aerie',
+  act: 'merged',
+  issueKey: 'AER-12',
+  at: '2026-09-09T12:12:00Z',
+  since: '2026-09-09T12:00:00Z',
   ...over,
 });
 
@@ -483,6 +495,53 @@ describe('AttentionHuman', () => {
     expect(html).toContain(trainStalledWords(row).replace("'", '&#x27;'));
     expect(html).toContain(`href="/issues/${row.headKey}"`);
     expect(html.indexOf('>Stalled merge trains</h3>')).toBeLessThan(html.indexOf('>Deadlocked</'));
+  });
+
+  it('draws no Unelected drivers section when the list is absent or empty', () => {
+    for (const a of [null, attention(), attention({ unelectedDrivers: [] })]) {
+      const html = renderToStaticMarkup(
+        <MemoryRouter>
+          <AttentionHuman attention={a} now={new Date()} reload={noop} />
+        </MemoryRouter>,
+      );
+
+      expect(html).not.toContain('Unelected drivers');
+    }
+  });
+
+  it('lists an unelected driver’s project, both runners and its last act under Unelected drivers, linked to the act’s ticket', () => {
+    const row = unelectedDriver();
+    const now = new Date('2026-09-09T12:15:00Z');
+
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AttentionHuman attention={attention({ unelectedDrivers: [row] })} now={now} reload={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('>Unelected drivers</h3>');
+    expect(html).toContain(row.projectName);
+    expect(html).toContain(unelectedDriverWords(row).replace("'", '&#x27;'));
+    expect(html).toContain(unelectedDriverActWords(row, now));
+    expect(html).toContain('laptop:/work/aerie');
+    expect(html).toContain('desk:/work/aerie');
+    expect(html).toContain(`href="/issues/${row.issueKey}"`);
+    expect(html.indexOf('>Unelected drivers</h3>')).toBeLessThan(html.indexOf('>Deadlocked</'));
+  });
+
+  it('links an unelected driver whose ticket is gone to the project’s board, and says none is elected', () => {
+    const row = unelectedDriver({ issueKey: null, electedRunner: null });
+
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AttentionHuman attention={attention({ unelectedDrivers: [row] })} now={new Date('2026-09-09T12:15:00Z')} reload={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(html).not.toContain('href="/issues/');
+    expect(html).toContain('href="/');
+    expect(html).toContain('no runner is elected');
+    expect(html).toContain('a ticket that is gone');
   });
 
   it('draws a stalled train’s reason as a second line, and none when the head has no comment', () => {

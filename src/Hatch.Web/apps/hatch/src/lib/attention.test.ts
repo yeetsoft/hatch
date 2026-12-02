@@ -33,6 +33,8 @@ import {
   stalledWords,
   trainStalledReasonWords,
   trainStalledWords,
+  unelectedDriverActWords,
+  unelectedDriverWords,
   trunkBuildEmptyWords,
   trunkBuildHead,
   trunkIconTone,
@@ -41,7 +43,7 @@ import {
   waitingOnARunnerEmptyWords,
   waitingOnARunnerLines,
 } from './attention';
-import type { ApprovedHeld, ApprovedWaiting, Attention, AttentionFinding, AttentionGoose, AttentionRunnerFailure, BackupAttention, Conflict, ContributionHeld, Deadlocked, ExhaustedRunner, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, WaitingOnARunner } from '../types';
+import type { ApprovedHeld, ApprovedWaiting, Attention, AttentionFinding, AttentionGoose, AttentionRunnerFailure, BackupAttention, Conflict, ContributionHeld, Deadlocked, ExhaustedRunner, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 const NOW = new Date('2026-09-09T12:00:00Z');
 
@@ -224,6 +226,18 @@ const trainStalled = (over: Partial<TrainStalled> = {}): TrainStalled => ({
   headKey: 'AER-31',
   at: '2026-09-09T12:00:00Z',
   reason: null,
+  ...over,
+});
+
+const unelectedDriver = (over: Partial<UnelectedDriver> = {}): UnelectedDriver => ({
+  projectKey: 'AER',
+  projectName: 'Aerie',
+  runner: 'laptop:/work/aerie',
+  electedRunner: 'desk:/work/aerie',
+  act: 'merged',
+  issueKey: 'AER-12',
+  at: '2026-09-09T12:12:00Z',
+  since: '2026-09-09T12:00:00Z',
   ...over,
 });
 
@@ -857,6 +871,48 @@ describe('trainStalledWords', () => {
   });
 });
 
+describe('unelectedDriverWords', () => {
+  it('names the runner acting, how long it has been at it, and the elected driver', () => {
+    expect(unelectedDriverWords(unelectedDriver())).toBe(
+      "laptop:/work/aerie has been acting on Aerie's train for 12 minutes - desk:/work/aerie is the elected driver",
+    );
+  });
+
+  it('says no runner is elected when none is', () => {
+    expect(unelectedDriverWords(unelectedDriver({ electedRunner: null }))).toBe(
+      "laptop:/work/aerie has been acting on Aerie's train for 12 minutes - no runner is elected",
+    );
+  });
+
+  it('is counted, one row each, and adds no pill', () => {
+    expect(attentionCount(attention({ unelectedDrivers: [unelectedDriver()] }))).toBe(1);
+    expect(attentionCount(attention({ unelectedDrivers: [unelectedDriver(), unelectedDriver({ projectKey: 'OTH' })] }))).toBe(2);
+    expect(attentionCount(attention({ unelectedDrivers: [] }))).toBe(0);
+    expect(pillCount(attention({ unelectedDrivers: [unelectedDriver()] }))).toBe(0);
+  });
+});
+
+describe('unelectedDriverActWords', () => {
+  const now = new Date('2026-09-09T12:15:00Z');
+
+  it('names the act, its ticket and how long ago', () => {
+    expect(unelectedDriverActWords(unelectedDriver(), now)).toBe('merged AER-12, 3 minutes ago');
+  });
+
+  it('has a verb for each of the five acts', () => {
+    const words = (act: string) => unelectedDriverActWords(unelectedDriver({ act }), now);
+    expect(words('brought-current')).toBe('brought AER-12 current, 3 minutes ago');
+    expect(words('pushed-back')).toBe('pushed AER-12 back, 3 minutes ago');
+    expect(words('opened-pull-request')).toBe('opened a pull request for AER-12, 3 minutes ago');
+    expect(words('landed')).toBe('landed AER-12, 3 minutes ago');
+  });
+
+  it('says so when the ticket is gone, and just now inside a minute', () => {
+    expect(unelectedDriverActWords(unelectedDriver({ issueKey: null }), now)).toBe('merged a ticket that is gone, 3 minutes ago');
+    expect(unelectedDriverActWords(unelectedDriver(), new Date('2026-09-09T12:12:20Z'))).toBe('merged AER-12, just now');
+  });
+});
+
 describe('trainStalledReasonWords', () => {
   it('is null when the head has no comment, so the row draws one line', () => {
     expect(trainStalledReasonWords(trainStalled())).toBeNull();
@@ -1162,11 +1218,11 @@ describe('groupCollapsed', () => {
 describe('humanSectionRowCounts', () => {
   it('is all zeros, one per section, when there is no attention at all', () => {
     const counts = humanSectionRowCounts(null);
-    expect(counts).toHaveLength(15);
-    expect(counts).toEqual(new Array(15).fill(0));
+    expect(counts).toHaveLength(16);
+    expect(counts).toEqual(new Array(16).fill(0));
   });
 
-  it('pins the order: findings, trunk builds, backup, stalled trains, deadlocked, questions, stalled, reviews, approved-held, landing-held, no-code-held, contributions-held, runner capacity, waiting on a runner, held at a project line', () => {
+  it('pins the order: findings, trunk builds, backup, stalled trains, unelected drivers, deadlocked, questions, stalled, reviews, approved-held, landing-held, no-code-held, contributions-held, runner capacity, waiting on a runner, held at a project line', () => {
     expect(
       humanSectionRowCounts(
         attention({
@@ -1174,20 +1230,21 @@ describe('humanSectionRowCounts', () => {
           trunkBuilds: Array(2).fill(trunkBuild()),
           backup: backupAttention,
           trainStalled: Array(3).fill(trainStalled()),
-          deadlocked: Array(4).fill(deadlocked()),
-          questions: Array(5).fill(question()),
-          stalled: Array(6).fill(stalledIssue()),
-          reviews: Array(7).fill(review()),
-          approvedHeld: Array(8).fill(approvedHeld()),
-          landingHeld: Array(9).fill(landingHeld()),
-          noCodeHeld: Array(10).fill(noCodeHeld()),
-          contributionsHeld: Array(11).fill(contributionHeld()),
-          runnerCapacity: Array(12).fill(runnerCapacity()),
-          waitingOnARunner: Array(13).fill(waitingOnARunner()),
-          heldAtProjectLine: Array(14).fill(heldAtProjectLine()),
+          unelectedDrivers: Array(4).fill(unelectedDriver()),
+          deadlocked: Array(5).fill(deadlocked()),
+          questions: Array(6).fill(question()),
+          stalled: Array(7).fill(stalledIssue()),
+          reviews: Array(8).fill(review()),
+          approvedHeld: Array(9).fill(approvedHeld()),
+          landingHeld: Array(10).fill(landingHeld()),
+          noCodeHeld: Array(11).fill(noCodeHeld()),
+          contributionsHeld: Array(12).fill(contributionHeld()),
+          runnerCapacity: Array(13).fill(runnerCapacity()),
+          waitingOnARunner: Array(14).fill(waitingOnARunner()),
+          heldAtProjectLine: Array(15).fill(heldAtProjectLine()),
         }),
       ),
-    ).toEqual([1, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    ).toEqual([1, 2, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
 
   it('counts a stopped goose as one more row in the findings section, so a group of only that stays open', () => {
@@ -1203,9 +1260,9 @@ describe('humanSectionRowCounts', () => {
   });
 
   it('raises the review row to 1 when reviewWordsCarryAFact is true, even with no reviews', () => {
-    expect(humanSectionRowCounts(attention({ reviews: [] }))[7]).toBe(0);
-    expect(humanSectionRowCounts(attention({ reviews: [], inReviewWithoutPullRequest: 1 }))[7]).toBe(1);
-    expect(humanSectionRowCounts(attention({ reviews: [], reviewsHeldBack: 1 }))[7]).toBe(1);
+    expect(humanSectionRowCounts(attention({ reviews: [] }))[8]).toBe(0);
+    expect(humanSectionRowCounts(attention({ reviews: [], inReviewWithoutPullRequest: 1 }))[8]).toBe(1);
+    expect(humanSectionRowCounts(attention({ reviews: [], reviewsHeldBack: 1 }))[8]).toBe(1);
   });
 });
 

@@ -559,7 +559,7 @@ lights and opens a panel in two groups.
 
 **Human** - things only a person can clear, in the order to work through
 them: **Findings**, **Trunk builds that fail**, **Backups**, **Stalled merge trains**,
-**Deadlocked**, **Questions to answer**, **Stalled issues**,
+**Unelected drivers**, **Deadlocked**, **Questions to answer**, **Stalled issues**,
 **Pull requests to review**,
 **Approved, not merging**, **Landed, not done**, **Finished with no code**,
 **Contributions runners will not work**, **Runner capacity**,
@@ -614,6 +614,21 @@ clear it, and a runner passed over is not given the head back until the other on
 had a full window and been passed over in turn. With two runners and neither acting,
 the row appears within two windows. It clears when the head moves on, and it does not
 light the control.
+
+**Unelected drivers** appears when a runner that is not a project's elected
+driver has been acting on its merge train for longer than the window a runner
+has to check in. That is a second loop working a train that another runner
+holds: a leftover from an earlier run, or a copy started by hand. Each row links
+to the ticket of the newest act, or to the project's board when that ticket is
+gone, says which runner has been acting and for how long and which runner is the
+elected driver now (or that no runner is elected), and under that shows the act,
+such as `merged AER-12, 3 minutes ago`. A single act never lists, since the
+election can move between a loop's ask and its act; it takes a run of them that
+outlasts the window. The row clears when the elected driver acts, or when two
+hours pass with no further act. A run that went quiet and then acts again is
+still one run, so its first new act lists at once. It lights the control, and
+adds no pill. Find the loop that is acting and stop it, or restart it so the
+election settles.
 
 Each row under **Stalled issues** is the issue's key, a link, its title, the
 reason the stall gave when it gave one, and then one line for who has it: `resumes
@@ -675,7 +690,7 @@ pressing it opens the section to its empty sentence, and pressing it again folds
 it. A group with nothing in any of its sections folds the same way, to its group
 heading alone, and opens to its section headings. A section or group with
 anything in it is open and has no button, since there is nothing to hide.
-**Findings**, **Backups**, **Stalled merge trains**, **Failing runners** and **Out of usage** are not
+**Findings**, **Backups**, **Stalled merge trains**, **Unelected drivers**, **Failing runners** and **Out of usage** are not
 folded but simply absent when empty. **Pull requests to review** stays open while it has a
 count to say - issues in review with no pull request recorded (not one whose
 pull request is written and waiting to be opened), or held back by
