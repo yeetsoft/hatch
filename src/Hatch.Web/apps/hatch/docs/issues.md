@@ -126,6 +126,44 @@ The issue page and the board's peek draw the two texts the same way, in the same
 - Each text has its own editor, and saving one sends that text alone. After a person saves the specification, its heading says a person edited it without a reload.
 - The History section draws a specification edit as it draws a description edit.
 
+## Tickets filed before the texts were kept apart
+
+A ticket filed before the description and the specification were kept apart held one text. On most of them a session wrote that text, over what the person first wrote. When a board is upgraded, Hatch reads each such ticket from its own history and splits it.
+
+### What the upgrade did
+
+It ran once, as the board was upgraded and before anything was served. Nobody pressed anything. It read every ticket that holds a description and names no person as its writer, closed ones too, and looked at who wrote each text in turn. The first text counts as written by whoever filed the ticket.
+
+Hatch tells a person's name from a key's by who holds the name today. A name is a person's where a person holds it, and the local person counts when the wall is off. It is a key's where a key holds it, and a revoked key still counts. The board's own names count as keys.
+
+What it did to a ticket depends on what the history said:
+
+- **Only a person wrote it.** The text stays as the description, and now names that person.
+- **Only a key wrote it.** The description is empty, and the text is the specification, naming the key.
+- **A person wrote it, then a key wrote over it.** The person's last words are the description and name them. The key's words are the specification and name the key. Where the ticket already held a specification, it kept that one, and the key's older text stays in the history.
+- **A person edited it after a session rewrote it, or the history does not say.** The ticket is left whole. See [Left whole](#left-whole).
+
+Nothing was lost. Every text the split moved is in the other field or in the ticket's history. The History section shows a `texts_split` event on each split ticket, with both texts as they were and as they are. The upgrade did not touch the updated time, so no list was reordered and no ticket reads as touched that day.
+
+No ticket's brief changed. A session is handed the same words it was handed before, and the record of the last breakdown followed the split, so a ticket under way was not disturbed.
+
+### Left whole
+
+Hatch leaves a ticket whole where its history cannot say who wrote the text. It would not guess, since a wrong guess puts a person's words under Hatch's heading with nobody told. Nothing is wrong with the ticket. It reads as it did before the upgrade.
+
+A ticket left whole says why, in one of four sentences. `hatch show` prints it on a `left whole:` line.
+
+- **The name is no person's and no key's today.** A name in its history, which it prints, belongs to nobody now. It may be a key since renamed or removed.
+- **The name is both a person's and a key's.** A person and a key hold the name, so Hatch cannot say which of them wrote.
+- **A person edited the description after a session rewrote it.** The last words are a person's, but most of them may be a session's. Splitting would move a person's last words out of their description, so it moves nothing.
+- **Its history does not join up.** The history joins up when each edit starts from the text the one before it left, and the last edit left the text the ticket holds. Where a step does not fit, Hatch cannot trust the rest.
+
+### What you can do about one
+
+- **Edit the description.** This takes the line away, and the text is then what you chose to leave there, as on any ticket. Any way of changing it counts: the edit, a file you attach, or a principle you promote. A change to the specification or the title does not take it away.
+- **Put words back by hand.** The History section lists every text the ticket has held, in its events. Copy the words you want from there into the description or the specification.
+- **Wait for a split by name.** A ticket left whole for a name may be split later, once a person says whose the name was. That idea is on [the Dream Board](dreams): a person says whether an old name was a person's or a key's, and the tickets left whole for it are split. The board does not do it yet. A ticket left whole for a name keeps that name on it, so those tickets can be found and counted.
+
 ## Keys and numbering
 
 The key shown everywhere, `AER-12`, is **computed** — the project's own key
