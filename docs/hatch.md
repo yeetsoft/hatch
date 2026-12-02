@@ -8461,6 +8461,26 @@ one exception is the pull request half's `merged` read: reporting a merge
 somebody already made needs read access alone, so any runner holding a
 checkout reports it for a merge-column row, driver or not.
 
+*The list expires.* The loop holds the project keys it was told as a dated
+list, good for the board's own bound, `goneAfterSeconds` on the runner read
+(`Hatch:RunnerGoneAfterSeconds`, 90 until the board has said). A list older
+than that drives nothing: `ReadoutState.Drives` answers false, so every
+driver-only write — merge, bring current, push back, land, open, record, put
+right and file a pull request — stops, while the by-hand merge report goes on.
+`DrivenProjects` and `DrivesTold` still answer the raw list, so an expiry is
+never said as "told it drives nothing". Two things refresh it: the beat at the
+top of a pass, and the merge train's own ask — `MergeTrain.AskAsync`, its own
+task beside the tick, reading `GET /api/runners/{name}` every third of the
+bound once a first beat has answered. That one answer carries both `drives` and
+`goneAfterSeconds`, so a driver busy on one long ticket keeps driving, and a
+board set to 30 seconds stops a silent loop at 30. A runner the board no longer
+elects stops within one ask, an empty answer included. The ask never beats and
+moves no last-seen time on the board, neither a session's nor a heartbeat row's,
+so a hung main loop cannot read as live because the train asked; a read that
+fails changes nothing, and the list ages. The terminal says one line when the
+list ages out, naming the projects, and one when the board names a project for
+the runner again.
+
 **Two reports of one merge.** The driver reports the merge it made, and a
 runner that sees the same merge on the forge reports it too, so two requests
 for one issue can arrive in the same instant. `EfHatchIssue.StatusId` is a
