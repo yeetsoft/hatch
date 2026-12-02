@@ -881,7 +881,11 @@ public class WorkController(
 
         var route = await RouteAsync(issue, from, statuses, merged, built, family.Children(issue.Id).Count > 0, ct);
         var to = route.To;
-        var playbook = route.Match?.Playbook;
+
+        // A draft ambition takes the shaping row or none, as the scan and a named
+        // dispatch read it, so the move agrees with the queue.
+        var (hopMatch, _) = await _dispatch.SettleDraftAsync(route.Match, issue, from, to, statuses, family.Children(issue.Id).Count > 0, ct);
+        var playbook = hopMatch?.Playbook;
 
         var landing = inReview && (await _dispatch.LandedAsync([issue], now, ct)).TryGetValue(issue.Id, out var landed) ? landed : (MergeWork.Judgement?)null;
 
@@ -1781,17 +1785,11 @@ public class WorkController(
         var match = route.Match;
         var playbook = match?.Playbook;
 
-        // A draft ambition standing in the from-column of the row that shapes it is
-        // briefed by that row - the same rule the scan applies, from the same finder,
-        // so `hatch work <key>` agrees with the queue.
-        var shaping = false;
-        if (to is not null && Dispatch.ShapeStands(issue, from, statuses)
-            && await _dispatch.MatchShapingAsync(from.Id, to.Id, issue.Type, children.Count > 0, issue.ProjectId, ct) is { Playbook: not null } shapingMatch)
-        {
-            shaping = true;
-            match = shapingMatch;
-            playbook = shapingMatch.Playbook;
-        }
+        // A draft ambition is briefed by the row that shapes it or by none - never by
+        // an unflagged row, whatever its types. The same rule the scan applies, from
+        // the same finder, so `hatch work <key>` agrees with the queue.
+        (match, var shaping) = await _dispatch.SettleDraftAsync(match, issue, from, to, statuses, children.Count > 0, ct);
+        playbook = match?.Playbook;
 
         // An ambition with a change that qualifies is aimed at the row that works it
         // out, ahead of a question and ahead of its pass - the same rule the scan

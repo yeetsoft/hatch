@@ -861,9 +861,9 @@ public class WorkControllerTests
     {
         var (h, draft, _) = await DraftAsync(x => x.Todo);
 
-        // The harness board carries a row for any type from todo; this board has none for the draft's move.
-        h.Db.Playbooks.RemoveRange(h.Db.Playbooks.Where(p => p.FromStatusId == h.Todo));
-        await h.Db.SaveChangesAsync();
+        // The harness board carries a row for any type from todo, so a generic row stands on
+        // the draft's move: it covers every type, but never a draft.
+        Assert.Contains(h.Db.Playbooks, p => p.FromStatusId == h.Todo && p.Types == "" && !p.ShapesAmbition);
 
         var named = Value(await h.Work.GetWork(Key(draft), null, default));
         var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(draft));
@@ -873,6 +873,34 @@ public class WorkControllerTests
         Assert.Equal(waits, queue.Blocked);
         Assert.Equal(BlockedKinds.Person, queue.BlockedKind);
         Assert.Null(named.Playbook);
+    }
+
+    [Fact]
+    public async Task Hop_ADraftAmbitionInTheToColumn_IsRefusedWithTheSameSentenceAsTheQueue()
+    {
+        var (h, draft, _) = await DraftAsync(x => x.Todo);
+        Assert.Contains(h.Db.Playbooks, p => p.FromStatusId == h.Todo && p.Types == "" && !p.ShapesAmbition);
+
+        var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(draft));
+        var result = await h.Work.HopWork(Key(draft), null, null, null, default);
+
+        var refused = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(queue.Blocked, refused.Value);
+        Assert.Equal("waits for a person to start it - move it into \"in progress\"", refused.Value);
+        Assert.Equal(h.Todo, (await h.Db.Issues.FirstAsync(i => i.Id == draft.Id)).StatusId);
+    }
+
+    [Fact]
+    public async Task Hop_APreApprovedDraftInTheFeederColumn_IsStillCarriedToTheNextColumn()
+    {
+        var (h, draft, _) = await DraftAsync(x => x.Inbox);
+        await h.PreApprovedAsync(draft);
+        await h.TickExpressSkipsAsync(h.Inbox);
+
+        var moved = Value(await h.Work.HopWork(Key(draft), null, null, null, default));
+
+        Assert.Equal(h.Todo, moved.StatusId);
+        Assert.Equal(h.Todo, (await h.Db.Issues.FirstAsync(i => i.Id == draft.Id)).StatusId);
     }
 
     [Fact]
