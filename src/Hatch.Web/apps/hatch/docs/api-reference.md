@@ -588,8 +588,17 @@ person, a key or the board, as does every issue filed before the level existed.
 level: `POST /issues` and plan import have no field for one. A name that is not a
 level is a 400, `"frozen" is not a title level - rewrite, tidy or locked`. A key is
 refused with a 403, "setting an issue's title level is a person's call, not an
-agent's", before the issue is looked up, so the answer tells a key nothing. Nothing
-yet keeps to the level.
+agent's", before the issue is looked up, so the answer tells a key nothing.
+Only `locked` is kept to: `PATCH /issues/{key}` refuses a key that sends a different
+title to a locked issue with a 403, "this issue's title is locked - changing it is a
+person's call, not an agent's", and writes nothing - no field, no event, no change to
+the updated time - even when the same request carries a Specification, a type or a
+move. The title is compared the way the edit compares it, trimmed, so a key that sends
+back the title the issue holds, or a blank one, is not refused and the rest of its edit
+goes through. A key that cannot see the issue still gets a 404. A person is never
+refused: a person's retitle writes its `retitled` event and leaves the level locked. At
+`rewrite` and `tidy` nothing is refused, and a locked issue whose title is a stand-in
+refuses a key all the same. The bulk edit takes no title.
 `IssueDto` also carries `titleStandIn`: true on an issue the board filed under a
 title it composed itself, false on every other. Eight paths mark it at filing - a
 weave, a shaped draft, a reflection filed when it is due, a reflection filed by the

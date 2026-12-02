@@ -429,7 +429,16 @@ the issue's history as a `title_level_changed` event naming the level it was and
 level it became, and setting the level the issue already holds writes nothing.
 
 `hatch show` prints the level on a `title level:` line, with a few words on what it
-allows. The level is only recorded for now.
+allows.
+
+At `locked`, the issue edit keeps to it. A key that sends a different title to a locked
+issue is refused with a 403 and one sentence, "this issue's title is locked - changing
+it is a person's call, not an agent's", and nothing in the request is written. A key
+that sends back the title the issue holds is not refused. A person who retitles a locked
+issue is never refused, and the issue stays locked. A locked issue whose title is a
+stand-in still refuses a key: a person who locks a title has made it theirs. At
+`rewrite` and `tidy` the edit refuses nothing, and a session is trusted with how far it
+changes the title.
 
 Separately from the level, an issue can be marked as carrying a title the board made
 up itself. These are the titles the board composes when it files an issue: a weave,
