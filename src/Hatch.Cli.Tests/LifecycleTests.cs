@@ -784,6 +784,42 @@ public sealed class LifecycleTests
     }
 
     [Fact]
+    public async Task A_dry_run_prints_the_changed_description_when_the_board_sends_what_it_was()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1",
+            issue: Fixtures.Issue(
+                "AER-1", description: "Make the button green.", specification: "What the session is to build.",
+                specificationWrittenBy: "a-runner", specificationWrittenByKind: "key"),
+            sinceBreakdown: new WorkSinceBreakdownDto("Make the button blue.", null)));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.Contains("## The description has changed", printed, StringComparison.Ordinal);
+        Assert.Contains("Make the button [-blue.-] {+green.+}", printed, StringComparison.Ordinal);
+        Assert.Contains("What the session is to build.", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dry_run_against_a_board_that_sends_no_record_prints_the_prompt_as_before()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work(
+            "AER-1",
+            issue: Fixtures.Issue(
+                "AER-1", description: "Make the button green.", specification: "What the session is to build.",
+                specificationWrittenBy: "a-runner", specificationWrittenByKind: "key")));
+
+        Assert.Equal(0, await new WorkCommand(h.Runtime).RunAsync(["AER-1", "--dry-run"], default));
+
+        var printed = string.Join('\n', h.Say.Said);
+        Assert.DoesNotContain("The description has changed", printed, StringComparison.Ordinal);
+        Assert.Contains("What the session is to build.", printed, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_lost_lease_puts_the_tree_back_and_writes_nothing()
     {
         using var h = new Harness();
