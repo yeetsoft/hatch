@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Cli.Tests;
@@ -32,8 +33,10 @@ public sealed partial class MergeTrainTests
     /// <summary>A board that holds one unbound issue in review, and takes any verdict.</summary>
     private sealed class Rig : IDisposable
     {
-        public Harness H { get; } = new();
         public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 9, 27, 2, 0, 0, TimeSpan.Zero));
+        public Harness H { get; }
+
+        public Rig() => H = new Harness(clock: Clock);
         public MergeTrain Train { get; } = new();
 
         public Runtime Runtime => H.Runtime with { Clock = Clock };
@@ -53,8 +56,19 @@ public sealed partial class MergeTrainTests
 
         public Task RunAsync() => Train.TickAsync(Runtime, default);
 
-        /// <summary>Time passing, to the next interval.</summary>
+        /// <summary>
+        /// Time passing, to the next interval - with the loop's own beat still answering, so the list of
+        /// driven projects stays fresh. <see cref="Silent"/> is time passing with nobody heard from.
+        /// </summary>
         public Rig Later(int seconds = Interval)
+        {
+            Clock.Advance(TimeSpan.FromSeconds(seconds));
+            if (H.Runtime.Readout.DrivesTold) H.Runtime.Readout.SetDrives([.. H.Runtime.Readout.DrivenProjects]);
+            return this;
+        }
+
+        /// <summary>Time passing with no word from the board.</summary>
+        public Rig Silent(int seconds)
         {
             Clock.Advance(TimeSpan.FromSeconds(seconds));
             return this;
@@ -1515,6 +1529,201 @@ public sealed partial class MergeTrainTests
         await rig.RunAsync();
 
         Assert.Equal(2, rig.H.Say.Complained.Count(l => l.Contains("drives no merge train", StringComparison.Ordinal)));
+    }
+
+    // ---- A driving list that expires ----
+
+    private const string RunnerRoute = "/api/runners/test%3A%2Fcheckout";
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(90);
+
+    private static RunnerDto RunnerAnswer(IReadOnlyList<string> drives, int goneAfterSeconds) =>
+        new("test:/checkout", "key", default, default, null, null, null, "working", null, null, null, null,
+            goneAfterSeconds, [], null, null, null, null, null, Drives: drives);
+
+    private static void SetUpAMerge(Rig rig)
+    {
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip);
+        rig.H.Forge.MergeAnswer = new(true, null);
+        rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+    }
+
+    [Fact]
+    public async Task A_loop_the_board_has_not_confirmed_within_the_bound_merges_nothing()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        SetUpAMerge(rig);
+
+        rig.Silent((int)Bound.TotalSeconds + 1);
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.MergeCalls);
+        Assert.Empty(rig.H.Wire.To("POST", Merged("AER-1")));
+        Assert.Empty(rig.H.Wire.To("POST", Comments("AER-1")));
+        Assert.False(rig.Runtime.Readout.Drives("AER"));
+    }
+
+    [Fact]
+    public async Task A_loop_inside_the_bound_still_merges()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        SetUpAMerge(rig);
+
+        rig.Silent((int)Bound.TotalSeconds - 1);
+        await rig.RunAsync();
+
+        Assert.Single(rig.H.Forge.MergeCalls);
+    }
+
+    [Fact]
+    public async Task An_aged_out_loop_still_reports_a_merge_made_by_hand()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: []);
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Merged, null);
+        rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+
+        rig.Silent((int)Bound.TotalSeconds + 1);
+        await rig.RunAsync();
+
+        Assert.Equal(PrUrl, Assert.Single(rig.H.Wire.To("POST", Merged("AER-1"))).Read<PullRequestMergedRequest>().Url);
+        Assert.Empty(rig.H.Forge.MergeCalls);
+    }
+
+    [Fact]
+    public async Task A_list_that_ages_out_is_said_once_over_three_ticks_and_never_as_told_nothing()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        SetUpAMerge(rig);
+
+        rig.Silent((int)Bound.TotalSeconds + 1);
+        await rig.RunAsync();
+        await rig.Silent(5).RunAsync();
+        await rig.Silent(5).RunAsync();
+
+        var line = Assert.Single(rig.H.Say.Complained, l => l.Contains("has stopped driving", StringComparison.Ordinal));
+        Assert.Contains("AER", line, StringComparison.Ordinal);
+        Assert.DoesNotContain(rig.H.Say.Complained, l => l.Contains("drives no merge train", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_loop_the_board_names_a_project_for_again_says_it_drives_again_once_and_can_age_out_again()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        SetUpAMerge(rig);
+
+        rig.Silent((int)Bound.TotalSeconds + 1);
+        await rig.RunAsync();
+
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        await rig.RunAsync();
+        await rig.Silent(5).RunAsync();
+
+        Assert.Single(rig.H.Say.Said, l => l.Contains("drives again", StringComparison.Ordinal));
+
+        rig.Silent((int)Bound.TotalSeconds + 1);
+        await rig.RunAsync();
+
+        Assert.Equal(2, rig.H.Say.Complained.Count(l => l.Contains("has stopped driving", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void The_bound_the_board_gives_is_the_one_a_silent_loop_stops_at()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.Runtime.Readout.SetDriveBound(TimeSpan.FromSeconds(30));
+
+        rig.Silent(29);
+        Assert.True(rig.Runtime.Readout.Drives("AER"));
+
+        rig.Silent(2);
+        Assert.False(rig.Runtime.Readout.Drives("AER"));
+    }
+
+    /// <summary>
+    /// Lets fake time pass a second at a time, with real time between so the ask and the tick can run,
+    /// until the condition holds - never one jump, which can land before the ask has set its next wait.
+    /// </summary>
+    private static async Task StepUntilAsync(Rig rig, Func<bool> until, string what, Func<bool>? always = null)
+    {
+        var real = System.Diagnostics.Stopwatch.StartNew();
+        while (real.ElapsedMilliseconds < 30_000)
+        {
+            if (until()) return;
+            Assert.True(always?.Invoke() ?? true, "the invariant broke while waiting for " + what);
+            rig.Clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(5);
+        }
+
+        Assert.Fail($"waited for {what}, and it did not happen");
+    }
+
+    [Fact]
+    public async Task The_ask_keeps_a_loop_driving_across_several_bounds_with_no_beat_at_all()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.H.Wire.Serve("GET", RunnerRoute, _ => JsonSerializer.Serialize(RunnerAnswer(["AER"], 90), Fixtures.Json));
+        var started = rig.Clock.GetUtcNow();
+
+        await using var train = MergeTrain.Start(rig.Runtime, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(Interval));
+        await StepUntilAsync(
+            rig, () => rig.Clock.GetUtcNow() - started > Bound * 3 + Bound, "four bounds to pass",
+            always: () => rig.Runtime.Readout.Drives("AER"));
+
+        Assert.True(rig.H.Wire.Count("GET", RunnerRoute) >= 9);
+    }
+
+    [Fact]
+    public async Task A_loop_the_board_no_longer_elects_stops_within_one_ask_and_not_one_bound()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        string[] drives = ["AER"];
+        rig.H.Wire.Serve("GET", RunnerRoute, _ => JsonSerializer.Serialize(RunnerAnswer(drives, 90), Fixtures.Json));
+
+        await using var train = MergeTrain.Start(rig.Runtime, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(Interval));
+        await Harness.Eventually(() => rig.H.Wire.Count("GET", RunnerRoute) >= 1, "the first ask");
+        Assert.True(rig.Runtime.Readout.Drives("AER"));
+
+        drives = [];
+        var changed = rig.Clock.GetUtcNow();
+        await StepUntilAsync(rig, () => !rig.Runtime.Readout.Drives("AER"), "the loop to stop driving");
+
+        Assert.True(rig.Clock.GetUtcNow() - changed < Bound);
+    }
+
+    [Fact]
+    public async Task A_failed_read_changes_nothing_and_the_list_ages()
+    {
+        using var rig = new Rig().Board(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.H.Wire.Reply("GET", RunnerRoute, HttpStatusCode.InternalServerError, "boom");
+
+        await using var train = MergeTrain.Start(rig.Runtime, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(Interval));
+        Assert.True(rig.Runtime.Readout.Drives("AER"));
+        await StepUntilAsync(rig, () => !rig.Runtime.Readout.Drives("AER"), "the list to age");
+
+        Assert.True(rig.Runtime.Readout.DrivesAgedOut);
+    }
+
+    [Fact]
+    public async Task The_ask_waits_for_a_first_beat()
+    {
+        using var rig = new Rig();
+        rig.H.Wire.Json("GET", Review, Array.Empty<ReviewCheckDto>());
+        rig.H.Wire.Json("GET", "/api/trunk-builds", Array.Empty<TrunkBuildDto>());
+        rig.H.Wire.Json("GET", "/api/projects", Array.Empty<ProjectDto>());
+
+        await using var train = MergeTrain.Start(rig.Runtime, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(Interval));
+        for (var step = 0; step < 3; step++)
+        {
+            rig.Clock.Advance(TimeSpan.FromSeconds(5));
+            await Task.Delay(Harness.Beat * 2);
+        }
+
+        Assert.Equal(0, rig.H.Wire.Count("GET", RunnerRoute));
+        Assert.False(rig.Runtime.Readout.DrivesTold);
     }
 
     [Fact]

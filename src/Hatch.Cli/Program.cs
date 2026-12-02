@@ -344,7 +344,7 @@ try
         // session, not to this process. Constructed only this late, and inside
         // this try: everything before it can still return without a footer
         // there was never anything to erase.
-        var readoutState = new ReadoutState();
+        var readoutState = new ReadoutState(TimeProvider.System);
         var attached = command == "work" && (rest.Contains("-i") || rest.Contains("--interactive"));
         var noKeys = rest.Contains("--no-keys");
 

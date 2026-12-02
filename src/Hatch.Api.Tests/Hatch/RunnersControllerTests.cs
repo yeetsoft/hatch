@@ -4417,6 +4417,57 @@ public class RunnersControllerTests
         Assert.Null(await h.GetAsync("here:/checkouts/owned-key"));
     }
 
+    // The merge train's own ask: a loop reads itself to learn whether the board still elects it, and
+    // the board's bound. The read must never be what keeps a silent loop looking alive.
+
+    [Fact]
+    public async Task GetRunner_OfARunnerWithNoLiveSession_StaysGoneAndNotElected_AndMovesNoLastSeenTime()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.BeatAsync("here:/beat", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        var key = await h.AddKeyAsync("session-only");
+        h.Db.RunnerSessions.Add(NewSession(key.Id, Now, "here:/checkouts/one", remotes: "git@example.com:o/r.git"));
+        await h.Db.SaveChangesAsync();
+
+        h.Time.Advance(TimeSpan.FromSeconds(Horizon + 1));
+        var rowBefore = await h.Db.LegacyRunners.AsNoTracking().SingleAsync(r => r.Name == "here:/beat");
+        var sessionBefore = await h.Db.RunnerSessions.AsNoTracking().SingleAsync();
+
+        var beat = await h.GetAsync("here:/beat");
+        var session = await h.GetAsync("session-only");
+
+        Assert.NotNull(beat);
+        Assert.Empty(beat.Drives!);
+        Assert.Equal(Horizon, beat.GoneAfterSeconds);
+        Assert.NotNull(session);
+        Assert.Empty(session.Drives!);
+        Assert.DoesNotContain(await h.ListAsync(), r => r.Name == "session-only");
+
+        var rowAfter = await h.Db.LegacyRunners.AsNoTracking().SingleAsync(r => r.Name == "here:/beat");
+        var sessionAfter = await h.Db.RunnerSessions.AsNoTracking().SingleAsync();
+        Assert.Equal(rowBefore.LastSeenAt, rowAfter.LastSeenAt);
+        Assert.Equal(sessionBefore.LastSeenAt, sessionAfter.LastSeenAt);
+    }
+
+    [Fact]
+    public async Task GetRunner_AnswersANonAdminKeyItsOwnRunner_SoItsMergingIsNeverStopped()
+    {
+        var h = await NewAsync(wall: true, program: true, keyOwner: PersonRole.User);
+        var owner = h.Actors.AddPerson("Owner");
+        h.Actors.Principal = owner;
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var key = await h.AddKeyAsync("here:/checkouts/own", owner.Id);
+        h.Db.RunnerSessions.Add(NewSession(key.Id, Now, "here:/checkouts/own", remotes: "git@example.com:o/r.git"));
+        await h.Db.SaveChangesAsync();
+
+        var own = await h.GetAsync("here:/checkouts/own");
+
+        Assert.NotNull(own);
+        Assert.Equal(Horizon, own.GoneAfterSeconds);
+        Assert.NotNull(own.Drives);
+    }
+
     // ---- The states a runner was in ----
 
     private static async Task<IReadOnlyList<RunnerStateStretchDto>> StretchesAsync(Harness h, string? from = null, string? to = null)
