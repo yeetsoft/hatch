@@ -22,6 +22,7 @@ const KNOWN = [
   'components/FindingBugDialog.tsx',
   'components/TrunkBuildBugDialog.tsx',
   'lib/useProjects.ts',
+  'lib/useQueue.ts',
   'pages/ActivityReportPage.tsx',
   'pages/BulkPage.tsx',
   'pages/ChangelogReportPage.tsx',

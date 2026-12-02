@@ -294,6 +294,19 @@ short sha and how long ago, or `dev build` for one that hasn't been stamped), th
 repositories it serves and what it drives. Nothing else is collected: no
 environment variable, no process id, no MAC address.
 
+**Reading the two names on a train.** **Drives** is the board's election: the
+projects this runner is the one to drive. Under it, **Last acted on** lists the
+trains this runner was the last to act on, with what it did, on which ticket and
+how long ago: `AER, having merged AER-7 3 minutes ago`. The two are kept side
+by side and one never replaces the other. Where the runner is elected itself, the
+line says only what it did. Where another runner is elected, the line adds one
+clause naming it, `, though Jeff is elected to drive it`; where nobody is elected,
+it says `, though no runner is elected to drive it`. A short difference is
+normal, since a loop may act on a list up to one bound old. A runner that has
+acted on no train draws no **Last acted on** line. The board's own record of the
+act is `actedOn` on the runner, read from the project's stored act; this page
+works nothing out for itself.
+
 **Recent sessions.** The runner's last twenty sessions,
 newest first: where, kind, when it started and ended, runs, spend and tokens. It
 has no controls, and the card is left out when there are none. The

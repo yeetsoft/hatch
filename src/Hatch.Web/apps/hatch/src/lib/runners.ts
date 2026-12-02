@@ -14,6 +14,7 @@
 
 import { resetClockWords } from './attention';
 import { agoPhrase } from './claim';
+import { actPhrase } from './queue';
 import { buildTimePhrase, isStamped, shortSha } from './revision';
 import { refusedModelsDraft, refusedModelsRequest } from './runnerModels';
 import { sameColumnIds, workableColumns } from './runnerColumns';
@@ -710,6 +711,24 @@ export function mineLabel(runner: Runner): string | null {
     mineLabel: AC5 asks the row to say it is driving none, not say nothing. */
 export function drivesLabel(runner: Runner): string {
   return runner.drives.length === 0 ? 'driving nothing' : `driving ${runner.drives.join(', ')}`;
+}
+
+/** The trains this runner is the last to have acted on, one sentence each, beside `drivesLabel` and
+    never instead of it - or none for a runner that has acted on no train, so a Runners page with
+    nothing to add reads as it did before. Where another runner in `runners` is elected to drive the
+    train, the sentence names both; where the runner is elected itself it is said once, with no
+    mention of a difference; where nobody is elected it says so. The election is `drives` as the
+    list carries it, never worked out here. */
+export function actedOnLines(runner: Runner, runners: readonly Runner[], now: Date): string[] {
+  return (runner.actedOn ?? []).map((train) => {
+    const did = `${actPhrase(train.act, train.issueKey)} ${agoPhrase(train.at, now)}`;
+    const head = `${train.project}, having ${did}`;
+    if (runner.drives.includes(train.project)) return head;
+    const elected = runners.find((r) => r.name !== runner.name && r.drives.includes(train.project));
+    return elected
+      ? `${head}, though ${elected.name} is elected to drive it`
+      : `${head}, though no runner is elected to drive it`;
+  });
 }
 
 /** Bytes as binary gigabytes to one decimal, a trailing `.0` dropped: `24GB`,

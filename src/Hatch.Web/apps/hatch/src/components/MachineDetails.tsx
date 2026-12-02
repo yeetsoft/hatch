@@ -1,6 +1,6 @@
 import { Text } from '@hatch/ui';
 import { heldLine } from '../lib/localModels';
-import { acceleratorLabel, drivesLabel, runnerBuildLabel, sessionRepositoriesLabel } from '../lib/runners';
+import { acceleratorLabel, actedOnLines, drivesLabel, runnerBuildLabel, sessionRepositoriesLabel } from '../lib/runners';
 import type { Runner, RunnerSession } from '../types';
 
 /** One session's machine, unfolded: the design's widened `RunnerDetails` -
@@ -8,7 +8,18 @@ import type { Runner, RunnerSession } from '../types';
     A closed `<details>` so a card full of live sessions does not open with
     every machine's facts already spread across the page; each row is
     omitted for an older CLI that never reported the fact it is about. */
-export function MachineDetails({ session, runner, now }: { session: RunnerSession; runner: Runner; now: Date }) {
+export function MachineDetails({
+  session,
+  runner,
+  runners = [],
+  now,
+}: {
+  session: RunnerSession;
+  runner: Runner;
+  /** Every runner on the page, to name who is elected where this one last acted on a train it does not drive. */
+  runners?: readonly Runner[];
+  now: Date;
+}) {
   const build = runnerBuildLabel(session, now);
   const repositories = sessionRepositoriesLabel(session);
   const accelerator = acceleratorLabel(session);
@@ -53,6 +64,11 @@ export function MachineDetails({ session, runner, now }: { session: RunnerSessio
       )}
       {repositories && <Text tone="muted">Repositories {repositories}</Text>}
       <Text tone="muted">Drives {drivesLabel(runner)}</Text>
+      {actedOnLines(runner, runners, now).map((line) => (
+        <Text tone="muted" key={line}>
+          Last acted on {line}
+        </Text>
+      ))}
     </details>
   );
 }

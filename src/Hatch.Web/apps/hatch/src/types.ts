@@ -41,7 +41,29 @@ export interface Attachment {
   createdAt: string;
 }
 
+/** A project's merge train's own last driver act, stored by the board when it happens.
+    Mirrors ProjectTrainActDto. `act` is one of `merged`, `brought-current`, `pushed-back`,
+    `opened-pull-request`, `landed`; a word this build does not know reads as a plain act. */
+export interface ProjectTrainAct {
+  runner: string;
+  act: string;
+  issueKey: string | null;
+  at: string;
+  elected: boolean;
+  offElectionSince: string | null;
+}
+
+/** One train a runner last acted on, read from the runner's side. Mirrors RunnerActedOnDto. */
+export interface RunnerActedOn {
+  project: string;
+  act: string;
+  issueKey: string | null;
+  at: string;
+}
+
 export interface Project {
+  /** This project's merge train's last driver act, or null/absent where nobody has acted. See ProjectDto.TrainDriver. */
+  trainDriver?: ProjectTrainAct | null;
   id: number;
   key: string;
   name: string;
@@ -4041,6 +4063,9 @@ export interface Runner {
   /** What this runner cannot do now, one row per kind per checkout it is heard from at.
       Absent from a board that predates it; read as none. Mirrors RunnerDto.Failures. */
   failures?: RunnerFailure[];
+  /** The trains this runner is the last to have acted on, beside `drives` and never instead of it.
+      Absent from a board that predates it; read as none. Mirrors RunnerDto.ActedOn. */
+  actedOn?: RunnerActedOn[];
 }
 
 /** One thing a runner could not do, from when it began to when it ended. `kind` is a word
