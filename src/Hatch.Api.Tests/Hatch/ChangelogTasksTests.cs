@@ -46,6 +46,19 @@ public class ChangelogTasksTests
     }
 
     [Fact]
+    public async Task AChangelogTask_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        var story = await h.FileAsync("story", "ships a thing", h.Doing);
+
+        await h.CloseAsync(story);
+
+        Assert.True(Assert.Single(await h.TasksAsync()).TitleStandIn);
+        Assert.False((await h.Db.Issues.SingleAsync(i => i.Id == story.Id)).TitleStandIn);
+    }
+
+    [Fact]
     public async Task TheDescription_NamesTheRemote_TheIssueAndTheCommand_AndStaysShort()
     {
         var h = await NewAsync();

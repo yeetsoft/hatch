@@ -48,6 +48,20 @@ public class ReflectionCadenceJobTests
     }
 
     [Fact]
+    public async Task RunAsync_ADueReflection_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn()
+    {
+        var (db, from, _) = await NewDbAsync();
+        var project = await AddProjectAsync(db, "AER", cadenceDays: 7, lastPeriodStart: Now.AddDays(-10));
+        db.Playbooks.Add(ReflectionPlaybook(from, from));
+        await db.SaveChangesAsync();
+
+        await NewJob(db, Now).RunAsync(CancellationToken.None);
+
+        var issue = await db.Issues.SingleAsync(i => i.ProjectId == project.Id);
+        Assert.True(issue.TitleStandIn);
+    }
+
+    [Fact]
     public async Task RunAsync_NeverReflected_FilesOneReflectionThenNoneOnTheNextFiring()
     {
         var (db, from, _) = await NewDbAsync();

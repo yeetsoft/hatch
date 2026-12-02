@@ -590,6 +590,17 @@ level is a 400, `"frozen" is not a title level - rewrite, tidy or locked`. A key
 refused with a 403, "setting an issue's title level is a person's call, not an
 agent's", before the issue is looked up, so the answer tells a key nothing. Nothing
 yet keeps to the level.
+`IssueDto` also carries `titleStandIn`: true on an issue the board filed under a
+title it composed itself, false on every other. Eight paths mark it at filing - a
+weave, a shaped draft, a reflection filed when it is due, a reflection filed by the
+press that files one now, a changelog task, the task a question overturn files, the
+bug for a failing trunk build and the bug filed from a finding. An issue a person
+files, one a key files, one plan import files, and every issue filed before the
+field existed, all read false. The first retitle, by a person or a key, clears it
+for good; an edit that sends the title back unchanged leaves it. It is no level: a
+marked issue reads `tidy`, and setting the level leaves the mark as it was.
+`titleStandIn` is optional on the wire - absent means the board sent none; this
+board always sends it.
 `human-work` takes `human`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
 writes a `human_work_changed` event naming both sides, and needs no approver -
 any person may set it, and a key is 403'd with "marking an issue as human work

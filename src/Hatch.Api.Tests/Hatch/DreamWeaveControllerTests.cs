@@ -54,6 +54,21 @@ public class DreamWeaveControllerTests
     }
 
     [Theory]
+    [InlineData("seed")]
+    [InlineData("pressing")]
+    public async Task AWeave_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn(string mode)
+    {
+        var h = await NewAsync();
+        await AddBreakdownRowAsync(h);
+
+        var dto = Created(await h.Controller.PostWeave(
+            new DreamWeaveRequest(h.ProjectId, mode, mode == "seed" ? "a thread" : null), default));
+
+        Assert.True(dto.TitleStandIn);
+        Assert.True((await h.Db.Issues.SingleAsync()).TitleStandIn);
+    }
+
+    [Theory]
     [InlineData("pressing", "Weave: the most pressing thread")]
     [InlineData("common", "Weave: the most common thread")]
     [InlineData("next", "Weave: the next thread")]

@@ -112,7 +112,7 @@ public class TrunkBuildBugController(
             new IssueCreateRequest(projectId, "bug", $"Build failing on {row.Trunk}", null, null, null, null, Specification: description),
             priority, ct,
             preApproval: preApproval,
-            statusId: statusId, boardWrote: true);
+            statusId: statusId, boardWrote: true, titleStandIn: true);
 
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 

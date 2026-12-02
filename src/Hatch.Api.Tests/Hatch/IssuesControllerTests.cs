@@ -122,6 +122,82 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task AnIssueAPersonFiles_ReadsNoStandIn()
+    {
+        var h = await NewAsync();
+
+        var filed = await h.CreateAsync("task", "filed by a person");
+
+        Assert.False(filed.TitleStandIn);
+        Assert.False(Value(await h.Issues.GetIssue(filed.Key, default)).TitleStandIn);
+        Assert.False((await h.Db.Issues.AsNoTracking().SingleAsync()).TitleStandIn);
+    }
+
+    [Fact]
+    public async Task AnIssueAKeyFiles_ReadsNoStandIn()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var filed = await h.CreateAsync("task", "filed by a key");
+
+        Assert.False(filed.TitleStandIn);
+        Assert.False(Value(await h.Issues.GetIssue(filed.Key, default)).TitleStandIn);
+    }
+
+    [Fact]
+    public async Task AMarkedIssue_ReadsTrue_AndAPersonsRetitleClearsItForGood()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "Weave: the next thread");
+        await MarkAsync(h);
+        Assert.True(Value(await h.Issues.GetIssue("AER-1", default)).TitleStandIn);
+
+        var retitled = Value(await h.Issues.PatchIssue("AER-1", Patch(title: "Find the next thread"), default));
+        Assert.False(retitled.TitleStandIn);
+
+        await h.Issues.PatchIssue("AER-1", Patch(title: "Weave: the next thread"), default);
+        Assert.False(Value(await h.Issues.GetIssue("AER-1", default)).TitleStandIn);
+    }
+
+    [Fact]
+    public async Task AKeysRetitle_ClearsTheMark()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "Weave: the next thread");
+        await MarkAsync(h);
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var retitled = Value(await h.Issues.PatchIssue("AER-1", Patch(title: "Find the next thread"), default));
+
+        Assert.False(retitled.TitleStandIn);
+        Assert.False((await h.Db.Issues.AsNoTracking().SingleAsync()).TitleStandIn);
+    }
+
+    [Fact]
+    public async Task AnEditThatSendsTheTitleBackUnchanged_LeavesTheMark()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "Weave: the next thread");
+        await MarkAsync(h);
+
+        var patched = Value(await h.Issues.PatchIssue("AER-1", Patch(title: "Weave: the next thread"), default));
+
+        Assert.True(patched.TitleStandIn);
+        Assert.True((await h.Db.Issues.AsNoTracking().SingleAsync()).TitleStandIn);
+    }
+
+    private static async Task MarkAsync(Harness h)
+    {
+        var row = await h.Db.Issues.SingleAsync();
+        row.TitleStandIn = true;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+    }
+
+    [Fact]
     public async Task AKeyFiledIssue_CarriesTheKeysNameOnItsCard()
     {
         var h = await NewAsync();

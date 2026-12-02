@@ -65,6 +65,41 @@ public class IssueTitleLevelControllerTests
 
         Assert.Equal(TitleLevels.Tidy, row.TitleLevel);
         Assert.Equal(TitleLevels.TidyName, (await h.ReadAsync("AER-900")).TitleLevel);
+        Assert.False(row.TitleStandIn);
+        Assert.False((await h.ReadAsync("AER-900")).TitleStandIn);
+    }
+
+    // ---- The stand-in mark is no level ----
+
+    [Fact]
+    public async Task AMarkedIssue_ReadsTidyLikeAnyOther()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.MarkAsync(issue.Key);
+
+        var read = await h.ReadAsync(issue.Key);
+
+        Assert.True(read.TitleStandIn);
+        Assert.Equal(TitleLevels.TidyName, read.TitleLevel);
+    }
+
+    [Theory]
+    [InlineData(TitleLevels.RewriteName)]
+    [InlineData(TitleLevels.LockedName)]
+    [InlineData(TitleLevels.TidyName)]
+    public async Task SettingTheLevelOnAMarkedIssue_LeavesTheMarkAsItWas(string name)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.MarkAsync(issue.Key);
+
+        var set = await h.SetAsync(issue.Key, name);
+
+        Assert.Equal(name, set.TitleLevel);
+        Assert.True(set.TitleStandIn);
+        Assert.True((await h.ReadAsync(issue.Key)).TitleStandIn);
+        Assert.True((await h.RowAsync(issue.Key)).TitleStandIn);
     }
 
     // ---- Setting ----
@@ -283,6 +318,15 @@ public class IssueTitleLevelControllerTests
         public async Task<IssueDto> ReadAsync(string key) => Value(await Issues.GetIssue(key, default));
 
         /// <summary>The row itself, which is what the projection is read against.</summary>
+        /// <summary>Marks the issue's title as one the board made up, the way the filing paths do.</summary>
+        public async Task MarkAsync(string key)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var row = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            row.TitleStandIn = true;
+            await Db.SaveChangesAsync();
+        }
+
         public async Task<EfHatchIssue> RowAsync(string key)
         {
             IssueKey.TryParse(key, out var projectKey, out var number);

@@ -396,10 +396,13 @@ public class IssuesController(
     /// project line. <paramref name="boardWrote"/> says the request's
     /// Specification is text the board composed itself, so no writer is named
     /// over it; a description in the same request is a person's, and still
-    /// names the caller.
+    /// names the caller. <paramref name="titleStandIn"/> says the board composed
+    /// the title itself, and marks the issue (<see cref="EfHatchIssue.TitleStandIn"/>);
+    /// it is its own argument because <paramref name="boardWrote"/> speaks of the
+    /// Specification and a shaped draft's description is the person's own words.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false)
+        IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -510,6 +513,7 @@ public class IssuesController(
                 Number = project.NextIssueNumber,
                 Type = request.Type,
                 Title = title!,
+                TitleStandIn = titleStandIn,
                 Description = description,
                 Specification = specification,
                 StatusId = status.Id,

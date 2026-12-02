@@ -1118,6 +1118,12 @@ public record IssueClaimDto(
 /// own, never inherited. Null only where a board sent none, which is how a
 /// runner newer than its board tells; this board always sends it.
 /// </param>
+/// <param name="TitleStandIn">
+/// True while the issue's title is one the board composed itself and nobody has
+/// retitled since, so a session may still replace it. False on every other
+/// issue. Null only where a board sent none, which is how a runner newer than
+/// its board tells; this board always sends it.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1206,7 +1212,8 @@ public record IssueDto(
     string? DescriptionWrittenByKind = null,
     string? SpecificationWrittenBy = null,
     string? SpecificationWrittenByKind = null,
-    string? TitleLevel = null)
+    string? TitleLevel = null,
+    bool? TitleStandIn = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -

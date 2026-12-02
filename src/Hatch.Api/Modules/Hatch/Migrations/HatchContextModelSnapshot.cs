@@ -1615,6 +1615,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int>("TitleLevel")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("TitleStandIn")
+                        .HasColumnType("boolean");
+
                     b.Property<NpgsqlTsVector>("TitleVector")
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()

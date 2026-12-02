@@ -60,6 +60,19 @@ public class QuestionOverturnTests
     }
 
     [Fact]
+    public async Task TheReworkTask_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Done, closedAt: Now.AddHours(-1));
+        var question = await h.AskAsync(story, QuestionLevels.MergeName, "Which store should it use?");
+
+        Assert.IsType<OkObjectResult>((await h.Overturn(story, question, "Use the other store")).Result);
+
+        Assert.True((await h.Db.Issues.SingleAsync(i => i.Id != story.Id)).TitleStandIn);
+        Assert.False((await h.Db.Issues.SingleAsync(i => i.Id == story.Id)).TitleStandIn);
+    }
+
+    [Fact]
     public async Task AQuestionOnAClosedTask_FilesItsReworkUnderTheTasksStory_AndOnAParentlessTaskUnderNothing()
     {
         var h = await NewAsync();

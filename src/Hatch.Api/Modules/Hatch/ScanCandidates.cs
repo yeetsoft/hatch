@@ -72,6 +72,7 @@ internal static class ScanCandidates
         StartedAt = i.StartedAt,
         LocalModel = i.LocalModel,
         TitleLevel = i.TitleLevel,
+        TitleStandIn = i.TitleStandIn,
         RunnerTags = i.RunnerTags,
         OnePullRequest = i.OnePullRequest,
         HumanWork = i.HumanWork,

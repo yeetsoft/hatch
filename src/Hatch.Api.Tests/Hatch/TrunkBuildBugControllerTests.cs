@@ -47,6 +47,19 @@ public class TrunkBuildBugControllerTests
     }
 
     [Fact]
+    public async Task TheBug_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api"]);
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        Assert.True(dto.TitleStandIn);
+        Assert.True((await h.Db.Issues.SingleAsync()).TitleStandIn);
+    }
+
+    [Fact]
     public async Task PressingIt_AttachesTheBugToTheRow()
     {
         var h = await NewAsync();
