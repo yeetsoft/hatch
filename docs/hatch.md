@@ -1295,7 +1295,9 @@ The work answer reads the row: on a move that starts left of the column where
 code is written, it carries the earlier description, and the earlier
 Specification where a person changed it, wherever each differs from the text the
 issue holds (`sinceBreakdown` on `GET /api/work/{key}` and
-`GET /api/work/next`). The session prompt does not print it yet.
+`GET /api/work/next`). Work under a parent sent back to be broken down again
+waits for that session: see [What makes an issue
+actionable](#what-makes-an-issue-actionable).
 
 **The two dates are a pair with different jobs.** `ReadyAt` is a *gate*: an
 issue whose ready date has not arrived is folded off the board, which is what
@@ -7458,7 +7460,12 @@ AER, so a person moves it" - one sentence for every reason - and the child's
 `pullPassedOver` names OPS-1. A parent across the line that is not yet in
 progress is the ordinary "its parent has not reached the implementation column"
 hold. `FamilyGate.PullHeld` is the one test the queue, the passed-over guard
-and the card all call. A level crosses only on its setter's authority ([Pre-approval](#pre-approval)):
+and the card all call. A parent a person sent back to be broken down again,
+standing strictly left of the column that feeds implementation, holds every
+issue under it beside that one, at any depth, and above it: no hop carries
+one, and the row reads "AER-12 was sent back to be broken down again, so this
+waits until it is moved back to "To Do"" (see [What makes an issue
+actionable](#what-makes-an-issue-actionable)). A level crosses only on its setter's authority ([Pre-approval](#pre-approval)):
 the express, approve and close hops make no check of their own, they take the
 effective level, so a level the walk passed over at the line carries nothing
 and the queue says "pre-approved on AER-1, not honoured in OPS - its setter has
@@ -9916,6 +9923,24 @@ sentence saying which one it failed is what `work/queue` reports:
     implementation column, is a third kind: the epic's own pull reaching the
     work filed under it, one card a pass, rightmost first — see [the
     hop](#the-hop) and [running an epic](#running-an-epic).
+
+    Asked above that one, work under a ticket sent back to be broken down
+    again waits. The ticket is not an ambition, has been started, and stands
+    strictly left of `Columns.SendBack` — the column that feeds the
+    implementation column, where only a person's move puts a started ticket:
+    a leftward move leaves `StartedAt` set, and a crossing into the feeder
+    column or past it is what sets it. Every issue under it, at any depth,
+    holds: no session is spawned for it and no hop carries it, out of any
+    column but the one that merges. The row is kind `family`, holds the
+    ancestor's id, and reads "AER-12 was sent back to be broken down again, so
+    this waits until it is moved back to "To Do"", the feeder column's own
+    name measured off the board. The claim, hold, stall and question folds sit
+    above it, so a child a session already holds keeps its claim and finishes
+    its increment, and the parent is folded by that relative's claim until it
+    ends. The wait lifts when the revised ticket is moved on again. A ticket
+    never started, one with nothing under it, and an ambition are dispatched
+    as before, and the next work handed out is the ticket itself, carrying
+    `sinceBreakdown`. `FamilyGate.SentBackAncestor` is the one test.
 
     Before any of the seven kinds is even asked, a story, bug or task
     standing left of the implementation column stops where it stands until

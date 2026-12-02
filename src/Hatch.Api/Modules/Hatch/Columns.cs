@@ -242,6 +242,23 @@ public static class Columns
         && !AtOrPastImplementationIds(statuses).Contains(statusId);
 
     /// <summary>
+    /// Whether a column is on the board and stands strictly left of
+    /// <see cref="SendBack"/>, the column that feeds implementation: only a
+    /// person's move puts a started issue there, since the crossing into that
+    /// column or past it is what starts one. False on a board with no
+    /// <see cref="SendBack"/> column, and for a deferred, terminal or unknown
+    /// column, which <see cref="Board"/> does not hold left of anything.
+    /// </summary>
+    public static bool LeftOfSendBack(List<EfHatchStatus> statuses, int statusId)
+    {
+        if (SendBack(statuses) is not { } sendBack) return false;
+
+        var board = Board(statuses);
+        var at = board.FindIndex(s => s.Id == statusId);
+        return at >= 0 && at < board.FindIndex(s => s.Id == sendBack.Id);
+    }
+
+    /// <summary>
     /// Every column <see cref="AtOrPastImplementation"/> is true of, worked out
     /// once - for the caller that asks it of every issue on the board.
     /// </summary>

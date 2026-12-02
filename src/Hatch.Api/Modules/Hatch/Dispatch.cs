@@ -3419,6 +3419,19 @@ public sealed class Dispatch(
         // own parent two folds above, with its own sentence. A review
         // self-move can't reach this: the review column is always at or past
         // implementation, so the guard below excludes it already.
+        // Work under a parent a person sent back to be broken down again waits
+        // until that parent is moved on: the breakdown session is next, and
+        // nothing is built from the old Specification meanwhile. Any type, any
+        // depth, from any column but the one that merges. Asked above the
+        // hop and the "parent has not reached" fold below, so a hop is held
+        // too and a child in the backlog reads this sentence. The claim, hold,
+        // stall and question folds sit above, so a child a session holds keeps
+        // the claim's sentence.
+        if (!from.MergesPullRequest
+            && Columns.SendBack(statuses) is { } feeder
+            && family.SentBackAncestor(issue.Id, statuses) is { } sentBack)
+            return new Blocking(FamilyGate.SentBackHold(sentBack.Key, feeder.Name), BlockedKinds.Family, [sentBack.Id]);
+
         if (issue.Type is "story" or "bug" or "task"
             && issue.ParentId is not null
             && !Columns.AtOrPastImplementation(statuses, from.Id)
@@ -4784,6 +4797,10 @@ public sealed class PriorityTree
     // beside _rows rather than widening its tuple, as _projects is.
     private readonly Dictionary<long, Guid?> _startedBy;
 
+    // When each issue was first started, null where it never was - kept beside
+    // _startedBy, which a key's crossing clears while still setting this.
+    private readonly Dictionary<long, DateTimeOffset?> _startedAt;
+
     // The statuses PullPassedOver and FamilyGate.PullHeld both read, to find
     // the issue's own row among them - read once here rather than per call.
     private readonly List<EfHatchStatus> _statuses;
@@ -4876,9 +4893,11 @@ public sealed class PriorityTree
         List<long>? order = null,
         Dictionary<long, ClaimSnapshot>? claims = null,
         Dictionary<long, EpicLimit>? epics = null,
-        Dictionary<long, HealthFacts>? health = null)
+        Dictionary<long, HealthFacts>? health = null,
+        Dictionary<long, DateTimeOffset?>? startedAt = null)
     {
         _health = health ?? new();
+        _startedAt = startedAt ?? new();
         _rows = rows;
         _questions = questions ?? new();
         _visible = visible;
@@ -4927,6 +4946,7 @@ public sealed class PriorityTree
         _omissions = whole._omissions;
         _parents = whole._parents;
         _startedBy = whole._startedBy;
+        _startedAt = whole._startedAt;
         _statuses = whole._statuses;
         _order = whole._order;
         _claims = whole._claims;
@@ -4999,7 +5019,7 @@ public sealed class PriorityTree
                 i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""), Terminal = i.Status!.IsTerminal,
                 i.Rank, i.CreatedAt, i.CreatedBy, i.PullRequestUrl,
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
-                i.LocalModel, i.HumanWork, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.WipLimit,
+                i.LocalModel, i.HumanWork, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -5044,7 +5064,8 @@ public sealed class PriorityTree
             rows.ToDictionary(r => r.Id, r => r.Claim),
             rows.Where(r => runsChildren.Contains(r.Type) && r.WipLimit is not null)
                 .ToDictionary(r => r.Id, r => new EpicLimit(r.Id, IssueKey.Format(r.ProjectKey, r.Number), r.WipLimit!.Value)),
-            rows.ToDictionary(r => r.Id, r => new HealthFacts(r.Rank, r.CreatedAt, r.CreatedBy, r.ProjectKey, r.Number, !string.IsNullOrWhiteSpace(r.PullRequestUrl))));
+            rows.ToDictionary(r => r.Id, r => new HealthFacts(r.Rank, r.CreatedAt, r.CreatedBy, r.ProjectKey, r.Number, !string.IsNullOrWhiteSpace(r.PullRequestUrl))),
+            rows.ToDictionary(r => r.Id, r => r.StartedAt));
     }
 
     /// <summary>
@@ -5100,6 +5121,9 @@ public sealed class PriorityTree
         row = default;
         return false;
     }
+
+    /// <summary>When this issue was first started, or null where it never was or the tree has no row for it.</summary>
+    internal DateTimeOffset? StartedAt(long id) => _startedAt.GetValueOrDefault(id);
 
     /// <summary>Whether two issues sit in one project. An issue the tree has no project for reads as the same, so a tree built by hand never crosses a line.</summary>
     private bool SameProject(long a, long b) =>
@@ -5182,7 +5206,7 @@ public sealed class PriorityTree
         if (_statuses.FirstOrDefault(s => s.Id == own.StatusId) is not { } from) return null;
 
         var parent = new FamilyGate.Parent(parentRow.Key, parentOnePr.Type, parentOnePr.StatusId, true,
-            _projects.GetValueOrDefault(parentId), _startedBy.GetValueOrDefault(parentId));
+            _projects.GetValueOrDefault(parentId), _startedBy.GetValueOrDefault(parentId), _startedAt.GetValueOrDefault(parentId));
         return FamilyGate.PullHeld(parent, _projects.GetValueOrDefault(issueId), from, _statuses, _authority)
             ? parentRow.Key : null;
     }
@@ -5788,7 +5812,7 @@ public sealed class FamilyGate
     /// trailing and optional so an existing construction still compiles; the
     /// pull across a line reads both - see HA-2481 and HA-2482.
     /// </summary>
-    public sealed record Parent(string Key, string Type, int StatusId, bool OtherProject = false, int ProjectId = 0, Guid? StartedBy = null);
+    public sealed record Parent(string Key, string Type, int StatusId, bool OtherProject = false, int ProjectId = 0, Guid? StartedBy = null, DateTimeOffset? StartedAt = null);
 
     private readonly Dictionary<long, List<long>> _children;
     private readonly HashSet<long> _open;
@@ -5799,6 +5823,10 @@ public sealed class FamilyGate
     private readonly HashSet<long> _changelogTasks;
     private readonly Dictionary<long, int> _projectById;
     private readonly SetterAuthority _authority;
+
+    // When each issue was first started, copied off the tree - what
+    // SentBackAncestor reads. An issue with no entry was never started.
+    private Dictionary<long, DateTimeOffset?> _startedAt = new();
 
     // Each ambition whose last pass ended after the room last changed, and when
     // that pass ended - the ones PassFold leaves alone until room opens again.
@@ -5896,6 +5924,7 @@ public sealed class FamilyGate
         return new FamilyGate(children, open, statusById, byId, waiting, sharedStory, changelogTasks, projectById, tree.Authority, settledPass)
         {
             _structureOnly = structureOnly,
+            _startedAt = byId.Keys.ToDictionary(id => id, id => tree.StartedAt(id)),
         };
     }
 
@@ -6040,7 +6069,7 @@ public sealed class FamilyGate
     public Parent? ParentOf(long issueId)
     {
         if (!_byId.TryGetValue(issueId, out var row) || row.ParentId is not { } parentId) return null;
-        return _byId.TryGetValue(parentId, out var p) ? new Parent(p.Key, p.Type, p.StatusId, !SameProject(issueId, parentId), p.ProjectId, p.StartedBy) : null;
+        return _byId.TryGetValue(parentId, out var p) ? new Parent(p.Key, p.Type, p.StatusId, !SameProject(issueId, parentId), p.ProjectId, p.StartedBy, _startedAt.GetValueOrDefault(parentId)) : null;
     }
 
     /// <summary>
@@ -6229,6 +6258,36 @@ public sealed class FamilyGate
 
         return null;
     }
+
+    /// <summary>
+    /// The nearest ancestor of this issue, at any depth, that was sent back to
+    /// be broken down again: not an ambition, started, and standing strictly
+    /// left of the column that feeds implementation, where only a person's
+    /// move puts a started issue. Null where there is none. Walks the parent
+    /// ids with a seen set, the way <see cref="PriorityTree.EffectiveQuestion"/>
+    /// does, so a cycle ends the walk.
+    /// </summary>
+    public (long Id, string Key)? SentBackAncestor(long issueId, List<EfHatchStatus> statuses)
+    {
+        var seen = new HashSet<long> { issueId };
+        long? at = _byId.TryGetValue(issueId, out var own) ? own.ParentId : null;
+
+        while (at is { } id && seen.Add(id) && _byId.TryGetValue(id, out var row))
+        {
+            if (row.Type != "ambition"
+                && _startedAt.GetValueOrDefault(id) is not null
+                && Columns.LeftOfSendBack(statuses, row.StatusId))
+                return (id, row.Key);
+
+            at = row.ParentId;
+        }
+
+        return null;
+    }
+
+    /// <summary>The sentence work under a parent sent back to be broken down again waits with.</summary>
+    public static string SentBackHold(string parent, string column) =>
+        $"{parent} was sent back to be broken down again, so this waits until it is moved back to \"{column}\"";
 
     /// <summary>The sentence a sibling in flight on the shared branch holds an issue back with.</summary>
     public static string SharedBranchHold(string sibling) =>
