@@ -1202,7 +1202,8 @@ through the gate that was supposed to stop it.
 `WaitingPrTitle`/`WaitingPrBody`/`WaitingPrBranch`/`WaitingPrSha`/`WaitingPrRemote`/`WaitingPrRunner`/`WaitingPrWhy`/`WaitingPrAt`
 (one [waiting pull request](#a-pull-request-waiting-to-be-opened), flat nullable columns, all set or all null),
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
-`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`.
+`CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`,
+`LeftWholeReason`, `LeftWholeName`.
 
 **An issue carries a title level - how far a session may change its title.**
 `TitleLevel` is an integer column on the issue, one of three
@@ -1245,6 +1246,18 @@ a marked issue reads `tidy` like any other, and setting the title level
 (`IssueTitleLevelController`) neither reads nor changes the mark. It is served as
 `titleStandIn` on `IssueDto`, optional on the wire, and `hatch show` says so on
 a `stand-in:` line. The prompt tells a session of the mark, and the issue page's title-level band says so while the level is not `locked`.
+
+**An issue can say it was left whole.** `LeftWholeReason` and `LeftWholeName` are two
+nullable columns, null on every issue filed so far and on every issue any path files.
+The reason is one of four words, `LeftWholeReasons` in `Hatch.Contracts`: `unknown_writer`,
+`shared_name`, `person_after_session` and `broken_history`. The name is set beside the
+first two and null beside the other two. No route sets them, so nothing writes them yet
+but a test; the upgrade will. `EfHatchIssue.ClearLeftWhole` clears both the first time a
+person changes the description - the edit, a file they attach or a principle they
+promote - in the same save as the `redescribed` event, and a key never reaches it,
+since a key cannot change a description. A change to the Specification, the title or
+anything else leaves them. They are served as `leftWholeReason` and `leftWholeName` on
+`IssueDto`, optional on the wire, and `hatch show` says so on a `left whole:` line.
 
 The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of

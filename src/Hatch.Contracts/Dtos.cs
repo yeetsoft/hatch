@@ -1124,6 +1124,19 @@ public record IssueClaimDto(
 /// issue. Null only where a board sent none, which is how a runner newer than
 /// its board tells; this board always sends it.
 /// </param>
+/// <param name="LeftWholeReason">
+/// Why the board left this issue's description whole rather than set it into
+/// the history of who wrote what - one of the words in
+/// <see cref="LeftWholeReasons"/>. Null on an issue that was not left whole,
+/// and cleared the first time a person changes the description. Null also where
+/// a board sent none, which is how a runner newer than its board tells; this
+/// board always sends it.
+/// </param>
+/// <param name="LeftWholeName">
+/// The name in the issue's history that made the board leave it whole. Set
+/// beside <c>unknown_writer</c> and <c>shared_name</c>, null beside the other
+/// two reasons and wherever <paramref name="LeftWholeReason"/> is null.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1213,7 +1226,9 @@ public record IssueDto(
     string? SpecificationWrittenBy = null,
     string? SpecificationWrittenByKind = null,
     string? TitleLevel = null,
-    bool? TitleStandIn = null)
+    bool? TitleStandIn = null,
+    string? LeftWholeReason = null,
+    string? LeftWholeName = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1608,6 +1623,27 @@ public static class TitleLevels
         };
         return ok;
     }
+}
+
+/// <summary>
+/// The four reasons the board can give for leaving an issue's description whole,
+/// see <see cref="EfHatchIssue.LeftWholeReason"/>. Words only: nothing else is
+/// stored, and the sentences that say them live where they are shown.
+/// </summary>
+public static class LeftWholeReasons
+{
+    /// <summary>A name in the history that is no person's and no key's today.</summary>
+    public const string UnknownWriter = "unknown_writer";
+    /// <summary>A name in the history that is both a person's and a key's.</summary>
+    public const string SharedName = "shared_name";
+    /// <summary>A person edited the description after a session rewrote it.</summary>
+    public const string PersonAfterSession = "person_after_session";
+    /// <summary>The history does not join up.</summary>
+    public const string BrokenHistory = "broken_history";
+
+    /// <summary>True for exactly the four words.</summary>
+    public static bool IsReason(string? value) =>
+        value is UnknownWriter or SharedName or PersonAfterSession or BrokenHistory;
 }
 
 /// <summary>

@@ -121,6 +121,7 @@ public partial class QuestionPromoteController(
         {
             ambition.Description = to;
             IssueTextWriters.SetDescription(ambition, writer, to);
+            ambition.ClearLeftWhole();
         }
         ambition.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
