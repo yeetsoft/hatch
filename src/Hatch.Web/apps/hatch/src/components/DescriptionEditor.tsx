@@ -25,6 +25,7 @@ import { ProseClamp } from './ProseClamp';
 
 export function DescriptionEditor({
   title,
+  note,
   value,
   onSave,
   error,
@@ -40,6 +41,9 @@ export function DescriptionEditor({
       string because the level differs: <h2> on the page, <h4> inside a dialog
       whose own title is an <h3>. */
   title: ReactNode;
+  /** A line drawn under the heading and above the editor, where the caller has
+      something to say of the text itself - the peek's left-whole line. */
+  note?: ReactNode;
   /** The description as it is stored. */
   value: string;
   /** Writes the draft, and answers whether it went through. The caller owns
@@ -142,6 +146,7 @@ export function DescriptionEditor({
         </div>
       </div>
 
+      {note}
       {error && <p className="text-danger">{error}</p>}
       {attachmentError && <p className="text-danger">{attachmentError}</p>}
 

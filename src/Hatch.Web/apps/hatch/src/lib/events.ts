@@ -221,6 +221,30 @@ export function describe(event: IssueEvent): string {
     return `${titleLevelWord(from)} → ${titleLevelWord(to)}${allows}`;
   }
 
+  /* The upgrade that split old tickets carries { from, to }, each side the pair
+     { description, specification }. Said in words, since an arrow between two
+     texts would say nothing a person could read: what became the
+     Specification, and what came back as the description. */
+  if (event.kind === 'texts_split') {
+    const side = (value: unknown): { description: string; specification: string } | null => {
+      if (typeof value !== 'object' || value === null) return null;
+      const { description, specification } = value as Record<string, unknown>;
+      return {
+        description: typeof description === 'string' ? description : '',
+        specification: typeof specification === 'string' ? specification : '',
+      };
+    };
+    const before = side(from);
+    const after = side(to);
+    if (before === null || after === null) return '';
+    const heldBefore = before.specification.trim() !== '';
+    const cameBack = after.description.trim() !== '';
+    if (!heldBefore && cameBack) return "the session's description became the Specification, and the person's last description came back";
+    if (heldBefore && cameBack) return "the person's last description came back, and the Specification it held was kept";
+    if (!heldBefore) return "the session's description became the Specification, and no person's description was found";
+    return "the Specification it held was kept, and no person's description was found";
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }
@@ -235,5 +259,4 @@ export function short(value: unknown): string {
     spaces, except where that would read as a sentence about nothing - a title
     level change is badged `title level`, since the row says what changed. */
 export function kindBadge(kind: string): string {
-  return kind === 'title_level_changed' ? 'title level' : kind.replaceAll('_', ' ');
-}
+  return kind === 'title_level_changed' ? 'title level' : kind.replaceAll('_', ' ');}

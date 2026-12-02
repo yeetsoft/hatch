@@ -397,9 +397,48 @@ describe('describe, title level events', () => {
   });
 });
 
+describe('describe, a split of the two texts', () => {
+  const split = (from: object | undefined, to: object | undefined) =>
+    describeEvent(event({ kind: 'texts_split', payload: { from, to } }));
+
+  it('says the session text became the Specification where none was held', () => {
+    expect(split({ description: 'S', specification: '' }, { description: 'P', specification: 'S' })).toBe(
+      "the session's description became the Specification, and the person's last description came back",
+    );
+    expect(split({ description: 'S', specification: '  \n' }, { description: 'P', specification: 'S' })).toBe(
+      "the session's description became the Specification, and the person's last description came back",
+    );
+  });
+
+  it('says the held Specification was kept where one was', () => {
+    expect(split({ description: 'S', specification: 'Held' }, { description: 'P', specification: 'Held' })).toBe(
+      "the person's last description came back, and the Specification it held was kept",
+    );
+  });
+
+  it('says no description was found where it came back empty', () => {
+    expect(split({ description: 'S', specification: '' }, { description: '', specification: 'S' })).toBe(
+      "the session's description became the Specification, and no person's description was found",
+    );
+    expect(split({ description: 'S', specification: 'Held' }, { description: ' ', specification: 'Held' })).toBe(
+      "the Specification it held was kept, and no person's description was found",
+    );
+  });
+
+  it('draws nothing for a payload missing a side, and never an arrow', () => {
+    expect(split(undefined, undefined)).toBe('');
+    expect(split({ description: 'S', specification: '' }, undefined)).toBe('');
+    expect(describeEvent(event({ kind: 'texts_split', payload: null }))).toBe('');
+  });
+});
+
 describe('kindBadge', () => {
   it('badges a title level change as title level, never title level changed', () => {
     expect(kindBadge('title_level_changed')).toBe('title level');
+  });
+
+  it('badges a split of the texts as texts split', () => {
+    expect(kindBadge('texts_split')).toBe('texts split');
   });
 
   it('draws every other kind as it always was', () => {

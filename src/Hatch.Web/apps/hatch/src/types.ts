@@ -930,6 +930,11 @@ export interface Issue {
       retitled since, so a session may still replace it - see
       IssueDto.TitleStandIn. */
   titleStandIn?: boolean;
+  /** Why the upgrade that split old tickets left this one whole, or null or
+      absent where it did not - see IssueDto.LeftWholeReason. */
+  leftWholeReason?: string | null;
+  /** The name in its history the reason names, where it names one. */
+  leftWholeName?: string | null;
   /** Who works this issue, live - see IssueCard.humanWork and IssueDto.HumanWork. */
   humanWork: HumanWork;
   /** This issue's own override - see IssueCard.humanWorkOwn and IssueDto.HumanWorkOwn. */
@@ -1495,6 +1500,7 @@ export type IssueEventKind =
   | 'pre_approval_changed'
   | 'local_model_changed'
   | 'title_level_changed'
+  | 'texts_split'
   | 'question_level_changed'
   | 'principle_promoted'
   | 'one_pr_changed'
