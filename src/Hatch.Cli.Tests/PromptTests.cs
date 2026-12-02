@@ -1909,6 +1909,149 @@ public sealed class PromptTests
         Assert.Contains("`hatch api GET /api/issues/AER-12/events`", prompt, StringComparison.Ordinal);
     }
 
+    // ---- A person edited the Specification ----
+
+    private const string SpecHeading = "## A person edited the Specification";
+
+    private static string Edited(string was, string now, string? description = null, string? descriptionWas = null, string? ambitionTitle = null) =>
+        Prompt.Compose(Fixtures.Work(
+            "AER-12",
+            issue: Fixtures.Issue("AER-12", description: description ?? "The person's words.", specification: now, specificationWrittenByKind: "person"),
+            ambition: ambitionTitle is null ? null : new WorkAmbitionDto("AER-1", ambitionTitle, ["A principle."]),
+            sinceBreakdown: new WorkSinceBreakdownDto(descriptionWas, was)));
+
+    [Fact]
+    public void A_specification_a_person_edited_is_shown_with_the_removed_and_added_words_and_the_instruction_to_keep_it()
+    {
+        var prompt = Edited("Make the button blue.\n\nKeep it small.", "Make the button green.\n\nKeep it small.");
+
+        Assert.Contains(SpecHeading, prompt, StringComparison.Ordinal);
+        Assert.Contains("A person has edited the Specification above since a session last wrote it.", prompt, StringComparison.Ordinal);
+        Assert.Contains("Words marked `[-like this-]` were taken out. Words marked `{+like this+}` were put in.", prompt, StringComparison.Ordinal);
+        Assert.Contains("The edit, from the Specification as a session last wrote it to the Specification as it now reads:", prompt, StringComparison.Ordinal);
+        Assert.Contains("\n```\nMake the button [-blue.-] {+green.+}", prompt, StringComparison.Ordinal);
+        Assert.Contains("Keep their change. A rewrite of the Specification carries it through, and does not put back what they took out.", prompt, StringComparison.Ordinal);
+        Assert.Contains("The change may also hold a note a later session added, or a link to an attached file. Keep those too.", prompt, StringComparison.Ordinal);
+        Assert.Contains("Where their change and the changed description disagree, ask with `hatch ask` and stop.", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("size cap", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("sent back", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("## Changed since this brief", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("The change to work out", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_specification_change_is_in_a_fence_longer_than_any_run_of_backticks_inside_it()
+    {
+        var prompt = Edited("Use ```` four ticks.", "Use ```` four ticks, please.");
+
+        Assert.Contains("\n`````\nUse ```` four [-ticks.-] {+ticks, please.+}\n`````\n", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_specification_section_follows_the_principles_where_the_description_section_is_absent()
+    {
+        var prompt = Edited("old words", "new words", ambitionTitle: "The ambition's title");
+
+        var principles = prompt.IndexOf("## Principles", StringComparison.Ordinal);
+        var edited = prompt.IndexOf(SpecHeading, StringComparison.Ordinal);
+
+        Assert.True(principles >= 0 && edited > principles, "after the principles");
+        Assert.DoesNotContain("## The description has changed", prompt, StringComparison.Ordinal);
+        Assert.Equal(edited - 1, prompt.IndexOf("\n## ", principles + 3, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void No_specification_section_prints_without_a_record_or_a_recorded_specification_or_a_change()
+    {
+        var issue = Fixtures.Issue("AER-12", description: "Words.", specification: "Make the  button blue.\r\n\r\nKeep it small.", specificationWrittenByKind: "person");
+
+        var noRecord = Prompt.Compose(Fixtures.Work("AER-12", issue: issue, sinceBreakdown: null));
+        var noSpecification = Prompt.Compose(Fixtures.Work("AER-12", issue: issue, sinceBreakdown: new WorkSinceBreakdownDto("an old description", null)));
+        var spacingOnly = Prompt.Compose(Fixtures.Work("AER-12", issue: issue, sinceBreakdown: new WorkSinceBreakdownDto(null, "Make the button blue.\n\n\nKeep it small. ")));
+
+        foreach (var prompt in new[] { noRecord, noSpecification, spacingOnly })
+            Assert.DoesNotContain("A person edited the Specification", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Both_sections_print_together_the_description_first_each_with_its_own_change()
+    {
+        var prompt = Edited(
+            "Build the old thing.",
+            "Build the new thing.",
+            description: "Make the button green.",
+            descriptionWas: "Make the button blue.");
+
+        var description = prompt.IndexOf("## The description has changed", StringComparison.Ordinal);
+        var specification = prompt.IndexOf(SpecHeading, StringComparison.Ordinal);
+
+        Assert.True(description >= 0 && specification > description, "the description's section first");
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(prompt, "## The description has changed").Count);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(prompt, SpecHeading).Count);
+
+        var descriptionSection = prompt[description..specification];
+        var specificationSection = prompt[specification..];
+        Assert.Contains("Make the button [-blue.-] {+green.+}", descriptionSection, StringComparison.Ordinal);
+        Assert.DoesNotContain("Build the", descriptionSection, StringComparison.Ordinal);
+        Assert.Contains("Build the [-old-] {+new+} thing.", specificationSection, StringComparison.Ordinal);
+        Assert.DoesNotContain("Make the button", specificationSection, StringComparison.Ordinal);
+        Assert.Equal(specification - 1, prompt.IndexOf("\n## ", description + 3, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_issue_with_nothing_changed_prints_neither_section_and_the_rest_of_the_prompt_is_unchanged()
+    {
+        var issue = Fixtures.Issue("AER-12", description: "Make the button blue.", specification: "Build it.", specificationWrittenByKind: "person");
+
+        var unchanged = Prompt.Compose(Fixtures.Work("AER-12", issue: issue, sinceBreakdown: new WorkSinceBreakdownDto("Make the  button blue.\r\n", "Build it. ")));
+        var none = Prompt.Compose(Fixtures.Work("AER-12", issue: issue, sinceBreakdown: null));
+
+        Assert.DoesNotContain("## The description has changed", unchanged, StringComparison.Ordinal);
+        Assert.DoesNotContain(SpecHeading, unchanged, StringComparison.Ordinal);
+        Assert.Equal(none, unchanged);
+    }
+
+    private static string ManyLines(string prefix, int count, char fill) =>
+        string.Join('\n', Enumerable.Range(0, count).Select(i => $"{prefix} line {i} " + new string(fill, 20)));
+
+    [Fact]
+    public void The_specification_section_is_capped_and_past_the_cap_says_what_it_left_out_and_names_the_events()
+    {
+        var prompt = Edited(ManyLines("old", 3000, 'x'), ManyLines("new", 3000, 'y'));
+
+        Assert.Contains(SpecHeading, prompt, StringComparison.Ordinal);
+        Assert.Contains("lines of the change left out: this section is at its size cap.", prompt, StringComparison.Ordinal);
+        Assert.Contains("`hatch api GET /api/issues/AER-12/events` holds every version of the Specification.", prompt, StringComparison.Ordinal);
+        Assert.Contains("[-old-] {+new+} line 0 ", prompt, StringComparison.Ordinal);
+        Assert.Contains("Keep their change.", prompt, StringComparison.Ordinal);
+
+        // The brief above prints the whole Specification, so look only at the section.
+        var section = prompt[prompt.IndexOf(SpecHeading, StringComparison.Ordinal)..];
+        Assert.DoesNotContain("new line 2999", section, StringComparison.Ordinal);
+        var fenced = section[section.IndexOf("\n```\n", StringComparison.Ordinal)..];
+        fenced = fenced[..fenced.IndexOf("\n```\n", 5, StringComparison.Ordinal)];
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(fenced) <= Prompt.MaxChangeSectionBytes + 8);
+    }
+
+    [Fact]
+    public void One_section_at_its_cap_does_not_shorten_the_other()
+    {
+        var prompt = Edited(
+            "Build the old thing.",
+            "Build the new thing.",
+            description: ManyLines("new", 3000, 'y'),
+            descriptionWas: ManyLines("old", 3000, 'x'));
+
+        var description = prompt.IndexOf("## The description has changed", StringComparison.Ordinal);
+        var specification = prompt.IndexOf(SpecHeading, StringComparison.Ordinal);
+
+        Assert.Contains("this section is at its size cap.", prompt[description..specification], StringComparison.Ordinal);
+
+        var specificationSection = prompt[specification..];
+        Assert.Contains("Build the [-old-] {+new+} thing.", specificationSection, StringComparison.Ordinal);
+        Assert.DoesNotContain("size cap", specificationSection, StringComparison.Ordinal);
+    }
+
     // ---- HA-1210: a session is pointed at hatch-planning.md, never the whole of hatch.md ----
 
     [Fact]

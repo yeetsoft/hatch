@@ -70,6 +70,10 @@ public static class Prompt
             && TextChange.Compare(descriptionWas, issue.Description) is { } descriptionChange)
             lines.AddRange(DescriptionChanged(descriptionChange, key));
 
+        if (work.SinceBreakdown?.SpecificationWas is { } specificationWas
+            && TextChange.Compare(specificationWas, issue.Specification) is { } specificationChange)
+            lines.AddRange(SpecificationEdited(specificationChange, key));
+
         if (work.Answering is { } answering) lines.AddRange(QuestionToAnswer(answering, work.IssueUrl, key));
         if (work.Changing is { } changing) lines.AddRange(ChangeToWorkOut(changing, work.IssueUrl, key));
         if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping, key));
@@ -749,6 +753,69 @@ public static class Prompt
     /// </remarks>
     private static IEnumerable<string> DescriptionChanged(IReadOnlyList<string> change, string key)
     {
+        foreach (var line in ChangeSection(
+            change,
+            "## The description has changed",
+            new[]
+            {
+                "The person's description has changed since the Specification above was written from it.",
+                "Words marked `[-like this-]` were taken out. Words marked `{+like this+}` were put in.",
+                "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.",
+            },
+            "The change, from the text the Specification was written from to the text as it now reads:",
+            $"`hatch api GET /api/issues/{key}/events` holds every version of the description.",
+            new[]
+            {
+                $"Bring the Specification in line with the description as it now reads. `hatch show {key}` prints the description whole.",
+                "Where the change contradicts something the Specification records as decided, ask with `hatch ask` and stop.",
+            }))
+            yield return line;
+    }
+
+    /// <summary>
+    /// What a person changed in the Specification since a session last wrote it,
+    /// as the words removed and added. The board sends the text only where a
+    /// person made the edit, so a session's own writing is never shown as theirs.
+    /// </summary>
+    /// <remarks>
+    /// Capped on its own, so a description change at its cap does not shorten it.
+    /// </remarks>
+    private static IEnumerable<string> SpecificationEdited(IReadOnlyList<string> change, string key)
+    {
+        foreach (var line in ChangeSection(
+            change,
+            "## A person edited the Specification",
+            new[]
+            {
+                "A person has edited the Specification above since a session last wrote it.",
+                "Words marked `[-like this-]` were taken out. Words marked `{+like this+}` were put in.",
+                "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.",
+            },
+            "The edit, from the Specification as a session last wrote it to the Specification as it now reads:",
+            $"`hatch api GET /api/issues/{key}/events` holds every version of the Specification.",
+            new[]
+            {
+                "Keep their change. A rewrite of the Specification carries it through, and does not put back what they took out.",
+                "The change may also hold a note a later session added, or a link to an attached file. Keep those too.",
+                "Where their change and the changed description disagree, ask with `hatch ask` and stop.",
+            }))
+            yield return line;
+    }
+
+    /// <summary>
+    /// The shape both change sections share: a heading, the opening sentences,
+    /// the change in a fence, a count of what the cap left out, and the closing
+    /// sentences. The cap is counted per call, so one section at its cap never
+    /// shortens another.
+    /// </summary>
+    private static IEnumerable<string> ChangeSection(
+        IReadOnlyList<string> change,
+        string heading,
+        IReadOnlyList<string> opening,
+        string fenceLabel,
+        string eventsLine,
+        IReadOnlyList<string> closing)
+    {
         var shown = new List<string>();
         var spent = 0;
         foreach (var line in change)
@@ -759,20 +826,18 @@ public static class Prompt
             shown.Add(line);
         }
 
-        yield return "## The description has changed";
+        yield return heading;
         yield return "";
-        yield return "The person's description has changed since the Specification above was written from it.";
-        yield return "Words marked `[-like this-]` were taken out. Words marked `{+like this+}` were put in.";
-        yield return "Words with no mark did not change. A line such as `... 4 unchanged lines left out ...` stands for lines that did not change.";
+        foreach (var line in opening) yield return line;
         yield return "";
 
         if (shown.Count > 0)
         {
-            yield return "The change, from the text the Specification was written from to the text as it now reads:";
+            yield return fenceLabel;
             yield return "";
 
-            // A fence longer than any run of backticks in the change, so a
-            // description that contains a fence cannot end the block early.
+            // A fence longer than any run of backticks in the change, so a text
+            // that contains a fence cannot end the block early.
             var fence = new string('`', Math.Max(3, LongestBackticks(string.Join("\n", shown)) + 1));
             yield return fence;
             foreach (var line in shown) yield return line;
@@ -784,12 +849,11 @@ public static class Prompt
         {
             var left = change.Count - shown.Count;
             yield return $"_{left} {(left == 1 ? "line" : "lines")} of the change left out: this section is at its size cap._";
-            yield return $"`hatch api GET /api/issues/{key}/events` holds every version of the description.";
+            yield return eventsLine;
             yield return "";
         }
 
-        yield return $"Bring the Specification in line with the description as it now reads. `hatch show {key}` prints the description whole.";
-        yield return "Where the change contradicts something the Specification records as decided, ask with `hatch ask` and stop.";
+        foreach (var line in closing) yield return line;
         yield return "";
     }
 
