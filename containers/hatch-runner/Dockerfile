@@ -165,9 +165,24 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 # to run, not whatever landed that morning.
 # Run from a file, not piped, for the reason the grok step gives below. Retried
 # like every fetch here: a transient 5xx should not fail the build.
+# The installer is bounded as well as the fetch: it downloads the real binary
+# (417 MB) with its own curl, which has no limits, so a connection that stays
+# open but idle would hang it until the CI step timeout (10 minutes). Its curl
+# reads /root/.curlrc, so that file gives it the same connect and speed floor as
+# the fetch above: a stalled download aborts after about a minute and the
+# attempt is retried, while a slow one that keeps moving is left to finish (the
+# binary takes about four minutes at 1.7 MB/s). `timeout 300` is the backstop
+# for a hang that is not curl's. An installer that is really broken fails all 3
+# attempts, and `[ -n "$ok" ]` still fails the build.
 RUN curl -fsSL --retry-all-errors --retry 60 --retry-delay 5 --retry-max-time 300 --connect-timeout 15 --speed-limit 1000 --speed-time 60 https://claude.ai/install.sh -o /tmp/claude-install.sh \
- && bash /tmp/claude-install.sh stable \
- && rm /tmp/claude-install.sh
+ && printf 'connect-timeout = 15\nspeed-limit = 1000\nspeed-time = 60\n' > /root/.curlrc \
+ && ok= \
+ && for attempt in 1 2 3; do \
+      if timeout 300 bash /tmp/claude-install.sh stable; then ok=1; break; fi; \
+      echo "claude installer: attempt $attempt failed" >&2; \
+    done \
+ && [ -n "$ok" ] \
+ && rm -f /root/.curlrc /tmp/claude-install.sh
 
 # codex: the vendor's release binary rather than the npm package, for the same
 # reason as above - there is no Node in this image. It is a static musl build,
@@ -218,9 +233,22 @@ RUN case "$TARGETARCH" in \
 # and swallows curl's. It installs under ~/.grok/bin, which the PATH below
 # carries. The grok adapter passes --no-auto-update, so what is installed here
 # is what runs.
+# The installer is bounded as well as the fetch: it downloads the binary with
+# its own curl, and on 2026-12-02 it printed nothing for nine minutes until the
+# CI step timeout cut the build off. Its curl reads /root/.curlrc, so the same
+# connect and speed floor as the fetch above stops a stalled download within
+# about a minute and the attempt is retried, while a slow one that keeps moving
+# finishes. `timeout 300` is the backstop for a hang that is not curl's; a
+# really broken installer fails all three attempts and still fails the build.
 RUN curl -fsSL --retry-all-errors --retry 60 --retry-delay 5 --retry-max-time 300 --connect-timeout 15 --speed-limit 1000 --speed-time 60 https://x.ai/cli/install.sh -o /tmp/grok-install.sh \
- && bash /tmp/grok-install.sh \
- && rm /tmp/grok-install.sh \
+ && printf 'connect-timeout = 15\nspeed-limit = 1000\nspeed-time = 60\n' > /root/.curlrc \
+ && ok= \
+ && for attempt in 1 2 3; do \
+      if timeout 300 bash /tmp/grok-install.sh; then ok=1; break; fi; \
+      echo "grok installer: attempt $attempt failed" >&2; \
+    done \
+ && [ -n "$ok" ] \
+ && rm -f /root/.curlrc /tmp/grok-install.sh \
  && /root/.grok/bin/grok --version
 
 ENV PATH="/root/.local/bin:/root/.grok/bin:${PATH}"
