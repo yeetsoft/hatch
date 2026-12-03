@@ -44,6 +44,12 @@ namespace Hatch.Api.Tests.Hatch;
 /// <c>AppDbContext</c>, which this counter does not see; they are not part of
 /// the hatch database.</para>
 ///
+/// <para>The seed waits until the visibility map is complete before a read is measured
+/// (<see cref="ReadCostSeed"/>). An index-only scan fetches a heap row for each page not yet marked
+/// all-visible, and Postgres counts that fetch; <c>VACUUM</c> leaves pages unmarked while any other
+/// transaction is open in the database, so without the wait a run that overlapped one read a few
+/// hundred more <c>Issues</c> rows than the table says (HA-2976).</para>
+///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is dropped and
 /// recreated, so it must never name a database anybody uses.</para>
 /// </summary>
