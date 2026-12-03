@@ -357,7 +357,8 @@ public class EfHatchProject
     /// Whether the board files its repositories' outside pull requests - ones
     /// from a branch no issue here names - as contributions in its review
     /// column. Off by default: a project that has never set it files nothing.
-    /// Nothing reads it yet.
+    /// On, the project's elected driver files an open pull request nobody on the
+    /// board knows as a task in review; off, the project is left alone.
     /// Written only by <see cref="ProjectsController.PutFilesContributions"/>.
     /// </summary>
     public bool FilesContributions { get; set; }

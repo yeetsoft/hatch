@@ -119,8 +119,10 @@ already holds writes nothing, the audit fields included. The runners-work-contri
 contribution's conflicted or failed-build branch for a person instead of handing it to a runner, and
 resending the value a project already holds writes nothing, the audit fields included
 (`runnersWorkContributionsBy`, `runnersWorkContributionsAt` on the `ProjectDto`). The files-contributions PUT body is
-`ProjectFilesContributionsWriteRequest(FilesContributions)`; nothing reads the flag yet, and
-resending the value a project already holds writes nothing, the audit fields included
+`ProjectFilesContributionsWriteRequest(FilesContributions)`; on, the project's elected driver files an open pull
+request nobody on the board knows as a task in review (see
+[a pull request nobody on the board knows](review-pull-requests-and-the-merge-train#a-pull-request-nobody-on-the-board-knows)),
+and off, the default, the project is left alone; resending the value a project already holds writes nothing, the audit fields included
 (`filesContributionsBy`, `filesContributionsAt` on the `ProjectDto`). The allows-unsigned-commits PUT body is
 `ProjectAllowsUnsignedCommitsWriteRequest(AllowsUnsignedCommits)`; a project allows unsigned commits (`true`) until an
 owner says otherwise, every dispatch carries the value in `WorkDto.AllowsUnsignedCommits`, and resending the value a
