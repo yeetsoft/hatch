@@ -134,9 +134,9 @@ public class ConsolePriorityTests(ITestOutputHelper output)
             await Type(harness, deadline, ">");
             await deadline.BoundAsync("opening Pre-approval", () => page.Locator($"{Options}:has(.hatch-omni-title:text-is('Pre-approval'))").ClickAsync());
             Assert.Equal("pre-approval", await Text(harness, deadline, ".hatch-omni-verb"));
-            Assert.Equal(["None", "Express", "Pre-approved"], await Names(harness, deadline));
+            Assert.Equal(["Inherit", "None", "Express", "Pre-approved"], await Names(harness, deadline));
             Assert.Equal(
-                "None",
+                "Inherit",
                 await Text(harness, deadline, $"{Options}:has(.hatch-omni-type:text-is('current')) .hatch-omni-title"));
             Assert.Equal(1, await Count(harness, deadline, $"{Options}:has(.hatch-omni-type:text-is('blocked'))"));
             await Type(harness, deadline, "pre-approved");
