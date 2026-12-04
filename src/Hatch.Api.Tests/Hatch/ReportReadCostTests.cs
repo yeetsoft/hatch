@@ -192,16 +192,17 @@ public class ReportReadCostTests
         // The cards' read of waiting questions, with no range (HA-2816): the card load goes through the
         // priority tree to Questions.WaitingLevelsAsync, and the changelog's rollup reads
         // Questions.WaitingCountsAsync, which both join Comments to Issues and Statuses. The changelog does
-        // not read QuestionTrail.
+        // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
+        // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(13, 5, 426, 15, "Comments=733;Issues=1241;Projects=3;Statuses=36"),
-            new(13, 5, 426, 15, "Comments=1633;Issues=1241;Projects=3;Statuses=36")),
+            new(20, 6, 636, 22, "Comments=956;Issues=1647;Projects=5;Statuses=54"),
+            new(20, 6, 636, 22, "Comments=2356;Issues=1647;Projects=5;Statuses=54")),
         ["GET /api/reports/changelog (story level)"] = (
-            new(15, 7, 633, 15, "Comments=733;Issues=1466;Projects=3;Statuses=42"),
-            new(15, 7, 633, 15, "Comments=1633;Issues=1466;Projects=3;Statuses=42")),
+            new(22, 8, 843, 22, "Comments=956;Issues=1872;Projects=5;Statuses=60"),
+            new(22, 8, 843, 22, "Comments=2356;Issues=1872;Projects=5;Statuses=60")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(15, 7, 430, 15, "Comments=733;Issues=1266;Projects=4;Statuses=42"),
-            new(15, 7, 430, 15, "Comments=1633;Issues=1266;Projects=4;Statuses=42")),
+            new(22, 8, 640, 22, "Comments=956;Issues=1672;Projects=6;Statuses=60"),
+            new(22, 8, 640, 22, "Comments=2356;Issues=1672;Projects=6;Statuses=60")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question

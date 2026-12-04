@@ -4397,7 +4397,7 @@ public class IssueClaimTests
 
         /// <summary>An issue, placed directly - the create path is not under test here.</summary>
         public async Task<string> FileAsync(
-            string? parent = null, int priority = PriorityLevels.Normal, string title = "a thing to do",
+            string? parent = null, int? priority = null, string title = "a thing to do",
             bool express = false, string type = "story", bool? onePr = null)
         {
             var number = next++;
