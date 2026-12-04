@@ -167,8 +167,27 @@ public class PlanTests
         Assert.Null(top.Issue.PriorityFrom);
         Assert.Equal(h.Key(inner), nested.Issue.Key);
         Assert.Equal("expedited", nested.Issue.Priority);
-        Assert.Equal("normal", nested.Issue.PriorityOwn);
+        Assert.Equal("inherit", nested.Issue.PriorityOwn);
         Assert.Equal(h.Key(outer), nested.Issue.PriorityFrom);
+    }
+
+    /// <summary>HA-2984 AC2: a real Normal on the nested epic stops the walk, so it reads its own level and not its parent's.</summary>
+    [Fact]
+    public async Task ANestedEpicAtARealNormal_StopsTheWalkAndReadsItsOwnLevel()
+    {
+        var h = await NewAsync();
+        var outer = await h.FileAsync("epic", "the programme", h.Todo);
+        var inner = await h.FileAsync("epic", "one phase of it", h.Todo, parentId: outer.Id);
+        outer.Priority = PriorityLevels.Expedited;
+        inner.Priority = PriorityLevels.Normal;
+        await h.Db.SaveChangesAsync();
+
+        var top = Assert.Single(Value(await h.Plan.GetPlan(null, default)).Epics);
+        var nested = Assert.Single(top.Children);
+
+        Assert.Equal("normal", nested.Issue.Priority);
+        Assert.Equal("normal", nested.Issue.PriorityOwn);
+        Assert.Null(nested.Issue.PriorityFrom);
     }
 
     // ---- What hangs under no epic ----

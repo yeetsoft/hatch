@@ -1469,20 +1469,20 @@ public class EfHatchIssue
     /// emergency issue the same (<see cref="WorkController"/>). This changes
     /// the order candidates are <em>considered</em> in, and nothing else.</para>
     ///
-    /// <para>Inheritance. A level set here is live on everything beneath this
-    /// issue that sets none of its own - every child, every grandchild, down
-    /// to the first descendant that carries a level of its own, where the walk
-    /// stops. It is live, not copied: nothing is ever written onto a
-    /// descendant's own row because an ancestor's changed, and nothing is
-    /// written onto a child's row at filing because its parent happened to be
-    /// Emergency that day. Normal on the way up
-    /// is not a stop; the walk passes through it to the next ancestor, and only
-    /// a non-Normal row - or running out of ancestors - ends it.</para>
+    /// <para>Inheritance. Null is inherit: a level set on an ancestor is live
+    /// on everything beneath that ancestor that sets none of its own - every
+    /// child, every grandchild, down to the first descendant that carries a
+    /// level of its own, where the walk stops. It is live, not copied: nothing
+    /// is ever written onto a descendant's own row because an ancestor's
+    /// changed, and nothing is written onto a child's row at filing because
+    /// its parent happened to be Emergency that day. A real Normal is a level
+    /// like any other and stops the walk the same as Emergency does; only
+    /// inherit (null) passes through to the next ancestor.</para>
     ///
     /// <para>It is derived at read, not stored. <c>PriorityTree.Effective</c>
     /// walks this column live, on every <c>GetIssue</c> and every
     /// <c>SearchIssues</c>, to the nearest ancestor - including the issue
-    /// itself - whose own level is not Normal. Reparenting changes what an
+    /// itself - whose own level is set. Reparenting changes what an
     /// issue inherits at once, both ways: moved under an emergency epic, it
     /// reads emergency on the next request with no write of its own; moved back
     /// out, it reads whatever it reads next. There is nothing to reconcile,
@@ -1495,12 +1495,12 @@ public class EfHatchIssue
     /// of every night. Reading is open, like everything else a dispatch needs -
     /// an agent is entitled to know why it was sent where it was sent.</para>
     /// </remarks>
-    public int Priority { get; set; }
+    public int? Priority { get; set; }
 
     /// <summary>
     /// The person who set <see cref="Priority"/>, a bare <see cref="Guid"/> as
     /// <see cref="EfHatchProjectMember.PersonId"/> is. Null where the level is
-    /// normal, or where no person set it - a level set before this was
+    /// inherit, or where no person set it - a level set before this was
     /// recorded. A priority found on an ancestor in another project is honoured
     /// only while this person is live (<see cref="SetterAuthority"/>); inside
     /// its own project it is honoured with or without one.

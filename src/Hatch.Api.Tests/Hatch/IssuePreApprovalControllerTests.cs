@@ -136,7 +136,7 @@ public class IssuePreApprovalControllerTests
         var events = Value(await h.Thread.GetEvents(issue.Key, default));
         Assert.DoesNotContain(events, e => e.Kind == EfHatchIssueEvent.PriorityChanged);
         Assert.Single(events, e => e.Kind == EfHatchIssueEvent.PreApprovalChanged);
-        Assert.Equal(PriorityLevels.Normal, (await h.RowAsync(issue.Key)).Priority);
+        Assert.Null((await h.RowAsync(issue.Key)).Priority);
     }
 
     [Fact]

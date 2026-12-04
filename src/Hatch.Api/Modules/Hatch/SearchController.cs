@@ -265,7 +265,7 @@ public class SearchController(
                 Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,
                 Priority: PriorityLevels.Name(effective),
-                PriorityOwn: PriorityLevels.Name(i.Priority),
+                PriorityOwn: PriorityLevels.OwnName(i.Priority),
                 RunnerTagsOwn: RunnerTagColumn.Read(i.RunnerTags),
                 RunnerTags: effectiveRunnerTags,
                 RunnerTagsFrom: disclosed.Tags(effectiveRunnerTagsFrom),

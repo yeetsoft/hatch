@@ -218,6 +218,23 @@ public class ReportsControllerChangelogTests
         Assert.Equal("normal", entries[IssueKey.Format("AER", normal.Number)].Priority);
     }
 
+    /// <summary>HA-2984 AC2/AC3: a loose bug's inherit own level reads its epic's, through the effective walk.</summary>
+    [Fact]
+    public async Task AnInheritBugUnderAnEmergencyEpic_ReadsEmergencyInTheLooseEntry()
+    {
+        var h = await NewAsync();
+        var epic = await h.CloseEpicAsync("the epic", Now - TimeSpan.FromMinutes(5));
+        epic.Priority = PriorityLevels.Emergency;
+        var bug = await h.CloseAsync("bug", "an inheriting bug", Now - TimeSpan.FromMinutes(1), parentId: epic.Id);
+        await h.Db.SaveChangesAsync();
+
+        var result = Value(await h.Controller.GetChangelogReport(null, null, null, null, loose: "true", ct: default));
+
+        var bucket = Assert.Single(result.Buckets);
+        var entries = bucket.Loose.ToDictionary(e => e.Key);
+        Assert.Equal("emergency", entries[IssueKey.Format("AER", bug.Number)].Priority);
+    }
+
     [Fact]
     public async Task WithLooseFalseOrAbsent_ABucketHoldingOnlyABug_IsAbsent()
     {

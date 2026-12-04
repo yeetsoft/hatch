@@ -4450,6 +4450,45 @@ public class WorkControllerTests
         Assert.Equal("rall-runner", Assert.Single(work.Children).CreatedBy);
     }
 
+    /// <summary>HA-2984 AC3: a child card reads the level it inherits, naming its parent as the source.</summary>
+    [Fact]
+    public async Task Work_AnInheritingChildCard_ReadsItsParentsLevelWithPriorityFromNamingIt()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "parent", h.Todo);
+        story.Priority = PriorityLevels.Expedited;
+        await h.Db.SaveChangesAsync();
+        var task = await h.FileAsync("task", "a task", h.Todo, parentId: story.Id);
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        var card = Assert.Single(work.Children);
+        Assert.True(card.Expedited);
+        Assert.Equal("expedited", card.Priority);
+        Assert.Equal("inherit", card.PriorityOwn);
+        Assert.Equal(Key(story), card.PriorityFrom);
+    }
+
+    /// <summary>HA-2984 AC2: a child card at a real Normal reads its own level, not its parent's.</summary>
+    [Fact]
+    public async Task Work_AChildCardAtARealNormal_StopsTheWalkAndReadsItsOwnLevel()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "parent", h.Todo);
+        story.Priority = PriorityLevels.Expedited;
+        var task = await h.FileAsync("task", "a task", h.Todo, parentId: story.Id);
+        task.Priority = PriorityLevels.Normal;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        var card = Assert.Single(work.Children);
+        Assert.False(card.Expedited);
+        Assert.Equal("normal", card.Priority);
+        Assert.Equal("normal", card.PriorityOwn);
+        Assert.Null(card.PriorityFrom);
+    }
+
     [Fact]
     public async Task Work_CarriesTheBoardsColumnsSoAChildsStatusHasAName()
     {

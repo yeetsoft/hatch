@@ -69,8 +69,8 @@ public class IssueStopgapController(
 
             if (cause.Priority != issue.Priority)
                 return BadRequest(
-                    $"the cause must stand at the stopgap's own priority: {key} is {PriorityLevels.Name(issue.Priority)}, " +
-                    $"{IssueKey.Format(causeProject, causeNumber)} is {PriorityLevels.Name(cause.Priority)}");
+                    $"the cause must stand at the stopgap's own priority: {key} is {PriorityLevels.OwnName(issue.Priority)}, " +
+                    $"{IssueKey.Format(causeProject, causeNumber)} is {PriorityLevels.OwnName(cause.Priority)}");
         }
 
         var causeId = cause?.Id;

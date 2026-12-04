@@ -593,7 +593,7 @@ public class WipTests
             return await Wip.LoadAsync(Db, new StubActorDirectory(), Claims, statuses, Time.GetUtcNow(), default);
         }
 
-        public async Task<long> IssueAsync(string type, int statusId, long? parentId = null, int priority = PriorityLevels.Normal)
+        public async Task<long> IssueAsync(string type, int statusId, long? parentId = null, int? priority = null)
         {
             var now = Time.GetUtcNow();
             var project = await Db.Projects.SingleAsync(p => p.Id == ProjectId);

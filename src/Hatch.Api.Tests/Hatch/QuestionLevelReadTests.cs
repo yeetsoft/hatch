@@ -80,7 +80,7 @@ public class QuestionLevelReadTests
         Dictionary<long, string>? types = null,
         Dictionary<long, string?>? dangerous = null)
     {
-        var rows = new Dictionary<long, (long?, string, int, int)>
+        var rows = new Dictionary<long, (long?, string, int?, int)>
         {
             [1] = (null, "EPIC-1", PriorityLevels.Normal, PreApprovalLevels.None),
             [2] = (1, "EPIC-2", PriorityLevels.Normal, PreApprovalLevels.None),
