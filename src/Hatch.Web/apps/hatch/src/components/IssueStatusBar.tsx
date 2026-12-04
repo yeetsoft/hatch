@@ -2,8 +2,8 @@ import { statusVars } from '../lib/color';
 import { inheritedSentences } from '../lib/inherited';
 import { HumanWorkControl, type HumanWork } from './HumanWorkControl';
 import { LocalModelControl, type LocalModel } from './LocalModelControl';
-import { PreApprovalControl, type PreApproval } from './PreApprovalControl';
-import { PriorityControl, type Priority } from './PriorityControl';
+import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
+import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { StatusPicker } from './StatusPicker';
 import { TitleLevelControl, type TitleLevel } from './TitleLevelControl';
 import type { AssigneeDirectory, Issue, Status } from '../types';
@@ -61,8 +61,8 @@ export function IssueStatusBar({
   onRemand?: (statusId: number) => void;
   /** Why a move into this column is refused, or null where it is allowed. */
   blocked: (status: Status) => string | null;
-  onPriority: (priority: Priority) => void;
-  onPreApproval: (level: PreApproval) => void;
+  onPriority: (priority: PriorityOwn) => void;
+  onPreApproval: (level: PreApprovalOwn) => void;
   onLocalModel: (level: LocalModel) => void;
   onHumanWork: (value: HumanWork) => void;
   onTitleLevel: (level: TitleLevel) => void;

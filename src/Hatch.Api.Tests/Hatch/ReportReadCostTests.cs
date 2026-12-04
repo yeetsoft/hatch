@@ -121,6 +121,16 @@ public class ReportReadCostTests
         ["BoardHealthTrail.ReadAsync (claims)"] = (
             new(3, 2, 556, 150, "IssueEvents=150;Issues=609"),
             new(3, 2, 556, 150, "IssueEvents=150;Issues=609")),
+        // The trail's reads of levels and pull request records, each of the thirty days' changes and one probe
+        // per issue: the same rows at both sizes. Postgres reads Issues the same number of times at both now
+        // that the pre-approval column is nullable and the seed leaves it unset, where it scanned it a time
+        // more at the large size before. A planner choice on few rows; see the note above the other list.
+        ["BoardHealthTrail.LevelsAsync"] = (
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609"),
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609")),
+        ["BoardHealthTrail.RecordsAsync"] = (
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609"),
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609")),
         ["BoardHealthTrail.RunnerStatesAsync"] = (
             new(4, 0, 21, 21, "RunnerStates=96"),
             new(4, 0, 21, 21, "RunnerStates=21")),
@@ -140,7 +150,7 @@ public class ReportReadCostTests
         // is meant to keep equal. Two loads of Issues: the report's rows and the trail's probe.
         ["GET /api/reports/flow"] = (
             new(10, 2, 1242, 836, "Comments=568;IssueEvents=704;Issues=1421;Projects=2;Statuses=6;WorkLogEntries=500"),
-            new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1218;Projects=2;Statuses=6;WorkLogEntries=300")),
+            new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1421;Projects=2;Statuses=6;WorkLogEntries=300")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
         // report, the read opts out of the query filters, so no join to Issues changes the plan.
@@ -192,16 +202,17 @@ public class ReportReadCostTests
         // The cards' read of waiting questions, with no range (HA-2816): the card load goes through the
         // priority tree to Questions.WaitingLevelsAsync, and the changelog's rollup reads
         // Questions.WaitingCountsAsync, which both join Comments to Issues and Statuses. The changelog does
-        // not read QuestionTrail.
+        // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
+        // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(13, 5, 426, 15, "Comments=733;Issues=1241;Projects=3;Statuses=36"),
-            new(13, 5, 426, 15, "Comments=1633;Issues=1241;Projects=3;Statuses=36")),
+            new(20, 6, 636, 22, "Comments=956;Issues=2051;Projects=5;Statuses=54"),
+            new(20, 6, 636, 22, "Comments=2356;Issues=2051;Projects=5;Statuses=54")),
         ["GET /api/reports/changelog (story level)"] = (
-            new(15, 7, 633, 15, "Comments=733;Issues=1466;Projects=3;Statuses=42"),
-            new(15, 7, 633, 15, "Comments=1633;Issues=1466;Projects=3;Statuses=42")),
+            new(22, 8, 843, 22, "Comments=956;Issues=2072;Projects=5;Statuses=60"),
+            new(22, 8, 843, 22, "Comments=2356;Issues=2072;Projects=5;Statuses=60")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(15, 7, 430, 15, "Comments=733;Issues=1266;Projects=4;Statuses=42"),
-            new(15, 7, 430, 15, "Comments=1633;Issues=1266;Projects=4;Statuses=42")),
+            new(22, 8, 640, 22, "Comments=956;Issues=2478;Projects=6;Statuses=60"),
+            new(22, 8, 640, 22, "Comments=2356;Issues=2478;Projects=6;Statuses=60")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question
@@ -225,11 +236,11 @@ public class ReportReadCostTests
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=5481;LegacyRunners=3;Projects=15;RunnerStates=27;Statuses=30"),
-            new(57, 14, 5137, 2648, "Comments=2002;IssueEvents=2607;Issues=5684;LegacyRunners=3;Projects=15;RunnerStates=3;Statuses=30")),
+            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=5887;LegacyRunners=3;Projects=15;RunnerStates=27;Statuses=30"),
+            new(57, 14, 5137, 2648, "Comments=2002;IssueEvents=2607;Issues=5887;LegacyRunners=3;Projects=15;RunnerStates=3;Statuses=30")),
         ["GET /api/board/health?project"] = (
-            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=5714;LegacyRunners=3;Projects=21;RunnerStates=27;Statuses=30"),
-            new(61, 15, 5101, 2598, "Comments=2002;IssueEvents=2651;Issues=5917;LegacyRunners=3;Projects=21;RunnerStates=3;Statuses=30")),
+            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=6092;LegacyRunners=3;Projects=21;RunnerStates=27;Statuses=30"),
+            new(61, 15, 5101, 2598, "Comments=2002;IssueEvents=2651;Issues=6295;LegacyRunners=3;Projects=21;RunnerStates=3;Statuses=30")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -237,19 +248,8 @@ public class ReportReadCostTests
         // answer is one row per capability either way. Comments reads less at the large size, and is no growth.
         // Do not move it to Same unless it is measured the same at both sizes.
         ["GET /api/ambitions/changes"] = (
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=819;Projects=7;Statuses=8"),
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=557;IssueEvents=3;Issues=819;Projects=7;Statuses=3")),
-        // The trail's reads of levels and pull request records, each of the thirty days' changes and one probe
-        // per issue: the same rows at both sizes. What grows is Issues, read in full. With the 203 issues the seed
-        // holds since the ambition was added (HA-2850) Postgres scans it twice at the small size and three times
-        // at the large one, where it read it the same number of times at both before. A planner choice on few
-        // rows; see the note above this list.
-        ["BoardHealthTrail.LevelsAsync"] = (
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=406"),
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=609")),
-        ["BoardHealthTrail.RecordsAsync"] = (
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=406"),
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=609")),
+            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=2427;Projects=7;Statuses=8"),
+            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=557;IssueEvents=3;Issues=2225;Projects=7;Statuses=3")),
     };
 
     private sealed record Read(string Name, Func<Harness, Task> Call);

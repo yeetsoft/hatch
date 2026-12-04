@@ -36,7 +36,7 @@ public class BoardHealthReportTests
 
     private static BoardHealthReport.Issue Issue(
         long id, int status, DateTimeOffset createdAt, long? parent = null, string key = "HA",
-        int own = PreApprovalLevels.None, bool pr = false, string type = "task") =>
+        int? own = null, bool pr = false, string type = "task") =>
         new(Row(id, status, createdAt, parent, key, type), own, pr);
 
     private static string Payload(int? from, int to, string extra = "") =>
@@ -654,9 +654,9 @@ public class BoardHealthReportTests
     public void APullRequest_WaitsAgainOnceItsPreApprovalIsLowered()
     {
         var moves = new[] { Move(1, 1, At(6, 0), 3, 4) };
-        var levels = new[] { new BoardHealthReport.PreApprovalChange(1, 5, At(10, 0), PreApprovalLevels.PreApprovedName, PreApprovalLevels.NoneName) };
+        var levels = new[] { new BoardHealthReport.PreApprovalChange(1, 5, At(10, 0), PreApprovalLevels.PreApprovedName, PreApprovalLevels.InheritName) };
 
-        var bars = Fold([Issue(1, 4, At(1, 0), pr: true, own: PreApprovalLevels.None)], moves, levels: levels).Bars;
+        var bars = Fold([Issue(1, 4, At(1, 0), pr: true, own: null)], moves, levels: levels).Bars;
 
         Assert.Equal(0, bars[14].WaitingPullRequests);  // reads 09:20, pre-approved by the first event's From
         Assert.Equal(1, bars[16].WaitingPullRequests);  // reads 10:00

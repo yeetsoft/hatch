@@ -51,7 +51,7 @@ public class IssuePreApprovalController(
     [HttpPut("{key}/pre-approval")]
     [RequireRole(PersonRole.User)]
     public Task<ActionResult<IssueDto>> PutIssuePreApproval(string key, PreApprovalRequest request, CancellationToken ct) =>
-        PreApprovalLevels.TryParse(request.Level, out var level)
+        PreApprovalLevels.TryParseOwn(request.Level, out var level)
             ? SetAsync(key, level, ct)
             : Task.FromResult<ActionResult<IssueDto>>(BadRequest(UnknownLevel(request.Level)));
 
@@ -60,7 +60,7 @@ public class IssuePreApprovalController(
     /// filing is refused in the words <c>PUT .../pre-approval</c> uses.
     /// </summary>
     internal static string UnknownLevel(string? name) =>
-        $"\"{name}\" is not a pre-approval level - none, express or preapproved";
+        $"\"{name}\" is not a pre-approval level - inherit, none, express or preapproved";
 
     /// <summary>
     /// Mark it, or unmark it. The legacy two-level alias for
@@ -75,7 +75,7 @@ public class IssuePreApprovalController(
     [HttpPut("{key}/express")]
     [RequireRole(PersonRole.User)]
     public Task<ActionResult<IssueDto>> PutIssueExpress(string key, ExpressRequest request, CancellationToken ct) =>
-        SetAsync(key, request.Express ? PreApprovalLevels.Express : PreApprovalLevels.None, ct);
+        SetAsync(key, request.Express ? PreApprovalLevels.Express : null, ct);
 
     /// <summary>
     /// Write the level if it differs from what the issue already holds, and
@@ -101,7 +101,7 @@ public class IssuePreApprovalController(
     /// the way an ordinary move into <see cref="Columns.SendBack"/> would be -
     /// nobody is refused where the board has no such column.</para>
     /// </remarks>
-    private async Task<ActionResult<IssueDto>> SetAsync(string key, int level, CancellationToken ct)
+    private async Task<ActionResult<IssueDto>> SetAsync(string key, int? level, CancellationToken ct)
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
 
@@ -123,16 +123,17 @@ public class IssuePreApprovalController(
                 Kind = EfHatchIssueEvent.PreApprovalChanged,
                 Payload = JsonSerializer.Serialize(new
                 {
-                    from = PreApprovalLevels.Name(issue.PreApproval),
-                    to = PreApprovalLevels.Name(level),
+                    from = PreApprovalLevels.OwnName(issue.PreApproval),
+                    to = PreApprovalLevels.OwnName(level),
                 }),
                 At = now,
             });
 
             // Who set it, for the walk that carries a level across a project
-            // line (SetterAuthority). Lowered to none, nobody set it.
+            // line (SetterAuthority). Set back to inherit, nobody set it; a real none
+            // records its setter like any other level.
             issue.PreApproval = level;
-            issue.PreApprovalSetBy = level == PreApprovalLevels.None ? null : await SetterAuthority.CallerAsync(actors, ct);
+            issue.PreApprovalSetBy = level is null ? null : await SetterAuthority.CallerAsync(actors, ct);
             issue.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
         }
@@ -150,7 +151,7 @@ public class IssuePreApprovalController(
     /// Exactly one of two gates applies; see <see cref="SetAsync"/> for why.
     /// </remarks>
     internal static async Task<ObjectResult?> LevelRefusalAsync(
-        HatchContext db, IProjectAccess access, EfHatchProject project, int from, int to, CancellationToken ct)
+        HatchContext db, IProjectAccess access, EfHatchProject project, int? from, int? to, CancellationToken ct)
     {
         if (from == to) return null;
 

@@ -3,8 +3,13 @@
 
 export type PreApproval = 'none' | 'express' | 'preapproved';
 
+/** What an issue's own setting can be: a level, or inherit - take the nearest
+    ancestor's level. `PreApproval` stays the level in effect, which is never
+    inherit. */
+export type PreApprovalOwn = PreApproval | 'inherit';
+
 export interface PreApprovalLevel {
-  name: PreApproval;
+  name: PreApprovalOwn;
   word: string;
   glyph: string;
   class: string;
@@ -46,6 +51,21 @@ export const PRE_APPROVAL_LEVELS: PreApprovalLevel[] = [
   },
 ];
 
+/** The step that takes whatever the nearest ancestor has. Not in
+    `PRE_APPROVAL_LEVELS`, since it is never a level in effect - nothing looks
+    it up as one. */
+export const INHERIT_LEVEL: PreApprovalLevel = {
+  name: 'inherit',
+  word: 'Inherit',
+  glyph: '',
+  class: '',
+  title: "Takes the nearest ancestor's level, or None with none set.",
+};
+
+/** Every step the band draws for an issue that has a parent to inherit from:
+    Inherit first, then the three levels. */
+export const PRE_APPROVAL_OWN_LEVELS: PreApprovalLevel[] = [INHERIT_LEVEL, ...PRE_APPROVAL_LEVELS];
+
 /** A pre-approval level as the word `PreApprovalControl`'s pill wears. Shared
     by the band that sets it and anything that only reads the level, so
     neither names a word the other does not. */
@@ -56,6 +76,6 @@ export function preApprovalWord(level: PreApproval): string {
 /** Whether a level is out of this person's reach: setting preapproved, and
     lowering out of it, are the approver's act. The own level is never locked,
     since it is already marked and cannot be pressed for being current. */
-export function approvalLocked(level: PreApproval, own: PreApproval, canApprove: boolean): boolean {
+export function approvalLocked(level: PreApprovalOwn, own: PreApprovalOwn, canApprove: boolean): boolean {
   return level !== own && !canApprove && (level === 'preapproved' || own === 'preapproved');
 }

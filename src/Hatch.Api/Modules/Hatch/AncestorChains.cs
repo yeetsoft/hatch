@@ -18,7 +18,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// column, then walks parent ids to the nearest story or bug and reads that
 /// one's terminal flag, its own one-pull-request flag and its project's;
 /// <see cref="PriorityTree.Effective"/> walks parent ids to the nearest level
-/// that is not normal, and only across a project line asks
+/// that is set, and only across a project line asks
 /// <see cref="SetterAuthority.HonoursPriority"/>, which needs live people and
 /// their scopes and nothing about the board.</para>
 ///
@@ -100,7 +100,7 @@ internal sealed class AncestorChains
     }
 
     private sealed record Row(
-        long Id, long? ParentId, int Priority, int PreApproval, string Display,
+        long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
         string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
         int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy);
 }

@@ -15,8 +15,8 @@ import { IssuePicker } from './IssuePicker';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { MomentField } from './MomentField';
 import { OnePrSteps, type OnePrSetting } from './OnePrControl';
-import { PreApprovalControl, type PreApproval } from './PreApprovalControl';
-import { PriorityControl, type Priority } from './PriorityControl';
+import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
+import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { ProjectChooser } from './ProjectChooser';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
@@ -26,9 +26,10 @@ import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project } from '..
     level itself when it was touched, nothing when it was left at the
     default - the server refuses the field's raw presence from a key, even
     the default, so an untouched dialog must send exactly what it always
-    has. */
-export function omitDefault<T>(level: T, defaultLevel: T): T | undefined {
-  return level === defaultLevel ? undefined : level;
+    has. For priority the default is Inherit, so Normal is a choice and is
+    sent. */
+export function omitDefault<T extends string, D extends string>(level: T, defaultLevel: D): Exclude<T, D> | undefined {
+  return (level as string) === defaultLevel ? undefined : (level as Exclude<T, D>);
 }
 
 /** The one-PR Field for a story or a bug: the steps, or, under a project that
@@ -106,8 +107,8 @@ export function NewIssueDialog({
   const [projectId, setProjectId] = useState<number | null>(null);
   const [type, setType] = useState<IssueType>('epic');
   const [onePr, setOnePr] = useState<OnePrSetting>('inherit');
-  const [priority, setPriority] = useState<Priority>('normal');
-  const [preApproval, setPreApproval] = useState<PreApproval>('none');
+  const [priority, setPriority] = useState<PriorityOwn>('inherit');
+  const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -136,7 +137,7 @@ export function NewIssueDialog({
   // chosen project's approver may not set would otherwise be refused by the
   // server once File it is pressed, rather than kept locked here as it was
   // while the band was open.
-  const clampedPreApproval: PreApproval = !canApprove && preApproval === 'preapproved' ? 'none' : preApproval;
+  const clampedPreApproval: PreApprovalOwn = !canApprove && preApproval === 'preapproved' ? 'inherit' : preApproval;
 
   function handleClose() {
     setProjectId(null);
@@ -160,8 +161,8 @@ export function NewIssueDialog({
         readyAt,
         dueAt,
         onePr: onePrToFile(type, onePr, enforced),
-        priority: omitDefault(priority, 'normal'),
-        preApproval: omitDefault(clampedPreApproval, 'none'),
+        priority: omitDefault(priority, 'inherit'),
+        preApproval: omitDefault(clampedPreApproval, 'inherit'),
       });
       // Only here, on the way out of the success path: a filing the server
       // refused goes to the catch below and raises nothing, and the dialog goes
@@ -171,8 +172,8 @@ export function NewIssueDialog({
       setProjectId(null);
       setParentPick(null);
       setOnePr('inherit');
-      setPriority('normal');
-      setPreApproval('none');
+      setPriority('inherit');
+      setPreApproval('inherit');
       setTitle('');
       setDescription('');
       setReadyAt('');
@@ -236,7 +237,7 @@ export function NewIssueDialog({
                 <Field label="Priority" as="div">
                   <PriorityControl
                     issueKey=""
-                    priority={priority}
+                    priority={priority === 'inherit' ? 'normal' : priority}
                     priorityOwn={priority}
                     priorityFrom={null}
                     directory={directory}
@@ -248,7 +249,7 @@ export function NewIssueDialog({
                 <Field label="Pre-approval" as="div">
                   <PreApprovalControl
                     issueKey=""
-                    preApproval={clampedPreApproval}
+                    preApproval={clampedPreApproval === 'inherit' ? 'none' : clampedPreApproval}
                     preApprovalOwn={clampedPreApproval}
                     preApprovalFrom={null}
                     directory={directory}

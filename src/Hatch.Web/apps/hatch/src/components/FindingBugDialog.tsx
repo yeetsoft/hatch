@@ -103,7 +103,11 @@ export function FindingBugDialog({
               priorityFrom={null}
               directory={directory}
               busy={saving}
-              onChange={(priority) => setFields((f) => ({ ...f, priority }))}
+              inheritable={false}
+              onChange={(priority) => {
+                // No Inherit step is drawn here: the ticket it files has no parent.
+                if (priority !== 'inherit') setFields((f) => ({ ...f, priority }));
+              }}
             />
           </Field>
 
@@ -116,7 +120,11 @@ export function FindingBugDialog({
               directory={directory}
               canApprove={canApprove}
               busy={saving}
-              onChange={(preApproval) => setFields((f) => ({ ...f, preApproval }))}
+              inheritable={false}
+              onChange={(preApproval) => {
+                // No Inherit step is drawn here: the ticket it files has no parent.
+                if (preApproval !== 'inherit') setFields((f) => ({ ...f, preApproval }));
+              }}
             />
           </Field>
         </div>

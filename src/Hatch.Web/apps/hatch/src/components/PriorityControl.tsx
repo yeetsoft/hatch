@@ -1,35 +1,34 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { PRIORITY_LEVELS, priorityLandingFocus } from '../lib/priority';
-import type { Priority, PriorityLevel } from '../lib/priority';
+import { PRIORITY_LEVELS, PRIORITY_OWN_LEVELS, priorityLandingFocus } from '../lib/priority';
+import type { Priority, PriorityLevel, PriorityOwn } from '../lib/priority';
 import type { AssigneeDirectory } from '../types';
 
 /** What this file and its importers have always imported it from. */
-export type { Priority };
+export type { Priority, PriorityOwn };
 
 const LEVELS = PRIORITY_LEVELS;
 const NORMAL = LEVELS.find((level) => level.name === 'normal')!;
 const levelOf = (name: Priority): PriorityLevel => LEVELS.find((level) => level.name === name) ?? NORMAL;
 
-/** The band's one button per level - `StatusSteps` in miniature, so the issue
-    page and the peek can never disagree about what is offered. The own level
-    (`current`) is the marked, disabled step; the normal step's label reads as
-    *Inherit* when `priorityFrom` is set, since choosing normal there does not
-    clear the inheritance, it only stores normal on this issue's own row. */
-function PriorityBand({
+/** The band's one button per step - `StatusSteps` in miniature, so the issue
+    page and the peek can never disagree about what is offered. The own setting
+    (`current`) is the marked, disabled step, Inherit included: Normal is a
+    level of its own and is never drawn as the inherited one. `levels` is what
+    to draw - the seven steps, or the six where nothing is above to inherit
+    from. */
+export function PriorityBand({
+  levels,
   current,
-  priorityFrom,
-  inheritWord,
   landing,
   onPick,
 }: {
-  current: Priority;
-  priorityFrom: string | null;
-  inheritWord: string;
-  landing: Priority | null | undefined;
-  onPick: (level: Priority) => void;
+  levels: readonly PriorityLevel[];
+  current: PriorityOwn;
+  landing: PriorityOwn | null | undefined;
+  onPick: (level: PriorityOwn) => void;
 }) {
-  const buttons = useRef(new Map<Priority, HTMLButtonElement>());
+  const buttons = useRef(new Map<PriorityOwn, HTMLButtonElement>());
 
   useEffect(() => {
     if (landing == null) return;
@@ -41,10 +40,8 @@ function PriorityBand({
 
   return (
     <div className="hatch-priority-steps" role="group" aria-label="Set priority">
-      {LEVELS.map((level) => {
+      {levels.map((level) => {
         const here = level.name === current;
-        const label =
-          level.name === 'normal' && priorityFrom ? `Normal (inherits ${inheritWord} from ${priorityFrom})` : level.word;
         return (
           <button
             key={level.name}
@@ -65,7 +62,7 @@ function PriorityBand({
                 {' '}
               </span>
             )}
-            {label}
+            {level.word}
           </button>
         );
       })}
@@ -80,8 +77,9 @@ function PriorityBand({
  * pressed twice.
  *
  * Shaped after `StatusPicker`: a pill that at rest wears the effective level
- * (`priority`) and, pressed, opens a band holding one step per `LEVELS` entry,
- * the issue's own level (`priorityOwn`) marked. `open` and `landing` are its
+ * (`priority`) and, pressed, opens a band holding one step per level, Inherit
+ * first where `inheritable`,
+ * the issue's own setting (`priorityOwn`) marked. `open` and `landing` are its
  * only state, so the caller mounting this fresh per issue (`key={card.key}`
  * on the peek) always starts folded.
  *
@@ -105,13 +103,15 @@ export function PriorityControl({
   directory,
   busy = false,
   size = 'md',
+  inheritable = true,
   onChange,
 }: {
   issueKey: string;
   /** The level in effect - what the pill wears. */
   priority: Priority;
-  /** This issue's own level - the step the band marks as current. */
-  priorityOwn: Priority;
+  /** This issue's own setting - the step the band marks as current. Inherit
+      is a setting, not a level: `priority` is what it resolved to. */
+  priorityOwn: PriorityOwn;
   /** The ancestor the effective level came from, or null when it is this
       issue's own, or normal. */
   priorityFrom: string | null;
@@ -127,10 +127,13 @@ export function PriorityControl({
   /** `lg` is the issue page's status bar, drawn the size of its status pill;
       `md` is the peek's and the forms'. */
   size?: 'md' | 'lg';
-  onChange: (priority: Priority) => void;
+  /** Whether the band draws an Inherit step. False for a form that files a
+      ticket with no parent, where there is nothing to inherit from. */
+  inheritable?: boolean;
+  onChange: (priority: PriorityOwn) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [landing, setLanding] = useState<Priority | null | undefined>(undefined);
+  const [landing, setLanding] = useState<PriorityOwn | null | undefined>(undefined);
   const bandId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -155,16 +158,17 @@ export function PriorityControl({
     // detail is 0 for a keyboard-initiated click (Enter, Space), which is the
     // one case that should land focus inside the band. A pointer click leaves
     // focus on the pill, which already has it.
-    setLanding(event.detail === 0 ? priorityLandingFocus(LEVELS, priorityOwn) : undefined);
+    setLanding(event.detail === 0 ? priorityLandingFocus(levels, priorityOwn) : undefined);
     setOpen(true);
   };
 
-  const handleChange = (level: Priority) => {
+  const handleChange = (level: PriorityOwn) => {
     fold();
     onChange(level);
   };
 
   const effective = levelOf(priority);
+  const levels = inheritable ? PRIORITY_OWN_LEVELS : LEVELS;
 
   /* `kind === 'person'` as well as "somebody is here": the write is closed to
      an API key, so a key holding this page would be offered a press that
@@ -219,9 +223,8 @@ export function PriorityControl({
         >
           <span className="hatch-status-bar-label">Set priority</span>
           <PriorityBand
+            levels={levels}
             current={priorityOwn}
-            priorityFrom={priorityFrom}
-            inheritWord={effective.word}
             landing={landing}
             onPick={handleChange}
           />

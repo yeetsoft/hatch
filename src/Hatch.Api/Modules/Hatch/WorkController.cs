@@ -1717,6 +1717,7 @@ public class WorkController(
         var childCards = new List<IssueCardDto>(children.Count);
         foreach (var c in children)
         {
+            var (effective, effectiveFrom) = gate.Effective(c.Id);
             var (effectivePreApproval, effectivePreApprovalFrom) = gate.EffectivePreApproval(c.Id);
             var passedOver = gate.PassedOver(c.Id);
             var disclosed = reader.Disclose(c.Id);
@@ -1735,11 +1736,13 @@ public class WorkController(
                 IssueMoment.Format(c.DueAt, c.DueAtHasTime),
                 Assignee: await IssueProjection.ToAssigneeAsync(actors, c.AssigneePersonId, c.AssigneeApiKeyId, ct),
                 Claim: claims.Project(c.Claim, claimed.Now),
-                Expedited: c.Priority >= PriorityLevels.Expedited,
+                Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,
-                Priority: PriorityLevels.Name(c.Priority),
+                Priority: PriorityLevels.Name(effective),
+                PriorityOwn: PriorityLevels.OwnName(c.Priority),
+                PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApproval: PreApprovalLevels.Name(effectivePreApproval),
-                PreApprovalOwn: PreApprovalLevels.Name(c.PreApproval),
+                PreApprovalOwn: PreApprovalLevels.OwnName(c.PreApproval),
                 PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
                 PreApprovalPassedOver: disclosed.Key(DisclosedValues.PreApprovalPassedOver, passedOver.PreApproval?.Key),
                 PriorityPassedOver: disclosed.Key(DisclosedValues.PriorityPassedOver, passedOver.Priority?.Key),

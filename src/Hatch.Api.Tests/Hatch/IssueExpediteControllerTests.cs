@@ -165,7 +165,7 @@ public class IssueExpediteControllerTests
 
         var e = Assert.Single(await h.EventsAsync(issue.Key));
         Assert.Equal("Nathan", e.Actor);
-        Assert.Equal((PriorityLevels.NormalName, PriorityLevels.EmergencyName), Sides(e));
+        Assert.Equal((PriorityLevels.InheritName, PriorityLevels.EmergencyName), Sides(e));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class IssueExpediteControllerTests
 
         var events = await h.EventsAsync(issue.Key);
         Assert.Equal(2, events.Count);
-        Assert.Equal((PriorityLevels.NormalName, PriorityLevels.ExpeditedName), Sides(events[0]));
+        Assert.Equal((PriorityLevels.InheritName, PriorityLevels.ExpeditedName), Sides(events[0]));
         Assert.Equal((PriorityLevels.ExpeditedName, PriorityLevels.NormalName), Sides(events[1]));
     }
 
@@ -218,7 +218,7 @@ public class IssueExpediteControllerTests
         var h = await NewAsync();
         var issue = await h.FileAsync();
 
-        var unmarked = await h.PriorityAsync(issue.Key, PriorityLevels.NormalName);
+        var unmarked = await h.PriorityAsync(issue.Key, PriorityLevels.InheritName);
 
         Assert.Equal(PriorityLevels.NormalName, unmarked.Priority);
         Assert.Empty(await h.EventsAsync(issue.Key));
@@ -438,7 +438,7 @@ public class IssueExpediteControllerTests
     }
 
     [Fact]
-    public async Task TheExpediteRoutesFalse_SetsNormalByName()
+    public async Task TheExpediteRoutesFalse_SetsInherit()
     {
         var h = await NewAsync();
         var issue = await h.FileAsync();
@@ -447,7 +447,7 @@ public class IssueExpediteControllerTests
         var unmarked = await h.ExpediteAsync(issue.Key, false);
 
         Assert.False(unmarked.Expedited);
-        Assert.Equal(PriorityLevels.Normal, (await h.RowAsync(issue.Key)).Priority);
+        Assert.Null((await h.RowAsync(issue.Key)).Priority);
     }
 
     [Fact]
@@ -459,13 +459,13 @@ public class IssueExpediteControllerTests
         await h.ExpediteAsync(issue.Key, true);
 
         var e = Assert.Single(await h.EventsAsync(issue.Key));
-        Assert.Equal((PriorityLevels.NormalName, PriorityLevels.ExpeditedName), Sides(e));
+        Assert.Equal((PriorityLevels.InheritName, PriorityLevels.ExpeditedName), Sides(e));
     }
 
     // ---- Who set it (HA-2466) ----
 
     [Fact]
-    public async Task SettingAPriority_RecordsThePersonWhoSetIt_AndBackToNormalClearsThem()
+    public async Task SettingAPriority_RecordsThePersonWhoSetIt_AndBackToInheritClearsThem()
     {
         var h = await NewAsync();
         var issue = await h.FileAsync();
@@ -475,8 +475,21 @@ public class IssueExpediteControllerTests
         await h.PriorityAsync(issue.Key, PriorityLevels.ExpeditedName);
         Assert.Equal(ada.Id, (await h.RowAsync(issue.Key)).PrioritySetBy);
 
-        await h.PriorityAsync(issue.Key, PriorityLevels.NormalName);
+        await h.PriorityAsync(issue.Key, PriorityLevels.InheritName);
         Assert.Null((await h.RowAsync(issue.Key)).PrioritySetBy);
+    }
+
+    [Fact]
+    public async Task SettingARealNormal_RecordsThePersonWhoSetItTheSameAsAnyOtherLevel()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        h.Actors.Me = ada;
+
+        await h.PriorityAsync(issue.Key, PriorityLevels.NormalName);
+
+        Assert.Equal(ada.Id, (await h.RowAsync(issue.Key)).PrioritySetBy);
     }
 
     [Fact]

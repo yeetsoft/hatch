@@ -75,7 +75,7 @@ public class IssuePreApprovalControllerTests
 
         var e = Assert.Single(await h.EventsAsync(issue.Key));
         Assert.Equal("Nathan", e.Actor);
-        Assert.Equal(("none", "express"), Sides(e));
+        Assert.Equal(("inherit", "express"), Sides(e));
     }
 
     [Fact]
@@ -89,8 +89,8 @@ public class IssuePreApprovalControllerTests
 
         var events = await h.EventsAsync(issue.Key);
         Assert.Equal(2, events.Count);
-        Assert.Equal(("none", "express"), Sides(events[0]));
-        Assert.Equal(("express", "none"), Sides(events[1]));
+        Assert.Equal(("inherit", "express"), Sides(events[0]));
+        Assert.Equal(("express", "inherit"), Sides(events[1]));
     }
 
     // ---- Setting what it already holds ----
@@ -136,7 +136,7 @@ public class IssuePreApprovalControllerTests
         var events = Value(await h.Thread.GetEvents(issue.Key, default));
         Assert.DoesNotContain(events, e => e.Kind == EfHatchIssueEvent.PriorityChanged);
         Assert.Single(events, e => e.Kind == EfHatchIssueEvent.PreApprovalChanged);
-        Assert.Equal(PriorityLevels.Normal, (await h.RowAsync(issue.Key)).Priority);
+        Assert.Null((await h.RowAsync(issue.Key)).Priority);
     }
 
     [Fact]
@@ -558,6 +558,142 @@ public class IssuePreApprovalControllerTests
         Assert.Null(none.PrioritySetBy);
     }
 
+    // ---- Inherit and a real none ----
+
+    [Theory]
+    [InlineData(PreApprovalLevels.InheritName, null)]
+    [InlineData(PreApprovalLevels.NoneName, PreApprovalLevels.None)]
+    public async Task InheritAndNone_StoreAsDifferentOwnLevels_AndReadBackAsSuch(string name, int? stored)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.PreApprovalAsync(issue.Key, PreApprovalLevels.Express);
+
+        var set = await h.SetAsync(issue.Key, name);
+
+        Assert.Equal(name, set.PreApprovalOwn);
+        Assert.Equal(stored, (await h.RowAsync(issue.Key)).PreApproval);
+        Assert.Equal(name, (await h.ReadAsync(issue.Key)).PreApprovalOwn);
+        Assert.Equal(PreApprovalLevels.NoneName, set.PreApproval);
+    }
+
+    [Fact]
+    public async Task ANoneUnderAnExpressParent_ReadsNone_AndNamesNoAncestor()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        await h.PreApprovalAsync(epic.Key, PreApprovalLevels.Express);
+        var child = await h.FileAsync("story", "the story", parentKey: epic.Key);
+        Assert.Equal(PreApprovalLevels.ExpressName, (await h.ReadAsync(child.Key)).PreApproval);
+
+        var none = await h.SetAsync(child.Key, PreApprovalLevels.NoneName);
+
+        Assert.Equal(PreApprovalLevels.NoneName, none.PreApproval);
+        Assert.Equal(PreApprovalLevels.NoneName, none.PreApprovalOwn);
+        Assert.Null(none.PreApprovalFrom);
+        Assert.False(none.Express);
+
+        var back = await h.SetAsync(child.Key, PreApprovalLevels.InheritName);
+
+        Assert.Equal(PreApprovalLevels.ExpressName, back.PreApproval);
+        Assert.Equal(PreApprovalLevels.InheritName, back.PreApprovalOwn);
+        Assert.Equal(epic.Key, back.PreApprovalFrom);
+    }
+
+    [Fact]
+    public async Task ExpressFalse_StoresInherit_NotANone()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.ExpressAsync(issue.Key, true);
+
+        var unmarked = await h.ExpressAsync(issue.Key, false);
+
+        Assert.Equal(PreApprovalLevels.InheritName, unmarked.PreApprovalOwn);
+        Assert.Null((await h.RowAsync(issue.Key)).PreApproval);
+    }
+
+    [Fact]
+    public async Task InheritOnInherit_WritesNoEvent()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        await h.SetAsync(issue.Key, PreApprovalLevels.InheritName);
+
+        Assert.Empty(await h.EventsAsync(issue.Key));
+    }
+
+    [Fact]
+    public async Task InheritToNone_WritesAnEventNamingBothSides_AndRecordsWhoSetIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        h.Actors.Me = ada;
+
+        await h.SetAsync(issue.Key, PreApprovalLevels.NoneName);
+
+        Assert.Equal(("inherit", "none"), Sides(Assert.Single(await h.EventsAsync(issue.Key))));
+        Assert.Equal(ada.Id, (await h.RowAsync(issue.Key)).PreApprovalSetBy);
+
+        await h.SetAsync(issue.Key, PreApprovalLevels.InheritName);
+
+        Assert.Equal(("none", "inherit"), Sides((await h.EventsAsync(issue.Key)).Last()));
+        Assert.Null((await h.RowAsync(issue.Key)).PreApprovalSetBy);
+    }
+
+    [Theory]
+    [InlineData(PreApprovalLevels.InheritName, PreApprovalLevels.NoneName)]
+    [InlineData(PreApprovalLevels.NoneName, PreApprovalLevels.ExpressName)]
+    [InlineData(PreApprovalLevels.ExpressName, PreApprovalLevels.NoneName)]
+    [InlineData(PreApprovalLevels.InheritName, PreApprovalLevels.ExpressName)]
+    [InlineData(PreApprovalLevels.ExpressName, PreApprovalLevels.InheritName)]
+    public async Task MovingBetweenInheritNoneAndExpress_TakesTheExpressGate(string from, string to)
+    {
+        var h = await NewAsync(seam: true);
+        var issue = await h.FileAsync();
+        await h.PreApprovalAsync(issue.Key, PreApprovalLevels.TryParseOwn(from, out var level) ? level : null);
+        h.Actors.Me = h.Actors.AddPerson("Ada");
+
+        var refusal = await h.Express.PutIssuePreApproval(issue.Key, new PreApprovalRequest(to), default);
+
+        var obj = Assert.IsType<ObjectResult>(refusal.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal("only an owner or approver of AER may move work into \"review\"", obj.Value);
+    }
+
+    [Theory]
+    [InlineData(PreApprovalLevels.InheritName)]
+    [InlineData(PreApprovalLevels.NoneName)]
+    public async Task LoweringPreapprovedToInheritOrNone_TakesTheApproverGate(string target)
+    {
+        var h = await NewAsync(seam: true);
+        var issue = await h.FileAsync();
+        await h.PreApprovalAsync(issue.Key, PreApprovalLevels.PreApproved);
+        h.Actors.Me = h.Actors.AddPerson("Ada");
+
+        var refusal = await h.Express.PutIssuePreApproval(issue.Key, new PreApprovalRequest(target), default);
+
+        var obj = Assert.IsType<ObjectResult>(refusal.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(
+            "only an owner or approver of AER may set pre-approval - it is the approve press given in advance",
+            obj.Value);
+    }
+
+    [Fact]
+    public async Task ABadName_GetsTheSentenceNamingInheritToo()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var refusal = await h.Express.PutIssuePreApproval(issue.Key, new PreApprovalRequest("yes"), default);
+
+        var obj = Assert.IsType<BadRequestObjectResult>(refusal.Result);
+        Assert.Equal("\"yes\" is not a pre-approval level - inherit, none, express or preapproved", obj.Value);
+    }
+
     // ---- The legacy alias ----
 
     // ---- Harness ----
@@ -580,11 +716,14 @@ public class IssuePreApprovalControllerTests
         public required int DoneId { get; init; }
         public int? ReviewId { get; init; }
 
-        public async Task<IssueDto> FileAsync(string type = "task", string title = "a thing") =>
-            Created(await Issues.CreateIssue(new IssueCreateRequest(ProjectId, type, title, null, null, null, null), default));
+        public async Task<IssueDto> FileAsync(string type = "task", string title = "a thing", string? parentKey = null) =>
+            Created(await Issues.CreateIssue(new IssueCreateRequest(ProjectId, type, title, null, parentKey, null, null), default));
 
         public async Task<IssueDto> ExpressAsync(string key, bool express) =>
             Value(await Express.PutIssueExpress(key, new ExpressRequest(express), default));
+
+        public async Task<IssueDto> SetAsync(string key, string level) =>
+            Value(await Express.PutIssuePreApproval(key, new PreApprovalRequest(level), default));
 
         public async Task<IssueDto> ReadAsync(string key) => Value(await Issues.GetIssue(key, default));
 
@@ -632,7 +771,7 @@ public class IssuePreApprovalControllerTests
         /// about the state, not about how it got there, so it bypasses the gate
         /// instead of requiring an approver just to arrange the fixture.
         /// </summary>
-        public async Task PreApprovalAsync(string key, int level)
+        public async Task PreApprovalAsync(string key, int? level)
         {
             IssueKey.TryParse(key, out var projectKey, out var number);
             var issue = await Db.Issues.WithKey(projectKey, number).FirstAsync();

@@ -4,8 +4,8 @@ import { Button, Modal, ProjectMark } from '@hatch/ui';
 import { getIssue, getIssueQuestions, patchIssue, setPriority, setPreApproval } from '../api/client';
 import { AddDescription } from './AddDescription';
 import { DescriptionEditor } from './DescriptionEditor';
-import { PriorityControl } from './PriorityControl';
-import { PreApprovalControl } from './PreApprovalControl';
+import { PriorityControl, type PriorityOwn } from './PriorityControl';
+import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { MomentChip } from './MomentChip';
 import { Waiting } from './OpenQuestions';
 import { PullRequestLink } from './PullRequestLink';
@@ -65,7 +65,7 @@ interface Asked {
       level and where the effective one came from, or undefined while the
       card's own value stands. */
   priority?: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused';
-  priorityOwn?: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused';
+  priorityOwn?: PriorityOwn;
   priorityFrom?: string | null;
   priorityError?: string;
   priorityBusy?: boolean;
@@ -78,7 +78,7 @@ interface Asked {
   deleteError?: string;
   /** The same, for pre-approval. */
   preApproval?: 'none' | 'express' | 'preapproved';
-  preApprovalOwn?: 'none' | 'express' | 'preapproved';
+  preApprovalOwn?: PreApprovalOwn;
   preApprovalFrom?: string | null;
   preApprovalError?: string;
   preApprovalBusy?: boolean;
@@ -281,7 +281,7 @@ export function IssuePeek({
      The board behind the dialog is reloaded too, because the float moves the
      card. */
   const changePriority = useCallback(
-    async (next: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused') => {
+    async (next: PriorityOwn) => {
       if (!key) return;
       apply(key, { priorityBusy: true, priorityError: undefined });
       try {
@@ -333,7 +333,7 @@ export function IssuePeek({
   /* The approve press given in advance, or no longer. Its own endpoint - the
      write is closed to an API key - and otherwise exactly `changePriority`. */
   const changePreApproval = useCallback(
-    async (next: 'none' | 'express' | 'preapproved') => {
+    async (next: PreApprovalOwn) => {
       if (!key) return;
       apply(key, { preApprovalBusy: true, preApprovalError: undefined });
       try {

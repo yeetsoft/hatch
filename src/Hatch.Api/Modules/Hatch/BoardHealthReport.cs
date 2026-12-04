@@ -20,7 +20,7 @@ public static class BoardHealthReport
     public static readonly IReadOnlyList<int> WindowHours = [2, 4, 8, 12, 24];
 
     /// <summary>One issue as the fold needs it: its row, and the two values the route reads as they stand today.</summary>
-    public sealed record Issue(TimelineReport.Row Row, int OwnPreApproval, bool HasPullRequest);
+    public sealed record Issue(TimelineReport.Row Row, int? OwnPreApproval, bool HasPullRequest);
 
     /// <summary>One <c>status_changed</c> event, with who made it.</summary>
     public sealed record Move(long IssueId, long EventId, DateTimeOffset At, string Actor, string? Payload);
@@ -575,7 +575,7 @@ public static class BoardHealthReport
 
     /// <summary>
     /// The pre-approval that governs the issue at <paramref name="r"/>, by name:
-    /// its own where it has one, else the nearest ancestor's, walked up the
+    /// its own where it has one (a real none included), else the nearest ancestor's, walked up the
     /// parents it has today through every row.
     /// </summary>
     private static string EffectiveLevel(
@@ -586,7 +586,7 @@ public static class BoardHealthReport
         while (at is { } id && seen.Add(id) && everyone.TryGetValue(id, out var issue))
         {
             var level = LevelAt(issue, levels[id], r);
-            if (level != PreApprovalLevels.NoneName) return level;
+            if (level != PreApprovalLevels.InheritName) return level;
             at = issue.Row.ParentId;
         }
 
@@ -596,7 +596,7 @@ public static class BoardHealthReport
     private static string LevelAt(Issue issue, IEnumerable<PreApprovalChange> events, DateTimeOffset r)
     {
         var trail = events.OrderBy(e => e.At).ThenBy(e => e.EventId).ToList();
-        if (trail.Count == 0) return PreApprovalLevels.Name(issue.OwnPreApproval);
+        if (trail.Count == 0) return PreApprovalLevels.OwnName(issue.OwnPreApproval);
 
         var last = trail.LastOrDefault(e => e.At <= r);
         return last?.To ?? trail[0].From;

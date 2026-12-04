@@ -2508,7 +2508,7 @@ public class DispatchTests
         Assert.Equal(PreApprovalLevels.None, after.EffectivePreApproval(story.Id).Level);
         Assert.Equal(epicKey, after.PassedOver(story.Id).PreApproval!.Value.Key);
         // Nothing was copied onto the descendant, and the epic's own row is untouched.
-        Assert.Equal(PreApprovalLevels.None, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == story.Id)).PreApproval);
+        Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == story.Id)).PreApproval);
         Assert.Equal(PreApprovalLevels.PreApproved, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == epic.Id)).PreApproval);
 
         await h.MemberAsync(h.ProjectId, ada.Id, ProjectMemberRole.Approver);
@@ -2561,7 +2561,7 @@ public class DispatchTests
         async Task<(EfHatchIssue Story, string Key)> At(Guid? setter)
         {
             var epic = await h.FileAsync("epic", "E", h.Todo, projectId: other);
-            await h.SetLevelAsync(epic, PreApprovalLevels.None, setter, priority: PriorityLevels.Expedited);
+            await h.SetLevelAsync(epic, null, setter, priority: PriorityLevels.Expedited);
             return (await h.FileAsync("story", "S", h.Todo, parentId: epic.Id), IssueKey.Format("OTH", epic.Number));
         }
 
@@ -2664,6 +2664,24 @@ public class DispatchTests
 
         Assert.Equal((PreApprovalLevels.PreApproved, (string?)IssueKey.Format(h.ProjectKey, top.Number)), tree.EffectivePreApproval(story.Id));
         Assert.Equal(IssueKey.Format("OTH", middle.Number), tree.PassedOver(story.Id).PreApproval!.Value.Key);
+    }
+
+    /// <summary>HA-2984: a real Normal passed over at a project line is skipped, not reported - unlike any other level.</summary>
+    [Fact]
+    public async Task PriorityTree_ARealNormalPassedOverAtAProjectLine_IsSkippedRatherThanReported()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var top = await h.FileAsync("epic", "top", h.Todo);
+        await h.SetLevelAsync(top, null, null, priority: PriorityLevels.Expedited);
+        var middle = await h.FileAsync("epic", "middle", h.Todo, projectId: other, parentId: top.Id);
+        await h.SetLevelAsync(middle, null, null, priority: PriorityLevels.Normal);
+        var story = await h.FileAsync("story", "S", h.Todo, parentId: middle.Id);
+
+        var tree = await h.TreeAsync();
+
+        Assert.Equal((PriorityLevels.Expedited, (string?)IssueKey.Format(h.ProjectKey, top.Number)), tree.Effective(story.Id));
+        Assert.Null(tree.PassedOver(story.Id).Priority);
     }
 
     [Fact]
@@ -2825,7 +2843,7 @@ public class DispatchTests
         await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
         var plain = await h.FileAsync("story", "plain", h.Todo);
         var epic = await h.FileAsync("epic", "E", h.Todo, projectId: other);
-        await h.SetLevelAsync(epic, PreApprovalLevels.None, ada.Id, priority: PriorityLevels.Emergency);
+        await h.SetLevelAsync(epic, null, ada.Id, priority: PriorityLevels.Emergency);
         var under = await h.FileAsync("story", "under the emergency", h.Todo, rank: 2048, parentId: epic.Id);
 
         var whole = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
@@ -2840,6 +2858,25 @@ public class DispatchTests
         // this key, so no sentence of the key's scan names it.
         Assert.DoesNotContain(narrow.Rows, r => r.Issue.Id == epic.Id);
         Assert.DoesNotContain(narrow.Rows, r => r.Blocked is { } b && b.Contains("OTH-"));
+    }
+
+    /// <summary>HA-2984 AC2: a story at a real Normal under an Expedited epic is ordered as normal, not expedited.</summary>
+    [Fact]
+    public async Task ScanAsync_AStoryAtARealNormalUnderAnExpeditedEpic_IsOrderedAsNormal()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var epic = await h.FileAsync("epic", "E", h.Todo);
+        epic.Priority = PriorityLevels.Expedited;
+        var inheriting = await h.FileAsync("story", "inheriting", h.Todo, rank: 1024, parentId: epic.Id);
+        var atNormal = await h.FileAsync("story", "at a real normal", h.Todo, rank: 2048, parentId: epic.Id);
+        atNormal.Priority = PriorityLevels.Normal;
+        await h.Db.SaveChangesAsync();
+
+        var whole = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(PriorityLevels.Expedited, RowFor(whole, inheriting).EffectivePriority);
+        Assert.Equal(PriorityLevels.Normal, RowFor(whole, atNormal).EffectivePriority);
     }
 
     [Fact]
@@ -3233,7 +3270,7 @@ public class DispatchTests
         var h = await NewAsync();
         var other = await h.AddProjectAsync("OTH");
         var epic = await h.FileAsync("epic", "E", h.Todo, projectId: other);
-        await h.SetLevelAsync(epic, PreApprovalLevels.None, null, level);
+        await h.SetLevelAsync(epic, null, null, level);
         var story = await h.FileAsync("story", "S", h.Todo, parentId: epic.Id);
         var untouched = await h.FileAsync("task", "plain", h.Todo);
 
@@ -4848,10 +4885,10 @@ public class DispatchTests
         }
 
         /// <summary>A level and the person who set it, written straight to the row. A null person is a level no one recorded.</summary>
-        public async Task SetLevelAsync(EfHatchIssue issue, int preApproval, Guid? setter, int? priority = null)
+        public async Task SetLevelAsync(EfHatchIssue issue, int? preApproval, Guid? setter, int? priority = null)
         {
             issue.PreApproval = preApproval;
-            issue.PreApprovalSetBy = preApproval == PreApprovalLevels.None ? null : setter;
+            issue.PreApprovalSetBy = preApproval is null ? null : setter;
             if (priority is { } p)
             {
                 issue.Priority = p;

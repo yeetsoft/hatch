@@ -603,14 +603,18 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// The effective level's name - see <see cref="PriorityLevels"/> -
 /// <c>"economy"</c>, <c>"normal"</c>, <c>"expedited"</c> or <c>"emergency"</c>.
 /// Walked live, at read, to the nearest ancestor - including this issue itself
-/// - that is not Normal; never stored or copied. Trailing and defaulted for
+/// - whose own level is set; never stored or copied. Trailing and defaulted for
 /// the reason <paramref name="OpenQuestions"/> is, though every list that
 /// draws a card fills it.
 /// </param>
-/// <param name="PriorityOwn">The level this issue's own row carries, regardless of what it inherits - see <see cref="EfHatchIssue.Priority"/>.</param>
+/// <param name="PriorityOwn">
+/// The level this issue's own row carries, regardless of what it inherits -
+/// see <see cref="EfHatchIssue.Priority"/> - or <see cref="PriorityLevels.InheritName"/>
+/// where the row sets none.
+/// </param>
 /// <param name="PriorityFrom">
 /// The ancestor <paramref name="Priority"/> was inherited from, or null when
-/// the effective level is this issue's own, or Normal.
+/// the effective level is this issue's own, or no ancestor sets one.
 /// </param>
 /// <param name="PreApproval">
 /// The effective level's name - see <see cref="PreApprovalLevels"/> -
@@ -756,10 +760,10 @@ public record IssueCardDto(
     bool Expedited = false,
     bool Express = false,
     string Priority = PriorityLevels.NormalName,
-    string PriorityOwn = PriorityLevels.NormalName,
+    string PriorityOwn = PriorityLevels.InheritName,
     string? PriorityFrom = null,
     string PreApproval = PreApprovalLevels.NoneName,
-    string PreApprovalOwn = PreApprovalLevels.NoneName,
+    string PreApprovalOwn = PreApprovalLevels.InheritName,
     string? PreApprovalFrom = null,
     DateTimeOffset? StalledAt = null,
     string? StalledWhy = null,
@@ -913,12 +917,16 @@ public record IssueClaimDto(
 /// The effective level's name - see <see cref="PriorityLevels"/> -
 /// <c>"economy"</c>, <c>"normal"</c>, <c>"expedited"</c> or <c>"emergency"</c>.
 /// Walked live, at read, to the nearest ancestor - including this issue itself
-/// - that is not Normal; never stored or copied.
+/// - whose own level is set; never stored or copied.
 /// </param>
-/// <param name="PriorityOwn">The level this issue's own row carries, regardless of what it inherits - see <see cref="EfHatchIssue.Priority"/>.</param>
+/// <param name="PriorityOwn">
+/// The level this issue's own row carries, regardless of what it inherits -
+/// see <see cref="EfHatchIssue.Priority"/> - or <see cref="PriorityLevels.InheritName"/>
+/// where the row sets none.
+/// </param>
 /// <param name="PriorityFrom">
 /// The ancestor <paramref name="Priority"/> was inherited from, or null when
-/// the effective level is this issue's own, or Normal.
+/// the effective level is this issue's own, or no ancestor sets one.
 /// </param>
 /// <param name="PreApproval">
 /// The effective level's name - see <see cref="PreApprovalLevels"/> -
@@ -1173,10 +1181,10 @@ public record IssueDto(
     IReadOnlyList<BuildCheckDto>? BuildChecks = null,
     bool Express = false,
     string Priority = PriorityLevels.NormalName,
-    string PriorityOwn = PriorityLevels.NormalName,
+    string PriorityOwn = PriorityLevels.InheritName,
     string? PriorityFrom = null,
     string PreApproval = PreApprovalLevels.NoneName,
-    string PreApprovalOwn = PreApprovalLevels.NoneName,
+    string PreApprovalOwn = PreApprovalLevels.InheritName,
     string? PreApprovalFrom = null,
     int? WipLimit = null,
     DateTimeOffset? StalledAt = null,
@@ -1439,6 +1447,14 @@ public static class PriorityLevels
     public const string ExpeditedName = "expedited";
     public const string EmergencyName = "emergency";
 
+    /// <summary>
+    /// The seventh name, for an issue's own row only - <see cref="EfHatchIssue.Priority"/>
+    /// null. Never an effective level: <c>Name(int)</c> and <c>TryParse</c> speak for the
+    /// six an issue can be found to be running at; <c>OwnName</c> and
+    /// <c>TryParseOwn</c> speak for what a row itself carries, inherit included.
+    /// </summary>
+    public const string InheritName = "inherit";
+
     /// <summary>The level's name, for the wire - see <see cref="TryParse"/> for the reverse.</summary>
     public static string Name(int level) => level switch
     {
@@ -1463,6 +1479,31 @@ public static class PriorityLevels
             PausedName => (Paused, true),
             _ => (Normal, false),
         };
+        return ok;
+    }
+
+    /// <summary>
+    /// An issue's own level, for the wire - null reads <see cref="InheritName"/>,
+    /// and any set level reads as <see cref="Name(int)"/> does.
+    /// </summary>
+    public static string OwnName(int? level) => level is int set ? Name(set) : InheritName;
+
+    /// <summary>
+    /// The name's own level, or <see langword="false"/> for anything that is
+    /// not one of the six levels or <see cref="InheritName"/>. Unlike
+    /// <see cref="TryParse"/>, <see cref="InheritName"/> parses - to null,
+    /// not to <see cref="Normal"/>.
+    /// </summary>
+    public static bool TryParseOwn(string? name, out int? level)
+    {
+        if (name == InheritName)
+        {
+            level = null;
+            return true;
+        }
+
+        var ok = TryParse(name, out var set);
+        level = ok ? set : null;
         return ok;
     }
 }
@@ -1491,6 +1532,15 @@ public static class PreApprovalLevels
     public const string ExpressName = "express";
     public const string PreApprovedName = "preapproved";
 
+    /// <summary>
+    /// The fourth name, for an issue's own row only - <see cref="EfHatchIssue.PreApproval"/>
+    /// null. Never an effective level: <c>Name(int)</c> and <c>TryParse</c> speak for the
+    /// three an issue can be found to be running at; <c>OwnName</c> and
+    /// <c>TryParseOwn</c> speak for what a row itself carries, inherit included.
+    /// A real <see cref="None"/> is its own level and stops the walk.
+    /// </summary>
+    public const string InheritName = "inherit";
+
     /// <summary>The level's name, for the wire - see <see cref="TryParse"/> for the reverse.</summary>
     public static string Name(int level) => level switch
     {
@@ -1509,6 +1559,31 @@ public static class PreApprovalLevels
             NoneName => (None, true),
             _ => (None, false),
         };
+        return ok;
+    }
+
+    /// <summary>
+    /// An issue's own level, for the wire - null reads <see cref="InheritName"/>,
+    /// and any set level, a real None included, reads as <see cref="Name(int)"/> does.
+    /// </summary>
+    public static string OwnName(int? level) => level is int set ? Name(set) : InheritName;
+
+    /// <summary>
+    /// The name's own level, or <see langword="false"/> for anything that is
+    /// not one of the three levels or <see cref="InheritName"/>. Unlike
+    /// <see cref="TryParse"/>, <see cref="InheritName"/> parses - to null,
+    /// not to <see cref="None"/>.
+    /// </summary>
+    public static bool TryParseOwn(string? name, out int? level)
+    {
+        if (name == InheritName)
+        {
+            level = null;
+            return true;
+        }
+
+        var ok = TryParse(name, out var set);
+        level = ok ? set : null;
         return ok;
     }
 }
@@ -3384,9 +3459,12 @@ public record AssigneeRequest(string? Kind, Guid? Id);
 public record ExpediteRequest(bool Expedited);
 
 /// <summary>
-/// The level to set, by name - <c>"economy"</c>, <c>"normal"</c>,
-/// <c>"expedited"</c> or <c>"emergency"</c> - see <see cref="PriorityLevels"/>.
-/// One required string
+/// The level to set, by name - <c>"inherit"</c>, <c>"economy"</c>,
+/// <c>"normal"</c>, <c>"expedited"</c> or <c>"emergency"</c> - see
+/// <see cref="PriorityLevels"/>. <c>"inherit"</c> stores null: the issue sets
+/// no level of its own, and the walk passes through it to the nearest
+/// ancestor that does. <c>"normal"</c> stores a real Normal, which the walk
+/// stops at the same as any other level. One required string
 /// rather than a boolean, for the same reason <see cref="ExpediteRequest"/> is
 /// one required boolean: the same route both marks and unmarks, and the
 /// caller says which it meant.

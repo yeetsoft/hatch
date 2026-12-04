@@ -4823,7 +4823,7 @@ public sealed class PriorityTree
     /// <summary>An empty tree, for a caller that needs the shape but has nothing loaded - so <c>DependencyGate.None</c> needs no dictionary literal of its own.</summary>
     public static readonly PriorityTree Empty = new(new());
 
-    private readonly Dictionary<long, (long? ParentId, string Key, int Priority, int PreApproval)> _rows;
+    private readonly Dictionary<long, (long? ParentId, string Key, int? Priority, int? PreApproval)> _rows;
 
     // The one-PR walk needs two things the other two do not: each issue's type,
     // to find the nearest story, and each story's own override. Kept beside
@@ -4946,7 +4946,7 @@ public sealed class PriorityTree
     internal HealthFacts? Health(long id) => _health.GetValueOrDefault(id);
 
     internal PriorityTree(
-        Dictionary<long, (long?, string, int, int)> rows,
+        Dictionary<long, (long?, string, int?, int?)> rows,
         Dictionary<long, (string, bool?, bool, int, bool, bool)>? onePr = null,
         Dictionary<long, (IReadOnlyList<string>, IReadOnlyList<string>)>? runnerTags = null,
         Dictionary<long, string?>? dangerous = null,
@@ -5150,7 +5150,7 @@ public sealed class PriorityTree
         _visible is not null && TryGet(id, out var row) && row.ParentId is { } parent && _rows.ContainsKey(parent) && !_visible.Contains(parent),
         _hiddenChildParents.Contains(id));
 
-    internal bool TryGet(long id, out (long? ParentId, string Key, int Priority, int PreApproval) row) => _rows.TryGetValue(id, out row);
+    internal bool TryGet(long id, out (long? ParentId, string Key, int? Priority, int? PreApproval) row) => _rows.TryGetValue(id, out row);
 
     /// <summary>
     /// Every issue the reader may see that has an open hold-level question on it, with how
@@ -5225,7 +5225,7 @@ public sealed class PriorityTree
         var (preApprovalSetBy, prioritySetBy) = _setters.GetValueOrDefault(id);
 
         return preApproval
-            ? _authority.HonoursPreApproval(row.PreApproval, preApprovalSetBy, project)
+            ? _authority.HonoursPreApproval(row.PreApproval!.Value, preApprovalSetBy, project)
             : _authority.HonoursPriority(prioritySetBy, project);
     }
 
@@ -5248,11 +5248,22 @@ public sealed class PriorityTree
         {
             if (TryGet(id, out var row))
             {
-                var level = preApproval ? row.PreApproval : row.Priority;
-                if (level != (preApproval ? PreApprovalLevels.None : PriorityLevels.Normal))
+                if (preApproval)
                 {
-                    if (HonoursAcross(id, issueId, preApproval)) return null;
-                    return new PassedOverLevel(level, row.Key);
+                    if (row.PreApproval is { } own)
+                    {
+                        if (HonoursAcross(id, issueId, true)) return null;
+                        if (own != PreApprovalLevels.None) return new PassedOverLevel(own, row.Key);
+                        // A real None that is not honoured is skipped, not reported -
+                        // the same as the walk treats it, which carries on past it.
+                    }
+                }
+                else if (row.Priority is { } level)
+                {
+                    if (HonoursAcross(id, issueId, false)) return null;
+                    if (level != PriorityLevels.Normal) return new PassedOverLevel(level, row.Key);
+                    // A real Normal that is not honoured is skipped, not reported -
+                    // the same as Effective treats it, which carries on past it.
                 }
             }
 
@@ -5284,10 +5295,11 @@ public sealed class PriorityTree
 
     /// <summary>
     /// The priority live on this issue: its own, if set, or the nearest
-    /// ancestor's that is not Normal. <c>FromKey</c> is null when the level
-    /// found is the issue's own, or when the walk never leaves Normal. An
-    /// ancestor in another project counts only on its setter's authority;
-    /// see <see cref="HonoursAcross"/>.
+    /// ancestor's that is set - a real Normal stops the walk the same as any
+    /// other level; only inherit (no own level) passes through. <c>FromKey</c>
+    /// is null when the level found is the issue's own, or when no ancestor
+    /// sets one. An ancestor in another project counts only on its setter's
+    /// authority; see <see cref="HonoursAcross"/>.
     /// </summary>
     public (int Level, string? FromKey) Effective(long issueId)
     {
@@ -5296,8 +5308,8 @@ public sealed class PriorityTree
 
         while (at is { } id && seen.Add(id))
         {
-            if (TryGet(id, out var row) && row.Priority != PriorityLevels.Normal && HonoursAcross(id, issueId, false))
-                return (row.Priority, id == issueId ? null : row.Key);
+            if (TryGet(id, out var row) && row.Priority is { } level && HonoursAcross(id, issueId, false))
+                return (level, id == issueId ? null : row.Key);
 
             at = TryGet(id, out var found) ? found.ParentId : null;
         }
@@ -5307,8 +5319,9 @@ public sealed class PriorityTree
 
     /// <summary>
     /// The pre-approval live on this issue: its own, if set, or the nearest
-    /// ancestor's that is not None. <c>FromKey</c> is null when the level
-    /// found is the issue's own, or when the walk never leaves None. An
+    /// ancestor's that is set - a real None is a level and stops the walk;
+    /// only inherit passes through. <c>FromKey</c> is null when the level
+    /// found is the issue's own, or when nothing above it is set. An
     /// ancestor in another project counts only on its setter's authority; see
     /// <see cref="HonoursAcross"/>.
     /// </summary>
@@ -5322,7 +5335,7 @@ public sealed class PriorityTree
     /// Who set the pre-approval <see cref="EffectivePreApproval"/> honours -
     /// <see cref="PreApprovalSetBy"/> of the same row the walk settled on, so
     /// the two can never name a different row. Null where the honoured level
-    /// has no setter, including None.
+    /// has no setter, including where nothing above is set.
     /// </summary>
     public Guid? PreApprovalSetter(long issueId)
     {
@@ -5333,8 +5346,8 @@ public sealed class PriorityTree
     /// <summary>
     /// The walk <see cref="EffectivePreApproval"/> and <see cref="PreApprovalSetter"/>
     /// both read: the level, the key it is from, and the id of the row that
-    /// carries it - null for every one of the three where the walk never
-    /// leaves None.
+    /// carries it - null for every one of the three where nothing is set
+    /// anywhere up the chain.
     /// </summary>
     private (int Level, string? FromKey, long? RowId) EffectivePreApprovalRow(long issueId)
     {
@@ -5343,8 +5356,8 @@ public sealed class PriorityTree
 
         while (at is { } id && seen.Add(id))
         {
-            if (TryGet(id, out var row) && row.PreApproval != PreApprovalLevels.None && HonoursAcross(id, issueId, true))
-                return (row.PreApproval, id == issueId ? null : row.Key, id);
+            if (TryGet(id, out var row) && row.PreApproval is { } own && HonoursAcross(id, issueId, true))
+                return (own, id == issueId ? null : row.Key, id);
 
             at = TryGet(id, out var found) ? found.ParentId : null;
         }

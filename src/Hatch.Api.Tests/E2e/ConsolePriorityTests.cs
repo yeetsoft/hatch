@@ -117,7 +117,7 @@ public class ConsolePriorityTests(ITestOutputHelper output)
             await Type(harness, deadline, ">");
             await deadline.BoundAsync("opening Priority", () => page.Locator($"{Options}:has(.hatch-omni-title:text-is('Priority'))").ClickAsync());
             Assert.Equal("priority", await Text(harness, deadline, ".hatch-omni-verb"));
-            Assert.Equal(["Emergency", "Expedited", "Normal", "Low", "Economy", "Paused"], await Names(harness, deadline));
+            Assert.Equal(["Inherit", "Emergency", "Expedited", "Normal", "Low", "Economy", "Paused"], await Names(harness, deadline));
             Assert.Equal(1, await Count(harness, deadline, $"{Options}:has(.hatch-omni-type:text-is('current'))"));
             Assert.Equal(
                 "Expedited",
@@ -134,16 +134,16 @@ public class ConsolePriorityTests(ITestOutputHelper output)
             await Type(harness, deadline, ">");
             await deadline.BoundAsync("opening Pre-approval", () => page.Locator($"{Options}:has(.hatch-omni-title:text-is('Pre-approval'))").ClickAsync());
             Assert.Equal("pre-approval", await Text(harness, deadline, ".hatch-omni-verb"));
-            Assert.Equal(["None", "Express", "Pre-approved"], await Names(harness, deadline));
+            Assert.Equal(["Inherit", "None", "Express", "Pre-approved"], await Names(harness, deadline));
             Assert.Equal(
-                "None",
+                "Inherit",
                 await Text(harness, deadline, $"{Options}:has(.hatch-omni-type:text-is('current')) .hatch-omni-title"));
             Assert.Equal(1, await Count(harness, deadline, $"{Options}:has(.hatch-omni-type:text-is('blocked'))"));
             await Type(harness, deadline, "pre-approved");
             Assert.StartsWith("Only an owner or approver of the project may set pre-approval", await Text(harness, deadline, Status));
             await deadline.BoundAsync("pressing Enter on the blocked row", () => page.Keyboard.PressAsync("Enter"));
             Assert.Equal(1, await Count(harness, deadline, Panel));
-            Assert.Equal("none", (await GetAsync<IssueDto>(http, $"/api/issues/{task.Key}")).PreApprovalOwn);
+            Assert.Equal("inherit", (await GetAsync<IssueDto>(http, $"/api/issues/{task.Key}")).PreApprovalOwn);
             output.WriteLine("pre-approval step, Pre-approved blocked: " + await harness.ScreenshotAsync(deadline, "4-pre-approval-step"));
 
             await Type(harness, deadline, "express");

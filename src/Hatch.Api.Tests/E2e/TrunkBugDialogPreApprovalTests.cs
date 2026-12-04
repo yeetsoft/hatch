@@ -221,7 +221,7 @@ public class TrunkBugDialogPreApprovalTests(ITestOutputHelper output)
             using var scope = services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
             var bugs = await db.Issues.AsNoTracking().Where(i => i.Type == "bug").ToListAsync();
-            if (bugs.Count == 1) return bugs[0].PreApproval;
+            if (bugs.Count == 1) return bugs[0].PreApproval ?? PreApprovalLevels.None;
             Assert.True(DateTime.UtcNow < until && bugs.Count == 0, $"expected one bug, found {bugs.Count}");
             await Task.Delay(250);
         }

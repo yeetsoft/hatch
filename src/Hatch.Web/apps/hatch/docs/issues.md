@@ -275,9 +275,13 @@ optional, and both are written as either a bare date or an instant.
 ## Priority
 
 Six levels, lowest to highest: paused, economy, low, normal, expedited,
-emergency. `emergency` goes to the top of the walk, before anything else;
-`expedited` goes first, after emergency; `normal` is the default, and a
-ticket at it says nothing about its priority at all; `low` is reached only
+emergency — and a seventh word, inherit, that is not a level at all. Inherit
+is the default: it sets nothing of its own, and the ticket reads whatever its
+nearest ancestor is set to. `emergency` goes to the top of the walk, before
+anything else; `expedited` goes first, after emergency; `normal` sits in the
+middle of the six, and a ticket set to it by hand stops the walk the same way
+any other level does — it says "normal, and don't look further up", which is
+a different thing from never having been touched; `low` is reached only
 after every normal ticket, and only while an unattended pass is on pace;
 `economy` is worked only when an unattended pass finds usage that would
 otherwise go spare; `paused` is set aside, and nothing picks it up again
@@ -287,11 +291,13 @@ For every level but the bottom three it is purely a sort key, not a gate —
 an emergency ticket that is blocked is still blocked. Paused, economy and
 low are gates too: paused always, economy and low only for an unattended
 pass, since naming the ticket by hand gets it regardless. A level is
-inherited live from the nearest ancestor that sets one, so raising an epic's
-level is a single press that reaches every story and task under it that has
-not set its own — read back as, for instance, "expedited (inherited from
-AER-12)". Raising a ticket's level this way is what the house calls
-*expediting* it. A level set on a parent in another project, and stopped at
+inherited live from the nearest ancestor that sets one — a real normal
+included, which stops the walk there rather than passing it through — so
+raising an epic's level is a single press that reaches every story and task
+under it that is still at inherit; read back as, for instance, "expedited
+(inherited from AER-12)". Raising a ticket's level this way is what the
+house calls *expediting* it; setting a descendant to normal by hand is how it
+opts back out from under that. A level set on a parent in another project, and stopped at
 the line, reads "expedited on AER-12, not honoured in OPS" beside the pill; one
 from an issue outside your scope reads "expedited from an issue outside your
 scope", with "not honoured" added where it was stopped. Both are said on a
@@ -315,9 +321,15 @@ project is handed the next project's work instead.
 
 The level is a pill in the issue page's status band, beside Status and
 Pre-approval, and the same pill sits in the board's peek. Pressing it opens
-the six levels under the row; picking one sets it and folds the band. A
-key-holder sees the word, with where it was inherited from, and nothing to
-press.
+onto seven steps under the row, Inherit and then the six levels, the issue's own
+setting marked; picking one sets it and folds the band. Normal is a level of its
+own, and reads "Normal" even under an expedited parent, while Inherit is the
+step that takes the parent's level. The pill wears the level in effect, and says
+where it was inherited from. The New issue dialog starts at Inherit and files no
+priority; choosing Normal files `normal`. The forms that file a ticket with no
+parent - the project's auto-heal bug setting, the trunk-build bug and the
+finding bug - draw the six levels with no Inherit. A key-holder sees the word,
+with where it was inherited from, and nothing to press.
 
 ## Dependencies
 
@@ -372,8 +384,32 @@ enforces its own default, and files no setting of its own for the one-PR field.
 
 ## Pre-approval
 
-Three levels: none, express, preapproved — read live from the nearest
-ancestor that sets one, the same way priority is. `express` carries a ticket
+Three levels: none, express, preapproved — and a fourth word, inherit, that
+is not a level at all. Inherit is the default: it sets nothing of its own, and
+the ticket reads whatever its nearest ancestor is set to, the same way
+priority is. With nothing set anywhere above it, it reads none. A ticket set
+to `none` by hand is a real level and stops the walk: it says "none, and don't
+look further up", so it opts out from under an Express or Pre-approved parent
+and is not carried or approved on that parent's say-so. That is a different
+thing from never having been touched.
+
+The level is a pill in the issue page's status band, beside Status and
+Priority, and the same pill sits in the board's peek. Pressing it opens onto
+four steps under the row, Inherit and then the three levels, the issue's own
+setting marked; picking one sets it and folds the band. None is a level of its
+own, and reads "None" even under an Express or Pre-approved parent, while
+Inherit is the step that takes the parent's level. The pill wears the level in
+effect, and says where it was inherited from. The New issue dialog starts at
+Inherit and files no pre-approval; choosing None files `none`. The forms that
+file a ticket with no parent - the project's auto-heal bug setting, the
+trunk-build bug and the finding bug - draw the three levels with no Inherit. A
+key-holder sees the word, with where it was inherited from, and nothing to
+press.
+
+Moving between inherit, none and express is a move into the board's
+send-back column and takes the same gate; raising to or lowering from
+`preapproved` still needs an owner or approver.
+`express` carries a ticket
 past a column ticked [Express skips](the-board-and-its-columns), with no
 session, as long as it has no [unanswered question](questions-and-decisions).
 `preapproved` carries it further: once its pull request is green and

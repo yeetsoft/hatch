@@ -106,6 +106,8 @@ import { originChain } from '../lib/contribution';
 import { confirmMove, moveBlocked } from '../lib/protectedColumns';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
+import type { PreApprovalOwn } from '../lib/preApproval';
+import type { PriorityOwn } from '../lib/priority';
 import {
   decideOutcome,
   decisionWord,
@@ -625,7 +627,7 @@ export function IssuePage() {
      the press worked. A refusal lands in `error` above in the server's own
      words, and the control goes back to saying what the issue still holds. */
   const savePriority = useCallback(
-    async (priority: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused') => {
+    async (priority: PriorityOwn) => {
       setPriorityBusy(true);
       try {
         await setPriority(key, priority);
@@ -745,7 +747,7 @@ export function IssuePage() {
      `savePriority` is - its own endpoint, closed to an API key - and
      otherwise exactly it. */
   const savePreApproval = useCallback(
-    async (level: 'none' | 'express' | 'preapproved') => {
+    async (level: PreApprovalOwn) => {
       setPreApprovalBusy(true);
       try {
         await setPreApproval(key, level);

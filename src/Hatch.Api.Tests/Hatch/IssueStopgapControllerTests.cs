@@ -214,7 +214,7 @@ public class IssueStopgapControllerTests
 
         var bad = Assert.IsType<BadRequestObjectResult>(refused.Result);
         Assert.Equal(
-            $"the cause must stand at the stopgap's own priority: {issue.Key} is normal, {cause.Key} is expedited",
+            $"the cause must stand at the stopgap's own priority: {issue.Key} is inherit, {cause.Key} is expedited",
             bad.Value);
         Assert.Null((await h.ReadAsync(issue.Key)).Stopgap);
     }

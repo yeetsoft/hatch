@@ -232,6 +232,27 @@ public class BoardControllerTests
         Assert.Equal(epicKey, pastCard.PriorityFrom);
     }
 
+    /// <summary>HA-2984 AC2: a child set to a real Normal under an Expedited epic reads normal, not its parent's level.</summary>
+    [Fact]
+    public async Task ANormalChild_UnderAnExpeditedEpic_ReadsNormalWithNoFrom()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.InProgress, closedAt: null);
+        epic.Priority = PriorityLevels.Expedited;
+        var child = await h.IssueAsync("story", h.InProgress, closedAt: null, parentId: epic.Id);
+        child.Priority = PriorityLevels.Normal;
+        await h.Db.SaveChangesAsync();
+        var childKey = IssueKey.Format(h.ProjectKey, child.Number);
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        var card = Assert.Single(board.Issues, i => i.Key == childKey);
+        Assert.False(card.Expedited);
+        Assert.Equal("normal", card.Priority);
+        Assert.Equal("normal", card.PriorityOwn);
+        Assert.Null(card.PriorityFrom);
+    }
+
     [Fact]
     public async Task PastHorizon_StoryReopenedToANonTerminalColumn_StaysOutOfPastHorizon()
     {

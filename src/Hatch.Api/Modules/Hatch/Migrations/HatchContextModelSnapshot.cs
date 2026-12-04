@@ -1506,7 +1506,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long?>("ParentId")
                         .HasColumnType("bigint");
 
-                    b.Property<int>("PreApproval")
+                    b.Property<int?>("PreApproval")
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("PreApprovalSetBy")
@@ -1516,7 +1516,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("Priority")
+                    b.Property<int?>("Priority")
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("PrioritySetBy")

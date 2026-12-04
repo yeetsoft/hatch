@@ -80,11 +80,11 @@ public class QuestionLevelReadTests
         Dictionary<long, string>? types = null,
         Dictionary<long, string?>? dangerous = null)
     {
-        var rows = new Dictionary<long, (long?, string, int, int)>
+        var rows = new Dictionary<long, (long?, string, int?, int?)>
         {
-            [1] = (null, "EPIC-1", PriorityLevels.Normal, PreApprovalLevels.None),
-            [2] = (1, "EPIC-2", PriorityLevels.Normal, PreApprovalLevels.None),
-            [3] = (2, "EPIC-3", PriorityLevels.Normal, PreApprovalLevels.None),
+            [1] = (null, "EPIC-1", PriorityLevels.Normal, null),
+            [2] = (1, "EPIC-2", PriorityLevels.Normal, null),
+            [3] = (2, "EPIC-3", PriorityLevels.Normal, null),
         };
 
         var onePr = types?.ToDictionary(kv => kv.Key, kv => (kv.Value, (bool?)null, false, 0, false, false));

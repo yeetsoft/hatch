@@ -20,6 +20,7 @@ describe('priorityStamp', () => {
     const before = priorityStamp(levels);
     expect(priorityStamp({ ...levels, priority: 'paused' })).not.toBe(before);
     expect(priorityStamp({ ...levels, priorityOwn: 'paused' })).not.toBe(before);
+    expect(priorityStamp({ ...levels, priorityOwn: 'inherit' })).not.toBe(before);
     expect(priorityStamp({ ...levels, priorityFrom: 'AER-9' })).not.toBe(before);
   });
 
@@ -33,6 +34,7 @@ describe('preApprovalStamp', () => {
     const before = preApprovalStamp(levels);
     expect(preApprovalStamp({ ...levels, preApproval: 'express' })).not.toBe(before);
     expect(preApprovalStamp({ ...levels, preApprovalOwn: 'express' })).not.toBe(before);
+    expect(preApprovalStamp({ ...levels, preApprovalOwn: 'inherit' })).not.toBe(before);
     expect(preApprovalStamp({ ...levels, preApprovalFrom: 'AER-9' })).not.toBe(before);
   });
 
