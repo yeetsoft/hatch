@@ -236,25 +236,30 @@ jobs:
   # Every e2e class is in one xUnit collection (QuartzSchedulerCollection: the
   # Quartz log provider is static, one per process), so the classes of one
   # process run one after another. The speed comes from more processes, but
-  # four of them on one standard runner's 4 vCPUs did not clear the 6 minute
-  # bar - measured at 19 minutes, with crashes and hangs under the
-  # contention - so this is two runners instead, a matrix of two, each with
-  # its own 4 vCPUs running two `dotnet test` processes side by side. The two
+  # four of them side by side on one standard runner's 4 vCPUs did not clear
+  # the 6 minute bar - measured at 19 minutes, with its test hosts crashing
+  # and hanging under the contention. Two runners of two processes each fixed
+  # the crashes - every process then has room - but was still measured at 14
+  # and 17 minutes: the content, not the CPU, was the limit, since several
+  # classes wait out a budget before failing. So this is four runners
+  # instead, a matrix of four, each running exactly one of the four
+  # `dotnet test` processes, on its own 4 vCPUs and its own memory. The
   # runners do not meet: the Test step deals the sorted list of classes
-  # round-robin into E2E_SHARDS groups, and each matrix job runs the groups
-  # whose index shares its own remainder mod 2. Within a job the processes do
-  # not meet either: each makes its own scratch databases from its own
-  # template, named with its process id (MinimalDatabases), and binds its own
-  # Kestrel port (port 0). The matrix keeps the job id `e2e`, so `needs: e2e`
-  # below still waits for both, and the merge train's own build read
-  # (Forge.Classify) asks every check run for the commit, not one by name.
+  # round-robin into E2E_SHARDS groups, and each matrix job runs the one
+  # group its own index names. Each process makes its own scratch databases
+  # from its own template, named with its process id (MinimalDatabases), and
+  # binds its own Kestrel port (port 0) - though with one process per runner
+  # now, that is no longer what keeps them apart. The matrix keeps the job id
+  # `e2e`, so `needs: e2e` below still waits for all four, and the merge
+  # train's own build read (Forge.Classify) asks every check run for the
+  # commit, not one by name.
   e2e:
     timeout-minutes: 20
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        group: [0, 1]
+        group: [0, 1, 2, 3]
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble
       options: --ipc=host
@@ -265,8 +270,9 @@ jobs:
       # needs nothing from containers/hatch-db. A job in a container reaches its
       # service by the service's label, not by localhost.
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
-      # How many `dotnet test` processes the two matrix jobs start between
-      # them, and how many trx files the step after it expects from this one.
+      # How many `dotnet test` processes the four matrix jobs start between
+      # them - one each - and so the modulus the Test step divides the class
+      # list by.
       E2E_SHARDS: 4
     services:
       postgres:
@@ -330,17 +336,14 @@ jobs:
             --no-restore --configuration Release \
             -p:SkipAuthBuild=true -p:SkipChromeBuild=true
 
-      # Same hang clamp as the api job, per process. The trx files are what the
-      # next step reads.
+      # Same hang clamp as the api job. The trx file is what the next step
+      # reads.
       #
       # The classes come from one listing, sorted, so every shard is cut from the
       # same list and a new class lands in one of them with no edit here. Each
       # class in a filter ends in a dot, so a class whose name starts another's
-      # is not run twice. This job only takes the shards whose index shares its
-      # own matrix group mod 2, so the two matrix jobs between them cover every
-      # shard and never run the same one. Every shard is waited for, not just
-      # the first to fail, so the log shows every failure; its lines carry the
-      # shard's number.
+      # is not run twice. This job's shard is its own matrix group, so the four
+      # matrix jobs between them cover every shard and never run the same one.
       - name: Test
         timeout-minutes: 15
         shell: bash
@@ -348,7 +351,7 @@ jobs:
           set -uo pipefail
           project=src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
           results="${{ runner.temp }}/test-results"
-          group=${{ matrix.group }}
+          i=${{ matrix.group }}
 
           # `--list-tests` prints each case indented four spaces, as
           # Namespace.Class.Method, with theory arguments in parentheses. Drop the
@@ -364,61 +367,39 @@ jobs:
             echo "No e2e classes were listed."
             exit 1
           fi
-          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards, group $group of 2"
+          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards, this job's shard $i"
 
-          pids=()
-          for ((i = 0; i < E2E_SHARDS; i++)); do
-            if ((i % 2 != group)); then continue; fi
-            filter=$(awk -v n="$E2E_SHARDS" -v i="$i" \
-              '(NR - 1) % n == i { printf "%sFullyQualifiedName~%s.", sep, $0; sep = "|" }' \
-              <<<"$classes")
-            (
-              set -o pipefail
-              dotnet test "$project" \
-                --no-build --configuration Release \
-                --filter "$filter" \
-                --blame-hang-timeout 2m \
-                --blame-hang-dump-type mini \
-                --logger "trx;LogFileName=e2e-$i.trx" \
-                --results-directory "$results" 2>&1 \
-                | sed -u "s/^/[$i] /"
-            ) &
-            pids+=($!)
-          done
+          filter=$(awk -v n="$E2E_SHARDS" -v i="$i" \
+            '(NR - 1) % n == i { printf "%sFullyQualifiedName~%s.", sep, $0; sep = "|" }' \
+            <<<"$classes")
 
-          status=0
-          for i in "${!pids[@]}"; do
-            if ! wait "${pids[$i]}"; then
-              echo "Shard $i failed."
-              status=1
-            fi
-          done
-          exit $status
+          dotnet test "$project" \
+            --no-build --configuration Release \
+            --filter "$filter" \
+            --blame-hang-timeout 2m \
+            --blame-hang-dump-type mini \
+            --logger "trx;LogFileName=e2e-$i.trx" \
+            --results-directory "$results"
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
-      # passed. So read the counters of every shard this job ran: at least one
-      # case passed, and every case the filters matched is one of them. A red
-      # Test step has already failed the job, so this one only runs after a
-      # clean exit.
+      # passed. So read this job's one trx file's counters: at least one case
+      # passed, and every case the filter matched is one of them. A red Test
+      # step has already failed the job, so this one only runs after a clean
+      # exit.
       - name: Check that the cases ran, and passed
         shell: bash
         run: |
           set -euo pipefail
-          total=0
-          passed=0
-          files=0
-          for trx in "${{ runner.temp }}/test-results"/e2e-*.trx; do
-            counters=$(grep -m1 -o '<Counters [^>]*>' "$trx")
-            echo "$(basename "$trx"): $counters"
-            total=$((total + $(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')))
-            passed=$((passed + $(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')))
-            files=$((files + 1))
-          done
-          if [ "$files" -ne "$((E2E_SHARDS / 2))" ]; then
-            echo "Expected $((E2E_SHARDS / 2)) trx files and found $files."
+          files=("${{ runner.temp }}/test-results"/e2e-*.trx)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected 1 trx file and found ${#files[@]}."
             exit 1
           fi
+          counters=$(grep -m1 -o '<Counters [^>]*>' "${files[0]}")
+          echo "$(basename "${files[0]}"): $counters"
+          total=$(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
+          passed=$(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
           if [ "$passed" -lt 1 ] || [ "$passed" -ne "$total" ]; then
             echo "Only $passed of $total e2e cases passed: a skip is not a pass here."
             exit 1
@@ -427,8 +408,8 @@ jobs:
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
       # green run leaves nothing worth keeping. The matrix group is in the name
-      # since both run in the same workflow run, and upload-artifact refuses two
-      # uploads sharing a name there.
+      # since all four run in the same workflow run, and upload-artifact refuses
+      # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
         uses: actions/upload-artifact@v7

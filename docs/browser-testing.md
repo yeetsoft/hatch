@@ -135,7 +135,7 @@ those as the `ambition-page-screenshots-<group>` and
 
 CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotnet`,
 tagged with the version of the `Microsoft.Playwright` package), as a matrix of
-two `e2e` jobs, each running two processes side by side. `make browsers` is
+four `e2e` jobs, each its own runner running one process. `make browsers` is
 for a developer's machine only.
 
 ## Rendering two checkouts side by side
