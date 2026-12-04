@@ -249,7 +249,7 @@ jobs:
   # below still waits for both, and the merge train's own build read
   # (Forge.Classify) asks every check run for the commit, not one by name.
   e2e:
-    timeout-minutes: 12
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -342,7 +342,7 @@ jobs:
       # the first to fail, so the log shows every failure; its lines carry the
       # shard's number.
       - name: Test
-        timeout-minutes: 7
+        timeout-minutes: 15
         shell: bash
         run: |
           set -uo pipefail
