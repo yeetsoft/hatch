@@ -72,7 +72,9 @@ import { pullRequestWords } from '../lib/pullRequest';
 import { hasMergeColumn } from '../lib/protectedColumns';
 import { moved, repositoryObjection, withoutRemote, withRemote } from '../lib/repositories';
 import { useLoaded } from '../lib/useLoaded';
+import { PLAYBOOK_EFFORTS, PLAYBOOK_MODELS } from '../types';
 import type { Project, ProjectPriority } from '../types';
+import { Choice } from './Choice';
 import { LevelButton } from './LevelButton';
 import { PreApprovalControl } from './PreApprovalControl';
 import { PriorityControl } from './PriorityControl';
@@ -573,6 +575,25 @@ export function ProjectEditDialog({
                   />
                 </Field>
               </div>
+              <div className="hatch-field-pair">
+                <Field
+                  label="Model"
+                  hint="What the filed bug runs on. A trunk failure is hard to diagnose, so this is the biggest model unless you say otherwise."
+                >
+                  <Choice
+                    value={draft.autoHealBugModel}
+                    options={PLAYBOOK_MODELS}
+                    onChange={(model) => setDraft((d) => d && { ...d, autoHealBugModel: model })}
+                  />
+                </Field>
+                <Field label="Effort" hint="How much thought the filed bug may spend.">
+                  <Choice
+                    value={draft.autoHealBugEffort}
+                    options={PLAYBOOK_EFFORTS}
+                    onChange={(effort) => setDraft((d) => d && { ...d, autoHealBugEffort: effort })}
+                  />
+                </Field>
+              </div>
               <Field label="Column">
                 <select
                   value={draft.autoHealBugStatusId ?? ''}
@@ -760,7 +781,7 @@ export function ProjectEditDialog({
               draft.onePullRequestPolicy === 'enforced' ? ', which every story follows' : ', which a story may override'
             }, auto-heal ${
               draft.autoHealBugEnabled
-                ? `files a ${draft.autoHealBugPriority} bug at ${draft.autoHealBugPreApproval} pre-approval in ${statuses?.find((s) => s.id === draft.autoHealBugStatusId)?.name ?? 'the automatic column'}`
+                ? `files a ${draft.autoHealBugPriority} bug at ${draft.autoHealBugPreApproval} pre-approval in ${statuses?.find((s) => s.id === draft.autoHealBugStatusId)?.name ?? 'the automatic column'}, running ${draft.autoHealBugModel} at ${draft.autoHealBugEffort} effort`
                 : 'off'
             }, playbooks ${draft.repoSourced ? 'sourced from the repository' : 'written on the board'}, ${
               project.reflectionCadenceDays === null
