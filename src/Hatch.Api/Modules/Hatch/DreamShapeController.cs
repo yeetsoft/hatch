@@ -71,7 +71,7 @@ public class DreamShapeController(
         var issues = new IssuesController(db, ranks, actors, claims, caller, time, new ProjectAccess(db, actors)) { ControllerContext = ControllerContext };
         var created = await issues.CreateIssueAsync(
             new IssueCreateRequest(projectId, "ambition", AmbitionShape.Title(words), AmbitionShape.Describe(words, files), null, null, null),
-            PriorityLevels.Normal, ct, statusId: row.FromStatusId, titleStandIn: true);
+            priority: null, ct, statusId: row.FromStatusId, titleStandIn: true);
 
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 

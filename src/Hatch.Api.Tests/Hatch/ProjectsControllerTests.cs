@@ -2357,8 +2357,11 @@ public class ProjectsControllerTests
         Assert.Null(filed.SpecificationWrittenBy);
         Assert.Null(filed.SpecificationWrittenByKind);
         IssueKey.TryParse(filed.Key, out var projectKey, out var number);
-        var filedId = (await h.Db.Issues.WithKey(projectKey, number).SingleAsync()).Id;
-        Assert.Equal(filedId, (await h.Db.Projects.FindAsync(created.Id))!.ReflectNowIssueId);
+        var row = await h.Db.Issues.WithKey(projectKey, number).SingleAsync();
+        Assert.Equal(row.Id, (await h.Db.Projects.FindAsync(created.Id))!.ReflectNowIssueId);
+        Assert.Equal(PriorityLevels.InheritName, filed.PriorityOwn);
+        Assert.Null(row.Priority);
+        Assert.Null(row.PrioritySetBy);
     }
 
     [Fact]
