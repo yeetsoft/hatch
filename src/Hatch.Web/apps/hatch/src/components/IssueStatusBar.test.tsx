@@ -90,6 +90,16 @@ describe('IssueStatusBar', () => {
     expect(html).not.toContain('Priority: Inherit');
   });
 
+  it('draws the effective pre-approval level and where it came from for an issue set to inherit', () => {
+    const html = render(
+      issue({ preApproval: 'express', preApprovalOwn: 'inherit', preApprovalFrom: 'HA-2' }),
+      directory(),
+    );
+
+    expect(html).toContain('Pre-approval: Express, inherited from HA-2');
+    expect(html).not.toContain('Pre-approval: Inherit');
+  });
+
   it('says where an inherited local-model level came from', () => {
     const html = render(issue({ localModel: 'prefer', localModelFrom: 'HA-3' }), directory());
 

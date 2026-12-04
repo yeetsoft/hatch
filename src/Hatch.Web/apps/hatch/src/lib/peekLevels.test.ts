@@ -34,6 +34,7 @@ describe('preApprovalStamp', () => {
     const before = preApprovalStamp(levels);
     expect(preApprovalStamp({ ...levels, preApproval: 'express' })).not.toBe(before);
     expect(preApprovalStamp({ ...levels, preApprovalOwn: 'express' })).not.toBe(before);
+    expect(preApprovalStamp({ ...levels, preApprovalOwn: 'inherit' })).not.toBe(before);
     expect(preApprovalStamp({ ...levels, preApprovalFrom: 'AER-9' })).not.toBe(before);
   });
 

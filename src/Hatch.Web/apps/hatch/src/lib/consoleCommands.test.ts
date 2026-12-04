@@ -15,8 +15,8 @@ import {
 import type { Command, CommandContext, CommandEnv, FilterHandle, IssueView } from './consoleCommands';
 import { DEFAULT_FILTER } from './filter';
 import type { CardFilter } from './filter';
-import { PERMISSION_TITLE, PRE_APPROVAL_LEVELS } from './preApproval';
-import type { PreApproval } from './preApproval';
+import { PERMISSION_TITLE, PRE_APPROVAL_OWN_LEVELS } from './preApproval';
+import type { PreApprovalOwn } from './preApproval';
 import { PRIORITY_OWN_LEVELS } from './priority';
 import type { PriorityOwn } from './priority';
 import { moveBlocked } from './protectedColumns';
@@ -36,7 +36,7 @@ function env() {
   const filters: CardFilter[] = [];
   const moved: number[] = [];
   const priorities: PriorityOwn[] = [];
-  const approvals: PreApproval[] = [];
+  const approvals: PreApprovalOwn[] = [];
   const steps: string[] = [];
   const filed = { count: 0 };
   const queue = { opened: 0 };
@@ -529,7 +529,7 @@ describe('the Priority and Pre-approval commands', () => {
     expect(flat).toEqual([
       ...COLUMNS.map((c) => `Status → ${c.name}`),
       ...PRIORITY_OWN_LEVELS.map((l) => `Priority → ${l.word}`),
-      ...PRE_APPROVAL_LEVELS.map((l) => `Pre-approval → ${l.word}`),
+      ...PRE_APPROVAL_OWN_LEVELS.map((l) => `Pre-approval → ${l.word}`),
     ]);
     expect(list.map((c) => c.id)).toEqual(expect.arrayContaining(['priority:paused', 'preapproval:express']));
   });
@@ -542,9 +542,9 @@ describe('the Priority and Pre-approval commands', () => {
   it('give each step the controls order, by word alone', () => {
     const view = levelled().view!;
     expect(names(priorityStepRows(view))).toEqual(PRIORITY_OWN_LEVELS.map((l) => l.word));
-    expect(names(preApprovalStepRows(view))).toEqual(PRE_APPROVAL_LEVELS.map((l) => l.word));
+    expect(names(preApprovalStepRows(view))).toEqual(PRE_APPROVAL_OWN_LEVELS.map((l) => l.word));
     expect(priorityStepRows(view)[0].id).toBe('step:priority:inherit');
-    expect(preApprovalStepRows(view)[0].id).toBe('step:preapproval:none');
+    expect(preApprovalStepRows(view)[0].id).toBe('step:preapproval:inherit');
   });
 
   it('mark the own level current and never run it', () => {
@@ -577,6 +577,25 @@ describe('the Priority and Pre-approval commands', () => {
     const { fake, priorities } = env();
     find(commandList(levelled({ priorityOwn: 'expedited' })), 'Priority → Inherit').run(fake);
     expect(priorities).toEqual(['inherit']);
+  });
+
+  it('list Inherit first for pre-approval too, current where it is the own setting', () => {
+    const view = levelled({ preApproval: 'express', preApprovalOwn: 'inherit', preApprovalFrom: 'AER-9' }).view!;
+    expect(names(preApprovalStepRows(view))[0]).toBe('Inherit');
+    expect(find(preApprovalStepRows(view), 'Inherit')).toMatchObject({
+      hint: 'current',
+      disabled: 'Already Inherit',
+    });
+    expect(find(preApprovalStepRows(view), 'None').hint).toBe('pre-approval');
+    const flat = commandList({ ...person, canSet: true, view });
+    expect(find(flat, 'Pre-approval → Inherit').hint).toBe('current');
+    expect(flat.map((c) => c.id)).toContain('preapproval:inherit');
+  });
+
+  it('run Inherit with its own name where it is not the pre-approval own setting', () => {
+    const { fake, approvals } = env();
+    find(commandList(levelled({ preApprovalOwn: 'express' })), 'Pre-approval → Inherit').run(fake);
+    expect(approvals).toEqual(['inherit']);
   });
 
   it('block Pre-approved with the permission sentence for a non-approver', () => {

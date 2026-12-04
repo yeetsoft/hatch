@@ -575,7 +575,11 @@ export function ProjectEditDialog({
                     preApprovalFrom={null}
                     directory={directory}
                     canApprove={project.canApprove}
-                    onChange={(level) => setDraft((d) => d && { ...d, autoHealBugPreApproval: level })}
+                    inheritable={false}
+                    onChange={(level) => {
+                      // No Inherit step is drawn here: the ticket it files has no parent.
+                      if (level !== 'inherit') setDraft((d) => d && { ...d, autoHealBugPreApproval: level });
+                    }}
                   />
                 </Field>
               </div>

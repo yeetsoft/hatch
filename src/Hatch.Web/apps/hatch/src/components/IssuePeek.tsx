@@ -5,7 +5,7 @@ import { getIssue, getIssueQuestions, patchIssue, setPriority, setPreApproval } 
 import { AddDescription } from './AddDescription';
 import { DescriptionEditor } from './DescriptionEditor';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
-import { PreApprovalControl } from './PreApprovalControl';
+import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { MomentChip } from './MomentChip';
 import { Waiting } from './OpenQuestions';
 import { PullRequestLink } from './PullRequestLink';
@@ -78,7 +78,7 @@ interface Asked {
   deleteError?: string;
   /** The same, for pre-approval. */
   preApproval?: 'none' | 'express' | 'preapproved';
-  preApprovalOwn?: 'none' | 'express' | 'preapproved';
+  preApprovalOwn?: PreApprovalOwn;
   preApprovalFrom?: string | null;
   preApprovalError?: string;
   preApprovalBusy?: boolean;
@@ -333,7 +333,7 @@ export function IssuePeek({
   /* The approve press given in advance, or no longer. Its own endpoint - the
      write is closed to an API key - and otherwise exactly `changePriority`. */
   const changePreApproval = useCallback(
-    async (next: 'none' | 'express' | 'preapproved') => {
+    async (next: PreApprovalOwn) => {
       if (!key) return;
       apply(key, { preApprovalBusy: true, preApprovalError: undefined });
       try {

@@ -5,6 +5,7 @@
    that keeps that honest: a field added there and not here is invisible, so
    these records are the place to look first when a value arrives undefined. */
 
+import type { PreApprovalOwn } from './lib/preApproval';
 import type { PriorityOwn } from './lib/priority';
 
 /** Whether a ticket's work must land in one pull request. See OnePullRequestPolicies (Hatch.Contracts). */
@@ -396,7 +397,7 @@ export interface IssueCard {
   preApproval: 'none' | 'express' | 'preapproved';
   /** The level this issue's own row carries, regardless of what it inherits.
       See IssueCardDto.PreApprovalOwn. */
-  preApprovalOwn: 'none' | 'express' | 'preapproved';
+  preApprovalOwn: PreApprovalOwn;
   /** The ancestor `preApproval` was inherited from, or null when the
       effective level is this issue's own, or none. See
       IssueCardDto.PreApprovalFrom. */
@@ -897,7 +898,7 @@ export interface Issue {
   preApproval: 'none' | 'express' | 'preapproved';
   /** The level this issue's own row carries, regardless of what it inherits.
       See IssueCard.preApprovalOwn and IssueDto.PreApprovalOwn. */
-  preApprovalOwn: 'none' | 'express' | 'preapproved';
+  preApprovalOwn: PreApprovalOwn;
   /** The ancestor `preApproval` was inherited from, or null when the
       effective level is this issue's own, or none. See
       IssueCard.preApprovalFrom and IssueDto.PreApprovalFrom. */
@@ -1952,7 +1953,8 @@ export interface IssueCreateRequest {
   /** Left out for Inherit, the dialog's starting step, which the server
       reads as no setting. Normal is sent as `normal`. */
   priority?: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused' | null;
-  /** Left out for None, the same reason `priority` is left out for Normal. */
+  /** Left out for Inherit, the dialog's starting step, the same reason
+      `priority` is left out for Inherit. None is sent as `none`. */
   preApproval?: 'none' | 'express' | 'preapproved' | null;
 }
 

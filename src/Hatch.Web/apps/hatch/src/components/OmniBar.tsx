@@ -55,8 +55,8 @@ import type { Command, CommandContext, CommandEnv, CommandStep } from '../lib/co
 import { MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from '../lib/consolePrompt';
 import { closeQuestion, questionRows } from '../lib/consoleQuestion';
 import { message } from '../lib/errors';
-import { PRE_APPROVAL_LEVELS } from '../lib/preApproval';
-import type { PreApproval } from '../lib/preApproval';
+import { PRE_APPROVAL_OWN_LEVELS } from '../lib/preApproval';
+import type { PreApprovalOwn } from '../lib/preApproval';
 import { PRIORITY_OWN_LEVELS } from '../lib/priority';
 import type { PriorityOwn } from '../lib/priority';
 import { confirmMove } from '../lib/protectedColumns';
@@ -121,7 +121,7 @@ const STEP_LABEL: Record<CommandStep, string> = {
 const STEP_VERB: Record<CommandStep, string> = { status: 'status', priority: 'priority', preapproval: 'pre-approval' };
 
 /** A level the console sets: what the band's own press sends. */
-export type SetChange = { kind: 'priority'; level: PriorityOwn } | { kind: 'preapproval'; level: PreApproval };
+export type SetChange = { kind: 'priority'; level: PriorityOwn } | { kind: 'preapproval'; level: PreApprovalOwn };
 
 /** The text with its matched runs lit. */
 function Marked({ text, marks }: { text: string; marks: Mark[] }): ReactNode {
@@ -303,7 +303,7 @@ export function OmniBar({
     if (!view || movingNow.current || done.current) return;
     const { key } = view.card;
     const word = change.kind === 'priority' ? 'priority' : 'pre-approval';
-    const level = (change.kind === 'priority' ? PRIORITY_OWN_LEVELS : PRE_APPROVAL_LEVELS).find(
+    const level = (change.kind === 'priority' ? PRIORITY_OWN_LEVELS : PRE_APPROVAL_OWN_LEVELS).find(
       (l) => l.name === change.level,
     )?.word;
 

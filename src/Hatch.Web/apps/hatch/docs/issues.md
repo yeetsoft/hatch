@@ -391,9 +391,24 @@ priority is. With nothing set anywhere above it, it reads none. A ticket set
 to `none` by hand is a real level and stops the walk: it says "none, and don't
 look further up", so it opts out from under an Express or Pre-approved parent
 and is not carried or approved on that parent's say-so. That is a different
-thing from never having been touched. Moving between inherit, none and express
-is a move into the board's send-back column and takes the same gate; raising
-to or lowering from `preapproved` still needs an owner or approver.
+thing from never having been touched.
+
+The level is a pill in the issue page's status band, beside Status and
+Priority, and the same pill sits in the board's peek. Pressing it opens onto
+four steps under the row, Inherit and then the three levels, the issue's own
+setting marked; picking one sets it and folds the band. None is a level of its
+own, and reads "None" even under an Express or Pre-approved parent, while
+Inherit is the step that takes the parent's level. The pill wears the level in
+effect, and says where it was inherited from. The New issue dialog starts at
+Inherit and files no pre-approval; choosing None files `none`. The forms that
+file a ticket with no parent - the project's auto-heal bug setting, the
+trunk-build bug and the finding bug - draw the three levels with no Inherit. A
+key-holder sees the word, with where it was inherited from, and nothing to
+press.
+
+Moving between inherit, none and express is a move into the board's
+send-back column and takes the same gate; raising to or lowering from
+`preapproved` still needs an owner or approver.
 `express` carries a ticket
 past a column ticked [Express skips](the-board-and-its-columns), with no
 session, as long as it has no [unanswered question](questions-and-decisions).

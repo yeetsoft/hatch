@@ -523,6 +523,14 @@ describe('the priority a fresh dialog files', () => {
   });
 });
 
+describe('the pre-approval a fresh dialog files', () => {
+  it('sends nothing for Inherit, the starting step, and none for None', () => {
+    expect(omitDefault('inherit', 'inherit')).toBeUndefined();
+    expect(omitDefault('none', 'inherit')).toBe('none');
+    expect(omitDefault('express', 'inherit')).toBe('express');
+  });
+});
+
 describe('omitDefault', () => {
   it('leaves out a level left at its default', () => {
     expect(omitDefault('normal', 'normal')).toBeUndefined();
