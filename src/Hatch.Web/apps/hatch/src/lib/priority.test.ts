@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRIORITY_LEVELS, priorityLandingFocus } from './priority';
+import { INHERIT_LEVEL, PRIORITY_LEVELS, PRIORITY_OWN_LEVELS, priorityLandingFocus } from './priority';
 
 const levels = [{ name: 'emergency' }, { name: 'expedited' }, { name: 'normal' }];
 
@@ -39,5 +39,25 @@ describe('PRIORITY_LEVELS', () => {
       'Economy',
       'Paused',
     ]);
+  });
+});
+
+
+describe('PRIORITY_OWN_LEVELS', () => {
+  it('is Inherit, then the six levels in the band order', () => {
+    expect(PRIORITY_OWN_LEVELS.map((level) => level.name)).toEqual([
+      'inherit',
+      'emergency',
+      'expedited',
+      'normal',
+      'low',
+      'economy',
+      'paused',
+    ]);
+    expect(PRIORITY_OWN_LEVELS[0]).toBe(INHERIT_LEVEL);
+  });
+
+  it('is the only list with Inherit: a level in effect is never inherit', () => {
+    expect(PRIORITY_LEVELS.map((level) => level.name)).not.toContain('inherit');
   });
 });
