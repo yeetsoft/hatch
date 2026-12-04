@@ -128,6 +128,19 @@ describe('IssuePeek', () => {
     expect(html).toContain('Open the issue');
   });
 
+  it('draws the effective level and its source for a card set to inherit', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+    const html = render(noop, { priority: 'expedited', priorityOwn: 'inherit', priorityFrom: 'AER-9' });
+
+    expect(html).toContain('Expedited · inherited from AER-9');
+    expect(html).not.toContain('Inherit');
+  });
+
   it('draws a danger Delete button in the footer', () => {
     vi.stubGlobal('window', {
       matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),

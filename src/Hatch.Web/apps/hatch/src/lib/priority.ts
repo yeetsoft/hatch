@@ -1,7 +1,12 @@
 export type Priority = 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused';
 
+/** What an issue's own setting can be: a level, or inherit - take the nearest
+    ancestor's level. `Priority` stays the level in effect, which is never
+    inherit. */
+export type PriorityOwn = Priority | 'inherit';
+
 export interface PriorityLevel {
-  name: Priority;
+  name: PriorityOwn;
   word: string;
   glyph: string;
   class: string;
@@ -57,6 +62,20 @@ export const PRIORITY_LEVELS: PriorityLevel[] = [
   },
 ];
 
+/** The step that takes whatever the nearest ancestor has. Not in
+    `PRIORITY_LEVELS`, since it is never a level in effect - nothing looks it
+    up as one. */
+export const INHERIT_LEVEL: PriorityLevel = {
+  name: 'inherit',
+  word: 'Inherit',
+  glyph: '',
+  class: '',
+  title: "Takes the nearest ancestor's level, or Normal with none set.",
+};
+
+/** Every step the band draws for an issue that has a parent to inherit from:
+    Inherit first, as the human-work band does, then the six levels. */
+export const PRIORITY_OWN_LEVELS: PriorityLevel[] = [INHERIT_LEVEL, ...PRIORITY_LEVELS];
 
 /** Where the keyboard lands when the priority band opens on the issue's own
     level: one entry forward in the band's fixed order, wrapping to the first

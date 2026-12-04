@@ -321,9 +321,15 @@ project is handed the next project's work instead.
 
 The level is a pill in the issue page's status band, beside Status and
 Pre-approval, and the same pill sits in the board's peek. Pressing it opens
-the six levels under the row; picking one sets it and folds the band. A
-key-holder sees the word, with where it was inherited from, and nothing to
-press.
+onto seven steps under the row, Inherit and then the six levels, the issue's own
+setting marked; picking one sets it and folds the band. Normal is a level of its
+own, and reads "Normal" even under an expedited parent, while Inherit is the
+step that takes the parent's level. The pill wears the level in effect, and says
+where it was inherited from. The New issue dialog starts at Inherit and files no
+priority; choosing Normal files `normal`. The forms that file a ticket with no
+parent - the project's auto-heal bug setting, the trunk-build bug and the
+finding bug - draw the six levels with no Inherit. A key-holder sees the word,
+with where it was inherited from, and nothing to press.
 
 ## Dependencies
 

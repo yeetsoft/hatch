@@ -1,5 +1,6 @@
 import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/consumptionReport';
 import { HttpError, refusalSentence } from '../lib/errors';
+import type { PriorityOwn } from '../lib/priority';
 import { handledRefusal } from '../lib/signIn';
 import type {
   ActivityPage,
@@ -520,7 +521,7 @@ export const setAssignee = (key: string, request: AssigneeRequest) =>
     The level is sent by name rather than as a step, so two browsers looking
     at the same card cannot move it in conflicting directions and leave the
     answer depending on which request landed second. */
-export const setPriority = (key: string, priority: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused') =>
+export const setPriority = (key: string, priority: PriorityOwn) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/priority`, {
     method: 'PUT',
     ...asJson({ priority }),

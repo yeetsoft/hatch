@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PriorityControl } from './PriorityControl';
+import { PriorityBand, PriorityControl } from './PriorityControl';
+import { PRIORITY_LEVELS, PRIORITY_OWN_LEVELS } from '../lib/priority';
+import type { PriorityOwn } from '../lib/priority';
 import type { AssigneeDirectory } from '../types';
+
+/* A press folding the band and calling onChange needs a DOM this suite does
+   not have, so it is seen in the driver. What the band draws is checked here,
+   rendered directly: which steps, in which order, which one is marked. */
+const band = (current: PriorityOwn, levels = PRIORITY_OWN_LEVELS) =>
+  renderToStaticMarkup(<PriorityBand levels={levels} current={current} landing={undefined} onPick={() => {}} />);
+
+/** Each step's word and whether it is the marked one, in the order drawn. */
+const steps = (html: string) =>
+  [...html.matchAll(/<button[^>]*?(aria-pressed="(true|false)")[^>]*>(.*?)<\/button>/g)].map((m) => ({
+    word: m[3].replace(/<span[^>]*>.*?<\/span>/g, '').trim(),
+    here: m[2] === 'true',
+  }));
 
 const directory = (kind: 'person' | 'key' = 'person'): AssigneeDirectory => ({
   me: { kind, id: 'ada', name: 'Ada' },
@@ -77,6 +92,51 @@ describe('PriorityControl', () => {
     expect(html).toContain(
       'aria-label="Priority: Expedited, inherited from HA-12. Set HA-14&#x27;s priority"',
     );
+  });
+
+  it('draws seven steps, Inherit first then the six levels', () => {
+    expect(steps(band('expedited')).map((s) => s.word)).toEqual([
+      'Inherit',
+      'Emergency',
+      'Expedited',
+      'Normal',
+      'Low',
+      'Economy',
+      'Paused',
+    ]);
+  });
+
+  it('marks Inherit, and only Inherit, where the own setting is inherit', () => {
+    expect(steps(band('inherit')).filter((s) => s.here).map((s) => s.word)).toEqual(['Inherit']);
+  });
+
+  it('marks Normal, and not Inherit, where the own setting is normal', () => {
+    expect(steps(band('normal')).filter((s) => s.here).map((s) => s.word)).toEqual(['Normal']);
+  });
+
+  it('reads Normal as Normal, never as inheriting, under an inherited level', () => {
+    const html = renderToStaticMarkup(
+      <PriorityControl
+        issueKey="HA-14"
+        priority="expedited"
+        priorityOwn="normal"
+        priorityFrom="HA-12"
+        directory={directory()}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(html).toContain('inherited from HA-12');
+    expect(html).not.toContain('inherits');
+    expect(band('normal')).not.toContain('inherits');
+    expect(steps(band('normal')).find((s) => s.word.startsWith('Normal'))?.word).toBe('Normal');
+  });
+
+  it('draws six steps and no Inherit where nothing is above to inherit from', () => {
+    const six = steps(band('normal', PRIORITY_LEVELS)).map((s) => s.word);
+
+    expect(six).toHaveLength(6);
+    expect(six).not.toContain('Inherit');
   });
 
   it('is busy and disabled while a press is out', () => {
