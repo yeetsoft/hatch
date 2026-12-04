@@ -2527,6 +2527,24 @@ public class DispatchTests
         Assert.Equal(IssueKey.Format("OTH", middle.Number), tree.PassedOver(story.Id).PreApproval!.Value.Key);
     }
 
+    /// <summary>HA-2984: a real Normal passed over at a project line is skipped, not reported - unlike any other level.</summary>
+    [Fact]
+    public async Task PriorityTree_ARealNormalPassedOverAtAProjectLine_IsSkippedRatherThanReported()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var top = await h.FileAsync("epic", "top", h.Todo);
+        await h.SetLevelAsync(top, PreApprovalLevels.None, null, priority: PriorityLevels.Expedited);
+        var middle = await h.FileAsync("epic", "middle", h.Todo, projectId: other, parentId: top.Id);
+        await h.SetLevelAsync(middle, PreApprovalLevels.None, null, priority: PriorityLevels.Normal);
+        var story = await h.FileAsync("story", "S", h.Todo, parentId: middle.Id);
+
+        var tree = await h.TreeAsync();
+
+        Assert.Equal((PriorityLevels.Expedited, (string?)IssueKey.Format(h.ProjectKey, top.Number)), tree.Effective(story.Id));
+        Assert.Null(tree.PassedOver(story.Id).Priority);
+    }
+
     [Fact]
     public async Task PriorityTree_AndProjectAccess_AgreeOnWhoMayApproveAndWhoMayMoveIntoAProtectedColumn()
     {
@@ -2701,6 +2719,25 @@ public class DispatchTests
         // this key, so no sentence of the key's scan names it.
         Assert.DoesNotContain(narrow.Rows, r => r.Issue.Id == epic.Id);
         Assert.DoesNotContain(narrow.Rows, r => r.Blocked is { } b && b.Contains("OTH-"));
+    }
+
+    /// <summary>HA-2984 AC2: a story at a real Normal under an Expedited epic is ordered as normal, not expedited.</summary>
+    [Fact]
+    public async Task ScanAsync_AStoryAtARealNormalUnderAnExpeditedEpic_IsOrderedAsNormal()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var epic = await h.FileAsync("epic", "E", h.Todo);
+        epic.Priority = PriorityLevels.Expedited;
+        var inheriting = await h.FileAsync("story", "inheriting", h.Todo, rank: 1024, parentId: epic.Id);
+        var atNormal = await h.FileAsync("story", "at a real normal", h.Todo, rank: 2048, parentId: epic.Id);
+        atNormal.Priority = PriorityLevels.Normal;
+        await h.Db.SaveChangesAsync();
+
+        var whole = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(PriorityLevels.Expedited, RowFor(whole, inheriting).EffectivePriority);
+        Assert.Equal(PriorityLevels.Normal, RowFor(whole, atNormal).EffectivePriority);
     }
 
     [Fact]

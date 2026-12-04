@@ -17,11 +17,11 @@ public class DisclosureTests
     // 3 AAA-2 hangs under 2 and sees the whole chain.
     private static PriorityTree Tree(HashSet<long>? visible)
     {
-        var rows = new Dictionary<long, (long?, string, int, int)>
+        var rows = new Dictionary<long, (long?, string, int?, int)>
         {
             [1] = (null, "BBB-1", PriorityLevels.Expedited, PreApprovalLevels.Express),
-            [2] = (1, "AAA-1", PriorityLevels.Normal, PreApprovalLevels.None),
-            [3] = (2, "AAA-2", PriorityLevels.Normal, PreApprovalLevels.None),
+            [2] = (1, "AAA-1", null, PreApprovalLevels.None),
+            [3] = (2, "AAA-2", null, PreApprovalLevels.None),
         };
         var onePr = new Dictionary<long, (string, bool?, bool, int, bool, bool)>
         {

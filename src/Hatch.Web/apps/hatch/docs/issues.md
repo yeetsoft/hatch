@@ -275,9 +275,13 @@ optional, and both are written as either a bare date or an instant.
 ## Priority
 
 Six levels, lowest to highest: paused, economy, low, normal, expedited,
-emergency. `emergency` goes to the top of the walk, before anything else;
-`expedited` goes first, after emergency; `normal` is the default, and a
-ticket at it says nothing about its priority at all; `low` is reached only
+emergency — and a seventh word, inherit, that is not a level at all. Inherit
+is the default: it sets nothing of its own, and the ticket reads whatever its
+nearest ancestor is set to. `emergency` goes to the top of the walk, before
+anything else; `expedited` goes first, after emergency; `normal` sits in the
+middle of the six, and a ticket set to it by hand stops the walk the same way
+any other level does — it says "normal, and don't look further up", which is
+a different thing from never having been touched; `low` is reached only
 after every normal ticket, and only while an unattended pass is on pace;
 `economy` is worked only when an unattended pass finds usage that would
 otherwise go spare; `paused` is set aside, and nothing picks it up again
@@ -287,11 +291,13 @@ For every level but the bottom three it is purely a sort key, not a gate —
 an emergency ticket that is blocked is still blocked. Paused, economy and
 low are gates too: paused always, economy and low only for an unattended
 pass, since naming the ticket by hand gets it regardless. A level is
-inherited live from the nearest ancestor that sets one, so raising an epic's
-level is a single press that reaches every story and task under it that has
-not set its own — read back as, for instance, "expedited (inherited from
-AER-12)". Raising a ticket's level this way is what the house calls
-*expediting* it. A level set on a parent in another project, and stopped at
+inherited live from the nearest ancestor that sets one — a real normal
+included, which stops the walk there rather than passing it through — so
+raising an epic's level is a single press that reaches every story and task
+under it that is still at inherit; read back as, for instance, "expedited
+(inherited from AER-12)". Raising a ticket's level this way is what the
+house calls *expediting* it; setting a descendant to normal by hand is how it
+opts back out from under that. A level set on a parent in another project, and stopped at
 the line, reads "expedited on AER-12, not honoured in OPS" beside the pill; one
 from an issue outside your scope reads "expedited from an issue outside your
 scope", with "not honoured" added where it was stopped. Both are said on a

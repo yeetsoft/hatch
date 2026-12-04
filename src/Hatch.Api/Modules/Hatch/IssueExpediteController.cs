@@ -40,9 +40,8 @@ namespace Hatch.Api.Modules.Hatch;
 ///
 /// <para><c>PUT .../expedite</c> stays, as a two-level alias:
 /// <c>{"expedited":true}</c> sets <see cref="PriorityLevels.Expedited"/> and
-/// <c>false</c> sets <see cref="PriorityLevels.Normal"/>, so an older browser
-/// tab or script does not break. Both routes write the one field and the one
-/// trail.</para>
+/// <c>false</c> sets inherit (null), so an older browser tab or script does
+/// not break. Both routes write the one field and the one trail.</para>
 /// </remarks>
 [ApiController]
 [Route("api/issues")]
@@ -57,7 +56,7 @@ public class IssueExpediteController(
     [HttpPut("{key}/priority")]
     [RequireRole(PersonRole.User)]
     public Task<ActionResult<IssueDto>> PutIssuePriority(string key, PriorityRequest request, CancellationToken ct) =>
-        PriorityLevels.TryParse(request.Priority, out var level)
+        PriorityLevels.TryParseOwn(request.Priority, out var level)
             ? SetAsync(key, level, ct)
             : Task.FromResult<ActionResult<IssueDto>>(BadRequest(UnknownPriority(request.Priority)));
 
@@ -66,7 +65,7 @@ public class IssueExpediteController(
     /// at filing is refused in the words <c>PUT .../priority</c> uses.
     /// </summary>
     internal static string UnknownPriority(string? name) =>
-        $"\"{name}\" is not a priority - paused, economy, low, normal, expedited or emergency";
+        $"\"{name}\" is not a priority - inherit, paused, economy, low, normal, expedited or emergency";
 
     /// <summary>
     /// Mark it expedited, or unmark it. The legacy two-level alias for
@@ -75,7 +74,7 @@ public class IssueExpediteController(
     [HttpPut("{key}/expedite")]
     [RequireRole(PersonRole.User)]
     public Task<ActionResult<IssueDto>> PutIssueExpedite(string key, ExpediteRequest request, CancellationToken ct) =>
-        SetAsync(key, request.Expedited ? PriorityLevels.Expedited : PriorityLevels.Normal, ct);
+        SetAsync(key, request.Expedited ? PriorityLevels.Expedited : null, ct);
 
     /// <summary>
     /// Write the level if it differs from what the issue already holds, and
@@ -88,7 +87,7 @@ public class IssueExpediteController(
     /// pressed twice on a card two people are looking at leaves one trail
     /// entry and not three.
     /// </remarks>
-    private async Task<ActionResult<IssueDto>> SetAsync(string key, int level, CancellationToken ct)
+    private async Task<ActionResult<IssueDto>> SetAsync(string key, int? level, CancellationToken ct)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
@@ -110,16 +109,16 @@ public class IssueExpediteController(
                 // payload in this module is - see AssigneeController.Side.
                 Payload = JsonSerializer.Serialize(new
                 {
-                    from = PriorityLevels.Name(issue.Priority),
-                    to = PriorityLevels.Name(level),
+                    from = PriorityLevels.OwnName(issue.Priority),
+                    to = PriorityLevels.OwnName(level),
                 }),
                 At = now,
             });
 
             // Who set it, for the walk that carries a level across a project
-            // line (SetterAuthority). Back to normal, nobody set it.
+            // line (SetterAuthority). Back to inherit, nobody set it.
             issue.Priority = level;
-            issue.PrioritySetBy = level == PriorityLevels.Normal ? null : await SetterAuthority.CallerAsync(actors, ct);
+            issue.PrioritySetBy = level is null ? null : await SetterAuthority.CallerAsync(actors, ct);
             issue.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
         }

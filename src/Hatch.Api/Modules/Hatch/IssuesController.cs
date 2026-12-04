@@ -290,7 +290,7 @@ public class IssuesController(
                 Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,
                 Priority: PriorityLevels.Name(effective),
-                PriorityOwn: PriorityLevels.Name(i.Priority),
+                PriorityOwn: PriorityLevels.OwnName(i.Priority),
                 RunnerTagsOwn: RunnerTagColumn.Read(i.RunnerTags),
                 RunnerTags: effectiveRunnerTags,
                 RunnerTagsFrom: disclosed.Tags(effectiveRunnerTagsFrom),
@@ -351,8 +351,8 @@ public class IssuesController(
         // person at the wheel.
         if (await CreateLevelRefusal(request, ct) is { } notAPerson) return notAPerson;
 
-        var priority = PriorityLevels.Normal;
-        if (request.Priority is { } priorityName && !PriorityLevels.TryParse(priorityName, out priority))
+        int? priority = null;
+        if (request.Priority is { } priorityName && !PriorityLevels.TryParseOwn(priorityName, out priority))
             return BadRequest(IssueExpediteController.UnknownPriority(priorityName));
 
         var preApproval = PreApprovalLevels.None;
@@ -391,9 +391,10 @@ public class IssuesController(
     /// whatever level the caller names (<see cref="EfHatchIssue.PreApproval"/>),
     /// in the same save and with no second event, because expediting at birth is
     /// not a change from anything. <paramref name="setBy"/> is the person who
-    /// chose the levels, written only beside a level above none or normal: the
-    /// trunk-failure bug and the weave file with none, so theirs never cross a
-    /// project line. <paramref name="boardWrote"/> says the request's
+    /// chose the levels, written only beside a priority that is set (inherit
+    /// excepted) or a pre-approval above none: the trunk-failure bug and the
+    /// weave file with neither, so theirs never cross a project line.
+    /// <paramref name="boardWrote"/> says the request's
     /// Specification is text the board composed itself, so no writer is named
     /// over it; a description in the same request is a person's, and still
     /// names the caller. <paramref name="titleStandIn"/> says the board composed
@@ -402,7 +403,7 @@ public class IssuesController(
     /// Specification and a shaped draft's description is the person's own words.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -529,7 +530,7 @@ public class IssuesController(
                 LocalModel = localModel,
                 OnePullRequest = onePr,
                 Priority = priority,
-                PrioritySetBy = priority == PriorityLevels.Normal ? null : setBy,
+                PrioritySetBy = priority is null ? null : setBy,
                 CreatedBy = actor,
                 CreatedAt = now,
                 UpdatedAt = now,

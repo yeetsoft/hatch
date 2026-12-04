@@ -392,8 +392,10 @@ none of that is re-derived here.
 `Description`, `ParentKey`, `ReadyAt`, `DueAt`, `OnePr`, `Priority`,
 `PreApproval`, `FiledFromKey` and `LocalModel` - `OnePr` only on a `story` or a `bug`, refused on anything else,
 `inherit`/`on`/`off` (`on` and `off` 409 under a project whose one-PR policy is
-`enforced`, before anything is written); `Priority` and `PreApproval` take the level names the two
-`PUT` routes below take, absent meaning `normal` and `none`, so an issue can be
+`enforced`, before anything is written); `Priority` takes `inherit` or one of the six named
+levels the `PUT` route below takes, absent meaning `inherit`, so a child born under an
+expedited or emergency epic reads that level with no second write; `PreApproval` takes the
+level names its own `PUT` route takes, absent meaning `none`, so an issue can be
 born at a level in the one save, with no second event; `LocalModel` takes `none`, `prefer` or `require`
 the same way, absent meaning `none`. `IssuePatchRequest`
 is `Title?`, `Description?`, `Type?`, `StatusId?`, `ParentKey?`, `ReadyAt?`,
@@ -462,8 +464,8 @@ not mint an issue number - try again".
 | Field | Method | Path | Who | What it does |
 |---|---|---|---|---|
 | assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to |
-| priority | PUT | `/issues/{key}/priority` | **person** | One of six named levels. Records the caller as `PrioritySetBy` (cleared at `normal`); a priority crosses a project line only while that person is live and has the descendant's project in scope |
-| expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`normal`) |
+| priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope |
+| expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`inherit`) |
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | One of three named levels. Records the caller as `PreApprovalSetBy` (cleared at `none`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`express`/`none`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
@@ -509,9 +511,11 @@ issue, so the task's session may write a note nobody wrote earlier. The
 issue's claim is accepted.
 
 `AssigneeRequest` is `Kind?` and `Id?` - both or neither, and neither clears.
-`PriorityRequest(Priority)` takes one of `paused`, `economy`, `low`,
-`normal`, `expedited`, `emergency`; `ExpediteRequest(Expedited)` is the
-two-level alias. `PreApprovalRequest(Level)` takes one of `none`, `express`,
+`PriorityRequest(Priority)` takes `inherit` or one of `paused`, `economy`, `low`,
+`normal`, `expedited`, `emergency` - `inherit` stores no level of its own and the
+ticket reads its nearest ancestor's; `normal` stores a real level that stops that walk the
+same as any other. `ExpediteRequest(Expedited)` is the
+two-level alias (`true` is `expedited`, `false` is `inherit`). `PreApprovalRequest(Level)` takes one of `none`, `express`,
 `preapproved`; `ExpressRequest(Express)` is the two-level alias.
 `OnePrRequest(Value)` takes `on`, `off` or `inherit`.
 `IssueRunnerTagsWriteRequest(Tags)` is the whole list, replaced; trimmed,
@@ -640,6 +644,16 @@ human issue - its own or the nearest ancestor's - is refused by
 person does this one, and no runner picks it up", or "human work from
 `HA-12` - ..." when inherited; moving it by hand (the board, `PATCH`) is
 unaffected, since dispatch is the only reader of the override.
+`priority` is one of six named levels - `paused`, `economy`, `low`, `normal`, `expedited`,
+`emergency` - read live from the nearest ancestor, including the issue itself, whose own
+row sets one; `normal` with nothing set anywhere. `IssueDto` and `IssueCardDto` carry
+`priority` (that effective level), `priorityOwn` (the issue's own row: one of the six, or
+`inherit` where it sets none) and `priorityFrom` (the ancestor it came from, or null where
+the level is the issue's own, or where no ancestor sets one). Unlike `localModel`'s walk, a
+real `normal` stops it the same as any other level - only `inherit` passes through to the
+next ancestor - so a ticket can opt back out from under an expedited or emergency parent by
+being set to `normal` itself, the same way `human-work`'s explicit `agent` opts out from
+under a human ancestor.
 `IssueDto` and `IssueCardDto` also carry `preApprovalPassedOver` and `priorityPassedOver`: the key of the
 nearest ancestor whose level was passed over at a project line because its setter has no say in this
 ticket's project (or none was recorded), or null. Read live, beside `preApprovalFrom` and `priorityFrom`.

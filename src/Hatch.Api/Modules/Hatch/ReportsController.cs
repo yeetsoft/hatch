@@ -133,6 +133,7 @@ public class ReportsController(
 
             foreach (var i in issues)
             {
+                var (effective, effectiveFrom) = priorities.Effective(i.Id);
                 var (effectivePreApproval, effectivePreApprovalFrom) = priorities.EffectivePreApproval(i.Id);
                 var passedOver = priorities.PassedOver(i.Id);
                 var disclosed = priorities.Disclose(i.Id);
@@ -152,9 +153,11 @@ public class ReportsController(
                     IssueMoment.Format(i.DueAt, i.DueAtHasTime),
                     Assignee: assignees[i.Id],
                     Claim: claims.Project(i.Claim, now),
-                    Expedited: i.Priority >= PriorityLevels.Expedited,
+                    Expedited: effective >= PriorityLevels.Expedited,
                     Express: effectivePreApproval >= PreApprovalLevels.Express,
-                    Priority: PriorityLevels.Name(i.Priority),
+                    Priority: PriorityLevels.Name(effective),
+                    PriorityOwn: PriorityLevels.OwnName(i.Priority),
+                    PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                     PreApproval: PreApprovalLevels.Name(effectivePreApproval),
                     PreApprovalOwn: PreApprovalLevels.Name(i.PreApproval),
                     PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
@@ -393,6 +396,8 @@ public class ReportsController(
             if (!await db.Projects.AnyAsync(p => p.Id == id, ct))
                 return BadRequest($"there is no project {id}");
 
+        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+
         var first = await db.Issues.AsNoTracking()
             .OrderBy(i => i.CreatedAt)
             .Select(i => (DateTimeOffset?)i.CreatedAt)
@@ -493,13 +498,13 @@ public class ReportsController(
         {
             var rows2 = await db.Issues.AsNoTracking().Where(i => looseIssueIds.Contains(i.Id))
                 .Select(i => new {
-                    ProjectKey = i.Project!.Key, i.Id, i.Number, i.Type, i.Title, i.ReleaseNote, i.Priority,
+                    ProjectKey = i.Project!.Key, i.Id, i.Number, i.Type, i.Title, i.ReleaseNote,
                     ClosedAt = i.ClosedAt!.Value,
                 }).ToListAsync(ct);
             foreach (var r in rows2)
                 looseEntries[r.Id] = new ChangelogReportEntryDto(
                     IssueKey.Format(r.ProjectKey, r.Number), r.Title, r.Type, r.ProjectKey,
-                    r.ReleaseNote, r.ClosedAt, PriorityLevels.Name(r.Priority));
+                    r.ReleaseNote, r.ClosedAt, PriorityLevels.Name(priorities.Effective(r.Id).Level));
         }
         var epicByStart = buckets.ToDictionary(b => b.Start);
         var looseByStart = looseBuckets.ToDictionary(b => b.Start);
@@ -1062,6 +1067,7 @@ public class ReportsController(
 
         foreach (var i in issues)
         {
+            var (effective, effectiveFrom) = priorities.Effective(i.Id);
             var (effectivePreApproval, effectivePreApprovalFrom) = priorities.EffectivePreApproval(i.Id);
             var passedOver = priorities.PassedOver(i.Id);
             var disclosed = priorities.Disclose(i.Id);
@@ -1081,9 +1087,11 @@ public class ReportsController(
                 IssueMoment.Format(i.DueAt, i.DueAtHasTime),
                 Assignee: assignees[i.Id],
                 Claim: claims.Project(i.Claim, now),
-                Expedited: i.Priority >= PriorityLevels.Expedited,
+                Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,
-                Priority: PriorityLevels.Name(i.Priority),
+                Priority: PriorityLevels.Name(effective),
+                PriorityOwn: PriorityLevels.OwnName(i.Priority),
+                PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApproval: PreApprovalLevels.Name(effectivePreApproval),
                 PreApprovalOwn: PreApprovalLevels.Name(i.PreApproval),
                 PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),

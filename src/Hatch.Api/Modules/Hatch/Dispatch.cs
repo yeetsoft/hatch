@@ -4805,7 +4805,7 @@ public sealed class PriorityTree
     /// <summary>An empty tree, for a caller that needs the shape but has nothing loaded - so <c>DependencyGate.None</c> needs no dictionary literal of its own.</summary>
     public static readonly PriorityTree Empty = new(new());
 
-    private readonly Dictionary<long, (long? ParentId, string Key, int Priority, int PreApproval)> _rows;
+    private readonly Dictionary<long, (long? ParentId, string Key, int? Priority, int PreApproval)> _rows;
 
     // The one-PR walk needs two things the other two do not: each issue's type,
     // to find the nearest story, and each story's own override. Kept beside
@@ -4928,7 +4928,7 @@ public sealed class PriorityTree
     internal HealthFacts? Health(long id) => _health.GetValueOrDefault(id);
 
     internal PriorityTree(
-        Dictionary<long, (long?, string, int, int)> rows,
+        Dictionary<long, (long?, string, int?, int)> rows,
         Dictionary<long, (string, bool?, bool, int, bool, bool)>? onePr = null,
         Dictionary<long, (IReadOnlyList<string>, IReadOnlyList<string>)>? runnerTags = null,
         Dictionary<long, string?>? dangerous = null,
@@ -5132,7 +5132,7 @@ public sealed class PriorityTree
         _visible is not null && TryGet(id, out var row) && row.ParentId is { } parent && _rows.ContainsKey(parent) && !_visible.Contains(parent),
         _hiddenChildParents.Contains(id));
 
-    internal bool TryGet(long id, out (long? ParentId, string Key, int Priority, int PreApproval) row) => _rows.TryGetValue(id, out row);
+    internal bool TryGet(long id, out (long? ParentId, string Key, int? Priority, int PreApproval) row) => _rows.TryGetValue(id, out row);
 
     /// <summary>
     /// Every issue the reader may see that has an open hold-level question on it, with how
@@ -5230,11 +5230,20 @@ public sealed class PriorityTree
         {
             if (TryGet(id, out var row))
             {
-                var level = preApproval ? row.PreApproval : row.Priority;
-                if (level != (preApproval ? PreApprovalLevels.None : PriorityLevels.Normal))
+                if (preApproval)
                 {
-                    if (HonoursAcross(id, issueId, preApproval)) return null;
-                    return new PassedOverLevel(level, row.Key);
+                    if (row.PreApproval != PreApprovalLevels.None)
+                    {
+                        if (HonoursAcross(id, issueId, true)) return null;
+                        return new PassedOverLevel(row.PreApproval, row.Key);
+                    }
+                }
+                else if (row.Priority is { } level)
+                {
+                    if (HonoursAcross(id, issueId, false)) return null;
+                    if (level != PriorityLevels.Normal) return new PassedOverLevel(level, row.Key);
+                    // A real Normal that is not honoured is skipped, not reported -
+                    // the same as Effective treats it, which carries on past it.
                 }
             }
 
@@ -5266,10 +5275,11 @@ public sealed class PriorityTree
 
     /// <summary>
     /// The priority live on this issue: its own, if set, or the nearest
-    /// ancestor's that is not Normal. <c>FromKey</c> is null when the level
-    /// found is the issue's own, or when the walk never leaves Normal. An
-    /// ancestor in another project counts only on its setter's authority;
-    /// see <see cref="HonoursAcross"/>.
+    /// ancestor's that is set - a real Normal stops the walk the same as any
+    /// other level; only inherit (no own level) passes through. <c>FromKey</c>
+    /// is null when the level found is the issue's own, or when no ancestor
+    /// sets one. An ancestor in another project counts only on its setter's
+    /// authority; see <see cref="HonoursAcross"/>.
     /// </summary>
     public (int Level, string? FromKey) Effective(long issueId)
     {
@@ -5278,8 +5288,8 @@ public sealed class PriorityTree
 
         while (at is { } id && seen.Add(id))
         {
-            if (TryGet(id, out var row) && row.Priority != PriorityLevels.Normal && HonoursAcross(id, issueId, false))
-                return (row.Priority, id == issueId ? null : row.Key);
+            if (TryGet(id, out var row) && row.Priority is { } level && HonoursAcross(id, issueId, false))
+                return (level, id == issueId ? null : row.Key);
 
             at = TryGet(id, out var found) ? found.ParentId : null;
         }

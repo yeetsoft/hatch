@@ -271,7 +271,7 @@ public static class IssueProjection
                 buildChecks.TryGetValue(issue.Id, out var builds) ? builds : [],
                 effectivePreApproval >= PreApprovalLevels.Express,
                 PriorityLevels.Name(effective),
-                PriorityLevels.Name(issue.Priority),
+                PriorityLevels.OwnName(issue.Priority),
                 disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApprovalLevels.Name(effectivePreApproval),
                 PreApprovalLevels.Name(issue.PreApproval),

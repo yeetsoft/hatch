@@ -987,9 +987,9 @@ public class IssuesControllerTests
         var child = await h.CreateAsync("story", "the story", parentKey: "AER-1");
 
         // "Born emergency" now means the read, not the row: the child's own
-        // stored level is Normal, and GetIssue/SearchIssues read emergency by
+        // stored level is inherit, and GetIssue/SearchIssues read emergency by
         // walking to the parent, naming it.
-        Assert.Equal(PriorityLevels.NormalName, child.PriorityOwn);
+        Assert.Equal(PriorityLevels.InheritName, child.PriorityOwn);
         Assert.Equal(PriorityLevels.EmergencyName, child.Priority);
         Assert.Equal("AER-1", child.PriorityFrom);
     }
@@ -1058,7 +1058,7 @@ public class IssuesControllerTests
         var found = Value(await h.Issues.GetIssue("AER-3", default));
 
         Assert.Equal(PriorityLevels.EmergencyName, found.Priority);
-        Assert.Equal(PriorityLevels.NormalName, found.PriorityOwn);
+        Assert.Equal(PriorityLevels.InheritName, found.PriorityOwn);
         Assert.Equal("AER-1", found.PriorityFrom);
         Assert.Equal(grandchild.Key, found.Key);
     }
@@ -1081,7 +1081,12 @@ public class IssuesControllerTests
         Assert.Null(movedBack.PriorityFrom);
     }
 
-    /// <summary>AC3: unmarking the epic changes what an already-filed child reads, immediately.</summary>
+    /// <summary>
+    /// AC3: a real Normal on the epic still changes what an already-filed
+    /// child reads, immediately - the child's own row is inherit, and the
+    /// walk now stops at the epic's real Normal rather than passing through
+    /// it, so the level the child reads comes from the epic by name.
+    /// </summary>
     [Fact]
     public async Task UnmarkingTheEmergencyParent_ChangesWhatAnAlreadyFiledChildReads()
     {
@@ -1094,12 +1099,12 @@ public class IssuesControllerTests
 
         var found = Value(await h.Issues.GetIssue("AER-2", default));
         Assert.Equal(PriorityLevels.NormalName, found.Priority);
-        Assert.Null(found.PriorityFrom);
+        Assert.Equal("AER-1", found.PriorityFrom);
     }
 
-    /// <summary>AC11: a board with no inheritance in play reads exactly as before.</summary>
+    /// <summary>AC11: a board with no inheritance in play reads Normal effective, inherit own, and no ancestor named.</summary>
     [Fact]
-    public async Task ABoardWithNoInheritance_ReadsPriorityOwnAndPriorityAsTheSame()
+    public async Task ABoardWithNoInheritance_ReadsNormalEffectiveAndInheritOwn()
     {
         var h = await NewAsync();
         await h.CreateAsync("epic", "the epic");
@@ -1111,7 +1116,7 @@ public class IssuesControllerTests
         Assert.All(cards, c =>
         {
             Assert.Equal(PriorityLevels.NormalName, c.Priority);
-            Assert.Equal(c.Priority, c.PriorityOwn);
+            Assert.Equal(PriorityLevels.InheritName, c.PriorityOwn);
             Assert.Null(c.PriorityFrom);
         });
     }
@@ -1872,9 +1877,9 @@ public class IssuesControllerTests
     }
 
     [Theory]
-    [InlineData("urgent", null, "\"urgent\" is not a priority - paused, economy, low, normal, expedited or emergency")]
+    [InlineData("urgent", null, "\"urgent\" is not a priority - inherit, paused, economy, low, normal, expedited or emergency")]
     [InlineData(null, "yes", "\"yes\" is not a pre-approval level - none, express or preapproved")]
-    [InlineData("", null, "\"\" is not a priority - paused, economy, low, normal, expedited or emergency")]
+    [InlineData("", null, "\"\" is not a priority - inherit, paused, economy, low, normal, expedited or emergency")]
     public async Task AnUnknownLevelName_Is400NamingTheLevelsAndMintsNothing(string? priority, string? preApproval, string expected)
     {
         var h = await NewAsync();
