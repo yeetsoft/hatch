@@ -217,38 +217,47 @@ jobs:
   #
   # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api job,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
-  # So here it is a job of its own, with the browser installed and the hatch
+  # So here it is a job of its own, with the browser present and the hatch
   # bundle built, and a step after the test that fails the job unless every case
   # that matched actually passed. Its own job, rather than two more steps in
   # api, so the red check names a rendering rather than a unit test and the api
   # job's time stays what it is.
   #
-  # No cache for Playwright's download: `--with-deps` installs apt packages
-  # outside any directory worth caching, so the step runs on a hit as well and
-  # the saving would be the download alone - against a key derived from the
-  # package version and one more thing to go stale. The download has turned
-  # out to dominate the job, twice in one day (HA-1819): not a sustained
-  # outage but the Ubuntu mirror stalling on the ~181 shared-library packages
-  # `--with-deps` pulls, past this job's old 15-minute timeout before a test
-  # ever ran. A bounded retry on the install step is the fix for a slow single
-  # attempt; it is orthogonal to caching, not a substitute for it - caching
-  # still would not touch the apt packages that are the slow part.
+  # The job runs in Playwright's own image, so there is no browser install: the
+  # image carries Chromium, Firefox and WebKit with their shared libraries, the
+  # .NET SDK and git. The tag is the Playwright package's version
+  # (Hatch.Api.csproj), because a Playwright build only drives the browser
+  # builds its own release was made for. PlaywrightImageTagTests fails the api
+  # job when the tag and the package disagree, so a bump touches both. Node is
+  # not in the image, and `npm ci` needs it, so setup-node stays.
+  # `--ipc=host` is Playwright's own advice for Chromium in a container: the
+  # default shared memory is small enough to crash a page.
   #
-  # Off on push and pull_request for now: between the apt mirror stalling the
-  # browser install and a ~10 minute Test step on every run, the job was
-  # costing more CI time and dev time than it caught. It still runs on a
-  # manual dispatch (see `on:` above). A skipped job is neither a failure nor
-  # a cancellation, so the CI gate below passes over it.
+  # Every e2e class is in one xUnit collection (QuartzSchedulerCollection: the
+  # Quartz log provider is static, one per process), so the classes of one
+  # process run one after another. The speed comes from more processes: the
+  # Test step deals the sorted list of classes round-robin into E2E_SHARDS
+  # groups and runs one `dotnet test` for each, side by side. A standard runner
+  # on a public repository has 4 vCPUs. The processes do not meet: each makes
+  # its own scratch databases from its own template, named with its process id
+  # (MinimalDatabases), and binds its own Kestrel port (port 0). It stays one
+  # job, so the check and the `ci` gate below keep the name they have.
   e2e:
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble
+      options: --ipc=host
     env:
       # The same variable, and the same stock image, as the api job. The harness
       # makes its own scratch databases with CREATE DATABASE (MinimalDatabases),
       # which the image's POSTGRES_USER, a superuser, is allowed to; the image
-      # needs nothing from containers/hatch-db.
-      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
+      # needs nothing from containers/hatch-db. A job in a container reaches its
+      # service by the service's label, not by localhost.
+      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
+      # How many `dotnet test` processes the Test step starts, and how many
+      # trx files the step after it expects.
+      E2E_SHARDS: 4
     services:
       postgres:
         image: postgres:18
@@ -256,8 +265,6 @@ jobs:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
           POSTGRES_DB: hatch_test
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -266,11 +273,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "10.0.x"
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -318,57 +320,89 @@ jobs:
             --no-restore --configuration Release \
             -p:SkipAuthBuild=true -p:SkipChromeBuild=true
 
-      # After the build, because the installer is copied beside the test binary
-      # by the Playwright package itself. Chromium and WebKit, as `make
-      # browsers` installs them; --with-deps for the shared libraries a bare
-      # runner lacks. The browser is the one Playwright puts there, not one the
-      # runner image happens to carry.
-      # Retried, bounded to 5 minutes per attempt: a stalled apt mirror (the
-      # ~181 shared-library packages `--with-deps` pulls for webkit) has twice
-      # cost the whole job before a test ran, while a genuinely broken install
-      # still fails every attempt and so still fails the job (HA-1819).
-      - name: Install browsers
-        timeout-minutes: 18
-        run: |
-          for attempt in 1 2 3; do
-            if timeout 5m pwsh src/Hatch.Api.Tests/bin/Release/net10.0/playwright.ps1 install chromium webkit --with-deps; then
-              exit 0
-            fi
-            echo "::warning::Install browsers attempt $attempt did not finish within 5 minutes; retrying"
-            # A timed-out attempt's own apt-get can still be running past the
-            # timeout, holding the dpkg lock, which fails every later attempt
-            # instantly rather than ever reaching the mirror again. Clear it.
-            sudo pkill -9 -f apt-get || true
-            sudo pkill -9 -f dpkg || true
-            sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
-            sudo dpkg --configure -a || true
-          done
-          exit 1
-
-      # Same hang clamp as the api job. The trx is what the next step reads.
+      # Same hang clamp as the api job, per process. The trx files are what the
+      # next step reads.
+      #
+      # The classes come from one listing, sorted, so every shard is cut from the
+      # same list and a new class lands in one of them with no edit here. Each
+      # class in a filter ends in a dot, so a class whose name starts another's
+      # is not run twice. Every shard is waited for, not just the first to fail,
+      # so the log shows every failure; its lines carry the shard's number.
       - name: Test
-        timeout-minutes: 22
+        timeout-minutes: 15
+        shell: bash
         run: |
-          dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
-            --no-build --configuration Release \
-            --filter "FullyQualifiedName~E2e" \
-            --blame-hang-timeout 2m \
-            --blame-hang-dump-type mini \
-            --logger "trx;LogFileName=e2e.trx" \
-            --results-directory "${{ runner.temp }}/test-results"
+          set -uo pipefail
+          project=src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
+          results="${{ runner.temp }}/test-results"
+
+          # `--list-tests` prints each case indented four spaces, as
+          # Namespace.Class.Method, with theory arguments in parentheses. Drop the
+          # arguments, then the method, and what is left is the class.
+          classes=$(
+            dotnet test "$project" --no-build --configuration Release \
+              --list-tests --filter "FullyQualifiedName~E2e" \
+              | sed -n 's/^    \(Hatch\.Api\.Tests\.E2e\.[^( ]*\).*/\1/p' \
+              | sed 's/\.[^.]*$//' \
+              | sort -u
+          )
+          if [ -z "$classes" ]; then
+            echo "No e2e classes were listed."
+            exit 1
+          fi
+          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards"
+
+          pids=()
+          for ((i = 0; i < E2E_SHARDS; i++)); do
+            filter=$(awk -v n="$E2E_SHARDS" -v i="$i" \
+              '(NR - 1) % n == i { printf "%sFullyQualifiedName~%s.", sep, $0; sep = "|" }' \
+              <<<"$classes")
+            (
+              set -o pipefail
+              dotnet test "$project" \
+                --no-build --configuration Release \
+                --filter "$filter" \
+                --blame-hang-timeout 2m \
+                --blame-hang-dump-type mini \
+                --logger "trx;LogFileName=e2e-$i.trx" \
+                --results-directory "$results" 2>&1 \
+                | sed -u "s/^/[$i] /"
+            ) &
+            pids+=($!)
+          done
+
+          status=0
+          for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              echo "Shard $i failed."
+              status=1
+            fi
+          done
+          exit $status
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
-      # passed. So read the counters: at least one case passed, and every case
-      # the filter matched is one of them. A red Test step has already failed
-      # the job, so this one only runs after a clean exit.
+      # passed. So read the counters of every shard: at least one case passed,
+      # and every case the filters matched is one of them. A red Test step has
+      # already failed the job, so this one only runs after a clean exit.
       - name: Check that the cases ran, and passed
+        shell: bash
         run: |
           set -euo pipefail
-          counters=$(grep -m1 -o '<Counters [^>]*>' "${{ runner.temp }}/test-results/e2e.trx")
-          echo "$counters"
-          total=$(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
-          passed=$(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
+          total=0
+          passed=0
+          files=0
+          for trx in "${{ runner.temp }}/test-results"/e2e-*.trx; do
+            counters=$(grep -m1 -o '<Counters [^>]*>' "$trx")
+            echo "$(basename "$trx"): $counters"
+            total=$((total + $(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')))
+            passed=$((passed + $(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')))
+            files=$((files + 1))
+          done
+          if [ "$files" -ne "$E2E_SHARDS" ]; then
+            echo "Expected $E2E_SHARDS trx files and found $files."
+            exit 1
+          fi
           if [ "$passed" -lt 1 ] || [ "$passed" -ne "$total" ]; then
             echo "Only $passed of $total e2e cases passed: a skip is not a pass here."
             exit 1
