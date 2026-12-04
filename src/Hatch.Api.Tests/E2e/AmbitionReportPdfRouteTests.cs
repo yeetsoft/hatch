@@ -29,18 +29,7 @@ public class AmbitionReportPdfRouteTests
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>Skips the case where no Chromium is installed: the only place the whole route can be seen to print.</summary>
-    internal static async Task RequireChromiumAsync()
-    {
-        using var playwright = await Playwright.CreateAsync();
-        try
-        {
-            await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        }
-        catch (PlaywrightException e) when (e.Message.Contains("Executable doesn't exist", StringComparison.Ordinal))
-        {
-            throw new SkipException("Chromium is not installed for Playwright: run `make browsers`");
-        }
-    }
+    internal static async Task RequireChromiumAsync() => await SharedBrowsers.BrowserAsync();
 
     /// <summary>How many sheets the file has.</summary>
     private static int Sheets(byte[] pdf) => Regex.Matches(Encoding.Latin1.GetString(pdf), @"/Type\s*/Page\b").Count;

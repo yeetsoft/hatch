@@ -55,6 +55,14 @@ error (`AssertNoPageErrors`).
 The smoke runs in Chromium, headless. The `iPhone 14 Pro` profile runs in
 WebKit.
 
+A case gets its two databases from a per-process template (migrated once, then
+copied) and its browser from a per-process shared launch
+(`E2e/SharedBrowsers.cs`); only the browser context is made per case. A browser
+that is not installed is a skip, as before.
+`make test-e2e E2E_FILTER=<fragment>` narrows a run to the classes whose full
+name contains the fragment, so `make test-e2e E2E_FILTER=E2e.Board` runs the
+board cases alone.
+
 `OmittedRunnersTests.cs` drives the issue page's Omitted runners section against
 the real host: an own, a recused and an inherited row, Lift, Omit, the refusal
 sentences, and the fit of every row and add control inside the Details card, on

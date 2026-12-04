@@ -207,7 +207,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         Path.Combine(MinimalDatabases.RepositoryRoot(), "src", "Hatch.Api.Tests", "TestResults", "e2e", $"{name}-{Environment.ProcessId}");
 
     /// <summary>
-    /// Headless, on the profile's engine (Chromium with no profile). A browser
+    /// The shared headless browser, on the profile's engine (Chromium with no profile). A browser
     /// nobody has installed is a skip naming the command that installs it, not
     /// a failure: CI's api job has none until the job that runs these cases
     /// does. Anything else propagates.
@@ -217,24 +217,13 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         this.profile = profile;
         var engine = profile?.Engine ?? "chromium";
 
-        playwright = await deadline.BoundAsync("starting Playwright", Playwright.CreateAsync);
-        var type = playwright[engine];
-
-        try
-        {
-            browser = await deadline.BoundAsync($"launching {engine}", () => type.LaunchAsync(new() { Headless = true }));
-        }
-        catch (PlaywrightException e) when (e.Message.Contains("Executable doesn't exist", StringComparison.Ordinal))
-        {
-            throw new SkipException($"{type.Name} is not installed for Playwright: run `make browsers`");
-        }
+        playwright = await deadline.BoundAsync("starting Playwright", SharedBrowsers.PlaywrightAsync);
+        browser = await deadline.BoundAsync($"launching {engine}", () => SharedBrowsers.BrowserAsync(engine));
     }
 
-    public async Task CreateDatabasesAsync(Deadline deadline)
-    {
-        (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
-        await deadline.BoundAsync("migrating", () => MinimalDatabases.MigrateAsync(hatch));
-    }
+    /// <summary>A migrated pair, each a copy of the process's one migrated template (see <see cref="MinimalDatabases.CreateMigratedAsync"/>).</summary>
+    public async Task CreateDatabasesAsync(Deadline deadline) =>
+        (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);
 
     /// <summary>
     /// The real host on a loopback port of Kestrel's choosing - never its
@@ -604,7 +593,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
     /// <summary>
     /// Evidence first, when the case failed, then everything closed in order:
-    /// context, browser, Playwright, host. The drop sits in its own
+    /// context, host. The browser and the driver are the process's (<see cref="SharedBrowsers"/>) and are not closed here. The drop sits in its own
     /// <c>finally</c> so a close that fails is not a reason to leave the pair
     /// on the server beside it.
     /// </summary>
@@ -619,8 +608,6 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
                 await LeaveEvidenceAsync(deadline);
 
                 if (context is not null) await deadline.BoundAsync("closing the context", () => context.CloseAsync());
-                if (browser is not null) await deadline.BoundAsync("closing the browser", () => browser.CloseAsync());
-                playwright?.Dispose();
                 if (factory is not null) await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
             }
             finally

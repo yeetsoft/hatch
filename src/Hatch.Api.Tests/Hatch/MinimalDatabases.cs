@@ -61,6 +61,14 @@ internal static class MinimalDatabases
             Once.Release();
         }
 
+        await ApplyQuartzDdlAsync(quartz);
+
+        return (hatch, quartz);
+    }
+
+    /// <summary>The Quartz DDL, applied to an empty database: by <see cref="CreateAsync"/> to its scratch one, and by <see cref="CreateMigratedAsync"/> to its template.</summary>
+    private static async Task ApplyQuartzDdlAsync(string quartz)
+    {
         // The one that ships, read from where `db` reads it - containers/hatch-db/pginit.sql,
         // the script the compose db container runs on its own first boot. Copying
         // the DDL in here would be a second copy that could silently stop
@@ -74,13 +82,191 @@ internal static class MinimalDatabases
         Assert.True(afterConnect >= 0, "containers/hatch-db/pginit.sql has no `\\c quartz` line to split the Quartz DDL from.");
         var quartzDdl = pginit[(afterConnect + "\\c quartz".Length)..];
 
-        await using (var quartzDb = new NpgsqlConnection(quartz))
+        await using var quartzDb = new NpgsqlConnection(quartz);
+        await quartzDb.OpenAsync();
+        await ExecuteAsync(quartzDb, quartzDdl);
+    }
+
+    /// <summary>
+    /// A scratch pair like <see cref="CreateAsync"/> makes, already migrated:
+    /// each database is a copy of a template this process migrated once, so a
+    /// case does not pay for every EF migration again. The first call builds
+    /// the two templates, named off the variable's database with the process id
+    /// so two test processes never share one; every later call is two
+    /// <c>CREATE DATABASE ... TEMPLATE</c>. The templates are dropped as the
+    /// process exits. <see cref="DropAsync"/> removes a pair made here as it
+    /// does one made by <see cref="CreateAsync"/>.
+    /// </summary>
+    public static async Task<(string Hatch, string Quartz)> CreateMigratedAsync()
+    {
+        var source = await TemplatesAsync();
+
+        var baseline = new NpgsqlConnectionStringBuilder(source.Baseline);
+
+        // Named as CreateAsync names them: the counter, and the process id beside it.
+        var n = Interlocked.Increment(ref counter);
+        var hatch = Named(baseline, $"{baseline.Database}_min{Environment.ProcessId}_{n}_hatch");
+        var quartz = Named(baseline, $"{baseline.Database}_min{Environment.ProcessId}_{n}_quartz");
+
+        await Once.WaitAsync();
+        try
         {
-            await quartzDb.OpenAsync();
-            await ExecuteAsync(quartzDb, quartzDdl);
+            await using var maintenance = MaintenanceConnection(baseline);
+            await maintenance.OpenAsync();
+
+            foreach (var (name, from) in new[]
+            {
+                (new NpgsqlConnectionStringBuilder(hatch).Database!, source.HatchTemplate),
+                (new NpgsqlConnectionStringBuilder(quartz).Database!, source.QuartzTemplate),
+            })
+            {
+                await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS {Quote(name)} WITH (FORCE)");
+                await CreateDatabaseAsync(maintenance, name, from);
+            }
+        }
+        finally
+        {
+            Once.Release();
         }
 
         return (hatch, quartz);
+    }
+
+    private sealed record TemplateSet(string Baseline, string HatchTemplate, string QuartzTemplate);
+
+    private static readonly SemaphoreSlim TemplatesLock = new(1, 1);
+
+    private static Task<TemplateSet>? templates;
+
+    /// <summary>The migrated templates, built once per process. A failed build is not kept, so the next case tries again.</summary>
+    private static async Task<TemplateSet> TemplatesAsync()
+    {
+        Task<TemplateSet> pending;
+        await TemplatesLock.WaitAsync();
+        try
+        {
+            pending = templates ??= BuildTemplatesAsync();
+        }
+        finally
+        {
+            TemplatesLock.Release();
+        }
+
+        try
+        {
+            return await pending;
+        }
+        catch
+        {
+            await TemplatesLock.WaitAsync();
+            try
+            {
+                if (ReferenceEquals(templates, pending)) templates = null;
+            }
+            finally
+            {
+                TemplatesLock.Release();
+            }
+
+            throw;
+        }
+    }
+
+    private static async Task<TemplateSet> BuildTemplatesAsync()
+    {
+        var configured = Environment.GetEnvironmentVariable(HatchDatabase.Variable)
+            ?? throw new InvalidOperationException($"{HatchDatabase.Variable} is unset");
+
+        var baseline = new NpgsqlConnectionStringBuilder(HatchDatabase.ToConnectionString(configured.Trim()));
+        var hatchName = $"{baseline.Database}_min{Environment.ProcessId}_tpl_hatch";
+        var quartzName = $"{baseline.Database}_min{Environment.ProcessId}_tpl_quartz";
+
+        // Registered before the first template exists, so a build that fails
+        // halfway is cleaned up with the rest.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DropAtExit(baseline, hatchName, quartzName);
+
+        await Once.WaitAsync();
+        try
+        {
+            await using var maintenance = MaintenanceConnection(baseline);
+            await maintenance.OpenAsync();
+
+            // A reused process id may have left one behind.
+            foreach (var name in new[] { hatchName, quartzName })
+            {
+                await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS {Quote(name)} WITH (FORCE)");
+                await CreateDatabaseAsync(maintenance, name, template: null);
+            }
+        }
+        finally
+        {
+            Once.Release();
+        }
+
+        // No pooling: CREATE DATABASE ... TEMPLATE refuses a template with any
+        // connection open, and a pooled idle one is exactly that.
+        var hatch = new NpgsqlConnectionStringBuilder(Named(baseline, hatchName)) { Pooling = false }.ConnectionString;
+        var quartz = new NpgsqlConnectionStringBuilder(Named(baseline, quartzName)) { Pooling = false }.ConnectionString;
+
+        await MigrateAsync(hatch);
+        await ApplyQuartzDdlAsync(quartz);
+
+        using (var c = new NpgsqlConnection(hatch)) NpgsqlConnection.ClearPool(c);
+        using (var c = new NpgsqlConnection(quartz)) NpgsqlConnection.ClearPool(c);
+
+        return new TemplateSet(baseline.ConnectionString, hatchName, quartzName);
+    }
+
+    /// <summary>Synchronous and swallowing: it runs as the process exits, where an exception helps nobody and an await may never be given the chance.</summary>
+    private static void DropAtExit(NpgsqlConnectionStringBuilder baseline, params string[] names)
+    {
+        try
+        {
+            using var maintenance = MaintenanceConnection(baseline);
+            maintenance.Open();
+
+            foreach (var name in names)
+            {
+                using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS {Quote(name)} WITH (FORCE)", maintenance);
+                command.ExecuteNonQuery();
+            }
+        }
+        catch (Exception)
+        {
+            // Left behind, and the next run under this process id drops it first.
+        }
+    }
+
+    private static readonly TimeSpan CopyRetryFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// <c>CREATE DATABASE</c>, retried while Postgres answers 55006: the source
+    /// database (<c>template1</c>, or a template of ours) is being accessed by
+    /// another session. Postgres lets one create copy a source at a time, and
+    /// test processes running side by side share <c>template1</c>. Gives up, by
+    /// throwing what Postgres said, after about thirty seconds.
+    /// </summary>
+    private static async Task CreateDatabaseAsync(NpgsqlConnection maintenance, string name, string? template)
+    {
+        var sql = template is null
+            ? $"CREATE DATABASE {Quote(name)}"
+            : $"CREATE DATABASE {Quote(name)} TEMPLATE {Quote(template)}";
+
+        var giveUp = DateTime.UtcNow + CopyRetryFor;
+        var delay = 50;
+        while (true)
+        {
+            try
+            {
+                await ExecuteAsync(maintenance, sql);
+                return;
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ObjectInUse && DateTime.UtcNow < giveUp)
+            {
+                await Task.Delay(delay);
+                delay = Math.Min(delay * 2, 1000);
+            }
+        }
     }
 
     /// <summary>
