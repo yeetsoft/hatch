@@ -1615,6 +1615,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
 
+                    b.Property<string>("Stopgap")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("StopgapCauseId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -1681,6 +1687,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("SearchVector");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchVector"), "GIN");
+
+                    b.HasIndex("StopgapCauseId");
 
                     b.HasIndex("TitleVector");
 
@@ -4052,6 +4060,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "StopgapCause")
+                        .WithMany()
+                        .HasForeignKey("StopgapCauseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("FiledFrom");
 
                     b.Navigation("Parent");
@@ -4059,6 +4072,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Project");
 
                     b.Navigation("Status");
+
+                    b.Navigation("StopgapCause");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueBreakdown", b =>

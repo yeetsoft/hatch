@@ -3475,6 +3475,21 @@ public sealed class Dispatch(
         // fold above still applies exactly as it applies to any other issue.
         if (hop) return new Blocking(null, null);
 
+        // A stopgap with no cause issue, which express would have carried on
+        // this very move but for the mark: said in its own words so the person
+        // reading the queue learns why, and that a person's approval is what
+        // moves it. Asked only where the express arm's own conditions hold -
+        // a move that crosses, not into the check's merge column, not a pass -
+        // and after `hop`, so a story under a running epic that hops by the
+        // "under" arm is not blocked by it.
+        if (Stopgap.Holds(issue)
+            && to is not null && to.Id != from.Id
+            && !(to.IsProtected && Columns.AwaitingReview(statuses)?.Id == from.Id)
+            && !IsPass(issue, from, to, implementation)
+            && from.ExpressSkips
+            && gate.EffectivePreApproval(issue.Id).Level >= PreApprovalLevels.Express)
+            return new Blocking(Stopgap.Sentence, BlockedKinds.Person);
+
         // Reached only when hop is false and an epic is otherwise entering the
         // implementation column - one of HopKind's own epic branch conditions
         // has failed: its own parent, or its children. Asked in that order -
@@ -3602,7 +3617,10 @@ public sealed class Dispatch(
         var intoCheck = to is { IsProtected: true } && Columns.AwaitingReview(statuses)?.Id == from.Id;
         var crosses = to is not null && to.Id != from.Id && !intoCheck;
 
-        if (crosses && effectivePreApproval >= PreApprovalLevels.Express && from.ExpressSkips) return HopKinds.Express;
+        // A stopgap with no cause issue is not carried here: a person approves
+        // the plan first (Stopgap). The arms below are unchanged - a story or
+        // bug under a running epic still follows its parent.
+        if (crosses && effectivePreApproval >= PreApprovalLevels.Express && from.ExpressSkips && !Stopgap.Holds(issue)) return HopKinds.Express;
 
         if (crosses && wip is not null)
         {

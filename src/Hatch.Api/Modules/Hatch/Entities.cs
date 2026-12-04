@@ -1728,6 +1728,24 @@ public class EfHatchIssue
     public DateTimeOffset? NoCodeAt { get; set; }
 
     /// <summary>
+    /// Why this issue's plan only buys time, or null where it is not marked a
+    /// stopgap - there is no separate boolean. Trimmed. Written only by
+    /// <see cref="IssueStopgapController"/>; <c>IssuePatchRequest</c>, create
+    /// and the bulk endpoint carry no field for it. The cap is the API's
+    /// (<c>StopgapRequest.MaxLength</c>), not the column's. Moving the ticket
+    /// does not clear it. See <see cref="Stopgap"/>.
+    /// </summary>
+    public string? Stopgap { get; set; }
+
+    /// <summary>
+    /// The issue that fixes the cause a stopgap only covers. Null on an issue
+    /// that is not a stopgap, and on a stopgap with no cause yet; a deleted
+    /// cause leaves it null. Always the issue's own priority, never itself.
+    /// </summary>
+    public long? StopgapCauseId { get; set; }
+    public EfHatchIssue? StopgapCause { get; set; }
+
+    /// <summary>
     /// The title of a pull request that is written and waiting to be opened, or
     /// null where there is none. The <c>WaitingPr*</c> columns are one record:
     /// set together and cleared together. Written only by
@@ -3356,6 +3374,13 @@ public class EfHatchIssueEvent
     /// names the column when a move into one left of review cleared it.
     /// </summary>
     public const string NoCodeChanged = "no_code_changed";
+
+    /// <summary>
+    /// An issue's stopgap mark changed - see <see cref="EfHatchIssue.Stopgap"/>.
+    /// The payload is <c>{ from, to, cause }</c>: the reason before and after,
+    /// either null, and the cause's display key or null.
+    /// </summary>
+    public const string StopgapChanged = "stopgap_changed";
 
     /// <summary>
     /// A branch or a pull request appeared and the no-code declaration was
