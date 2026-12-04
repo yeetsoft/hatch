@@ -2789,6 +2789,109 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task AProject_StartsWithTrunkBugsOnFableAtMax()
+    {
+        var h = await NewAsync();
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == h.ProjectId);
+
+        Assert.Equal("fable", read.AutoHealBugModel);
+        Assert.Equal("max", read.AutoHealBugEffort);
+    }
+
+    [Fact]
+    public async Task AnOwner_RoundTripsTheTrunkBugModelAndEffort()
+    {
+        var h = await NewAsync();
+        await BoardAsync(h);
+
+        var written = Value(await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "opus", AutoHealBugEffort: "high"), default));
+
+        Assert.Equal("opus", written.AutoHealBugModel);
+        Assert.Equal("high", written.AutoHealBugEffort);
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == h.ProjectId);
+        Assert.Equal("opus", read.AutoHealBugModel);
+        Assert.Equal("high", read.AutoHealBugEffort);
+    }
+
+    [Fact]
+    public async Task AnUnknownTrunkBugModel_IsRefusedInThePlaybooksWords_AndWritesNothing()
+    {
+        var h = await NewAsync();
+        await BoardAsync(h);
+
+        var result = await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "carrier-pigeon", AutoHealBugEffort: "high"), default);
+
+        Assert.Equal($"400: {PlaybookFile.InvalidModel("carrier-pigeon")}", Reason(result.Result));
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("fable", project.AutoHealBugModel);
+        Assert.Equal("max", project.AutoHealBugEffort);
+    }
+
+    [Fact]
+    public async Task AnUnknownTrunkBugEffort_IsRefusedInThePlaybooksWords_AndWritesNothing()
+    {
+        var h = await NewAsync();
+        await BoardAsync(h);
+
+        var result = await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "opus", AutoHealBugEffort: "frantic"), default);
+
+        Assert.Equal($"400: {PlaybookFile.InvalidEffort("frantic")}", Reason(result.Result));
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal("fable", project.AutoHealBugModel);
+        Assert.Equal("max", project.AutoHealBugEffort);
+    }
+
+    [Fact]
+    public async Task AnEmptyTrunkBugModelOrEffort_PutsTheDefaultBack()
+    {
+        var h = await NewAsync();
+        await BoardAsync(h);
+        await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "opus", AutoHealBugEffort: "high"), default);
+
+        var written = Value(await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "", AutoHealBugEffort: "  "), default));
+
+        Assert.Equal("fable", written.AutoHealBugModel);
+        Assert.Equal("max", written.AutoHealBugEffort);
+    }
+
+    [Fact]
+    public async Task OmittingTheTrunkBugModelAndEffort_LeavesThemWhereTheyWere()
+    {
+        var h = await NewAsync();
+        await BoardAsync(h);
+        await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "opus", AutoHealBugEffort: "high"), default);
+
+        var written = Value(await h.Projects.PutLanding(h.ProjectId, new ProjectLandingWriteRequest(Landings.Trunk, false), default));
+
+        Assert.Equal("opus", written.AutoHealBugModel);
+        Assert.Equal("high", written.AutoHealBugEffort);
+    }
+
+    [Fact]
+    public async Task WritingTheTrunkBugModelAndEffortThatAreAlreadySet_WritesNothing()
+    {
+        var h = await NewAsync();
+        await BoardAsync(h);
+        var before = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+
+        var written = Value(await h.Projects.PutLanding(h.ProjectId,
+            new ProjectLandingWriteRequest(null, null, AutoHealBugModel: "fable", AutoHealBugEffort: "max"), default));
+
+        Assert.Equal("fable", written.AutoHealBugModel);
+        Assert.Equal("max", written.AutoHealBugEffort);
+        var after = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == h.ProjectId);
+        Assert.Equal(before.AutoHealBugModel, after.AutoHealBugModel);
+        Assert.Equal(before.AutoHealBugEffort, after.AutoHealBugEffort);
+    }
+
+    [Fact]
     public async Task PatchProject_LeavesAutoHealAlone()
     {
         var h = await NewAsync();
