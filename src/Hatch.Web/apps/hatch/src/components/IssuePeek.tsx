@@ -4,7 +4,7 @@ import { Button, Modal, ProjectMark } from '@hatch/ui';
 import { getIssue, getIssueQuestions, patchIssue, setPriority, setPreApproval } from '../api/client';
 import { AddDescription } from './AddDescription';
 import { DescriptionEditor } from './DescriptionEditor';
-import { PriorityControl } from './PriorityControl';
+import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { PreApprovalControl } from './PreApprovalControl';
 import { MomentChip } from './MomentChip';
 import { Waiting } from './OpenQuestions';
@@ -65,7 +65,7 @@ interface Asked {
       level and where the effective one came from, or undefined while the
       card's own value stands. */
   priority?: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused';
-  priorityOwn?: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused';
+  priorityOwn?: PriorityOwn;
   priorityFrom?: string | null;
   priorityError?: string;
   priorityBusy?: boolean;
@@ -281,7 +281,7 @@ export function IssuePeek({
      The board behind the dialog is reloaded too, because the float moves the
      card. */
   const changePriority = useCallback(
-    async (next: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused') => {
+    async (next: PriorityOwn) => {
       if (!key) return;
       apply(key, { priorityBusy: true, priorityError: undefined });
       try {

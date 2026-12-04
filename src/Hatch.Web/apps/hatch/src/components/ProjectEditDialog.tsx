@@ -560,7 +560,11 @@ export function ProjectEditDialog({
                     priorityOwn={draft.autoHealBugPriority}
                     priorityFrom={null}
                     directory={directory}
-                    onChange={(priority) => setDraft((d) => d && { ...d, autoHealBugPriority: priority })}
+                    inheritable={false}
+                    onChange={(priority) => {
+                      // No Inherit step is drawn here: the ticket it files has no parent.
+                      if (priority !== 'inherit') setDraft((d) => d && { ...d, autoHealBugPriority: priority });
+                    }}
                   />
                 </Field>
                 <Field label="Pre-approval" as="div">

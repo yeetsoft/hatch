@@ -20,6 +20,7 @@ describe('priorityStamp', () => {
     const before = priorityStamp(levels);
     expect(priorityStamp({ ...levels, priority: 'paused' })).not.toBe(before);
     expect(priorityStamp({ ...levels, priorityOwn: 'paused' })).not.toBe(before);
+    expect(priorityStamp({ ...levels, priorityOwn: 'inherit' })).not.toBe(before);
     expect(priorityStamp({ ...levels, priorityFrom: 'AER-9' })).not.toBe(before);
   });
 

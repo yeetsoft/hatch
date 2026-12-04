@@ -117,7 +117,7 @@ public class ConsolePriorityTests(ITestOutputHelper output)
             await Type(harness, deadline, ">");
             await deadline.BoundAsync("opening Priority", () => page.Locator($"{Options}:has(.hatch-omni-title:text-is('Priority'))").ClickAsync());
             Assert.Equal("priority", await Text(harness, deadline, ".hatch-omni-verb"));
-            Assert.Equal(["Emergency", "Expedited", "Normal", "Low", "Economy", "Paused"], await Names(harness, deadline));
+            Assert.Equal(["Inherit", "Emergency", "Expedited", "Normal", "Low", "Economy", "Paused"], await Names(harness, deadline));
             Assert.Equal(1, await Count(harness, deadline, $"{Options}:has(.hatch-omni-type:text-is('current'))"));
             Assert.Equal(
                 "Expedited",
