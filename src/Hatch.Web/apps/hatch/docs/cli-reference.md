@@ -54,6 +54,7 @@ without the flag.
 | `change` | No | Only with `outcome` |
 | `one-pr` | No | Only with `on`, `off` or `inherit` |
 | `dangerous` | No | Only with a reason or `--clear` |
+| `stopgap` | No | Only with a reason, `--cause` or `--clear` |
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
 | `dream` | No | Yes: adds a dream |
@@ -1169,6 +1170,31 @@ is refused and calls nothing, so clearing is always said as `--clear`. Open to
 a key. A task inherits the flag of the story or epic above it, and `hatch show`
 prints the reason with `(from AER-5)` after it when it is not the issue's own;
 it prints nothing for an issue that is not flagged.
+
+### stopgap
+
+```
+hatch stopgap AER-5 ["what it is" [--cause AER-6] | --cause AER-6 | --clear]
+```
+
+Whether an issue's plan only buys time, and the issue that fixes the cause.
+With only the key it reads. With more it writes:
+
+- a text marks the plan as a stopgap, with no cause yet.
+- `--cause AER-6` links the issue that fixes the cause. Beside a text it sets
+  both; on its own it keeps the text the issue already carries, and is refused
+  where the issue is not marked.
+- `--clear` removes the mark and the cause. It stands alone.
+
+The text is at most 500 characters, measured after trimming. A blank text is
+refused and calls nothing, so clearing is always said as `--clear`. The cause
+must exist, must not be the issue itself, and must stand at the stopgap's own
+priority; the board refuses it with a `400` naming both priorities otherwise.
+Open to a key. A stopgap with no cause is not carried on by express: `hatch
+queue` says "a stopgap with no cause issue - a person approves the plan", and a
+person's own move of the ticket is untouched. `hatch show` prints a `stopgap:`
+line, with `(cause AER-6)` or `(no cause issue)` after the text, and nothing
+for an issue that is not marked.
 
 ### omit
 

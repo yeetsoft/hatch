@@ -680,6 +680,12 @@ public class AdminSurfaceTests
         // PATCH, which is key-open too. IssueNoCodeController.
         "IssueNoCodeController.PutIssueNoCode",
 
+        // The mark that an issue's plan only buys time, linked to the issue that
+        // fixes the cause - a statement about the plan that only withholds the
+        // express hop, and gives a key no power over the board.
+        // IssueStopgapController.
+        "IssueStopgapController.PutIssueStopgap",
+
         // That an issue's pull request is written and waiting to be opened -
         // the same kind of statement, and a key may write it. Taking it away is
         // a person's: see PersonOnly. IssueWaitingPullRequestController.
@@ -1079,6 +1085,7 @@ public class AdminSurfaceTests
         "IssueServesController.PutServes",
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
+        "IssueStopgapController.PutIssueStopgap",
         "IssueWaitingPullRequestController.PutWaitingPullRequest",
         "IssueOnePrController.PutIssueOnePr",
         "IssuePassesController.GetPasses",

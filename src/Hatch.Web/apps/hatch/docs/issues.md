@@ -381,6 +381,24 @@ current, or once every child is done, the board carries it on by itself,
 with nobody reading the diff first — a move [the lifecycle of a
 ticket](the-lifecycle-of-a-ticket) calls the hop.
 
+One thing holds `express` back. A ticket marked a [stopgap](#stopgap-plans)
+with no cause issue is not carried: a person approves the plan first. The
+queue says so in one sentence, "a stopgap with no cause issue - a person
+approves the plan", as a wait on a person. A person's own move of the ticket is
+untouched, and a ticket not marked at all is carried exactly as before.
+
+## Stopgap plans
+
+A plan that only buys time can be marked a stopgap, with a short reason of at
+most 500 characters, and linked to the issue that fixes the cause:
+`hatch stopgap AER-5 "what it is" --cause AER-6`. `hatch stopgap AER-5` reads
+it, `hatch stopgap AER-5 --clear` removes it, and `hatch show` prints it as
+`stopgap:`. The cause must stand at the stopgap's own priority, so a stopgap
+never outranks or hides behind the fix it covers. Moving the ticket does not
+clear the mark. A stopgap with a cause linked is carried by express as any
+other ticket is; deleting the cause leaves it with none, and it waits for a
+person again.
+
 On a board card the level reads off the type's tile: express is one line
 behind it, and pre-approved is three lines behind it and a tile that leans
 forward. A card that is both pre-approved and emergency streams its flame back

@@ -82,6 +82,8 @@ internal static class ScanCandidates
         Dangerous = i.Dangerous,
         NoCode = i.NoCode,
         NoCodeAt = i.NoCodeAt,
+        Stopgap = i.Stopgap,
+        StopgapCauseId = i.StopgapCauseId,
         WaitingPrTitle = i.WaitingPrTitle,
         WaitingPrBody = i.WaitingPrBody,
         WaitingPrBranch = i.WaitingPrBranch,

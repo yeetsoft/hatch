@@ -548,6 +548,7 @@ try
         "change" => await new ChangeCommands(cli).ChangeAsync(rest, cancelling.Token),
         "one-pr" => await new OnePrCommand(cli).RunAsync(rest, cancelling.Token),
         "dangerous" => await new DangerousCommand(cli).RunAsync(rest, cancelling.Token),
+        "stopgap" => await new StopgapCommand(cli).RunAsync(rest, cancelling.Token),
         "omit" => await new OmitCommand(cli).RunAsync(rest, cancelling.Token),
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
         "dream" => await new DreamCommand(cli).RunAsync(rest, cancelling.Token),
@@ -660,7 +661,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "start", "move", "comment", "pr", "landed",
-        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "omit", "recuse", "dream", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -757,6 +758,8 @@ internal partial class Program
         "  hatch one-pr AER-5 on        ...turn it on for this story (or off, or inherit)",
         "  hatch dangerous AER-12 \"why\"  flag it: running its work could destabilise a machine",
         "  hatch dangerous AER-12 --clear  ...clear the flag",
+        "  hatch stopgap AER-12 \"what it is\" --cause AER-13  mark a plan that only buys time, with the issue that fixes the cause",
+        "  hatch stopgap AER-12 --clear  ...remove the mark (no argument reads it)",
         "  hatch omit AER-12              the runners omitted from it, and where each came from",
         "  hatch omit AER-12 <runner> \"why\"  ...omit one; --lift <runner> lifts it",
         "  hatch recuse AER-12 \"why\"    this runner is wrong for it: the board never hands it here again",
