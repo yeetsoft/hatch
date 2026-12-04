@@ -276,7 +276,7 @@ public class SearchController(
                 OmittedRunners: disclosed.Omissions(omittedRunners),
                 PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApproval: PreApprovalLevels.Name(effectivePreApproval),
-                PreApprovalOwn: PreApprovalLevels.Name(i.PreApproval),
+                PreApprovalOwn: PreApprovalLevels.OwnName(i.PreApproval),
                 PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
                 PreApprovalPassedOver: disclosed.Key(DisclosedValues.PreApprovalPassedOver, passedOver.PreApproval?.Key),
                 PriorityPassedOver: disclosed.Key(DisclosedValues.PriorityPassedOver, passedOver.Priority?.Key),

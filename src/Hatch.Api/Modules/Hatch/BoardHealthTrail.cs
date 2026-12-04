@@ -108,7 +108,7 @@ internal static class BoardHealthTrail
         {
             if (Sides(e.Payload) is not { } sides) continue;
             levels.Add(new BoardHealthReport.PreApprovalChange(
-                e.IssueId, e.Id, e.At, sides.From ?? PreApprovalLevels.NoneName, sides.To ?? PreApprovalLevels.NoneName));
+                e.IssueId, e.Id, e.At, sides.From ?? PreApprovalLevels.InheritName, sides.To ?? PreApprovalLevels.InheritName));
         }
 
         return levels;

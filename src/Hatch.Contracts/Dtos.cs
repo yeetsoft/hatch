@@ -763,7 +763,7 @@ public record IssueCardDto(
     string PriorityOwn = PriorityLevels.InheritName,
     string? PriorityFrom = null,
     string PreApproval = PreApprovalLevels.NoneName,
-    string PreApprovalOwn = PreApprovalLevels.NoneName,
+    string PreApprovalOwn = PreApprovalLevels.InheritName,
     string? PreApprovalFrom = null,
     DateTimeOffset? StalledAt = null,
     string? StalledWhy = null,
@@ -1184,7 +1184,7 @@ public record IssueDto(
     string PriorityOwn = PriorityLevels.InheritName,
     string? PriorityFrom = null,
     string PreApproval = PreApprovalLevels.NoneName,
-    string PreApprovalOwn = PreApprovalLevels.NoneName,
+    string PreApprovalOwn = PreApprovalLevels.InheritName,
     string? PreApprovalFrom = null,
     int? WipLimit = null,
     DateTimeOffset? StalledAt = null,
@@ -1532,6 +1532,15 @@ public static class PreApprovalLevels
     public const string ExpressName = "express";
     public const string PreApprovedName = "preapproved";
 
+    /// <summary>
+    /// The fourth name, for an issue's own row only - <see cref="EfHatchIssue.PreApproval"/>
+    /// null. Never an effective level: <c>Name(int)</c> and <c>TryParse</c> speak for the
+    /// three an issue can be found to be running at; <c>OwnName</c> and
+    /// <c>TryParseOwn</c> speak for what a row itself carries, inherit included.
+    /// A real <see cref="None"/> is its own level and stops the walk.
+    /// </summary>
+    public const string InheritName = "inherit";
+
     /// <summary>The level's name, for the wire - see <see cref="TryParse"/> for the reverse.</summary>
     public static string Name(int level) => level switch
     {
@@ -1550,6 +1559,31 @@ public static class PreApprovalLevels
             NoneName => (None, true),
             _ => (None, false),
         };
+        return ok;
+    }
+
+    /// <summary>
+    /// An issue's own level, for the wire - null reads <see cref="InheritName"/>,
+    /// and any set level, a real None included, reads as <see cref="Name(int)"/> does.
+    /// </summary>
+    public static string OwnName(int? level) => level is int set ? Name(set) : InheritName;
+
+    /// <summary>
+    /// The name's own level, or <see langword="false"/> for anything that is
+    /// not one of the three levels or <see cref="InheritName"/>. Unlike
+    /// <see cref="TryParse"/>, <see cref="InheritName"/> parses - to null,
+    /// not to <see cref="None"/>.
+    /// </summary>
+    public static bool TryParseOwn(string? name, out int? level)
+    {
+        if (name == InheritName)
+        {
+            level = null;
+            return true;
+        }
+
+        var ok = TryParse(name, out var set);
+        level = ok ? set : null;
         return ok;
     }
 }

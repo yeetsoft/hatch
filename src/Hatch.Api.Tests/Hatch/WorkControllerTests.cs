@@ -4469,6 +4469,93 @@ public class WorkControllerTests
         Assert.Equal(Key(story), card.PriorityFrom);
     }
 
+    /// <summary>HA-2986: a child card reads inherit at null and none at a real None, each beside the level it is running at.</summary>
+    [Fact]
+    public async Task Work_AChildCard_ReadsPreApprovalOwnInheritAtNullAndNoneAtARealNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "parent", h.Todo);
+        await h.ExpressAsync(story);
+        var inheriting = await h.FileAsync("task", "inherits", h.Todo, parentId: story.Id);
+        var optedOut = await h.FileAsync("task", "opted out", h.Todo, parentId: story.Id);
+        optedOut.PreApproval = PreApprovalLevels.None;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        var inherit = work.Children.Single(c => c.Key == Key(inheriting));
+        Assert.Equal("inherit", inherit.PreApprovalOwn);
+        Assert.Equal("express", inherit.PreApproval);
+        Assert.Equal(Key(story), inherit.PreApprovalFrom);
+        var none = work.Children.Single(c => c.Key == Key(optedOut));
+        Assert.Equal("none", none.PreApprovalOwn);
+        Assert.Equal("none", none.PreApproval);
+        Assert.Null(none.PreApprovalFrom);
+    }
+
+    /// <summary>HA-2986: a real None stops the walk at an express parent, so a column marked to skip for express does not carry the child.</summary>
+    [Fact]
+    public async Task Queue_AChildAtARealNoneUnderAnExpressParent_IsNotCarriedPastAnExpressSkipColumn()
+    {
+        var h = await NewAsync();
+        h.Db.Add(Playbook(h.Todo, h.InProgress, "task", "sonnet", briefLimit: 1000));
+        var epic = await h.FileAsync("epic", "express epic", h.InProgress);
+        await h.ExpressAsync(epic);
+        var inheriting = await h.FileAsync("task", "inherits express", h.Todo, parentId: epic.Id);
+        var optedOut = await h.FileAsync("task", "opts out", h.Todo, parentId: epic.Id);
+        optedOut.PreApproval = PreApprovalLevels.None;
+        await h.Db.SaveChangesAsync();
+        await h.TickExpressSkipsAsync(h.Todo);
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        var carried = EntryFor(queue, inheriting);
+        Assert.True(carried.Hop);
+        Assert.Equal(HopKinds.Express, carried.HopKind);
+        var held = EntryFor(queue, optedOut);
+        Assert.False(held.Hop);
+        Assert.Null(held.HopKind);
+    }
+
+    /// <summary>HA-2986: under a Pre-approved parent, a real None gets no approve hop; an inheriting child does.</summary>
+    [Fact]
+    public async Task Queue_AChildAtARealNoneUnderAPreApprovedParent_GetsNoApproveHop()
+    {
+        var h = await NewAsync();
+        await AddApprovedAsync(h);
+        var epic = await h.FileAsync("epic", "pre-approved epic", h.InProgress);
+        await h.PreApprovedAsync(epic);
+        var inheriting = await ReadyToMergeUnderAsync(h, epic, "inherits", optOut: false);
+        var optedOut = await ReadyToMergeUnderAsync(h, epic, "opts out", optOut: true);
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        Assert.Equal(HopKinds.Approve, EntryFor(queue, inheriting).HopKind);
+        var held = EntryFor(queue, optedOut);
+        Assert.False(held.Hop);
+        Assert.Null(held.HopKind);
+    }
+
+    /// <summary>HA-2986: nor does a real None under a Pre-approved parent close on its parent's pre-approval.</summary>
+    [Fact]
+    public async Task Queue_AStoryAtARealNoneUnderAPreApprovedParent_GetsNoCloseHop()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "pre-approved epic", h.InProgress);
+        await h.PreApprovedAsync(epic);
+        var inheriting = await h.FileAsync("story", "inherits", h.Review, parentId: epic.Id);
+        await h.FileAsync("task", "done", h.Done, parentId: inheriting.Id);
+        var optedOut = await h.FileAsync("story", "opts out", h.Review, parentId: epic.Id);
+        optedOut.PreApproval = PreApprovalLevels.None;
+        await h.FileAsync("task", "done too", h.Done, parentId: optedOut.Id);
+        await h.Db.SaveChangesAsync();
+
+        var queue = await h.Work.GetQueue(0, null, default);
+
+        Assert.Equal(HopKinds.Close, EntryFor(queue, inheriting).HopKind);
+        Assert.Null(EntryFor(queue, optedOut).HopKind);
+    }
+
     /// <summary>HA-2984 AC2: a child card at a real Normal reads its own level, not its parent's.</summary>
     [Fact]
     public async Task Work_AChildCardAtARealNormal_StopsTheWalkAndReadsItsOwnLevel()
@@ -10348,6 +10435,17 @@ public class WorkControllerTests
         var issue = await h.FileAsync("story", "ready to merge", h.Review, parentId: parentId);
         await h.PreApprovedAsync(issue);
         await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+        return issue;
+    }
+
+    private static async Task<EfHatchIssue> ReadyToMergeUnderAsync(Harness h, EfHatchIssue parent, string title, bool optOut)
+    {
+        var issue = await h.FileAsync("task", title, h.Review, parentId: parent.Id);
+        if (optOut) issue.PreApproval = PreApprovalLevels.None;
+        await h.Db.SaveChangesAsync();
+        await h.SetPullRequestAsync(issue, $"https://example.com/o/r/pull/{issue.Number}");
         await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
         await h.BuildAsync(issue, BuildVerdicts.Passed);
         return issue;

@@ -87,7 +87,7 @@ public class InheritablePriorityMigrationTests
         db.ChangeTracker.Clear();
         var after = await ReadAsync(db, ids);
         var tree = new PriorityTree(after.ToDictionary(
-            r => r.Key, r => (r.Value.ParentId, r.Key.ToString(), r.Value.Priority, PreApprovalLevels.None)));
+            r => r.Key, r => (r.Value.ParentId, r.Key.ToString(), r.Value.Priority, (int?)null)));
 
         foreach (var id in ids)
             Assert.Equal(oldEffective[id], tree.Effective(id).Level);

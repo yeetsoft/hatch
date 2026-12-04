@@ -266,7 +266,7 @@ internal static class ReadCostSeed
         // Before the window, each issue has size.OldLevels of each, the last
         // one ending in a level (or a recorded request) the window opens on.
         // Inside it, a few issues change again, the same at every size.
-        string Level(int n) => n % 3 == 0 ? PreApprovalLevels.NoneName : n % 3 == 1 ? PreApprovalLevels.ExpressName : PreApprovalLevels.PreApprovedName;
+        string Level(int n) => n % 3 == 0 ? PreApprovalLevels.InheritName : n % 3 == 1 ? PreApprovalLevels.ExpressName : PreApprovalLevels.PreApprovedName;
         EfHatchIssueEvent Change(EfHatchIssue issue, string kind, string from, string to, DateTimeOffset at) => new()
         {
             IssueId = issue.Id, Actor = Actor, Kind = kind, At = at,

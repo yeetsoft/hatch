@@ -51,7 +51,7 @@ public class DreamShapeControllerTests
         Assert.Equal(shaping.Id, issue.StatusId);
         Assert.Null(issue.ParentId);
         Assert.Equal(PriorityLevels.Normal, issue.Priority);
-        Assert.Equal(PreApprovalLevels.None, issue.PreApproval);
+        Assert.Null(issue.PreApproval);
 
         var threads = await h.Db.DreamThreads.Where(t => t.IssueId == issue.Id).Select(t => t.DreamId).ToListAsync();
         Assert.Equal(new[] { dreamOne, dreamTwo }.OrderBy(x => x), threads.OrderBy(x => x));

@@ -175,9 +175,14 @@ public static class ChangelogTasks
         // task beside it, and carries its own effective level, since nothing
         // above it will.
         var parentless = !EfHatchIssue.LegalParentTypes["task"].Contains(closed.Type);
-        var preApproval = parentless
-            ? (await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true)).EffectivePreApproval(closed.Id).Level
-            : PreApprovalLevels.None;
+        // A child task inherits from the issue it hangs under, so it is filed at
+        // inherit (null); a parentless one carries the level, or inherit where
+        // there is none to carry.
+        int? preApproval = null;
+        if (parentless
+            && (await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true)).EffectivePreApproval(closed.Id).Level is var carried
+            && carried != PreApprovalLevels.None)
+            preApproval = carried;
 
         for (var attempt = 1; ; attempt++)
         {
