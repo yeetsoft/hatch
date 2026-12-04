@@ -1256,6 +1256,11 @@ public class IssuesController(
         var filed = await db.Issues.Where(i => i.FiledFromId == issue.Id).ToListAsync(ct);
         foreach (var other in filed) other.FiledFromId = null;
 
+        // The same for a stopgap whose cause this was: it is left with no
+        // cause, so express stops carrying it until a person approves.
+        var covered = await db.Issues.Where(i => i.StopgapCauseId == issue.Id).ToListAsync(ct);
+        foreach (var other in covered) other.StopgapCauseId = null;
+
         db.Issues.Remove(issue);
         await db.SaveChangesAsync(ct);
         return NoContent();

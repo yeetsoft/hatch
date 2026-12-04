@@ -1877,6 +1877,40 @@ that applies - its own, else the nearest flagged ancestor's, else null; and
 own or there is none. The issue, the card list, search and the board all
 carry them. Nothing acts on the flag yet.
 
+#### Stopgap
+
+**A plan that only buys time, and the issue that fixes the cause.**
+`Stopgap` is a nullable text column on the issue - null is "not marked", and
+there is no separate boolean - and `StopgapCauseId` is a nullable self foreign
+key beside it, `ON DELETE SET NULL`, so a deleted cause leaves the stopgap
+with none. Written only through its own route, `PUT /issues/{key}/stopgap`
+(`IssueStopgapController.PutIssueStopgap`), open to a key the same way
+[no code](#finished-with-no-code) is: it is a statement about the plan, and
+all it does is withhold something. `{ reason, causeKey }`: `reason` is trimmed,
+at most 500 characters (`400`, *"a stopgap reason is at most 500 characters"*);
+`""` or whitespace clears both fields; `reason` absent is `400`, so clearing is
+something the caller says; a `causeKey` with no reason is `400`. A cause must
+exist, must not be the issue itself, and must stand at the issue's own
+`Priority` - `400` naming both, *"the cause must stand at the stopgap's own
+priority: AER-1 is normal, AER-2 is expedited"*. The cause may stand in
+another project, as a dependency may. Sending what the issue already holds
+writes nothing and leaves `UpdatedAt`; a change writes `stopgap_changed` with
+`{ from, to, cause }` and sets `UpdatedAt`. `PATCH`, create and the bulk
+endpoint carry no field for it. Moving the ticket does not clear it.
+
+**What it holds.** `Stopgap.Holds(issue)` is a reason with no cause. Such an
+issue is not carried by the **express** arm of [the hop](#the-hop), and the
+dispatch judge says *"a stopgap with no cause issue - a person approves the
+plan"*, kinded as waiting on a person, in the place where express would have
+carried it - same effective level (express or above), same `ExpressSkips`
+column, same move - and after the hop is decided, so a story or bug under a
+running epic, which hops by the **under** arm, is not held. The passed-over
+fold asks `HopKind`, which answers null for a held stopgap, so it adds nothing.
+A person's own move of the ticket is untouched. With a cause linked, or the
+mark cleared, express carries it exactly as before; an issue not marked at all
+is unchanged. `IssueDto` carries `stopgap` and `stopgapCauseKey`; `hatch
+stopgap` reads, sets, links and clears it.
+
 #### Human work
 
 **A person's own say over who works an issue - a card for a person to move
@@ -7672,7 +7706,9 @@ no say there, so a person moves it". Runner tags, a dangerous reason, omitted
 runners, the epic's story limit and the local-model level still cross.
 
 1. **express** — an issue that is [express](#pre-approval) and stands in a column
-   marked [`ExpressSkips`](#status), with no unanswered question.
+   marked [`ExpressSkips`](#status), with no unanswered question, and that is
+   not a [stopgap](#stopgap) with no cause issue - that one waits for a
+   person to approve the plan.
 2. **epic** — an epic standing in a column short of the implementation
    column, carried on each move right until it reaches that column, with
    something filed under it — any direct child, of any type, in any column —
