@@ -21,6 +21,8 @@ namespace Hatch.Contracts;
 /// <param name="AutoHealBugEnabled">Whether a trunk failure files a bug at all - see <see cref="EfHatchProject.AutoHealBugEnabled"/>. Off by default, which is today's behaviour.</param>
 /// <param name="AutoHealBugPriority">The priority a trunk-failure bug is filed at - see <see cref="PriorityLevels"/>.</param>
 /// <param name="AutoHealBugPreApproval">The pre-approval level a trunk-failure bug is born at - see <see cref="PreApprovalLevels"/>.</param>
+/// <param name="AutoHealBugModel">The model a trunk-failure bug is filed to run on - see <see cref="EfHatchProject.AutoHealBugModel"/>.</param>
+/// <param name="AutoHealBugEffort">The thinking budget a trunk-failure bug is filed to run at - see <see cref="EfHatchProject.AutoHealBugEffort"/>.</param>
 /// <param name="AutoHealBugStatusId">The column a trunk-failure bug is born in, or null to track the column that feeds implementation - see <see cref="EfHatchProject.AutoHealBugStatusId"/>.</param>
 /// <param name="RepoSourced">Whether this project's playbooks are sourced from its repository rather than written on the board - see <see cref="EfHatchProject.RepoSourced"/>. Off by default.</param>
 /// <param name="RepoSourcedBy">Who last set <paramref name="RepoSourced"/>, or null until the first write - see <see cref="EfHatchProject.RepoSourcedBy"/>.</param>
@@ -63,6 +65,7 @@ public record ProjectDto(
     string Landing = Landings.PullRequest, bool ChecksRequired = true, bool OnePullRequest = false,
     string AutoHealBugPriority = PriorityLevels.EmergencyName, string AutoHealBugPreApproval = PreApprovalLevels.ExpressName,
     bool AutoHealBugEnabled = false, int? AutoHealBugStatusId = null,
+    string AutoHealBugModel = TrunkBugDefaults.Model, string AutoHealBugEffort = TrunkBugDefaults.Effort,
     bool RepoSourced = false, string? RepoSourcedBy = null, DateTimeOffset? RepoSourcedAt = null,
     IReadOnlyList<string> RunnerTags = null!,
     int? ReflectionCadenceDays = null, DateTimeOffset? ReflectionLastPeriodStart = null, DateTimeOffset? ReflectionNextDueAt = null,
@@ -314,10 +317,13 @@ public record MeChatConfirmRequest(string? Secret);
 /// <param name="AutoHealBugPriority">A name from <see cref="PriorityLevels"/>. Null leaves it alone.</param>
 /// <param name="AutoHealBugPreApproval">A name from <see cref="PreApprovalLevels"/>. Null leaves it alone.</param>
 /// <param name="AutoHealBugStatusId">Null leaves it alone; <c>""</c> clears it back to automatic; a column id sets it - see <see cref="EfHatchProject.AutoHealBugStatusId"/>.</param>
+/// <param name="AutoHealBugModel">A model a playbook accepts. Null leaves it alone; <c>""</c> puts the default back - see <see cref="EfHatchProject.AutoHealBugModel"/>.</param>
+/// <param name="AutoHealBugEffort">An effort a playbook accepts. Null leaves it alone; <c>""</c> puts the default back - see <see cref="EfHatchProject.AutoHealBugEffort"/>.</param>
 public record ProjectLandingWriteRequest(
     string? Landing, bool? ChecksRequired, bool? OnePullRequest = null,
     bool? AutoHealBugEnabled = null, string? AutoHealBugPriority = null,
-    string? AutoHealBugPreApproval = null, string? AutoHealBugStatusId = null);
+    string? AutoHealBugPreApproval = null, string? AutoHealBugStatusId = null,
+    string? AutoHealBugModel = null, string? AutoHealBugEffort = null);
 
 /// <summary>A write to a project's reflection cadence - see <see cref="EfHatchProject.ReflectionCadenceDays"/>.</summary>
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>
@@ -1459,6 +1465,16 @@ public static class PriorityLevels
         };
         return ok;
     }
+}
+
+/// <summary>
+/// What a project's trunk-failure bug runs on until its owner says otherwise -
+/// see <see cref="EfHatchProject.AutoHealBugModel"/>.
+/// </summary>
+public static class TrunkBugDefaults
+{
+    public const string Model = "fable";
+    public const string Effort = "max";
 }
 
 /// <summary>

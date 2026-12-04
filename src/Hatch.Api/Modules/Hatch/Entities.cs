@@ -189,6 +189,19 @@ public class EfHatchProject
     public int AutoHealBugPreApproval { get; set; } = PreApprovalLevels.Express;
 
     /// <summary>
+    /// The model a trunk-failure bug's increments run on - copied onto the bug's
+    /// <see cref="EfHatchIssue.ModelOverride"/> as it is filed. A trunk failure is
+    /// the hardest kind of bug to diagnose, so the default is
+    /// <see cref="TrunkBugDefaults.Model"/>. Validated like a playbook's model.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string AutoHealBugModel { get; set; } = TrunkBugDefaults.Model;
+
+    /// <summary>The thinking budget for a trunk-failure bug - see <see cref="AutoHealBugModel"/>. Default <see cref="TrunkBugDefaults.Effort"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string AutoHealBugEffort { get; set; } = TrunkBugDefaults.Effort;
+
+    /// <summary>
     /// The column a trunk-failure bug is born in, or null to track
     /// <see cref="Columns.SendBack"/> - the column that feeds implementation,
     /// which is what the manual dialog's own default already picks.

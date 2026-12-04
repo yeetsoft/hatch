@@ -32,6 +32,8 @@ function project(overrides: Partial<Project>): Project {
     autoHealBugPriority: 'emergency',
     autoHealBugPreApproval: 'express',
     autoHealBugStatusId: null,
+    autoHealBugModel: 'fable',
+    autoHealBugEffort: 'max',
     repoSourced: false,
     repoSourcedBy: null,
     repoSourcedAt: null,
@@ -90,10 +92,33 @@ describe('ProjectEditDialog', () => {
         autoHealBugPriority: 'emergency',
         autoHealBugPreApproval: 'express',
         autoHealBugStatusId: null,
+        autoHealBugModel: 'fable',
+        autoHealBugEffort: 'max',
       }),
     );
 
     expect(html).toContain('files a emergency bug at express pre-approval in the automatic column,');
+  });
+
+  it('says which model and effort the filed bug runs on', () => {
+    const html = render(
+      project({ autoHealBugEnabled: true, autoHealBugModel: 'opus', autoHealBugEffort: 'high' }),
+    );
+
+    expect(html).toContain('in the automatic column, running opus at high effort,');
+  });
+
+  it('gives an owner a model and an effort choice beside the other trunk-failure settings, on the project\'s own values', () => {
+    const html = render(
+      project({ canAdminister: true, autoHealBugEnabled: true, autoHealBugModel: 'opus', autoHealBugEffort: 'high' }),
+    );
+
+    const fieldset = html.slice(html.indexOf('File a bug when the trunk fails'));
+    expect(fieldset).toContain('>Model<');
+    expect(fieldset).toContain('>Effort<');
+    expect(fieldset).toMatch(/<option value="opus" selected="">opus<\/option>/);
+    expect(fieldset).toMatch(/<option value="high" selected="">high<\/option>/);
+    expect(fieldset.indexOf('>Model<')).toBeLessThan(fieldset.indexOf('>Column<'));
   });
 
   // The dependency-files load is a useEffect renderToStaticMarkup never runs, so

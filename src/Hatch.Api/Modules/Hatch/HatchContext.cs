@@ -596,6 +596,8 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.AutoHealBugEnabled).HasDefaultValue(false);
             e.Property(p => p.AutoHealBugPriority).HasDefaultValue(global::Hatch.Contracts.PriorityLevels.Emergency);
             e.Property(p => p.AutoHealBugPreApproval).HasDefaultValue(global::Hatch.Contracts.PreApprovalLevels.Express);
+            e.Property(p => p.AutoHealBugModel).HasDefaultValue(global::Hatch.Contracts.TrunkBugDefaults.Model);
+            e.Property(p => p.AutoHealBugEffort).HasDefaultValue(global::Hatch.Contracts.TrunkBugDefaults.Effort);
 
             // Restrict for the same reason EfHatchPlaybook.FromStatus/ToStatus
             // are: a column is deleted through an endpoint that refuses while

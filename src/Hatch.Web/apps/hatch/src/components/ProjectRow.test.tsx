@@ -24,6 +24,8 @@ const BASE: Project = {
   autoHealBugPriority: 'emergency',
   autoHealBugPreApproval: 'express',
   autoHealBugStatusId: null,
+  autoHealBugModel: 'fable',
+  autoHealBugEffort: 'max',
   repoSourced: false,
   repoSourcedBy: null,
   repoSourcedAt: null,

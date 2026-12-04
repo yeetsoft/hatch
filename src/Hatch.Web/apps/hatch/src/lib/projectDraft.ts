@@ -43,6 +43,8 @@ export interface ProjectDraft {
     autoHealBugPriority: Priority;
     autoHealBugPreApproval: PreApproval;
     autoHealBugStatusId: number | null;
+    autoHealBugModel: string;
+    autoHealBugEffort: string;
     repoSourced: boolean;
     bindsTracker: boolean;
     storiesOnEpics: boolean;
@@ -67,6 +69,8 @@ export interface ProjectDraft {
   autoHealBugPriority: Priority;
   autoHealBugPreApproval: PreApproval;
   autoHealBugStatusId: number | null;
+  autoHealBugModel: string;
+  autoHealBugEffort: string;
   repoSourced: boolean;
   bindsTracker: boolean;
   storiesOnEpics: boolean;
@@ -117,6 +121,8 @@ export function openProjectDraft(project: Project): ProjectDraft {
       autoHealBugPriority: project.autoHealBugPriority,
       autoHealBugPreApproval: project.autoHealBugPreApproval,
       autoHealBugStatusId: project.autoHealBugStatusId,
+      autoHealBugModel: project.autoHealBugModel,
+      autoHealBugEffort: project.autoHealBugEffort,
       repoSourced: project.repoSourced,
       bindsTracker: project.bindsTracker,
       storiesOnEpics: project.storiesOnEpics,
@@ -141,6 +147,8 @@ export function openProjectDraft(project: Project): ProjectDraft {
     autoHealBugPriority: project.autoHealBugPriority,
     autoHealBugPreApproval: project.autoHealBugPreApproval,
     autoHealBugStatusId: project.autoHealBugStatusId,
+    autoHealBugModel: project.autoHealBugModel,
+    autoHealBugEffort: project.autoHealBugEffort,
     repoSourced: project.repoSourced,
     bindsTracker: project.bindsTracker,
     storiesOnEpics: project.storiesOnEpics,
@@ -189,6 +197,8 @@ export function projectLandingDiff(draft: ProjectDraft): ProjectLandingWriteRequ
     if (draft.autoHealBugStatusId !== draft.known.autoHealBugStatusId) {
       fields.autoHealBugStatusId = draft.autoHealBugStatusId === null ? '' : String(draft.autoHealBugStatusId);
     }
+    if (draft.autoHealBugModel !== draft.known.autoHealBugModel) fields.autoHealBugModel = draft.autoHealBugModel;
+    if (draft.autoHealBugEffort !== draft.known.autoHealBugEffort) fields.autoHealBugEffort = draft.autoHealBugEffort;
   }
 
   return Object.keys(fields).length > 0 ? fields : null;

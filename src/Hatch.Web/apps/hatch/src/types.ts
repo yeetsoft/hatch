@@ -93,6 +93,10 @@ export interface Project {
   /** The column a trunk-failure bug is born in, or null to track the column
       that feeds implementation. */
   autoHealBugStatusId: number | null;
+  /** The model a trunk-failure bug is filed to run on. One of PLAYBOOK_MODELS, or a pinned id. */
+  autoHealBugModel: string;
+  /** The thinking budget a trunk-failure bug is filed to run at. One of PLAYBOOK_EFFORTS. */
+  autoHealBugEffort: string;
   /** Whether this project's playbooks are sourced from its repository rather
       than written on the board. See ProjectDto.RepoSourced. */
   repoSourced: boolean;
@@ -1796,6 +1800,8 @@ export interface ProjectLandingWriteRequest {
   autoHealBugPriority?: string | null;
   autoHealBugPreApproval?: string | null;
   autoHealBugStatusId?: string | null;
+  autoHealBugModel?: string | null;
+  autoHealBugEffort?: string | null;
 }
 
 export interface ProjectRepoSourcedWriteRequest {

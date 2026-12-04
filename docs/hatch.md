@@ -4697,7 +4697,8 @@ project that binds the row's repository has turned auto-filing on, and where
 it has, the bug's priority, pre-approval level and column come off that
 project's own `AutoHealBugPriority`, `AutoHealBugPreApproval` and
 `AutoHealBugStatusId` — never off the request body a key sends, which is not
-read on this path at all. A key choosing its own priority or pre-approval is
+read on this path at all. The bug's model and effort come off the project the same
+way ([below](#the-model-and-effort-a-trunk-bug-runs-on)). A key choosing its own priority or pre-approval is
 exactly what this edge exists to keep closed; what makes this one safe is
 *whose* choice those three fields really are. They are written only through
 `ProjectsController.PutLanding`, the same owner-only route that sets how a
@@ -5384,12 +5385,47 @@ with its button and nothing else having happened to it. A project whose owner
 has turned it on names, too, the priority, the pre-approval level and the
 column the bug is born in — default emergency, express and the column that
 feeds implementation — and a key filing it takes exactly those three, never
-the body it would otherwise send. The bug stays attached across new failing
+the body it would otherwise send. A fourth and fifth setting, below, choose
+what the bug runs on. The bug stays attached across new failing
 shas — a fix that fails again
 is the same outage — and is let go the moment a later build on the trunk
 passes, so the next failure offers the button again. A second press, a second
 person, or the poll finding one already attached, gets the bug already filed
 rather than a second one.
+
+#### The model and effort a trunk bug runs on
+
+A trunk failure is the hardest kind of bug to find a cause for, so the bug it
+files does not run on whatever the playbook for its column names. A project
+carries `AutoHealBugModel` and `AutoHealBugEffort`, read as `fable` and `max`
+where nothing has been set (the column defaults in `HatchContext`, and
+`TrunkBugDefaults` in `Hatch.Contracts`). `PUT /projects/{id}/landing` takes
+both, owner only like the rest of it. A value is judged by the playbook's own
+rule and in its own words — `PlaybookFile.InvalidModel` and `InvalidEffort` —
+so `400` carries the same sentence a playbook edit would. Null leaves a field
+alone and `""` (or whitespace) puts the default back; a write that changes
+nothing writes nothing. `ProjectDto` returns both.
+
+`TrunkBuildBugController.PostBug` copies them onto the filed issue as its
+`ModelOverride` and `EffortOverride`, on the key's route and on a person's
+*File a bug* alike, writing a `model_override_changed` and an
+`effort_override_changed` event (from null, actor the caller) so `GET
+/api/issues/{key}` shows both. It sets them itself rather than through
+`IssuePlaybookController`, which refuses a key on purpose: what makes this safe
+is the same as for the priority — the project's owner chose them. A
+person's own filing takes them even where auto-filing is off, since it is the
+project's choice of what a trunk bug should run on, not of whether to file one.
+The dialog on **Manage → Projects** shows a **Model** and an **Effort** choice
+beside the other trunk-failure settings.
+
+**What the bug asks for.** After the failing-build lines (remote, sha, check
+links) the Specification carries `TrunkBugBrief.Ask`: find the cause, show the
+evidence (a log line, a before-and-after timing, or a profile), and fix that
+cause. It defines a stopgap — a fix that only raises a limit or timeout, adds a
+retry or rerun, or skips or quarantines a test — and says a plan may use one
+only alongside a filed issue for the cause at the same priority, and then runs
+`hatch stopgap <this key> "why" --cause <cause key>`, after which a person
+approves it ([stopgap](#stopgap)). The text names no installation.
 
 ### The backup that is failing or stale
 

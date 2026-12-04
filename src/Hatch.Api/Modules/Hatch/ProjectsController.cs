@@ -27,7 +27,7 @@ namespace Hatch.Api.Modules.Hatch;
 public class ProjectsController(
     HatchContext db, TimeProvider time, ICallerIdentity caller,
     IActorDirectory actors, IProjectAccess access, ILogger<ProjectsController> logger,
-    RankService ranks, IssueClaims claims) : ControllerBase
+    RankService ranks, IssueClaims claims, ModelFamilies? families = null) : ControllerBase
 {
     /// <summary>A project may bind at most this many remotes - generous for anything a repository page has to draw in one row.</summary>
     public const int MaxRepositories = 20;
@@ -498,7 +498,8 @@ public class ProjectsController(
     /// <see cref="EfHatchProject.ChecksRequired"/>, <see cref="EfHatchProject.OnePullRequest"/>, and its
     /// auto-heal settings (<see cref="EfHatchProject.AutoHealBugEnabled"/>,
     /// <see cref="EfHatchProject.AutoHealBugPriority"/>, <see cref="EfHatchProject.AutoHealBugPreApproval"/>,
-    /// <see cref="EfHatchProject.AutoHealBugStatusId"/>). Only an owner may call this;
+    /// <see cref="EfHatchProject.AutoHealBugStatusId"/>, <see cref="EfHatchProject.AutoHealBugModel"/>,
+    /// <see cref="EfHatchProject.AutoHealBugEffort"/>). Only an owner may call this;
     /// unlike <see cref="PatchProject"/>, which never reads either field, this is the
     /// only route that writes them.
     /// </summary>
@@ -526,6 +527,27 @@ public class ProjectsController(
         if (request.AutoHealBugPreApproval is { } autoHealPreApprovalName && !PreApprovalLevels.TryParse(autoHealPreApprovalName, out autoHealPreApproval))
             return BadRequest($"\"{autoHealPreApprovalName}\" is not a pre-approval level - none, express or preapproved");
 
+        // Present-but-empty puts the default back, as the issue override's
+        // blank hands a field back to the playbook. The refusals are the
+        // playbook's own sentences, judged only on the field that was sent.
+        var autoHealModel = project.AutoHealBugModel;
+        if (request.AutoHealBugModel is { } rawAutoHealModel)
+        {
+            var trimmed = rawAutoHealModel.Trim();
+            autoHealModel = trimmed.Length == 0 ? TrunkBugDefaults.Model : trimmed;
+            if (trimmed.Length > 0 && PlaybookFile.InvalidModel(trimmed, families) is { } modelError)
+                return BadRequest(modelError);
+        }
+
+        var autoHealEffort = project.AutoHealBugEffort;
+        if (request.AutoHealBugEffort is { } rawAutoHealEffort)
+        {
+            var trimmed = rawAutoHealEffort.Trim();
+            autoHealEffort = trimmed.Length == 0 ? TrunkBugDefaults.Effort : trimmed;
+            if (trimmed.Length > 0 && PlaybookFile.InvalidEffort(trimmed) is { } effortError)
+                return BadRequest(effortError);
+        }
+
         int? autoHealStatusId = project.AutoHealBugStatusId;
         var autoHealStatusIdChanged = false;
         if (request.AutoHealBugStatusId is { } rawAutoHealStatusId)
@@ -551,6 +573,8 @@ public class ProjectsController(
             (request.AutoHealBugEnabled is null || request.AutoHealBugEnabled == project.AutoHealBugEnabled) &&
             autoHealPriority == project.AutoHealBugPriority &&
             autoHealPreApproval == project.AutoHealBugPreApproval &&
+            autoHealModel == project.AutoHealBugModel &&
+            autoHealEffort == project.AutoHealBugEffort &&
             (!autoHealStatusIdChanged || autoHealStatusId == project.AutoHealBugStatusId);
 
         if (!unchanged)
@@ -602,6 +626,8 @@ public class ProjectsController(
             if (request.AutoHealBugEnabled is { } autoHealEnabled) project.AutoHealBugEnabled = autoHealEnabled;
             if (request.AutoHealBugPriority is not null) project.AutoHealBugPriority = autoHealPriority;
             if (request.AutoHealBugPreApproval is not null) project.AutoHealBugPreApproval = autoHealPreApproval;
+            if (request.AutoHealBugModel is not null) project.AutoHealBugModel = autoHealModel;
+            if (request.AutoHealBugEffort is not null) project.AutoHealBugEffort = autoHealEffort;
             if (autoHealStatusIdChanged) project.AutoHealBugStatusId = autoHealStatusId;
 
             await db.SaveChangesAsync(ct);
@@ -1261,6 +1287,7 @@ public class ProjectsController(
             members, canApprove, canAdminister, project.Landing, project.ChecksRequired, project.OnePullRequest,
             PriorityLevels.Name(project.AutoHealBugPriority), PreApprovalLevels.Name(project.AutoHealBugPreApproval),
             project.AutoHealBugEnabled, project.AutoHealBugStatusId,
+            project.AutoHealBugModel, project.AutoHealBugEffort,
             project.RepoSourced, project.RepoSourcedBy, project.RepoSourcedAt,
             RunnerTagColumn.Read(project.RunnerTags),
             project.ReflectionCadenceDays, project.ReflectionLastPeriodStart,
