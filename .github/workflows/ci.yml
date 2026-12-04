@@ -261,7 +261,7 @@ jobs:
       matrix:
         group: [0, 1, 2, 3]
     container:
-      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
       options: --ipc=host
     env:
       # The same variable, and the same stock image, as the api job. The harness
