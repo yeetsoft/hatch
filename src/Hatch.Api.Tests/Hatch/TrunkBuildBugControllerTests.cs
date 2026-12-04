@@ -434,6 +434,96 @@ public class TrunkBuildBugControllerTests
         Assert.Equal(doing.Id, dto.StatusId);
     }
 
+    // ---- The model, the effort and the ask ----
+
+    private static async Task<(string? Model, string? Effort, string Specification, List<EfHatchIssueEvent> Events)> ReadBackAsync(Harness h, IssueDto dto)
+    {
+        IssueKey.TryParse(dto.Key, out var projectKey, out var number);
+        var issue = await h.Db.Issues.Include(i => i.Events).WithKey(projectKey, number).SingleAsync();
+        return (issue.ModelOverride, issue.EffortOverride, issue.Specification, issue.Events.ToList());
+    }
+
+    [Fact]
+    public async Task AKey_WithNothingSet_FilesOnFableAtMax_AndSaysSoInTheEvents()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        await h.ConfigureAutoHealAsync(true);
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api"]);
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        Assert.Equal("fable", dto.ModelOverride);
+        Assert.Equal("max", dto.EffortOverride);
+        var (model, effort, _, events) = await ReadBackAsync(h, dto);
+        Assert.Equal("fable", model);
+        Assert.Equal("max", effort);
+        var modelEvent = Assert.Single(events, e => e.Kind == EfHatchIssueEvent.ModelOverrideChanged);
+        var effortEvent = Assert.Single(events, e => e.Kind == EfHatchIssueEvent.EffortOverrideChanged);
+        Assert.Contains("\"to\":\"fable\"", modelEvent.Payload);
+        Assert.Contains("\"to\":\"max\"", effortEvent.Payload);
+    }
+
+    [Fact]
+    public async Task AKey_FilesOnTheModelAndEffortTheProjectChose()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        await h.ConfigureAutoHealAsync(true, model: "opus", effort: "high");
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api"]);
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        Assert.Equal("opus", dto.ModelOverride);
+        Assert.Equal("high", dto.EffortOverride);
+        var (model, effort, _, _) = await ReadBackAsync(h, dto);
+        Assert.Equal("opus", model);
+        Assert.Equal("high", effort);
+    }
+
+    [Fact]
+    public async Task APerson_FilingFromTheButton_GetsTheProjectsModelAndEffortToo_EvenWithAutoFilingOff()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        await h.ConfigureAutoHealAsync(false, model: "opus", effort: "xhigh");
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api"]);
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        Assert.Equal("opus", dto.ModelOverride);
+        Assert.Equal("xhigh", dto.EffortOverride);
+        var (_, _, _, events) = await ReadBackAsync(h, dto);
+        Assert.Single(events, e => e.Kind == EfHatchIssueEvent.ModelOverrideChanged);
+        Assert.Single(events, e => e.Kind == EfHatchIssueEvent.EffortOverrideChanged);
+    }
+
+    [Fact]
+    public async Task TheFiledBug_KeepsTheFailingBuildLines_AndAsksForTheCauseTheEvidenceAndAFix()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api"]);
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        var (_, _, specification, _) = await ReadBackAsync(h, dto);
+        Assert.Contains($"Sha: {row.Sha}", specification);
+        Assert.StartsWith(row.Remote, specification);
+        Assert.EndsWith(TrunkBugBrief.Ask, specification);
+        Assert.Contains("**The cause.**", specification);
+        Assert.Contains("a log line, a before-and-after timing, or a profile", specification);
+        Assert.Contains("**A fix for that cause.**", specification);
+        Assert.Contains("raises a limit or timeout, adds a retry or rerun, or skips or quarantines a test", specification);
+        Assert.Contains("only alongside a filed issue for the cause, at the same priority as this one", specification);
+        Assert.Contains("`hatch stopgap <this key> \"why\" --cause <cause key>`", specification);
+        Assert.Contains("a person approves it", specification);
+    }
+
     [Fact]
     public async Task AKey_WithAutoFilingOff_IsRefusedNamingTheProjectsPage()
     {
@@ -565,13 +655,16 @@ public class TrunkBuildBugControllerTests
         }
 
         public async Task ConfigureAutoHealAsync(
-            bool enabled, int priority = PriorityLevels.Emergency, int preApproval = PreApprovalLevels.Express, int? statusId = null)
+            bool enabled, int priority = PriorityLevels.Emergency, int preApproval = PreApprovalLevels.Express, int? statusId = null,
+            string? model = null, string? effort = null)
         {
             var project = await Db.Projects.SingleAsync(p => p.Id == ProjectId);
             project.AutoHealBugEnabled = enabled;
             project.AutoHealBugPriority = priority;
             project.AutoHealBugPreApproval = preApproval;
             project.AutoHealBugStatusId = statusId;
+            if (model is not null) project.AutoHealBugModel = model;
+            if (effort is not null) project.AutoHealBugEffort = effort;
             await Db.SaveChangesAsync();
         }
     }

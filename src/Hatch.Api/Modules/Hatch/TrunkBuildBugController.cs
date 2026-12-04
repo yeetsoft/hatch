@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -64,12 +65,16 @@ public class TrunkBuildBugController(
         var key = await caller.ApiKeyAsync(ct);
         var access = new ProjectAccess(db, actors);
 
+        // Read once for both paths: a key takes its settings from it, a person
+        // takes only the model and effort, and the pre-approval check below
+        // asks it who may approve.
+        var project = await db.Projects.AsNoTracking().FirstAsync(p => p.Id == projectId, ct);
+
         int priority;
         int preApproval;
         int? statusId;
         if (key is not null)
         {
-            var project = await db.Projects.FirstAsync(p => p.Id == projectId, ct);
             if (!project.AutoHealBugEnabled)
                 return BadRequest($"{projectKey} has auto-filing off - turn it on from the Projects page");
 
@@ -91,8 +96,7 @@ public class TrunkBuildBugController(
 
             if (preApproval == PreApprovalLevels.PreApproved)
             {
-                var bound = await db.Projects.AsNoTracking().FirstAsync(p => p.Id == projectId, ct);
-                if (await IssuePreApprovalController.LevelRefusalAsync(db, access, bound, PreApprovalLevels.None, preApproval, ct) is { } forbidden)
+                if (await IssuePreApprovalController.LevelRefusalAsync(db, access, project, PreApprovalLevels.None, preApproval, ct) is { } forbidden)
                     return forbidden;
             }
 
@@ -105,6 +109,7 @@ public class TrunkBuildBugController(
             $"{row.Remote} ({row.Canonical})",
             $"Sha: {row.Sha}",
             .. failingChecks.Select(f => f.Url is { } url ? $"[{f.Name}]({url})" : f.Name),
+            TrunkBugBrief.Ask,
         ]);
 
         var issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
@@ -117,9 +122,36 @@ public class TrunkBuildBugController(
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 
         IssueKey.TryParse(dto.Key, out var dtoProjectKey, out var number);
-        row.BugIssueId = await db.Issues.WithKey(dtoProjectKey, number).Select(i => i.Id).SingleAsync(ct);
+        var bug = await db.Issues.WithKey(dtoProjectKey, number).SingleAsync(ct);
+        row.BugIssueId = bug.Id;
+
+        // The model and effort the project chose, on the ticket itself: a trunk
+        // failure is the hardest bug to find a cause for, so it does not run on
+        // whatever the playbook for its column happens to say. Written here
+        // rather than through IssuePlaybookController, which refuses a key on
+        // purpose - the project's owner already chose these.
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+        bug.Events.Add(new EfHatchIssueEvent
+        {
+            Actor = actor,
+            Kind = EfHatchIssueEvent.ModelOverrideChanged,
+            Payload = JsonSerializer.Serialize(new { from = (string?)null, to = project.AutoHealBugModel }),
+            At = now,
+        });
+        bug.ModelOverride = project.AutoHealBugModel;
+        bug.Events.Add(new EfHatchIssueEvent
+        {
+            Actor = actor,
+            Kind = EfHatchIssueEvent.EffortOverrideChanged,
+            Payload = JsonSerializer.Serialize(new { from = (string?)null, to = project.AutoHealBugEffort }),
+            At = now,
+        });
+        bug.EffortOverride = project.AutoHealBugEffort;
+        bug.UpdatedAt = now;
+
         await db.SaveChangesAsync(ct);
 
-        return dto;
+        return await IssueProjection.ToDtoAsync(db, actors, bug, claims, now, ct);
     }
 }
