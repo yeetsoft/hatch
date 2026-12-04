@@ -783,7 +783,7 @@ public class ProjectsController(
         var issues = new IssuesController(db, ranks, actors, claims, caller, time, new ProjectAccess(db, actors)) { ControllerContext = ControllerContext };
         var created = await issues.CreateIssueAsync(
             new IssueCreateRequest(id, "reflection", title, null, null, null, null, Specification: specification),
-            PriorityLevels.Normal, ct,
+            priority: null, ct,
             statusId: row.FromStatusId,
             boardWrote: true, titleStandIn: true);
 

@@ -69,7 +69,7 @@ public class DreamWeaveController(
         var created = await issues.CreateIssueAsync(
             new IssueCreateRequest(projectId, "epic", DreamWeave.Title(mode, seed), mode == "seed" ? seed : null, null, null, null,
                 Specification: DreamWeave.Describe(mode, seed, projectId, dreamIds)),
-            PriorityLevels.Normal, ct, statusId: row.FromStatusId, boardWrote: true, titleStandIn: true);
+            priority: null, ct, statusId: row.FromStatusId, boardWrote: true, titleStandIn: true);
 
         if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
 

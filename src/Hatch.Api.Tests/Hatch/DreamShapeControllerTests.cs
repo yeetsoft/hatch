@@ -50,7 +50,9 @@ public class DreamShapeControllerTests
         var issue = await h.Db.Issues.Include(i => i.Events).SingleAsync();
         Assert.Equal(shaping.Id, issue.StatusId);
         Assert.Null(issue.ParentId);
-        Assert.Equal(PriorityLevels.Normal, issue.Priority);
+        Assert.Null(issue.Priority);
+        Assert.Null(issue.PrioritySetBy);
+        Assert.Equal(PriorityLevels.InheritName, dto.PriorityOwn);
         Assert.Null(issue.PreApproval);
 
         var threads = await h.Db.DreamThreads.Where(t => t.IssueId == issue.Id).Select(t => t.DreamId).ToListAsync();

@@ -48,6 +48,9 @@ public class DreamWeaveControllerTests
 
         var issue = await h.Db.Issues.Include(i => i.Events).SingleAsync();
         Assert.Equal(breakdown.Id, issue.StatusId);
+        Assert.Null(issue.Priority);
+        Assert.Null(issue.PrioritySetBy);
+        Assert.Equal(PriorityLevels.InheritName, dto.PriorityOwn);
 
         var created = issue.Events.Single(e => e.Kind == EfHatchIssueEvent.Created);
         Assert.Equal(h.Nathan.Name, created.Actor);
@@ -117,6 +120,28 @@ public class DreamWeaveControllerTests
 
         await h.Controller.PostWeave(new DreamWeaveRequest(h.ProjectId, "next"), default);
         Assert.All(await h.Db.Issues.ToListAsync(), i => Assert.Equal(breakdown.Id, i.StatusId));
+    }
+
+    [Fact]
+    public async Task AWovenEpicMovedUnderAnExpeditedAmbition_ReadsExpedited()
+    {
+        var h = await NewAsync();
+        await AddBreakdownRowAsync(h);
+        var epic = Created(await h.Controller.PostWeave(new DreamWeaveRequest(h.ProjectId, "next"), default));
+        var filed = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "ambition", "the ambition", null, null, null, null,
+                Priority: PriorityLevels.ExpeditedName),
+            default);
+        var ambition = (IssueDto)((CreatedAtActionResult)filed.Result!).Value!;
+
+        var moved = (await h.Issues.PatchIssue(
+            epic.Key,
+            new IssuePatchRequest(null, null, null, null, ambition.Key, null, null, null, null, null),
+            default)).Value!;
+
+        Assert.Equal(PriorityLevels.ExpeditedName, moved.Priority);
+        Assert.Equal(PriorityLevels.InheritName, moved.PriorityOwn);
+        Assert.Equal(ambition.Key, moved.PriorityFrom);
     }
 
     // ---- Refusals ----
@@ -241,6 +266,7 @@ public class DreamWeaveControllerTests
     private sealed class Harness
     {
         public required DreamWeaveController Controller { get; init; }
+        public required IssuesController Issues { get; init; }
         public required HatchContext Db { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required int ProjectId { get; init; }
@@ -286,6 +312,10 @@ public class DreamWeaveControllerTests
         return new Harness
         {
             Controller = new DreamWeaveController(db, time, caller, actors, ranks, TestClaims.With())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            },
+            Issues = new IssuesController(db, ranks, actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors))
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             },
