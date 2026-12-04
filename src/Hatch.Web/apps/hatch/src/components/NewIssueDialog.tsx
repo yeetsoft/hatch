@@ -15,7 +15,7 @@ import { IssuePicker } from './IssuePicker';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { MomentField } from './MomentField';
 import { OnePrSteps, type OnePrSetting } from './OnePrControl';
-import { PreApprovalControl, type PreApproval } from './PreApprovalControl';
+import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { ProjectChooser } from './ProjectChooser';
 import { TypeControl } from './TypeControl';
@@ -108,7 +108,7 @@ export function NewIssueDialog({
   const [type, setType] = useState<IssueType>('epic');
   const [onePr, setOnePr] = useState<OnePrSetting>('inherit');
   const [priority, setPriority] = useState<PriorityOwn>('inherit');
-  const [preApproval, setPreApproval] = useState<PreApproval>('none');
+  const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -137,7 +137,7 @@ export function NewIssueDialog({
   // chosen project's approver may not set would otherwise be refused by the
   // server once File it is pressed, rather than kept locked here as it was
   // while the band was open.
-  const clampedPreApproval: PreApproval = !canApprove && preApproval === 'preapproved' ? 'none' : preApproval;
+  const clampedPreApproval: PreApprovalOwn = !canApprove && preApproval === 'preapproved' ? 'inherit' : preApproval;
 
   function handleClose() {
     setProjectId(null);
@@ -162,7 +162,7 @@ export function NewIssueDialog({
         dueAt,
         onePr: onePrToFile(type, onePr, enforced),
         priority: omitDefault(priority, 'inherit'),
-        preApproval: omitDefault(clampedPreApproval, 'none'),
+        preApproval: omitDefault(clampedPreApproval, 'inherit'),
       });
       // Only here, on the way out of the success path: a filing the server
       // refused goes to the catch below and raises nothing, and the dialog goes
@@ -173,7 +173,7 @@ export function NewIssueDialog({
       setParentPick(null);
       setOnePr('inherit');
       setPriority('inherit');
-      setPreApproval('none');
+      setPreApproval('inherit');
       setTitle('');
       setDescription('');
       setReadyAt('');
@@ -249,7 +249,7 @@ export function NewIssueDialog({
                 <Field label="Pre-approval" as="div">
                   <PreApprovalControl
                     issueKey=""
-                    preApproval={clampedPreApproval}
+                    preApproval={clampedPreApproval === 'inherit' ? 'none' : clampedPreApproval}
                     preApprovalOwn={clampedPreApproval}
                     preApprovalFrom={null}
                     directory={directory}

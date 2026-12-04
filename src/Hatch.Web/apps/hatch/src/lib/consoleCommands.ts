@@ -13,8 +13,8 @@ import type { ThemeChoice } from '@hatch/ui';
 import { DEFAULT_FILTER, isFiltering, toggleBlocked, toggleWaiting } from './filter';
 import type { CardFilter } from './filter';
 import { BOARD, HOME_LABEL, navRows } from './nav';
-import { PERMISSION_TITLE, PRE_APPROVAL_LEVELS, approvalLocked } from './preApproval';
-import type { PreApproval } from './preApproval';
+import { PERMISSION_TITLE, PRE_APPROVAL_OWN_LEVELS, approvalLocked } from './preApproval';
+import type { PreApprovalLevel, PreApprovalOwn } from './preApproval';
 import { PRIORITY_OWN_LEVELS } from './priority';
 import type { PriorityLevel, PriorityOwn } from './priority';
 import { moveBlocked } from './protectedColumns';
@@ -67,7 +67,7 @@ export interface CommandEnv {
   /** Sets the issue in view's priority, as the priority band would. */
   setPriority: (level: PriorityOwn) => void;
   /** Sets the issue in view's pre-approval, as the pre-approval band would. */
-  setPreApproval: (level: PreApproval) => void;
+  setPreApproval: (level: PreApprovalOwn) => void;
   /** Swaps the list for a second one. */
   openStep: (step: CommandStep) => void;
   /** Opens the work queue: on the board itself, or by landing on the board with it open. */
@@ -202,7 +202,7 @@ function priorityRow(view: IssueView, level: PriorityLevel, name: string, id: st
     one the server would refuse says why in the band's own sentence. Current
     wins over blocked, as in `statusRow`. A project the caller does not have
     reads as not an approver. */
-function preApprovalRow(view: IssueView, level: (typeof PRE_APPROVAL_LEVELS)[number], name: string, id: string): Command {
+function preApprovalRow(view: IssueView, level: PreApprovalLevel, name: string, id: string): Command {
   const own = view.card.preApprovalOwn;
   const current = level.name === own;
   const blocked = approvalLocked(level.name, own, view.project?.canApprove ?? false);
@@ -223,7 +223,7 @@ export function priorityStepRows(view: IssueView): Command[] {
 
 /** The pre-approval step's rows: every level, in the band's order, by word alone. */
 export function preApprovalStepRows(view: IssueView): Command[] {
-  return PRE_APPROVAL_LEVELS.map((level) => preApprovalRow(view, level, level.word, `step:preapproval:${level.name}`));
+  return PRE_APPROVAL_OWN_LEVELS.map((level) => preApprovalRow(view, level, level.word, `step:preapproval:${level.name}`));
 }
 
 /** Every command offered here, in declared order: Status where an issue is in
@@ -286,7 +286,7 @@ export function commandList(ctx: CommandContext): Command[] {
             ...PRIORITY_OWN_LEVELS.map((level) =>
               priorityRow(view, level, `Priority → ${level.word}`, `priority:${level.name}`),
             ),
-            ...PRE_APPROVAL_LEVELS.map((level) =>
+            ...PRE_APPROVAL_OWN_LEVELS.map((level) =>
               preApprovalRow(view, level, `Pre-approval → ${level.word}`, `preapproval:${level.name}`),
             ),
           ]

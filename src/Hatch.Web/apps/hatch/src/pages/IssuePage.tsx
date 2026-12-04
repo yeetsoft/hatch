@@ -106,6 +106,7 @@ import { originChain } from '../lib/contribution';
 import { confirmMove, moveBlocked } from '../lib/protectedColumns';
 import { closeOffer, closeSubtree } from '../lib/closeSubtree';
 import type { CloseOffer } from '../lib/closeSubtree';
+import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
 import {
   decideOutcome,
@@ -746,7 +747,7 @@ export function IssuePage() {
      `savePriority` is - its own endpoint, closed to an API key - and
      otherwise exactly it. */
   const savePreApproval = useCallback(
-    async (level: 'none' | 'express' | 'preapproved') => {
+    async (level: PreApprovalOwn) => {
       setPreApprovalBusy(true);
       try {
         await setPreApproval(key, level);

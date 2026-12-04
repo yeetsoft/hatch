@@ -1,5 +1,6 @@
 import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/consumptionReport';
 import { HttpError, refusalSentence } from '../lib/errors';
+import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
 import { handledRefusal } from '../lib/signIn';
 import type {
@@ -553,7 +554,7 @@ export const setReleaseNote = (key: string, note: string) =>
 
     The level is sent by name rather than as a step, for the same reason
     `setPriority` sends one. */
-export const setPreApproval = (key: string, level: 'none' | 'express' | 'preapproved') =>
+export const setPreApproval = (key: string, level: PreApprovalOwn) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/pre-approval`, {
     method: 'PUT',
     ...asJson({ level }),
