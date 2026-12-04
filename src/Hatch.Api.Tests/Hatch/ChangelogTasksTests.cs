@@ -248,7 +248,7 @@ public class ChangelogTasksTests
         await h.CloseAsync(story);
 
         var task = Assert.Single(await h.TasksAsync());
-        Assert.Equal(PreApprovalLevels.None, task.PreApproval);
+        Assert.Null(task.PreApproval);
         var tree = await PriorityTree.ForAsync(h.Db, new StubActorDirectory(), default);
         Assert.Equal(PreApprovalLevels.PreApproved, tree.EffectivePreApproval(task.Id).Level);
     }

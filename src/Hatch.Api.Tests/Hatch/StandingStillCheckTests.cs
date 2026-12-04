@@ -637,7 +637,7 @@ public class StandingStillCheckTests
                     await Db.SaveChangesAsync();
                     break;
                 case Line.Approver:
-                    (await Db.Issues.SingleAsync(i => i.Id == issue.Id)).PreApproval = PreApprovalLevels.None;
+                    (await Db.Issues.SingleAsync(i => i.Id == issue.Id)).PreApproval = null;
                     await Db.SaveChangesAsync();
                     break;
                 case Line.FiledBug:

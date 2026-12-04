@@ -301,7 +301,7 @@ public class IssuesController(
                 OmittedRunners: disclosed.Omissions(omittedRunners),
                 PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApproval: PreApprovalLevels.Name(effectivePreApproval),
-                PreApprovalOwn: PreApprovalLevels.Name(i.PreApproval),
+                PreApprovalOwn: PreApprovalLevels.OwnName(i.PreApproval),
                 PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
                 PreApprovalPassedOver: disclosed.Key(DisclosedValues.PreApprovalPassedOver, passedOver.PreApproval?.Key),
                 PriorityPassedOver: disclosed.Key(DisclosedValues.PriorityPassedOver, passedOver.Priority?.Key),
@@ -355,19 +355,20 @@ public class IssuesController(
         if (request.Priority is { } priorityName && !PriorityLevels.TryParseOwn(priorityName, out priority))
             return BadRequest(IssueExpediteController.UnknownPriority(priorityName));
 
-        var preApproval = PreApprovalLevels.None;
-        if (request.PreApproval is { } levelName && !PreApprovalLevels.TryParse(levelName, out preApproval))
+        int? preApproval = null;
+        if (request.PreApproval is { } levelName && !PreApprovalLevels.TryParseOwn(levelName, out preApproval))
             return BadRequest(IssuePreApprovalController.UnknownLevel(levelName));
 
-        // Only a level above none is a question: there is nothing to lower
+        // Only a named level is a question - an absent one, or inherit, asks
+        // nothing: there is nothing to lower
         // from at birth. A priority-only filing skips the lookup and keeps
         // CreateIssueAsync's own 404.
-        if (preApproval != PreApprovalLevels.None)
+        if (preApproval is not null)
         {
             var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
             if (project is null) return NotFound();
 
-            if (await IssuePreApprovalController.LevelRefusalAsync(db, access, project, PreApprovalLevels.None, preApproval, ct) is { } forbidden)
+            if (await IssuePreApprovalController.LevelRefusalAsync(db, access, project, null, preApproval, ct) is { } forbidden)
                 return forbidden;
         }
 
@@ -403,7 +404,7 @@ public class IssuesController(
     /// Specification and a shaped draft's description is the person's own words.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int preApproval = PreApprovalLevels.None, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -526,7 +527,7 @@ public class IssuesController(
                 DueAt = dueAt?.At,
                 DueAtHasTime = dueAt?.HasTime ?? false,
                 PreApproval = preApproval,
-                PreApprovalSetBy = preApproval == PreApprovalLevels.None ? null : setBy,
+                PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
                 OnePullRequest = onePr,
                 Priority = priority,

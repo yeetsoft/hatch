@@ -384,8 +384,17 @@ enforces its own default, and files no setting of its own for the one-PR field.
 
 ## Pre-approval
 
-Three levels: none, express, preapproved — read live from the nearest
-ancestor that sets one, the same way priority is. `express` carries a ticket
+Three levels: none, express, preapproved — and a fourth word, inherit, that
+is not a level at all. Inherit is the default: it sets nothing of its own, and
+the ticket reads whatever its nearest ancestor is set to, the same way
+priority is. With nothing set anywhere above it, it reads none. A ticket set
+to `none` by hand is a real level and stops the walk: it says "none, and don't
+look further up", so it opts out from under an Express or Pre-approved parent
+and is not carried or approved on that parent's say-so. That is a different
+thing from never having been touched. Moving between inherit, none and express
+is a move into the board's send-back column and takes the same gate; raising
+to or lowering from `preapproved` still needs an owner or approver.
+`express` carries a ticket
 past a column ticked [Express skips](the-board-and-its-columns), with no
 session, as long as it has no [unanswered question](questions-and-decisions).
 `preapproved` carries it further: once its pull request is green and

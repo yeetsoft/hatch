@@ -3838,10 +3838,10 @@ public class AttentionControllerTests : IDisposable
         }
 
         /// <summary>A level and the person who set it, written straight to the row. A null person is a level no one recorded.</summary>
-        public async Task SetLevelAsync(EfHatchIssue issue, int preApproval, Guid? setter)
+        public async Task SetLevelAsync(EfHatchIssue issue, int? preApproval, Guid? setter)
         {
             issue.PreApproval = preApproval;
-            issue.PreApprovalSetBy = preApproval == PreApprovalLevels.None ? null : setter;
+            issue.PreApprovalSetBy = preApproval is null ? null : setter;
             await Db.SaveChangesAsync();
         }
 

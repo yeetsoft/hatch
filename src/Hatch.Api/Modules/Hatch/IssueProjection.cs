@@ -275,7 +275,7 @@ public static class IssueProjection
                 PriorityLevels.OwnName(issue.Priority),
                 disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApprovalLevels.Name(effectivePreApproval),
-                PreApprovalLevels.Name(issue.PreApproval),
+                PreApprovalLevels.OwnName(issue.PreApproval),
                 disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
                 issue.WipLimit,
                 issue.StalledAt,

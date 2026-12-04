@@ -143,7 +143,7 @@ public class ConsolePriorityTests(ITestOutputHelper output)
             Assert.StartsWith("Only an owner or approver of the project may set pre-approval", await Text(harness, deadline, Status));
             await deadline.BoundAsync("pressing Enter on the blocked row", () => page.Keyboard.PressAsync("Enter"));
             Assert.Equal(1, await Count(harness, deadline, Panel));
-            Assert.Equal("none", (await GetAsync<IssueDto>(http, $"/api/issues/{task.Key}")).PreApprovalOwn);
+            Assert.Equal("inherit", (await GetAsync<IssueDto>(http, $"/api/issues/{task.Key}")).PreApprovalOwn);
             output.WriteLine("pre-approval step, Pre-approved blocked: " + await harness.ScreenshotAsync(deadline, "4-pre-approval-step"));
 
             await Type(harness, deadline, "express");

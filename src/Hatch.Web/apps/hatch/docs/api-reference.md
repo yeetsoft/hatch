@@ -398,8 +398,9 @@ none of that is re-derived here.
 `enforced`, before anything is written); `Priority` takes `inherit` or one of the six named
 levels the `PUT` route below takes, absent meaning `inherit`, so a child born under an
 expedited or emergency epic reads that level with no second write; `PreApproval` takes the
-level names its own `PUT` route takes, absent meaning `none`, so an issue can be
-born at a level in the one save, with no second event; `LocalModel` takes `none`, `prefer` or `require`
+level names its own `PUT` route takes, `inherit` included, absent meaning `inherit`, so an issue can be
+born at a level in the one save, with no second event. Naming a level, `none` as much as `express`, asks the
+same send-back question the `PUT` route does; absent or `inherit` asks nothing; `LocalModel` takes `none`, `prefer` or `require`
 the same way, absent meaning `none`. `IssuePatchRequest`
 is `Title?`, `Description?`, `Type?`, `StatusId?`, `ParentKey?`, `ReadyAt?`,
 `DueAt?`, `PullRequestUrl?`, `ProjectId?`, `MoveDescendants?`, `WipOverride`,
@@ -469,8 +470,8 @@ not mint an issue number - try again".
 | assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to |
 | priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope |
 | expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`inherit`) |
-| pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | One of three named levels. Records the caller as `PreApprovalSetBy` (cleared at `none`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
-| express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`express`/`none`) |
+| pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
+| express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
 | human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit` |
@@ -521,8 +522,9 @@ issue's claim is accepted.
 `normal`, `expedited`, `emergency` - `inherit` stores no level of its own and the
 ticket reads its nearest ancestor's; `normal` stores a real level that stops that walk the
 same as any other. `ExpediteRequest(Expedited)` is the
-two-level alias (`true` is `expedited`, `false` is `inherit`). `PreApprovalRequest(Level)` takes one of `none`, `express`,
-`preapproved`; `ExpressRequest(Express)` is the two-level alias.
+two-level alias (`true` is `expedited`, `false` is `inherit`). `PreApprovalRequest(Level)` takes one of `inherit`, `none`, `express`,
+`preapproved` - `inherit` stores no level of its own and the ticket reads its nearest ancestor's; `none`
+stores a real level that stops that walk the same as any other; `ExpressRequest(Express)` is the two-level alias.
 `OnePrRequest(Value)` takes `on`, `off` or `inherit`.
 `IssueRunnerTagsWriteRequest(Tags)` is the whole list, replaced; trimmed,
 lower-cased and deduplicated, at most 8 tags of at most 32 characters, none
@@ -592,8 +594,8 @@ contribution route clears it in the same save, the event carrying the url as
 `pullRequest`. A move leaves it in place. `pre-approval` and
 `express` gate by what is being set: raising to or lowering from
 `preapproved` needs an owner or approver, 403 otherwise, since that is the
-approve press given in advance; every other transition is gated like an
-ordinary move into the board's send-back column, where one exists.
+approve press given in advance; every other transition - between `inherit`,
+`none` and `express` - is gated like an ordinary move into the board's send-back column, where one exists.
 `local-model` takes `none`, `prefer` or `require`, writes a `local_model_changed`
 event naming both sides, and needs no approver - any person may set it, and a key is
 403'd. `IssueDto` and `IssueCardDto` carry `localModel`, `localModelOwn` and
@@ -670,6 +672,14 @@ real `normal` stops it the same as any other level - only `inherit` passes throu
 next ancestor - so a ticket can opt back out from under an expedited or emergency parent by
 being set to `normal` itself, the same way `human-work`'s explicit `agent` opts out from
 under a human ancestor.
+`preApproval` is read the same way: one of `none`, `express` or `preapproved`, from the nearest
+ancestor, including the issue itself, whose own row sets one; `none` with nothing set anywhere.
+`preApprovalOwn` is the issue's own row - one of the three, or `inherit` where it sets none - and
+`preApprovalFrom` is the ancestor the level came from, or null where the level is the issue's own,
+or where no ancestor sets one. A real `none` stops the walk the same as any other level - only
+`inherit` passes through to the next ancestor - so a ticket set to `none` itself reads `none` with no
+`preApprovalFrom` under an express or pre-approved parent, and is neither carried past a column ticked
+for express nor approved or closed by the board on that parent's pre-approval.
 `IssueDto` and `IssueCardDto` also carry `preApprovalPassedOver` and `priorityPassedOver`: the key of the
 nearest ancestor whose level was passed over at a project line because its setter has no say in this
 ticket's project (or none was recorded), or null. Read live, beside `preApprovalFrom` and `priorityFrom`.
@@ -1954,10 +1964,11 @@ A `PUT` to `/trunk-builds` naming a repository only a project outside the
 caller's scope binds answers as one nobody binds does, and stores nothing.
 `/trunk-builds/{id}/bug` is the one write in this group a person can also
 take, from the attention panel's own button. The body is optional, and a
-person may choose three fields in it: `preApproval` (`none`, `express` or
+person may choose three fields in it: `preApproval` (`inherit`, `none`, `express` or
 `preapproved`), `priority`, and `statusId`, the column the bug is born in.
+A named `none` is a real level that stops the walk; absent means `inherit`.
 `express` is the older spelling of `preApproval`, still accepted: it means
-`express` when true and `none` when false, and only where `preApproval` is
+`express` when true and `inherit` when false, and only where `preApproval` is
 absent - where both are sent, `preApproval` wins. `preapproved` takes an owner
 or approver of the project that binds the trunk, and a person who is neither
 gets the same 403 `POST /issues` gives, with nothing filed; a level that is
@@ -2873,7 +2884,7 @@ The server's own sweep of the board, and the record it keeps of each one. See
 | GET | `/goose/runs` | Runs newest first by last sweep, as `[{ id, firstRanAt, lastRanAt, sweeps, longestMs, checks, checksFailed }]`, without the per-check detail: `checks` is how many entries the run holds and `checksFailed` how many of them threw. `limit` is 1-200 (default 50); a value outside it is clamped. A caller whose scope is not every project reads `[]`. Open to a key |
 | GET | `/goose/runs/{id}` | One run with its detail: the same fields and `entries`, one per check in the order the checks ran, each `{ check, looked, concluded, failed, error }`. `404` for an id that is not there, and for every id when the caller's scope is not every project - a run holds what was seen in all of them. Open to a key |
 | GET | `/goose/findings` | Findings, open ones first (longest-standing first), then closed ones (newest first), as `[{ id, check, subject, projectKey, sentence, evidence, beganAt, openedAt, closedAt, bugIssueKey }]`, `evidence` a list of `{ label, value }`. `?open=true` narrows it to the open ones. A finding that names a project is left out for a caller who cannot see it; one that names none is only in an unbounded caller's list. Open to a key |
-| POST | `/goose/findings/{id}/bug` | Files a bug from a finding and stores it on the finding, then answers the bug as an issue. The body is optional: `priority`, `statusId` and `preApproval` as on `/trunk-builds/{id}/bug` for a person (expedited, no pre-approval and the leftmost column by default; `preapproved` takes an owner or approver of the project), and `projectKey`. The bug goes to the finding's own project; a finding that names none needs `projectKey`. A second call answers the bug already filed. Refused to a key |
+| POST | `/goose/findings/{id}/bug` | Files a bug from a finding and stores it on the finding, then answers the bug as an issue. The body is optional: `priority`, `statusId` and `preApproval` as on `/trunk-builds/{id}/bug` for a person (expedited, `inherit` for pre-approval - a named `none` is a real level - and the leftmost column by default; `preapproved` takes an owner or approver of the project), and `projectKey`. The bug goes to the finding's own project; a finding that names none needs `projectKey`. A second call answers the bug already filed. Refused to a key |
 
 **Refusals.** `404` as above; nothing else beyond the ordinary ones.
 

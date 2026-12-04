@@ -100,7 +100,7 @@ internal sealed class AncestorChains
     }
 
     private sealed record Row(
-        long Id, long? ParentId, int? Priority, int PreApproval, string Display,
+        long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
         string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
         int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy);
 }

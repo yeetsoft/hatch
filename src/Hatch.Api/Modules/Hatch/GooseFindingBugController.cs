@@ -74,13 +74,13 @@ public class GooseFindingBugController(
         if (request?.Priority is { } priorityName && !PriorityLevels.TryParse(priorityName, out priority))
             return BadRequest($"\"{priorityName}\" is not a priority - paused, economy, low, normal, expedited or emergency");
 
-        var preApproval = PreApprovalLevels.None;
-        if (request?.PreApproval is { } levelName && !PreApprovalLevels.TryParse(levelName, out preApproval))
+        int? preApproval = null;
+        if (request?.PreApproval is { } levelName && !PreApprovalLevels.TryParseOwn(levelName, out preApproval))
             return BadRequest(IssuePreApprovalController.UnknownLevel(levelName));
 
         var access = new ProjectAccess(db, actors);
         if (preApproval == PreApprovalLevels.PreApproved
-            && await IssuePreApprovalController.LevelRefusalAsync(db, access, project, PreApprovalLevels.None, preApproval, ct) is { } forbidden)
+            && await IssuePreApprovalController.LevelRefusalAsync(db, access, project, null, preApproval, ct) is { } forbidden)
             return forbidden;
 
         // Two calls at once would both see no bug and file two. The lock is

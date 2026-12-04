@@ -4421,7 +4421,7 @@ public class IssueClaimTests
                 ParentId = parentId,
                 Rank = 1024 * number,
                 Priority = priority,
-                PreApproval = express ? PreApprovalLevels.Express : PreApprovalLevels.None,
+                PreApproval = express ? PreApprovalLevels.Express : null,
                 CreatedBy = "operator",
                 CreatedAt = Now,
                 UpdatedAt = Now,

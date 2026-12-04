@@ -1742,7 +1742,7 @@ public class WorkController(
                 PriorityOwn: PriorityLevels.OwnName(c.Priority),
                 PriorityFrom: disclosed.Key(DisclosedValues.Priority, effectiveFrom),
                 PreApproval: PreApprovalLevels.Name(effectivePreApproval),
-                PreApprovalOwn: PreApprovalLevels.Name(c.PreApproval),
+                PreApprovalOwn: PreApprovalLevels.OwnName(c.PreApproval),
                 PreApprovalFrom: disclosed.Key(DisclosedValues.PreApproval, effectivePreApprovalFrom),
                 PreApprovalPassedOver: disclosed.Key(DisclosedValues.PreApprovalPassedOver, passedOver.PreApproval?.Key),
                 PriorityPassedOver: disclosed.Key(DisclosedValues.PriorityPassedOver, passedOver.Priority?.Key),

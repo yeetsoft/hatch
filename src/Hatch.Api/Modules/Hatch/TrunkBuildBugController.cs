@@ -71,7 +71,7 @@ public class TrunkBuildBugController(
         var project = await db.Projects.AsNoTracking().FirstAsync(p => p.Id == projectId, ct);
 
         int priority;
-        int preApproval;
+        int? preApproval;
         int? statusId;
         if (key is not null)
         {
@@ -79,7 +79,9 @@ public class TrunkBuildBugController(
                 return BadRequest($"{projectKey} has auto-filing off - turn it on from the Projects page");
 
             priority = project.AutoHealBugPriority;
-            preApproval = project.AutoHealBugPreApproval;
+            // The project setting has no inherit of its own: None there is the old
+            // "no level", which a bug born under an epic still inherits from.
+            preApproval = project.AutoHealBugPreApproval == PreApprovalLevels.None ? null : project.AutoHealBugPreApproval;
             statusId = project.AutoHealBugStatusId;
         }
         else
@@ -89,14 +91,14 @@ public class TrunkBuildBugController(
                 return BadRequest($"\"{priorityName}\" is not a priority - paused, economy, low, normal, expedited or emergency");
 
             // The level named wins over the older boolean, which still means
-            // express or none where no level is named.
-            preApproval = (request?.Express ?? false) ? PreApprovalLevels.Express : PreApprovalLevels.None;
-            if (request?.PreApproval is { } levelName && !PreApprovalLevels.TryParse(levelName, out preApproval))
+            // express or inherit where no level is named.
+            preApproval = (request?.Express ?? false) ? PreApprovalLevels.Express : null;
+            if (request?.PreApproval is { } levelName && !PreApprovalLevels.TryParseOwn(levelName, out preApproval))
                 return BadRequest(IssuePreApprovalController.UnknownLevel(levelName));
 
             if (preApproval == PreApprovalLevels.PreApproved)
             {
-                if (await IssuePreApprovalController.LevelRefusalAsync(db, access, project, PreApprovalLevels.None, preApproval, ct) is { } forbidden)
+                if (await IssuePreApprovalController.LevelRefusalAsync(db, access, project, null, preApproval, ct) is { } forbidden)
                     return forbidden;
             }
 

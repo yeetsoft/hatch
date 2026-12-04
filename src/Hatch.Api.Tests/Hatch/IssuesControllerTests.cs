@@ -1167,7 +1167,7 @@ public class IssuesControllerTests
         // "Born pre-approved" now means the read, not the row: the child's own
         // stored level is None, and GetIssue/SearchIssues read pre-approved by
         // walking to the parent, naming it.
-        Assert.Equal(PreApprovalLevels.NoneName, child.PreApprovalOwn);
+        Assert.Equal(PreApprovalLevels.InheritName, child.PreApprovalOwn);
         Assert.Equal(PreApprovalLevels.PreApprovedName, child.PreApproval);
         Assert.Equal("AER-1", child.PreApprovalFrom);
     }
@@ -1234,7 +1234,7 @@ public class IssuesControllerTests
         var found = Value(await h.Issues.GetIssue("AER-3", default));
 
         Assert.Equal(PreApprovalLevels.PreApprovedName, found.PreApproval);
-        Assert.Equal(PreApprovalLevels.NoneName, found.PreApprovalOwn);
+        Assert.Equal(PreApprovalLevels.InheritName, found.PreApprovalOwn);
         Assert.Equal("AER-1", found.PreApprovalFrom);
         Assert.Equal(grandchild.Key, found.Key);
     }
@@ -1280,17 +1280,17 @@ public class IssuesControllerTests
         await h.PreApprovalAsync("AER-1", PreApprovalLevels.PreApproved);
         await h.CreateAsync("story", "the story", parentKey: "AER-1");
 
-        await h.PreApprovalAsync("AER-1", PreApprovalLevels.None);
+        await h.PreApprovalAsync("AER-1", null);
 
         var found = Value(await h.Issues.GetIssue("AER-2", default));
         Assert.Equal(PreApprovalLevels.NoneName, found.PreApproval);
-        Assert.Equal(PreApprovalLevels.NoneName, found.PreApprovalOwn);
+        Assert.Equal(PreApprovalLevels.InheritName, found.PreApprovalOwn);
         Assert.Null(found.PreApprovalFrom);
     }
 
-    /// <summary>A board with no inheritance in play reads preApprovalOwn and preApproval as the same value.</summary>
+    /// <summary>A board with nothing set anywhere reads preApproval as none, and every issue's own level as inherit.</summary>
     [Fact]
-    public async Task ABoardWithNoInheritance_ReadsPreApprovalOwnAndPreApprovalAsTheSame()
+    public async Task ABoardWithNothingSet_ReadsNoneAndEveryOwnLevelAsInherit()
     {
         var h = await NewAsync();
         await h.CreateAsync("epic", "the epic");
@@ -1302,7 +1302,7 @@ public class IssuesControllerTests
         Assert.All(cards, c =>
         {
             Assert.Equal(PreApprovalLevels.NoneName, c.PreApproval);
-            Assert.Equal(c.PreApproval, c.PreApprovalOwn);
+            Assert.Equal(PreApprovalLevels.InheritName, c.PreApprovalOwn);
             Assert.Null(c.PreApprovalFrom);
         });
     }
@@ -1878,7 +1878,7 @@ public class IssuesControllerTests
 
     [Theory]
     [InlineData("urgent", null, "\"urgent\" is not a priority - inherit, paused, economy, low, normal, expedited or emergency")]
-    [InlineData(null, "yes", "\"yes\" is not a pre-approval level - none, express or preapproved")]
+    [InlineData(null, "yes", "\"yes\" is not a pre-approval level - inherit, none, express or preapproved")]
     [InlineData("", null, "\"\" is not a priority - inherit, paused, economy, low, normal, expedited or emergency")]
     public async Task AnUnknownLevelName_Is400NamingTheLevelsAndMintsNothing(string? priority, string? preApproval, string expected)
     {
@@ -2000,17 +2000,52 @@ public class IssuesControllerTests
         Assert.Equal(EfHatchIssueEvent.Created, Assert.Single(await h.EventsAsync(issue.Key)).Kind);
     }
 
-    [Fact]
-    public async Task APersonFilingAtAPriorityAndNoneInAGatedBoard_AsksNoPreApprovalQuestion()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("inherit")]
+    public async Task APersonFilingAtAPriorityAndInheritInAGatedBoard_AsksNoPreApprovalQuestion(string? preApproval)
     {
         var h = await NewAsync();
         await GateSendBackAsync(h);
         h.Actors.Me = h.Actors.AddPerson("Ada");
 
-        var issue = Created(await FileAt(h, priority: "low", preApproval: "none"));
+        var issue = Created(await FileAt(h, priority: "low", preApproval: preApproval));
 
         Assert.Equal(PriorityLevels.LowName, issue.Priority);
         Assert.Equal(PreApprovalLevels.NoneName, issue.PreApproval);
+        Assert.Equal(PreApprovalLevels.InheritName, issue.PreApprovalOwn);
+        Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync()).PreApproval);
+    }
+
+    [Fact]
+    public async Task ANonMemberFilingAtNoneInAGatedBoard_IsAskedTheSendBackQuestion()
+    {
+        var h = await NewAsync();
+        await GateSendBackAsync(h);
+        h.Actors.Me = h.Actors.AddPerson("Ada");
+
+        var result = await FileAt(h, preApproval: "none");
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task AnApproverFilingAtNone_IsBornAtARealNoneThatNamesThem()
+    {
+        var h = await NewAsync();
+        await GateSendBackAsync(h);
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Approver);
+        h.Actors.Me = ada;
+
+        var issue = Created(await FileAt(h, preApproval: "none"));
+
+        Assert.Equal(PreApprovalLevels.NoneName, issue.PreApprovalOwn);
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal(PreApprovalLevels.None, row.PreApproval);
+        Assert.Equal(ada.Id, row.PreApprovalSetBy);
     }
 
     [Fact]
@@ -5605,7 +5640,7 @@ public class IssuesControllerTests
         /// <summary>
         /// Written straight to the row, the same as <see cref="PriorityAsync"/>.
         /// </summary>
-        public async Task PreApprovalAsync(string key, int level)
+        public async Task PreApprovalAsync(string key, int? level)
         {
             IssueKey.TryParse(key, out var projectKey, out var number);
             var issue = await Db.Issues.WithKey(projectKey, number).FirstAsync();

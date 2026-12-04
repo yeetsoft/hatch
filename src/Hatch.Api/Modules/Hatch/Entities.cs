@@ -1526,31 +1526,33 @@ public class EfHatchIssue
     /// own ticket in advance - and lowering from it needs the same approver,
     /// because it is undoing that act.</para>
     ///
-    /// <para>Inheritance. A level set here is live on everything beneath this
-    /// issue that sets none of its own - every child, every grandchild, down
-    /// to the first descendant that carries a level of its own, where the walk
-    /// stops. It is live, not copied: nothing is ever written onto a
-    /// descendant's own row because an ancestor's changed, and nothing is
-    /// written onto a child's row at filing because its parent happened to be
-    /// Express that day. None on the way up
-    /// is not a stop; the walk passes through it to the next ancestor, and only
-    /// a non-None row - or running out of ancestors - ends it.</para>
+    /// <para>Inheritance. Null is inherit: a level set on an ancestor is live
+    /// on everything beneath that ancestor that sets none of its own - every
+    /// child, every grandchild, down to the first descendant that carries a
+    /// level of its own, where the walk stops. It is live, not copied: nothing
+    /// is ever written onto a descendant's own row because an ancestor's
+    /// changed, and nothing is written onto a child's row at filing because
+    /// its parent happened to be Express that day. A real None is a level like
+    /// any other and stops the walk the same as Express does, so a ticket set
+    /// to None by hand opts out from under an Express or Pre-approved parent;
+    /// only inherit (null) passes through to the next ancestor.</para>
     ///
     /// <para>It is derived at read, not stored. <c>PriorityTree.EffectivePreApproval</c>
     /// walks this column live, on every <c>GetIssue</c> and every
     /// <c>SearchIssues</c>, to the nearest ancestor - including the issue
-    /// itself - whose own level is not None. Reparenting changes what an issue
+    /// itself - whose own level is set. Reparenting changes what an issue
     /// inherits at once, both ways: moved under a pre-approved epic, it reads
     /// pre-approved on the next request with no write of its own; moved back
     /// out, it reads whatever it reads next.</para>
     /// </remarks>
-    public int PreApproval { get; set; }
+    public int? PreApproval { get; set; }
 
     /// <summary>
     /// The person who set <see cref="PreApproval"/>, a bare <see cref="Guid"/>
     /// as <see cref="EfHatchProjectMember.PersonId"/> is. Null where the level
-    /// is none, or where no person set it: a level set before this was
-    /// recorded, a trunk-failure bug's and a changelog task's. A level found on
+    /// is inherit, or where no person set it: a level set before this was
+    /// recorded, a trunk-failure bug's and a changelog task's. A real None records
+    /// its setter like any other level. A level found on
     /// an ancestor in another project is honoured only while this person could
     /// set the same level on the descendant (<see cref="SetterAuthority"/>);
     /// inside its own project it is honoured with or without one.
