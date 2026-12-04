@@ -235,16 +235,26 @@ jobs:
   #
   # Every e2e class is in one xUnit collection (QuartzSchedulerCollection: the
   # Quartz log provider is static, one per process), so the classes of one
-  # process run one after another. The speed comes from more processes: the
-  # Test step deals the sorted list of classes round-robin into E2E_SHARDS
-  # groups and runs one `dotnet test` for each, side by side. A standard runner
-  # on a public repository has 4 vCPUs. The processes do not meet: each makes
-  # its own scratch databases from its own template, named with its process id
-  # (MinimalDatabases), and binds its own Kestrel port (port 0). It stays one
-  # job, so the check and the `ci` gate below keep the name they have.
+  # process run one after another. The speed comes from more processes, but
+  # four of them on one standard runner's 4 vCPUs did not clear the 6 minute
+  # bar - measured at 19 minutes, with crashes and hangs under the
+  # contention - so this is two runners instead, a matrix of two, each with
+  # its own 4 vCPUs running two `dotnet test` processes side by side. The two
+  # runners do not meet: the Test step deals the sorted list of classes
+  # round-robin into E2E_SHARDS groups, and each matrix job runs the groups
+  # whose index shares its own remainder mod 2. Within a job the processes do
+  # not meet either: each makes its own scratch databases from its own
+  # template, named with its process id (MinimalDatabases), and binds its own
+  # Kestrel port (port 0). The matrix keeps the job id `e2e`, so `needs: e2e`
+  # below still waits for both, and the merge train's own build read
+  # (Forge.Classify) asks every check run for the commit, not one by name.
   e2e:
-    timeout-minutes: 30
+    timeout-minutes: 12
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1]
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble
       options: --ipc=host
@@ -255,8 +265,8 @@ jobs:
       # needs nothing from containers/hatch-db. A job in a container reaches its
       # service by the service's label, not by localhost.
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
-      # How many `dotnet test` processes the Test step starts, and how many
-      # trx files the step after it expects.
+      # How many `dotnet test` processes the two matrix jobs start between
+      # them, and how many trx files the step after it expects from this one.
       E2E_SHARDS: 4
     services:
       postgres:
@@ -326,15 +336,19 @@ jobs:
       # The classes come from one listing, sorted, so every shard is cut from the
       # same list and a new class lands in one of them with no edit here. Each
       # class in a filter ends in a dot, so a class whose name starts another's
-      # is not run twice. Every shard is waited for, not just the first to fail,
-      # so the log shows every failure; its lines carry the shard's number.
+      # is not run twice. This job only takes the shards whose index shares its
+      # own matrix group mod 2, so the two matrix jobs between them cover every
+      # shard and never run the same one. Every shard is waited for, not just
+      # the first to fail, so the log shows every failure; its lines carry the
+      # shard's number.
       - name: Test
-        timeout-minutes: 15
+        timeout-minutes: 7
         shell: bash
         run: |
           set -uo pipefail
           project=src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
           results="${{ runner.temp }}/test-results"
+          group=${{ matrix.group }}
 
           # `--list-tests` prints each case indented four spaces, as
           # Namespace.Class.Method, with theory arguments in parentheses. Drop the
@@ -350,10 +364,11 @@ jobs:
             echo "No e2e classes were listed."
             exit 1
           fi
-          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards"
+          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards, group $group of 2"
 
           pids=()
           for ((i = 0; i < E2E_SHARDS; i++)); do
+            if ((i % 2 != group)); then continue; fi
             filter=$(awk -v n="$E2E_SHARDS" -v i="$i" \
               '(NR - 1) % n == i { printf "%sFullyQualifiedName~%s.", sep, $0; sep = "|" }' \
               <<<"$classes")
@@ -382,9 +397,10 @@ jobs:
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
-      # passed. So read the counters of every shard: at least one case passed,
-      # and every case the filters matched is one of them. A red Test step has
-      # already failed the job, so this one only runs after a clean exit.
+      # passed. So read the counters of every shard this job ran: at least one
+      # case passed, and every case the filters matched is one of them. A red
+      # Test step has already failed the job, so this one only runs after a
+      # clean exit.
       - name: Check that the cases ran, and passed
         shell: bash
         run: |
@@ -399,8 +415,8 @@ jobs:
             passed=$((passed + $(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')))
             files=$((files + 1))
           done
-          if [ "$files" -ne "$E2E_SHARDS" ]; then
-            echo "Expected $E2E_SHARDS trx files and found $files."
+          if [ "$files" -ne "$((E2E_SHARDS / 2))" ]; then
+            echo "Expected $((E2E_SHARDS / 2)) trx files and found $files."
             exit 1
           fi
           if [ "$passed" -lt 1 ] || [ "$passed" -ne "$total" ]; then
@@ -410,12 +426,14 @@ jobs:
 
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
-      # green run leaves nothing worth keeping.
+      # green run leaves nothing worth keeping. The matrix group is in the name
+      # since both run in the same workflow run, and upload-artifact refuses two
+      # uploads sharing a name there.
       - name: Upload evidence
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-evidence
+          name: e2e-evidence-${{ matrix.group }}
           path: |
             src/Hatch.Api.Tests/TestResults/e2e/
             ${{ runner.temp }}/test-results
@@ -428,7 +446,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: scope-control-screenshots
+          name: scope-control-screenshots-${{ matrix.group }}
           path: src/Hatch.Api.Tests/TestResults/e2e/ScopeControl*/*.png
           if-no-files-found: ignore
 
@@ -441,7 +459,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ambition-page-screenshots
+          name: ambition-page-screenshots-${{ matrix.group }}
           path: src/Hatch.Api.Tests/TestResults/e2e/Ambition*/*.png
           if-no-files-found: ignore
 
