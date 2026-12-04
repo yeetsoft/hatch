@@ -230,6 +230,9 @@ public sealed class IssueCommands(Cli cli)
         // Said only where the issue declared it finished with no code.
         if (issue.NoCode is { Length: > 0 } noCode) cli.Say.Line($"no code:      {noCode}");
 
+        // Said only where the issue is marked a stopgap.
+        if (StopgapCommand.Draw(issue) is { } stopgap) cli.Say.Line(stopgap);
+
         // Said only where the issue came from outside, each clause left out
         // where the record holds none of it.
         if (issue.Contribution is { } contribution) cli.Say.Line(Contribution(contribution));

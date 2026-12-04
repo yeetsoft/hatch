@@ -474,6 +474,145 @@ public class DispatchTests
         Assert.Null(RowFor(unjudged, issue).Blocked);
     }
 
+    // ---- A stopgap with no cause is not carried by express ----
+
+    [Fact]
+    public async Task ScanAsync_AnExpressStopgapWithNoCause_IsNotAHop_AndWaitsOnAPerson()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "buys time", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.MarkStopgapAsync(issue);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.False(RowFor(scan, issue).Hop);
+        Assert.Null(RowFor(scan, issue).HopKind);
+        Assert.Equal("a stopgap with no cause issue - a person approves the plan", RowFor(scan, issue).Blocked);
+        Assert.Equal(Stopgap.Sentence, RowFor(scan, issue).Blocked);
+        Assert.Equal(BlockedKinds.Person, RowFor(scan, issue).BlockedKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnExpressStopgapWithACause_IsCarriedAsBefore()
+    {
+        var h = await NewAsync();
+        var cause = await h.FileAsync("story", "the real fix", h.Review);
+        var issue = await h.FileAsync("story", "buys time", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.MarkStopgapAsync(issue, cause);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.True(RowFor(scan, issue).Hop);
+        Assert.Equal(HopKinds.Express, RowFor(scan, issue).HopKind);
+        Assert.Null(RowFor(scan, issue).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AClearedStopgap_IsCarriedAsBefore()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "buys time", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.MarkStopgapAsync(issue);
+        issue.Stopgap = null;
+        await h.Db.SaveChangesAsync();
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Express, RowFor(scan, issue).HopKind);
+        Assert.Null(RowFor(scan, issue).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnUnmarkedExpressIssue_IsCarriedAsBefore()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "ordinary", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Express, RowFor(scan, issue).HopKind);
+        Assert.Null(RowFor(scan, issue).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AStopgapWithNoCauseBelowExpress_SaysNothingAboutTheStopgap()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "buys time", h.Todo);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.MarkStopgapAsync(issue);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, issue).HopKind);
+        Assert.NotEqual(Stopgap.Sentence, RowFor(scan, issue).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AStopgapWithNoCauseInAColumnThatDoesNotSkip_SaysNothingAboutTheStopgap()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "buys time", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.MarkStopgapAsync(issue);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.NotEqual(Stopgap.Sentence, RowFor(scan, issue).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AStoryUnderARunningEpic_StillHopsByTheUnderArm_WhateverItsStopgap()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        await h.TickExpressSkipsAsync(h.Todo);
+        var epic = await h.FileAsync("epic", "running", h.InProgress);
+        var story = await h.FileAsync("story", "S", h.Todo, parentId: epic.Id);
+        await h.ExpressAsync(story);
+        await h.MarkStopgapAsync(story);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Under, RowFor(scan, story).HopKind);
+        Assert.Null(RowFor(scan, story).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AStopgapWhoseExpressLevelWasPassedOver_AddsNoPassedOverSentence()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        await h.TickExpressSkipsAsync(h.Todo);
+
+        async Task<EfHatchIssue> TaskUnder()
+        {
+            var epic = await h.FileAsync("epic", "E", h.Todo, projectId: other);
+            await h.SetLevelAsync(epic, PreApprovalLevels.Express, Guid.NewGuid());
+            var story = await h.FileAsync("story", "S", h.InProgress, parentId: epic.Id);
+            return await h.FileAsync("task", "T", h.Todo, parentId: story.Id);
+        }
+
+        var plain = await TaskUnder();
+        var stopgap = await TaskUnder();
+        await h.MarkStopgapAsync(stopgap);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Contains("not honoured in AER", RowFor(scan, plain).Blocked);
+        Assert.Null(RowFor(scan, stopgap).HopKind);
+        Assert.DoesNotContain("not honoured", RowFor(scan, stopgap).Blocked ?? "");
+        Assert.NotEqual(Stopgap.Sentence, RowFor(scan, stopgap).Blocked);
+    }
+
     [Fact]
     public async Task ScanAsync_AnEpicUnderARunningAmbition_IsCarriedByTheEpicHop()
     {
@@ -4567,6 +4706,14 @@ public class DispatchTests
         public async Task ExpressAsync(EfHatchIssue issue)
         {
             issue.PreApproval = PreApprovalLevels.Express;
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>Marks the issue a stopgap, straight on its row, with <paramref name="cause"/> linked where one is given.</summary>
+        public async Task MarkStopgapAsync(EfHatchIssue issue, EfHatchIssue? cause = null)
+        {
+            issue.Stopgap = "retry until it passes";
+            issue.StopgapCauseId = cause?.Id;
             await Db.SaveChangesAsync();
         }
 

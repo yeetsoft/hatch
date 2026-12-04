@@ -153,18 +153,6 @@ public class ReportPrinterTests(ITestOutputHelper output)
         }
     }
 
-    private static async Task<IBrowser> LaunchAsync(IPlaywright playwright)
-    {
-        try
-        {
-            return await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        }
-        catch (PlaywrightException e) when (e.Message.Contains("Executable doesn't exist", StringComparison.Ordinal))
-        {
-            throw new SkipException("Chromium is not installed for Playwright: run `make browsers`");
-        }
-    }
-
     /// <summary>
     /// Skips the case where no Chromium is installed (CI's api job has none, and
     /// builds no SPA either), then fails it where one is but the bundle is not built:
@@ -173,8 +161,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
     /// </summary>
     private static async Task RequireChromiumAndBundleAsync()
     {
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await LaunchAsync(playwright);
+        await SharedBrowsers.BrowserAsync();
         AssertBundleBuilt();
     }
 
@@ -184,8 +171,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         Directory.CreateDirectory(Artifacts());
         var path = Path.Combine(Artifacts(), $"{name}.png");
 
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await LaunchAsync(playwright);
+        var browser = await SharedBrowsers.BrowserAsync();
         await using var context = await browser.NewContextAsync(new() { TimezoneId = "UTC", Locale = "en-US", ViewportSize = new() { Width = PaperWidth, Height = 1056 } });
         await new PrintSandbox(Bundle(), (logs ?? new CapturedLogs()).CreateLogger("sandbox")).InstallAsync(context, report.Images);
         await context.AddInitScriptAsync(ReportPrinter.InitScript(report));
@@ -409,8 +395,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         Directory.CreateDirectory(Artifacts());
         var path = Path.Combine(Artifacts(), $"{name}.png");
 
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await LaunchAsync(playwright);
+        var browser = await SharedBrowsers.BrowserAsync();
         await using var context = await browser.NewContextAsync(new() { TimezoneId = "UTC", Locale = "en-US", ViewportSize = new() { Width = PaperWidth, Height = 1056 } });
         await new PrintSandbox(Bundle(), new CapturedLogs().CreateLogger("sandbox")).InstallAsync(context);
         await context.AddInitScriptAsync(ReportPrinter.InitScript(report));
@@ -453,8 +438,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         await RequireChromiumAndBundleAsync();
 
         var logs = new CapturedLogs();
-        using var playwright = await Playwright.CreateAsync();
-        await using var browser = await LaunchAsync(playwright);
+        var browser = await SharedBrowsers.BrowserAsync();
         await using var context = await browser.NewContextAsync();
         await new PrintSandbox(Bundle(), logs.CreateLogger("sandbox")).InstallAsync(context);
         await context.AddInitScriptAsync(ReportPrinter.InitScript(EmptyReport()));

@@ -48,6 +48,10 @@ test: test-api test-hatch test-web
 # suite takes well under one.
 API_TEST_CLAMP = --blame-hang-timeout 2m --blame-hang-dump-type mini
 
+# What `make test-e2e` narrows to: a fragment of the fully qualified test name,
+# so `make test-e2e E2E_FILTER=E2e.Board` runs only the board classes.
+E2E_FILTER ?= E2e
+
 test-api:
 	dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP)
 
@@ -191,7 +195,7 @@ test-e2e: db
 	set -e; \
 	(cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci && npm run build -w apps/hatch && npm run build -w apps/chrome); \
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
-		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP) --filter "FullyQualifiedName~E2e"'
+		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP) --filter "FullyQualifiedName~$(E2E_FILTER)"'
 
 # One `npm ci` at the workspace root, then each app in turn. The apps are still
 # named one at a time rather than run with `--workspaces` so that the "==>" line

@@ -88,6 +88,7 @@ public static class IssueProjection
         // The issues they were filed from are read in the same query, for the
         // same reason.
         var parentIds = issues.Select(i => i.ParentId).Concat(issues.Select(i => i.FiledFromId))
+            .Concat(issues.Select(i => i.StopgapCauseId))
             .OfType<long>().Distinct().ToList();
         var parentRows = await db.Issues.AsNoTracking()
             .Where(i => parentIds.Contains(i.Id))
@@ -334,7 +335,9 @@ public static class IssueProjection
                 TitleLevel: TitleLevels.Name(issue.TitleLevel),
                 TitleStandIn: issue.TitleStandIn,
                 LeftWholeReason: issue.LeftWholeReason,
-                LeftWholeName: issue.LeftWholeName);
+                LeftWholeName: issue.LeftWholeName,
+                Stopgap: issue.Stopgap,
+                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null);
         });
     }
 

@@ -232,6 +232,12 @@ public class HatchContext : DbContext, IModuleContext
             .OnDelete(DeleteBehavior.SetNull);
         issue.HasIndex(i => i.FiledFromId);
 
+        issue.HasOne(i => i.StopgapCause)
+            .WithMany()
+            .HasForeignKey(i => i.StopgapCauseId)
+            .OnDelete(DeleteBehavior.SetNull);
+        issue.HasIndex(i => i.StopgapCauseId);
+
         // The claim heartbeat's one cheap question - is any open issue at
         // emergency level - reads only these rows (Preemption), so the index
         // holds only them: nearly every issue is normal and has no entry.

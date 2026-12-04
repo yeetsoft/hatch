@@ -1145,6 +1145,8 @@ public record IssueClaimDto(
 /// beside <c>unknown_writer</c> and <c>shared_name</c>, null beside the other
 /// two reasons and wherever <paramref name="LeftWholeReason"/> is null.
 /// </param>
+/// <param name="Stopgap">Why this issue's plan only buys time, or null where it is not marked a stopgap - see <see cref="EfHatchIssue.Stopgap"/>. Trailing and defaulted for the reason <paramref name="OpenQuestions"/> is.</param>
+/// <param name="StopgapCauseKey">The key of the issue that fixes the cause this stopgap covers, or null where none is linked - see <see cref="EfHatchIssue.StopgapCauseId"/>.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1236,7 +1238,9 @@ public record IssueDto(
     string? TitleLevel = null,
     bool? TitleStandIn = null,
     string? LeftWholeReason = null,
-    string? LeftWholeName = null)
+    string? LeftWholeName = null,
+    string? Stopgap = null,
+    string? StopgapCauseKey = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -3514,6 +3518,23 @@ public record NoCodeRequest(string? Reason)
     /// rather than on the entity because both sides of the wire need it.
     /// </summary>
     public const int MaxLength = 200;
+}
+
+/// <summary>
+/// An issue's mark that its plan only buys time, and the issue that fixes the
+/// cause. Empty or whitespace clears both; an absent or null reason is
+/// refused, so clearing is something the caller says. A cause with no reason is
+/// refused.
+/// </summary>
+/// <param name="Reason">What the stopgap is. Trimmed before it is stored.</param>
+/// <param name="CauseKey">The key of the issue that fixes the cause, in the same priority as this one; null or empty leaves the stopgap with no cause.</param>
+public record StopgapRequest(string? Reason, string? CauseKey = null)
+{
+    /// <summary>
+    /// The longest reason the server will accept, measured after trimming. Here
+    /// rather than on the entity because both sides of the wire need it.
+    /// </summary>
+    public const int MaxLength = 500;
 }
 
 /// <summary>
