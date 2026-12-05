@@ -89,6 +89,7 @@ public class ScopeRouteMatrixTests
     private const string RunnerAdmin = "runner administration and heartbeats; the claims a runner holds are HA-2389's";
     private const string NamesTheCaller = "names the caller and nothing else";
     private const string Ha2388 = "HA-2388";
+    private const string ListsAreNoScopes = "a list is no part of any scope; the routes that take one are held in ScopeListMatrixTests and ListsControllerTests";
 
     /// <summary>
     /// The routes that name no project and return none of one's rows, each with
@@ -126,6 +127,11 @@ public class ScopeRouteMatrixTests
         ("LocalModelsController.CreateLocalModel", LocalModelsAreTheHouses),
         ("LocalModelsController.DeleteLocalModel", LocalModelsAreTheHouses),
         ("LocalModelsController.GetLocalModels", LocalModelsAreTheHouses),
+        ("ListsController.CreateList", ListsAreNoScopes),
+        ("ListsController.DeleteList", ListsAreNoScopes),
+        ("ListsController.GetList", ListsAreNoScopes),
+        ("ListsController.GetLists", ListsAreNoScopes),
+        ("ListsController.PatchList", ListsAreNoScopes),
         ("MeController.GetMe", NamesTheCaller),
         ("MeChatController.ConfirmLink", MeChatNamesNoProject),
         ("MeChatController.DeleteLink", MeChatNamesNoProject),
@@ -239,14 +245,14 @@ public class ScopeRouteMatrixTests
 
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
-    private static Req Send(HttpMethod method, string path, object? body = null) =>
+    internal static Req Send(HttpMethod method, string path, object? body = null) =>
         new(method, path, body is null ? null : JsonSerializer.Serialize(body, Json));
 
-    private static Req Get(string path) => new(HttpMethod.Get, path);
-    private static Req Post(string path, object? body = null) => Send(HttpMethod.Post, path, body);
-    private static Req Put(string path, object? body = null) => Send(HttpMethod.Put, path, body);
-    private static Req Patch(string path, object? body = null) => Send(HttpMethod.Patch, path, body);
-    private static Req Delete(string path) => new(HttpMethod.Delete, path);
+    internal static Req Get(string path) => new(HttpMethod.Get, path);
+    internal static Req Post(string path, object? body = null) => Send(HttpMethod.Post, path, body);
+    internal static Req Put(string path, object? body = null) => Send(HttpMethod.Put, path, body);
+    internal static Req Patch(string path, object? body = null) => Send(HttpMethod.Patch, path, body);
+    internal static Req Delete(string path) => new(HttpMethod.Delete, path);
 
     /// <summary>The JSON property paths of a body, values ignored, sorted; a body that is not JSON has none.</summary>
     internal static List<string> BodyShape(string body)
@@ -281,9 +287,9 @@ public class ScopeRouteMatrixTests
         }
     }
 
-    private static Probe Lookup(Func<Target, Req> build) => new(Kind.Lookup, [build]);
+    internal static Probe Lookup(Func<Target, Req> build) => new(Kind.Lookup, [build]);
 
-    private static Probe Rows(bool listsText, params Func<Target, Req>[] builds) => new(Kind.List, builds) { ListsText = listsText };
+    internal static Probe Rows(bool listsText, params Func<Target, Req>[] builds) => new(Kind.List, builds) { ListsText = listsText };
 
     /// <summary>The first eight bytes of a PNG, which is all the logo upload reads to tell what it was sent.</summary>
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];

@@ -25,8 +25,17 @@ public sealed class ScopeResolutionFilter : IAsyncActionFilter
     {
         if (context.ActionDescriptor is ControllerActionDescriptor { ControllerTypeInfo.Namespace: { } ns }
             && ns == ModuleNamespace)
-            await context.HttpContext.RequestServices.GetRequiredService<ICallerScope>()
-                .ResolveAsync(context.HttpContext.RequestAborted);
+        {
+            var services = context.HttpContext.RequestServices;
+            var ct = context.HttpContext.RequestAborted;
+            await services.GetRequiredService<ICallerScope>().ResolveAsync(ct);
+
+            // A route that asks for lists is let through to the caller's own, and
+            // to no other. Read after the scope, and never from it.
+            if (context.ActionDescriptor.EndpointMetadata.OfType<TakesListsAttribute>().Any())
+                services.GetRequiredService<RequestScope>().AllowedLists =
+                    await services.GetRequiredService<ListMemberships>().IdsAsync(ct);
+        }
 
         await next();
     }

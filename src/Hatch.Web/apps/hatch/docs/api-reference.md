@@ -199,6 +199,28 @@ A runner's `Under` is checked the same way: it must name an issue the caller
 can see, so a hidden issue and a missing one both answer `404`.
 `ScopeRouteMatrixTests` asks every Hatch route this, as a person and as a key.
 
+## Lists
+
+A list is a project of kind `list`, made by a person who becomes its owner and
+is the only one who sees it. These five routes are the only ones that ask for
+lists, and they let the caller through to the lists they are a member of and to
+no others. Scope does not reach a list: a person scoped to `none` still sees
+their own, and a person scoped to `all` sees nobody else's. To a person who is
+not a member, an admin included, and to every key, a list does not exist: each
+`/lists/{key}` route answers `404`, the same as for a key no list has, and
+`GET /lists` answers `[]`. Everything else hides a list, from its owner too:
+`/projects`, `/board`, `/search` and `/plan` name none, and the routes under
+`/projects/{id}` answer `404` for a list's id.
+See [Lists and todos](lists-and-todos).
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/lists` | key | The lists the caller is a member of, A to Z by key: `[{ key, name, createdAt, members, myRole }]`, `members` being `[{ personId, name, role }]`. A key, and a person with no list, get `[]` |
+| POST | `/lists` | **person** | `{ key, name }` makes a list and makes the caller its owner; `201` with the list. The key and the name follow a project's rules, with the same sentences saying "list": `400` for a bad key, a missing name or one over 120 characters, `409` where a list or a board project holds the key. A key, and a program with no key, are refused with `403`; with the wall off the local person makes one |
+| GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
+| PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
+| DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
+
 ## Chat
 
 The chat workspaces Hatch is connected to, the projects each is bound to, the

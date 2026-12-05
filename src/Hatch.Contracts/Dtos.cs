@@ -135,6 +135,19 @@ public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, b
 /// <summary>One person's role on a project, as every client reads it back.</summary>
 public record ProjectMemberDto(Guid PersonId, string Name, string Role);
 
+/// <summary>
+/// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
+/// </summary>
+/// <param name="Key">The list's key, upper case, in the same namespace as a board project's.</param>
+/// <param name="MyRole">The caller's own role on the list - <c>owner</c> until others can be added.</param>
+public record ListDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOnlyList<ProjectMemberDto> Members, string MyRole);
+
+/// <summary>A new list: its key and its name, both required, under the rules a project's follow.</summary>
+public record ListCreateRequest(string? Key, string? Name);
+
+/// <summary>A rename, a rekey, or both. A field left out is left alone.</summary>
+public record ListPatchRequest(string? Name = null, string? Key = null);
+
 /// <summary>A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else.</summary>
 public record ProjectMemberWriteRequest(string Role);
 
