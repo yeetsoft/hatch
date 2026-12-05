@@ -155,6 +155,60 @@ public class RootMountTests(RootMountFixture fixture) : IClassFixture<RootMountF
         Assert.Contains("immutable", response.Headers.CacheControl?.ToString());
     }
 
+    /// <summary>HA-3013: Peck answers at <c>/peck/</c> from its own mount, and a deep link under it is Peck's page, never the board's.</summary>
+    [SkippableTheory]
+    [InlineData("/peck/")]
+    [InlineData("/peck/lists/FERN")]
+    public async Task PeckServesItsOwnIndexAtItsMount(string path)
+    {
+        fixture.SkipIfUnavailable();
+        var response = await fixture.Client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Peck's index.html", await response.Content.ReadAsStringAsync());
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
+    [SkippableFact]
+    public async Task APeckAssetIsServedImmutableFromItsMount()
+    {
+        fixture.SkipIfUnavailable();
+        var response = await fixture.Client.GetAsync("/peck/assets/peck-ABC123.js");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("// peck", await response.Content.ReadAsStringAsync());
+        Assert.Contains("immutable", response.Headers.CacheControl?.ToString());
+    }
+
+    [SkippableTheory]
+    [InlineData("/apps/peck", "/peck/")]
+    [InlineData("/apps/peck/", "/peck/")]
+    [InlineData("/apps/peck?x=1", "/peck/?x=1")]
+    [InlineData("/apps/peck/lists/FERN", "/peck/lists/FERN")]
+    [InlineData("/apps/peck/lists/FERN?x=1", "/peck/lists/FERN?x=1")]
+    [InlineData("/apps/peck/assets/peck-ABC123.js", "/peck/assets/peck-ABC123.js")]
+    [InlineData("/peck", "/peck/")]
+    [InlineData("/peck?x=1", "/peck/?x=1")]
+    public async Task AnAddressBesidePeckRedirectsPermanently_QueryStringIntact(string from, string to)
+    {
+        fixture.SkipIfUnavailable();
+        var response = await fixture.NoRedirectClient.GetAsync(from);
+
+        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+        Assert.Equal(to, response.Headers.Location?.OriginalString);
+    }
+
+    /// <summary>The same guarantee as the sign-in shell's, for Peck's old prefix.</summary>
+    [SkippableFact]
+    public async Task ATraversalInsideTheOldPeckPrefixNeverStartsADoubleSlash()
+    {
+        fixture.SkipIfUnavailable();
+        var response = await fixture.NoRedirectClient.GetAsync("/apps/peck//x.example");
+
+        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
+        Assert.StartsWith("/peck/", response.Headers.Location?.OriginalString);
+    }
+
     [SkippableFact]
     public async Task TheRunnerBinaryIsUnreachableThroughTheBoardsMount()
     {
@@ -249,8 +303,8 @@ public sealed class RootMountFixture : IAsyncLifetime
     /// A fresh scratch content root, named for this run so parallel runs
     /// never collide: a scratch wwwroot/apps/hatch (index.html, a hashed
     /// asset, the manifest), wwwroot/apps/auth (the sign-in shell's index.html
-    /// and a hashed asset) and wwwroot/hatch-runner (the one binary
-    /// RunnerController serves).
+    /// and a hashed asset), wwwroot/apps/peck (the same pair for Peck) and
+    /// wwwroot/hatch-runner (the one binary RunnerController serves).
     /// </summary>
     private static string WriteContentRoot()
     {
@@ -270,6 +324,11 @@ public sealed class RootMountFixture : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(signIn, "assets"));
         File.WriteAllText(Path.Combine(signIn, "index.html"), "the sign-in shell's index.html");
         File.WriteAllText(Path.Combine(signIn, "assets", "shell-ABC123.js"), "// shell");
+
+        var peck = Path.Combine(root, "wwwroot", "apps", "peck");
+        Directory.CreateDirectory(Path.Combine(peck, "assets"));
+        File.WriteAllText(Path.Combine(peck, "index.html"), "Peck's index.html");
+        File.WriteAllText(Path.Combine(peck, "assets", "peck-ABC123.js"), "// peck");
 
         return root;
     }

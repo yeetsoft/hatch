@@ -178,7 +178,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [auth, chrome, hatch, site]
+        app: [auth, chrome, hatch, peck, site]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -304,19 +304,26 @@ jobs:
         working-directory: src/Hatch.Web
         run: npm run build -w apps/chrome
 
+      # Peck's page, which PeckRendersTests opens.
+      - name: Build the Peck bundle
+        timeout-minutes: 2
+        working-directory: src/Hatch.Web
+        run: npm run build -w apps/peck
+
       - name: Restore
         timeout-minutes: 2
         run: dotnet restore src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
 
       # The test project, which pulls Hatch.Api in with it; the Cli suite is the
-      # api job's business. The auth target runs before every build and would
-      # build an SPA this job never serves.
+      # api job's business. The auth, chrome and Peck targets run before every
+      # build: this job never serves the sign-in shell, and the other two
+      # bundles are built above.
       - name: Build
         timeout-minutes: 5
         run: |
           dotnet build src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
             --no-restore --configuration Release \
-            -p:SkipAuthBuild=true -p:SkipChromeBuild=true
+            -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true
 
       # After the build, because the installer is copied beside the test binary
       # by the Playwright package itself. Chromium and WebKit, as `make

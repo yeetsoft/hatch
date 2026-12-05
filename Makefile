@@ -182,7 +182,8 @@ browsers:
 # has none, and the smoke fails by design without one - then runs only
 # Hatch.Api.Tests.E2e. It proves a real browser can load the board against the
 # real API. `make test-api-db` runs these among everything else; this is the
-# short loop for them.
+# short loop for them. It builds the chrome and Peck bundles too, for the cases
+# that open Swagger UI and Peck's page.
 #
 # Uses test-api-db's database, so `make db` first (the dependency does it) and
 # `make browsers` once per machine; each process makes its own scratch databases
@@ -193,7 +194,7 @@ browsers:
 test-e2e: db
 	bash -c 'export NVM_DIR="$$HOME/.nvm"; [ -s "$$NVM_DIR/nvm.sh" ] && \. "$$NVM_DIR/nvm.sh"; \
 	set -e; \
-	(cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci && npm run build -w apps/hatch && npm run build -w apps/chrome); \
+	(cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci && npm run build -w apps/hatch && npm run build -w apps/chrome && npm run build -w apps/peck); \
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
 		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP) --filter "FullyQualifiedName~$(E2E_FILTER)"'
 
@@ -204,7 +205,7 @@ test-web:
 	bash -c 'export NVM_DIR="$$HOME/.nvm"; [ -s "$$NVM_DIR/nvm.sh" ] && \. "$$NVM_DIR/nvm.sh"; \
 	set -e; \
 	cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci; \
-	for app in auth chrome hatch site; do \
+	for app in auth chrome hatch peck site; do \
 		echo "==> $$app"; \
 		npm run lint -w apps/$$app && npm run test --if-present -w apps/$$app && npm run build -w apps/$$app; \
 	done'
