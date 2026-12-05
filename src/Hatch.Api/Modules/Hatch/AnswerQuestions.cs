@@ -52,7 +52,7 @@ public static class AnswerQuestions
         // a project the caller cannot see still stands beneath the ambition. What
         // leaves is a key, a title and a question, and only to a caller who is
         // dispatched the ambition.
-        var open = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+        var open = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question)
             .Where(c => c.Level == QuestionLevels.BuildName || c.Level == QuestionLevels.MergeName)
             .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id))
@@ -74,7 +74,7 @@ public static class AnswerQuestions
         if (beneath.Count == 0) return found;
 
         var ids = beneath.Select(x => (long?)x.Question.Id).ToList();
-        var answered = (await db.WorkLog.IgnoreQueryFilters().AsNoTracking()
+        var answered = (await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(w => w.Outcome == ClaimOutcomes.Worked && ids.Contains(w.QuestionId))
                 .Select(w => w.QuestionId)
                 .ToListAsync(ct))
