@@ -94,6 +94,6 @@ that needs a native app, which this isn't. A link tapped in another app
 always opens Safari, installed or not; Hatch itself is only ever reached by
 tapping its own icon.
 
-Installing claims every path on Hatch's origin: the manifest's `scope` is `/`,
-the whole origin, which is right when Hatch is the only thing on it, as it is
-in the stack this page starts from, and worth knowing if it ever isn't.
+Installing Hatch claims every path on its origin: the manifest's `scope` is
+`/`, the whole address. [Peck](peck) lives under it, at `/peck/`, with a
+manifest of its own, and [installs on its own](peck#install-it).

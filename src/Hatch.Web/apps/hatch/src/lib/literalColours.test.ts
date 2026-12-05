@@ -66,6 +66,16 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
     reason: 'the icon egg, fetched outside any document',
   },
   {
+    file: 'packages/ui/src/brand/peckMark.ts',
+    literal: '#ff5a1f',
+    reason: "Peck's icon tile and tick, fetched outside any document",
+  },
+  {
+    file: 'packages/ui/src/brand/peckMark.ts',
+    literal: '#14120f',
+    reason: "Peck's icon egg, fetched outside any document",
+  },
+  {
     file: 'apps/hatch/src/design/pages/ProjectMarkPage.tsx',
     literal: '#7a5cff',
     reason: 'a sample project colour - operator data',

@@ -15,3 +15,18 @@ Peck opens for the person at the machine, or offers **Sign in** if Hatch cannot
 tell who is at the browser.
 
 So far Peck only shows your name.
+
+## Install it
+
+Peck installs as an app of its own, named Peck, with its own icon: an egg with
+a tick on it, on orange. It sits beside Hatch, and installing one does not
+install the other.
+
+**Android, Chrome.** Open `<your-hatch-origin>/peck/`, sign in if asked, then
+menu (⋮) → **Install app**.
+
+**iPhone, Safari.** Open the same address, then Share → **Add to Home Screen**.
+Sign in if asked.
+
+**Desktop, Chrome or Edge.** Open the same address and use the install icon at
+the right of the address bar.

@@ -2,6 +2,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.DependencyInjection;
+using System.Text.Json;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -12,6 +13,10 @@ namespace Hatch.Api.Tests.E2e;
 /// refresh. The wall is off, so the person is the one at the machine. Run at
 /// the desktop viewport in Chromium and at the <c>iPhone 14 Pro</c> profile in
 /// WebKit.
+///
+/// <para>HA-3016's too: the built page names an install manifest and icons, and
+/// every one of them is served under <c>/peck/</c>. Whether a browser then
+/// offers the install is not something a headless one shows.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckRendersTests(ITestOutputHelper output)
@@ -26,6 +31,33 @@ public class PeckRendersTests(ITestOutputHelper output)
     private const string SignIn = "a:text-is(\"Sign in\")";
 
     private static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
+
+    /// <summary>
+    /// Runs in the page: fetches what the page's own head links, and every icon
+    /// its manifest names. The type is read beside the status because a missing
+    /// file under the mount can still answer 200, with Peck's page.
+    /// </summary>
+    private const string FetchInstallFilesScript = """
+        async () => {
+          const href = (rel) => document.querySelector(`link[rel="${rel}"]`)?.getAttribute('href') ?? `no ${rel} link`;
+          const manifest = href('manifest');
+          const icons = (await (await fetch(manifest)).json()).icons.map((icon) => icon.src);
+          return Promise.all([manifest, href('icon'), href('apple-touch-icon'), ...icons].map(async (url) => {
+            const response = await fetch(url);
+            return { url, status: response.status, type: (response.headers.get('content-type') ?? '').split(';')[0] };
+          }));
+        }
+        """;
+
+    private static readonly (string Url, string Type)[] InstallFiles =
+    [
+        ("/peck/manifest.webmanifest", "application/manifest+json"),
+        ("/peck/favicon.svg", "image/svg+xml"),
+        ("/peck/icons/apple-touch-icon.png", "image/png"),
+        ("/peck/icons/icon-192.png", "image/png"),
+        ("/peck/icons/icon-512.png", "image/png"),
+        ("/peck/icons/icon-512-maskable.png", "image/png"),
+    ];
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task Peck_RendersAtTheDesktopProfile() => RunAsync("PeckDesktop", "desktop", null);
@@ -75,9 +107,65 @@ public class PeckRendersTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// What Chromium itself makes of the manifest. Its installability errors are
+    /// written out and not asserted: a headless browser makes no install offer.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Peck_HasAManifestChromiumReads()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckManifest");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline);
+            AssertPeckIsBuilt();
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, "/peck/");
+            await harness.WaitForVisibleAsync(deadline, Heading);
+            var session = await harness.NewCdpSessionAsync(deadline);
+
+            var read = await deadline.BoundAsync("reading the manifest", () => session.SendAsync("Page.getAppManifest"));
+            var manifest = read!.Value;
+            output.WriteLine($"manifest: {manifest.GetProperty("url")} errors: {manifest.GetProperty("errors")}");
+            Assert.EndsWith("/peck/manifest.webmanifest", manifest.GetProperty("url").GetString());
+            Assert.Empty(manifest.GetProperty("errors").EnumerateArray());
+
+            var installability = await deadline.BoundAsync("reading the installability errors", () => session.SendAsync("Page.getInstallabilityErrors"));
+            output.WriteLine($"installability: {installability}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
     private static void AssertPeckIsBuilt() => Assert.True(
         File.Exists(E2eHarness.PeckBundleIndex()),
         $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+    private async Task AssertInstallFilesAreServedAsync(E2eHarness harness, Deadline deadline, string profileName)
+    {
+        var fetched = await harness.EvaluateAsync<JsonElement>(deadline, "fetching the install files", FetchInstallFilesScript);
+        output.WriteLine($"{profileName} install files: {fetched}");
+
+        var answers = fetched.EnumerateArray()
+            .Select(f => (f.GetProperty("url").GetString()!, f.GetProperty("status").GetInt32(), f.GetProperty("type").GetString()!))
+            .ToArray();
+        Assert.Equal(InstallFiles.Select(f => (f.Url, 200, f.Type)).ToArray(), answers);
+    }
 
     private static async Task EnrolAsync(E2eHarness harness)
     {
@@ -106,6 +194,7 @@ public class PeckRendersTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Heading);
             await harness.WaitForVisibleAsync(deadline, Name);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-{profileName}")}");
+            await AssertInstallFilesAreServedAsync(harness, deadline, profileName);
 
             await harness.GoToAsync(deadline, "/peck/lists/FERN");
             await deadline.BoundAsync("reloading the deep link", () => harness.Page!.ReloadAsync());
