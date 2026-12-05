@@ -51,6 +51,7 @@ public class ListsCleanupDatabaseTests
                 seed.Comments.Add(question);
                 seed.IssueEvents.Add(new EfHatchIssueEvent { Issue = story, Actor = "a", Kind = EfHatchIssueEvent.Created, At = Now });
                 seed.IssueEvents.Add(new EfHatchIssueEvent { Issue = epic, Actor = "a", Kind = EfHatchIssueEvent.Created, At = Now });
+                seed.ListTodayLines.Add(new EfHatchListTodayLine { Project = list, PersonId = gone, AfterTodo = story });
                 seed.Attachments.Add(new EfHatchAttachment
                 {
                     Id = Guid.NewGuid(), Bytes = [1], ContentType = "image/png", FileName = "image.png", Size = 1, Project = list, CreatedAt = Now,
@@ -85,6 +86,7 @@ public class ListsCleanupDatabaseTests
         Assert.Equal(2, await check.Comments.IgnoreQueryFilters().CountAsync());
         Assert.Equal(2, await check.IssueEvents.IgnoreQueryFilters().CountAsync());
         Assert.Equal(1, await check.Attachments.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(1, await check.ListTodayLines.IgnoreQueryFilters().CountAsync());
     }
 
     private static EfHatchIssue NewIssue(EfHatchProject list, EfHatchStatus status, int number) => new()

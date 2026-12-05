@@ -477,6 +477,7 @@ public class TodosControllerTests
         Assert.True((await s.Todos.PutTodoPlace(key, new TodoPlaceRequest(), default)).Result is NotFoundResult, $"{who}: PutTodoPlace");
         Assert.True((await s.Todos.PutTodoInbox(key, default)).Result is NotFoundResult, $"{who}: PutTodoInbox");
         Assert.True((await s.Lists.GetTodos("TODO", default)).Result is NotFoundResult, $"{who}: GetTodos");
+        Assert.True((await s.Lists.PutToday("TODO", new TodoTodayRequest(key), default)).Result is NotFoundResult, $"{who}: PutToday");
         Assert.True((await s.Lists.AddTodo("TODO", new TodoCreateRequest("t", null, null, null), default)).Result is NotFoundResult, $"{who}: AddTodo");
         Assert.True(await s.Attachments.GetAttachment(attachment, default) is NotFoundResult, $"{who}: GetAttachment");
         Assert.True(await s.Images.GetImage(attachment, default) is NotFoundResult, $"{who}: GetImage");
@@ -1373,6 +1374,314 @@ public class TodosControllerTests
 
         Assert.Equal(todosBefore, (await RankedAsync(mary)));
         Assert.Equal(new[] { "AER-1", "AER-2" }.Concat(Enumerable.Range(10, 14).Select(n => $"AER-{n}")).Append("AER-3").ToArray(), (await w.BoardOrderAsync()).ToArray());
+    }
+
+    // ---- The today line ----
+
+    private static async Task<(World World, Session Mary, string A, string B, string C)> ThreePlacedAsync()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var a = await AddAsync(mary, "a");
+        var b = await AddAsync(mary, "b");
+        var c = await AddAsync(mary, "c");
+        await PlacedAsync(mary, a.Key);
+        await PlacedAsync(mary, b.Key, after: a.Key);
+        await PlacedAsync(mary, c.Key, after: b.Key);
+        return (w, mary, a.Key, b.Key, c.Key);
+    }
+
+    /// <summary>The caller's line as text: <c>under TODO-2: TODO-1, TODO-2</c>, or <c>at the top:</c> where nothing is today.</summary>
+    private static string Line(string? after, params string[] today) =>
+        $"{(after is null ? "at the top" : $"under {after}")}: {string.Join(", ", today)}";
+
+    private static async Task<string> TodayAsync(Session s)
+    {
+        var read = Value(await s.Lists.GetTodos("TODO", default));
+        Assert.All(read.Inbox, card => Assert.False(card.Today, $"{card.Key} is in the inbox"));
+        return Line(read.TodayAfterKey, read.Ranked.Where(c => c.Today).Select(c => c.Key).ToArray());
+    }
+
+    private static async Task<string[]> TodaySetAsync(Session s) =>
+        Value(await s.Lists.GetTodos("TODO", default)).Ranked.Where(c => c.Today).Select(c => c.Key).ToArray();
+
+    private static async Task<string?> SetTodayAsync(Session s, string? after) =>
+        Value(await s.Lists.PutToday("TODO", new TodoTodayRequest(after), default)).TodayAfterKey;
+
+    private static async Task<List<(Guid Person, long After)>> LinesAsync(World w)
+    {
+        await using var db = new HatchContext(w.Options);
+        return (await db.ListTodayLines.IgnoreQueryFilters().AsNoTracking().OrderBy(l => l.Id).ToListAsync())
+            .Select(l => (l.PersonId, l.AfterTodoId)).ToList();
+    }
+
+    private static readonly string AtTheTop = Line(null);
+
+    [Fact]
+    public async Task AMember_PutsTheirLineUnderATodo_AndAtTheTop()
+    {
+        var (_, mary, a, b, c) = await ThreePlacedAsync();
+
+        Assert.Equal(b, await SetTodayAsync(mary, b));
+        Assert.Equal(Line(b, a, b), await TodayAsync(mary));
+
+        Assert.Equal(c, await SetTodayAsync(mary, $" {c.ToLowerInvariant()} "));
+        Assert.Equal(Line(c, a, b, c), await TodayAsync(mary));
+
+        Assert.Null(await SetTodayAsync(mary, ""));
+        Assert.Equal(AtTheTop, await TodayAsync(mary));
+        Assert.Null(await SetTodayAsync(mary, null));
+    }
+
+    [Fact]
+    public async Task AMemberWithNoLine_HasItAtTheTop_AndNothingIsToday()
+    {
+        var (w, mary, _, _, _) = await ThreePlacedAsync();
+
+        Assert.Equal(AtTheTop, await TodayAsync(mary));
+        Assert.Empty(await LinesAsync(w));
+
+        // Putting it at the top when it is there already writes nothing.
+        Assert.Null(await SetTodayAsync(mary, null));
+        Assert.Empty(await LinesAsync(w));
+    }
+
+    [Fact]
+    public async Task ALine_CanOnlyGoUnderAnOpenPlacedTodoOfTheList_AndARefusalWritesNothing()
+    {
+        var (w, mary, a, b, _) = await ThreePlacedAsync();
+        var waiting = await AddAsync(mary, "waiting");
+        var closed = await AddAsync(mary, "closed");
+        await PlacedAsync(mary, closed.Key);
+        Value(await mary.Todos.PutTodoState(closed.Key, new TodoStateRequest("done"), default));
+        await SetTodayAsync(mary, a);
+
+        foreach (var bad in new[] { waiting.Key, closed.Key, w.BoardIssueKey, "TODO-99", "NOPE-1", "nonsense", "TODO-" })
+            Assert.Equal("afterKey must be an open todo of this list that has been placed",
+                Refusal(await mary.Lists.PutToday("TODO", new TodoTodayRequest(bad), default)));
+
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+        Assert.Single(await LinesAsync(w));
+        Assert.Equal(b, await SetTodayAsync(mary, b));
+    }
+
+    [Fact]
+    public async Task ATodoPlacedAboveTheLine_IsToday_AndOneBelowIsNot()
+    {
+        var (_, mary, a, b, c) = await ThreePlacedAsync();
+        await SetTodayAsync(mary, b);
+
+        var above = await AddAsync(mary, "above");
+        var below = await AddAsync(mary, "below");
+        await PlacedAsync(mary, above.Key, before: a);
+        await PlacedAsync(mary, below.Key, after: c);
+
+        Assert.Equal(Line(b, above.Key, a, b), await TodayAsync(mary));
+
+        // One placed between two todos above the line is above it; one placed straight under the anchor is below it.
+        var between = await AddAsync(mary, "between");
+        await PlacedAsync(mary, between.Key, after: a, before: b);
+        Assert.Contains(between.Key, await TodaySetAsync(mary));
+        var under = await AddAsync(mary, "under");
+        await PlacedAsync(mary, under.Key, after: b, before: c);
+        Assert.DoesNotContain(under.Key, await TodaySetAsync(mary));
+        Assert.DoesNotContain(below.Key, await TodaySetAsync(mary));
+    }
+
+    [Fact]
+    public async Task AnInboxTodo_IsNeverToday()
+    {
+        var (_, mary, a, b, c) = await ThreePlacedAsync();
+        await SetTodayAsync(mary, c);
+
+        Value(await mary.Todos.PutTodoInbox(a, default));
+
+        var today = await TodaySetAsync(mary);
+        Assert.Equal([b, c], today);
+        Assert.DoesNotContain(a, today);
+    }
+
+    [Fact]
+    public async Task EachMember_HoldsTheirOwnLine_AndReadsOnlyThat()
+    {
+        var (w, mary, a, b, c) = await ThreePlacedAsync();
+        await w.AddMemberAsync(w.Joe);
+        var joe = await w.OpenAsync(w.Joe);
+
+        await SetTodayAsync(mary, a);
+        Assert.Equal(AtTheTop, await TodayAsync(joe));
+
+        await SetTodayAsync(joe, c);
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+        Assert.Equal(Line(c, a, b, c), await TodayAsync(joe));
+
+        // Mary moving hers leaves Joe's alone, and the other way about.
+        await SetTodayAsync(mary, b);
+        Assert.Equal(Line(c, a, b, c), await TodayAsync(joe));
+        Assert.Null(await SetTodayAsync(joe, null));
+        Assert.Equal(Line(b, a, b), await TodayAsync(mary));
+        Assert.Single(await LinesAsync(w));
+    }
+
+    [Theory]
+    [InlineData("done")]
+    [InlineData("dropped")]
+    [InlineData("inbox")]
+    [InlineData("replace")]
+    public async Task TheLine_HoldsItsPlace_WhenTheTodoItSitsUnderLeavesTheRank(string how)
+    {
+        var (_, mary, a, b, c) = await ThreePlacedAsync();
+        await SetTodayAsync(mary, b);
+
+        switch (how)
+        {
+            case "inbox": Value(await mary.Todos.PutTodoInbox(b, default)); break;
+            case "replace": await PlacedAsync(mary, b, after: c); break;
+            default: Value(await mary.Todos.PutTodoState(b, new TodoStateRequest(how), default)); break;
+        }
+
+        // The line is under the todo that was above b, not carried off with b.
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+    }
+
+    [Fact]
+    public async Task TheLine_StepsUpOnceMore_WhenTheTodoItSteppedToLeavesToo_AndEndsAtTheTop()
+    {
+        var (w, mary, a, b, c) = await ThreePlacedAsync();
+        await SetTodayAsync(mary, c);
+
+        Value(await mary.Todos.PutTodoState(c, new TodoStateRequest("done"), default));
+        Assert.Equal(Line(b, a, b), await TodayAsync(mary));
+        Value(await mary.Todos.PutTodoState(b, new TodoStateRequest("dropped"), default));
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+        Value(await mary.Todos.PutTodoState(a, new TodoStateRequest("done"), default));
+
+        Assert.Equal(AtTheTop, await TodayAsync(mary));
+        Assert.Empty(await LinesAsync(w));
+    }
+
+    [Fact]
+    public async Task EveryMembersLine_StepsUp_WhenTheirTodoLeaves_NotJustTheCallers()
+    {
+        var (w, mary, a, b, _) = await ThreePlacedAsync();
+        await w.AddMemberAsync(w.Joe);
+        var joe = await w.OpenAsync(w.Joe);
+        await SetTodayAsync(mary, b);
+        await SetTodayAsync(joe, b);
+
+        Value(await mary.Todos.PutTodoState(b, new TodoStateRequest("done"), default));
+
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+        Assert.Equal(Line(a, a), await TodayAsync(joe));
+    }
+
+    [Fact]
+    public async Task ARenumberOfTheRank_DoesNotMoveTheLine()
+    {
+        var (_, mary, a, b, _) = await ThreePlacedAsync();
+        await SetTodayAsync(mary, a);
+        var before = await TodayAsync(mary);
+
+        // Each lands between a and the todo placed last, closing the gap until the column is renumbered.
+        var next = b;
+        for (var i = 0; i < 14; i++)
+        {
+            var x = await AddAsync(mary, $"x{i}");
+            await PlacedAsync(mary, x.Key, after: a, before: next);
+            next = x.Key;
+        }
+
+        Assert.Equal(before, await TodayAsync(mary));
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+    }
+
+    [Fact]
+    public async Task MovingTheLine_WritesNoEvent_AndLeavesEveryUpdatedAt()
+    {
+        var (w, mary, a, b, c) = await ThreePlacedAsync();
+        var keys = new[] { a, b, c };
+        foreach (var key in keys) await w.EditRowAsync(key, i => i.UpdatedAt = Now.AddDays(-1));
+        mary = await w.OpenAsync(w.Mary); // a fresh context, so no todo is held with the time the edit replaced
+        var events = new Dictionary<string, int>();
+        foreach (var key in keys) events[key] = (await w.EventsAsync(key)).Count;
+
+        await SetTodayAsync(mary, b);
+        await SetTodayAsync(mary, c);
+        await SetTodayAsync(mary, null);
+
+        foreach (var key in keys)
+        {
+            Assert.Equal(Now.AddDays(-1), (await w.RowAsync(key)).UpdatedAt);
+            Assert.Equal(events[key], (await w.EventsAsync(key)).Count);
+        }
+    }
+
+    [Fact]
+    public async Task ClosingTheTodoALineSitsUnder_AddsTheEventsItAlwaysDid_AndTouchesNoOtherTodo()
+    {
+        var (w, mary, a, b, c) = await ThreePlacedAsync();
+        foreach (var key in new[] { a, b, c }) await w.EditRowAsync(key, i => i.UpdatedAt = Now.AddDays(-1));
+        mary = await w.OpenAsync(w.Mary);
+        var aEvents = (await w.EventsAsync(a)).Count;
+        var cEvents = (await w.EventsAsync(c)).Count;
+        var bEvents = (await w.EventsAsync(b)).Count;
+        await SetTodayAsync(mary, b);
+
+        Value(await mary.Todos.PutTodoState(b, new TodoStateRequest("done"), default));
+
+        Assert.Equal(bEvents + 1, (await w.EventsAsync(b)).Count);
+        Assert.Equal(EfHatchIssueEvent.StatusChanged, (await w.EventsAsync(b)).OrderBy(e => e.Id).Last().Kind);
+        Assert.Equal(Now, (await w.RowAsync(b)).UpdatedAt);
+        foreach (var key in new[] { a, c }) Assert.Equal(Now.AddDays(-1), (await w.RowAsync(key)).UpdatedAt);
+        Assert.Equal(aEvents, (await w.EventsAsync(a)).Count);
+        Assert.Equal(cEvents, (await w.EventsAsync(c)).Count);
+    }
+
+    [Fact]
+    public async Task TakingAPersonOffTheList_RemovesTheirLine_AndKeepsTheOthers()
+    {
+        var (w, mary, a, b, _) = await ThreePlacedAsync();
+        await w.AddMemberAsync(w.Joe);
+        var joe = await w.OpenAsync(w.Joe);
+        await SetTodayAsync(mary, a);
+        await SetTodayAsync(joe, b);
+        Assert.Equal(2, (await LinesAsync(w)).Count);
+
+        Value(await mary.Lists.DeleteMember("TODO", w.Joe.Id, default));
+
+        var left = Assert.Single(await LinesAsync(w));
+        Assert.Equal(w.Mary.Id, left.Person);
+        Assert.Equal(Line(a, a), await TodayAsync(mary));
+    }
+
+    [Fact]
+    public async Task ALine_ReadsAsTheTop_WhenItsTodoIsNoLongerOpenAndPlaced()
+    {
+        var (w, mary, a, b, _) = await ThreePlacedAsync();
+        await SetTodayAsync(mary, b);
+
+        // A path that closed the todo without stepping the line up, as a hand edit would.
+        await w.CloseAsync(b);
+
+        Assert.Equal(AtTheTop, await TodayAsync(mary));
+        Assert.Equal(a, await SetTodayAsync(mary, a));
+    }
+
+    [Fact]
+    public async Task TheTodayLine_IsAMembersAlone_ToAnAdminAndEveryKeyTheListIsAbsent()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var todo = await AddAsync(mary, "a");
+        await PlacedAsync(mary, todo.Key);
+
+        foreach (var (who, session) in new[] { ("an admin", await w.OpenAsync(w.Admin)), ("a key", await w.OpenKeyAsync()) })
+        {
+            Assert.True((await session.Lists.PutToday("TODO", new TodoTodayRequest(todo.Key), default)).Result is NotFoundResult, who);
+            Assert.True((await session.Lists.PutToday("TODO", new TodoTodayRequest(null), default)).Result is NotFoundResult, who);
+        }
+
+        Assert.Empty(await LinesAsync(w));
     }
 
     // ---- Helpers ----

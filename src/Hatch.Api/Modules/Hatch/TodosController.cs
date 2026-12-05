@@ -69,6 +69,11 @@ public class TodosController(
         }
 
         var now = time.GetUtcNow();
+
+        // A todo leaving the open column takes no today line with it: each steps up to the todo above. Before the
+        // status and rank change, since closing gives it a new rank in another column; it rides the one save below.
+        if (state != TodoStates.Open) await TodayLines.StepUpAsync(db, todo, ct);
+
         todo.Events.Add(new EfHatchIssueEvent
         {
             Actor = await caller.ActorNameAsync(ct),
@@ -118,6 +123,9 @@ public class TodosController(
         if (before.Why is not null) return BadRequest(before.Why);
 
         var now = time.GetUtcNow();
+
+        // Dragging the todo a line sits under leaves the line where it was, rather than carrying it.
+        await TodayLines.StepUpAsync(db, todo, ct);
         todo.Rank = await ranks.PlaceAsync(todo.StatusId, todo.Id, after.Id, before.Id, ct);
         if (todo.InboxAt is not null)
         {
@@ -147,6 +155,7 @@ public class TodosController(
         var now = time.GetUtcNow();
         if (todo.InboxAt is null)
         {
+            await TodayLines.StepUpAsync(db, todo, ct);
             await SetInboxAsync(todo, now, now, ct);
             todo.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
