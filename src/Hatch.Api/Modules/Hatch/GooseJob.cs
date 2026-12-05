@@ -144,7 +144,7 @@ public class GooseJob(
             // one, and only once its bug, if it has one, is no longer open
             // work: a finding is the record that something happened, and a
             // bug still being worked is a reason to keep it a moment longer.
-            db.GooseFindings.RemoveRange(await db.GooseFindings.IgnoreQueryFilters()
+            db.GooseFindings.RemoveRange(await db.GooseFindings.IgnoreQueryFilters().BoardsOnly()
                 .Where(f => f.ClosedAt != null && f.ClosedAt < cutoff
                     && (f.BugIssueId == null || f.BugIssue!.Status!.IsTerminal))
                 .ToListAsync(ct));

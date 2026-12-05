@@ -51,7 +51,7 @@ public sealed class TrunkBuildMessages(ChatOutbox outbox, HatchContext db, TimeP
 
     private async Task QueueAsync(EfHatchTrunkBuild row, ChatMessageContent content, DateTimeOffset since, CancellationToken ct)
     {
-        var projects = await db.ProjectRepositories.IgnoreQueryFilters()
+        var projects = await db.ProjectRepositories.IgnoreQueryFilters().BoardsOnly()
             .Where(r => r.Canonical == row.Canonical)
             .Select(r => r.ProjectId)
             .Distinct()

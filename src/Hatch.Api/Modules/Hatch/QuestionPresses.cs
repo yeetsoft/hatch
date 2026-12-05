@@ -130,7 +130,7 @@ public sealed class QuestionPresses(
         // A dropped row still counts: its message exists, and was sent.
         var subject = $"comment:{questionId}";
         var kind = ChatOutbox.KindName(ChatMessageKind.Question);
-        var ours = await db.ChatMessages.IgnoreQueryFilters().AsNoTracking().AnyAsync(m =>
+        var ours = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
             m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
             && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct);
         if (!ours) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
