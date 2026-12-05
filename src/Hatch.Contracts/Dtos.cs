@@ -1938,6 +1938,34 @@ public record TodoTodayRequest(string? AfterKey = null);
 /// <summary>Where the caller's today line stands: under <paramref name="TodayAfterKey"/>, or at the top where that is null.</summary>
 public record TodoTodayDto(string? TodayAfterKey);
 
+/// <summary>The board ticket a todo is linked to - today a ticket filed from it (<c>filedFromKey</c>).</summary>
+public record TodoLinkedTicketDto(string Key, string Title, string Column);
+
+/// <summary>
+/// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of
+/// <see cref="ListFullDto.Open"/> and <see cref="ListFullDto.Closed"/> - unlike the card
+/// <see cref="IssueCardDto"/> is. <paramref name="InInbox"/> says whether it is still in the
+/// list's inbox; for a closed todo it is always false. <paramref name="ClosedAt"/> is null for
+/// a dropped todo, as it is everywhere else: dropping is not a terminal column.
+/// </summary>
+public record TodoFullDto(
+    string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
+    string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
+    TodoLinkedTicketDto? LinkedTicket, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events);
+
+/// <summary>
+/// A whole list, as <c>GET /lists/{key}/full</c> answers it: its name and key, its members, the
+/// caller's own today line, every open todo in rank order and every todo closed in the last 28
+/// days, done or dropped, and the names of everyone who has asked for a todo in the list.
+/// <paramref name="Mark"/> is the value the response also sends as its <c>ETag</c>; a caller that
+/// sends it back as <c>If-None-Match</c> and finds it unchanged is answered <c>304</c> with no
+/// body. <paramref name="AsOf"/> is when the server made the read.
+/// </summary>
+public record ListFullDto(
+    string Key, string Name, IReadOnlyList<ProjectMemberDto> Members, string? TodayAfterKey,
+    IReadOnlyList<TodoFullDto> Open, IReadOnlyList<TodoFullDto> Closed, IReadOnlyList<string> AskedByNames,
+    string Mark, DateTimeOffset AsOf);
+
 /// <summary>
 /// A queue of changes, as <c>POST /api/todos/changes</c> takes it: every change a phone is holding, in the order they were
 /// made. Each is a raw JSON object - <c>{ id, kind, ...fields }</c> - so that a new kind adds fields without the request
