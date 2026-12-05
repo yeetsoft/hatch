@@ -240,7 +240,7 @@ See [Lists and todos](lists-and-todos#todos).
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, and a key's id. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
+| POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee?, askedBy?, source? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. `askedBy` and `source` are [who asked and where from](#who-asked-and-where-from), and one given here writes no change event. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, a key's id, and a bad `askedBy` or `source`. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
 | GET | `/lists/{key}/todos` | key | The list's open todos in rank order, as cards (`IssueCardDto`, as `GET /issues` answers). A todo that has been closed is left out. `404` as for the POST |
 
 `POST /issues` and the bulk edit refuse `type: "todo"` with `400` and a sentence saying a todo is added
@@ -251,11 +251,11 @@ A todo answers these issue routes, for a member of its list and nobody else:
 
 | Method | Path | For a todo |
 |---|---|---|
-| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"` and no parent, children, pull request or claim |
-| PATCH | `/issues/{key}` | `title`, `description`, `specification` and `dueAt`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
+| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"` and no parent, children, pull request or claim, and with `askedBy` and `source` where it holds them |
+| PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`. A change to [either of the last two](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
 | GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note. A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `commented`, and the edits |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `commented`, and the edits, `asked_by_changed` and `source_changed` among them |
 | PUT | `/issues/{key}/assignee` | A member of the list, or nobody. `400` with a sentence for any other person and for a key. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -264,6 +264,27 @@ Every other issue route answers a todo's key with `404`: the move, the bulk edit
 the playbook, questions, dependencies and human work. No issue can be retyped to `todo`, and none can name
 a todo as its `parentKey`, its `filedFromKey` or its `projectId`'s project. Nothing a member does to a todo
 sends a message to a Slack room or wakes a runner.
+
+### Who asked, and where from
+
+Two fields only a todo has. A `PATCH /issues/{key}` that names either on any other issue is `400` with a
+sentence, and nothing is written.
+
+| Field | Shape | Rules |
+|---|---|---|
+| `askedBy` | `{ name?, personId? }` | `name` is trimmed, otherwise kept as written, and at most 240 characters. `personId` names a live person, who need not be on the list; with no `name`, theirs at the time is taken. Naming a person shows them nothing |
+| `source` | `{ kind, quote?, link? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote or a link. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters |
+
+A field left out is left alone. One sent with nothing in it, `{}` or every member blank, clears it, and
+each object is written whole. An unknown `kind`, a `personId` that names nobody, a link of any other
+scheme and a value over its length are each `400` with a sentence, and nothing is written.
+
+Both are on the `IssueDto` that `GET`, `PATCH` and the add answer, and are `null` or absent where the
+todo does not say. The cards of `GET /lists/{key}/todos` do not carry them. The read drops the
+`personId` of a person since deleted and keeps the name.
+
+A patch that changes one writes one event, `asked_by_changed` or `source_changed`, with payload
+`{ from, to }`, each side the object or `null`. Sending the value a todo already reads as writes nothing.
 
 ## Chat
 

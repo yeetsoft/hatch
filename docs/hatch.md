@@ -1313,7 +1313,9 @@ through the gate that was supposed to stop it.
 (one [waiting pull request](#a-pull-request-waiting-to-be-opened), flat nullable columns, all set or all null),
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
 `CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`,
-`LeftWholeReason`, `LeftWholeName`.
+`LeftWholeReason`, `LeftWholeName`, `AskedByName`/`AskedByPersonId`,
+`SourceKind`/`SourceQuote`/`SourceLink` (a todo's alone, all nullable:
+[who asked and where from](#issue)).
 
 **An issue carries a title level - how far a session may change its title.**
 `TitleLevel` is an integer column on the issue, one of three
@@ -1389,7 +1391,7 @@ serve a file or an image), for a member of its list and nobody else: to every ot
 admin and every key included, it is a key nobody minted. Every other issue route - the move,
 the bulk edit, the claim, pre-approval, the playbook, questions, dependencies, human work -
 does not carry the attribute, so a todo's key is `404` there. A patch to a todo may name `title`,
-`description`, `specification` and `dueAt` and nothing else: `type`, `parentKey`, `projectId`,
+`description`, `specification`, `dueAt`, `askedBy` and `source` and nothing else: `type`, `parentKey`, `projectId`,
 `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and
 `openedWaitingPullRequest` are each `400` with a sentence, before any other check. A comment on a
 todo is a plain note; a question, an answer or a message is `400`, since those are the loop's. A
@@ -1397,6 +1399,18 @@ todo is given only to a member of its list, never to a key, and taking a person 
 clears their open todos' assignee in the same save, each with an `assignee_changed` event.
 Nothing done to a todo queues a chat message, and a todo carries no playbook, column of its own or
 pull request. See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md).
+
+**A todo says who asked for it and where from.** Five nullable columns, set by the add and the
+patch through one rule (`TodoOrigin`). `AskedByName` is the name as written (`PersonName.MaxChars`),
+because most people who ask have no login, and `AskedByPersonId` is optional beside it: a live
+person, member of the list or not, whose name is taken where none is given. It is a bare `Guid`,
+never a foreign key, so a person since deleted leaves the name and the read drops the id, and it
+grants nothing - only membership shows a todo. `SourceKind` is `meeting`, `slack`, `email` or
+`other`, and `SourceQuote` (2,000, plain text) and `SourceLink` (500, `http` or `https`) are set
+only beside it. On the wire they are `askedBy`, `{ name, personId }`, and `source`,
+`{ kind, quote, link }`, optional on `IssueDto` and not on the list's cards; a request with nothing
+in either object clears it. A patch naming either on an issue that is not a todo is `400`. A
+change writes `asked_by_changed` or `source_changed`; the add writes neither.
 
 The six board types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
 validated server-side: the parent must exist, form no
@@ -4315,6 +4329,9 @@ already split it - same payload shape, both texts as they stood before the
 split and as they stand now, written once by the actor `the board` beside the
 `texts_split` event it answers, which stays - see [Put back](#issue)),
 `ready_changed`, `due_changed`,
+`asked_by_changed` (who asked for a [todo](#issue) was set, changed or cleared - payload `{ from, to }`,
+each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
+or cleared - payload `{ from, to }`, each side `{ kind, quote, link }` or null),
 `pull_request_changed`,
 `no_code_changed` (an issue's [no-code declaration](#finished-with-no-code) was
 set, cleared by hand, or cleared by a move left of review - payload `{ from, to }`,

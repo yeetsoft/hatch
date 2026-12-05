@@ -142,10 +142,44 @@ board's leftmost column that is neither done nor deferred. `POST /api/issues` re
 sentence, and a list's id is no project to file an issue on. `GET /api/lists/{key}/todos` answers the
 list's open todos, in the order they stand in.
 
+### Who asked, and where from
+
+A todo can say who asked for it and where the ask came from, so a member can tell whose it is and go
+back to the source. Both are optional.
+
+**`askedBy` is who asked.** Most people who ask have no Hatch login, so it is a name, written as you
+write it:
+
+```
+{ "askedBy": { "name": "Sam from next door" } }
+```
+
+Where the person does have a login, send their `personId` too. With no `name`, the todo takes the name
+that person has at the time. They need not be on the list, and **naming them shows them nothing**: only
+a member sees the todo. If that person is later deleted, the name stays and the `personId` is no longer
+read.
+
+**`source` is where it came from.** Its `kind` is `meeting`, `slack`, `email` or `other`, and is
+required. A `quote` of what was said and a `link` back to it are optional:
+
+```
+{ "source": { "kind": "slack", "quote": "could you look at the gate? it sticks", "link": "https://example.com/thread/12" } }
+```
+
+The quote is plain text, kept as typed, with the space at either end trimmed. The link is an `http` or
+`https` address. A name is at most 240 characters, a quote 2,000 and a link 500.
+
+Send either one when the todo is added, or later with `PATCH /api/issues/{key}`. A patch that leaves a
+field out leaves it alone. **To clear one, send it with nothing in it**: `{ "askedBy": {} }`, or every
+member blank. Each object is written whole, so a patch that changes the quote sends the `kind` and the
+`link` again. A change is noted in the todo's history.
+
+`GET /api/issues/{key}` answers both, as do the add and the patch. The list of open todos does not.
+
 ### What a member does with one
 
 - **Read and edit it.** `GET`, `PATCH` and `DELETE /api/issues/{key}` take a todo. A patch may change
-  its `title`, `description`, `specification` and `dueAt`.
+  its `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`.
 - **Comment on it.** A comment on a todo is a plain note. A question, an answer or a message is refused
   with `400`: those belong to the loop's work on a board issue, and a question is announced to a Slack
   room.

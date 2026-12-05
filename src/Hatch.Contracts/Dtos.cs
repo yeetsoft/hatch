@@ -1185,6 +1185,12 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="Stopgap">Why this issue's plan only buys time, or null where it is not marked a stopgap - see <see cref="EfHatchIssue.Stopgap"/>. Trailing and defaulted for the reason <paramref name="OpenQuestions"/> is.</param>
 /// <param name="StopgapCauseKey">The key of the issue that fixes the cause this stopgap covers, or null where none is linked - see <see cref="EfHatchIssue.StopgapCauseId"/>.</param>
+/// <param name="AskedBy">
+/// Who asked for a todo, or null where it does not say and on every issue that is
+/// not a todo. Last and defaulted so a client older than the board still reads
+/// the answer.
+/// </param>
+/// <param name="Source">Where a todo's ask came from, null as <paramref name="AskedBy"/> is.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1278,7 +1284,9 @@ public record IssueDto(
     string? LeftWholeReason = null,
     string? LeftWholeName = null,
     string? Stopgap = null,
-    string? StopgapCauseKey = null)
+    string? StopgapCauseKey = null,
+    AskedByDto? AskedBy = null,
+    SourceDto? Source = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1867,7 +1875,34 @@ public record ClaimHeartbeatRequest(
 /// Who it is given to, in the shape <c>PUT /api/issues/{key}/assignee</c> takes:
 /// <c>{ "kind": "person", "id": "..." }</c>. Optional, and always a member of the list.
 /// </param>
-public record TodoCreateRequest(string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee);
+/// <param name="AskedBy">Who asked for it. Optional.</param>
+/// <param name="Source">Where the ask came from. Optional.</param>
+public record TodoCreateRequest(
+    string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null);
+
+/// <summary>
+/// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members
+/// absent or blank - it clears what the todo holds.
+/// </summary>
+/// <param name="Name">The name, kept as written. Absent beside a <paramref name="PersonId"/>, it is that person's name at the time.</param>
+/// <param name="PersonId">A person who has a Hatch login, or null. They need not be on the list, and naming them shows them nothing.</param>
+public record AskedByRequest(string? Name = null, Guid? PersonId = null);
+
+/// <summary>
+/// Where a todo's ask came from. Sent with nothing in it - <c>{}</c>, or every
+/// member absent or blank - it clears what the todo holds.
+/// </summary>
+/// <param name="Kind"><c>meeting</c>, <c>slack</c>, <c>email</c> or <c>other</c>. Required beside a quote or a link.</param>
+/// <param name="Quote">What was said, as plain text. Optional.</param>
+/// <param name="Link">An <c>http</c> or <c>https</c> address to go back to. Optional.</param>
+public record SourceRequest(string? Kind = null, string? Quote = null, string? Link = null);
+
+/// <summary>Who asked for a todo. <paramref name="PersonId"/> is null where none was picked, or the one picked has since been deleted.</summary>
+public record AskedByDto(string Name, Guid? PersonId);
+
+/// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
+public record SourceDto(string Kind, string? Quote, string? Link);
 
 /// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that
@@ -1979,6 +2014,13 @@ public record IssueCreateRequest(
 /// waiting pull request at the moment this patch lands. See
 /// <see cref="TrainActKinds.OpenedPullRequest"/>.
 /// </param>
+/// <param name="AskedBy">
+/// Who asked for a todo. Null leaves it alone, and one with nothing in it clears
+/// it. Refused for an issue that is not a todo.
+/// </param>
+/// <param name="Source">
+/// Where a todo's ask came from, read the same way as <paramref name="AskedBy"/>.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -1993,7 +2035,9 @@ public record IssuePatchRequest(
     bool WipOverride = false,
     string? FiledFromKey = null,
     string? Specification = null,
-    bool? OpenedWaitingPullRequest = null);
+    bool? OpenedWaitingPullRequest = null,
+    AskedByRequest? AskedBy = null,
+    SourceRequest? Source = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The

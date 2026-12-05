@@ -214,6 +214,17 @@ public static class IssueProjection
             startedByNames[issue.Id] = name;
         }
 
+        // Who asked, for the todos that name a person: one who has since been
+        // deleted resolves to nobody, and the read keeps the name alone. Only a
+        // todo ever holds an id here, so a board scan asks nothing.
+        var askedBy = new Dictionary<long, AskedByDto>();
+        foreach (var issue in issues)
+        {
+            if (issue.AskedByName is not { } askedByName) continue;
+            var person = await actors.ResolveAsync(ActorKind.Person, issue.AskedByPersonId, ct);
+            askedBy[issue.Id] = new AskedByDto(askedByName, person?.Id);
+        }
+
         return issues.ToDictionary(issue => issue.Id, issue =>
         {
             var projectKey = issue.Project?.Key ?? projects[issue.ProjectId].Key;
@@ -337,7 +348,9 @@ public static class IssueProjection
                 LeftWholeReason: issue.LeftWholeReason,
                 LeftWholeName: issue.LeftWholeName,
                 Stopgap: issue.Stopgap,
-                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null);
+                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null,
+                AskedBy: askedBy.GetValueOrDefault(issue.Id),
+                Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink) : null);
         });
     }
 
