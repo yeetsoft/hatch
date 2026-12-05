@@ -2,6 +2,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
 using System.Text.Json;
 using Xunit.Abstractions;
 
@@ -13,6 +14,8 @@ namespace Hatch.Api.Tests.E2e;
 /// refresh. The wall is off, so the person is the one at the machine. Run at
 /// the desktop viewport in Chromium and at the <c>iPhone 14 Pro</c> profile in
 /// WebKit.
+///
+/// <para>HA-3017's: the first screen wears Peck's own look, and is shot in the device's light and dark settings.</para>
 ///
 /// <para>HA-3016's too: the built page names an install manifest and icons, and
 /// every one of them is served under <c>/peck/</c>. Whether a browser then
@@ -29,6 +32,11 @@ public class PeckRendersTests(ITestOutputHelper output)
     private const string Heading = "h1:text-is(\"Peck\")";
 
     private const string SignIn = "a:text-is(\"Sign in\")";
+
+    /// <summary>HA-3017: the first screen's headline, and its one accent button.</summary>
+    private const string Headline = "h2.peck-headline:text-is(\"This Hatch has Peck.\")";
+
+    private const string AccentButton = "a.peck-button:text-is(\"See what's next for Peck\")";
 
     private static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
 
@@ -193,7 +201,12 @@ public class PeckRendersTests(ITestOutputHelper output)
             await harness.OpenAsync(deadline, baseUrl, "/peck/");
             await harness.WaitForVisibleAsync(deadline, Heading);
             await harness.WaitForVisibleAsync(deadline, Name);
+            await harness.WaitForVisibleAsync(deadline, Headline);
+            await harness.WaitForVisibleAsync(deadline, AccentButton);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-{profileName}")}");
+            await deadline.BoundAsync("dark scheme", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-{profileName}-dark")}");
+            await deadline.BoundAsync("light scheme", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
             await AssertInstallFilesAreServedAsync(harness, deadline, profileName);
 
             await harness.GoToAsync(deadline, "/peck/lists/FERN");

@@ -14,8 +14,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// The settings a Hatch install of its own configures: the Claude
 /// subscription token that drives the battery, the OpenAI and xAI API keys the
-/// other agents' containers authenticate with, and what to call whoever is
-/// sitting at this machine.
+/// other agents' containers authenticate with, what to call whoever is
+/// sitting at this machine, and whether Peck is on.
 ///
 /// Open to every signed-in User rather than gated to Admin, because an install
 /// with no Administrator yet - every install that is only somebody's tracker -
@@ -31,10 +31,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// name every event in the house is signed with, or swap the credential the
 /// account's headroom is read through. A person, at a browser, or nobody.
 ///
-/// The site's default token caps are written from the same <c>PUT</c> but are
-/// held to more than the rest of it: an admin's to set, never a key's or a
-/// runner's, because they bound what every runner without a cap of its own may
-/// spend. That is checked in the action, not only the attribute - see
+/// The site's default token caps and the Peck switch are written from the same
+/// <c>PUT</c> but are held to more than the rest of it: an admin's to set,
+/// never a key's or a runner's, because the caps bound what every runner
+/// without a cap of its own may spend and the switch takes a whole app away
+/// from everybody. That is checked in the action, not only the attribute - see
 /// <see cref="PutHatchSettings"/>.
 ///
 /// No class-level attribute even so, and that is the third time this split has
@@ -146,15 +147,20 @@ public class SettingsController(
     /// place of a secret: left out leaves one, <c>""</c> clears it, a value
     /// (<see cref="TokenCount.TryParse"/>'s notation) sets it.</para>
     ///
+    /// <para><c>PeckEnabled</c> is a switch rather than text: left out leaves
+    /// it, true or false is stored as <c>"on"</c> or <c>"off"</c>.</para>
+    ///
     /// <para>The order of the body is the guarantee that a refusal writes
     /// nothing, the way <c>RunnersController.PatchRunner</c> documents it: gate,
-    /// then parse every present field, then write. The gate answers before the
-    /// parse so that a caller who may not set a default learns nothing about
-    /// what would have been accepted. It is checked here as well as by the
-    /// attribute, for <c>RunnersController.NotAPerson</c>'s reason: the role
-    /// gate is dormant wherever the wall is off. A request that carries neither
-    /// default is not gated by it, so a non-admin's name-only <c>PUT</c> is
-    /// unchanged.</para>
+    /// then parse every present field, then write. The gates answer before the
+    /// parse so that a caller who may not set a default or the switch learns
+    /// nothing about what would have been accepted. They are checked here as
+    /// well as by the attribute, for <c>RunnersController.NotAPerson</c>'s
+    /// reason: the role gate is dormant wherever the wall is off. A request that
+    /// carries neither default nor the switch is not gated by them, so a
+    /// non-admin's name-only <c>PUT</c> is unchanged. With the wall up a key
+    /// never reaches either gate: the attribute refuses it
+    /// <c>key_not_accepted</c> first.</para>
     ///
     /// <para>A secret to store with no secret key set is refused before
     /// anything is written, the other fields of the request with it. Clearing
@@ -167,7 +173,12 @@ public class SettingsController(
     {
         if (request.DefaultMaxTokens is not null || request.DefaultMaxTokensPerHour is not null)
         {
-            if (await NotAnAdmin(ct) is { } refusal) return refusal;
+            if (await NotAnAdmin("the default token budget is an admin's to set", ct) is { } refusal) return refusal;
+        }
+
+        if (request.PeckEnabled is not null)
+        {
+            if (await NotAnAdmin("turning Peck on or off is an admin's to do", ct) is { } refusal) return refusal;
         }
 
         (string Key, string? Value)[] secrets =
@@ -238,6 +249,12 @@ public class SettingsController(
             wrote = true;
         }
 
+        if (request.PeckEnabled is { } peck)
+        {
+            await UpsertAsync(SiteSettingKeys.Peck, peck ? "on" : "off", ct);
+            wrote = true;
+        }
+
         // Before the read below, for the reason the admin controller gives:
         // somebody who saves a setting and is immediately shown something
         // derived from it should not be told the old answer for the length of
@@ -249,20 +266,19 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// The default caps are an admin's: refused to a key or a keyless runner
-    /// whether the wall is up or not, and with the wall up to anybody who is
-    /// not an admin. With the wall off there are no roles, so a caller that is
-    /// not a program is the operator at their own machine.
+    /// The default caps and the Peck switch are an admin's: refused to a key or
+    /// a keyless runner whether the wall is up or not, and with the wall up to
+    /// anybody who is not an admin. With the wall off there are no roles, so a
+    /// caller that is not a program is the operator at their own machine.
     /// </summary>
-    private async Task<ObjectResult?> NotAnAdmin(CancellationToken ct)
+    /// <param name="sentence">What the refusal says, naming the thing that was refused.</param>
+    private async Task<ObjectResult?> NotAnAdmin(string sentence, CancellationToken ct)
     {
-        const string Sentence = "the default token budget is an admin's to set";
-
         var refused = await caller.IsProgramAsync(ct)
             || (authOptions.Value.Enabled && (await caller.PersonAsync(ct))?.Role is not >= PersonRole.Admin);
 
         return refused
-            ? new ObjectResult(Sentence) { StatusCode = StatusCodes.Status403Forbidden }
+            ? new ObjectResult(sentence) { StatusCode = StatusCodes.Status403Forbidden }
             : null;
     }
 
@@ -300,7 +316,8 @@ public class SettingsController(
             SecretStates: new SecretStatesDto(
                 ClaudeSubscriptionToken: StateOf(settings, SiteSettingKeys.ClaudeSubscriptionToken, settings.ClaudeSubscriptionToken),
                 CodexApiKey: StateOf(settings, SiteSettingKeys.CodexApiKey, settings.CodexApiKey),
-                XaiApiKey: StateOf(settings, SiteSettingKeys.XaiApiKey, settings.XaiApiKey)));
+                XaiApiKey: StateOf(settings, SiteSettingKeys.XaiApiKey, settings.XaiApiKey)),
+            PeckEnabled: settings.PeckEnabled);
     }
 
     private static string RedactedIfSet(OpenedSecret? secret) => secret is null ? "" : Redacted;
@@ -337,6 +354,7 @@ public class SettingsController(
 /// fields above keep their meaning (dots when set and readable, empty otherwise);
 /// this is how a page tells "not set" from "set, but this Hatch cannot open it".
 /// </param>
+/// <param name="PeckEnabled">Whether Peck, the app at <c>/peck/</c>, is served. True where nobody has chosen.</param>
 public record HatchSettingsDto(
     string ClaudeSubscriptionToken,
     bool LocalPersonNameApplies,
@@ -346,7 +364,8 @@ public record HatchSettingsDto(
     long? DefaultMaxTokens,
     long? DefaultMaxTokensPerHour,
     bool CanSaveSecrets,
-    SecretStatesDto SecretStates);
+    SecretStatesDto SecretStates,
+    bool PeckEnabled = true);
 
 /// <summary>The three states a secret setting reports. One place, so the API and its tests agree on the words.</summary>
 public static class SecretStates
@@ -369,7 +388,8 @@ public record SecretStatesDto(string ClaudeSubscriptionToken, string CodexApiKey
 /// alone; <c>""</c> clears it. The two agent keys and the two default token
 /// caps trail with defaults, so a request that names only the first two behaves
 /// as it did before they existed. The caps take <see cref="TokenCount"/>'s
-/// notation, as text, and are an admin's alone.
+/// notation, as text, and are an admin's alone. So is <c>PeckEnabled</c>, which
+/// turns Peck on or off.
 /// </summary>
 public record HatchSettingsWriteRequest(
     string? ClaudeSubscriptionToken,
@@ -377,4 +397,5 @@ public record HatchSettingsWriteRequest(
     string? CodexApiKey = null,
     string? XaiApiKey = null,
     string? DefaultMaxTokens = null,
-    string? DefaultMaxTokensPerHour = null);
+    string? DefaultMaxTokensPerHour = null,
+    bool? PeckEnabled = null);

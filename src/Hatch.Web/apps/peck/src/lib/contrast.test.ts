@@ -1,0 +1,82 @@
+/* Every text pair Peck's look draws, held to WCAG's 4.5:1 for body text, in
+   light and in dark. The luminance math is restated here, as apps/site's
+   contrast test restates it, so this plain-Node test does not load @hatch/ui. */
+import { describe, expect, it } from 'vitest';
+import { dark, light } from './readTokens';
+
+type Rgb = [number, number, number];
+
+/** `#rrggbb` or `rgba(r, g, b, a)`, as red, green, blue and alpha. */
+function parse(colour: string): [...Rgb, number] {
+  if (colour.startsWith('#')) {
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+    return [r, g, b, 1];
+  }
+  const parts = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/.exec(colour);
+  if (!parts) throw new Error(`cannot read ${colour}`);
+  return [Number(parts[1]), Number(parts[2]), Number(parts[3]), Number(parts[4])];
+}
+
+/** A translucent colour laid over an opaque one, as the browser paints it. */
+function over(top: string, under: string): Rgb {
+  const [r, g, b, a] = parse(top);
+  const [ur, ug, ub] = parse(under);
+  return [r * a + ur * (1 - a), g * a + ug * (1 - a), b * a + ub * (1 - a)];
+}
+
+function luminance(colour: Rgb): number {
+  const [r, g, b] = colour.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: Rgb, b: Rgb): number {
+  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** A token as painted: a translucent one lies over the page's background. */
+function painted(block: Record<string, string>, token: string): Rgb {
+  return over(block[token], block['--background']);
+}
+
+const PAIRS: [string, string][] = [
+  ['--ink', '--background'],
+  ['--ink', '--card'],
+  ['--muted', '--background'],
+  ['--muted', '--card'],
+  ['--on-accent', '--accent'],
+  ['--accent-text', '--background'],
+  ['--accent-text', '--card'],
+  ['--accent-text', '--accent-wash'],
+];
+
+describe('contrast', () => {
+  it('composites the dark accent wash over the background, not over black', () => {
+    const [r] = painted(dark, '--accent-wash');
+    expect(r).toBeGreaterThan(0x14);
+    expect(r).toBeLessThan(0xff);
+  });
+
+  for (const [scheme, block] of [
+    ['light', light],
+    ['dark', dark],
+  ] as const) {
+    for (const [fg, bg] of PAIRS) {
+      it(`${scheme}: ${fg} on ${bg} is at least 4.5:1`, () => {
+        expect(contrast(painted(block, fg), painted(block, bg))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+
+    it(`${scheme}: ink on the masthead is at least 4.5:1`, () => {
+      expect(contrast(painted(block, '--ink'), painted(block, '--masthead'))).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  it('keeps white off the accent: ink clears where white would not', () => {
+    expect(contrast([255, 255, 255], painted(light, '--accent'))).toBeLessThan(4.5);
+    expect(contrast(painted(light, '--on-accent'), painted(light, '--accent'))).toBeGreaterThanOrEqual(4.5);
+  });
+});

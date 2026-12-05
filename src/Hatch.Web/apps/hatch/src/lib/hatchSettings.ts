@@ -91,10 +91,11 @@ export const nameSave = (draft: string): HatchSettingsWriteRequest => ({ localPe
 /** The settings that set a site-wide default token budget. */
 export type DefaultTokenField = 'defaultMaxTokens' | 'defaultMaxTokensPerHour';
 
-/** Whether the token budget fields may be edited: the loading-is-permissive
-    convention the Runners page already gates on, so a page that has not yet
-    heard back from `/api/auth/me` does not flash the fields closed. */
-export const tokenBudgetEditable = (me: Me | null, isAdmin: boolean): boolean =>
+/** Whether the settings only an admin may change - the token budget and the
+    Peck switch - may be edited: the loading-is-permissive convention the
+    Runners page already gates on, so a page that has not yet heard back from
+    `/api/auth/me` does not flash them closed. */
+export const adminSettingEditable = (me: Me | null, isAdmin: boolean): boolean =>
   me === null || isAdmin || me.role === null;
 
 /** What the token budget fields look like in the form that edits them. */
@@ -136,3 +137,6 @@ export const defaultTokensSave = (draft: Record<DefaultTokenField, string>): Hat
   defaultMaxTokens: tokensWire(draft.defaultMaxTokens),
   defaultMaxTokensPerHour: tokensWire(draft.defaultMaxTokensPerHour),
 });
+
+/** The edit the Peck switch sends: that field and no other. */
+export const peckSave = (on: boolean): HatchSettingsWriteRequest => ({ peckEnabled: on });

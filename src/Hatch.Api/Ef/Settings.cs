@@ -79,6 +79,13 @@ public static class SiteSettingKeys
     public const string RunnerDefaultMaxTokensPerHour = "RunnerDefaultMaxTokensPerHour";
 
     /// <summary>
+    /// Whether Peck, the app at <c>/peck/</c>, is served: <c>"on"</c> or
+    /// <c>"off"</c>. Plain text, not a secret. Only a stored <c>"off"</c> turns
+    /// it off, so a Hatch where nobody has chosen has it on.
+    /// </summary>
+    public const string Peck = "Peck";
+
+    /// <summary>
     /// The settings whose value is a secret, so stored sealed. The list
     /// <c>SecretStores</c> names the table for.
     /// </summary>
