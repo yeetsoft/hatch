@@ -87,6 +87,12 @@ export const BOARD = '/board';
     board. */
 const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
 
+/** The bar's link to Peck, a separate app at its own address. It is not in
+    `NAV`: that list is held to the board's own routes, and Peck is not one.
+    It is drawn as a plain anchor, so the page loads fresh and the board's
+    router never sees it. */
+export const PECK_ROW: NavRow = { to: '/peck/', label: 'Peck' };
+
 /** The address of the page `home` names: `/ambitions` for a person who chose
     it, the board's own address for anybody else. */
 export function homeAddress(home?: Me['home']): string {
@@ -116,14 +122,16 @@ export const PHONE_ONLY: NavRow[] = [{ to: '/docs', label: 'Docs' }];
     with nothing in it dropped along with them - a menu never opens on
     nothing. For a person whose `home` is Ambitions, the Board link stands in
     Ambitions' place: the logo is their way to Ambitions. */
-export function navFor(isAdmin: boolean, home?: Me['home']): NavEntry[] {
-  return NAV.map((entry): NavEntry | null => {
+export function navFor(isAdmin: boolean, home?: Me['home'], peck = false): NavEntry[] {
+  const entries = NAV.map((entry): NavEntry | null => {
     if (entry.kind === 'link') {
       return home === 'ambitions' && entry.to === '/ambitions' ? { kind: 'link', ...BOARD_ROW } : entry;
     }
     const rows = isAdmin ? entry.rows : entry.rows.filter((row) => !row.adminOnly);
     return rows.length > 0 ? { ...entry, rows } : null;
   }).filter((entry): entry is NavEntry => entry !== null);
+  // After Manage, and only while Peck is on.
+  return peck ? [...entries, { kind: 'link', ...PECK_ROW }] : entries;
 }
 
 export interface NavRowFlat {
@@ -139,13 +147,16 @@ export interface NavRowFlat {
     its place with no heading, and a group's rows each carry that group's
     label, so the phone menu can draw a heading exactly where the label
     changes. */
-export function navRows(isAdmin: boolean, home?: Me['home']): NavRowFlat[] {
+export function navRows(isAdmin: boolean, home?: Me['home'], peck = false): NavRowFlat[] {
   const bar = navFor(isAdmin, home).flatMap((entry): NavRowFlat[] =>
     entry.kind === 'link'
       ? [{ to: entry.to, label: entry.label, end: entry.end, groupLabel: null }]
       : entry.rows.map((row) => ({ to: row.to, label: row.label, groupLabel: entry.label })),
   );
-  return [...bar, ...PHONE_ONLY.map((row) => ({ to: row.to, label: row.label, end: row.end, groupLabel: null }))];
+  // Peck leads the phone-only run, just before Docs, under the rule that
+  // already sets that run apart from the groups above it.
+  const phoneOnly = [...(peck ? [PECK_ROW] : []), ...PHONE_ONLY];
+  return [...bar, ...phoneOnly.map((row) => ({ to: row.to, label: row.label, end: row.end, groupLabel: null }))];
 }
 
 function matches(pathname: string, to: string): boolean {
