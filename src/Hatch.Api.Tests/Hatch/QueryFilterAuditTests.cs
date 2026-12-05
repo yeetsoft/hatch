@@ -15,56 +15,77 @@ namespace Hatch.Api.Tests.Hatch;
 /// </remarks>
 public class QueryFilterAuditTests
 {
-    /// <summary>
-    /// <c>File.Method</c>, how many calls it holds, and why each may see every
-    /// project. The count is exact: a second call in a listed method is a new
-    /// decision and needs its own sentence.
-    /// </summary>
-    private static readonly Dictionary<string, (int Calls, string Why)> Sites = new()
+    /// <summary>What a method that reads past the filters does about a list's rows.</summary>
+    private enum ListRule
     {
-        ["AncestorChains.ForAsync"] = (1,
+        /// <summary>It narrows the read to boards with <c>.BoardsOnly(</c>, so a list's row never leaves it.</summary>
+        LeftOut,
+
+        /// <summary>It reads a list on purpose, and its sentence says what of the list leaves.</summary>
+        Reads,
+    }
+
+    /// <summary>
+    /// <c>File.Method</c>, how many calls it holds, what it does about a list,
+    /// and why each may see every project. The count is exact: a second call in
+    /// a listed method is a new decision and needs its own sentence. The list
+    /// rule is per method, not per call: a <c>LeftOut</c> method holds
+    /// <c>.BoardsOnly(</c>, a <c>Reads</c> one has a sentence naming the list.
+    /// </summary>
+    private static readonly Dictionary<string, (int Calls, ListRule List, string Why)> Sites = new()
+    {
+        ["AncestorChains.ForAsync"] = (1, ListRule.LeftOut,
             "A merge-train poll's rows and the issues above them, read a level at a time for the priority and "
             + "one-pull-request walks. A level on an ancestor in a project the caller cannot see still applies, "
             + "and a story there still holds the pull request its task waits on, so a read that left one out "
             + "would rank two callers' trains differently. It reads only the poll's own ids and their parents; "
-            + "what leaves is a level, a flag and a key the route already holds, never the hidden issue's content."),
-        ["Questions.WaitingLevelsAsync"] = (1,
+            + "what leaves is a level, a flag and a key the route already holds, never the hidden issue's content."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Questions.WaitingLevelsAsync"] = (1, ListRule.LeftOut,
             "The strictest open question per issue, read for the priority tree. A question on an ancestor in a "
             + "project the caller cannot see still holds the work beneath it, so a read that left it out would "
             + "honour no question there. What leaves is a level and a count, which the dispatcher folds into a "
-            + "sentence naming the ancestor's key, as it does for a dangerous reason."),
-        ["Questions.StandingAsync"] = (1,
+            + "sentence naming the ancestor's key, as it does for a dangerous reason."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Questions.StandingAsync"] = (1, ListRule.LeftOut,
             "Where one question stands, read only when the caller asks it to. A caller that has already judged "
             + "who may answer by other means - the named person's own scope - must not have the question "
             + "vanish because of whose request it runs in. What leaves is a standing: the issue's id, the "
-            + "latest answer's author and its kind, to a caller that holds the question's id already."),
-        ["CallerScope.ReadAsync"] = (1,
+            + "latest answer's author and its kind, to a caller that holds the question's id already."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["CallerScope.ReadAsync"] = (1, ListRule.Reads,
             "The projects a named person's scope row chooses, joined to the projects that exist so one that is "
             + "gone cannot linger. Which projects a person sees is not for the reader's own scope to narrow: "
             + "a person scoped to one project asking about another person must not read that person's list "
-            + "short. What leaves is a set of project ids that the caller then asks about one project."),
-        ["AnswerQuestions.ForAsync"] = (2,
+            + "short. What leaves is a set of project ids that the caller then asks about one project."
+            + " List: a person's scope names boards, never a list, so a list is not in the set that leaves."),
+        ["AnswerQuestions.ForAsync"] = (2, ListRule.LeftOut,
             "The open question an ambition is aimed at, and the work log rows that name a question already "
             + "answered. A question on an issue in a project the caller cannot see still stands beneath the "
             + "ambition, and a session that answered it still counts, so a read that left either out would aim "
             + "two callers at different questions or at one twice. What leaves is the question's key, title and "
-            + "body, and only to the caller who is dispatched the ambition above it."),
-        ["WorkOutChanges.ForAsync"] = (2,
+            + "body, and only to the caller who is dispatched the ambition above it."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["WorkOutChanges.ForAsync"] = (2, ListRule.LeftOut,
             "The epics an ambition's change is weighed against, and the capabilities each serves. An epic in a "
             + "project the caller cannot see still stands beneath the ambition, so a read that left one out would "
             + "aim two callers at different changes, or at none. What leaves is the epic's key, title, column and "
-            + "the positions it serves, and only to the caller who is dispatched the ambition above it."),
-        ["OnePrLock.CrossProjectTaskCountAsync"] = (1,
+            + "the positions it serves, and only to the caller who is dispatched the ambition above it."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["OnePrLock.CrossProjectTaskCountAsync"] = (1, ListRule.LeftOut,
             "How many tasks of a story stand in another project. A task in a project the caller cannot see still "
             + "keeps its story from sharing one pull request, so a count that left it out would let a scoped caller "
-            + "turn the setting on over it. What leaves is a number, never the hidden task's key."),
-        ["Wip.EpicsAsync"] = (1,
-            "An epic's own limit, which is one number whoever asks. Returns the limit and the key it prints."),
-        ["RankService.PlaceAsync"] = (1,
+            + "turn the setting on over it. What leaves is a number, never the hidden task's key."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Wip.EpicsAsync"] = (1, ListRule.LeftOut,
+            "An epic's own limit, which is one number whoever asks. Returns the limit and the key it prints."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["RankService.PlaceAsync"] = (1, ListRule.Reads,
             "Rank placement. A column is shared by every project, so a rank placed against only the visible "
             + "cards could land on a hidden card's rank, and a renumber would reorder the two sets against each "
-            + "other. What leaves is a rank."),
-        ["BoardHealthTrail.ReadAsync"] = (3,
+            + "other. What leaves is a rank."
+            + " List: a list's issue holds a rank in its column as a board's does, so a rank placed without it could collide; what leaves is a rank, and a list is read for that alone."),
+        ["BoardHealthTrail.ReadAsync"] = (3, ListRule.Reads,
             "The newest event of each issue and kind before a time, probed from Issues. The opt-out is query-wide, so "
             + "the probe reaches issues in projects the caller cannot see; it returns only the instants, which the method "
             + "keeps in memory, and the rows at those instants are then read through the caller's own filter, so what "
@@ -72,8 +93,9 @@ public class QueryFilterAuditTests
             + "every issue and kind and so cost a read of Issues per probe. Three calls, one reason: the probe is "
             + "written in two shapes so that a read with no closing time sends the statement it always did, and the "
             + "one with a closing time (HA-2784) adds the first event after it, which is again an instant and nothing "
-            + "else."),
-        ["Dispatch.ForAsync"] = (3,
+            + "else."
+            + " List: only instants leave, and the rows at those instants are read through the caller's own filter, which hides a list from a caller whose scope does not name it."),
+        ["Dispatch.ForAsync"] = (3, ListRule.LeftOut,
             "The priority tree every projection leans on, and the dependency gate's own edges. A blocker in a "
             + "project the caller cannot see still blocks, a level on an ancestor there still applies, and a hidden "
             + "issue missing from the tree would read as unpaused and unblocked. The dispatcher reads the tree "
@@ -81,135 +103,167 @@ public class QueryFilterAuditTests
             + "reader's own scope laid over it, so what leaves is a level or a flag that a value came from outside "
             + "the scope, never a hidden key. The family gate and the work-in-progress count no longer open their "
             + "own: both take the one tree, and a child or a row in a project the caller cannot see still counts "
-            + "through it."),
-        ["Preemption.AnyOpenEmergencyAsync"] = (2,
+            + "through it."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Preemption.AnyOpenEmergencyAsync"] = (2, ListRule.LeftOut,
             "Whether any open issue is at emergency level, on its own row or an ancestor's: the emergency rows, "
             + "then their children a generation at a time. A level on an ancestor in a project the caller cannot "
             + "see still applies to the work beneath it, as the priority tree the scan builds reads it, so a "
             + "filtered read could say no where the scan would have found an emergency issue. What leaves is one "
-            + "bool, no row and no key."),
-        ["Dispatch.SettledPassesAsync"] = (2,
+            + "bool, no row and no key."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Dispatch.SettledPassesAsync"] = (2, ListRule.LeftOut,
             "The family gate's read of which ambitions have had a pass that nothing has since opened room for: "
             + "the work log and the events of the ambitions and their direct epics. An epic in a project the caller "
             + "cannot see still opens or fails to open its ambition's room, so a read that left it out would fold "
             + "or clear the ambition differently for two callers. What leaves is an id and the time a pass ended, "
-            + "folded into the one sentence every caller is told."),
-        ["ProjectRepositoryBinding.WinnersAsync"] = (1,
+            + "folded into the one sentence every caller is told."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ProjectRepositoryBinding.WinnersAsync"] = (1, ListRule.LeftOut,
             "Which project a repository belongs to. The winner is the same project whoever asks, or two callers "
-            + "would file the same outage's bug under different projects. What leaves is an id and a key."),
-        ["ChangelogFiles.ProjectAsync"] = (3,
+            + "would file the same outage's bug under different projects. What leaves is an id and a key."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ChangelogFiles.ProjectAsync"] = (3, ListRule.LeftOut,
             "The changelog file, which is the same bytes for every caller - a trunk's own file is judged against "
             + "it, and a scoped caller who got fewer entries would see a file forever behind. It reads every "
-            + "project's repositories, closed issues and tree, and returns the entries of a file."),
-        ["AmbitionBudget.SpentAsync"] = (2,
+            + "project's repositories, closed issues and tree, and returns the entries of a file."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["AmbitionBudget.SpentAsync"] = (2, ListRule.LeftOut,
             "What an ambition has cost: its tree and the work log of every issue in it. A budget is a fact about "
             + "the ambition, not about who asks, so a scoped caller whose scope hides one of its epics must read "
             + "the same figure as everyone else - and the later refusal that stops work on it must not be talked "
-            + "past by a narrower read. What leaves is a sum, a count and a flag; no row and no key does."),
-        ["ColumnNormals.ReadAsync"] = (1,
+            + "past by a narrower read. What leaves is a sum, a count and a flag; no row and no key does."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ColumnNormals.ReadAsync"] = (1, ListRule.LeftOut,
             "Every issue, to work out how long a column's stays normally last. A column "
             + "is shared by every project, as its WIP count is, so a scoped reader must get the same normal as "
             + "anyone else - and the first reader to ask fills the cache for everyone. What leaves is a duration, "
-            + "never a row."),
-        ["BoardHealthTrail.Events"] = (1,
+            + "never a row."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["BoardHealthTrail.Events"] = (1, ListRule.LeftOut,
             "The events a column's normal is worked out from, when the caller asks for every project's "
             + "(HA-2786). A column is shared by every project, so a scoped reader must get the same normal as "
-            + "anyone else, and only a duration leaves. A caller that does not ask reads on its own filters."),
-        ["BoardHealthTrail.Issues"] = (1,
+            + "anyone else, and only a duration leaves. A caller that does not ask reads on its own filters."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["BoardHealthTrail.Issues"] = (1, ListRule.LeftOut,
             "The issues the thirty-day read of status changes is driven from, when the caller asks for every "
             + "project's (HA-2786). A column is shared by every project, so a scoped reader must get the same "
-            + "normal as anyone else, and only a duration leaves. A caller that does not ask reads on its own filters."),
-        ["TrunkBuildController.PutTrunkBuild"] = (1,
+            + "normal as anyone else, and only a duration leaves. A caller that does not ask reads on its own filters."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["TrunkBuildController.PutTrunkBuild"] = (1, ListRule.Reads,
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
-            + "id, so the response reads as an insert would."),
-        ["PlaybookFileController.PutPlaybookFile"] = (1,
+            + "id, so the response reads as an insert would."
+            + " List: an id alone is read, no list content, and a list holds no trunk of its own that this could reveal."),
+        ["PlaybookFileController.PutPlaybookFile"] = (1, ListRule.Reads,
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
-            + "id, so the response reads as an insert would."),
-        ["DependencyFileController.PutDependencyFile"] = (1,
+            + "id, so the response reads as an insert would."
+            + " List: an id alone is read, no list content, and a list holds no playbook file of its own that this could reveal."),
+        ["DependencyFileController.PutDependencyFile"] = (1, ListRule.Reads,
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
-            + "id, so the response reads as an insert would."),
-        ["HatchContext.OnModelCreating"] = (2,
+            + "id, so the response reads as an insert would."
+            + " List: an id alone is read, no list content, and a list holds no dependency file of its own that this could reveal."),
+        ["HatchContext.OnModelCreating"] = (2, ListRule.Reads,
             "Inside the playbook proposal filter, reading the proposal's changes. A change's filter reads its "
             + "proposal and the proposal's filter reads its changes, and EF overflows the stack on the loop. The "
             + "playbook rule is written out in the filter beside it, so the opt-out lets nothing hidden through. "
             + "Two calls, one reason: one asks whether any change edits the playbook of a list the request has "
             + "not been let through to, which hides the proposal, and one whether any change edits a playbook "
-            + "the caller sees."),
-        ["ProjectAccess.ReadAsync"] = (3,
+            + "the caller sees."
+            + " List: the read is of a proposal's changes, so a list is read for the one rule written in the filter beside it, which hides a list's playbook proposal from a caller not let through to it."),
+        ["ProjectAccess.ReadAsync"] = (3, ListRule.Reads,
             "The member, scope and scope-project rows of every person, read once per priority tree. Whether a level "
             + "set in another project may be honoured is a fact about the person who set it and not about whoever "
             + "is reading, so a filter on the caller's own scope would make one level read two ways. Nothing leaves "
-            + "but yes or no, asked of an issue the caller already has."),
-        ["ProjectsController.KeyTakenAsync"] = (1,
+            + "but yes or no, asked of an issue the caller already has."
+            + " List: the rows are about people and not issues, and nothing about a list's content leaves - only yes or no about an issue the caller already holds."),
+        ["ProjectsController.KeyTakenAsync"] = (1, ListRule.Reads,
             "Whether a project key is taken. A key is unique across the house, so a hidden project's key is "
             + "just as taken as a visible one, and a filtered read would let a scoped caller through to the "
-            + "unique index. What leaves is one bool, no row."),
-        ["ListsController.KeyTakenAsync"] = (1,
+            + "unique index. What leaves is one bool, no row."
+            + " List: a list's key is taken for a board too, so a list is read here on purpose and only as a bool."),
+        ["ListsController.KeyTakenAsync"] = (1, ListRule.Reads,
             "Whether a list or board key is taken, for a create or a rekey. A key is unique across lists and "
             + "boards, so a project the caller cannot see holds its key just as much as one they can, and a "
-            + "filtered read would let a caller through to the unique index. What leaves is one bool, no row."),
-        ["ListsController.ReadEveryListAsync"] = (2,
+            + "filtered read would let a caller through to the unique index. What leaves is one bool, no row."
+            + " List: a list's key is taken for a board and for another list, so a list is read here on purpose and only as a bool."),
+        ["ListsController.ReadEveryListAsync"] = (2, ListRule.Reads,
             "The admin's read of which lists exist: every list project and the member rows of those lists, past "
             + "the filters, since a list is hidden from everyone who is not in it and an admin must still know it "
             + "is there. What leaves is key, name, created time and member ids and names, never anything in a list: "
-            + "both reads are projected to those columns, so no issue, playbook or dream row is read."),
-        ["ListMemberships.IdsAsync"] = (1,
+            + "both reads are projected to those columns, so no issue, playbook or dream row is read."
+            + " List: the read is of lists on purpose, to tell an admin which exist, and it is projected to key, name, created time and member ids and names."),
+        ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "
             + "person id and asks for member rows of lists alone, so what leaves is the caller's own list ids - "
-            + "never another person's, and nothing for a key or anybody who is not a person."),
-        ["GooseFindings.FiledFromAFindingAsync"] = (1,
+            + "never another person's, and nothing for a key or anybody who is not a person."
+            + " List: the read is of lists alone and is the caller's own, so it leaves only the lists the caller is a member of."),
+        ["GooseFindings.FiledFromAFindingAsync"] = (1, ListRule.LeftOut,
             "Whether an issue was filed as the bug for some finding, asked board-wide so every check agrees on "
             + "the answer regardless of the caller's own scope - a job's context already reads every project, "
-            + "but a later caller must get the same answer a job would. What leaves is one bool, no row."),
-        ["ChangelogMessages.ContentAsync"] = (1,
+            + "but a later caller must get the same answer a job would. What leaves is one bool, no row."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ChangelogMessages.ContentAsync"] = (1, ListRule.LeftOut,
             "The key of the project an issue belongs to, read so the message can name and link the issue. A "
             + "column made terminal loads no project, and a patch that moves one changes it after the issue was "
             + "loaded; the writer's scope may hide the project, and the message must name the same key whoever "
-            + "closed the issue. What leaves is one key string, no row."),
-        ["ChatOutbox.ChangeAsync"] = (1,
+            + "closed the issue. What leaves is one key string, no row."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ChatOutbox.ChangeAsync"] = (1, ListRule.LeftOut,
             "The rows already queued for a thing, read so a change edits them instead of adding a second. Who "
             + "hears a thing is the rooms' to say and not the writer's, so a writer whose scope hides the project "
             + "must still find the rows its own earlier write queued, or a repeat would add a duplicate. Nothing "
-            + "leaves: the rows are edited in place and never returned."),
-        ["ChatOutbox.RoomsAsync"] = (3,
+            + "leaves: the rows are edited in place and never returned."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ChatOutbox.RoomsAsync"] = (3, ListRule.LeftOut,
             "The rooms that carry a project, read with the bindings and the rooms' chosen projects. A room is the "
             + "install's and not the writer's, so a scoped writer must queue for the same rooms as anyone else, or "
             + "the same change would reach different rooms by who made it. What leaves is a room id and its "
-            + "workspace id, which become the queued row's."),
-        ["ChatReportSchedulesController.RowsAsync"] = (2,
+            + "workspace id, which become the queued row's."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["ChatReportSchedulesController.RowsAsync"] = (2, ListRule.Reads,
             "The rooms' bound and chosen project rows, read twice - once through the caller's scope, once past it - "
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
-            + "never a hidden project's id or key: the keys a row names come from the scoped read alone."),
-        ["ReportPoster.CarriedAsync"] = (2,
+            + "never a hidden project's id or key: the keys a row names come from the scoped read alone."
+            + " List: a list the caller cannot see is a project the room carries beyond the caller's scope, so the read keeps it - a list's id counts toward the room carrying more than the caller sees, and nothing about the list itself leaves."),
+        ["ReportPoster.CarriedAsync"] = (2, ListRule.Reads,
             "The project ids a room carries, read past the caller's scope - its workspace's bound projects, or its "
             + "own chosen ones - so a room that carries none (a conflict) can be told from one that carries only what "
             + "the caller may not see (not found), and so the report posted to the room covers all it carries. What "
-            + "leaves is the ids, to a context bounded to them; none reaches the response."),
-        ["QuestionPresses.AnswerAsync"] = (3,
+            + "leaves is the ids, to a context bounded to them; none reaches the response."
+            + " List: a room that carries only a list must read as one the caller cannot see and not as one that carries none, so a list's id is kept; the report is then composed in a context bounded to these ids, which hides the list, so no list content leaves."),
+        ["QuestionPresses.AnswerAsync"] = (3, ListRule.LeftOut,
             "The question a press names, the queued row that proves Hatch sent its message, and the answers it "
             + "already has. A press is handled by the listener with no request behind it, so the context would hide "
             + "no project from it anyway; the reads go past the filters so that stays true whoever runs it. Who may "
             + "answer is decided apart, by PersonScope for the linked person, before anything is written. What leaves "
             + "is a case, the issue key, and for an answered question its latest answer, and only once the person "
-            + "is known to see the project."),
-        ["FindingMessages.LinksAsync"] = (1,
+            + "is known to see the project."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["FindingMessages.LinksAsync"] = (1, ListRule.LeftOut,
             "The key of the project a finding belongs to, read so the finding's own issue link can be checked "
             + "against it. A finding is the install's and not the writer's, and a job's context reads every "
             + "project anyway, so a later caller must build the same message a job would. What leaves is a key "
-            + "that is only ever shown in a message to a room, never returned to the caller."),
-        ["TrunkBuildMessages.QueueAsync"] = (1,
+            + "that is only ever shown in a message to a room, never returned to the caller."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["TrunkBuildMessages.QueueAsync"] = (1, ListRule.LeftOut,
             "The ids of the projects that bind a repository, read so a failing trunk reaches every room that "
             + "carries any of them. A repository's trunk is nobody's issue and the rooms are the install's, so a "
             + "scoped writer must reach the same rooms anyone else would - the rule the trunk row's own visibility "
-            + "follows. What leaves is a list of project ids, handed to the queue and never returned to the caller."),
-        ["GooseJob.SweepAsync"] = (1,
+            + "follows. What leaves is a list of project ids, handed to the queue and never returned to the caller."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["GooseJob.SweepAsync"] = (1, ListRule.LeftOut,
             "The goose's own retention prune of closed findings, on a timer with no request and no caller scope "
             + "at all - the same reason the run pruning beside it reads every project. Nothing leaves the "
-            + "process; a row is only ever deleted, never returned."),
+            + "process; a row is only ever deleted, never returned."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["StatusesController.DeleteStatus"] = (1, ListRule.Reads,
+            "Whether a column still holds an issue of a list, which the filter hides from a caller whose scope does not name the list: a delete would then reach the foreign key and answer a 500. List: it counts a list's issues and names none, so what leaves is a number in the refusal."),
+        ["StatusesController.PatchStatus"] = (1, ListRule.Reads,
+            "The issues of a list standing in a column that is ticked or unticked as done, so a list's issue closes and reopens with its column whichever caller makes the change. List: it reads the list's issues to set their closing time and returns none; they are never announced or filed for."),
     };
 
     private static readonly Regex Call = new(@"\.IgnoreQueryFilters\(", RegexOptions.Compiled);
@@ -231,7 +285,7 @@ public class QueryFilterAuditTests
             + ", which QueryFilterAuditTests.Sites does not list. An opt-out reads rows outside the caller's scope: "
             + "list the method with the sentence that says why it may, or take the call out.");
 
-        foreach (var (site, (calls, _)) in Sites)
+        foreach (var (site, (calls, _, _)) in Sites)
             if (found.TryGetValue(site, out var actual))
                 Assert.True(actual == calls, $"{site} holds {actual} IgnoreQueryFilters() calls and the list says {calls}");
     }
@@ -248,22 +302,64 @@ public class QueryFilterAuditTests
     [Fact]
     public void EveryListedSite_SaysWhy()
     {
-        foreach (var (site, (_, why)) in Sites)
+        foreach (var (site, (_, _, why)) in Sites)
             Assert.True(why.Length > 40, $"{site} needs a sentence saying why it may see every project");
+    }
+
+    [Fact]
+    public void EveryLeftOutSite_NarrowsToBoards()
+    {
+        foreach (var (site, (_, _, _)) in Sites.Where(s => s.Value.List == ListRule.LeftOut))
+            Assert.True(
+                Bodies().TryGetValue(site, out var body) && body.Contains(".BoardsOnly(", StringComparison.Ordinal),
+                $"{site} is listed as leaving a list's rows out and its body holds no .BoardsOnly( - narrow the read, or list it as Reads with the sentence saying what of a list leaves");
+    }
+
+    [Fact]
+    public void EveryReadsSite_NamesTheList()
+    {
+        foreach (var (site, (_, _, why)) in Sites.Where(s => s.Value.List == ListRule.Reads))
+            Assert.True(
+                why.Contains("list", StringComparison.OrdinalIgnoreCase),
+                $"{site} reads a list's rows on purpose, so its sentence must say what of a list leaves");
+    }
+
+    /// <summary>
+    /// <c>File.Method</c> to the text of the method, from the line that opens it to
+    /// the line that opens the next, for every method that holds a call.
+    /// </summary>
+    private static Dictionary<string, string> Bodies()
+    {
+        var bodies = new Dictionary<string, string>();
+
+        foreach (var file in ApiSources())
+        {
+            var lines = File.ReadAllLines(file);
+            var opens = new List<(int Line, string Name)>();
+            for (var i = 0; i < lines.Length; i++)
+                if (!lines[i].TrimStart().StartsWith("//") && Method.Match(lines[i]) is { Success: true } m)
+                    opens.Add((i, m.Groups[1].Value));
+
+            for (var n = 0; n < opens.Count; n++)
+            {
+                var end = n + 1 < opens.Count ? opens[n + 1].Line : lines.Length;
+                var text = string.Join(Environment.NewLine, lines[opens[n].Line..end]);
+                if (!Call.IsMatch(text)) continue;
+
+                var key = $"{Path.GetFileNameWithoutExtension(file)}.{opens[n].Name}";
+                bodies[key] = bodies.GetValueOrDefault(key) + text;
+            }
+        }
+
+        return bodies;
     }
 
     /// <summary><c>File.Method</c> to the number of calls it holds, across the API's own source.</summary>
     private static Dictionary<string, int> FindSites()
     {
-        var root = Path.Combine(ApiRoot(), "src", "Hatch.Api");
         var found = new Dictionary<string, int>();
 
-        var files = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                        && !f.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}"));
-
-        foreach (var file in files)
+        foreach (var file in ApiSources())
         {
             var lines = File.ReadAllLines(file);
 
@@ -286,6 +382,13 @@ public class QueryFilterAuditTests
 
         return found;
     }
+
+    /// <summary>The API's own source files, less generated and migration code.</summary>
+    private static IEnumerable<string> ApiSources() =>
+        Directory.EnumerateFiles(Path.Combine(ApiRoot(), "src", "Hatch.Api"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
+                        && !f.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}"));
 
     private static string ApiRoot()
     {

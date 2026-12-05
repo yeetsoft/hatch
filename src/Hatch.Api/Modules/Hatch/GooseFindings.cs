@@ -245,5 +245,5 @@ public static class GooseFindings
     /// every check asks this so a finding does not watch its own fix.
     /// </summary>
     public static Task<bool> FiledFromAFindingAsync(HatchContext db, long issueId, CancellationToken ct) =>
-        db.GooseFindings.IgnoreQueryFilters().AnyAsync(f => f.BugIssueId == issueId, ct);
+        db.GooseFindings.IgnoreQueryFilters().BoardsOnly().AnyAsync(f => f.BugIssueId == issueId, ct);
 }

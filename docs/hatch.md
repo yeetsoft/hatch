@@ -887,6 +887,37 @@ every project to answer correctly and returns no content:
    is unique across the house, so a hidden project's key is taken too. It
    returns one bool, no row.
 
+**What each opt-out does about lists.** A list is a project of its own kind
+(see [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md)), and an opt-out reads past the very
+filter that hides a list from every caller whose scope does not name it. So each
+one says what it does about a list's rows, and `QueryFilterAuditTests` makes it
+say so:
+
+- **Leaves lists out**, with `BoardRows.BoardsOnly` on the read. Everything
+  that decides what Hatch does or says leaves a list out: the dispatcher, the
+  priority tree and its gates, the work-in-progress and column-normal counts,
+  the ambition budget and the question reads, the repository winner, the
+  changelog file (its repositories, closed issues and tree), the chat outbox
+  (queued rows and the rooms that carry a project), the trunk-build and
+  finding messages, the goose's
+  filed-from-a-finding check and its retention sweep, and the changelog
+  message, which queues nothing for a list's issue. A list's issue is never
+  offered, counted, announced or filed for.
+- **Reads lists on purpose**, and says what of a list leaves: the rooms'
+  carried project ids in the report poster and the report schedule rows (a room
+  that carries only a list must read as one the caller cannot see, not as one
+  that carries nothing, and the report is composed in a context that hides the
+  list), rank placement
+  (a list's todo holds a rank in its column, so a rank placed without it could
+  collide), the two key-taken checks (a list's key is taken for a board too),
+  the caller's own list ids, the scope and member rows read once per tree, the
+  trunk-build, playbook-file and dependency-file puts (an id only), and the two
+  on the Statuses page. Deleting a column counts a list's issues so a column
+  that holds one answers `409` with the count and no key, never a foreign-key
+  `500`. Ticking a column terminal sets `ClosedAt` on a list's issue in it, and
+  unticking clears it; the issue is left out of the announcement and the
+  changelog task a board's issue gets.
+
 **The reader tree.** A projection reads that same whole tree - a level that came
 from a hidden ancestor still applies, since the loop acts on it - and lays the
 reader's scope over it: `PriorityTree.ForReaderAsync` reads the ids the context
@@ -908,8 +939,10 @@ the list rule is on the proposal. Merge-train driver election is not
 an opt-out: a key scoped out of a project does not drive its train.
 
 **The two audits.** `QueryFilterAuditTests` lists every `IgnoreQueryFilters()`
-call site by `File.Method`, with a count and a sentence saying why; an unlisted
-site fails the build. `QueryFilterModelAuditTests` walks the model and fails on
+call site by `File.Method`, with a count, a list rule and a sentence saying why;
+an unlisted site fails the build. The list rule is `LeftOut` (the method's body
+holds `.BoardsOnly(`) or `Reads` (the sentence names the list), and a site with
+neither fails it too. The check is per method, not per call. `QueryFilterModelAuditTests` walks the model and fails on
 any table with a foreign-key path to `Projects`, or a `Canonical` column, that
 has no filter and is not on its named list — `PersonScopeProjects` is, for the
 reason above. `ScopeEnforcementTests` (in-memory) and
