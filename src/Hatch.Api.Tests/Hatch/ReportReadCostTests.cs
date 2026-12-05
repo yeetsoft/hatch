@@ -605,7 +605,7 @@ public class ReportReadCostTests
 
             await using var other = new NpgsqlConnection(connectionString);
             await other.OpenAsync();
-            await SendAsync(other, $"SELECT count(*) FROM \"{HatchContext.Schema}\".\"Projects\"");
+            await SendAsync(other, ReadEveryProject);
             await SendAsync(other, "SELECT pg_stat_force_next_flush()");
         });
 
@@ -637,8 +637,9 @@ public class ReportReadCostTests
             readFirst = connection.ProcessID;
 
             // Published now, so nothing this connection reads is published for the next second.
+            // The read is sent raw, with nothing for Entity Framework to compile in that second.
             await SendAsync(connection, "SELECT pg_stat_force_next_flush()");
-            await earlier.Projects.AsNoTracking().ToListAsync();
+            await SendAsync(connection, ReadEveryProject);
         }
 
         var measuredOn = 0;
@@ -673,6 +674,9 @@ public class ReportReadCostTests
 
         Assert.Equal("Projects=3", measured.Cost.Read);
     }
+
+    /// <summary>A statement that reads every row of <c>Projects</c>.</summary>
+    private static readonly string ReadEveryProject = $"SELECT count(*) FROM \"{HatchContext.Schema}\".\"Projects\"";
 
     /// <summary>One statement on a connection, sent outside Entity Framework, so the counter's interceptor does not see it.</summary>
     private static async Task SendAsync(NpgsqlConnection connection, string sql)
