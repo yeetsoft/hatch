@@ -1,3 +1,5 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
@@ -12,6 +14,9 @@ namespace Hatch.Api.Tests;
 /// the wall up Peck's page is a person's - a signed-out browser is sent to sign
 /// in and back, and a key gets a 404.
 ///
+/// <para>HA-3104's too: what Peck's service worker leans on - how its script is
+/// served, and which refusals say they are Hatch's own.</para>
+///
 /// <para>No npm build needed: each case writes placeholder bundles into a web
 /// root of its own.</para>
 /// </summary>
@@ -25,6 +30,7 @@ public class PeckMountTests
 
     private const string BoardIndex = "the board's index.html";
     private const string PeckIndex = "Peck's index.html";
+    private const string PeckWorker = "// Peck's worker";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task ABuildWithoutPeckAnswers404UnderPeck_AndStillServesTheBoard()
@@ -97,6 +103,31 @@ public class PeckMountTests
             var key = await host.AsKeyAsync(await host.MintKeyAsync("peck-mount", host.Some));
             using var asKey = await deadline.BoundAsync("reading Peck with a key", () => key.GetAsync("/peck/"));
             Assert.Equal(HttpStatusCode.NotFound, asKey.StatusCode);
+            Assert.True(asKey.Headers.Contains(HatchRevisionMiddleware.HeaderName), "the key's 404 does not say it is Hatch's");
+
+            // The browser has to see a new worker as soon as there is one, and the
+            // worker's reach is the directory it is served from and nothing wider.
+            using var worker = await deadline.BoundAsync("reading Peck's worker", () => user.GetAsync("/peck/sw.js"));
+            Assert.Equal(HttpStatusCode.OK, worker.StatusCode);
+            Assert.Equal(PeckWorker, await worker.Content.ReadAsStringAsync());
+            Assert.True(worker.Headers.CacheControl?.NoCache == true, "the worker is not no-cache");
+            Assert.False(worker.Headers.Contains("Service-Worker-Allowed"));
+            Assert.Contains("javascript", worker.Content.Headers.ContentType?.MediaType);
+
+            // Somebody no longer let in is redirected when they load a page and told
+            // it is not there on any other read, which is what the worker asks.
+            var pending = await host.AsPersonAsync(await host.AddPersonAsync("peck pending", PersonRole.Pending));
+            using var read = await deadline.BoundAsync("reading Peck as a Pending person", () => pending.GetAsync("/peck/index.html"));
+            Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+            Assert.True(read.Headers.Contains(HatchRevisionMiddleware.HeaderName), "the Pending person's 404 does not say it is Hatch's");
+
+            // The client says cors on every request; this one is a page load instead.
+            pending.DefaultRequestHeaders.Remove("Sec-Fetch-Mode");
+            using var loading = new HttpRequestMessage(HttpMethod.Get, "/peck/lists/FERN");
+            loading.Headers.Add("Sec-Fetch-Mode", "navigate");
+            using var sentAway = await deadline.BoundAsync("loading Peck as a Pending person", () => pending.SendAsync(loading));
+            Assert.Equal(HttpStatusCode.Found, sentAway.StatusCode);
+            Assert.Equal("/auth/", sentAway.Headers.Location?.OriginalString);
         }
         finally
         {
@@ -109,7 +140,11 @@ public class PeckMountTests
     {
         var root = Path.Combine(Path.GetTempPath(), $"hatch-peck-mount-{Guid.NewGuid():N}");
         Write(Path.Combine(root, "apps", "hatch"), BoardIndex);
-        if (withPeck) Write(Path.Combine(root, "apps", "peck"), PeckIndex);
+        if (withPeck)
+        {
+            Write(Path.Combine(root, "apps", "peck"), PeckIndex);
+            File.WriteAllText(Path.Combine(root, "apps", "peck", "sw.js"), PeckWorker);
+        }
 
         return root;
 

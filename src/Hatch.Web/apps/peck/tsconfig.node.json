@@ -17,5 +17,5 @@
     "allowSyntheticDefaultImports": true,
     "strict": true
   },
-  "include": ["vite.config.ts", "../../vite-plugin-hatch-revision.mts"]
+  "include": ["vite.config.ts", "vite-plugin-peck-worker.mts", "../../vite-plugin-hatch-revision.mts"]
 }
