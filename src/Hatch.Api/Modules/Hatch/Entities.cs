@@ -1109,8 +1109,23 @@ public class EfHatchIssue
     /// </summary>
     public const int MaxClaimChatterLength = ClaimRequest.MaxChatterLength;
 
-    /// <summary>The types, in the order a picker should offer them.</summary>
-    public static readonly string[] Types = ["ambition", "epic", "reflection", "story", "task", "bug"];
+    /// <summary>
+    /// The types, in the order a picker should offer them: every type but the
+    /// todo, which is added to a list and is never filed, retyped or picked.
+    /// Where "every type" is meant - a playbook that speaks for all of them, a
+    /// report's filter - it is this set that is meant. Declared before
+    /// <see cref="Types"/>, which is built from it.
+    /// </summary>
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "story", "task", "bug"];
+
+    /// <summary>The type of an issue that lives on a list and never on a board.</summary>
+    public const string Todo = "todo";
+
+    /// <summary>Every type an issue row can hold: the board's own and the todo.</summary>
+    public static readonly string[] Types = [.. BoardTypes, Todo];
+
+    /// <summary>Whether this is one of <see cref="BoardTypes"/>.</summary>
+    public static bool IsBoardType(string? type) => type is not null && BoardTypes.Contains(type);
 
     /// <summary>
     /// Which parents each type may take. Advisory shape rather than a
@@ -1128,6 +1143,8 @@ public class EfHatchIssue
             ["story"] = ["epic", "reflection"],
             ["task"] = ["story", "bug", "epic", "reflection"],
             ["bug"] = ["epic", "story", "reflection"],
+            // A todo hangs under nothing, and no type lists it as a parent.
+            ["todo"] = [],
         };
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
@@ -3958,7 +3975,7 @@ public class EfHatchPlaybook
     public required DateTimeOffset UpdatedAt { get; set; }
 
     /// <summary>
-    /// Lower case, de-duplicated, in the order <see cref="EfHatchIssue.Types"/>
+    /// Lower case, de-duplicated, in the order <see cref="EfHatchIssue.BoardTypes"/>
     /// declares them, joined with commas. One set of types has exactly one
     /// spelling, so the unique index can do its job.
     /// </summary>
@@ -3973,9 +3990,9 @@ public class EfHatchPlaybook
 
         // Every type named is the same as none named - both mean "any issue" -
         // and storing it as the empty set keeps one meaning to one row.
-        if (wanted.Count == 0 || EfHatchIssue.Types.All(wanted.Contains)) return "";
+        if (wanted.Count == 0 || EfHatchIssue.BoardTypes.All(wanted.Contains)) return "";
 
-        return string.Join(",", EfHatchIssue.Types.Where(wanted.Contains));
+        return string.Join(",", EfHatchIssue.BoardTypes.Where(wanted.Contains));
     }
 
     /// <summary>The stored string back as a list. Empty stays empty.</summary>

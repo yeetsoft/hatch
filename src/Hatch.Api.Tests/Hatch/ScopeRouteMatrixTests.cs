@@ -127,6 +127,7 @@ public class ScopeRouteMatrixTests
         ("LocalModelsController.CreateLocalModel", LocalModelsAreTheHouses),
         ("LocalModelsController.DeleteLocalModel", LocalModelsAreTheHouses),
         ("LocalModelsController.GetLocalModels", LocalModelsAreTheHouses),
+        ("ListsController.AddTodo", ListsAreNoScopes),
         ("ListsController.CreateList", ListsAreNoScopes),
         ("ListsController.DeleteList", ListsAreNoScopes),
         ("ListsController.DeleteMember", ListsAreNoScopes),
@@ -135,6 +136,7 @@ public class ScopeRouteMatrixTests
         ("ListsController.HandListOver", ListsAreNoScopes),
         ("ListsController.DeleteListForAdmin", ListsAreNoScopes),
         ("ListsController.GetLists", ListsAreNoScopes),
+        ("ListsController.GetTodos", ListsAreNoScopes),
         ("ListsController.PatchList", ListsAreNoScopes),
         ("ListsController.PutMember", ListsAreNoScopes),
         ("MeController.GetMe", NamesTheCaller),
@@ -202,7 +204,7 @@ public class ScopeRouteMatrixTests
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
     internal sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
-        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId)
+        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default)
     {
         public string Key => $"{ProjectKey}-1";
     }
@@ -297,7 +299,7 @@ public class ScopeRouteMatrixTests
     internal static Probe Rows(bool listsText, params Func<Target, Req>[] builds) => new(Kind.List, builds) { ListsText = listsText };
 
     /// <summary>The first eight bytes of a PNG, which is all the logo upload reads to tell what it was sent.</summary>
-    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    internal static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>
     /// Every route that names or returns something of a project, by

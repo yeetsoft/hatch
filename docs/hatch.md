@@ -1374,7 +1374,31 @@ The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of
 two copies disagreeing after a rename.
 
-Types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
+**A todo is the seventh type, and the only one that lives on a list.** `todo` is in
+`EfHatchIssue.Types`, which is every type a row can hold, and not in
+`EfHatchIssue.BoardTypes`, the six a picker offers and the six "every type" means: a playbook
+of all six still reads as any type, and the board's own type picker (`ISSUE_TYPES` in
+`types.ts`) has no `todo`. It hangs under nothing (`LegalParentTypes["todo"]` is empty) and no
+type lists it as a parent, so a board issue that names a todo as its parent is refused by name.
+A todo is made one way, `POST /api/lists/{key}/todos`, which takes the list's next number and
+puts it at the bottom of the leftmost column that is neither done nor deferred, with a `created`
+event. `POST /api/issues` and the bulk edit refuse `type: "todo"` with a sentence, and a list's
+id is no project to file on. A todo answers only the issue routes that carry `TakesLists`
+(read, patch, delete, the thread, the assignee write, an attachment upload and the reads that
+serve a file or an image), for a member of its list and nobody else: to every other caller, an
+admin and every key included, it is a key nobody minted. Every other issue route - the move,
+the bulk edit, the claim, pre-approval, the playbook, questions, dependencies, human work -
+does not carry the attribute, so a todo's key is `404` there. A patch to a todo may name `title`,
+`description`, `specification` and `dueAt` and nothing else: `type`, `parentKey`, `projectId`,
+`statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and
+`openedWaitingPullRequest` are each `400` with a sentence, before any other check. A comment on a
+todo is a plain note; a question, an answer or a message is `400`, since those are the loop's. A
+todo is given only to a member of its list, never to a key, and taking a person off the list
+clears their open todos' assignee in the same save, each with an `assignee_changed` event.
+Nothing done to a todo queues a chat message, and a todo carries no playbook, column of its own or
+pull request. See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md).
+
+The six board types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
 validated server-side: the parent must exist, form no
 cycle, and be a legal type — ambition→none, epic→epic, reflection or ambition,
 reflection→epic, story→epic or reflection, task→story, bug, epic or reflection,

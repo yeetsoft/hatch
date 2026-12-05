@@ -16,7 +16,9 @@ export type ProjectPriority = 'paused' | 'normal' | 'expedited';
 
 export type IssueType = 'ambition' | 'epic' | 'reflection' | 'story' | 'task' | 'bug';
 
-/** The six types, in the order a picker offers them. Mirrors EfHatchIssue.Types. */
+/** The six types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+    server has a seventh, the todo, which is added to a list and is never filed, retyped or
+    picked on the board - so it is in no type here, and no picker offers it. */
 export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once

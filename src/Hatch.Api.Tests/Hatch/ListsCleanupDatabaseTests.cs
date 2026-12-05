@@ -68,7 +68,7 @@ public class ListsCleanupDatabaseTests
             // Nobody is live: the directory resolves no one.
             var actors = new StubActorDirectory { Me = new Actor(ActorKind.Person, Guid.NewGuid(), "Admin") };
             var caller = new StubCallerIdentity { Person = new EfPerson { Name = "Admin", CreatedAt = Now, UpdatedAt = Now } };
-            var lists = new ListsController(db, new FakeTimeProvider(Now), caller, actors, new ProjectAccess(db, actors), NullLogger<ListsController>.Instance)
+            var lists = new ListsController(db, new FakeTimeProvider(Now), caller, actors, new ProjectAccess(db, actors), new RankService(db), TestClaims.With(), NullLogger<ListsController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

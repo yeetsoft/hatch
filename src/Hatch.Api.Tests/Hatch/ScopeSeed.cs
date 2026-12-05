@@ -32,7 +32,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
     public const string CanonicalList = "host/list";
 
     /// <summary>What the list holds that a probe or a route needs to name.</summary>
-    public sealed record ListSeed(int Project, long Issue, long Dream, int Playbook, int[] Proposals, long Finding);
+    public sealed record ListSeed(int Project, long Issue, long Dream, int Playbook, int[] Proposals, long Finding, Guid Attachment);
 
     private static readonly DateTimeOffset At = DateTimeOffset.UnixEpoch;
 
@@ -159,7 +159,10 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var attachmentA = Attachment(a.Id);
         var attachmentB = Attachment(b.Id);
         var attachmentGlobal = Attachment(null);
-        db.AddRange(attachmentA, attachmentB, attachmentGlobal, Attachment(list.Id));
+        // The list's is a picture, so the one row serves both the file route and the image route.
+        var attachmentList = Attachment(list.Id);
+        attachmentList.ContentType = "image/png";
+        db.AddRange(attachmentA, attachmentB, attachmentGlobal, attachmentList);
         await db.SaveChangesAsync();
 
         var issues = new Dictionary<int, (EfHatchIssue One, EfHatchIssue Two)>();
@@ -167,6 +170,9 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         {
             var one = Issue(project.Id, 1, todo);
             var two = Issue(project.Id, 2, todo);
+
+            // What a list holds is a todo, and nothing else: it is made on a list and no other way.
+            if (project.Id == list.Id) one.Type = two.Type = EfHatchIssue.Todo;
             db.AddRange(one, two);
             issues[project.Id] = (one, two);
         }
@@ -304,7 +310,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         await db.SaveChangesAsync();
 
         var listSeed = new ListSeed(
-            list.Id, issues[list.Id].One.Id, dreamList.Id, playbookList.Id, [onIssueList.Id, onPlaybookList.Id], findings[list.Id].Id);
+            list.Id, issues[list.Id].One.Id, dreamList.Id, playbookList.Id, [onIssueList.Id, onPlaybookList.Id], findings[list.Id].Id, attachmentList.Id);
 
         return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, listSeed);
     }

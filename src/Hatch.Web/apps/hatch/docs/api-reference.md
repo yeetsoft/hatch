@@ -229,6 +229,42 @@ See [Lists and todos](lists-and-todos).
 | PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
 | DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
 
+## Todos
+
+A todo is an issue of type `todo` that lives on a list. These two routes are the only ones that make
+or list them, and both take lists: they let the caller through to the lists they are a member of and
+to no others. To a person who is not a member, an admin included, and to every key, a todo does not
+exist: every route below answers `404` for its key, as for a key nobody minted, and a list the
+caller is not a member of answers `404` for `/lists/{key}/todos`.
+See [Lists and todos](lists-and-todos#todos).
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, and a key's id. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
+| GET | `/lists/{key}/todos` | key | The list's open todos in rank order, as cards (`IssueCardDto`, as `GET /issues` answers). A todo that has been closed is left out. `404` as for the POST |
+
+`POST /issues` and the bulk edit refuse `type: "todo"` with `400` and a sentence saying a todo is added
+to a list, and a list's id is no `projectId` to file on: it answers `404`, the same as for a project
+nobody has. `GET /issues` and the other searches take no `todo` for `type`.
+
+A todo answers these issue routes, for a member of its list and nobody else:
+
+| Method | Path | For a todo |
+|---|---|---|
+| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"` and no parent, children, pull request or claim |
+| PATCH | `/issues/{key}` | `title`, `description`, `specification` and `dueAt`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
+| DELETE | `/issues/{key}` | Deletes it, with its comments and events |
+| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note. A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `commented`, and the edits |
+| PUT | `/issues/{key}/assignee` | A member of the list, or nobody. `400` with a sentence for any other person and for a key. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
+| POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
+| GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
+
+Every other issue route answers a todo's key with `404`: the move, the bulk edit, the claim, pre-approval,
+the playbook, questions, dependencies and human work. No issue can be retyped to `todo`, and none can name
+a todo as its `parentKey`, its `filedFromKey` or its `projectId`'s project. Nothing a member does to a todo
+sends a message to a Slack room or wakes a runner.
+
 ## Chat
 
 The chat workspaces Hatch is connected to, the projects each is bound to, the
@@ -497,7 +533,7 @@ not mint an issue number - try again".
 
 | Field | Method | Path | Who | What it does |
 |---|---|---|---|---|
-| assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to |
+| assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to. A key is refused `403 key_not_accepted` for a board issue, and reads `404` for a todo. A todo is given only to a member of its list: another person, or a key, is `400` |
 | priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope |
 | expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`inherit`) |
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
@@ -2954,7 +2990,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **58** person-only paths on this page,
+on this page with both) - there are **57** person-only paths on this page,
 across both halves together:
 
 ```
@@ -2988,7 +3024,6 @@ PUT    /statuses/{id}/runner-tags
 PUT    /wip
 PATCH  /issues/{key}/wip
 PATCH  /issues/{key}/budget
-PUT    /issues/{key}/assignee
 PUT    /issues/{key}/priority
 PUT    /issues/{key}/expedite
 PUT    /issues/{key}/pre-approval
@@ -3019,21 +3054,22 @@ PATCH  /playbooks/{id}
 DELETE /playbooks/{id}
 ```
 
-Forty belong to a project, a column, the WIP section, a ticket's own
+Thirty-nine belong to a project, a column, the WIP section, a ticket's own
 fields, or attachment delete; the other eighteen are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
 Hatch's settings on both verbs, the home screen, the last visit to Ambitions,
 a person's own Slack links (seven), running a backup, and the
 three playbook writes.
 
-Two writes that look like the same shape are deliberately **not** on this
+Three writes that look like the same shape are deliberately **not** on this
 list, because the attribute itself does not narrow them - the narrowing is
 in the action body, against whether the caller is a program at all, the
 same guard `work-log`'s own refusal (above, inverted) uses: the tokenless
-`DELETE /issues/{key}/claim` (Claims, above) and `wipOverride`/a
+`DELETE /issues/{key}/claim` (Claims, above), `wipOverride`/a
 cross-project `ProjectId` on `PATCH /issues/{key}` (the Issues table,
-earlier on this page). A reader scanning only `[RequireRole]` attributes
-would miss both; this page does not, by calling each out in its own group's
+earlier on this page) and `PUT /issues/{key}/assignee`, which the gate lets a key reach only so that a key
+reads `404` for a todo, and which the action then refuses with `403 key_not_accepted` for every issue a key can see. A reader scanning only `[RequireRole]` attributes
+would miss all three; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -29,8 +30,12 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/lists")]
 public class ListsController(
     HatchContext db, TimeProvider time, ICallerIdentity caller,
-    IActorDirectory actors, IProjectAccess access, ILogger<ListsController> logger) : ControllerBase
+    IActorDirectory actors, IProjectAccess access, RankService ranks, IssueClaims claims,
+    ILogger<ListsController> logger) : ControllerBase
 {
+    /// <summary>How many times adding a todo will read the list again and retry when another request took its number.</summary>
+    private const int MintAttempts = 5;
+
     /// <summary>The lists the caller is a member of, A to Z by key. Nothing for a person with none, and for every key.</summary>
     [HttpGet]
     [RequireRole(PersonRole.User, AcceptKey = true)]
@@ -296,6 +301,138 @@ public class ListsController(
     }
 
     /// <summary>
+    /// The list's open todos, in the order they were ranked, as cards. A member's
+    /// alone: to anyone else, an admin included, and to every key, the list is one
+    /// nothing has. A todo that is done is no longer open and is not here.
+    /// </summary>
+    [HttpGet("{key}/todos")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetTodos(string key, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: false, ct);
+        if (list is null) return NotFound();
+
+        var open = db.Issues.AsNoTracking()
+            .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo && i.ClosedAt == null)
+            .OrderBy(i => i.Rank)
+            .ThenBy(i => i.Id);
+
+        var cards = await new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext }
+            .CardsAsync(open, ct);
+        return cards;
+    }
+
+    /// <summary>
+    /// Adds a todo to a list, as any member may. It takes the list's next number, so
+    /// its key is the list's key and a number, and it stands at the bottom of the
+    /// leftmost column that is not a done or a deferred one. The only way a todo is
+    /// made: <c>POST /api/issues</c> refuses the type.
+    /// </summary>
+    [HttpPost("{key}/todos")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IssueDto>> AddTodo(string key, TodoCreateRequest request, CancellationToken ct)
+    {
+        var found = await FindAsync(key, tracked: false, ct);
+        if (found is null) return NotFound();
+
+        var title = request.Title?.Trim();
+        if (string.IsNullOrEmpty(title)) return BadRequest("a todo needs a title");
+        if (title.Length > EfHatchIssue.MaxTitleLength)
+            return BadRequest($"a title is at most {EfHatchIssue.MaxTitleLength} characters");
+
+        var description = request.Description ?? "";
+        if (description.Length > EfHatchIssue.MaxDescriptionLength)
+            return BadRequest($"a description is at most {EfHatchIssue.MaxDescriptionLength} characters");
+
+        if (!IssuesController.ReadMoment(request.DueAt, "dueAt", out var dueAt, out var momentError)) return BadRequest(momentError);
+
+        Actor? assignee = null;
+        if (request.Assignee is { } wanted && (wanted.Kind is not null || wanted.Id is not null))
+        {
+            var kind = wanted.Kind?.Trim();
+            if (string.IsNullOrEmpty(kind) || wanted.Id is null) return BadRequest("an assignee needs a kind and an id, or neither");
+            if (kind != ActorKind.Person) return BadRequest("a todo is given to a person on its list - not to a key");
+
+            assignee = await actors.ResolveAsync(ActorKind.Person, wanted.Id, ct);
+            if (assignee is null) return BadRequest("there is no such person");
+            if (!await db.ProjectMembers.AnyAsync(m => m.ProjectId == found.Id && m.PersonId == assignee.Id, ct))
+                return BadRequest("a todo is given to a member of its list - that person is not on it");
+        }
+
+        // The leftmost column a board draws that a card can stand in.
+        var status = await db.Statuses
+            .Where(s => !s.IsTerminal && !s.IsDeferred)
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        if (status is null) return Conflict("there is no column to put a todo in");
+
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
+
+        // The same mint a board issue takes: NextIssueNumber is a concurrency token, so a
+        // second request that read the same number fails the save and tries again.
+        for (var attempt = 1; ; attempt++)
+        {
+            var list = await FindAsync(key, tracked: true, ct);
+            if (list is null) return NotFound();
+
+            var todo = new EfHatchIssue
+            {
+                ProjectId = list.Id,
+                Number = list.NextIssueNumber,
+                Type = EfHatchIssue.Todo,
+                Title = title,
+                Description = description,
+                StatusId = status.Id,
+                Rank = await ranks.BottomAsync(status.Id, ct),
+                DueAt = dueAt?.At,
+                DueAtHasTime = dueAt?.HasTime ?? false,
+                AssigneePersonId = assignee?.Id,
+                CreatedBy = actor,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            IssueTextWriters.SetDescription(todo, writer, description);
+
+            list.NextIssueNumber++;
+            todo.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor, Kind = EfHatchIssueEvent.Created,
+                Payload = JsonSerializer.Serialize(new { type = todo.Type, title = todo.Title }), At = now,
+            });
+            if (assignee is not null)
+                todo.Events.Add(new EfHatchIssueEvent
+                {
+                    Actor = actor, Kind = EfHatchIssueEvent.AssigneeChanged,
+                    Payload = JsonSerializer.Serialize(new { from = (object?)null, to = new { kind = assignee.Kind, id = assignee.Id, name = assignee.Name } }),
+                    At = now,
+                });
+            db.Issues.Add(todo);
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException) when (attempt < MintAttempts)
+            {
+                db.ChangeTracker.Clear();
+                continue;
+            }
+            catch (DbUpdateException)
+            {
+                return Conflict("could not mint a todo number - try again");
+            }
+
+            var issueKey = IssueKey.Format(list.Key, todo.Number);
+            var dto = await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
+            return Created($"/api/issues/{issueKey}", dto);
+        }
+    }
+
+    /// <summary>
     /// Takes a person off a list. An owner's alone, and never the last owner. An
     /// owner may take themselves off while another owner remains, and loses the
     /// list at their next request.
@@ -316,8 +453,46 @@ public class ListsController(
             return Conflict($"{list.Key} would be left with no owner");
 
         db.ProjectMembers.Remove(row);
+        await UnassignOpenTodosAsync(list.Id, personId, ct);
         await db.SaveChangesAsync(ct);
         return await LiveMembersAsync(list.Id, ct);
+    }
+
+    /// <summary>
+    /// Takes the person's name off the open todos they hold in the list, each with the
+    /// <c>assignee_changed</c> event a person's own edit writes. Staged here and saved
+    /// by the caller, so the person leaves the list and its todos in one save: a todo
+    /// is never left with an assignee who is not a member. A done todo keeps its name.
+    /// </summary>
+    private async Task UnassignOpenTodosAsync(int listId, Guid personId, CancellationToken ct)
+    {
+        var held = await db.Issues
+            .Where(i => i.ProjectId == listId && i.Type == EfHatchIssue.Todo && i.ClosedAt == null && i.AssigneePersonId == personId)
+            .ToListAsync(ct);
+        if (held.Count == 0) return;
+
+        var was = await actors.ResolveAsync(ActorKind.Person, personId, ct);
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
+
+        foreach (var todo in held)
+        {
+            // Each side carries its name as well as its id, as the assignee route's does: the
+            // trail has to read after the person is gone.
+            todo.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor,
+                Kind = EfHatchIssueEvent.AssigneeChanged,
+                Payload = JsonSerializer.Serialize(new
+                {
+                    from = was is null ? null : new { kind = was.Kind, id = was.Id, name = was.Name },
+                    to = (object?)null,
+                }),
+                At = now,
+            });
+            todo.AssigneePersonId = null;
+            todo.UpdatedAt = now;
+        }
     }
 
     /// <summary>The list's members whose person still exists, as every answer names them.</summary>
