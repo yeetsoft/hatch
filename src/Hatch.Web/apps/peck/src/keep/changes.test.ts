@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChangeInput, What } from './changes';
 import { createKeep, type Keep, type KeepChannel } from './keep';
 import type { Locks } from './send';
-import { createHatch } from './testKit';
+import { createHatch, fakeSession } from './testKit';
 import { newId } from './uuid';
 
 const AT = Date.UTC(2026, 11, 5, 9, 14);
@@ -41,7 +41,15 @@ async function setup() {
   const channel = aLine();
   let made = 0;
   const open = () =>
-    createKeep({ fetch: hatch.fetch, indexedDB: factory, now: () => new Date(clock.at), newId: () => id(++made), channel, locks: NO_LOCKS });
+    createKeep({
+      fetch: hatch.fetch,
+      indexedDB: factory,
+      session: fakeSession(),
+      now: () => new Date(clock.at),
+      newId: () => id(++made),
+      channel,
+      locks: NO_LOCKS,
+    });
   const keep = open();
   hatch.hold('AAA', 'a1', ['First', 'Second']);
   hatch.hold('BBB', 'b1', ['Third']);
@@ -353,7 +361,7 @@ describe('after Peck is closed', () => {
     const lists = await keep.shownLists();
 
     const offline = vi.fn(() => Promise.reject(new TypeError('offline')));
-    const later = createKeep({ fetch: offline, indexedDB: factory, now: () => new Date(AT + 1000) });
+    const later = createKeep({ fetch: offline, indexedDB: factory, session: fakeSession(), now: () => new Date(AT + 1000) });
 
     expect(await later.readChanges()).toEqual(queue);
     expect(await later.shownLists()).toEqual(lists);
@@ -381,7 +389,14 @@ describe('two windows on one phone', () => {
 
   it('works where the browser has no line between windows', async () => {
     const { factory, hatch } = await setup();
-    const alone = createKeep({ fetch: hatch.fetch, indexedDB: factory, now: () => new Date(AT), channel: () => undefined, locks: NO_LOCKS });
+    const alone = createKeep({
+      fetch: hatch.fetch,
+      indexedDB: factory,
+      session: fakeSession(),
+      now: () => new Date(AT),
+      channel: () => undefined,
+      locks: NO_LOCKS,
+    });
 
     await alone.change({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
 

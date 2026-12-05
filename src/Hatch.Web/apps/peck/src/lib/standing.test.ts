@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Aside, QueuedChange } from '../keep/changes';
 import { createKeep } from '../keep/keep';
 import type { SendState } from '../keep/send';
-import { createHatch } from '../keep/testKit';
+import { createHatch, fakeSession } from '../keep/testKit';
 import type { Failure } from '../keep/types';
 import { createStanding, type Standing, type StandingKeep } from './standing';
 
@@ -397,6 +397,7 @@ describe('with a real keep', () => {
     const keep = createKeep({
       fetch: hatch.fetch,
       indexedDB: new IDBFactory(),
+      session: fakeSession(),
       now: () => new Date(Date.UTC(2026, 11, 5, 9, 14)),
       newId,
       // A wait that never ends: the sender stays waiting to retry.

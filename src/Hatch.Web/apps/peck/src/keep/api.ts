@@ -87,7 +87,23 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return read.ok && read.value !== null ? { kind: 'ok', body: read.value } : { kind: 'failed' };
   }
 
-  return { call, post };
+  /**
+   * Signs this device out of Hatch. Any answer that carries `Hatch-Revision`
+   * counts as done, a 401 included: Hatch already agrees there is no grant,
+   * so that is nothing new. Only a dropped call or one lacking the header -
+   * a Wi-Fi sign-in page - is no signal, and leaves it to try again.
+   */
+  async function signOut(): Promise<boolean> {
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/sign-out', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    } catch {
+      return false;
+    }
+    return response.headers.has(REVISION);
+  }
+
+  return { call, post, signOut };
 }
 
 export type Api = ReturnType<typeof createApi>;

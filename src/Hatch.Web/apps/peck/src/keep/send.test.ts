@@ -393,6 +393,41 @@ describe('the lock', () => {
   });
 });
 
+describe('halt', () => {
+  it('cuts a backoff wait short and writes nothing more', async () => {
+    const { hatch, send, keepDb, pending } = await setup();
+    await withList(keepDb);
+    hatch.state.broken.set('/api/todos/changes', () => Promise.reject(new TypeError('network error')));
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    const went = send.kick();
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+
+    send.halt();
+
+    expect(await went).toBe(false);
+    expect(send.state().state).toBe('idle');
+    hatch.state.broken.clear();
+    expect(await keepDb.readChanges()).toHaveLength(1);
+  });
+
+  it('answers false at once for a kick after it, reaching for the database not at all', async () => {
+    const hatch = createHatch();
+    const factory = new IDBFactory();
+    const keepDb = await openKeepDb(factory);
+    await withList(keepDb);
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+    const db = vi.fn(() => Promise.resolve(keepDb));
+    const send = createSend({ api: createApi(hatch.fetch), db, now: () => new Date(AT), refresh: vi.fn() });
+
+    send.halt();
+
+    expect(await send.kick()).toBe(false);
+    expect(db).not.toHaveBeenCalled();
+    expect(await keepDb.readChanges()).toHaveLength(1);
+  });
+});
+
 describe('posting to the other windows', () => {
   it('posts after each settle', async () => {
     const channel = { postMessage: vi.fn(), addEventListener: vi.fn() } satisfies KeepChannel;

@@ -1,8 +1,19 @@
 import { vi } from 'vitest';
 import type { ChangeResult, HeldField } from './changes';
+import type { Session } from './signOut';
 import type { ListFull, ListSummary, TodoFull } from './types';
 
 /** What the tests of `keep/` share: a Hatch that answers the way its routes do. Never bundled. */
+
+/** A `Session` backed by a plain variable, standing in for one browser's `localStorage`. */
+export function fakeSession(): Session {
+  let stored: string | null = null;
+  return {
+    read: () => stored,
+    write: (value) => (stored = value),
+    clear: () => (stored = null),
+  };
+}
 
 export const summary = (key: string, myRole = 'owner'): ListSummary => ({
   key,
@@ -122,6 +133,7 @@ export function createHatch() {
     if (broken) return broken();
 
     if (path === '/api/todos/changes' && init?.method === 'POST') return postChanges(init);
+    if (path === '/api/auth/sign-out' && init?.method === 'POST') return hatchSays(204);
 
     if (path === '/api/me') return hatchSays(200, state.me);
     if (path === '/api/lists') return hatchSays(200, state.lists);

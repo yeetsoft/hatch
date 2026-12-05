@@ -56,6 +56,7 @@ export function createSend(deps: SendDeps) {
   let running: Promise<boolean> | null = null;
   let again = false;
   let waitAbort: AbortController | null = null;
+  let halted = false;
 
   function broadcast() {
     deps.channel?.()?.postMessage('sent');
@@ -142,6 +143,7 @@ export function createSend(deps: SendDeps) {
   }
 
   async function run(): Promise<boolean> {
+    if (halted) return false;
     const keepDb = await deps.db();
     state = { ...idleState, state: 'sending' };
     broadcast();
@@ -151,6 +153,10 @@ export function createSend(deps: SendDeps) {
     let sentAny = false;
 
     while (true) {
+      if (halted) {
+        state = idleState;
+        return false;
+      }
       again = false;
       const held = await keepDb.readHeld();
       state = { ...state, waitingAtStart: gone + held.changes.length, gone };
@@ -171,12 +177,17 @@ export function createSend(deps: SendDeps) {
       let plan: Plan | undefined;
       try {
         outcome = await sendBatch(batch);
-        if (outcome.kind === 'results') {
+        if (outcome.kind === 'results' && !halted) {
           const { results } = outcome;
           await keepDb.settle((fresh) => (plan = settle(fresh, batch, results, deps.now().getTime())));
         }
       } finally {
         release();
+      }
+
+      if (halted) {
+        state = idleState;
+        return false;
       }
 
       if (outcome.kind === 'unauthorized') {
@@ -233,7 +244,18 @@ export function createSend(deps: SendDeps) {
     return kick();
   }
 
-  return { kick, online, state: () => state };
+  /**
+   * Stops this sender for good: no more posts, no more settles, and a
+   * backoff wait in progress is cut short rather than run out. Signing out
+   * calls this before it clears the database, so nothing here reaches for it
+   * once that is gone.
+   */
+  function halt(): void {
+    halted = true;
+    waitAbort?.abort();
+  }
+
+  return { kick, online, halt, state: () => state };
 }
 
 export type Send = ReturnType<typeof createSend>;
