@@ -324,10 +324,17 @@ query string intact (`Program.cs`).
 whole origin, `/`, and starts there too, because sign-in lives outside it
 (`/auth/`) and because a ticket link copied out of the installed app
 carries no prefix at all — a narrower scope would open behind a browser bar
-instead of staying in the installed app's own window. There is no service worker: Hatch's deploy story
-depends on the browser revalidating `index.html` on every load, and a
-service worker's cache is exactly the layer that turns a deploy into a stale
-app until somebody clears it by hand. The manifest's own `<link>`, in
+instead of staying in the installed app's own window. The board has no service
+worker: Hatch's deploy story depends on the browser revalidating `index.html`
+on every load, and a service worker's cache is exactly the layer that turns a deploy into a stale
+app until somebody clears it by hand. Peck has one, for `/peck/` only
+(`src/Hatch.Web/apps/peck/worker/sw.js`), so that it opens with no signal. It
+asks Hatch for the page first and answers with its own copy only when nothing
+carrying `Hatch-Revision` comes back, so a deploy still shows at once. It
+leaves `/api/` and the device's database alone, and removes itself and the
+files it kept when Hatch answers that Peck is not there for this person. The
+build writes it (`apps/peck/vite-plugin-peck-worker.mts`), and its bytes change
+only when the worker or a kept file does. The manifest's own `<link>`, in
 `index.html`, carries `crossorigin="use-credentials"` because the wall
 answers a cookieless fetch with a 401, and a 401 on the manifest is an app
 that silently never offers to install. `GET /.well-known/assetlinks.json`

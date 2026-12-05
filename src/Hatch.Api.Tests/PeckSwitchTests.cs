@@ -275,6 +275,8 @@ public class PeckSwitchTests
         using var response = await deadline.BoundAsync($"reading {address}", () => client.GetAsync(address));
         Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{address} answered {(int)response.StatusCode}");
         Assert.True(response.Headers.CacheControl?.NoStore == true, $"{address} is not no-store");
+        // Peck's worker takes only Hatch's own 404 as reason to remove itself.
+        Assert.True(response.Headers.Contains(HatchRevisionMiddleware.HeaderName), $"{address} does not say it is Hatch's");
         Assert.Equal("", await response.Content.ReadAsStringAsync());
     }
 

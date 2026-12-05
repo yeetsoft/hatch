@@ -48,6 +48,21 @@ Sign in if asked.
 **Desktop, Chrome or Edge.** Open the same address and use the install icon at
 the right of the address bar.
 
+## Working with no signal
+
+Once you have opened Peck with signal, it opens without it, at `/peck/` and at
+any address under it. It has nothing of yours to show yet, so it says
+**Couldn't reach Hatch.** That stays until lists land. The browser keeps Peck's
+files only where Hatch is served over HTTPS, or from the machine you are at.
+
+With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
+A new version of the kept files takes over once every Peck window is closed.
+
+Turning Peck off, or a person no longer being a User, removes the kept files
+the next time Peck is opened with signal. A Peck that is off is then not found,
+and somebody who is no longer a User is sent to sign in. Having no signal, being
+signed out, or an error from something between you and Hatch removes nothing.
+
 ## Turn it off and on
 
 Peck is on until somebody turns it off.
