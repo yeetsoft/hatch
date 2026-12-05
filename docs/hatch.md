@@ -4923,7 +4923,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/dependency-files` | GET | Every stored [dependency file](#dependency-file), ordered by canonical then trunk, with the path itself alongside them, each entry's id resolved to its current label |
 | `/dependency-files` | PUT | Keeps a runner's [dependency file](#dependency-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Hashes and parses the content itself rather than trusting a client-sent verdict via `DependencyDeclaration.Parse`. The same refusals the trunk build's write takes, naming the trunk, plus content that is not valid base64 or over the parser's own size limit. No event and no question — there is no issue to write either on |
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
-| `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column, files one. `404` for a remote no project elects. No event and no question |
+| `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
@@ -6987,13 +6987,28 @@ in for every later close: it will write the whole file when it is picked up.
 Once it has moved in, or is done, the next close files another. Closing a
 changelog task itself files nothing.
 
+**A stuck one stops standing.** A recorded task still left of that column an
+hour after it was filed (`ChangelogTasks.StuckAfter`), neither terminal nor
+deferred, no longer stands in (`ChangelogTasks.Stuck`): the next close files a
+task of its own, under its own issue. Whatever holds the first - a hold it
+inherited from the issue above it, a person's name on it, a runner that never
+comes - costs an hour of the file, never the rest of it. The stuck task is left
+where it is; when it is picked up, the file is already current, and it
+finishes with no code. A task that is only slow, waiting its turn behind other
+work, may get a sibling the same way; whichever runs second finishes with no
+code. A deferred task is never stuck, since a person parked it
+on purpose; one at or past the implementation column is being worked.
+
 **Where it is born.** The column that feeds the implementation column
 (`Columns.SendBack`), else the column an agent files into, else the leftmost.
 Titled `Record <KEY> in the changelog`, it is a task under the closed issue,
 or parentless where the closed issue is itself a task (a task cannot hang
 under a task), and in both cases `FiledFromId` names the closed issue. A task
 under the closed issue inherits its pre-approval; a parentless one takes the
-closed issue's effective level on its own row. The description is one fixed
+closed issue's effective level on its own row. Either is agent work on its own
+row (`HumanWork = false`), so the walk stops there: a task under an issue a
+person kept for themselves would otherwise inherit that, wait where no runner
+takes it, and stand in for every close after it. The description is one fixed
 template naming the remote, the closed issue and the day it shipped, and
 telling the session to run `hatch changelog --file` in that remote's checkout,
 commit `.hatch/changelog.yml` alone, open a pull request, and declare the task
@@ -7016,7 +7031,13 @@ empty projection files nothing, and a `foreign` or `current` file files
 nothing. Unlike the close, the poll is held by a recorded task standing in *any*
 non-terminal column, deferred ones included, since a task somebody parked on
 purpose must not be refiled every poll; a done or cancelled one does not hold
-it. Known limits: two runners putting the same canonical in the same instant can
+it, and neither does a [stuck](#the-changelog-task) one. Where one is stuck,
+the poll never files from an issue whose own recorded task is still open,
+stuck or not, so a hold inherited from that issue is not inherited again: from
+the newest entry the file lacks with no open task of its own, or where it lacks
+none, the newest such entry at all, and nothing where every entry it lacks has
+one. A stuck task so costs at most one more task an hour, and never more than
+one for each entry the file lacks. Known limits: two runners putting the same canonical in the same instant can
 file two tasks (the close has the same window), and a gap whose task is
 cancelled with no commit heals at the next trunk move, since the runner puts
 once per sha.

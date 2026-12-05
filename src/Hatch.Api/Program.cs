@@ -427,6 +427,10 @@ app.UseMiddleware<AuthMiddleware>();
 // the wall is on (docs/auth-architecture.md, "The admin flag").
 app.UseMiddleware<AdminAppMiddleware>();
 
+// Peck turned off in Settings. After both refusals above, so they win, and
+// before the static handlers and fallbacks below that would otherwise answer.
+app.UseMiddleware<PeckOffMiddleware>();
+
 // Placed after the wall so an unauthenticated flood is refused before it can
 // consume anyone's budget. Routing is added implicitly at the head of the
 // pipeline by minimal hosting, so the [EnableRateLimiting] metadata on
@@ -570,8 +574,13 @@ if (peck is not null)
 else
 {
     // A build without Peck answers 404 under /peck, rather than letting the
-    // board's catch-all fallback answer a Peck address with the board.
-    app.Map("/peck/{**rest}", () => Results.NotFound());
+    // board's catch-all fallback answer a Peck address with the board. The
+    // answer matches PeckOffMiddleware's, so off cannot be told from absent.
+    app.Map("/peck/{**rest}", (HttpContext context) =>
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.NotFound();
+    });
 }
 
 app.UseSwagger();

@@ -254,6 +254,70 @@ public class ChangelogTasksTests
     }
 
     [Fact]
+    public async Task TheTask_IsAgentWork_EvenUnderAClosedIssueAPersonKeptForThemselves()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        var story = await h.FileAsync("story", "a person's own", h.Doing);
+        story.HumanWork = true;
+        await h.Db.SaveChangesAsync();
+
+        await h.CloseAsync(story);
+
+        var task = Assert.Single(await h.TasksAsync());
+        Assert.False(task.HumanWork);
+        var tree = await PriorityTree.ForAsync(h.Db, new StubActorDirectory(), default);
+        Assert.False(tree.EffectiveHumanWork(task.Id).Human);
+    }
+
+    [Fact]
+    public async Task ATaskStillUnstartedPastTheBound_NoLongerStandsIn_SoTheNextCloseFilesItsOwn()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        var first = await h.FileAsync("story", "one", h.Doing);
+        var second = await h.FileAsync("story", "two", h.Doing);
+        var third = await h.FileAsync("story", "three", h.Doing);
+
+        await h.CloseAsync(first);
+
+        // Just short of the bound it still stands in.
+        h.Time.Advance(ChangelogTasks.StuckAfter - TimeSpan.FromMinutes(1));
+        await h.CloseAsync(second);
+        Assert.Single(await h.Db.ChangelogTasks.ToListAsync());
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.CloseAsync(third);
+
+        var records = await h.Db.ChangelogTasks.OrderBy(t => t.Id).ToListAsync();
+        Assert.Equal([first.Id, third.Id], records.Select(t => t.SourceIssueId!.Value));
+
+        // The new one stands in, as any fresh task does.
+        var fourth = await h.FileAsync("story", "four", h.Doing);
+        await h.CloseAsync(fourth);
+        Assert.Equal(2, await h.Db.ChangelogTasks.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Stuck_IsTheBoundLeftOfImplementation_NeverInIt_NorDeferred_NorDone(int minutesPastTheBound)
+    {
+        var todo = new EfHatchStatus { Id = 1, Name = "todo", SortOrder = 10 };
+        var doing = new EfHatchStatus { Id = 2, Name = "doing", SortOrder = 20, IsImplementation = true };
+        var shelf = new EfHatchStatus { Id = 3, Name = "shelf", SortOrder = 30, IsDeferred = true };
+        var done = new EfHatchStatus { Id = 4, Name = "done", SortOrder = 40, IsTerminal = true };
+        List<EfHatchStatus> statuses = [todo, doing, shelf, done];
+        var now = Now + ChangelogTasks.StuckAfter + TimeSpan.FromMinutes(minutesPastTheBound);
+
+        Assert.Equal(minutesPastTheBound >= 0, ChangelogTasks.Stuck(statuses, todo.Id, Now, now));
+        Assert.False(ChangelogTasks.Stuck(statuses, doing.Id, Now, now));
+        Assert.False(ChangelogTasks.Stuck(statuses, shelf.Id, Now, now));
+        Assert.False(ChangelogTasks.Stuck(statuses, done.Id, Now, now));
+    }
+
+    [Fact]
     public async Task ABulkClose_OfTwoIssues_FilesOneTask()
     {
         var h = await NewAsync();
@@ -356,12 +420,14 @@ public class ChangelogTasksTests
             Doing = doing.Id,
             Shelf = shelf.Id,
             Done = done.Id,
+            Time = time,
         };
     }
 
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
+        public required FakeTimeProvider Time { get; init; }
         public required IssuesController Issues { get; init; }
         public required StatusesController Statuses { get; init; }
         public required int ProjectId { get; init; }

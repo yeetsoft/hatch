@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -88,7 +89,9 @@ internal sealed class WalledHost : IAsyncDisposable
     public WalledPerson All { get; }
 
     /// <param name="webRoot">The directory the host serves bundles out of, for a case about a page rather than a route. Left out, it serves none.</param>
-    public static async Task<WalledHost> StartAsync(Deadline deadline, CapturedLogs logs, string? webRoot = null)
+    /// <param name="services">Applied after the host's own registrations, for a case that needs something more than the host that ships - a controller of its own, say.</param>
+    public static async Task<WalledHost> StartAsync(
+        Deadline deadline, CapturedLogs logs, string? webRoot = null, Action<IServiceCollection>? services = null)
     {
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
 
@@ -106,10 +109,11 @@ internal sealed class WalledHost : IAsyncDisposable
 
             // The report PDF route would need a browser, which not every machine has; its file is
             // answered as the text of the report it would print, so a body check reads what a file carries.
-            factory = new MinimalFactory(hatch, quartz, logs, webRoot, walled: true, services: services =>
+            factory = new MinimalFactory(hatch, quartz, logs, webRoot, walled: true, services: registrations =>
             {
-                services.RemoveAll<IReportPrinter>();
-                services.AddSingleton<IReportPrinter, SerializingReportPrinter>();
+                registrations.RemoveAll<IReportPrinter>();
+                registrations.AddSingleton<IReportPrinter, SerializingReportPrinter>();
+                services?.Invoke(registrations);
             });
             return new WalledHost(hatch, quartz, factory, deadline, seed, ids, none, some, all);
         }
@@ -286,6 +290,14 @@ internal sealed class WalledHost : IAsyncDisposable
         client.DefaultRequestHeaders.Add("Cookie", $"{cookie}={token}");
         client.DefaultRequestHeaders.Add("Sec-Fetch-Mode", "cors");
         return client;
+    }
+
+    /// <summary>Waits out the jobs' first firings, for a case short enough that stopping the host would catch one - see <see cref="FirstFirings"/>.</summary>
+    public async Task SettleFirstFiringsAsync()
+    {
+        await EnsureStartedAsync();
+        await deadline.BoundAsync(
+            "letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
     }
 
     /// <summary>A client that presents nothing at all: a browser nobody has signed in.</summary>

@@ -22,7 +22,8 @@ public record SiteSettingsSnapshot(
     string? LocalPersonName,
     long? RunnerDefaultMaxTokens,
     long? RunnerDefaultMaxTokensPerHour,
-    IReadOnlySet<string>? UnreadableSecrets = null)
+    IReadOnlySet<string>? UnreadableSecrets = null,
+    bool PeckEnabled = true)
 {
     /// <summary>Whether the setting <paramref name="key"/> holds a stored value that could not be opened.</summary>
     public bool IsUnreadable(string key) => UnreadableSecrets?.Contains(key) == true;
@@ -110,7 +111,10 @@ public class SiteSettingsService(IDbContextFactory<AppDbContext> dbFactory, Time
                 // hand-edited row must not read as a cap of zero.
                 RunnerDefaultMaxTokens: ParseTokens(values, SiteSettingKeys.RunnerDefaultMaxTokens),
                 RunnerDefaultMaxTokensPerHour: ParseTokens(values, SiteSettingKeys.RunnerDefaultMaxTokensPerHour),
-                UnreadableSecrets: unreadable);
+                UnreadableSecrets: unreadable,
+                // Only a stored "off" is off: unset, and anything a hand
+                // edited into the row, leave Peck on.
+                PeckEnabled: values.GetValueOrDefault(SiteSettingKeys.Peck) != "off");
 
             cached = snapshot;
             expiresAt = time.GetUtcNow() + CacheTtl;

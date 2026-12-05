@@ -22,9 +22,10 @@ import {
   defaultTokensProblem,
   defaultTokensSave,
   nameSave,
+  peckSave,
   SECRETS_BLOCKED_WORDS,
   secretsBlocked,
-  tokenBudgetEditable,
+  adminSettingEditable,
   UNREADABLE_WORDS,
 } from '../lib/hatchSettings';
 import type { CredentialField, DefaultTokenField } from '../lib/hatchSettings';
@@ -37,6 +38,9 @@ import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
 import { compactTokens, TOKEN_FIELD_HINT } from '../lib/workLog';
 import type { BackupStatus, HatchSettings, HatchSettingsWriteRequest, MeChat } from '../types';
+
+/** Which of the page's saves is mid-request, or none. */
+type Busy = CredentialField | 'name' | 'defaultTokens' | 'peck' | null;
 
 /** One agent's credential card: what it is called, and how an operator gets one. */
 const AGENT_CREDENTIALS: {
@@ -165,7 +169,7 @@ const AGENT_CREDENTIALS: {
 export function SettingsPage() {
   const { data: settings, setData, error, setError } = useLoaded<HatchSettings>(getHatchSettings);
   const { me, isAdmin } = useMe();
-  const editable = tokenBudgetEditable(me, isAdmin);
+  const editable = adminSettingEditable(me, isAdmin);
   const [drafts, setDrafts] = useState<Record<CredentialField, string>>({
     claudeSubscriptionToken: '',
     codexApiKey: '',
@@ -176,7 +180,7 @@ export function SettingsPage() {
   const tokenDraftValue =
     tokenDraft ?? (settings ? defaultTokensOf(settings) : { defaultMaxTokens: '', defaultMaxTokensPerHour: '' });
   // Which button is mid-request, so one card's Save does not spin the other's.
-  const [busy, setBusy] = useState<CredentialField | 'name' | 'defaultTokens' | null>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const [lifetime, setLifetime] = useState<Lifetime>(readLifetime);
   // Its own load, not `settings`: the card is drawn whichever of the two fails.
   const {
@@ -256,14 +260,14 @@ export function SettingsPage() {
     }
   }
 
-  async function save(what: CredentialField | 'name' | 'defaultTokens', request: HatchSettingsWriteRequest) {
+  async function save(what: NonNullable<Busy>, request: HatchSettingsWriteRequest) {
     setBusy(what);
     try {
       // The response is the settings as they now read, so there is nothing to
       // reload - and that card's input is emptied rather than filled with what
       // came back, which is dots.
       setData(await putHatchSettings(request));
-      if (what !== 'name' && what !== 'defaultTokens') setDrafts((d) => ({ ...d, [what]: '' }));
+      if (what !== 'name' && what !== 'defaultTokens' && what !== 'peck') setDrafts((d) => ({ ...d, [what]: '' }));
       if (what === 'defaultTokens') setTokenDraft(null);
       setError(null);
       // The bar is mounted alongside this page and a route change here is
@@ -378,6 +382,15 @@ export function SettingsPage() {
         />
       )}
 
+      {settings && (
+        <PeckCard
+          settings={settings}
+          editable={editable}
+          busy={busy}
+          onChange={(on) => void save('peck', peckSave(on))}
+        />
+      )}
+
       {homeCardApplies(me) && (
         <HomeScreenCard
           checked={homeSaved ?? homeOf(me)}
@@ -433,7 +446,7 @@ export function CredentialCard({
   credential: (typeof AGENT_CREDENTIALS)[number];
   settings: HatchSettings;
   draft: string;
-  busy: CredentialField | 'name' | 'defaultTokens' | null;
+  busy: Busy;
   onDraft: (value: string) => void;
   onSave: () => void;
   onClear: () => void;
@@ -499,7 +512,7 @@ export function TokenBudgetCard({
   settings: HatchSettings;
   editable: boolean;
   draft: Record<DefaultTokenField, string>;
-  busy: CredentialField | 'name' | 'defaultTokens' | null;
+  busy: Busy;
   onChange: (field: DefaultTokenField, value: string) => void;
   onSave: () => void;
 }) {
@@ -547,6 +560,50 @@ export function TokenBudgetCard({
 }
 
 const tokenWords = (n: number | null): string => (n === null ? 'No cap' : `${compactTokens(n)} tokens`);
+
+/**
+ * Whether Peck is on. An admin - and, with the wall off, the person at the
+ * machine - gets the switch, which saves as it is pressed. Everybody else is
+ * told which way it is set.
+ */
+export function PeckCard({
+  settings,
+  editable,
+  busy,
+  onChange,
+}: {
+  settings: HatchSettings;
+  editable: boolean;
+  busy: Busy;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <Card>
+      <h2 className="hatch-section-title">Peck</h2>
+      <p className="text-muted">
+        Peck is the app at <code>/peck/</code>. Turning it off deletes nothing. <Link to="/docs/peck">About Peck</Link>
+      </p>
+      {editable ? (
+        <fieldset className="hatch-landing-choice">
+          <label>
+            <input
+              type="checkbox"
+              checked={settings.peckEnabled}
+              disabled={busy !== null}
+              onChange={(e) => onChange(e.target.checked)}
+            />
+            Peck is on
+          </label>
+        </fieldset>
+      ) : (
+        <>
+          <p>{settings.peckEnabled ? 'Peck is on.' : 'Peck is off.'}</p>
+          <p className="text-muted">Only an admin can change this.</p>
+        </>
+      )}
+    </Card>
+  );
+}
 
 export function HomeScreenCard({
   checked,

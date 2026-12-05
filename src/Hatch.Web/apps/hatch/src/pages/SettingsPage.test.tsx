@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { CredentialCard, HomeScreenCard, TokenBudgetCard } from './SettingsPage';
+import { CredentialCard, HomeScreenCard, PeckCard, TokenBudgetCard } from './SettingsPage';
 import { defaultTokensOf, UNREADABLE_WORDS } from '../lib/hatchSettings';
 import type { DefaultTokenField } from '../lib/hatchSettings';
 import type { Home } from '../lib/homeScreen';
@@ -22,6 +22,7 @@ const settingsOf = (over: Partial<HatchSettings> = {}): HatchSettings => {
     defaultMaxTokens: null,
     defaultMaxTokensPerHour: null,
     canSaveSecrets: true,
+    peckEnabled: true,
     ...over,
   };
   const stateOf = (dots: string): SecretState => (dots === '' ? 'unset' : 'set');
@@ -111,6 +112,56 @@ describe('TokenBudgetCard', () => {
     });
 
     expect(html).toContain('disabled=""');
+  });
+});
+
+describe('PeckCard', () => {
+  const renderCard = (over: { on?: boolean; editable?: boolean; busy?: 'peck' | null } = {}): string =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <PeckCard
+          settings={settingsOf({ peckEnabled: over.on ?? true })}
+          editable={over.editable ?? true}
+          busy={over.busy ?? null}
+          onChange={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+  it('gives an admin a checked switch while Peck is on', () => {
+    const html = renderCard();
+
+    expect(html).toContain('type="checkbox"');
+    expect(html).toContain('checked=""');
+    expect(html).toContain('Peck is on');
+    expect(html).toContain('deletes nothing');
+    expect(html).toContain('href="/docs/peck"');
+    expect(html).not.toContain('disabled=""');
+    expect(html).not.toContain('Only an admin');
+  });
+
+  it('leaves the switch unchecked while Peck is off', () => {
+    const html = renderCard({ on: false });
+
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('checked=""');
+  });
+
+  it('turns the switch off while a save is in flight', () => {
+    expect(renderCard({ busy: 'peck' })).toContain('disabled=""');
+  });
+
+  it.each([
+    [true, 'Peck is on.'],
+    [false, 'Peck is off.'],
+  ])('tells anyone else which way it is set (%s), with nothing to press', (on, words) => {
+    const html = renderCard({ on, editable: false });
+
+    expect(html).toContain(words);
+    expect(html).toContain('Only an admin can change this.');
+    expect(html).not.toContain('<input');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('Admins only.');
   });
 });
 
