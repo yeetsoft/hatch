@@ -1582,6 +1582,8 @@ export interface IssueEvent {
   /** `{ from, to }` for an edit, a filename for an import, absent for a comment. */
   payload: { from?: unknown; to?: unknown; [key: string]: unknown } | null;
   at: string;
+  /** The server's own clock when this was written, present only where a timed todo change made it differ from `at`. */
+  arrivedAt?: string;
 }
 
 /** One row of the event trail read across every issue - the same shape as

@@ -96,6 +96,15 @@ public sealed class TodoChangeQueue(
 
             if (await RecordOfAsync(sender, change.Id, ct) is { } earlier) return Repeated(change, kind, earlier, run);
 
+            var (happenedAt, timeProblem) = await TryHappenedAtAsync(change, run, ct);
+            if (timeProblem is not null)
+            {
+                await RollBackAsync(transaction, ct);
+                return Refused(change, timeProblem);
+            }
+
+            db.HappenedAt = happenedAt;
+
             TodoChangeOutcome outcome;
             try
             {
@@ -129,6 +138,7 @@ public sealed class TodoChangeQueue(
                     Kind = change.Kind!,
                     Key = outcome.Key!,
                     ReceivedAt = time.GetUtcNow(),
+                    HappenedAt = happenedAt,
                 });
                 await db.SaveChangesAsync(ct);
                 if (transaction is not null) await transaction.CommitAsync(ct);
@@ -152,7 +162,38 @@ public sealed class TodoChangeQueue(
         {
             // A failed save leaves its rows tracked, and the next change would try to save them again.
             db.ChangeTracker.Clear();
+            db.HappenedAt = null;
         }
+    }
+
+    /// <summary>
+    /// What this change's own <c>happenedAt</c> comes to, clamped: null where it names none or a time at or after the
+    /// server's own clock, which covers it already; the time a todo it names was made, where it names an earlier one; and
+    /// otherwise the time as given. <c>make</c> and <c>today</c> name no <c>todo</c>, so neither clamps against one. A
+    /// sentence, with no time, for a value that is not a time at all, or that names a time on a change whose <c>todo</c> is
+    /// not one - a board issue reached by an untimed <c>edit</c> or <c>comment</c> stays as it is.
+    /// </summary>
+    private async Task<(DateTimeOffset? HappenedAt, string? Problem)> TryHappenedAtAsync(
+        TodoChange change, TodoChangeRun run, CancellationToken ct)
+    {
+        if (!change.TryTime("happenedAt", out var named, out var problem)) return (null, problem);
+        if (named is not { } at) return (null, null);
+        if (at >= time.GetUtcNow()) return (null, null);
+
+        if (change.Has("todo") && change.TryText("todo", out var todoName, out _)
+            && run.Resolve(todoName).Key is { } key && IssueKey.TryParse(key, out var projectKey, out var number))
+        {
+            var todo = await db.Issues.AsNoTracking().WithKey(projectKey, number)
+                .Select(i => new { i.Type, i.CreatedAt }).FirstOrDefaultAsync(ct);
+
+            if (todo is not null)
+            {
+                if (todo.Type != EfHatchIssue.Todo) return (null, ActionOutcome.NoSuchTodo);
+                if (at < todo.CreatedAt) at = todo.CreatedAt;
+            }
+        }
+
+        return (at, null);
     }
 
     private async Task RollBackAsync(IDbContextTransaction? transaction, CancellationToken ct)

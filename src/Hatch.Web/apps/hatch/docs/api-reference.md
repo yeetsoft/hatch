@@ -269,7 +269,7 @@ A todo answers these issue routes, for a member of its list and nobody else:
 | PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`. A change to [either of the last two](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
 | GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note. A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox), `commented`, and the edits, `asked_by_changed` and `source_changed` among them |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox), `commented`, and the edits, `asked_by_changed` and `source_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
 | PUT | `/issues/{key}/assignee` | A member of the list, or nobody. `400` with a sentence for any other person and for a key. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -287,6 +287,16 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
 position, `change 3 has no id of its own`). `kind` is one of the seven below.
+
+A change about a todo may also carry `happenedAt`, a time written the way it reads back
+(`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
+form. It is when the change happened, as against when it arrived: every event, comment or made todo the
+change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
+first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
+one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `state` and `place`
+clamp against a todo this way - `make` and `today` name none - and a timed one of those four that names a
+board issue instead is refused `there is no such todo`, the same as one that names a todo that is not there;
+left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
 
 | `kind` | Fields | The single route it is |
 |---|---|---|
@@ -906,7 +916,7 @@ one; `404` for no such key.
 |---|---|---|---|
 | GET | `/issues/{key}/comments` | key | The thread, oldest first |
 | POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message |
-| GET | `/issues/{key}/events` | key | The audit trail, newest first. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }`. When the upgrade splits an old issue's texts, `the board` writes one `texts_split` event on it, payload `{ from: { description, specification }, to: { description, specification } }`, both texts as they were and as they are, in place of a `redescribed` and a `respecified`. Where a board upgraded before HA-2972 had already split such a ticket under `operator`, `the board` writes one `texts_put_back` event beside the `texts_split` event, same payload shape, putting both texts back as they stood before the split |
+| GET | `/issues/{key}/events` | key | The audit trail, newest first by `at`. Each row carries `at`, when it happened, and `arrivedAt`, when it reached the server, left out where the two are the same moment - which they are for every event a board issue's own route writes, since only [a timed todo change](#a-queue-of-changes) can make them differ. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }`. When the upgrade splits an old issue's texts, `the board` writes one `texts_split` event on it, payload `{ from: { description, specification }, to: { description, specification } }`, both texts as they were and as they are, in place of a `redescribed` and a `respecified`. Where a board upgraded before HA-2972 had already split such a ticket under `operator`, `the board` writes one `texts_put_back` event beside the `texts_split` event, same payload shape, putting both texts back as they stood before the split |
 | GET | `/questions` | key | Every question in the house, oldest first |
 | GET | `/issues/{key}/questions` | key | The same, for one issue |
 | GET | `/ballot` | key | Every waiting question, each under the chain of issues that encloses it |

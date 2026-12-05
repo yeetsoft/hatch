@@ -283,6 +283,9 @@ list's todos do not.
   today line through the same code as the single route for that write, and is answered on its own. A queue
   that is sent again after the signal dropped writes nothing twice: a change already written is answered
   `already_written`. See [A queue of changes](api-reference#a-queue-of-changes).
+- **Say when it happened.** A change made on a plane and sent once the phone is back online carries
+  `happenedAt`, and counts when it happened rather than when it arrived - a todo closed three days late is
+  closed, and reported, three days back. See [A queue of changes](api-reference#a-queue-of-changes).
 
 ### What a todo leaves behind
 
