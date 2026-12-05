@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV, PHONE_ONLY } from './nav';
+import { NAV, PECK_ROW, PHONE_ONLY } from './nav';
 import { DOC_PAGES, docPage } from './docs';
 import { APP_BASENAME } from './basename';
 
@@ -24,6 +24,7 @@ const SCREENS: Record<string, string> = {
   '/design': 'the-design-gallery',
   '/users': 'people-roles-and-keys',
   '/docs': 'welcome',
+  '/peck/': 'peck',
 };
 
 // NAV itself, flattened to {to,label}: navFor(isAdmin) drops the admin-only
@@ -35,6 +36,8 @@ const rows: { to: string; label: string }[] = [
     e.kind === 'link' ? [{ to: e.to, label: e.label }] : e.rows.map((r) => ({ to: r.to, label: r.label })),
   ),
   ...PHONE_ONLY.map((r) => ({ to: r.to, label: r.label })),
+  // Drawn only while Peck is on, so in neither NAV nor PHONE_ONLY, but a link all the same.
+  { to: PECK_ROW.to, label: PECK_ROW.label },
 ];
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
