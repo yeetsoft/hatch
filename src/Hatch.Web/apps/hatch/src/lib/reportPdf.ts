@@ -3,7 +3,7 @@
    pressed link are the same file. */
 
 import { HttpError, refusalSentence } from './errors';
-import { handledRefusal } from './signIn';
+import { handledRefusal } from '@hatch/ui/signIn';
 import type { Reader } from './reportSettings';
 
 /** Where the file is read from. */
