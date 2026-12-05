@@ -24,20 +24,20 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    private const string Heading = "h1:text-is(\"Peck\")";
+    internal const string Heading = "h1:text-is(\"Peck\")";
 
-    private static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
+    internal static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
 
-    private const string ListKey = "PECK";
+    internal const string ListKey = "PECK";
 
-    private const string SeededTitle = "Buy seed";
+    internal const string SeededTitle = "Buy seed";
 
-    private const string EditedTitle = "Buy seeds";
+    internal const string EditedTitle = "Buy seeds";
 
-    private const string MadeTitle = "Sow the beans";
+    internal const string MadeTitle = "Sow the beans";
 
     /// <summary>Runs in the page: makes a list and a todo on it through the API, answering the statuses.</summary>
-    private const string SeedScript = """
+    internal const string SeedScript = """
         async ([key, title]) => {
           const post = async (path, body) => (await fetch(path, {
             method: 'POST',
@@ -65,7 +65,7 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
     /// <c>databases()</c> first because opening a name nothing has yet would
     /// make an empty database of that name, which Peck would then find.
     /// </summary>
-    private const string ReadKeptScript = """
+    internal const string ReadKeptScript = """
         async () => {
           const found = await indexedDB.databases();
           if (!found.some((db) => db.name === 'peck')) return null;
@@ -101,7 +101,7 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
     /// database with no version, so it never upgrades it. Nothing here tells the
     /// sender: it reads the queue when Peck opens.
     /// </summary>
-    private const string QueueScript = """
+    internal const string QueueScript = """
         async (rows) => {
           const db = await new Promise((resolve, reject) => {
             const open = indexedDB.open('peck');
@@ -125,7 +125,7 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
         """;
 
     /// <summary>Runs in the page: the queue's length, and the ids and reasons of what was set aside.</summary>
-    private const string ReadQueueScript = """
+    internal const string ReadQueueScript = """
         async () => {
           const db = await new Promise((resolve, reject) => {
             const open = indexedDB.open('peck');
@@ -295,11 +295,11 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
         });
     }
 
-    private static Task<JsonElement> ReadListAsync(E2eHarness harness, Deadline deadline) =>
+    internal static Task<JsonElement> ReadListAsync(E2eHarness harness, Deadline deadline) =>
         harness.EvaluateAsync<JsonElement>(deadline, "reading the list", ReadListScript, ListKey);
 
     /// <summary>Reads Peck's database until the list it keeps is one <paramref name="wanted"/> accepts. Polled from here, since a page function that returns a promise is not awaited by a wait for a function.</summary>
-    private static Task<JsonElement> WaitForTheKeptAsync(
+    internal static Task<JsonElement> WaitForTheKeptAsync(
         E2eHarness harness, Deadline deadline, string phase, Func<JsonElement, bool> wanted) =>
         deadline.BoundAsync(phase, async () =>
         {
@@ -318,7 +318,7 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
             }
         });
 
-    private static IEnumerable<string?> Titles(JsonElement list, string side) =>
+    internal static IEnumerable<string?> Titles(JsonElement list, string side) =>
         list.GetProperty(side).EnumerateArray().Select(title => title.GetString());
 
     private static IEnumerable<JsonElement> EventsOf(JsonElement todo, string kind) =>
