@@ -86,6 +86,35 @@ public class ScopeEnforcementTests
             Assert.True(await probe.Count(db) == probe.All, $"{probe.Name}: a job should count {probe.All}");
     }
 
+    // ---- A list is shown only to a request let through to it ----
+
+    [Fact]
+    public async Task AListIsReadOnlyByARequestLetThroughToIt_WhateverTheScope()
+    {
+        var h = await NewAsync();
+        var list = new[] { h.Seed.List.Project };
+
+        foreach (var (name, visible, withoutList, withList) in new (string, VisibleProjects, Func<ScopeSeed.Probe, int>, Func<ScopeSeed.Probe, int>)[]
+        {
+            ("everything", VisibleProjects.Everything, p => p.All, p => p.All + p.OfList),
+            ("nothing", VisibleProjects.Nothing, p => p.OfNone, p => p.OfNone + p.OfList),
+        })
+        {
+            await using var closed = ScopeSeed.Request(h.Options, visible);
+            await using var open = ScopeSeed.Request(h.Options, visible, list);
+
+            foreach (var probe in ScopeSeed.Probes)
+            {
+                Assert.True(
+                    await probe.Count(closed) == withoutList(probe),
+                    $"{probe.Name}: a caller scoped to {name} and not let through to the list should count {withoutList(probe)}");
+                Assert.True(
+                    await probe.Count(open) == withList(probe),
+                    $"{probe.Name}: a caller scoped to {name} and let through to the list should count {withList(probe)}");
+            }
+        }
+    }
+
     // ---- Failing loudly ----
 
     [Fact]

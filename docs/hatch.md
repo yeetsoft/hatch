@@ -782,7 +782,7 @@ read what it answers: see [How scope is enforced](#how-scope-is-enforced).
 
 No row that belongs to a project leaves `HatchContext` for a caller whose scope
 does not hold that project. It is one place, `HatchContext.OnModelCreating`,
-and two tests that keep it whole. A project outside the scope reads as one that
+and three tests that keep it whole. A project outside the scope reads as one that
 does not exist: a lookup by id or key finds nothing, so its existence is not
 told.
 
@@ -903,7 +903,10 @@ any table with a foreign-key path to `Projects`, or a `Canonical` column, that
 has no filter and is not on its named list — `PersonScopeProjects` is, for the
 reason above. `ScopeEnforcementTests` (in-memory) and
 `ScopeEnforcementDatabaseTests` (Postgres) read every filtered table as a
-`some`, a `none`, an `all` and an unbounded caller.
+`some`, a `none`, an `all` and an unbounded caller. The seed holds two boards
+and a list, with a row in every table the filters cover; no caller counts the
+list's rows, an unbounded one included, until `RequestScope.AllowedLists` names
+it, and a case in each class proves the way through.
 
 **The matrix.** The filters are held at the data; `ScopeRouteMatrixTests` holds
 the routes. It runs on the wall-up host, `WalledHost`: the real server over
@@ -928,6 +931,26 @@ and by a `some` person, each on its own database. A key refused by the role gate
 (`key_not_accepted`) is refused for all three targets before scope is read, and
 the probe says so. A probe known to fail is listed with its ticket and not sent.
 It runs in the Postgres lane: `make test-api-db`.
+
+**The list matrix.** `ScopeListMatrixTests` is the matrix's twin for a project of
+kind `list`, which no scope names. It runs on the same host, with the list's
+rows marked `list-marker` and its key `LLL`. Every action is on exactly one of
+two lists, `ListTaking` (a probe each; empty, since no route takes a list yet) and
+`ListFree` (every other action, written out by name and not derived from the
+matrix's lists, so a new route cannot classify itself). An action on neither
+fails the build, and needs no database. In the Postgres lane it sends every
+route in the matrix's `ProjectBearing` the list's id or key and then an id
+nothing has, as three callers on a host each: the list's owner, an admin who is
+not a member, and a key the owner holds. Both people have no scope row, which
+reads as `all`, the widest scope. A lookup of the list answers what the missing
+id answers, never a 2xx and never a 403; a caller the role gate refuses before
+scope is read gets a 403 for both. A list read holds neither the marker nor the
+key as a word, and a write held to an unbound remote answers what one gets, in
+status and body shape. A control reads a board's issue as the admin and finds
+neither the list's issue nor the list among the projects. `KnownLeaks` lists the
+routes not sent because they read past the filters (`IgnoreQueryFilters`,
+`CanSeeProject`, `ScopeUnbounded`), each with the ticket that fixes it, HA-3043;
+that table is for HA-3043 to empty.
 
 ### Logo
 

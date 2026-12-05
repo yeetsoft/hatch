@@ -94,7 +94,7 @@ public class ScopeRouteMatrixTests
     /// The routes that name no project and return none of one's rows, each with
     /// why. Attachments and images wait on their own story, HA-2388.
     /// </summary>
-    private static readonly (string Name, string Reason)[] ProjectFree =
+    internal static readonly (string Name, string Reason)[] ProjectFree =
     [
         // A run holds what was seen in every project and carries none of one's
         // rows: the routes answer empty and not found unless the caller's scope
@@ -184,25 +184,25 @@ public class ScopeRouteMatrixTests
         ("WipController.PutWip", WipIsTheHouses),
     ];
 
-    private enum Kind { Lookup, List }
+    internal enum Kind { Lookup, List }
 
-    private enum Who { Hidden, Visible, Missing }
+    internal enum Who { Hidden, Visible, Missing }
 
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
-    private sealed record Target(
+    internal sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
         string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId)
     {
         public string Key => $"{ProjectKey}-1";
     }
 
-    private sealed record Req(HttpMethod Method, string Path, string? Json = null, byte[]? Raw = null, byte[]? File = null);
+    internal sealed record Req(HttpMethod Method, string Path, string? Json = null, byte[]? Raw = null, byte[]? File = null);
 
     /// <summary>
     /// What to send, and what is special about it. A lookup has one builder; a
     /// list may have several (unfiltered, then filtered at the hidden project).
     /// </summary>
-    private sealed record Probe(Kind Kind, Func<Target, Req>[] Builds)
+    internal sealed record Probe(Kind Kind, Func<Target, Req>[] Builds)
     {
         /// <summary>Deletes, and anything else that would break a later twin, run last.</summary>
         public bool Destructive { get; init; }
@@ -249,7 +249,7 @@ public class ScopeRouteMatrixTests
     private static Req Delete(string path) => new(HttpMethod.Delete, path);
 
     /// <summary>The JSON property paths of a body, values ignored, sorted; a body that is not JSON has none.</summary>
-    private static List<string> BodyShape(string body)
+    internal static List<string> BodyShape(string body)
     {
         var paths = new SortedSet<string>(StringComparer.Ordinal);
         try
@@ -293,7 +293,7 @@ public class ScopeRouteMatrixTests
     /// <c>Controller.Action</c>. Written once; the code is held to it by
     /// <see cref="EveryHatchActionIsOnExactlyOneList"/>.
     /// </summary>
-    private static readonly (string Name, Probe Probe)[] ProjectBearing =
+    internal static readonly (string Name, Probe Probe)[] ProjectBearing =
     [
         // ---- Reads of the whole house, filtered by the caller's scope ----
         ("ActivityController.GetActivity", Rows(false, t => Get("/api/activity"), t => Get($"/api/activity?projectId={t.ProjectId}"))),
@@ -562,7 +562,7 @@ public class ScopeRouteMatrixTests
     /// person or key it has authenticated through - so it is a route a scoped
     /// caller reaches, and it is held to the matrix like the rest.
     /// </summary>
-    private static IReadOnlyDictionary<string, bool> HatchActions() =>
+    internal static IReadOnlyDictionary<string, bool> HatchActions() =>
         typeof(Program).Assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsPublic: true } && typeof(ControllerBase).IsAssignableFrom(t))
             .SelectMany(t => t
