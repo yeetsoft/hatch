@@ -48,6 +48,9 @@ public class PeckMountTests
             {
                 using var response = await deadline.BoundAsync($"reading {path}", () => client.GetAsync(path));
                 Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{path} answered {(int)response.StatusCode}");
+                // The same answer a Hatch with Peck turned off gives - see PeckSwitchTests.
+                Assert.True(response.Headers.CacheControl?.NoStore == true, $"{path} is not no-store");
+                Assert.Equal("", await response.Content.ReadAsStringAsync());
             }
 
             using var board = await deadline.BoundAsync("reading /", () => client.GetAsync("/"));

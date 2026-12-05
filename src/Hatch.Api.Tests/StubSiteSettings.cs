@@ -20,7 +20,8 @@ internal sealed class StubSiteSettings(
     string? xaiApiKey = null,
     string? localPersonName = null,
     long? runnerDefaultMaxTokens = null,
-    long? runnerDefaultMaxTokensPerHour = null) : ISiteSettingsService
+    long? runnerDefaultMaxTokensPerHour = null,
+    bool peckEnabled = true) : ISiteSettingsService
 {
     public Task<SiteSettingsSnapshot> GetAsync(CancellationToken ct) => Task.FromResult(new SiteSettingsSnapshot(
         TimeZone: timeZone,
@@ -33,7 +34,8 @@ internal sealed class StubSiteSettings(
         XaiApiKey: OpenedSecret.From(xaiApiKey),
         LocalPersonName: localPersonName,
         RunnerDefaultMaxTokens: runnerDefaultMaxTokens,
-        RunnerDefaultMaxTokensPerHour: runnerDefaultMaxTokensPerHour));
+        RunnerDefaultMaxTokensPerHour: runnerDefaultMaxTokensPerHour,
+        PeckEnabled: peckEnabled));
 
     /// <summary>Counted rather than ignored: SettingsController is supposed to call it on every write.</summary>
     public int Invalidations { get; private set; }

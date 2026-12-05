@@ -2199,8 +2199,8 @@ A session that found a playbook's prompt, model, effort or shape wrong can propo
 | POST | `/runners/{name}/stop-all` | **person** | Stops every live `loop` session under this key at once |
 | GET | `/runner` | key | What platforms this image can hand out, the commit they and it were built from, and each build's `sha256` - lowercase hex of the exact bytes its download serves |
 | GET | `/runner/download/{rid}` | key | One platform's `hatch` binary |
-| GET | `/settings` | **person** | Hatch's own settings: the Claude subscription token, the agents' API keys, the local person's name, the site's default token caps (`defaultMaxTokens`, `defaultMaxTokensPerHour`), `canSaveSecrets`: whether a secret can be saved, which is whether `HATCH_SECRET_KEY` is set, and `secretStates`: an object keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `"unset"`, `"set"` or `"unreadable"` (stored, but this Hatch cannot open it). The three fields themselves are dots when set and readable, empty otherwise |
-| PUT | `/settings` | **person** | Edits them - the two default token caps only for an admin, or for anyone at the keyboard with the wall off. A secret is stored sealed under `HATCH_SECRET_KEY`. With no key set, a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` and writes nothing, the other fields of the body with it; `""` still clears a secret, and a body with no secret in it is not refused |
+| GET | `/settings` | **person** | Hatch's own settings: the Claude subscription token, the agents' API keys, the local person's name, the site's default token caps (`defaultMaxTokens`, `defaultMaxTokensPerHour`), `canSaveSecrets`: whether a secret can be saved, which is whether `HATCH_SECRET_KEY` is set, and `secretStates`: an object keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `"unset"`, `"set"` or `"unreadable"` (stored, but this Hatch cannot open it). The three fields themselves are dots when set and readable, empty otherwise. `peckEnabled` says whether [Peck](peck#turn-it-off-and-on) is on, and is `true` where nobody has chosen |
+| PUT | `/settings` | **person** | Edits them - the two default token caps and `peckEnabled`, which turns [Peck](peck#turn-it-off-and-on) on or off, only for an admin, or for anyone at the keyboard with the wall off. A secret is stored sealed under `HATCH_SECRET_KEY`. With no key set, a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` and writes nothing, the other fields of the body with it; `""` still clears a secret, and a body with no secret in it is not refused |
 | GET | `/settings/credentials/{agent}` | key | One agent's credential, unprotected, for the container runner to start it with |
 | GET | `/settings/claude-token` | key | The same, kept for an older container; `credentials/claude` is its successor |
 | GET | `/backup` | key | The backup folder's truth and the last attempt's: configured, path, keep-days, copies, and the last outcome |
@@ -2522,15 +2522,16 @@ and [cli-reference](cli-reference). Both refuse outright wherever the wall
 is up - a credential that crosses a network Hatch does not own is a
 different question from one handed to a container on the same laptop.
 
-The two defaults, `defaultMaxTokens` and `defaultMaxTokensPerHour`, are the one
-write on `/settings` that is **admin-only** inside a person-only route: with the
-wall up a person who is not an admin is a 403, with the wall off anyone at the
-keyboard may set them, and a key never may. A `PUT` that
-carries only the name or the credentials is unaffected, so a person who is not
-an admin still writes those. On the wire they are strings in the runner
-`PATCH`'s notation - a whole number, or `500k`, `2M` - where absent leaves the
-default alone, `""` clears it, and zero or anything unreadable is a 400. `GET`
-answers each as a number, or null while unset. The page does not draw them yet.
+The two defaults, `defaultMaxTokens` and `defaultMaxTokensPerHour`, and the
+Peck switch, `peckEnabled`, are the writes on `/settings` that are
+**admin-only** inside a person-only route: with the wall up a person who is not
+an admin is a 403, with the wall off anyone at the keyboard may set them, and a
+key never may. A `PUT` that carries only the name or the credentials is
+unaffected, so a person who is not an admin still writes those. On the wire the
+defaults are strings in the runner `PATCH`'s notation - a whole number, or
+`500k`, `2M` - where absent leaves the default alone, `""` clears it, and zero
+or anything unreadable is a 400. `GET` answers each as a number, or null while
+unset. `peckEnabled` is `true` or `false`, and absent leaves it alone.
 
 `/backup` answers a `BackupStatusDto`: `configured` and `path` (the
 operator's own setting, or `false`/`null` when there is none), `keepDays`,
@@ -2601,7 +2602,19 @@ takes a token count, like 500k or 2M - not "x"`, or `the default max tokens per
 hour ...` for the other - and writes nothing, not even a name sent in the same
 request. When either default is present it also 403s a caller who is not an
 admin with the wall up (`the default token budget is an admin's to set`), and
-a key.
+a key. When `peckEnabled` is present it 403s the same callers (`turning Peck on
+or off is an admin's to do`) and writes nothing. With the wall up a key is
+refused `key_not_accepted` before either sentence.
+
+### Peck
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/peck` | key | Whether [Peck](peck#turn-it-off-and-on) is on, as `{ "enabled": true }` or `false`, to any signed-in person or key; it answers the same way on or off. Changing it is `PUT /settings` with `peckEnabled` |
+
+**Refusals worth naming.** None of its own. While Peck is off, a route that
+exists only for Peck answers `403` with `Peck is off; an admin can turn it on in
+Settings`; this one does not, so a caller can ask.
 
 ### What a night left behind
 
