@@ -279,7 +279,7 @@ list's todos do not.
 - **Attach a file or a picture.** An upload onto a todo, and the reads that serve it, work for a
   member and for nobody else.
 - **Send a queue of changes.** A phone that has been holding changes sends them in one request,
-  `POST /api/todos/changes`. Each is made, edited, closed, placed, commented on or moved under the
+  `POST /api/todos/changes`. Each is made, edited, closed, placed, commented on, filed as a ticket or moved under the
   today line through the same code as the single route for that write, and is answered on its own. A queue
   that is sent again after the signal dropped writes nothing twice: a change already written is answered
   `already_written`. See [A queue of changes](api-reference#a-queue-of-changes).
