@@ -246,6 +246,7 @@ See [Lists and todos](lists-and-todos#todos).
 | PUT | `/todos/{key}/place` | key | `{ afterKey?, beforeKey? }` places an open todo in its list's rank between the two named todos, or at the top, the bottom or after or before one alone, and answers `200` with the `IssueDto`. A todo in the inbox leaves it (`inboxAt` cleared, one `inbox_changed` event); one already placed is only re-ranked, and nothing is logged. `400` with a sentence for a neighbour that is not a todo of the same list, is closed, is still in the inbox or is the todo itself, and nothing is written. `409` for a closed todo. Any member may. `404` for a todo the caller is not a member of, a board issue's key and every key |
 | PUT | `/todos/{key}/inbox` | key | Sends an open todo back to its list's inbox, keeping its rank, and answers `200` with the `IssueDto` (`inboxAt` set, one `inbox_changed` event). A todo already in the inbox is answered unchanged and nothing is written. `409` for a closed todo. Any member may. `404` as for `PUT /todos/{key}/place` |
 | PUT | `/todos/{key}/state` | key | `{ state, afterKey?, beforeKey? }` sets the todo to `open`, `done` or `dropped` and answers `200` with the `IssueDto`. The server picks the column: open is the leftmost column the board draws that is not terminal, done the leftmost terminal one that is not deferred, dropped the leftmost deferred one that is not terminal. Done sets `closedAt`, dropped leaves it empty, and reopening clears it. A change writes one `status_changed` event; setting the state the todo already has writes nothing, and the updated time stays. A closed todo goes to the bottom of its column and leaves the inbox; a reopened one to the bottom of the open column and into the inbox, or, where `afterKey` or `beforeKey` names an open, placed todo of the list, between them, placed. A neighbour that no longer qualifies counts as absent. The board's gates never refuse it (a protected column, a full WIP section, a claim), and it announces nothing: no Slack message, no changelog task, no deferral note. `400` for another state or none. `409` with a sentence naming the missing kind where the board has no such column, and nothing changes. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| POST | `/todos/changes` | key | `{ changes }` applies a [queue of changes](#a-queue-of-changes) in the order sent, each through the route that makes that write on its own and each saved on its own, and answers `200` with `{ results }`: one entry for each change, in the order sent, under the change's id. `401` for a caller who is not let in, `400` for a body that cannot be read, a change with no UUID for an `id`, and more than 500 changes, and in each of those nothing is written. A refused change is an entry, never a status. It takes lists as its siblings do: a change about a todo in a list the caller is not a member of is refused in the words of a todo that does not exist, and every key reads every change that way |
 
 `POST /issues` and the bulk edit refuse `type: "todo"` with `400` and a sentence saying a todo is added
 to a list, and a list's id is no `projectId` to file on: it answers `404`, the same as for a project
@@ -270,6 +271,59 @@ Every other issue route answers a todo's key with `404`: the move, the bulk edit
 the playbook, questions, dependencies and human work. No issue can be retyped to `todo`, and none can name
 a todo as its `parentKey`, its `filedFromKey` or its `projectId`'s project. Nothing a member does to a todo
 sends a message to a Slack room or wakes a runner.
+
+### A queue of changes
+
+A person's phone sends every change it is holding in one request, and Hatch answers each one. The body is
+`{ "changes": [ ... ] }`, at most 500 of them, and each change is an object: `{ "id", "kind", ...fields }`.
+
+`id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
+with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
+position, `change 3 has no id of its own`). `kind` is one of the six below.
+
+| `kind` | Fields | The single route it is |
+|---|---|---|
+| `make` | `list`, `fields`: `title`, `description`, `dueAt`, `assignee`, `askedBy`, `source`, as the body of the add | `POST /lists/{key}/todos` |
+| `edit` | `todo`, `fields`: each field as `{ "to": value }` (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`) | `PATCH /issues/{key}` |
+| `state` | `todo`, `state` (`open`, `done` or `dropped`), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
+| `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
+| `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
+| `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
+
+A change runs the same code as its route. It refuses what the route refuses, in the route's words, and writes
+the events the route writes: a test for each kind sends one write through both doors and compares them. So who
+may do what is the routes' own, and a key is refused every change as it is refused every todo.
+
+A todo is named by its key (`TODO-3`) or, for a todo made earlier in the same request, by the `id` of the
+change that made it. A key never parses as a UUID, so one field serves for both. An `edit` sends each field
+as `{ "to": value }` so that a later release can send what it was beside what it becomes; a `to` of `null` is
+refused, and a field that a todo has not got is refused by name.
+
+A `place` names the todos it was put between, because by the time it arrives the rank has moved on. Hatch uses the
+nearest one above that is still an open, placed todo of the list as `afterKey`, and the nearest one below as
+`beforeKey`. A name that no longer qualifies, or that names a todo never made, is passed over. With none left on
+either side the todo goes to the top of the list's rank. Naming more than five on a side is refused. The rank is
+never compared, so two people who place the same todo never clash: the change that arrives last stands.
+
+The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"? } ] }`, one entry for each change, in the order sent.
+
+| `outcome` | Carries | Meaning |
+|---|---|---|
+| `written` | `key` | The change was written. `key` is the todo's, the new todo's for a `make`, and the list's for a `today` |
+| `refused` | `reason` | Nothing was written for this change. `reason` is a sentence |
+
+Each change is saved on its own. A change that is refused, or that fails, leaves every change before it written and
+does not stop the ones after it. One that throws is answered `refused` with `that change could not be written - send
+it again`, and is logged. An unknown `kind`, a change with none, and an `id` an earlier change in the request already
+used are each a `refused` entry. A change that names a todo by the id of a `make` that was refused is refused too,
+with `that todo was never made`; one that names an id no earlier `make` has is refused with `no earlier change in this
+request that makes a todo has that id`. A todo that does not exist, and one in a list the caller is not a member of,
+are refused in the same words: `there is no such todo`, and for a list `there is no such list`. A new todo and a comment
+are never refused because somebody else changed something.
+
+The whole request is refused in three cases only, and nothing is written: the caller is not let in (`401`), the body
+cannot be read (`400`), and it carries more than 500 changes (`400`, and the sentence names the limit). A request sent
+twice is written twice: a change is not yet written once however often it is sent.
 
 ### Who asked, and where from
 
