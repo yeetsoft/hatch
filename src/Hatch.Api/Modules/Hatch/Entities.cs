@@ -667,6 +667,12 @@ public class EfHatchTodoChange
     public string Key { get; set; } = "";
 
     public DateTimeOffset ReceivedAt { get; set; }
+
+    /// <summary>
+    /// When the sender said this change happened, clamped by <see cref="TodoChangeQueue"/>. Null where the
+    /// change named none: the server's clock is the only time it has, the same as <see cref="ReceivedAt"/>.
+    /// </summary>
+    public DateTimeOffset? HappenedAt { get; set; }
 }
 
 /// <summary>The three things a person's scope can be, and nothing else.</summary>
@@ -3886,7 +3892,18 @@ public class EfHatchIssueEvent
     /// </summary>
     public string? Payload { get; set; }
 
+    /// <summary>
+    /// When this happened, by the sender's own account where a todo change named one - see
+    /// <see cref="HatchContext.HappenedAt"/>. Every read that counts by a time counts by this one.
+    /// </summary>
     public required DateTimeOffset At { get; set; }
+
+    /// <summary>
+    /// The server's clock when this was written, kept beside <see cref="At"/> only where a todo change named
+    /// a time that differs from it. Null where the two are the same moment, as they are for every event
+    /// written outside a timed todo change.
+    /// </summary>
+    public DateTimeOffset? ArrivedAt { get; set; }
 }
 
 /// <summary>

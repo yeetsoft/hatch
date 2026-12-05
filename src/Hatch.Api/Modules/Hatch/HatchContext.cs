@@ -67,6 +67,62 @@ public class HatchContext : DbContext, IModuleContext
     /// </remarks>
     public bool CanSeeProject(int projectId) => Unbounded || Visible.Contains(projectId);
 
+    /// <summary>
+    /// Set for the span of one <c>SaveChanges</c>(Async) by a timed todo change - see <see cref="TodoChangeQueue"/>, which
+    /// clears it in its own <c>finally</c> whatever the outcome. Null for every other write, which leaves the override below
+    /// doing nothing but call the base: a board issue, reached through any route but the queue, is never rewritten by it.
+    /// </summary>
+    internal DateTimeOffset? HappenedAt { get; set; }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ApplyHappenedAt();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ApplyHappenedAt();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// Rewrites what a timed todo change staged, before it reaches the database. An added event's
+    /// <see cref="EfHatchIssueEvent.At"/> becomes the time it happened, with the server's own clock moved to
+    /// <see cref="EfHatchIssueEvent.ArrivedAt"/> beside it; an added comment's <see cref="EfHatchComment.CreatedAt"/> and a
+    /// newly made issue's <see cref="EfHatchIssue.CreatedAt"/> become it outright, so a later change in the same request
+    /// clamps against the time it was made rather than the moment it arrived; and an issue whose
+    /// <see cref="EfHatchIssue.ClosedAt"/> just became non-null takes it as that too - one already closed keeps its own,
+    /// the same as <see cref="Columns.ClosedAt"/>. Everything else - <c>UpdatedAt</c>, <c>InboxAt</c>, every other payload -
+    /// is the server's, unchanged.
+    /// </summary>
+    private void ApplyHappenedAt()
+    {
+        if (HappenedAt is not { } happenedAt) return;
+
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            switch (entry.Entity)
+            {
+                case EfHatchIssueEvent addedEvent when entry.State == EntityState.Added:
+                    addedEvent.ArrivedAt = addedEvent.At;
+                    addedEvent.At = happenedAt;
+                    break;
+                case EfHatchComment addedComment when entry.State == EntityState.Added:
+                    addedComment.CreatedAt = happenedAt;
+                    break;
+                case EfHatchIssue addedIssue when entry.State == EntityState.Added:
+                    addedIssue.CreatedAt = happenedAt;
+                    break;
+                case EfHatchIssue modifiedIssue when entry.State == EntityState.Modified
+                    && modifiedIssue.ClosedAt is not null
+                    && entry.OriginalValues.GetValue<DateTimeOffset?>(nameof(EfHatchIssue.ClosedAt)) is null:
+                    modifiedIssue.ClosedAt = happenedAt;
+                    break;
+            }
+        }
+    }
+
     public DbSet<EfHatchProject> Projects => Set<EfHatchProject>();
     public DbSet<EfHatchProjectRepository> ProjectRepositories => Set<EfHatchProjectRepository>();
     public DbSet<EfHatchProjectMember> ProjectMembers => Set<EfHatchProjectMember>();

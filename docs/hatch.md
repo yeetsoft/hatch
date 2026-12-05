@@ -4303,9 +4303,21 @@ dispatcher reads the same thing `GET /issues/{key}/changes` does.
 
 ### Issue event
 
-`EfHatchIssueEvent` — `IssueId`, `Actor`, `Kind`, `Payload` (`jsonb`), `At`.
-Append-only, written by every mutating endpoint, never edited and never deleted
-except with its issue.
+`EfHatchIssueEvent` — `IssueId`, `Actor`, `Kind`, `Payload` (`jsonb`), `At`,
+`ArrivedAt` (nullable). Append-only, written by every mutating endpoint, never
+edited and never deleted except with its issue.
+
+**`At` is when this happened; `ArrivedAt` is when it reached the server.**
+They are the same moment for every event written outside a timed [todo
+change](#todo-change) - which is every event today, and every one a board
+issue's own route ever writes - and `ArrivedAt` stays null. A todo change that
+named `happenedAt` ([see below](#todo-change)) moves the server's own clock
+there instead and writes the time it named as `At`. **Every read that counts
+by time - the [Timeline](#the-timeline), both flow reports, the health poll -
+counts by `At`**, so a todo closed three days late is counted on the day it
+closed, not the day the close arrived; none of them had to change to get that.
+`GET /issues/{key}/events` answers `arrivedAt` on a row only where it differs
+from `at`; left out where the two are the same moment.
 
 Kinds: `created`, `retitled`, `redescribed`, `retyped`, `status_changed` (payload `{ from, to, fromId, toId }` - the column
 ids written beside the names, because columns are renamed (the `TheFlow`
@@ -4445,10 +4457,32 @@ matter under a hundred lines of tidying.
 ### Todo change
 
 `EfHatchTodoChange` (`hatch.TodoChanges`) — `SenderKind` (an `ActorKind`, at most 8), `SenderId`, `ChangeId`, `Kind` (at
-most 32), `Key` (at most 32), `ReceivedAt`. One row for each change a queue of changes
+most 32), `Key` (at most 32), `ReceivedAt`, `HappenedAt` (nullable). One row for each change a queue of changes
 (`POST /todos/changes`) has **written**, so that the same change sent again is answered and not written twice.
 Unique on `(SenderKind, SenderId, ChangeId)`: the sender and the id together name a change, so the same id from
 another sender is another change. A sender is the person, or the key where a key sends (`IActorDirectory.MeAsync`).
+
+- **A change about a todo may say when it happened.** `happenedAt`, a time
+  written the way it reads back (`"2026-03-05T14:00:00Z"`, or with its own UTC
+  offset) - anything else refuses the change, naming the form. `ReceivedAt` is
+  always the server's own clock, when the change arrived; `HappenedAt` is the
+  time the sender named, clamped, or null where none was named - the two are
+  the same moment for an ordinary change. Every event, comment and made todo
+  the change writes carries `HappenedAt` as its own time (`At` on an
+  [event](#issue-event), `CreatedAt` on a comment or a made todo), with the
+  server's clock moved aside to `ArrivedAt`; a close takes it as `ClosedAt`
+  too, unless the todo was already closed. `UpdatedAt` is always the server's
+  clock, so a reader asking what changed since it last looked never misses a
+  late change. **Only a change to a todo takes a time.** `make` and `today`
+  name no todo and clamp against nothing; `edit`, `comment`, `state` and
+  `place` name one, and a timed one that names a board issue instead is
+  refused the same way a todo that is not there is - `there is no such todo` -
+  so an untimed `edit` or `comment` still reaches a board issue exactly as it
+  always has. A time at or after the server's own clock is taken as the
+  clock; one before the todo was made is taken as the time it was made. A
+  repeat answers from the first record, `HappenedAt` included - a change sent
+  again never gets a second time.
+- **The row is the first answer.** Only a written change has one, so `Key` is the whole answer: the new todo's for a
 
 - **The row is the first answer.** Only a written change has one, so `Key` is the whole answer: the new todo's for a
   `make`, the todo's for the kinds that name one, and the list's for a `today`. A repeat is answered

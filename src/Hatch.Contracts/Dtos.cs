@@ -2495,7 +2495,12 @@ public record BallotNodeDto(
 /// import - served as JSON rather than as a string of JSON, so a client reads
 /// it without a second parse.
 /// </param>
-public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At);
+/// <param name="At">When this happened - a todo change may say so, and every read counts by this.</param>
+/// <param name="ArrivedAt">
+/// The server's own clock when this was written, present only where it differs from <paramref name="At"/>: a todo
+/// change named an earlier time. Absent where the two are the same moment, as they are outside a timed todo change.
+/// </param>
+public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At, DateTimeOffset? ArrivedAt = null);
 
 /// <summary>One row of <see cref="ActivityPageDto"/> - the same shape as <see cref="IssueEventDto"/>, naming the issue it belongs to.</summary>
 /// <param name="ViaKey">

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -71,6 +72,30 @@ public sealed class TodoChange
         }
 
         problem = $"{name} is text";
+        return false;
+    }
+
+    /// <summary>A trailing <c>Z</c> or a <c>±hh:mm</c> UTC offset - what a string needs before it is read as a time at all.</summary>
+    private static readonly Regex HasOffset = new(@"(Z|[+-]\d{2}:\d{2})$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A time field: a string ending in <c>Z</c> or a UTC offset, the shape <see cref="DateTimeOffset"/> itself writes and
+    /// reads. Absent or null reads as <paramref name="value"/> null; a string that is not a time, or anything that is not a
+    /// string, is <paramref name="problem"/>.
+    /// </summary>
+    public bool TryTime(string name, out DateTimeOffset? value, out string? problem)
+    {
+        value = null;
+        problem = null;
+        if (!Body.TryGetProperty(name, out var found) || found.ValueKind == JsonValueKind.Null) return true;
+
+        if (found.ValueKind == JsonValueKind.String && HasOffset.IsMatch(found.GetString() ?? "") && found.TryGetDateTimeOffset(out var at))
+        {
+            value = at;
+            return true;
+        }
+
+        problem = $"{name} is a time, written as it reads back - \"2026-03-05T14:00:00Z\" or with its own UTC offset";
         return false;
     }
 
