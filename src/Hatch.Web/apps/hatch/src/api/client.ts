@@ -60,6 +60,7 @@ import type {
   IssueRunnerTagsWriteRequest,
   IssueSearch,
   Me,
+  PeckState,
   AuthMe,
   ParsedEpic,
   PastedPlan,
@@ -983,6 +984,10 @@ export const fileGooseFindingBug = (id: number, request?: GooseFindingBugRequest
  * shape `getUtilization` takes and for the same reason.
  */
 export const getMe = () => fetchJson<Me | undefined>('/api/me').then((me) => me ?? null);
+
+/** Whether Peck is on. Any signed-in person may read it; the bar asks once per
+    page load to decide whether to draw its link. */
+export const getPeck = () => fetchJson<PeckState>('/api/peck');
 
 /** Ends the grant and clears the cookie; the caller navigates to sign in. */
 export const signOut = () => fetchJson<void>('/api/auth/sign-out', { method: 'POST' });

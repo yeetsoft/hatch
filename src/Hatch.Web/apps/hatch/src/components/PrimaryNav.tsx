@@ -1,9 +1,10 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
-import { activeGroup, navFor } from '../lib/nav';
+import { PECK_ROW, activeGroup, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
 import { useMe } from '../lib/useMe';
+import { usePeck } from '../lib/usePeck';
 import { SearchGlyph } from './SearchGlyph';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -12,6 +13,16 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 const ICONS = { search: SearchGlyph };
 
 function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> }) {
+  /* Peck is another app, so this is a plain anchor that loads a new page, in
+     the same window: never a NavLink (the board's router would claim it), never
+     lit as current, and no target or rel. */
+  if (entry.to === PECK_ROW.to) {
+    return (
+      <a href={entry.to} className="hatch-menu__trigger hatch-menu__trigger--accent">
+        {entry.label}
+      </a>
+    );
+  }
   if (!entry.icon) {
     return (
       <NavLink to={entry.to} end={entry.end} className={navLinkClass}>
@@ -41,13 +52,14 @@ function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> })
  */
 export function PrimaryNav({ tone }: { tone: MenuTone }) {
   const { me, isAdmin } = useMe();
+  const peck = usePeck();
   const location = useLocation();
   const lit = activeGroup(location.pathname);
 
   return (
     <nav className="hatch-primary-nav" aria-label="Primary">
       <Menu.Bar>
-        {navFor(isAdmin, me?.home).map((entry) =>
+        {navFor(isAdmin, me?.home, peck).map((entry) =>
           entry.kind === 'link' ? (
             <NavLinkEntry key={entry.to} entry={entry} />
           ) : (

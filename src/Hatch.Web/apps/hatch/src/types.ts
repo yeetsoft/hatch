@@ -3418,6 +3418,11 @@ export interface Me {
   home?: 'board' | 'ambitions';
 }
 
+/** Whether Peck, the app at `/peck/`, is on. Mirrors what `GET /api/peck` answers. */
+export interface PeckState {
+  enabled: boolean;
+}
+
 /** `none` is a scope with no project in it; `all` does not list the projects
     (`/api/projects` does), and `some` lists their ids, ascending. */
 export interface MeScope {

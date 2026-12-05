@@ -30,6 +30,16 @@ describe('TopBar', () => {
     expect(menuIndex).toBeGreaterThan(randomIndex);
   });
 
+  it('passes a leading link through unchanged, as a plain anchor', () => {
+    const html = renderToStaticMarkup(
+      <ThemeProvider>
+        <TopBar appName="Test" leading={<a href="/peck/">Peck</a>} />
+      </ThemeProvider>,
+    );
+
+    expect(html).toContain('<a href="/peck/">Peck</a>');
+  });
+
   it('carries the full-width modifier only when asked for it', () => {
     const full = renderToStaticMarkup(
       <ThemeProvider>
