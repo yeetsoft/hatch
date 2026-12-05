@@ -14,7 +14,11 @@ Peck address it asked for. Where [the wall is off](the-wall-off-on-and-required)
 Peck opens for the person at the machine, or offers **Sign in** if Hatch cannot
 tell who is at the browser.
 
-So far Peck only shows your name.
+Peck has a look of its own: cream, ink and orange, in its own two typefaces. It
+follows your device's light or dark setting, and has no switch of its own. The
+first screen says this Hatch has Peck and that nothing is in it yet, with your
+initial beside the name in the top bar. Its one button, **See what's next for
+Peck**, opens this page.
 
 ## Install it
 

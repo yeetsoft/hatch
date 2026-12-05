@@ -1,10 +1,189 @@
+/* Peck's own look: cream, ink and orange, in its own two typefaces. Light by
+   default and dark when the device asks - there is no switch, and Hatch's
+   stored theme choice does not reach this page. It loads none of
+   @hatch/ui's tokens or base styles, so no blue and no Manrope come with it.
+
+   The token names say what a colour is, not where it is first used: every
+   screen Peck gets later is built from them. */
+
+/* Bricolage Grotesque's weight axis alone (200-800), used at 400 and 800. */
+@import '@fontsource-variable/bricolage-grotesque';
+/* IBM Plex Mono at the one weight the labels use, every subset. */
+@import '@fontsource/ibm-plex-mono/500.css';
+
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+
+  --background: #faf7f2;
+  --card: #fffdf9;
+  --ink: #14120f;
+  --muted: #635d54;
+  --rule: #e3dcd0;
+  --strong-rule: #d2c9b9;
+  --accent: #ff5a1f;
+  --on-accent: #14120f;
+  --accent-wash: #ffe4d6;
+  --accent-text: #b23a0c;
+  --masthead: #ff5a1f;
+
+  --heading: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --mono-label: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14120f;
+    --card: #1e1b17;
+    --ink: #faf7f2;
+    --muted: #b3aa9c;
+    --rule: #2e2a24;
+    --strong-rule: #433d35;
+    --accent: #ff6a33;
+    --on-accent: #14120f;
+    --accent-wash: rgba(255, 106, 51, 0.14);
+    --accent-text: #ff7a45;
+    --masthead: #1e1b17;
+    /* Light's masthead has no rule, so only dark has one to name. */
+    --masthead-rule: #ff6a33;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  padding: 1rem;
+  background: var(--background);
+  color: var(--ink);
+  font-family: var(--heading);
+  font-weight: 400;
+  font-size: 1rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.peck-masthead {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  background: var(--masthead);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .peck-masthead {
+    border-bottom: 3px solid var(--masthead-rule);
+  }
+}
+
+.peck-masthead h1 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.peck-mark {
+  flex: none;
+}
+
+.peck-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+
+/* The full name stays readable to a screen reader, and out of the way. */
+.peck-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.peck-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 2rem;
+}
+
+.peck-headline {
+  margin: 0 0 1.5rem;
+  font-weight: 800;
+  font-size: clamp(2rem, 8vw, 3rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.peck-label {
+  margin: 0 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-card {
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.125rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1rem;
+}
+
+.peck-card p {
+  margin: 0;
+}
+
+.peck-card .peck-muted {
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+
+.peck-button {
+  display: inline-block;
+  padding: 0.75rem 1.25rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.peck-button:focus-visible,
+.peck-page a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.peck-page a:not(.peck-button) {
+  color: var(--accent-text);
 }

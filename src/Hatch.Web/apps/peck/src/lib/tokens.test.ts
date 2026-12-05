@@ -1,0 +1,87 @@
+/* Holds peck.css to the look HA-2993 sets out: every token, once for light and
+   once for dark. The stylesheet is read as text, as apps/hatch's tokens test
+   reads tokens.css, so a value cannot drift without this saying which. */
+import { describe, expect, it } from 'vitest';
+import { css, dark, light } from './readTokens';
+
+const LIGHT: Record<string, string> = {
+  '--background': '#faf7f2',
+  '--card': '#fffdf9',
+  '--ink': '#14120f',
+  '--muted': '#635d54',
+  '--rule': '#e3dcd0',
+  '--strong-rule': '#d2c9b9',
+  '--accent': '#ff5a1f',
+  '--on-accent': '#14120f',
+  '--accent-wash': '#ffe4d6',
+  '--accent-text': '#b23a0c',
+  '--masthead': '#ff5a1f',
+};
+
+const DARK: Record<string, string> = {
+  '--background': '#14120f',
+  '--card': '#1e1b17',
+  '--ink': '#faf7f2',
+  '--muted': '#b3aa9c',
+  '--rule': '#2e2a24',
+  '--strong-rule': '#433d35',
+  '--accent': '#ff6a33',
+  '--on-accent': '#14120f',
+  '--accent-wash': 'rgba(255, 106, 51, 0.14)',
+  '--accent-text': '#ff7a45',
+  '--masthead': '#1e1b17',
+  '--masthead-rule': '#ff6a33',
+};
+
+describe('peck.css tokens', () => {
+  for (const [token, value] of Object.entries(LIGHT)) {
+    it(`light ${token} is ${value}`, () => {
+      expect(light[token]).toBe(value);
+    });
+  }
+
+  for (const [token, value] of Object.entries(DARK)) {
+    it(`dark ${token} is ${value}`, () => {
+      expect(dark[token]).toBe(value);
+    });
+  }
+
+  it('gives light no masthead rule, since its masthead has none', () => {
+    expect(light['--masthead-rule']).toBeUndefined();
+  });
+
+  it('names the same colours in both schemes, bar the rule only dark has', () => {
+    const colours = (block: Record<string, string>) =>
+      Object.keys(block)
+        .filter((name) => name in DARK)
+        .sort();
+    expect(colours(light)).toEqual(Object.keys(LIGHT).sort());
+    expect(colours(dark)).toEqual(Object.keys(DARK).sort());
+  });
+
+  it('follows the device, with no theme switch', () => {
+    expect(css).toContain('@media (prefers-color-scheme: dark)');
+    expect(css).not.toContain('data-theme');
+  });
+
+  it('is its own sheet: it loads nothing of Hatch', () => {
+    expect(css).not.toMatch(/@hatch\/ui/);
+    expect(css).not.toMatch(/tokens\.css|base\.css/);
+  });
+
+  it('draws the masthead rule 3px, in dark only', () => {
+    expect(css).toMatch(
+      /@media \(prefers-color-scheme: dark\)\s*\{\s*\.peck-masthead\s*\{[^}]*border-bottom:\s*3px solid var\(--masthead-rule\)/,
+    );
+    const masthead = /\.peck-masthead\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(masthead).not.toContain('border');
+  });
+
+  it('puts ink on the accent, never white', () => {
+    expect(light['--on-accent']).toBe(light['--ink']);
+    expect(dark['--on-accent']).toBe(light['--ink']);
+    const button = /\.peck-button\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(button).toContain('background: var(--accent)');
+    expect(button).toContain('color: var(--on-accent)');
+  });
+});
