@@ -278,6 +278,10 @@ list's todos do not.
   save. A todo that is done or dropped keeps its name.
 - **Attach a file or a picture.** An upload onto a todo, and the reads that serve it, work for a
   member and for nobody else.
+- **Send a queue of changes.** A phone that has been holding changes sends them in one request,
+  `POST /api/todos/changes`. Each is made, edited, closed, placed, commented on or moved under the
+  today line through the same code as the single route for that write, and is answered on its own. See
+  [A queue of changes](api-reference#a-queue-of-changes).
 
 ### What a todo leaves behind
 

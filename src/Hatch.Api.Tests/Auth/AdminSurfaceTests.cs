@@ -513,6 +513,8 @@ public class AdminSurfaceTests
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
+        // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
+        "TodoChangesController.PostChanges",
 
         // The same for the build on the branch's tip: a fact about a sha that
         // every runner reads the same way, and a wrong one costs a stall,
@@ -1160,6 +1162,8 @@ public class AdminSurfaceTests
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
+        // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
+        "TodoChangesController.PostChanges",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",

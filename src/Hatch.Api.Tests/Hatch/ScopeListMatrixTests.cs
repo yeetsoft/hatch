@@ -93,6 +93,9 @@ public class ScopeListMatrixTests
         ("TodosController.PutTodoInbox", Lookup(t => Put($"/api/todos/{t.Key}/inbox", new { }))),
         ("TodosController.PutTodoPlace", Lookup(t => Put($"/api/todos/{t.Key}/place", new { }))),
         ("TodosController.PutTodoState", Lookup(t => Put($"/api/todos/{t.Key}/state", new { state = "open" }))),
+        // Answers 200 whoever asks, a refusal for each change in the body: to everybody who is not a member the todo is one nothing has.
+        // So it is read as rows, held to the answer for a todo nothing has, and the sentence it refuses with holds no key.
+        ("TodoChangesController.PostChanges", Rows(false, t => Post("/api/todos/changes", new { changes = new[] { new { id = Guid.Parse("5a1b7c52-0b4e-4d0e-9a53-6f4c1f6d2e11"), kind = "comment", todo = t.Key, body = "a comment" } } }))),
         ("IssuesController.GetIssue", Lookup(t => Get($"/api/issues/{t.Key}"))),
         ("IssuesController.PatchIssue", Lookup(t => Patch($"/api/issues/{t.Key}", new { description = "patched" }))),
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),

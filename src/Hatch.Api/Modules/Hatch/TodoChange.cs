@@ -1,0 +1,133 @@
+using System.Text.Json;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// One change in a queue: the id its sender made, the kind, and everything else it carries as the raw JSON it came as.
+/// The queue reads only the id and the kind; a kind reads its own fields, so a new kind adds fields without the queue
+/// or the request changing shape.
+/// </summary>
+public sealed class TodoChange
+{
+    private TodoChange(Guid id, string? kind, JsonElement body)
+    {
+        Id = id;
+        Kind = kind;
+        Body = body;
+    }
+
+    /// <summary>What the sender calls this change, a UUID the sender made. The answer to it is under this id.</summary>
+    public Guid Id { get; }
+
+    /// <summary>The kind, as sent. Null where the change has none, or one that is not text.</summary>
+    public string? Kind { get; }
+
+    /// <summary>The whole change, a JSON object.</summary>
+    public JsonElement Body { get; }
+
+    /// <summary>
+    /// Reads one element of a request as a change. A change that is not an object, or has no id of its own that is a UUID, cannot be
+    /// answered, so it is <paramref name="problem"/>, a sentence for the request to be refused with.
+    /// </summary>
+    public static bool TryRead(JsonElement element, out TodoChange? change, out string? problem)
+    {
+        change = null;
+        problem = null;
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            problem = "is not an object - a change is { \"id\", \"kind\", ... }";
+            return false;
+        }
+
+        if (!element.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !Guid.TryParse(id.GetString(), out var guid))
+        {
+            problem = "has no id of its own - an id is a UUID the sender made, and the answer to the change is under it";
+            return false;
+        }
+
+        string? kind = null;
+        if (element.TryGetProperty("kind", out var kindValue) && kindValue.ValueKind == JsonValueKind.String) kind = kindValue.GetString();
+
+        change = new TodoChange(guid, kind, element);
+        return true;
+    }
+
+    /// <summary>Whether the change names the field at all, null or not.</summary>
+    public bool Has(string name) => Body.TryGetProperty(name, out _);
+
+    /// <summary>
+    /// A text field. Absent or null reads as <paramref name="value"/> null; anything but text is <paramref name="problem"/>.
+    /// </summary>
+    public bool TryText(string name, out string? value, out string? problem)
+    {
+        value = null;
+        problem = null;
+        if (!Body.TryGetProperty(name, out var found) || found.ValueKind == JsonValueKind.Null) return true;
+        if (found.ValueKind == JsonValueKind.String)
+        {
+            value = found.GetString();
+            return true;
+        }
+
+        problem = $"{name} is text";
+        return false;
+    }
+
+    /// <summary>An object field. Absent or null reads as <paramref name="value"/> null; anything but an object is <paramref name="problem"/>.</summary>
+    public bool TryObject(string name, out JsonElement? value, out string? problem)
+    {
+        value = null;
+        problem = null;
+        if (!Body.TryGetProperty(name, out var found) || found.ValueKind == JsonValueKind.Null) return true;
+        if (found.ValueKind == JsonValueKind.Object)
+        {
+            value = found;
+            return true;
+        }
+
+        problem = $"{name} is an object";
+        return false;
+    }
+
+    /// <summary>A list of text. Absent or null reads as an empty list; anything but a list of text is <paramref name="problem"/>.</summary>
+    public bool TryTextList(string name, out IReadOnlyList<string> values, out string? problem)
+    {
+        values = [];
+        problem = null;
+        if (!Body.TryGetProperty(name, out var found) || found.ValueKind == JsonValueKind.Null) return true;
+        if (found.ValueKind != JsonValueKind.Array)
+        {
+            problem = $"{name} is a list of todos";
+            return false;
+        }
+
+        var read = new List<string>();
+        foreach (var item in found.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                problem = $"{name} is a list of todos, each named by its key or the id of the change that made it";
+                return false;
+            }
+
+            read.Add(item.GetString() ?? "");
+        }
+
+        values = read;
+        return true;
+    }
+}
+
+/// <summary>
+/// What became of a change: written, with the key of what it was about, or refused, with a sentence. A refused change
+/// has written nothing.
+/// </summary>
+public readonly record struct TodoChangeOutcome(string? Key, string? Reason)
+{
+    public bool IsWritten => Reason is null;
+
+    public static TodoChangeOutcome Wrote(string key) => new(key, null);
+
+    public static TodoChangeOutcome Refuse(string reason) => new(null, reason);
+}

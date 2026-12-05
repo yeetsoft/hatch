@@ -1939,6 +1939,27 @@ public record TodoTodayRequest(string? AfterKey = null);
 public record TodoTodayDto(string? TodayAfterKey);
 
 /// <summary>
+/// A queue of changes, as <c>POST /api/todos/changes</c> takes it: every change a phone is holding, in the order they were
+/// made. Each is a raw JSON object - <c>{ id, kind, ...fields }</c> - so that a new kind adds fields without the request
+/// changing shape. At most 500.
+/// </summary>
+public record TodoChangesRequest(IReadOnlyList<JsonElement>? Changes);
+
+/// <summary>
+/// What became of one change. <paramref name="Outcome"/> is <c>written</c> or <c>refused</c>. A written change carries the
+/// <paramref name="Key"/> of the todo it was about - the list's for a today line, and the new todo's for a make; a refused one
+/// carries a <paramref name="Reason"/>, a sentence.
+/// </summary>
+public record TodoChangeResult(
+    Guid Id,
+    string Outcome,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Key = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
+
+/// <summary>One <see cref="TodoChangeResult"/> for each change sent, in the order sent.</summary>
+public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
+
+/// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that
 /// column - the server decides both, so no client has to know what "the inbox"
 /// is called this week.
