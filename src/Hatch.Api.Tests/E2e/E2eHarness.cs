@@ -389,9 +389,55 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public Task<T> EvaluateOnAsync<T>(Deadline deadline, string phase, string selector, string script, object? arg = null) =>
         deadline.BoundAsync(phase, () => page!.Locator(selector).First.EvaluateAsync<T>(script, arg));
 
-    /// <summary>Polls <paramref name="script"/> in the page until it answers truthy.</summary>
+    /// <summary>
+    /// Polls <paramref name="script"/> in the page until it answers truthy, within
+    /// the case's deadline. Polled from here rather than by Playwright's own
+    /// <c>WaitForFunctionAsync</c>, which treats the promise an <c>async</c>
+    /// function returns as true and so returns on the first answer, even
+    /// <c>false</c>. The script may be sync or <c>async</c>; <paramref name="arg"/>
+    /// goes through unchanged. A navigation that destroys the page's context
+    /// between two polls is "not yet".
+    /// </summary>
     public Task WaitForFunctionAsync(Deadline deadline, string phase, string script, object? arg = null) =>
-        deadline.BoundAsync(phase, () => page!.WaitForFunctionAsync(script, arg));
+        deadline.BoundAsync(phase, async () =>
+        {
+            // Cancelled when this wait ends however it ends, so a wait the
+            // deadline gave up on does not keep polling the page.
+            using var own = CancellationTokenSource.CreateLinkedTokenSource(waitCts.Token);
+            var token = own.Token;
+            var wrapped = "async (arg) => !!(await (" + script + ")(arg))";
+
+            try
+            {
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        if (await page!.EvaluateAsync<bool>(wrapped, arg)) return;
+                    }
+                    catch (PlaywrightException e) when (ContextWentAway(e))
+                    {
+                    }
+
+                    await Task.Delay(WaitPollInterval, token);
+                }
+            }
+            finally
+            {
+                own.Cancel();
+            }
+        });
+
+    private static readonly TimeSpan WaitPollInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Stops every wait still polling; cancelled when the harness is disposed.</summary>
+    private readonly CancellationTokenSource waitCts = new();
+
+    private bool ContextWentAway(PlaywrightException e) =>
+        e.Message.Contains("Execution context was destroyed", StringComparison.Ordinal)
+        || (e.Message.Contains("Target page, context or browser has been closed", StringComparison.Ordinal) && !(page?.IsClosed ?? true));
 
     /// <summary>Drops every route a case installed, so the next load meets the real host: one context goes from a stubbed state to the state at rest.</summary>
     public Task UnrouteAllAsync(Deadline deadline) =>
@@ -604,6 +650,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         var deadline = new Deadline(CleanupBudget, LogsSoFar);
+
+        waitCts.Cancel();
+        waitCts.Dispose();
 
         try
         {
