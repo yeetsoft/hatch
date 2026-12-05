@@ -75,7 +75,7 @@ public class ScopeListMatrixTests
     /// else's reaches what a key no list has would. <c>POST</c> names a key of its
     /// own, one letter past the target's, so that it is a free key for every caller.
     /// </summary>
-    private static readonly (string Name, Probe Probe)[] ListTaking =
+    internal static readonly (string Name, Probe Probe)[] ListTaking =
     [
         ("ListsController.GetLists", Rows(false, t => Get("/api/lists"))),
         ("ListsController.GetList", Lookup(t => Get($"/api/lists/{t.ProjectKey}"))),
