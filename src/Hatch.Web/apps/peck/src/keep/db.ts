@@ -1,7 +1,7 @@
 import type { Aside, QueuedChange } from './changes';
 import type { KeptList, Owner, PersistAnswer } from './types';
-
-export const DB_NAME = 'peck';
+// The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
+import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 
 /**
  * `STEPS[n]` takes the database from version n to n + 1, inside the upgrade
@@ -99,7 +99,7 @@ export type KeepDb = {
  */
 export function openKeepDb(factory: IDBFactory, steps: Step[] = STEPS, onClose?: () => void): Promise<KeepDb> {
   return new Promise((resolve, reject) => {
-    const request = factory.open(DB_NAME, steps.length);
+    const request = factory.open(PECK_DB_NAME, steps.length);
 
     request.onupgradeneeded = (event) => {
       const transaction = request.transaction!;
