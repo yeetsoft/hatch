@@ -625,7 +625,7 @@ public class ScopeListMatrixTests
                     if (status != HttpStatusCode.Forbidden || !body.Contains("key_not_accepted", StringComparison.Ordinal))
                         failures.Add($"{said} - a key is refused key_not_accepted");
                 }
-                else if (isMember)
+                else if (caller != "admin person")
                 {
                     if (status != HttpStatusCode.Forbidden || !body.Contains("not_admin", StringComparison.Ordinal))
                         failures.Add($"{said} - a person who is not an admin is refused not_admin");
