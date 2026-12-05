@@ -88,6 +88,7 @@ public class ScopeListMatrixTests
         // and to everybody else - an admin, a removed person, every key - the todo is a key nothing has. The
         // matrix's own issue probes name LLL-1, the list's seeded todo.
         ("ListsController.GetTodos", Lookup(t => Get($"/api/lists/{t.ProjectKey}/todos"))),
+        ("ListsController.PutToday", Lookup(t => Put($"/api/lists/{t.ProjectKey}/today", new { }))),
         ("ListsController.AddTodo", Lookup(t => Post($"/api/lists/{t.ProjectKey}/todos", new { title = "a todo" }))),
         ("TodosController.PutTodoInbox", Lookup(t => Put($"/api/todos/{t.Key}/inbox", new { }))),
         ("TodosController.PutTodoPlace", Lookup(t => Put($"/api/todos/{t.Key}/place", new { }))),

@@ -836,7 +836,8 @@ public record IssueCardDto(
     DateTimeOffset? EnteredColumnAt = null,
     bool Aged = false,
     string? State = null,
-    DateTimeOffset? InboxAt = null)
+    DateTimeOffset? InboxAt = null,
+    bool Today = false)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1923,9 +1924,19 @@ public record TodoPlaceRequest(string? AfterKey = null, string? BeforeKey = null
 
 /// <summary>
 /// A list's open todos as <c>GET /api/lists/{key}/todos</c> answers them: <paramref name="Inbox"/> holds the ones not yet
-/// placed, newest first, and <paramref name="Ranked"/> the rest in rank order. For a closed state the inbox is empty.
+/// placed, newest first, and <paramref name="Ranked"/> the rest in rank order. For a closed state the inbox is empty. <paramref name="TodayAfterKey"/> is the todo the caller's
+/// today line sits under, or null where it is at the top; each ranked card says whether it is <c>today</c> for the caller.
 /// </summary>
-public record TodoListDto(IReadOnlyList<IssueCardDto> Inbox, IReadOnlyList<IssueCardDto> Ranked);
+public record TodoListDto(IReadOnlyList<IssueCardDto> Inbox, IReadOnlyList<IssueCardDto> Ranked, string? TodayAfterKey = null);
+
+/// <summary>
+/// Puts the caller's today line in a list's rank, just under the todo <paramref name="AfterKey"/> names. Left empty it
+/// goes to the top, which means nothing is today. The todo must be an open one of the list that has been placed.
+/// </summary>
+public record TodoTodayRequest(string? AfterKey = null);
+
+/// <summary>Where the caller's today line stands: under <paramref name="TodayAfterKey"/>, or at the top where that is null.</summary>
+public record TodoTodayDto(string? TodayAfterKey);
 
 /// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that

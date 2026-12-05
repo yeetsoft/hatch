@@ -608,6 +608,30 @@ public class EfHatchProjectMember
     public required DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>
+/// One member's today line in one list's rank: it sits just under <see cref="AfterTodoId"/>, and every todo at or above that
+/// one is what the member means to do today. A row exists only while the line sits under a todo - the top is no row. It is
+/// stored as the todo and not as a rank number, so a renumber of the column never leaves it stale; see <c>TodayLines</c>.
+/// </summary>
+[Table("ListTodayLines")]
+[Index(nameof(ProjectId), nameof(PersonId), IsUnique = true)]
+public class EfHatchListTodayLine
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>A bare <see cref="Guid"/> and not a foreign key, for the reason <see cref="EfHatchProjectMember.PersonId"/> is one.</summary>
+    public Guid PersonId { get; set; }
+
+    /// <summary>The todo the line sits under.</summary>
+    public long AfterTodoId { get; set; }
+
+    public EfHatchIssue? AfterTodo { get; set; }
+}
+
 /// <summary>The three things a person's scope can be, and nothing else.</summary>
 public static class PersonScopeMode
 {

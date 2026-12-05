@@ -1,0 +1,43 @@
+using Hatch.Api.Ef;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// Where a member's today line stands in a list's rank, and how it holds its place.
+/// </summary>
+/// <remarks>
+/// A line is stored as the todo it sits under (<see cref="EfHatchListTodayLine"/>), never as a rank number, because
+/// <see cref="RankService"/> renumbers a column now and then and a stored number would go stale. A todo is today when
+/// it stands at or above that todo in rank order - <c>Rank</c>, then <c>Id</c>, the order the list is read in. A
+/// member with no row has the line at the top, so nothing is today.
+/// </remarks>
+public static class TodayLines
+{
+    /// <summary>
+    /// Moves every line that sits under <paramref name="todo"/> up to the open, placed todo of the list just above it in
+    /// rank order, or removes the line where there is none. Called before the todo leaves the rank - closed, dropped, sent
+    /// to the inbox or re-placed - and before anything about it changes, since closing gives it a new rank in another
+    /// column. Stages only: no save, no event and no <c>UpdatedAt</c>, so the caller's one save carries it.
+    /// </summary>
+    public static async Task StepUpAsync(HatchContext db, EfHatchIssue todo, CancellationToken ct)
+    {
+        var lines = await db.ListTodayLines.Where(l => l.AfterTodoId == todo.Id).ToListAsync(ct);
+        if (lines.Count == 0) return;
+
+        var above = await db.Issues.AsNoTracking()
+            .Where(i => i.ProjectId == todo.ProjectId && i.Type == EfHatchIssue.Todo
+                && i.InboxAt == null && !i.Status!.IsTerminal && !i.Status.IsDeferred
+                && i.Id != todo.Id
+                && (i.Rank < todo.Rank || (i.Rank == todo.Rank && i.Id < todo.Id)))
+            .OrderByDescending(i => i.Rank).ThenByDescending(i => i.Id)
+            .Select(i => (long?)i.Id)
+            .FirstOrDefaultAsync(ct);
+
+        foreach (var line in lines)
+        {
+            if (above is { } id) line.AfterTodoId = id;
+            else db.ListTodayLines.Remove(line);
+        }
+    }
+}

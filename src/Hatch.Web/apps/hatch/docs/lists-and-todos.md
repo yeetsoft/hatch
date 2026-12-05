@@ -202,6 +202,31 @@ board issue never has one.
   `{ from, to }`, each a time or null. Re-ranking a placed todo writes none.
 
 Both routes answer the `IssueDto`, and are a member's alone, as the state route is.
+
+### The today line
+
+Each member of a list has their own **today line** in its rank. Everything above the line is what
+that member means to do today; everything below it is not. Two people on one list have different
+days, so the line is the member's own and not the list's: no read shows one member another's line,
+and no route moves anyone else's. A member who has not set one has it at the top, which means
+nothing is today.
+
+- **Set it.** `PUT /api/lists/{key}/today` with `{ "afterKey": "TODO-4" }` puts the caller's line
+  just under that todo. An empty `afterKey` puts it at the top. The todo must be an open todo of
+  the list that has been placed; one in the inbox, a closed one or one from another list is
+  `400` with a sentence, and nothing is written. The answer is `{ todayAfterKey }`.
+- **Read it.** `GET /api/lists/{key}/todos` answers `todayAfterKey` for the caller (null at the top),
+  and each todo in `ranked` says `today`, true or false, for the caller. A todo in the inbox is
+  never today. A todo placed above the line is today; one placed below it is not.
+- **It holds its place.** The line sits under a todo, not at a number, so renumbering the rank
+  never moves it. When that todo is closed, dropped, sent back to the inbox or re-placed, the line
+  stays where it was: it sits under the open, placed todo that was above it, or at the top where
+  there is none.
+- **It leaves no trace on a todo.** Moving the line writes no event on any todo and leaves every
+  todo's `updatedAt` alone.
+- **It goes with the person.** Taking a person off a list removes their line there, and deleting a
+  list removes every line in it.
+
 ### Who asked, and where from
 
 A todo can say who asked for it and where the ask came from, so a member can tell whose it is and go

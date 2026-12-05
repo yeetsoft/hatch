@@ -508,6 +508,7 @@ public class AdminSurfaceTests
         "ListsController.GetTodos",
         "ListsController.PatchList",
         "ListsController.PutMember",
+        "ListsController.PutToday",
         // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
@@ -1154,6 +1155,7 @@ public class AdminSurfaceTests
         "ListsController.GetTodos",
         "ListsController.PatchList",
         "ListsController.PutMember",
+        "ListsController.PutToday",
         // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",

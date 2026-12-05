@@ -358,7 +358,95 @@ public class ListsController(
             page = page.Skip(offset).Take(Math.Clamp(limit ?? ClosedPageDefault, 1, ClosedPageMax));
         }
 
-        return new TodoListDto(inbox, await cards.CardsAsync(page, ct));
+        var ranked = await cards.CardsAsync(page, ct);
+
+        // The caller's own line, and nobody else's: a row is read by the caller's person id alone.
+        var line = await ReadTodayLineAsync(list, ct);
+        if (state == TodoStates.Open && line.TodayIds.Count > 0)
+            ranked = ranked.Select(c => line.TodayIds.Contains(c.Key) ? c with { Today = true } : c).ToList();
+
+        return new TodoListDto(inbox, ranked, line.AfterKey);
+    }
+
+    /// <summary>Where the caller's today line stands: the todo it sits under, and the keys of the todos at or above it.</summary>
+    private sealed record TodayLine(string? AfterKey, HashSet<string> TodayIds);
+
+    /// <summary>
+    /// Reads the caller's line in the list. No row, or a row whose todo is no longer open and placed, is the top: nothing is
+    /// today. A read never writes, so a stale row is left for the next change to tidy.
+    /// </summary>
+    private async Task<TodayLine> ReadTodayLineAsync(EfHatchProject list, CancellationToken ct)
+    {
+        var none = new TodayLine(null, []);
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Person } me) return none;
+
+        var anchor = await db.ListTodayLines.AsNoTracking()
+            .Where(l => l.ProjectId == list.Id && l.PersonId == me.Id)
+            .Select(l => (long?)l.AfterTodoId)
+            .FirstOrDefaultAsync(ct);
+        if (anchor is null) return none;
+
+        // The ranked todos in the order the page reads them, so the line cuts the same list the member sees.
+        var ranked = await db.Issues.AsNoTracking()
+            .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo && i.InboxAt == null
+                && !i.Status!.IsTerminal && !i.Status.IsDeferred)
+            .OrderBy(i => i.Rank).ThenBy(i => i.Id)
+            .Select(i => new { i.Id, i.Number })
+            .ToListAsync(ct);
+        var at = ranked.FindIndex(i => i.Id == anchor);
+        if (at < 0) return none;
+
+        return new TodayLine(
+            IssueKey.Format(list.Key, ranked[at].Number),
+            ranked.Take(at + 1).Select(i => IssueKey.Format(list.Key, i.Number)).ToHashSet());
+    }
+
+    /// <summary>
+    /// Puts the caller's today line in the list's rank, just under the todo <c>afterKey</c> names: every todo at or above it
+    /// is today, for the caller alone. A blank <c>afterKey</c> puts the line at the top, so nothing is today. Otherwise it must
+    /// be an open todo of the list that has been placed, or nothing is written. The line is the caller's own: no route
+    /// moves another member's. It writes no event and touches no todo.
+    /// </summary>
+    [HttpPut("{key}/today")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<TodoTodayDto>> PutToday(string key, TodoTodayRequest request, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: false, ct);
+        if (list is null) return NotFound();
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Person } me) return NotFound();
+
+        var row = await db.ListTodayLines.FirstOrDefaultAsync(l => l.ProjectId == list.Id && l.PersonId == me.Id, ct);
+
+        var afterKey = request.AfterKey?.Trim();
+        if (string.IsNullOrEmpty(afterKey))
+        {
+            if (row is not null)
+            {
+                db.ListTodayLines.Remove(row);
+                await db.SaveChangesAsync(ct);
+            }
+
+            return new TodoTodayDto(null);
+        }
+
+        const string Refused = "afterKey must be an open todo of this list that has been placed";
+        if (!IssueKey.TryParse(afterKey, out var projectKey, out var number)) return BadRequest(Refused);
+
+        var anchor = await db.Issues.AsNoTracking().WithKey(projectKey, number)
+            .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo && i.InboxAt == null
+                && !i.Status!.IsTerminal && !i.Status.IsDeferred)
+            .Select(i => new { i.Id, i.Number })
+            .FirstOrDefaultAsync(ct);
+        if (anchor is null) return BadRequest(Refused);
+
+        if (row is null)
+            db.ListTodayLines.Add(new EfHatchListTodayLine { ProjectId = list.Id, PersonId = me.Id, AfterTodoId = anchor.Id });
+        else
+            row.AfterTodoId = anchor.Id;
+
+        await db.SaveChangesAsync(ct);
+        return new TodoTodayDto(IssueKey.Format(list.Key, anchor.Number));
     }
 
     /// <summary>
@@ -509,6 +597,7 @@ public class ListsController(
             return Conflict($"{list.Key} would be left with no owner");
 
         db.ProjectMembers.Remove(row);
+        db.ListTodayLines.RemoveRange(await db.ListTodayLines.Where(l => l.ProjectId == list.Id && l.PersonId == personId).ToListAsync(ct));
         await UnassignOpenTodosAsync(list.Id, personId, ct);
         await db.SaveChangesAsync(ct);
         return await LiveMembersAsync(list.Id, ct);
@@ -744,6 +833,16 @@ public class ListsController(
                 Number = 0, Type = "", Title = "", Rank = 0, CreatedBy = "", CreatedAt = default, UpdatedAt = default,
             }));
         }
+
+        // Every member's today line in the list, before the todos they sit under.
+        var lineIds = await db.ListTodayLines.IgnoreQueryFilters().AsNoTracking()
+            .Where(l => l.ProjectId == projectId)
+            .Select(l => new { l.Id, l.AfterTodoId })
+            .ToListAsync(ct);
+        db.ListTodayLines.RemoveRange(lineIds.Select(l => new EfHatchListTodayLine
+        {
+            Id = l.Id, ProjectId = projectId, AfterTodoId = l.AfterTodoId,
+        }));
 
         var attachmentIds = await db.Attachments.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.ProjectId == projectId)
