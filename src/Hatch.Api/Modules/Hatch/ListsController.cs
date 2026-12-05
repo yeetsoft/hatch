@@ -159,6 +159,37 @@ public class ListsController(
     }
 
     /// <summary>
+    /// Everything Peck keeps for one list in a single call: see <see cref="ListFullRead"/>. A
+    /// member's alone, as every other route of this list's; to anyone else, an admin included,
+    /// and to every key, the list is one nothing has.
+    /// </summary>
+    /// <remarks>
+    /// The answer's own mark (<see cref="ListFullDto.Mark"/>) is also sent as the response's
+    /// <c>ETag</c>. A caller that sends it back as <c>If-None-Match</c> and finds it unchanged is
+    /// answered <c>304</c> with no body - <see cref="Hatch.Api.Controllers.PeopleController.GetPhoto"/>'s
+    /// pattern, for a read rather than a file.
+    /// </remarks>
+    [HttpGet("{key}/full")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<IActionResult> GetListFull(string key, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: false, ct);
+        if (list is null) return NotFound();
+
+        var full = await ListFullRead.ReadAsync(db, actors, list, time.GetUtcNow(), ct);
+
+        var etag = $"\"{full.Mark}\"";
+        Response.Headers.ETag = etag;
+
+        var sent = Request.Headers.IfNoneMatch.ToString();
+        if (sent.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(etag))
+            return StatusCode(StatusCodes.Status304NotModified);
+
+        return Ok(full);
+    }
+
+    /// <summary>
     /// Makes a list and makes the caller its owner. A person's alone: the owner row
     /// names whoever asked, and a program has nobody to name.
     /// </summary>

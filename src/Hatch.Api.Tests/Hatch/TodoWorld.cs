@@ -154,7 +154,7 @@ internal sealed class TodoWorld
                 new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), .. extra,
             ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
-        return new TodoSession(db, scope, actors)
+        return new TodoSession(db, scope, actors, time)
         {
             Lists = new ListsController(db, time, caller, actors, access, ranks, claims, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
             Issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = controllerContext },
@@ -333,7 +333,7 @@ internal sealed class TodoWorld
     }
 }
 
-internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActorDirectory Actors)
+internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActorDirectory Actors, FakeTimeProvider Time)
 {
     public required ListsController Lists { get; init; }
     public required IssuesController Issues { get; init; }

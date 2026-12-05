@@ -113,6 +113,12 @@ The caller becomes the owner and gets the list back with its members and their o
 A rekey costs what a project's does: every reference to the old key that was written somewhere
 else stops working.
 
+A phone keeping several lists does not read each one's comments and events a todo at a time:
+`GET /api/lists/{key}/full` answers everything the list holds in one call - its members, your own
+today line, every open todo in rank order and every todo closed in the last 28 days - and a mark it
+can send back next time to hear, with `304` and no body, that nothing changed. See
+[the API reference](api-reference#a-whole-list).
+
 ## What a list stays out of
 
 A list's todo is private to the list, and nothing outside Hatch is told about one. No Slack

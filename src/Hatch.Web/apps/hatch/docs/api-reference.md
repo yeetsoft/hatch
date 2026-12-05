@@ -205,8 +205,8 @@ While [Peck](peck#turn-it-off-and-on) is off, these routes refuse with a `403`
 that says an admin can turn Peck on in Settings. See [which routes refuse](#peck).
 
 A list is a project of kind `list`, made by a person who becomes its owner. Only
-its members see it, and an owner shares it. These ten routes are the only ones that ask for
-lists. Seven let the caller through to the lists they are a member of and to
+its members see it, and an owner shares it. These eleven routes are the only ones that ask for
+lists. Eight let the caller through to the lists they are a member of and to
 no others. Scope does not reach a list: a person scoped to `none` still sees
 their own, and a person scoped to `all` sees nobody else's. To a person who is
 not a member, an admin included, and to every key, a list does not exist: each
@@ -225,12 +225,39 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/all` | **admin** | Every list on the installation, A to Z by key: `[{ key, name, createdAt, members, hasLiveOwner }]`, `members` being `[{ personId, name, role }]`. Nothing from inside a list: no todo, title or count. `hasLiveOwner` is `false` when no owner's person is left, and a member whose person is gone is left out. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key. With the wall off the local person gets the same answer an admin does. It reads nothing but that a list exists: `/lists/{key}` still answers `404` to an admin who is not a member |
 | POST | `/lists` | **person** | `{ key, name }` makes a list and makes the caller its owner; `201` with the list. The key and the name follow a project's rules, with the same sentences saying "list": `400` for a bad key, a missing name or one over 120 characters, or for the key `ALL`, which is kept for `/lists/all`; `409` where a list or a board project holds the key. A key, and a program with no key, are refused with `403`; with the wall off the local person makes one |
 | GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
+| GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
 | PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role }]`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
 | DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. `404` and `403` as for the PUT |
 | PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
 | DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
+
+### A whole list
+
+A phone keeping several lists asks for one in a single call rather than the comments and events of
+every todo one at a time. `GET /lists/{key}/full` answers, for a member of the list:
+
+```json
+{ "key": "TODO", "name": "Chores", "members": [ { "personId", "name", "role" } ], "todayAfterKey": "TODO-3",
+  "open": [ TodoFullDto, ... ], "closed": [ TodoFullDto, ... ], "askedByNames": [ "Mary", "Theo" ],
+  "mark": "…", "asOf": "2026-12-05T12:00:00+00:00" }
+```
+
+`open` is every open todo, inbox and placed alike, one flat list in rank order - unlike
+`GET /lists/{key}/todos`, which splits the inbox from the rest. `closed` is every todo closed in
+the last 28 days, done or dropped, newest first. Each is a `TodoFullDto`: `key`, `title`, `state`,
+`inInbox`, `askedBy`, `source`, `dueAt`, `assignee`, `createdAt`, `closedAt` (null for a dropped
+todo), `linkedTicket` (the ticket it was filed into - `key`, `title`, `column` - or null), `comments`
+(as `GET /issues/{key}/comments` answers them) and `events` (as `GET /issues/{key}/events` answers
+them). `askedByNames` is every name that has ever asked for a todo in the list, not only the window.
+
+`mark` is also sent as the response's `ETag`. A later call that sends it back as `If-None-Match`
+and finds the answer unchanged gets `304` with no body, the pattern `GET /people/{id}/photo` uses
+for its own "nothing changed". The mark moves whenever the answer would: a todo, a comment, a
+member, the caller's own today line, a linked ticket's column, or a closed todo passing out of the
+28 days. `asOf` is when the server made the read. `404` as for `GET /lists/{key}`, and the read
+costs the same fixed number of queries for two hundred todos as for two.
 
 ## Todos
 
