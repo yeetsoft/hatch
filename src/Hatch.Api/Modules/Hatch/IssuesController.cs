@@ -416,9 +416,11 @@ public class IssuesController(
     /// the title itself, and marks the issue (<see cref="EfHatchIssue.TitleStandIn"/>);
     /// it is its own argument because <paramref name="boardWrote"/> speaks of the
     /// Specification and a shaped draft's description is the person's own words.
+    /// <paramref name="filedFromTodoId"/> is the todo the issue is filed from, for the queue's file change: set, it stands in
+    /// for the request's <c>FiledFromKey</c>, which can never name a todo.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -443,7 +445,9 @@ public class IssuesController(
         if (!ReadMoment(request.ReadyAt, "readyAt", out var readyAt, out var momentError)) return BadRequest(momentError);
         if (!ReadMoment(request.DueAt, "dueAt", out var dueAt, out momentError)) return BadRequest(momentError);
 
-        var filedFrom = await ResolveFiledFromAsync(request.FiledFromKey, null, ct);
+        // A todo is never named in a request (ResolveFiledFromAsync refuses it); the queue's file change, which has read
+        // the todo itself, hands over its id instead.
+        var filedFrom = filedFromTodoId is null ? await ResolveFiledFromAsync(request.FiledFromKey, null, ct) : (null, null);
         if (filedFrom.Error is { } filedFromError) return BadRequest(filedFromError);
 
         bool? onePr = null;
@@ -534,7 +538,7 @@ public class IssuesController(
                 Specification = specification,
                 StatusId = status.Id,
                 ParentId = parent.Issue?.Id,
-                FiledFromId = filedFrom.Issue?.Id,
+                FiledFromId = filedFromTodoId ?? filedFrom.Issue?.Id,
                 Rank = await ranks.BottomAsync(status.Id, ct),
                 ReadyAt = readyAt?.At,
                 ReadyAtHasTime = readyAt?.HasTime ?? false,
