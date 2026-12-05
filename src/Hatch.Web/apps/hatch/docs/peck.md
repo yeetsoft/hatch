@@ -20,6 +20,19 @@ first screen says this Hatch has Peck and that nothing is in it yet, with your
 initial beside the name in the top bar. Its one button, **See what's next for
 Peck**, opens this page.
 
+## Open it from the board
+
+While Peck is on, the board's top bar has a **Peck** link. On a phone it is in
+the bar's menu, with the other pages. It opens Peck in the same window, as a
+new page: the board does not draw Peck inside itself, and it does not open a
+new tab.
+
+While Peck is off, there is no link. If the board cannot tell whether Peck is
+on, there is no link either, and nothing else on the board changes.
+
+An installed Hatch stays in its own window when you follow the link, because
+its scope covers `/peck/`.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

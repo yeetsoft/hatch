@@ -46,10 +46,11 @@ import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
+import { PeckProvider, usePeck } from './lib/usePeck';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { ScopeProvider, useScope } from './lib/useScope';
 import { hasMultipleProjects } from './lib/useProjects';
-import { HOME, homeLabel, isHomeCurrent, navRows } from './lib/nav';
+import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
@@ -63,17 +64,20 @@ export function App() {
 
   return (
     <MeProvider>
-      <AttentionProvider>
-        <ScopeProvider>
-          <AppShell />
-        </ScopeProvider>
-      </AttentionProvider>
+      <PeckProvider>
+        <AttentionProvider>
+          <ScopeProvider>
+            <AppShell />
+          </ScopeProvider>
+        </AttentionProvider>
+      </PeckProvider>
     </MeProvider>
   );
 }
 
 function AppShell() {
   const { me, isAdmin } = useMe();
+  const peck = usePeck();
   const isPhone = usePhone();
   const location = useLocation();
   const pull = usePullToRefresh();
@@ -139,7 +143,7 @@ function AppShell() {
                      order: -1 in App.css draws this ahead of Theme without
                      TopBar.tsx's own DOM order (Theme first) ever changing. */
                   <div className="hatch-phone-menu">
-                    {navRows(isAdmin, me?.home).map((row, index, rows) => (
+                    {navRows(isAdmin, me?.home, peck).map((row, index, rows) => (
                       <Fragment key={row.to}>
                         {/* A top-level row after a group's rows (Docs) has no
                             heading to set it apart, so it gets a rule. */}
@@ -151,9 +155,15 @@ function AppShell() {
                             <span className="hatch-menu__row-label">{row.groupLabel}</span>
                           </div>
                         ) : null}
-                        <Menu.Item as={NavLink} to={row.to} end={row.end}>
-                          {row.label}
-                        </Menu.Item>
+                        {row.to === PECK_ROW.to ? (
+                          /* Another app: an anchor that loads a new page in
+                             this window, which the board's router never sees. */
+                          <Menu.Item href={row.to}>{row.label}</Menu.Item>
+                        ) : (
+                          <Menu.Item as={NavLink} to={row.to} end={row.end}>
+                            {row.label}
+                          </Menu.Item>
+                        )}
                       </Fragment>
                     ))}
                   </div>
