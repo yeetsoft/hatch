@@ -38,7 +38,7 @@ public class GooseFindingsTests
     public async Task AConditionThatReachesTheBound_OpensExactlyOneFinding()
     {
         var h = NewHarness();
-        h.Check.Candidates = [new FindingCandidate("AER", "AER-1", 7)];
+        h.Check.Candidates = [new FindingCandidate("AER", "AER-1", h.ProjectId)];
 
         await h.SweepAsync();
         h.Time.Advance(h.Check.Bound);
@@ -48,7 +48,7 @@ public class GooseFindingsTests
         Assert.Equal("train-ready-stub", finding.Check);
         Assert.Equal("AER", finding.Subject);
         Assert.Equal("AER-1", finding.Token);
-        Assert.Equal(7, finding.ProjectId);
+        Assert.Equal(h.ProjectId, finding.ProjectId);
         Assert.Equal(Now, finding.BeganAt);
         Assert.Equal(Now + h.Check.Bound, finding.OpenedAt);
         Assert.Null(finding.ClosedAt);

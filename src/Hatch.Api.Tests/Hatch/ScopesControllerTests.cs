@@ -202,6 +202,22 @@ public class ScopesControllerTests
     }
 
     [Fact]
+    public async Task AList_CannotBeNamedByAScope_AndNoReadNamesIt()
+    {
+        var h = await NewAsync();
+        var list = new EfHatchProject { Key = "LLL", Name = "LLL", Kind = ProjectKinds.List, CreatedAt = Now };
+        h.Db.Projects.Add(list);
+        await h.Db.SaveChangesAsync();
+
+        var result = await h.Scopes.PutScope(h.Ada.Id, new PersonScopeWriteRequest("some", [list.Id]), default);
+
+        var refusal = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal($"there is no project {list.Id}", refusal.Value);
+        Assert.Equal(h.ProjectIds, Value(await h.Scopes.GetScope(h.Ada.Id, default)).ProjectIds);
+        Assert.All(Value(await h.Scopes.GetScopes(default)), s => Assert.Equal(h.ProjectIds, s.ProjectIds));
+    }
+
+    [Fact]
     public async Task AWrite_RecordsWhoSetItAndWhen_AndLogsWhoSetWhoseScopeToWhat()
     {
         var h = await NewAsync();

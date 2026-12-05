@@ -2300,7 +2300,7 @@ public class IssueClaimTests
         Assert.Equal(small.Statements, large.Statements);
         Assert.Equal(small.Read, large.Read);
         Assert.Equal(6, small.Statements);
-        Assert.Equal("Issues=2;Projects=1;Statuses=1", small.Read);
+        Assert.Equal("Issues=2;Projects=2;Statuses=1", small.Read);
     }
 
     [SkippableFact]

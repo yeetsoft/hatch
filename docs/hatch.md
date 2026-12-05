@@ -397,6 +397,9 @@ context's live model and its stored snapshot disagree, the same way HA-150's
 ### Project
 
 `EfHatchProject` — `Key` (unique, `^[A-Z][A-Z0-9]{1,5}$`), `Name`,
+`Kind` (`"board"` default, or `"list"`, from `ProjectKinds` - `POST /projects`
+always makes a board and no route changes a kind; a list is left out of every
+filtered read, as [How scope is enforced](#how-scope-is-enforced) says),
 `NextIssueNumber`, `CreatedAt`, `Color` (`#rrggbb`, nullable - no default and no
 backfill, so the browser paints `--muted` when none is set), `Icon` (a slug
 into a closed set the browser owns, not the server, nullable the same way),
@@ -800,21 +803,44 @@ go through the same context with `RequestScope.Resolving` up, so they see every
 project and need no opt-out. A table with no filter (below) is not guarded, so
 a query on it does not throw.
 
-**What carries a filter.** Every predicate opens with `Unbounded ||`, so a
-caller with everything reads exactly what it did before.
+**The rule on a project.** Every filter asks the same thing of the project a
+row reaches, by its kind and id. A `board` is read by a caller who is
+`Unbounded` or whose scope holds it. A `list` is read only where
+`RequestScope.AllowedLists` names it. That holds for every caller, an
+`Unbounded` one included: scoped `all`, `some` or `none`, no scope row, the
+wall off, a key, or a context with no request behind it. A scope cannot name a
+list, since `PUT /api/scopes/{personId}` reads through the same filter and
+answers `400`, and a list is read through `AllowedLists` whatever the scope
+says, `none` included. Nothing fills `AllowedLists` yet, so no read shows a
+list. A list's key is still taken: `POST /projects` answers `409` for it.
+
+**The one exception.** `TrunkBuilds`, `PlaybookFiles`, `DependencyFiles` and
+`ChangelogFiles` are keyed on a repository, and an `Unbounded` caller reads all
+of them, a repository no project binds included. So such a caller would also
+read these four for a repository only a list binds. No route can bind one:
+`PUT /projects/{id}/repositories` answers `404` for a list.
+
+**What carries a filter.**
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
-  `ProjectMembers`, `ProjectLogos`; and `Playbooks`, `Dreams` and
-  `Attachments` where `ProjectId` is set. A global playbook, a dream with no
-  project and an unlinked attachment stay visible to everyone.
+  `ProjectMembers`, `ProjectLogos`, `ProjectReportNotes`,
+  `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
+  `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
+  a dream with no project, an unlinked attachment and a message about no project
+  stay visible to everyone. `GooseSightings` and `GooseFindings` with no project
+  are the reverse: only an unbounded caller reads them.
 - Through an issue: `Comments`, `IssueEvents`, `WorkLog`, `MergeChecks`,
   `BuildChecks`, `Landings`, `Verdicts`, `Contributions`, `RunnerOmissions`,
-  `Dependencies` (by `IssueId`), `DreamThreads`, `DreamRemands` and
-  `ChangelogTasks`. `PlaybookProposals` and `PlaybookProposalChanges` read
-  their issue, else the playbook they edit; a proposal with neither is
-  nobody's and only an unbounded caller reads it.
+  `IssueBreakdowns`, `RunnerFailureIssues`, `Dependencies` (by `IssueId`),
+  `DreamThreads`, `DreamRemands`, `Capabilities`, `CapabilityLinks`,
+  `CapabilityVerdicts`, `ChangeOutcomes` and `ChangelogTasks`.
+  `PlaybookProposals` and `PlaybookProposalChanges` read their issue, else the
+  playbook they edit; a proposal with neither is nobody's and only an unbounded
+  caller reads it. A proposal with a change that edits a list's playbook is
+  hidden whole, whether or not it names an issue.
 - Through a repository: `TrunkBuilds`, `PlaybookFiles`, `DependencyFiles` and
-  `ChangelogFiles`, visible when any visible project binds that `Canonical`.
+  `ChangelogFiles`, visible when a project the caller reads binds that
+  `Canonical`, and to an `Unbounded` caller whatever binds it.
 
 **What does not.** `Statuses`, `WipLimits`, the runner tables, `PersonScopes` and
 `PersonScopeProjects` (the resolver reads them), and everything in the core
@@ -865,7 +891,9 @@ never a hidden key. `IssueRunnerOmissionsController` still reads scoped: its
 
 A seventh sits inside the model, in the playbook proposal filter, to break a loop:
 a change's filter reads its proposal and the proposal's filter reads its changes,
-and EF overflows the stack applying each. Merge-train driver election is not
+and EF overflows the stack applying each. EF applies that opt-out to the whole
+query, so an `Include` of a proposal's changes loads all of them, which is why
+the list rule is on the proposal. Merge-train driver election is not
 an opt-out: a key scoped out of a project does not drive its train.
 
 **The two audits.** `QueryFilterAuditTests` lists every `IgnoreQueryFilters()`

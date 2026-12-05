@@ -56,6 +56,14 @@ public class EfHatchProject
     public required string Name { get; set; }
 
     /// <summary>
+    /// What the project is - one of <see cref="ProjectKinds"/>. A board unless
+    /// made otherwise, and no route changes it. <see cref="HatchContext"/>'s
+    /// query filters leave a list, and every row that reaches one, out of every
+    /// read whose <see cref="RequestScope.AllowedLists"/> does not name it.
+    /// </summary>
+    public string Kind { get; set; } = ProjectKinds.Board;
+
+    /// <summary>
     /// The number the next issue in this project will take. Kept as a column
     /// rather than derived from <c>MAX(Number) + 1</c> because a deleted issue
     /// must not hand its number to the next one: <c>AER-12</c> in an old chat

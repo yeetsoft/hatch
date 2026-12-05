@@ -2455,6 +2455,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("board");
+
                     b.Property<string>("Landing")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

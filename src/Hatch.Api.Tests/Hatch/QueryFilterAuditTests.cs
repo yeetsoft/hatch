@@ -131,10 +131,13 @@ public class QueryFilterAuditTests
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
             + "id, so the response reads as an insert would."),
-        ["HatchContext.OnModelCreating"] = (1,
+        ["HatchContext.OnModelCreating"] = (2,
             "Inside the playbook proposal filter, reading the proposal's changes. A change's filter reads its "
             + "proposal and the proposal's filter reads its changes, and EF overflows the stack on the loop. The "
-            + "playbook rule is written out in the filter beside it, so the opt-out lets nothing hidden through."),
+            + "playbook rule is written out in the filter beside it, so the opt-out lets nothing hidden through. "
+            + "Two calls, one reason: one asks whether any change edits the playbook of a list the request has "
+            + "not been let through to, which hides the proposal, and one whether any change edits a playbook "
+            + "the caller sees."),
         ["ProjectAccess.ReadAsync"] = (3,
             "The member, scope and scope-project rows of every person, read once per priority tree. Whether a level "
             + "set in another project may be honoured is a fact about the person who set it and not about whoever "
