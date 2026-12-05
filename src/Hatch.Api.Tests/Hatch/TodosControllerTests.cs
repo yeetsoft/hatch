@@ -11,6 +11,7 @@ using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -640,7 +641,7 @@ public class TodosControllerTests
             var controllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
             return new Session(db, scope, actors)
             {
-                Lists = new ListsController(db, time, caller, actors, access, ranks, claims) { ControllerContext = controllerContext },
+                Lists = new ListsController(db, time, caller, actors, access, ranks, claims, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
                 Issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = controllerContext },
                 Thread = new IssueThreadController(db, caller, time, outbox, links),
                 Assignee = new AssigneeController(db, actors, claims, caller, time),

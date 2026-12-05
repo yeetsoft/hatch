@@ -848,8 +848,10 @@ public class AdminSurfaceTests
         "RunnerController.Download",
 
         // Every list that exists, for an admin alone: it reads past the filters and carries no TakesLists, so
-        // a key is refused. See ListsController.GetAllLists and PersonOnly.
+        // a key is refused. See ListsController.GetAllLists and PersonOnly. The hand-over and the delete are an admin's too.
         "ListsController.GetAllLists",
+        "ListsController.HandListOver",
+        "ListsController.DeleteListForAdmin",
     ];
 
     /// <summary>
@@ -1044,6 +1046,8 @@ public class AdminSurfaceTests
         "SettingsController.PutHatchSettings",
         // An admin's read of which lists exist: no key's, since a key has no business knowing a list is there.
         "ListsController.GetAllLists",
+        "ListsController.HandListOver",
+        "ListsController.DeleteListForAdmin",
     ];
 
     /// <summary>
@@ -1246,6 +1250,8 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
         "ListsController.GetAllLists",
+        "ListsController.HandListOver",
+        "ListsController.DeleteListForAdmin",
     ];
 
     private static readonly string[] UserOutsideHatch =

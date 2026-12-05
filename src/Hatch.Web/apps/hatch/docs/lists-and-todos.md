@@ -40,10 +40,43 @@ installation, A to Z by key, with:
   admin can tell a list nobody can change any more.
 
 It never carries a todo, a title or a count of todos, and no time that moves when a todo changes.
-It is also all an admin gains: an admin who is not a member still gets `404` from every route that
-names the list, and `GET /api/lists` still names only their own. What an admin may do to a list is
-not part of it. With the [wall off](the-wall-off-on-and-required) the local person reads the same
-answer an admin does.
+Reading is all it does: an admin who is not a member still gets `404` from every route that names
+the list, and `GET /api/lists` still names only their own. What an admin may do to a list is in
+[the next section](lists-and-todos#what-an-admin-can-do). With the
+[wall off](the-wall-off-on-and-required) the local person reads the same answer an admin does.
+
+## What an admin can do
+
+An admin can clean up a list that nobody is looking after, without reading what is in it. There are
+two acts, both an admin's alone: a person who is not an admin is refused with `403 not_admin`, and a
+key with `403 key_not_accepted`. Both name the list's key in the body as well as in the path, so a
+request aimed at the wrong list changes nothing: a body that has no key, or another key, is refused
+with `400`. A key no list has, and a key that names a board, answers `404`.
+
+- **Hand it to a member.** `PUT /api/lists/all/{key}/owner` with `{ "key": "TODO", "personId": "…" }`
+  makes one of the list's own members its owner. It works only for a list with **no live owner**,
+  and only for a member whose person still exists, whatever role they hold. The answer is the list
+  as `GET /api/lists/all` reads it.
+- **Delete it.** `DELETE /api/lists/all/{key}` with `{ "key": "TODO" }` deletes a list that has
+  **no live member** at all, and answers `204`. It takes the list's todos, their comments and
+  events, its attachments and its member rows with it. **The audit trail of every todo goes too**,
+  as it does when a single todo is deleted: nothing of the list is kept.
+
+A **live** member is one whose person still exists. A list the rule does not allow is refused with
+`409` and a sentence that says why, and nothing changes:
+
+- handing over a list that still has a live owner: an admin hands a list over only when no owner is
+  left,
+- naming a person who is not a live member of the list, and
+- deleting a list that still has a live member. When it has no owner the sentence points at the
+  hand-over, so that a member can be made its owner; when it has one, it says the owner looks after
+  it.
+
+A list that a playbook names is not deleted either, as a board project is not.
+
+An owner who is still live keeps the list entirely: an admin cannot hand it over or delete it. That
+is the privacy rule and not a gap. An admin never reads a todo, before, during or after either act,
+and no answer carries one. Each act writes a log line saying who did what to which list.
 
 ## Making a list
 
