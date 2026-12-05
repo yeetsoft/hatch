@@ -608,6 +608,8 @@ public class IssuesController(
         // has: no column, no parent, no pull request. Each field it has not got
         // is refused by name, before any other check, so none is half applied.
         if (issue.Type == EfHatchIssue.Todo && TodoPatchRefusal(request) is { } todoRefusal) return BadRequest(todoRefusal);
+        if (issue.Type != EfHatchIssue.Todo && (request.AskedBy is not null || request.Source is not null))
+            return BadRequest(TodoOrigin.OnlyATodo);
 
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
@@ -618,6 +620,19 @@ public class IssuesController(
             return BadRequest(invalid);
 
         if (!ReadEdit(request, out var edit, out var editError)) return BadRequest(editError);
+
+        if (request.AskedBy is not null)
+        {
+            var (askedBy, refusal) = await TodoOrigin.ReadAskedByAsync(request.AskedBy, actors, ct);
+            if (refusal is not null) return BadRequest(refusal);
+            edit = edit with { SetAskedBy = true, AskedBy = askedBy };
+        }
+
+        if (request.Source is not null)
+        {
+            if (!TodoOrigin.ReadSource(request.Source, out var source, out var refusal)) return BadRequest(refusal);
+            edit = edit with { SetSource = true, Source = source };
+        }
 
         var actor = await caller.ActorNameAsync(ct);
         var who = await SetterAuthority.CallerAsync(actors, ct);
@@ -1124,6 +1139,36 @@ public class IssuesController(
                 events.Add(Event(actor, EfHatchIssueEvent.DueChanged, new { from, to }, now));
                 issue.DueAt = edit.DueAt?.At;
                 issue.DueAtHasTime = edit.DueAt?.HasTime ?? false;
+            }
+        }
+
+        if (edit.SetAskedBy)
+        {
+            // A person since deleted is no part of what the todo reads as holding,
+            // so sending back the name alone is not a change - see IssueProjection.
+            var heldPerson = (await actors.ResolveAsync(ActorKind.Person, issue.AskedByPersonId, ct))?.Id;
+
+            if (edit.AskedBy?.Name != issue.AskedByName || edit.AskedBy?.PersonId != heldPerson)
+            {
+                var from = TodoOrigin.AskedByPayload(issue.AskedByName is { } was ? new(was, issue.AskedByPersonId) : null);
+                events.Add(Event(actor, EfHatchIssueEvent.AskedByChanged, new { from, to = TodoOrigin.AskedByPayload(edit.AskedBy) }, now));
+                issue.AskedByName = edit.AskedBy?.Name;
+                issue.AskedByPersonId = edit.AskedBy?.PersonId;
+            }
+        }
+
+        if (edit.SetSource)
+        {
+            var held = issue.SourceKind is { } kind ? new SourceDto(kind, issue.SourceQuote, issue.SourceLink) : null;
+
+            if (edit.Source != held)
+            {
+                events.Add(Event(
+                    actor, EfHatchIssueEvent.SourceChanged,
+                    new { from = TodoOrigin.SourcePayload(held), to = TodoOrigin.SourcePayload(edit.Source) }, now));
+                issue.SourceKind = edit.Source?.Kind;
+                issue.SourceQuote = edit.Source?.Quote;
+                issue.SourceLink = edit.Source?.Link;
             }
         }
 
@@ -1860,6 +1905,8 @@ public class IssuesController(
     /// </summary>
     /// <param name="SetReady">Whether the body mentioned <c>readyAt</c> at all. False leaves the date alone; true with a null <paramref name="ReadyAt"/> clears it.</param>
     /// <param name="SetPullRequest">The same flag for <c>pullRequestUrl</c>, read the same way.</param>
+    /// <param name="SetAskedBy">The same flag for <c>askedBy</c>: true with a null <paramref name="AskedBy"/> clears it.</param>
+    /// <param name="SetSource">The same flag for <c>source</c>.</param>
     private sealed record IssueEdit(
         string? Title,
         string? Description,
@@ -1876,12 +1923,17 @@ public class IssuesController(
         bool? MoveDescendants,
         string? FiledFromKey,
         string? Specification = null,
-        bool? OpenedWaitingPullRequest = null)
+        bool? OpenedWaitingPullRequest = null,
+        bool SetAskedBy = false,
+        AskedByDto? AskedBy = null,
+        bool SetSource = false,
+        SourceDto? Source = null)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
-            && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null;
+            && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
+            && !SetAskedBy && !SetSource;
     }
 
     /// <summary>
@@ -1949,8 +2001,7 @@ public class IssuesController(
             return false;
         }
 
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed)
-            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+        if (!IsWebAddress(trimmed))
         {
             error = $"\"{trimmed}\" is not a pull request url - give {ExpectedPullRequestUrl}";
             return false;
@@ -1959,6 +2010,11 @@ public class IssuesController(
         url = trimmed;
         return true;
     }
+
+    /// <summary>Whether this is an absolute <c>http</c> or <c>https</c> address, which is what a link that is only there to be opened has to be.</summary>
+    internal static bool IsWebAddress(string text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var parsed)
+        && (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>
     /// Reads one of the two dates off a request body. Absent and empty both
@@ -1989,9 +2045,9 @@ public class IssuesController(
 
     /// <summary>
     /// Why a patch cannot be applied to a todo, or null when it names only what
-    /// a todo has: <c>title</c>, <c>description</c>, <c>specification</c> and
-    /// <c>dueAt</c>. The first field it names that a todo has not got is the
-    /// one told.
+    /// a todo has: <c>title</c>, <c>description</c>, <c>specification</c>,
+    /// <c>dueAt</c>, <c>askedBy</c> and <c>source</c>. The first field it names
+    /// that a todo has not got is the one told.
     /// </summary>
     private static string? TodoPatchRefusal(IssuePatchRequest request)
     {

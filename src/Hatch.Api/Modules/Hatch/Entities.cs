@@ -1095,6 +1095,17 @@ public class EfHatchIssue
     /// </summary>
     public const int MaxPullRequestUrlLength = 500;
 
+    /// <summary>Room for the longest of <see cref="SourceKinds"/> and for one added later.</summary>
+    public const int MaxSourceKindLength = 20;
+
+    /// <summary>A few paragraphs of what was said: enough to recognise the ask, and no place to keep a transcript.</summary>
+    public const int MaxSourceQuoteLength = 2_000;
+
+    public const int MaxSourceLinkLength = 500;
+
+    /// <summary>Where a todo's ask can have come from, as written on the wire.</summary>
+    public static readonly string[] SourceKinds = ["meeting", "slack", "email", "other"];
+
     /// <summary>
     /// Room for <c>host:/path/to/checkout</c>, which is how a runner names
     /// itself. The same 240 a person's name takes, because it is the same kind
@@ -2003,6 +2014,39 @@ public class EfHatchIssue
     /// (<see cref="AssigneeController"/>).</para>
     /// </remarks>
     public Guid? AssigneePersonId { get; set; }
+
+    /// <summary>
+    /// Who asked for a todo, as written, or null where it does not say. Only a
+    /// todo holds one. A name rather than a reference, because most people who
+    /// ask have no Hatch login.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AskedByName { get; set; }
+
+    /// <summary>
+    /// The person <see cref="AskedByName"/> names, where one was picked, or null.
+    /// A bare <see cref="Guid"/> and not a foreign key, for the reason
+    /// <see cref="AssigneePersonId"/> is: an id that no longer resolves to a live
+    /// person is left out of the read, and the name stays. It shows that person
+    /// nothing - only membership of the list does.
+    /// </summary>
+    public Guid? AskedByPersonId { get; set; }
+
+    /// <summary>
+    /// Where a todo's ask came from, one of <see cref="SourceKinds"/>, or null
+    /// where it does not say. <see cref="SourceQuote"/> and
+    /// <see cref="SourceLink"/> are set only beside it.
+    /// </summary>
+    [MaxLength(MaxSourceKindLength)]
+    public string? SourceKind { get; set; }
+
+    /// <summary>What was said, as plain text stored as typed, or null. Nothing renders it as markdown.</summary>
+    [MaxLength(MaxSourceQuoteLength)]
+    public string? SourceQuote { get; set; }
+
+    /// <summary>An <c>http</c> or <c>https</c> address to go back to, or null.</summary>
+    [MaxLength(MaxSourceLinkLength)]
+    public string? SourceLink { get; set; }
 
     /// <summary>
     /// The API key this issue belongs to, or null - the same column for the
@@ -3285,6 +3329,12 @@ public class EfHatchIssueEvent
 
     public const string ReadyChanged = "ready_changed";
     public const string DueChanged = "due_changed";
+
+    /// <summary>Who asked for a todo was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ name, personId }</c> or null.</summary>
+    public const string AskedByChanged = "asked_by_changed";
+
+    /// <summary>Where a todo's ask came from was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ kind, quote, link }</c> or null.</summary>
+    public const string SourceChanged = "source_changed";
 
     /// <summary>
     /// The issue was pointed at a pull request, or taken off one. The field

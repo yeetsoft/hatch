@@ -400,6 +400,17 @@ public class ListsController(
                 return BadRequest("a todo is given to a member of its list - that person is not on it");
         }
 
+        AskedByDto? askedBy = null;
+        if (request.AskedBy is not null)
+        {
+            (askedBy, var refusal) = await TodoOrigin.ReadAskedByAsync(request.AskedBy, actors, ct);
+            if (refusal is not null) return BadRequest(refusal);
+        }
+
+        SourceDto? source = null;
+        if (request.Source is not null && !TodoOrigin.ReadSource(request.Source, out source, out var sourceRefusal))
+            return BadRequest(sourceRefusal);
+
         // The leftmost column a board draws that a card can stand in.
         var status = await db.Statuses
             .Where(s => !s.IsTerminal && !s.IsDeferred)
@@ -431,6 +442,11 @@ public class ListsController(
                 DueAt = dueAt?.At,
                 DueAtHasTime = dueAt?.HasTime ?? false,
                 AssigneePersonId = assignee?.Id,
+                AskedByName = askedBy?.Name,
+                AskedByPersonId = askedBy?.PersonId,
+                SourceKind = source?.Kind,
+                SourceQuote = source?.Quote,
+                SourceLink = source?.Link,
                 CreatedBy = actor,
                 CreatedAt = now,
                 UpdatedAt = now,

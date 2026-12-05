@@ -488,6 +488,248 @@ public class TodosControllerTests
         Assert.Empty(await w.CommentsAsync(key));
     }
 
+    // ---- Who asked, and where from ----
+
+    [Fact]
+    public async Task ATodo_SaysWhoAskedAndWhereFrom_FromBirth_WithNoChangeEvent()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
+            "Fix the gate", null, null, null,
+            new AskedByRequest("  Sam from next door "),
+            new SourceRequest("slack", "  could you look at the *gate*?\nIt sticks. ", " https://example.test/thread/1 ")), default));
+
+        var asked = new AskedByDto("Sam from next door", null);
+        var source = new SourceDto("slack", "could you look at the *gate*?\nIt sticks.", "https://example.test/thread/1");
+        Assert.Equal(asked, todo.AskedBy);
+        Assert.Equal(source, todo.Source);
+
+        var read = Value(await mary.Issues.GetIssue(todo.Key, default));
+        Assert.Equal((asked, source), (read.AskedBy, read.Source));
+        Assert.Equal([EfHatchIssueEvent.Created], (await w.EventsAsync(todo.Key)).Select(e => e.Kind));
+    }
+
+    [Fact]
+    public async Task APersonNamedWithNoName_GivesTheirs_AndNeedNotBeOnTheList()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        // Joe is not a member of the list.
+        var filled = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null, new AskedByRequest(" ", w.Joe.Id)), default));
+        var written = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("b", null, null, null, new AskedByRequest("Joseph", w.Joe.Id)), default));
+
+        Assert.Equal(new AskedByDto("Joe", w.Joe.Id), filled.AskedBy);
+        Assert.Equal(new AskedByDto("Joseph", w.Joe.Id), written.AskedBy);
+        Assert.Null(filled.Source);
+
+        var patched = Value(await mary.Issues.PatchIssue(written.Key, Patch(askedBy: new AskedByRequest(null, w.Mary.Id)), default));
+        Assert.Equal(new AskedByDto("Mary", w.Mary.Id), patched.AskedBy);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", "  ")]
+    public async Task EitherField_WithNothingInIt_SaysNothingAtBirth(string? name, string? blank)
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
+            "a", null, null, null, new AskedByRequest(name), new SourceRequest(blank, blank, blank)), default));
+
+        Assert.Null(todo.AskedBy);
+        Assert.Null(todo.Source);
+    }
+
+    [Fact]
+    public async Task APatch_SetsChangesAndClearsEitherField_EachChangeWithOneEvent()
+    {
+        var w = await World.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+        var adder = await w.OpenAsync(w.Mary);
+        var key = Created(await adder.Lists.AddTodo("TODO", new TodoCreateRequest("Fix the gate", null, null, null), default)).Key;
+        var joe = await w.OpenAsync(w.Joe);
+        var mary = await w.OpenAsync(w.Mary);
+
+        var set = Value(await joe.Issues.PatchIssue(key, Patch(new AskedByRequest("Sam"), new SourceRequest("meeting")), default));
+        Assert.Equal((new AskedByDto("Sam", null), new SourceDto("meeting", null, null)), (set.AskedBy, set.Source));
+
+        var changed = Value(await mary.Issues.PatchIssue(key, Patch(source: new SourceRequest("email", "the gate sticks", "http://example.test/mail/2")), default));
+        Assert.Equal(new AskedByDto("Sam", null), changed.AskedBy);
+        Assert.Equal(new SourceDto("email", "the gate sticks", "http://example.test/mail/2"), changed.Source);
+
+        // A patch of something else leaves both alone.
+        var retitled = Value(await mary.Issues.PatchIssue(key, new IssuePatchRequest("Mend the gate", null, null, null, null, null, null, null, null, null), default));
+        Assert.Equal((changed.AskedBy, changed.Source), (retitled.AskedBy, retitled.Source));
+
+        var cleared = Value(await mary.Issues.PatchIssue(key, Patch(new AskedByRequest(), new SourceRequest("", " ", "")), default));
+        Assert.Null(cleared.AskedBy);
+        Assert.Null(cleared.Source);
+        var row = await w.RowAsync(key);
+        Assert.Equal((null, null, null, null, null), (row.AskedByName, row.AskedByPersonId, row.SourceKind, row.SourceQuote, row.SourceLink));
+
+        var events = await w.EventsAsync(key);
+        var asked = events.Where(e => e.Kind == EfHatchIssueEvent.AskedByChanged).ToList();
+        var sources = events.Where(e => e.Kind == EfHatchIssueEvent.SourceChanged).ToList();
+        Assert.Equal(["Joe", "Mary"], asked.Select(e => e.Actor));
+        Assert.Equal(["Joe", "Mary", "Mary"], sources.Select(e => e.Actor));
+        Assert.Equal("""{"from":null,"to":{"name":"Sam","personId":null}}""", asked[0].Payload);
+        Assert.Equal("""{"from":{"name":"Sam","personId":null},"to":null}""", asked[1].Payload);
+        Assert.Equal("""{"from":null,"to":{"kind":"meeting","quote":null,"link":null}}""", sources[0].Payload);
+        Assert.Equal(
+            """{"from":{"kind":"meeting","quote":null,"link":null},"to":{"kind":"email","quote":"the gate sticks","link":"http://example.test/mail/2"}}""",
+            sources[1].Payload);
+    }
+
+    [Fact]
+    public async Task SendingWhatATodoAlreadyHolds_WritesNothing_AndLeavesItsUpdatedTime()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
+            "a", null, null, null, new AskedByRequest(null, w.Joe.Id), new SourceRequest("other", "q", null)), default)).Key;
+        var empty = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("b", null, null, null), default)).Key;
+        var earlier = Now.AddDays(-1);
+        await w.TouchAsync(key, earlier);
+        await w.TouchAsync(empty, earlier);
+        mary = await w.OpenAsync(w.Mary);
+
+        Value(await mary.Issues.PatchIssue(key, Patch(new AskedByRequest(" Joe ", w.Joe.Id), new SourceRequest("other", "q ", "")), default));
+        Value(await mary.Issues.PatchIssue(empty, Patch(new AskedByRequest(), new SourceRequest()), default));
+
+        foreach (var todo in new[] { key, empty })
+        {
+            Assert.Equal(earlier, (await w.RowAsync(todo)).UpdatedAt);
+            Assert.Single(await w.EventsAsync(todo));
+        }
+    }
+
+    public static TheoryData<AskedByRequest?, SourceRequest?, string> Refused => new()
+    {
+        { new AskedByRequest(new string('n', PersonName.MaxChars + 1)), null, "askedBy.name is at most 240 characters" },
+        { new AskedByRequest("Sam", Guid.NewGuid()), null, "names nobody" },
+        { null, new SourceRequest("phone"), "not \"phone\"" },
+        { null, new SourceRequest(null, "a quote"), "needs a kind" },
+        { null, new SourceRequest(" ", null, "https://example.test/1"), "needs a kind" },
+        { null, new SourceRequest("slack", new string('q', EfHatchIssue.MaxSourceQuoteLength + 1)), "source.quote is at most 2000 characters" },
+        { null, new SourceRequest("slack", null, "https://example.test/" + new string('l', EfHatchIssue.MaxSourceLinkLength)), "source.link is at most 500 characters" },
+        { null, new SourceRequest("slack", null, "ftp://example.test/file"), "http or https" },
+        { null, new SourceRequest("slack", null, "example.test/thread"), "http or https" },
+        // One good field does not carry a bad one in beside it.
+        { new AskedByRequest("Sam"), new SourceRequest("phone"), "not \"phone\"" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public async Task ABadValue_IsRefusedWithASentence_AndNothingIsWritten(AskedByRequest? askedBy, SourceRequest? source, string sentence)
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        Assert.Contains(sentence, Refusal(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null, askedBy, source), default)));
+        Assert.Equal(0, await w.CountIssuesAsync("TODO"));
+        Assert.Equal(1, (await w.ProjectAsync("TODO")).NextIssueNumber);
+
+        var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null), default)).Key;
+        var patch = Patch(askedBy, source) with { Title = "renamed" };
+        Assert.Contains(sentence, Refusal(await mary.Issues.PatchIssue(key, patch, default)));
+
+        var row = await w.RowAsync(key);
+        Assert.Equal(("a", null, null), (row.Title, row.AskedByName, row.SourceKind));
+        Assert.Single(await w.EventsAsync(key));
+    }
+
+    [Fact]
+    public async Task AValueAtItsLimit_IsKept()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var name = new string('n', PersonName.MaxChars);
+        var quote = new string('q', EfHatchIssue.MaxSourceQuoteLength);
+        var link = "https://example.test/".PadRight(EfHatchIssue.MaxSourceLinkLength, 'l');
+
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
+            "a", null, null, null, new AskedByRequest(name), new SourceRequest("other", quote, link)), default));
+
+        Assert.Equal((new AskedByDto(name, null), new SourceDto("other", quote, link)), (todo.AskedBy, todo.Source));
+    }
+
+    [Fact]
+    public async Task AnIssueThatIsNotATodo_TakesNeitherField()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var before = (await w.RowAsync(w.BoardIssueKey)).UpdatedAt;
+
+        foreach (var request in new[] { Patch(askedBy: new AskedByRequest("Sam")), Patch(source: new SourceRequest("slack")), Patch(askedBy: new AskedByRequest()) })
+            Assert.StartsWith("only a todo ", Refusal(await mary.Issues.PatchIssue(w.BoardIssueKey, request with { Title = "renamed" }, default)));
+
+        var row = await w.RowAsync(w.BoardIssueKey);
+        Assert.Equal(("a board story", before), (row.Title, row.UpdatedAt));
+        Assert.Empty(await w.EventsAsync(w.BoardIssueKey));
+    }
+
+    [Fact]
+    public async Task APersonWhoIsDeleted_LeavesTheirName_AndTheReadDropsTheirId()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null, new AskedByRequest(null, w.Joe.Id)), default)).Key;
+
+        w.Deleted.Add(w.Joe.Id);
+        var later = await w.OpenAsync(w.Mary);
+
+        Assert.Equal(new AskedByDto("Joe", null), Value(await later.Issues.GetIssue(key, default)).AskedBy);
+
+        // Sending back what the read says is not a change.
+        Value(await later.Issues.PatchIssue(key, Patch(askedBy: new AskedByRequest("Joe")), default));
+        Assert.Single(await w.EventsAsync(key));
+
+        Assert.Contains("names nobody", Refusal(await later.Issues.PatchIssue(key, Patch(askedBy: new AskedByRequest("Joe", w.Joe.Id)), default)));
+    }
+
+    [Fact]
+    public async Task BeingNamedAsTheOneWhoAsked_ShowsAPersonNothing_AndTellsNobody()
+    {
+        var w = await World.NewAsync();
+        await w.AddRoomAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null, new AskedByRequest(null, w.Joe.Id)), default));
+        Value(await mary.Issues.PatchIssue(todo.Key, Patch(askedBy: new AskedByRequest("Joseph", w.Joe.Id)), default));
+
+        await AssertAbsentAsync(w, await w.OpenAsync(w.Joe), todo.Key, await w.AttachAsync("TODO"), "the one who asked");
+        Assert.Equal(0, await w.ChatMessagesAsync());
+    }
+
+    [Fact]
+    public async Task BothFields_AreOptionalOnTheWire_AndAnEmptyObjectIsNotAnAbsentOne()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
+            "a", null, null, null, new AskedByRequest("Sam"), new SourceRequest("slack")), default));
+
+        var wire = JsonSerializer.SerializeToNode(todo, web)!.AsObject();
+        Assert.Equal("Sam", (string?)wire["askedBy"]!["name"]);
+        Assert.Equal("slack", (string?)wire["source"]!["kind"]);
+        Assert.True(wire.Remove("askedBy") && wire.Remove("source"));
+
+        var without = wire.Deserialize<IssueDto>(web)!;
+        Assert.Equal((todo.Key, null, null), (without.Key, without.AskedBy, without.Source));
+
+        var absent = JsonSerializer.Deserialize<IssuePatchRequest>("""{"title":"b"}""", web)!;
+        Assert.Equal((null, null), (absent.AskedBy, absent.Source));
+        var emptied = JsonSerializer.Deserialize<IssuePatchRequest>("""{"askedBy":{},"source":{}}""", web)!;
+        Assert.Equal((new AskedByRequest(), new SourceRequest()), (emptied.AskedBy, emptied.Source));
+    }
+
+    private static IssuePatchRequest Patch(AskedByRequest? askedBy = null, SourceRequest? source = null) =>
+        new(null, null, null, null, null, null, null, null, null, null, AskedBy: askedBy, Source: source);
+
     // ---- Every other route ----
 
     [Fact]
@@ -1165,6 +1407,9 @@ public class TodosControllerTests
         public EfHatchProject Board { get; private set; } = null!;
         public string BoardIssueKey => "AER-1";
 
+        /// <summary>People who have since been deleted: no later session's directory knows them.</summary>
+        public HashSet<Guid> Deleted { get; } = [];
+
         public static async Task<World> NewAsync()
         {
             var w = new World();
@@ -1232,7 +1477,7 @@ public class TodosControllerTests
         private Session Build(Actor me, bool key)
         {
             var actors = new StubActorDirectory { Me = me, Principal = key ? Mary : me };
-            foreach (var person in new[] { Mary, Joe, Admin }) actors.Live.Add(person);
+            foreach (var person in new[] { Mary, Joe, Admin }.Where(p => !Deleted.Contains(p.Id))) actors.Live.Add(person);
             actors.Live.Add(AKey);
 
             var caller = key
@@ -1337,6 +1582,14 @@ public class TodosControllerTests
         public async Task PlaceAllAsync(params string[] keys)
         {
             foreach (var key in keys) await EditRowAsync(key, i => i.InboxAt = null);
+        }
+
+        public async Task TouchAsync(string key, DateTimeOffset at)
+        {
+            var row = await RowAsync(key);
+            await using var db = new HatchContext(Options);
+            (await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == row.Id)).UpdatedAt = at;
+            await db.SaveChangesAsync();
         }
 
         public async Task CloseAsync(string key)
