@@ -64,6 +64,7 @@ internal sealed class WalledHost : IAsyncDisposable
     private readonly MinimalFactory factory;
     private readonly Deadline deadline;
     private readonly List<HttpClient> clients = [];
+    private bool started;
 
     private WalledHost(
         string hatch, string quartz, MinimalFactory factory, Deadline deadline, ScopeSeed seed, WalledIds ids,
@@ -322,14 +323,6 @@ internal sealed class WalledHost : IAsyncDisposable
         return client;
     }
 
-    /// <summary>Waits out the jobs' first firings, for a case short enough that stopping the host would catch one - see <see cref="FirstFirings"/>.</summary>
-    public async Task SettleFirstFiringsAsync()
-    {
-        await EnsureStartedAsync();
-        await deadline.BoundAsync(
-            "letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
-    }
-
     /// <summary>A client that presents nothing at all: a browser nobody has signed in.</summary>
     public Task<HttpClient> AsNobodyAsync() => NewClientAsync();
 
@@ -446,8 +439,11 @@ internal sealed class WalledHost : IAsyncDisposable
     /// blocks rather than awaiting, so Task.Run is what gives the deadline
     /// something to race - and nothing may touch <c>factory.Services</c> first.
     /// </summary>
-    private Task EnsureStartedAsync() =>
-        deadline.BoundAsync("starting the host", () => Task.Run(() => factory.Server));
+    private async Task EnsureStartedAsync()
+    {
+        await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.Server));
+        started = true;
+    }
 
     private async Task<HttpClient> NewClientAsync()
     {
@@ -463,7 +459,10 @@ internal sealed class WalledHost : IAsyncDisposable
     /// torn down, and a spent one would skip the drop and leave the pair on
     /// the server. A minute and a half, since each drop waits on a checkpoint
     /// and queues behind every other test's drops on one lock; thirty seconds
-    /// was not enough on a slow disk.
+    /// was not enough on a slow disk. A host that started is not stopped until
+    /// its jobs' first firings are over (<see cref="FirstFirings"/>): a case
+    /// short enough to catch one left Quartz's shutdown stalled for the whole
+    /// budget.
     /// </summary>
     public async ValueTask DisposeAsync()
     {
@@ -472,6 +471,9 @@ internal sealed class WalledHost : IAsyncDisposable
         var teardown = new Deadline(TimeSpan.FromSeconds(90), () => "");
         try
         {
+            if (started)
+                await teardown.BoundAsync(
+                    "letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
             await teardown.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
         }
         finally

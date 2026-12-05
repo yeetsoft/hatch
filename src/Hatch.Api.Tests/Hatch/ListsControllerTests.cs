@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -735,6 +736,243 @@ public class ListsControllerTests
         Assert.Equal("TODO", Assert.Single(await w.AllProjectsAsync()).Key);
     }
 
+    // ---- What an admin can do: hand a list to a live member, or delete one with none ----
+
+    /// <summary>A list whose only owner's person is gone, and one live approver: nobody is looking after it.</summary>
+    private static async Task<World> AnOwnerlessListWithAnApproverAsync()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        await w.AddMemberAsync("ABC", w.Joe, ProjectMemberRole.Approver);
+        w.Gone.Add(w.Mary.Id);
+        return w;
+    }
+
+    [Fact]
+    public async Task AnAdminWhoIsNotAMember_HandsAListWithNoLiveOwner_ToAnApprover_WhoBecomesItsOwner()
+    {
+        var w = await AnOwnerlessListWithAnApproverAsync();
+        await w.AddIssueAsync("ABC");
+
+        var admin = await w.OpenThroughAsync(w.Admin, VisibleProjects.Nothing);
+        var result = await admin.Lists.HandListOver("abc", new ListHandOverRequest("ABC", w.Joe.Id), default);
+
+        var summary = Value(result);
+        Assert.True(summary.HasLiveOwner);
+        Assert.Equal([(w.Joe.Id, "Joe", ProjectMemberRole.Owner)], summary.Members.Select(m => (m.PersonId, m.Name, m.Role)));
+
+        var rows = await w.MemberRowsAsync("ABC");
+        Assert.Equal(ProjectMemberRole.Owner, rows.Single(r => r.PersonId == w.Joe.Id).Role);
+        Assert.Equal(ProjectMemberRole.Owner, rows.Single(r => r.PersonId == w.Mary.Id).Role);
+
+        Assert.Equal([$"List ABC handed to {w.Joe.Id} by Admin"], w.Log.Lines);
+
+        // The answer is the list as GET /api/lists/all reads it: no todo in it.
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            summary, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("an issue", json);
+        Assert.Equal(
+            ["createdAt", "hasLiveOwner", "key", "members", "name"],
+            System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AHandOver_IsRefusedWhileAnOwnerIsLive_AndNothingChanges()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        await w.AddMemberAsync("ABC", w.Joe, ProjectMemberRole.Approver);
+        var before = await w.MemberRowsAsync("ABC");
+
+        var result = await w.Open(w.Admin).Lists.HandListOver("ABC", new ListHandOverRequest("ABC", w.Joe.Id), default);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal("ABC still has an owner, who looks after it - an admin hands a list over only when no owner is left", conflict.Value);
+        Assert.Equal(before.Select(r => (r.PersonId, r.Role)), (await w.MemberRowsAsync("ABC")).Select(r => (r.PersonId, r.Role)));
+        Assert.Empty(w.Log.Lines);
+    }
+
+    [Fact]
+    public async Task AHandOver_NamingAPersonWhoIsNotAMember_OrWhoseLifeIsGone_IsRefused()
+    {
+        var w = await AnOwnerlessListWithAnApproverAsync();
+        var ghost = new Actor(ActorKind.Person, Guid.NewGuid(), "Ghost");
+        await w.AddMemberAsync("ABC", ghost, ProjectMemberRole.Approver);
+        var admin = w.Open(w.Admin);
+
+        foreach (var person in new[] { w.Admin.Id, ghost.Id, w.Mary.Id })
+        {
+            var result = await admin.Lists.HandListOver("ABC", new ListHandOverRequest("ABC", person), default);
+
+            Assert.Equal(
+                "that person is not a live member of ABC - an admin hands a list to one of its own members",
+                Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        }
+
+        Assert.DoesNotContain(await w.MemberRowsAsync("ABC"), r => r.Role == ProjectMemberRole.Owner && r.PersonId != w.Mary.Id);
+        Assert.Empty(w.Log.Lines);
+    }
+
+    [Fact]
+    public async Task AHandOver_WhoseBodyKeyIsMissingOrDiffers_OrNamesNoPerson_ChangesNothing()
+    {
+        var w = await AnOwnerlessListWithAnApproverAsync();
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("XYZ", "Joe's"), default);
+        var admin = w.Open(w.Admin);
+
+        var differs = await admin.Lists.HandListOver("ABC", new ListHandOverRequest("XYZ", w.Joe.Id), default);
+        var missing = await admin.Lists.HandListOver("ABC", new ListHandOverRequest(null, w.Joe.Id), default);
+        var blank = await admin.Lists.HandListOver("ABC", new ListHandOverRequest("  ", w.Joe.Id), default);
+        var noPerson = await admin.Lists.HandListOver("ABC", new ListHandOverRequest("ABC", null), default);
+
+        Assert.All([differs, missing, blank, noPerson], r => Assert.IsType<BadRequestObjectResult>(r.Result));
+        Assert.Equal("the body names XYZ and the path names ABC - they must be the same list", Assert.IsType<BadRequestObjectResult>(differs.Result).Value);
+        Assert.Equal(ProjectMemberRole.Approver, (await w.MemberRowsAsync("ABC")).Single(r => r.PersonId == w.Joe.Id).Role);
+        Assert.Empty(w.Log.Lines);
+    }
+
+    [Fact]
+    public async Task AHandOver_OfAKeyNoListHas_OrOfABoard_Is404()
+    {
+        var w = new World();
+        await w.AddBoardAsync("AER");
+        var admin = w.Open(w.Admin);
+
+        var none = await admin.Lists.HandListOver("ZZZ", new ListHandOverRequest("ZZZ", w.Joe.Id), default);
+        var board = await admin.Lists.HandListOver("AER", new ListHandOverRequest("AER", w.Joe.Id), default);
+
+        Assert.IsType<NotFoundResult>(none.Result);
+        Assert.IsType<NotFoundResult>(board.Result);
+    }
+
+    [Fact]
+    public async Task AnAdminDeletes_AListWithNoLiveMember_AndEverythingInIt()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("KEP", "Joe's"), default);
+        await w.AddMemberAsync("ABC", w.Joe, ProjectMemberRole.Approver);
+        await w.AddTodoWithTrailAsync("ABC");
+        await w.AddTodoWithTrailAsync("KEP");
+        await w.AddUnlinkedAttachmentAsync();
+        w.Gone.Add(w.Mary.Id);
+        w.Gone.Add(w.Joe.Id);
+
+        // Two lists, a todo each with a question and its answer, an event and an attachment, and a stray file.
+        Assert.Equal(new Counts(2, 3, 2, 4, 2, 3), await w.CountsAsync());
+
+        var admin = await w.OpenThroughAsync(w.Admin, VisibleProjects.Nothing);
+        var result = await admin.Lists.DeleteListForAdmin("abc", new ListCleanupRequest("ABC"), default);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(["KEP"], (await w.AllProjectsAsync()).Select(p => p.Key));
+
+        // Every table of the deleted list is empty; the other list's rows and the stray file are untouched.
+        Assert.Equal(new Counts(1, 1, 1, 2, 1, 2), await w.CountsAsync());
+        Assert.Equal([$"List ABC deleted by Admin"], w.Log.Lines);
+        Assert.Empty(Value(await w.Open(w.Admin).Lists.GetAllLists(default)).Where(l => l.Key == "ABC"));
+    }
+
+    [Fact]
+    public async Task ADeleteOfAListWithNoMembersAtAll_Works()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        w.Gone.Add(w.Mary.Id);
+
+        var result = await w.Open(w.Admin).Lists.DeleteListForAdmin("ABC", new ListCleanupRequest("ABC"), default);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(new Counts(0, 0, 0, 0, 0, 0), await w.CountsAsync());
+    }
+
+    [Fact]
+    public async Task ADeleteIsRefusedWhileAnyMemberIsLive_WithASentenceThatPointsAtTheHandOverOrTheOwner()
+    {
+        var w = await AnOwnerlessListWithAnApproverAsync();
+        await w.AddTodoWithTrailAsync("ABC");
+        var before = await w.CountsAsync();
+        var admin = w.Open(w.Admin);
+
+        var noOwner = await admin.Lists.DeleteListForAdmin("ABC", new ListCleanupRequest("ABC"), default);
+
+        Assert.Equal(
+            "ABC still has 1 live member but no owner - hand it to one of them, and they may delete it",
+            Assert.IsType<ConflictObjectResult>(noOwner).Value);
+
+        w.Gone.Remove(w.Mary.Id);
+        var owned = await w.Open(w.Admin).Lists.DeleteListForAdmin("ABC", new ListCleanupRequest("ABC"), default);
+
+        Assert.Equal(
+            "ABC still has 2 live members, and its owner looks after it",
+            Assert.IsType<ConflictObjectResult>(owned).Value);
+        Assert.Equal(before, await w.CountsAsync());
+        Assert.Empty(w.Log.Lines);
+    }
+
+    [Fact]
+    public async Task ADeleteIsRefused_WhileAPlaybookNamesTheList()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        w.Gone.Add(w.Mary.Id);
+        await w.AddPlaybookAsync("ABC");
+
+        var result = await w.Open(w.Admin, VisibleProjects.Nothing).Lists.DeleteListForAdmin("ABC", new ListCleanupRequest("ABC"), default);
+
+        Assert.Equal("ABC still has 1 playbook naming it", Assert.IsType<ConflictObjectResult>(result).Value);
+        Assert.Equal(1, (await w.CountsAsync()).Projects);
+    }
+
+    [Fact]
+    public async Task ADeleteWhoseBodyKeyIsMissingOrDiffers_DeletesNothing()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("XYZ", "Joe's"), default);
+        w.Gone.Add(w.Mary.Id);
+        w.Gone.Add(w.Joe.Id);
+        await w.AddTodoWithTrailAsync("ABC");
+        var before = await w.CountsAsync();
+        var admin = w.Open(w.Admin);
+
+        var differs = await admin.Lists.DeleteListForAdmin("ABC", new ListCleanupRequest("XYZ"), default);
+        var missing = await admin.Lists.DeleteListForAdmin("ABC", new ListCleanupRequest(null), default);
+
+        Assert.Equal("the body names XYZ and the path names ABC - they must be the same list", Assert.IsType<BadRequestObjectResult>(differs).Value);
+        Assert.IsType<BadRequestObjectResult>(missing);
+        Assert.Equal(before, await w.CountsAsync());
+        Assert.Empty(w.Log.Lines);
+    }
+
+    [Fact]
+    public async Task ADeleteOfABoardKey_Is404_AndDeletesNothing()
+    {
+        var w = new World();
+        await w.AddBoardAsync("AER");
+        await w.AddIssueAsync("AER");
+
+        var result = await w.Open(w.Admin).Lists.DeleteListForAdmin("AER", new ListCleanupRequest("AER"), default);
+        var none = await w.Open(w.Admin).Lists.DeleteListForAdmin("ZZZ", new ListCleanupRequest("ZZZ"), default);
+
+        Assert.IsType<NotFoundResult>(result);
+        Assert.IsType<NotFoundResult>(none);
+        Assert.Equal(new Counts(1, 0, 1, 0, 0, 0), await w.CountsAsync());
+    }
+
+    [Fact]
+    public async Task TheOwnersOwnDelete_StillAnswers404_ToAnAdminWhoIsNotAMember()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ABC", "Mary's"), default);
+        w.Gone.Add(w.Mary.Id);
+
+        var admin = await w.OpenThroughAsync(w.Admin);
+
+        Assert.IsType<NotFoundResult>(await admin.Lists.DeleteList("ABC", default));
+        Assert.Equal(1, (await w.CountsAsync()).Projects);
+    }
+
     private static AuthorizationFilterContext AdminGateContext(IRoleGate gate)
     {
         var services = new ServiceCollection();
@@ -763,11 +1001,17 @@ public class ListsControllerTests
 
         private Actor[] People => [Mary, Joe, Admin, LocalPerson];
 
+        /// <summary>People whose person is gone: a session opened after this does not resolve them, though their rows stay.</summary>
+        public HashSet<Guid> Gone { get; } = [];
+
+        /// <summary>What every session's controller logs.</summary>
+        public CapturingLogger Log { get; } = new();
+
         /// <summary>A request as <paramref name="me"/>: the scope resolved, and no list let through yet.</summary>
         public Session Open(Actor me, VisibleProjects? visible = null)
         {
             var actors = new StubActorDirectory { Me = me, Principal = me };
-            foreach (var person in People) actors.Live.Add(person);
+            foreach (var person in People.Where(p => !Gone.Contains(p.Id))) actors.Live.Add(person);
 
             var caller = new StubCallerIdentity { Person = new EfPerson { Name = me.Name, CreatedAt = Now, UpdatedAt = Now } };
             return Build(actors, caller, visible);
@@ -816,7 +1060,7 @@ public class ListsControllerTests
         {
             var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = visible ?? VisibleProjects.Everything };
             var db = new HatchContext(Options, scope);
-            var lists = new ListsController(db, new FakeTimeProvider(Now), caller, actors, new ProjectAccess(db, actors))
+            var lists = new ListsController(db, new FakeTimeProvider(Now), caller, actors, new ProjectAccess(db, actors), Log)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
@@ -854,6 +1098,62 @@ public class ListsControllerTests
             return await db.ProjectMembers.IgnoreQueryFilters().Where(m => m.ProjectId == id).ToListAsync();
         }
 
+        /// <summary>A todo with a question and its answer, an event and an attachment: the trail a delete takes with it.</summary>
+        public async Task AddTodoWithTrailAsync(string key)
+        {
+            await using var db = new HatchContext(Options);
+            var projectId = await ListIdAsync(key);
+            var issue = new EfHatchIssue
+            {
+                ProjectId = projectId, Number = 1, Type = "story", Title = "an issue", StatusId = 1, Rank = 1000,
+                CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
+            };
+            db.Issues.Add(issue);
+            var question = new EfHatchComment { Issue = issue, Author = "Mary", Body = "a question", Kind = EfHatchComment.Question, CreatedAt = Now };
+            db.Comments.Add(question);
+            db.IssueEvents.Add(new EfHatchIssueEvent { Issue = issue, Actor = "Mary", Kind = EfHatchIssueEvent.Created, At = Now });
+            db.Attachments.Add(new EfHatchAttachment
+            {
+                Id = Guid.NewGuid(), Bytes = [1, 2, 3], ContentType = "image/png", FileName = "image.png", Size = 3,
+                ProjectId = projectId, CreatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+
+            db.Comments.Add(new EfHatchComment { Issue = issue, Author = "Joe", Body = "an answer", Kind = EfHatchComment.Answer, AnswersId = question.Id, CreatedAt = Now });
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>A file that belongs to no list: a delete must leave it where it is.</summary>
+        public async Task AddUnlinkedAttachmentAsync()
+        {
+            await using var db = new HatchContext(Options);
+            db.Attachments.Add(new EfHatchAttachment
+            {
+                Id = Guid.NewGuid(), Bytes = [9], ContentType = "image/png", FileName = "image.png", Size = 1, CreatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        public async Task AddPlaybookAsync(string key)
+        {
+            await using var db = new HatchContext(Options);
+            db.Playbooks.Add(new EfHatchPlaybook
+            {
+                FromStatusId = 1, ToStatusId = 2, Types = "", Shape = EfHatchPlaybook.AnyShape, Prompt = "do it",
+                Model = "sonnet", Effort = "high", ProjectId = await ListIdAsync(key), CreatedAt = Now, UpdatedAt = Now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        public async Task<Counts> CountsAsync()
+        {
+            await using var db = new HatchContext(Options);
+            return new Counts(
+                await db.Projects.IgnoreQueryFilters().CountAsync(), await db.ProjectMembers.IgnoreQueryFilters().CountAsync(),
+                await db.Issues.IgnoreQueryFilters().CountAsync(), await db.Comments.IgnoreQueryFilters().CountAsync(),
+                await db.IssueEvents.IgnoreQueryFilters().CountAsync(), await db.Attachments.IgnoreQueryFilters().CountAsync());
+        }
+
         public async Task AddIssueAsync(string key)
         {
             await using var db = new HatchContext(Options);
@@ -864,6 +1164,20 @@ public class ListsControllerTests
             });
             await db.SaveChangesAsync();
         }
+    }
+
+    private sealed record Counts(int Projects, int Members, int Issues, int Comments, int Events, int Attachments);
+
+    /// <summary>The lines the controller logs, formatted.</summary>
+    private sealed class CapturingLogger : ILogger<ListsController>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
     }
 
     private sealed record Session(

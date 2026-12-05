@@ -29,7 +29,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/lists")]
 public class ListsController(
     HatchContext db, TimeProvider time, ICallerIdentity caller,
-    IActorDirectory actors, IProjectAccess access) : ControllerBase
+    IActorDirectory actors, IProjectAccess access, ILogger<ListsController> logger) : ControllerBase
 {
     /// <summary>The lists the caller is a member of, A to Z by key. Nothing for a person with none, and for every key.</summary>
     [HttpGet]
@@ -60,6 +60,82 @@ public class ListsController(
     [RequireAdmin]
     public async Task<ActionResult<IReadOnlyList<ListSummaryDto>>> GetAllLists(CancellationToken ct) =>
         await ReadEveryListAsync(ct);
+
+    /// <summary>
+    /// Hands a list that nobody is looking after to one of its own live members, who becomes
+    /// its owner. An admin's alone, and no key's. Only a list with no live owner: while one is
+    /// left, the list is theirs and an admin cannot touch it. The admin names a person and
+    /// reads back the list's key, name and members, never a todo.
+    /// </summary>
+    /// <remarks>
+    /// Under the literal <c>all</c>, a key <see cref="CreateList"/> refuses, so it never meets
+    /// the owner's <c>{key}</c> routes. Carries no <see cref="TakesListsAttribute"/>: it reads
+    /// past the filters itself, in <see cref="ReadForCleanupAsync"/>.
+    /// </remarks>
+    [HttpPut("all/{key}/owner")]
+    [RequireAdmin]
+    public async Task<ActionResult<ListSummaryDto>> HandListOver(string key, ListHandOverRequest request, CancellationToken ct)
+    {
+        if (KeyMismatch(key, request.Key) is { } mismatch) return mismatch;
+        if (request.PersonId is not { } personId)
+            return BadRequest("a hand-over names the person who becomes the owner");
+
+        var held = await ReadForCleanupAsync(key, ct);
+        if (held is null) return NotFound();
+
+        var live = await LiveRowsAsync(held.Rows, ct);
+        if (live.Any(r => r.Role == ProjectMemberRole.Owner))
+            return Conflict($"{held.List.Key} still has an owner, who looks after it - an admin hands a list over only when no owner is left");
+
+        var target = live.FirstOrDefault(r => r.PersonId == personId);
+        if (target is null)
+            return Conflict($"that person is not a live member of {held.List.Key} - an admin hands a list to one of its own members");
+
+        target.Role = ProjectMemberRole.Owner;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("List {ListKey} handed to {PersonId} by {Actor}", held.List.Key, personId, await caller.ActorNameAsync(ct));
+
+        return await ToSummaryAsync(held.List.Key, held.List.Name, held.List.CreatedAt, held.Rows.Select(r => (r.PersonId, r.Role)), ct);
+    }
+
+    /// <summary>
+    /// Deletes a list that has no live member, with every todo in it: their comments and
+    /// events, its attachments and its member rows. An admin's alone, and no key's. The audit
+    /// trail of each todo goes with it, as it does when one todo is deleted. Refused while any
+    /// member is live: they, and not an admin, decide what happens to what is in it.
+    /// </summary>
+    /// <remarks>
+    /// The body names the key as well as the path, so a request aimed at the wrong list
+    /// changes nothing. Nothing is read from a todo: only ids, never a title or a body.
+    /// </remarks>
+    [HttpDelete("all/{key}")]
+    [RequireAdmin]
+    public async Task<IActionResult> DeleteListForAdmin(string key, ListCleanupRequest request, CancellationToken ct)
+    {
+        if (KeyMismatch(key, request.Key) is { } mismatch) return mismatch;
+
+        var held = await ReadForCleanupAsync(key, ct);
+        if (held is null) return NotFound();
+
+        var live = await LiveRowsAsync(held.Rows, ct);
+        if (live.Count > 0)
+        {
+            var noun = live.Count == 1 ? "member" : "members";
+            return Conflict(live.Any(r => r.Role == ProjectMemberRole.Owner)
+                ? $"{held.List.Key} still has {live.Count} live {noun}, and its owner looks after it"
+                : $"{held.List.Key} still has {live.Count} live {noun} but no owner - hand it to one of them, and they may delete it");
+        }
+
+        var playbooks = await PlaybooksNamingAsync(held.List.Id, ct);
+        if (playbooks > 0)
+            return Conflict($"{held.List.Key} still has {playbooks} playbook{(playbooks == 1 ? "" : "s")} naming it");
+
+        await RemoveWithContentsAsync(held, ct);
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("List {ListKey} deleted by {Actor}", held.List.Key, await caller.ActorNameAsync(ct));
+
+        return NoContent();
+    }
 
     [HttpGet("{key}")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
@@ -316,19 +392,139 @@ public class ListsController(
         var summaries = new List<ListSummaryDto>(lists.Count);
         foreach (var list in lists)
         {
-            var members = new List<ProjectMemberDto>();
-            foreach (var row in rows.GetValueOrDefault(list.Id, []))
-            {
-                if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-                members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
-            }
-
-            summaries.Add(new ListSummaryDto(
-                list.Key, list.Name, list.CreatedAt, members,
-                members.Any(m => m.Role == ProjectMemberRole.Owner)));
+            var held = rows.GetValueOrDefault(list.Id, []).Select(r => (r.PersonId, r.Role));
+            summaries.Add(await ToSummaryAsync(list.Key, list.Name, list.CreatedAt, held, ct));
         }
 
         return summaries;
+    }
+
+    /// <summary>
+    /// One list as an admin sees it: its members by name, a member whose person is gone left
+    /// out, and whether an owner is left. The one place a <see cref="ListSummaryDto"/> is built.
+    /// </summary>
+    private async Task<ListSummaryDto> ToSummaryAsync(
+        string key, string name, DateTimeOffset createdAt, IEnumerable<(Guid PersonId, string Role)> held, CancellationToken ct)
+    {
+        var members = new List<ProjectMemberDto>();
+        foreach (var (personId, role) in held)
+        {
+            if (await actors.ResolveAsync(ActorKind.Person, personId, ct) is not { } person) continue;
+            members.Add(new ProjectMemberDto(personId, person.Name, role));
+        }
+
+        return new ListSummaryDto(key, name, createdAt, members, members.Any(m => m.Role == ProjectMemberRole.Owner));
+    }
+
+    /// <summary>The list an admin cleans up and its member rows, tracked so they can be changed or removed.</summary>
+    private sealed record Held(EfHatchProject List, List<EfHatchProjectMember> Rows);
+
+    /// <summary>
+    /// The list with this key and its member rows, read past the query filters: the one place
+    /// an admin who is not in a list reaches it, to hand it over or delete it. A board never
+    /// matches, as in <see cref="FindAsync"/>. What is read is the project's own row and its
+    /// member rows - ids, roles and when they joined; no issue, playbook or dream is touched.
+    /// </summary>
+    private async Task<Held?> ReadForCleanupAsync(string key, CancellationToken ct)
+    {
+        var wanted = key.Trim().ToUpperInvariant();
+        var list = await db.Projects.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(p => p.Kind == ProjectKinds.List && p.Key == wanted, ct);
+        if (list is null) return null;
+
+        var rows = await db.ProjectMembers.IgnoreQueryFilters()
+            .Where(m => m.ProjectId == list.Id)
+            .ToListAsync(ct);
+        return new Held(list, rows);
+    }
+
+    /// <summary>The member rows whose person still exists. A row for a person who is gone looks after nothing.</summary>
+    private async Task<List<EfHatchProjectMember>> LiveRowsAsync(IEnumerable<EfHatchProjectMember> rows, CancellationToken ct)
+    {
+        var live = new List<EfHatchProjectMember>();
+        foreach (var row in rows)
+            if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not null) live.Add(row);
+
+        return live;
+    }
+
+    /// <summary>Refuses a body that does not name the path's key: a request aimed at the wrong list changes nothing.</summary>
+    private static BadRequestObjectResult? KeyMismatch(string pathKey, string? bodyKey)
+    {
+        var path = pathKey.Trim().ToUpperInvariant();
+        var body = bodyKey?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(body)) return new BadRequestObjectResult($"the body names the list's key, {path}, as well as the path");
+
+        return body == path ? null : new BadRequestObjectResult($"the body names {body} and the path names {path} - they must be the same list");
+    }
+
+    /// <summary>
+    /// How many playbooks name the list, past the filters: a playbook of a list is hidden from
+    /// an admin who is not in it, and the foreign key would refuse the delete. One count leaves.
+    /// </summary>
+    private Task<int> PlaybooksNamingAsync(int projectId, CancellationToken ct) =>
+        db.Playbooks.IgnoreQueryFilters().CountAsync(p => p.ProjectId == projectId, ct);
+
+    /// <summary>
+    /// Marks for removal the list, its member rows and everything in it, past the filters. Ids
+    /// only are read of the todos, their comments and events and the list's attachments, and
+    /// each is removed by an id-only stand-in, so no title, body or file is read: the audit
+    /// trail goes with the todo, as it does in <c>DeleteIssue</c>. Done explicitly rather than
+    /// left to the database's cascade, which the in-memory provider the tests use does not
+    /// apply, and for attachments the key only nulls, which would leave them orphaned.
+    /// </summary>
+    private async Task RemoveWithContentsAsync(Held held, CancellationToken ct)
+    {
+        var projectId = held.List.Id;
+
+        // The column an issue stands in is read with its id: it is the row's concurrency token, so a
+        // stand-in carrying any other value would delete nothing and fail.
+        var issues = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            .Where(i => i.ProjectId == projectId)
+            .Select(i => new { i.Id, i.StatusId })
+            .ToListAsync(ct);
+        var issueIds = issues.Select(i => i.Id).ToList();
+
+        if (issueIds.Count > 0)
+        {
+            // An answer's own key is kept, so a question and its answer are removed in an order the
+            // database accepts: the answer first.
+            var comments = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+                .Where(c => issueIds.Contains(c.IssueId))
+                .Select(c => new { c.Id, c.IssueId, c.AnswersId })
+                .ToListAsync(ct);
+            db.Comments.RemoveRange(comments.Select(c => new EfHatchComment
+            {
+                Id = c.Id, IssueId = c.IssueId, AnswersId = c.AnswersId, Author = "", Body = "", CreatedAt = default,
+            }));
+
+            var events = await db.IssueEvents.IgnoreQueryFilters().AsNoTracking()
+                .Where(e => issueIds.Contains(e.IssueId))
+                .Select(e => new { e.Id, e.IssueId })
+                .ToListAsync(ct);
+            db.IssueEvents.RemoveRange(events.Select(e => new EfHatchIssueEvent
+            {
+                Id = e.Id, IssueId = e.IssueId, Actor = "", Kind = "", At = default,
+            }));
+
+            db.Issues.RemoveRange(issues.Select(i => new EfHatchIssue
+            {
+                Id = i.Id, ProjectId = projectId, StatusId = i.StatusId,
+                Number = 0, Type = "", Title = "", Rank = 0, CreatedBy = "", CreatedAt = default, UpdatedAt = default,
+            }));
+        }
+
+        var attachmentIds = await db.Attachments.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.ProjectId == projectId)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        db.Attachments.RemoveRange(attachmentIds.Select(id => new EfHatchAttachment
+        {
+            Id = id, ProjectId = projectId, Bytes = [], ContentType = "", FileName = "", Size = 0, CreatedAt = default,
+        }));
+
+        db.ProjectMembers.RemoveRange(held.Rows);
+        db.Projects.Remove(held.List);
     }
 
     /// <summary>

@@ -221,9 +221,6 @@ public class PeckSwitchTests
             using var back = await deadline.BoundAsync("reading Peck once it is back", () => user.GetAsync("/peck/"));
             Assert.Equal(HttpStatusCode.OK, back.StatusCode);
             await AssertProbeAsync(deadline, key, on: true);
-
-            // As above: this case is over in less time than the jobs' first firings take.
-            await host.SettleFirstFiringsAsync();
         }
         finally
         {
