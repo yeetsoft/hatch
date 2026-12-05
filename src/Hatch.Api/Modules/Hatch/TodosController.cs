@@ -24,9 +24,13 @@ namespace Hatch.Api.Modules.Hatch;
 /// board's columns. The order of the body is the guarantee that a refused request writes nothing: the todo
 /// is loaded and judged, the state read, the column picked and the neighbours resolved before anything
 /// is touched, and there is one save.</para>
+///
+/// <para>Every route here is Peck's alone, so the class wears <see cref="RequirePeckAttribute"/>: while Peck is off
+/// each refuses. The issue routes that reach a todo are the board's too and stay open.</para>
 /// </remarks>
 [ApiController]
 [Route("api/todos")]
+[RequirePeck]
 public class TodosController(
     HatchContext db, RankService ranks, IActorDirectory actors, IssueClaims claims,
     ICallerIdentity caller, TimeProvider time) : ControllerBase

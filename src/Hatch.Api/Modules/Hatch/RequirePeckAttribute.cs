@@ -15,7 +15,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// Peck. A <c>403</c> rather than the <c>404</c> the pages under <c>/peck/</c>
 /// answer with (<see cref="Hatch.Api.Common.PeckOffMiddleware"/>), for
 /// <see cref="Hatch.Api.Common.RequireRoleAttribute"/>'s reason: a caller of the
-/// API is owed the sentence.
+/// API is owed the sentence. <c>PeckRouteTests</c> fails a route of Peck's that
+/// does not wear it.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class RequirePeckAttribute : Attribute, IAsyncResourceFilter

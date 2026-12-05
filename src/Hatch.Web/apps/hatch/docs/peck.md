@@ -65,8 +65,9 @@ While Peck is off:
   manifest, an icon, a script. It is the answer a Hatch built without Peck
   gives.
 - A browser that is not signed in is still sent to sign in first.
-- A route of the API that exists only for Peck refuses, and says that an admin
-  can turn Peck on in Settings.
+- The API's [list](api-reference#lists) and [todo](api-reference#todos) routes
+  refuse, and say that an admin can turn Peck on in Settings. The issue routes
+  the board also calls stay open, for a todo's key too.
 - `GET /api/peck` still answers any signed-in person or key with whether Peck is
   on. See [the API reference](api-reference#peck).
 
