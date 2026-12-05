@@ -494,6 +494,9 @@ There are nine, and a column carries whichever of them it needs.
   The stock Done column ships with it ticked. A person or a key may tick it,
   and it is refused while **Protected** or **Merges PR** is ticked on the
   column.
+  Ticking it also closes a [list's](lists-and-todos) todo standing in the column,
+  and unticking it reopens that todo, whoever may see the list. Nothing is
+  announced or filed for the todo: a list's work is not news.
 - **Deferred** — parked work. A Deferred column is not drawn on the board and
   has no drop target of its own; the issue page's status bar and the peek's
   status picker are the way in, and the one drag that reaches it is the dream

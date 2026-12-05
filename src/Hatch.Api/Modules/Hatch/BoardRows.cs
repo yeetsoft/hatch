@@ -55,4 +55,35 @@ public static class BoardRows
     /// </summary>
     public static IQueryable<EfHatchIssueDependency> BoardsOnly(this IQueryable<EfHatchIssueDependency> rows) =>
         rows.Where(d => d.Issue!.Project!.Kind == Board && d.DependsOn!.Project!.Kind == Board);
+
+    /// <summary>The projects that are boards.</summary>
+    public static IQueryable<EfHatchProject> BoardsOnly(this IQueryable<EfHatchProject> rows) =>
+        rows.Where(p => p.Kind == Board);
+
+    /// <summary>The workspace bindings to a board.</summary>
+    public static IQueryable<EfHatchChatWorkspaceProject> BoardsOnly(this IQueryable<EfHatchChatWorkspaceProject> rows) =>
+        rows.Where(w => w.Project!.Kind == Board);
+
+    /// <summary>
+    /// The goose findings of a board. A finding with no project is the install's
+    /// own and stays.
+    /// </summary>
+    public static IQueryable<EfHatchGooseFinding> BoardsOnly(this IQueryable<EfHatchGooseFinding> rows) =>
+        rows.Where(f => f.ProjectId == null || f.Project!.Kind == Board);
+
+    /// <summary>
+    /// The rooms' chosen projects that are boards. The row has no navigation to
+    /// its project, so the context is asked; the context's own filters are
+    /// already off for a read that opted out, and the subquery follows them.
+    /// </summary>
+    public static IQueryable<EfHatchChatRoomProject> BoardsOnly(this IQueryable<EfHatchChatRoomProject> rows, HatchContext db) =>
+        rows.Where(r => db.Projects.Any(p => p.Id == r.ProjectId && p.Kind == Board));
+
+    /// <summary>
+    /// The queued messages of a board. A message with no project is the install's
+    /// own and stays. The row has no navigation to its project, so the context
+    /// is asked.
+    /// </summary>
+    public static IQueryable<EfHatchChatMessage> BoardsOnly(this IQueryable<EfHatchChatMessage> rows, HatchContext db) =>
+        rows.Where(m => m.ProjectId == null || db.Projects.Any(p => p.Id == m.ProjectId && p.Kind == Board));
 }

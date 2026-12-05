@@ -33,13 +33,13 @@ public static class ChangelogFiles
     /// </remarks>
     public static async Task<List<Changelog.Entry>?> ProjectAsync(HatchContext db, string canonical, CancellationToken ct)
     {
-        var projectIds = await db.ProjectRepositories.IgnoreQueryFilters().AsNoTracking()
+        var projectIds = await db.ProjectRepositories.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(r => r.Canonical == canonical && r.Changelog)
             .Select(r => r.ProjectId).Distinct().ToListAsync(ct);
 
         if (projectIds.Count == 0) return null;
 
-        var rows = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+        var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(i => i.ParentId == null && i.Status!.IsTerminal && i.ClosedAt != null && projectIds.Contains(i.ProjectId)
                         && !db.ChangelogTasks.Any(t => t.IssueId == i.Id))
             .Select(i => new
@@ -55,7 +55,7 @@ public static class ChangelogFiles
             .ToListAsync(ct);
 
         var tree = Rollup.ShapeOf(
-            (await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .OrderBy(i => i.Rank).ThenBy(i => i.Id)
                 .Select(i => new { i.Id, i.ParentId, i.StatusId })
                 .ToListAsync(ct))

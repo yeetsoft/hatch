@@ -55,4 +55,15 @@ The caller becomes the owner and gets the list back with its members and their o
 A rekey costs what a project's does: every reference to the old key that was written somewhere
 else stops working.
 
+## What a list stays out of
+
+A list's todo is private to the list, and nothing outside Hatch is told about one. No Slack
+message, report, changelog entry or goose finding is made for a todo, and the dispatcher never
+offers it. A todo shares the board's columns, so two things on the **Statuses** screen reach it:
+
+- A column that holds a todo cannot be deleted. The `DELETE /api/statuses/{id}` answer is `409`
+  with the count of issues, and it names none of them, so it does not say which list holds one.
+- Ticking a column **Done** sets the closed time on each todo standing in it, and unticking it
+  clears the time. Neither is announced, and no changelog task is filed.
+
 Each route is listed with its answers in the [API reference](api-reference#lists).

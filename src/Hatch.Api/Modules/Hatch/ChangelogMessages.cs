@@ -1,4 +1,5 @@
 using Hatch.Api.Services.Chat;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -37,7 +38,9 @@ public sealed class ChangelogMessages(ChatOutbox outbox, ChatLinks links, HatchC
         {
             if (await db.ChangelogTasks.AsNoTracking().AnyAsync(t => t.IssueId == issue.Id, ct)) continue;
 
-            await outbox.QueueAsync(ChatMessageKind.Changelog, $"{Subject}{issue.Id}", issue.ProjectId, await ContentAsync(issue, ct), ct);
+            if (await ContentAsync(issue, ct) is not { } content) continue;
+
+            await outbox.QueueAsync(ChatMessageKind.Changelog, $"{Subject}{issue.Id}", issue.ProjectId, content, ct);
         }
     }
 
@@ -53,17 +56,24 @@ public sealed class ChangelogMessages(ChatOutbox outbox, ChatLinks links, HatchC
             || await db.ChatSubjects.AsNoTracking().AnyAsync(s => s.Kind == "changelog" && s.Subject == subject, ct);
         if (!announced) return;
 
-        await outbox.QueueAsync(ChatMessageKind.Changelog, subject, issue.ProjectId, await ContentAsync(issue, ct), ct);
+        if (await ContentAsync(issue, ct) is not { } content) return;
+
+        await outbox.QueueAsync(ChatMessageKind.Changelog, subject, issue.ProjectId, content, ct);
     }
 
-    private async Task<ChatMessageContent> ContentAsync(EfHatchIssue issue, CancellationToken ct)
+    /// <summary>
+    /// The message for the issue, or null when its project is a list: a list's
+    /// issue is nobody's news, so nothing is queued for it.
+    /// </summary>
+    private async Task<ChatMessageContent?> ContentAsync(EfHatchIssue issue, CancellationToken ct)
     {
         // A project move changes the key after the issue was loaded, and a
         // column made terminal loads no project at all.
         var projectKey = issue.Project is { } loaded && loaded.Id == issue.ProjectId
-            ? loaded.Key
-            : await db.Projects.IgnoreQueryFilters().AsNoTracking()
-                .Where(p => p.Id == issue.ProjectId).Select(p => p.Key).FirstAsync(ct);
+            ? (loaded.Kind == ProjectKinds.Board ? loaded.Key : null)
+            : await db.Projects.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                .Where(p => p.Id == issue.ProjectId).Select(p => p.Key).FirstOrDefaultAsync(ct);
+        if (projectKey is null) return null;
 
         var key = IssueKey.Format(projectKey, issue.Number);
 
