@@ -212,6 +212,13 @@
   color: inherit;
 }
 
+/* Sign out's question when Peck holds changes not sent: the same stack as the claim dialog. */
+.hatch-unsent-sign-out {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
 /* min-height: 0 so a board that overflows scrolls inside this box rather than
    stretching the flex column and taking the nav off the top of the screen. */
 .hatch-content {
