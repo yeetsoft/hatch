@@ -46,7 +46,7 @@ function aLockManager(): Locks & { held: boolean } {
   return manager;
 }
 
-async function setup(options: { locks?: Locks; channel?: KeepChannel } = {}) {
+async function setup(options: { locks?: Locks; channel?: KeepChannel; changed?: () => void } = {}) {
   const hatch = createHatch();
   const factory = new IDBFactory();
   const clock = { at: AT };
@@ -60,6 +60,7 @@ async function setup(options: { locks?: Locks; channel?: KeepChannel } = {}) {
     now: () => new Date(clock.at),
     locks: options.locks,
     channel: () => options.channel,
+    changed: options.changed,
     refresh,
     wait,
   };
@@ -437,5 +438,52 @@ describe('posting to the other windows', () => {
     await send.kick();
 
     expect(channel.postMessage).toHaveBeenCalled();
+  });
+});
+
+describe('telling this window', () => {
+  it('calls changed as the run moves, and once more after the last idle', async () => {
+    const seen: string[] = [];
+    let send!: Awaited<ReturnType<typeof setup>>['send'];
+    const set = await setup({ changed: () => seen.push(send.state().state) });
+    send = set.send;
+    await withList(set.keepDb);
+    await queue(set.keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    await send.kick();
+
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(seen).toContain('sending');
+    expect(seen.at(-1)).toBe('idle');
+  });
+});
+
+describe('the tickets a run filed', () => {
+  it('holds the key of each file, and a later run starts with none', async () => {
+    const { hatch, send, keepDb } = await setup();
+    await withList(keepDb);
+    const filing = await queue(keepDb, { kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task' });
+    hatch.changes.answer(filing.id, { outcome: 'written', key: 'HA-3200' });
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-2', body: 'not a file' });
+
+    await send.kick();
+
+    expect(send.state().filed).toEqual(['HA-3200']);
+
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'later' });
+    await send.kick();
+
+    expect(send.state().filed).toEqual([]);
+  });
+
+  it('counts a file Hatch already wrote', async () => {
+    const { hatch, send, keepDb } = await setup();
+    await withList(keepDb);
+    const filing = await queue(keepDb, { kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task' });
+    hatch.changes.answer(filing.id, { outcome: 'already_written', key: 'HA-3201' });
+
+    await send.kick();
+
+    expect(send.state().filed).toEqual(['HA-3201']);
   });
 });

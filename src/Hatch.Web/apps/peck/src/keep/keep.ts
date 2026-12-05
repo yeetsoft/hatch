@@ -1,5 +1,5 @@
 import { createApi } from './api';
-import { waitingFor, type ChangeInput, type QueuedChange, type Waiting } from './changes';
+import { waitingFor, type Aside, type ChangeInput, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb } from './db';
 import { lay } from './overlay';
 import { prepare } from './prepare';
@@ -71,7 +71,7 @@ export function createKeep(deps: KeepDeps) {
   };
 
   const refreshOnce = createRefresh({ api, db, now });
-  const send = createSend({ api, db, now, locks: deps.locks, channel: () => otherWindows(), refresh, wait: deps.wait });
+  const send = createSend({ api, db, now, locks: deps.locks, channel: () => otherWindows(), changed: notify, refresh, wait: deps.wait });
 
   let status: Status = { lastTried: null, failure: null };
   let version = 0;
@@ -121,6 +121,7 @@ export function createKeep(deps: KeepDeps) {
   }
 
   const readChanges = async (): Promise<QueuedChange[]> => (await db()).readChanges();
+  const readAside = async (): Promise<Aside[]> => (await (await db()).readHeld()).aside;
 
   /** What signing out now would leave behind, for the sheet to ask about before it does. */
   async function leaving(): Promise<Leaving> {
@@ -270,6 +271,8 @@ export function createKeep(deps: KeepDeps) {
     change,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
+    /** The changes Hatch held back or refused, for the person to choose over. */
+    readAside,
     /** What waits for one todo, named by its key or, for one made here, its id. */
     waitingOn: async (todo: string): Promise<Waiting> => waitingFor(todo, await readChanges()),
     /** How many changes wait, in every list. */

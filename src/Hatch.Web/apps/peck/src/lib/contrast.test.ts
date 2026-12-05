@@ -48,6 +48,8 @@ const PAIRS: [string, string][] = [
   ['--muted', '--background'],
   ['--muted', '--card'],
   ['--on-accent', '--accent'],
+  // The strip's no-signal and needs-you states: the page's colour on ink.
+  ['--background', '--ink'],
   ['--accent-text', '--background'],
   ['--accent-text', '--card'],
   ['--accent-text', '--accent-wash'],

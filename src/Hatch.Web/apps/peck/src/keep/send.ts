@@ -28,6 +28,8 @@ export type SendState = {
   gone: number;
   /** By a todo's key, or, for one made here and not yet written, the id of the make. */
   todos: Record<string, 'sending' | 'sent' | 'set-aside'>;
+  /** The key of each ticket this run has filed, in the order written. */
+  filed: string[];
 };
 
 export type SendDeps = {
@@ -38,12 +40,14 @@ export type SendDeps = {
   locks?: Locks | undefined;
   /** The line to Peck's other windows, opened when first wanted; posted to after each settle. */
   channel?: () => KeepChannel | undefined;
+  /** Called each time this run moves, so this window hears it as the other windows do. */
+  changed?: () => void;
   refresh: () => Promise<unknown>;
   /** Defaults to `setTimeout`; injected so a test can skip the wait. */
   wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
-const idleState: SendState = { state: 'idle', waitingAtStart: 0, gone: 0, todos: {} };
+const idleState: SendState = { state: 'idle', waitingAtStart: 0, gone: 0, todos: {}, filed: [] };
 
 export function createSend(deps: SendDeps) {
   const wait = deps.wait ?? defaultWait;
@@ -56,6 +60,7 @@ export function createSend(deps: SendDeps) {
 
   function broadcast() {
     deps.channel?.()?.postMessage('sent');
+    deps.changed?.();
   }
 
   async function withLock(body: () => Promise<boolean>): Promise<boolean> {
@@ -81,6 +86,7 @@ export function createSend(deps: SendDeps) {
   function markSettled(batch: readonly QueuedChange[], results: readonly ChangeResult[]) {
     const byId = new Map(results.map((result) => [result.id.toLowerCase(), result]));
     const todos = { ...state.todos };
+    const filed = [...state.filed];
     for (const change of batch) {
       const key = todoOf(change);
       if (!key) continue;
@@ -92,11 +98,12 @@ export function createSend(deps: SendDeps) {
       } else if (result.outcome === 'written' || result.outcome === 'already_written') {
         delete todos[key];
         todos[change.kind === 'make' && result.key ? result.key : key] = 'sent';
+        if (change.kind === 'file' && result.key) filed.push(result.key);
       } else {
         break;
       }
     }
-    state = { ...state, todos };
+    state = { ...state, todos, filed };
   }
 
   type BatchOutcome = { kind: 'results'; results: ChangeResult[] } | { kind: 'unauthorized' } | { kind: 'failed' };
@@ -213,6 +220,8 @@ export function createSend(deps: SendDeps) {
     }
     await deps.refresh();
     state = { ...state, state: 'idle' };
+    // `refresh` notifies while still sending, so the last idle is heard only from here.
+    broadcast();
     return true;
   }
 

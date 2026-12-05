@@ -20,6 +20,9 @@ vi.mock('react', async () => {
   };
 });
 
+// The strip is its own test, and would read these stand-ins as its own state.
+vi.mock('./components/StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
+
 vi.stubGlobal('location', { pathname: '/peck/', search: '', replace: vi.fn() });
 
 const { App } = await import('./App');
@@ -37,6 +40,7 @@ describe('<App>', () => {
     expect(html).toContain('href="/auth/');
     expect(html).not.toContain('peck-avatar');
     expect(html).not.toContain('This Hatch has Peck.');
+    expect(html).not.toContain('the status strip');
   });
 
   it('draws the plain page the same way once Hatch has been told', () => {
@@ -52,6 +56,7 @@ describe('<App>', () => {
 
     expect(html).toContain('This Hatch has Peck.');
     expect(html).toContain('peck-avatar');
+    expect(html).toContain('the status strip');
     expect(html).not.toContain('Signed out');
   });
 
