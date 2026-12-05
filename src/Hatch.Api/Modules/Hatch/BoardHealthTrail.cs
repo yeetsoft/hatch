@@ -218,7 +218,10 @@ internal static class BoardHealthTrail
         // flattened into a scan of every older event of the kind. The opt-out of the
         // query filters is query-wide, so the probe reads every issue and not just
         // the caller's; it only finds instants, and the read of the rows below
-        // applies the caller's own filter, so nothing hidden is returned.
+        // applies the caller's own filter, so nothing hidden is returned. It is keyed to a
+        // driver's own id, and the drivers are board issues where a list must not be
+        // counted, so it takes no BoardsOnly of its own: that would join every driver's
+        // events to their issue and project again, once per driver.
         var newest = new Dictionary<(long IssueId, string Kind), DateTimeOffset>();
         var after = new Dictionary<(long IssueId, string Kind), DateTimeOffset>();
         foreach (var kind in kinds)
@@ -353,11 +356,11 @@ internal static class BoardHealthTrail
 
     /// <summary>Events, on the caller's own filters, or on every project's when <paramref name="everyProject"/> is set.</summary>
     private static IQueryable<EfHatchIssueEvent> Events(HatchContext db, bool everyProject) =>
-        everyProject ? db.IssueEvents.IgnoreQueryFilters().AsNoTracking() : db.IssueEvents.AsNoTracking();
+        everyProject ? db.IssueEvents.IgnoreQueryFilters().BoardsOnly().AsNoTracking() : db.IssueEvents.AsNoTracking();
 
     /// <summary>Issues, on the caller's own filters, or on every project's when <paramref name="everyProject"/> is set.</summary>
     private static IQueryable<EfHatchIssue> Issues(HatchContext db, bool everyProject) =>
-        everyProject ? db.Issues.IgnoreQueryFilters().AsNoTracking() : db.Issues.AsNoTracking();
+        everyProject ? db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking() : db.Issues.AsNoTracking();
 
     /// <summary>
     /// The state rows of these runners at or after <paramref name="from"/>, plus

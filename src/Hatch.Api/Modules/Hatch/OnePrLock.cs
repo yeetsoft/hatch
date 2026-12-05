@@ -75,7 +75,7 @@ public static class OnePrLock
     {
         if (storyIds.Count == 0) return 0;
 
-        var tasks = db.Issues.IgnoreQueryFilters().AsNoTracking()
+        var tasks = db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(i => i.Type == "task" && i.ParentId != null && storyIds.Contains(i.ParentId.Value));
 
         return movingIds is null

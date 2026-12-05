@@ -154,10 +154,11 @@ public class ReportReadCostTests
             new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1424;Projects=14;Statuses=6;WorkLogEntries=300")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
-        // report, the read opts out of the query filters, so no join to Issues changes the plan.
+        // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
+        // the issue and its project, which reads Issues and Projects once more.
         ["ColumnNormals.ForAsync"] = (
-            new(4, 2, 928, 563, "IssueEvents=704;Issues=406;Projects=2"),
-            new(4, 2, 928, 563, "IssueEvents=664;Issues=406;Projects=2")),
+            new(4, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8"),
+            new(4, 2, 928, 563, "IssueEvents=664;Issues=812;Projects=8")),
     };
 
     /// <summary>
@@ -198,30 +199,30 @@ public class ReportReadCostTests
         // priority tree, which reads Issues, both with no range. Four loads of Issues: the report's
         // rows, BoardHealthTrail's probe, the cards and the priority tree.
         ["GET /api/reports/timeline"] = (
-            new(13, 4, 1509, 717, "Comments=223;IssueEvents=704;Issues=1624;Projects=12;Statuses=24"),
-            new(13, 4, 1509, 717, "Comments=723;IssueEvents=704;Issues=1624;Projects=12;Statuses=24")),
+            new(13, 4, 1509, 717, "Comments=223;IssueEvents=704;Issues=1624;Projects=13;Statuses=24"),
+            new(13, 4, 1509, 717, "Comments=723;IssueEvents=704;Issues=1624;Projects=13;Statuses=24")),
         // The cards' read of waiting questions, with no range (HA-2816): the card load goes through the
         // priority tree to Questions.WaitingLevelsAsync, and the changelog's rollup reads
         // Questions.WaitingCountsAsync, which both join Comments to Issues and Statuses. The changelog does
         // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
         // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(20, 6, 636, 22, "Comments=956;Issues=2113;Projects=19;Statuses=54"),
-            new(20, 6, 636, 22, "Comments=2295;Issues=2113;Projects=19;Statuses=54")),
+            new(20, 6, 636, 22, "Comments=956;Issues=2113;Projects=21;Statuses=54"),
+            new(20, 6, 636, 22, "Comments=2295;Issues=2113;Projects=21;Statuses=54")),
         ["GET /api/reports/changelog (story level)"] = (
-            new(22, 8, 843, 22, "Comments=956;Issues=2337;Projects=24;Statuses=60"),
-            new(22, 8, 843, 22, "Comments=2295;Issues=2337;Projects=24;Statuses=60")),
+            new(22, 8, 843, 22, "Comments=956;Issues=2337;Projects=26;Statuses=60"),
+            new(22, 8, 843, 22, "Comments=2295;Issues=2337;Projects=26;Statuses=60")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(22, 8, 640, 22, "Comments=956;Issues=2339;Projects=24;Statuses=60"),
-            new(22, 8, 640, 22, "Comments=2295;Issues=2339;Projects=24;Statuses=60")),
+            new(22, 8, 640, 22, "Comments=956;Issues=2339;Projects=26;Statuses=60"),
+            new(22, 8, 640, 22, "Comments=2295;Issues=2339;Projects=26;Statuses=60")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question
         // read as the lines above (HA-2816). The first-event read is held equal to MIN(At) by
         // ActivityFirstEventTests.
         ["GET /api/reports/activity"] = (
-            new(12, 3, 1876, 1287, "Comments=223;IssueEvents=2309;Issues=1422;Projects=14;Statuses=18"),
-            new(12, 3, 1876, 1287, "Comments=723;IssueEvents=1280;Issues=1422;Projects=14;Statuses=18")),
+            new(12, 3, 1876, 1287, "Comments=223;IssueEvents=2309;Issues=1422;Projects=15;Statuses=18"),
+            new(12, 3, 1876, 1287, "Comments=723;IssueEvents=1280;Issues=1422;Projects=15;Statuses=18")),
         // The poll sends the same statements and returns the same rows at both sizes, and whatever stands
         // in review: BoardHealthReadCostTests holds that apart. It loads Issues end to end once, in the
         // priority tree (HA-2790); the strip's rows, the column normals and the wait history are cut
@@ -237,11 +238,11 @@ public class ReportReadCostTests
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=6428;LegacyRunners=3;Projects=50;RunnerStates=27;Statuses=30"),
-            new(57, 14, 5137, 2648, "Comments=1941;IssueEvents=2607;Issues=6428;LegacyRunners=3;Projects=198;RunnerStates=3;Statuses=30")),
+            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=6834;LegacyRunners=3;Projects=57;RunnerStates=27;Statuses=30"),
+            new(57, 14, 5137, 2648, "Comments=1941;IssueEvents=2607;Issues=6834;LegacyRunners=3;Projects=205;RunnerStates=3;Statuses=30")),
         ["GET /api/board/health?project"] = (
-            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=6835;LegacyRunners=3;Projects=56;RunnerStates=27;Statuses=30"),
-            new(61, 15, 5101, 2598, "Comments=1941;IssueEvents=2651;Issues=6835;LegacyRunners=3;Projects=203;RunnerStates=3;Statuses=30")),
+            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=7241;LegacyRunners=3;Projects=63;RunnerStates=27;Statuses=30"),
+            new(61, 15, 5101, 2598, "Comments=1941;IssueEvents=2651;Issues=7241;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=30")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too

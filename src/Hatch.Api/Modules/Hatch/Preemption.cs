@@ -122,7 +122,7 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
     /// </remarks>
     private async Task<bool> AnyOpenEmergencyAsync(CancellationToken ct)
     {
-        var rows = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+        var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(i => i.Priority == PriorityLevels.Emergency)
             .Select(i => new { i.Id, Open = !i.Status!.IsTerminal && !i.Status.IsDeferred })
             .ToListAsync(ct);
@@ -135,7 +135,7 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
 
         while (frontier.Count > 0)
         {
-            var below = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            var below = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(i => i.ParentId != null && frontier.Contains(i.ParentId.Value))
                 .Select(i => new { i.Id, Open = !i.Status!.IsTerminal && !i.Status.IsDeferred })
                 .ToListAsync(ct);

@@ -161,7 +161,7 @@ public sealed class ColumnNormals
     }
 
     private static async Task<List<TimelineReport.Row>> ReadAsync(HatchContext db, CancellationToken ct) =>
-        (await db.Issues.IgnoreQueryFilters().AsNoTracking()
+        (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Select(i => new
                 {
                     i.Id,

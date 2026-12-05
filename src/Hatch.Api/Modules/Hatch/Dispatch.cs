@@ -259,7 +259,7 @@ public sealed class Dispatch(
             if (!IssueKey.TryParse(ancestorKey, out var ancestorProject, out var ancestorNumber))
                 return Scan.Refused($"there is no {ancestorKey}");
 
-            var ancestorId = await db.Issues.WithKey(ancestorProject, ancestorNumber)
+            var ancestorId = await db.Issues.BoardsOnly().WithKey(ancestorProject, ancestorNumber)
                 .Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
             if (ancestorId is null) return Scan.Refused($"there is no {ancestorKey}");
 
@@ -707,7 +707,7 @@ public sealed class Dispatch(
         // sentence naming that rather than dropped before it is judged.
         var walkable = statuses.Where(s => Columns.Target(statuses, s) is not null).Select(s => s.Id).ToList();
 
-        var query = db.Issues.Where(i => walkable.Contains(i.StatusId));
+        var query = db.Issues.BoardsOnly().Where(i => walkable.Contains(i.StatusId));
         if (scope is not null) query = query.Where(i => scope.Contains(i.Id));
 
         // A peer's own scope, narrowing candidates and nothing else - as
@@ -1863,7 +1863,7 @@ public sealed class Dispatch(
         var statuses = await OrderedStatusesAsync(ct);
         if (Columns.Merges(statuses) is not { } merges) return [];
 
-        var inTrain = await db.Issues.AsNoTracking()
+        var inTrain = await db.Issues.BoardsOnly().AsNoTracking()
             .Where(i => i.StatusId == merges.Id)
             .OrderBy(i => i.Rank).ThenBy(i => i.Id)
             .Include(i => i.Project).ThenInclude(p => p!.Repositories)
@@ -5052,7 +5052,7 @@ public sealed class PriorityTree
     /// across a line and say nothing about why.
     /// </param>
     public static Task<PriorityTree> ForAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, bool ignoreFilters = false) =>
-        ForAsync(db, actors, ct, ignoreFilters, visible: null);
+        ForAsync(db, actors, ct, ignoreFilters, visible: null, boardsOnly: ignoreFilters);
 
     /// <summary>
     /// The tree a display path reads: every project, so a level that came from
@@ -5065,18 +5065,27 @@ public sealed class PriorityTree
     /// </summary>
     public static async Task<PriorityTree> ForReaderAsync(HatchContext db, IActorDirectory actors, CancellationToken ct)
     {
-        return await ForAsync(db, actors, ct, ignoreFilters: true, await VisibleIdsAsync(db, ct));
+        return await ForAsync(db, actors, ct, ignoreFilters: true, await VisibleIdsAsync(db, ct), boardsOnly: false);
     }
 
-    private static async Task<PriorityTree> ForAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, bool ignoreFilters, HashSet<long>? visible)
+    private static async Task<PriorityTree> ForAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, bool ignoreFilters, HashSet<long>? visible, bool boardsOnly)
     {
         // The one funnel every build passes through, scan or not, so it is
         // counted here and nowhere else. Outside a scan the tag is the route.
         ScanTally.Current?.RecordTreeBuild();
         ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
 
+        // A build that reads past the caller's scope is board-only unless the
+        // reader asks for lists: the dispatcher and every count pass over the
+        // issues of a list, while a display path keeps them so a list issue shown
+        // to a caller whose scope names it finds itself in the tree.
         var issues = ignoreFilters ? db.Issues.IgnoreQueryFilters() : db.Issues;
         var omissions = ignoreFilters ? db.RunnerOmissions.IgnoreQueryFilters() : db.RunnerOmissions;
+        if (boardsOnly)
+        {
+            issues = issues.BoardsOnly();
+            omissions = omissions.BoardsOnly();
+        }
 
         // (Rank, Id): board order, kept on _order below so a caller that used
         // to read Issues a second time purely for that order - the claim
@@ -5749,7 +5758,7 @@ public sealed class DependencyGate
         // an unchanged board.
         // Every edge in the house: a blocker in a project the caller cannot see
         // still blocks. What leaves is an id and a key, as before.
-        var unmet = await db.Dependencies.IgnoreQueryFilters().AsNoTracking()
+        var unmet = await db.Dependencies.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(d => !terminal.Contains(d.DependsOn!.StatusId))
             .OrderBy(d => d.DependsOn!.Project!.Key).ThenBy(d => d.DependsOn!.Number)
             .Select(d => new { d.IssueId, d.DependsOnId, ProjectKey = d.DependsOn!.Project!.Key, d.DependsOn!.Number })
@@ -6033,7 +6042,7 @@ public sealed class FamilyGate
         var settled = new Dictionary<long, DateTimeOffset>();
         if (Columns.Implementation(statuses) is not { } implementation) return settled;
 
-        var passes = (await db.WorkLog.IgnoreQueryFilters().AsNoTracking()
+        var passes = (await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(w => w.IssueType == "ambition" && w.Outcome == ClaimOutcomes.Worked && w.QuestionId == null && w.ChangeEventId == null
                     && w.PlaybookFromStatusId == implementation.Id && w.PlaybookToStatusId == implementation.Id)
                 .GroupBy(w => w.IssueId)
@@ -6059,7 +6068,7 @@ public sealed class FamilyGate
             EfHatchIssueEvent.StatusChanged, EfHatchIssueEvent.WipLimitChanged, EfHatchIssueEvent.BudgetChanged,
             EfHatchIssueEvent.CapabilityAdded, EfHatchIssueEvent.CapabilityEdited, EfHatchIssueEvent.CapabilityRemoved,
         };
-        var events = await db.IssueEvents.IgnoreQueryFilters().AsNoTracking()
+        var events = await db.IssueEvents.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(e => e.At > since && ids.Contains(e.IssueId) && kinds.Contains(e.Kind))
             .Select(e => new { e.IssueId, e.Kind, e.Payload, e.At })
             .ToListAsync(ct);
