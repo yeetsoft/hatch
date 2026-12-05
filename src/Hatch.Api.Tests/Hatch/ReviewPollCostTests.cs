@@ -371,7 +371,6 @@ public class ReviewPollCostTests
 
         // Statistics for the planner, so the plan is the same every run.
         await db.Database.ExecuteSqlRawAsync("VACUUM (ANALYZE)");
-        await ReadCounter.FlushAsync(db.Database.GetDbConnection());
 
         return connectionString;
 

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -589,19 +590,109 @@ public class ReportReadCostTests
         Assert.Equal("Projects=3", measured.Cost.Read);
     }
 
+    /// <summary>
+    /// A second connection reads the table while the call is being measured, and publishes what it
+    /// read before the call ends. Those rows are not the call's (HA-3098).
+    /// </summary>
+    [SkippableFact]
+    public async Task TheCounter_IgnoresWhatAnotherConnectionReads()
+    {
+        var connectionString = await PrepareThreeProjectsAsync();
+
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            await db.Projects.AsNoTracking().ToListAsync();
+
+            await using var other = new NpgsqlConnection(connectionString);
+            await other.OpenAsync();
+            await SendAsync(other, $"SELECT count(*) FROM \"{HatchContext.Schema}\".\"Projects\"");
+            await SendAsync(other, "SELECT pg_stat_force_next_flush()");
+        });
+
+        Assert.Equal("Projects=3", measured.Cost.Read);
+        Assert.Equal(1, measured.Cost.Statements);
+    }
+
+    /// <summary>
+    /// The measured connection read the table itself, just before the call. Postgres publishes a
+    /// connection's reads at most once a second, so the connection still holds those rows as
+    /// unpublished when the call begins. They are not the call's either (HA-3098).
+    ///
+    /// <para>On a machine that stalls for a second between the read and the call, Postgres
+    /// publishes the read first and the call starts from nothing: the test then passes without
+    /// having shown anything, and is never red for it.</para>
+    /// </summary>
+    [SkippableFact]
+    public async Task TheCounter_IgnoresWhatItsOwnConnectionReadBeforeTheCall()
+    {
+        // A connection string nothing else uses has a pool of its own, which holds one connection
+        // by the time the call is measured: the one that read first.
+        var connectionString = await PrepareThreeProjectsAsync() + ";Application Name=the connection that read first";
+
+        int readFirst;
+        await using (var earlier = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options))
+        {
+            await earlier.Database.OpenConnectionAsync();
+            var connection = (NpgsqlConnection)earlier.Database.GetDbConnection();
+            readFirst = connection.ProcessID;
+
+            // Published now, so nothing this connection reads is published for the next second.
+            await SendAsync(connection, "SELECT pg_stat_force_next_flush()");
+            await earlier.Projects.AsNoTracking().ToListAsync();
+        }
+
+        var measuredOn = 0;
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            measuredOn = ((NpgsqlConnection)db.Database.GetDbConnection()).ProcessID;
+            await db.Projects.AsNoTracking().ToListAsync();
+        });
+
+        Assert.True(
+            readFirst == measuredOn,
+            $"the call was measured on backend {measuredOn} and the earlier read was made on backend {readFirst} - " +
+            "the pool did not hand the same connection back, so this run shows nothing about the counter");
+        Assert.Equal("Projects=3", measured.Cost.Read);
+    }
+
+    /// <summary>
+    /// Postgres is told to run the read in a parallel worker, which counts the rows it reads in a
+    /// backend of its own. The counter keeps workers off while it measures, so the rows are read,
+    /// and counted, on the measured connection all the same.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheCounter_CountsAReadPostgresWouldHaveHandedToAWorker()
+    {
+        var connectionString = await PrepareThreeProjectsAsync();
+
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            await SendAsync((NpgsqlConnection)db.Database.GetDbConnection(), "SET LOCAL debug_parallel_query = on");
+            await db.Projects.AsNoTracking().ToListAsync();
+        });
+
+        Assert.Equal("Projects=3", measured.Cost.Read);
+    }
+
+    /// <summary>One statement on a connection, sent outside Entity Framework, so the counter's interceptor does not see it.</summary>
+    private static async Task SendAsync(NpgsqlConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteScalarAsync();
+    }
+
     private static async Task<string> PrepareThreeProjectsAsync()
     {
         Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres.");
 
         var connectionString = await HatchDatabase.PrepareAsync();
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
-        await db.Database.OpenConnectionAsync();
         db.Projects.AddRange(
             new EfHatchProject { Key = "ONE", Name = "one", CreatedAt = Now },
             new EfHatchProject { Key = "TWO", Name = "two", CreatedAt = Now },
             new EfHatchProject { Key = "THR", Name = "three", CreatedAt = Now });
         await db.SaveChangesAsync();
-        await ReadCounter.FlushAsync(db.Database.GetDbConnection());
         return connectionString;
     }
 
