@@ -28,6 +28,7 @@ COPY src/Hatch.Web/package.json src/Hatch.Web/package-lock.json src/Hatch.Web/
 COPY src/Hatch.Web/apps/auth/package.json src/Hatch.Web/apps/auth/
 COPY src/Hatch.Web/apps/chrome/package.json src/Hatch.Web/apps/chrome/
 COPY src/Hatch.Web/apps/hatch/package.json src/Hatch.Web/apps/hatch/
+COPY src/Hatch.Web/apps/peck/package.json src/Hatch.Web/apps/peck/
 # The shared package is a workspace too: `npm ci` reads the lockfile, finds a
 # link: entry for it, and fails outright if this package.json is not on disk.
 # It has no build script, so `--workspaces --if-present` below skips it and the
@@ -82,7 +83,7 @@ ARG HATCH_SEQUENCE
 # The Playwright driver is then moved out of the publish output to /driver, so
 # the runtime stage can install Chromium from it ahead of the code copy: see
 # "Chromium" below.
-RUN dotnet publish src/Hatch.Api/Hatch.Api.csproj -c Release -o out -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SourceRevisionId=$HATCH_REVISION -p:HatchSequence=$HATCH_SEQUENCE \
+RUN dotnet publish src/Hatch.Api/Hatch.Api.csproj -c Release -o out -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true -p:SourceRevisionId=$HATCH_REVISION -p:HatchSequence=$HATCH_SEQUENCE \
  && mv out/.playwright /driver
 
 # The runner, one self-contained binary per platform this house supports, so a
@@ -248,8 +249,8 @@ RUN node=$(ls .playwright/node/*/node) || exit 1; \
 COPY --from=build-env /App/out .
 # The four platform binaries RunnerController serves. Beside wwwroot/apps
 # rather than inside it: the static file handlers in Program.cs mount
-# wwwroot/apps at /apps, wwwroot/apps/hatch at the root and wwwroot/apps/auth
-# at /auth, and nothing else,
+# wwwroot/apps at /apps, wwwroot/apps/hatch at the root, wwwroot/apps/auth
+# at /auth and wwwroot/apps/peck at /peck, and nothing else,
 # so this directory is reachable only through the controller - which is what
 # keeps the download behind RunnerController's own guard: a person at a
 # browser or a runner's own API key, and nobody else. See AERIE-935.

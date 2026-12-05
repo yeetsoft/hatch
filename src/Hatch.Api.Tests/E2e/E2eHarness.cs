@@ -196,6 +196,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public static string BundleIndex() =>
         Path.Combine(WebRoot(), "apps", "hatch", "index.html");
 
+    /// <summary>Peck's page; absent until `npm run build -w apps/peck` has run.</summary>
+    public static string PeckBundleIndex() =>
+        Path.Combine(WebRoot(), "apps", "peck", "index.html");
+
     /// <summary>The standalone bar apps/chrome builds for Swagger UI; absent until `npm run build -w apps/chrome` has run.</summary>
     public static string ChromeBundle() =>
         Path.Combine(WebRoot(), "apps", "chrome", "topbar.js");

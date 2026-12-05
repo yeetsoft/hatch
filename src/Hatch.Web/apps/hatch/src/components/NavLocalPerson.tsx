@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { signOut } from '../api/client';
 import { describeMe } from '../lib/me';
-import { SIGN_IN_PATH, signInHref } from '../lib/signIn';
+import { SIGN_IN_PATH, signInHref } from '@hatch/ui/signIn';
 import { useMe } from '../lib/useMe';
 
 /**

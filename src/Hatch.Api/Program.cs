@@ -403,6 +403,13 @@ opt.AddRedirect(@"^apps/design/+([^/\\].*)$", "/design/$1", StatusCodes.Status30
 opt.AddRedirect("^apps/auth/?$", "/auth/", StatusCodes.Status301MovedPermanently);
 opt.AddRedirect("^apps/auth/(.*)$", "/auth/$1", StatusCodes.Status301MovedPermanently);
 opt.AddRedirect("^auth$", "auth/", StatusCodes.Status301MovedPermanently);
+// Peck lives at /peck/, with the same three shapes as the sign-in shell's rules
+// above and for the same reasons: the bundle's directory is still reachable
+// under /apps, and a sub-mount never adds its own slash. The capture follows a
+// literal `/peck/`, so it cannot become a `//` host either.
+opt.AddRedirect("^apps/peck/?$", "/peck/", StatusCodes.Status301MovedPermanently);
+opt.AddRedirect("^apps/peck/(.*)$", "/peck/$1", StatusCodes.Status301MovedPermanently);
+opt.AddRedirect("^peck$", "peck/", StatusCodes.Status301MovedPermanently);
 app.UseRewriter(opt);
 
 // The wall. After UseForwardedHeaders because a refusal logs the client IP,
@@ -426,9 +433,9 @@ app.UseMiddleware<AdminAppMiddleware>();
 // AuthController is already resolved by the time this runs.
 app.UseRateLimiter();
 
-// What the /apps mount, the board's own mount, the sign-in shell's mount and
-// the fallbacks below all serve through, so the three rules below are written
-// once: .webmanifest
+// What the /apps mount, the board's own mount, the sign-in shell's and Peck's
+// mounts and the fallbacks below all serve through, so the rules below are
+// written once: .webmanifest
 // named correctly (absent from FileExtensionContentTypeProvider's own mapping
 // table, checked directly against the installed shared framework's
 // Microsoft.AspNetCore.StaticFiles.dll, not assumed - without this a
@@ -505,6 +512,20 @@ if (Directory.Exists(authPath))
     app.UseStaticFiles(authOptions);
 }
 
+// Peck, at /peck, mounted the way the sign-in shell is. Unlike the shell it is
+// behind the wall with no rule of its own: it is a document request like any
+// other, so a signed-out browser is sent to sign in and a key gets a 404.
+var peckPath = Path.Combine(appsPath, "peck");
+PhysicalFileProvider? peck = null;
+if (Directory.Exists(peckPath))
+{
+    peck = new PhysicalFileProvider(peckPath);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = peck, RequestPath = "/peck" });
+    var peckOptions = BoardFileOptions(peck);
+    peckOptions.RequestPath = "/peck";
+    app.UseStaticFiles(peckOptions);
+}
+
 app.UseAuthorization();
 app.MapControllers();
 // An unrouted /api/* answers 404, not the board's index.html: without this,
@@ -540,6 +561,17 @@ if (board is not null)
 if (authShell is not null)
 {
     app.MapFallbackToFile("/auth/{*path:nonfile}", "index.html", BoardFileOptions(authShell));
+}
+
+if (peck is not null)
+{
+    app.MapFallbackToFile("/peck/{*path:nonfile}", "index.html", BoardFileOptions(peck));
+}
+else
+{
+    // A build without Peck answers 404 under /peck, rather than letting the
+    // board's catch-all fallback answer a Peck address with the board.
+    app.Map("/peck/{**rest}", () => Results.NotFound());
 }
 
 app.UseSwagger();

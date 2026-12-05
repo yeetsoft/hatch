@@ -87,7 +87,8 @@ internal sealed class WalledHost : IAsyncDisposable
     /// <summary>A user whose scope is <c>all</c>.</summary>
     public WalledPerson All { get; }
 
-    public static async Task<WalledHost> StartAsync(Deadline deadline, CapturedLogs logs)
+    /// <param name="webRoot">The directory the host serves bundles out of, for a case about a page rather than a route. Left out, it serves none.</param>
+    public static async Task<WalledHost> StartAsync(Deadline deadline, CapturedLogs logs, string? webRoot = null)
     {
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
 
@@ -105,7 +106,7 @@ internal sealed class WalledHost : IAsyncDisposable
 
             // The report PDF route would need a browser, which not every machine has; its file is
             // answered as the text of the report it would print, so a body check reads what a file carries.
-            factory = new MinimalFactory(hatch, quartz, logs, walled: true, services: services =>
+            factory = new MinimalFactory(hatch, quartz, logs, webRoot, walled: true, services: services =>
             {
                 services.RemoveAll<IReportPrinter>();
                 services.AddSingleton<IReportPrinter, SerializingReportPrinter>();
@@ -286,6 +287,9 @@ internal sealed class WalledHost : IAsyncDisposable
         client.DefaultRequestHeaders.Add("Sec-Fetch-Mode", "cors");
         return client;
     }
+
+    /// <summary>A client that presents nothing at all: a browser nobody has signed in.</summary>
+    public Task<HttpClient> AsNobodyAsync() => NewClientAsync();
 
     /// <summary>Mints a key, owned by <paramref name="owner"/> or by nobody.</summary>
     public async Task<WalledKey> MintKeyAsync(string name, WalledPerson? owner)

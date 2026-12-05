@@ -2,7 +2,7 @@ import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/cons
 import { HttpError, refusalSentence } from '../lib/errors';
 import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
-import { handledRefusal } from '../lib/signIn';
+import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
   ActivityReport,
