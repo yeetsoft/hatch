@@ -1,3 +1,4 @@
+import type { QueuedChange } from './changes';
 import type { KeptList, Owner, PersistAnswer } from './types';
 
 export const DB_NAME = 'peck';
@@ -13,6 +14,10 @@ export const STEPS: Step[] = [
   (db) => {
     db.createObjectStore('lists', { keyPath: 'key' });
     db.createObjectStore('meta');
+  },
+  // The queue of changes. The database numbers them, so their order holds across windows.
+  (db) => {
+    db.createObjectStore('changes', { keyPath: 'seq', autoIncrement: true });
   },
 ];
 
@@ -32,12 +37,32 @@ export type Commit = {
   owner?: Owner;
 };
 
+/** The copy and the queue as they stood at one moment. */
+export type Held = {
+  lists: KeptList[];
+  /** In the order made. */
+  changes: QueuedChange[];
+  owner: Owner | undefined;
+};
+
+/** A change before the database has numbered it. */
+export type NewChange = QueuedChange extends infer C ? (C extends QueuedChange ? Omit<C, 'seq'> : never) : never;
+
 export type KeepDb = {
   readLists(): Promise<KeptList[]>;
   readList(key: string): Promise<KeptList | undefined>;
   readMeta<K extends keyof MetaValues>(name: K): Promise<MetaValues[K] | undefined>;
   writeMeta<K extends keyof MetaValues>(name: K, value: MetaValues[K]): Promise<void>;
   commit(changes: Commit): Promise<void>;
+  /** The waiting changes, in the order made. */
+  readChanges(): Promise<QueuedChange[]>;
+  readHeld(): Promise<Held>;
+  /**
+   * Puts one change on the end of the queue. `make` is given what is held in the
+   * same transaction that writes, so nothing in this window or another can change
+   * it in between. What `make` throws is thrown here, and nothing is written.
+   */
+  addChange(make: (held: Held) => NewChange): Promise<QueuedChange>;
   close(): void;
 };
 
@@ -78,8 +103,12 @@ function wrap(db: IDBDatabase): KeepDb {
     readLists: () => read(db, 'lists', (store) => store.getAll()).then((rows) => (rows as KeptList[]).sort(byKey)),
     readList: (key) => read(db, 'lists', (store) => store.get(key)) as Promise<KeptList | undefined>,
     readMeta: (name) => read(db, 'meta', (store) => store.get(name)) as Promise<never>,
-    writeMeta: (name, value) => write(db, (_, meta) => void meta.put(value, name)),
-    commit: (changes) => write(db, (lists, meta) => apply(changes, lists, meta)),
+    writeMeta: (name, value) => write(db, ['meta'], (store) => void store('meta').put(value, name)),
+    // Never the queue: a refresh replaces Hatch's answer and leaves what waits alone.
+    commit: (changes) => write(db, ['lists', 'meta'], (store) => apply(changes, store('lists'), store('meta'))),
+    readChanges: () => read(db, 'changes', (store) => store.getAll()) as Promise<QueuedChange[]>,
+    readHeld: () => readHeld(db),
+    addChange: (make) => addChange(db, make),
     close: () => db.close(),
   };
 }
@@ -108,7 +137,11 @@ function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore) {
   }
 }
 
-function read(db: IDBDatabase, store: 'lists' | 'meta', ask: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
+type StoreName = 'lists' | 'meta' | 'changes';
+
+const EVERY_STORE: StoreName[] = ['lists', 'meta', 'changes'];
+
+function read(db: IDBDatabase, store: StoreName, ask: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(store, 'readonly');
     const request = ask(transaction.objectStore(store));
@@ -118,15 +151,62 @@ function read(db: IDBDatabase, store: 'lists' | 'meta', ask: (store: IDBObjectSt
   });
 }
 
-/** One `readwrite` transaction over both stores: it all lands, or none of it does. */
-function write(db: IDBDatabase, work: (lists: IDBObjectStore, meta: IDBObjectStore) => void): Promise<void> {
+/** Asks for everything held; `then` runs inside the transaction, once all of it has answered. */
+function gather(transaction: IDBTransaction, then: (held: Held) => void) {
+  const lists = transaction.objectStore('lists').getAll();
+  const changes = transaction.objectStore('changes').getAll();
+  const owner = transaction.objectStore('meta').get('owner');
+  // Requests answer in the order made, so when the last one does the others are done.
+  owner.onsuccess = () =>
+    then({
+      lists: (lists.result as KeptList[]).sort(byKey),
+      changes: changes.result as QueuedChange[],
+      owner: owner.result as Owner | undefined,
+    });
+}
+
+function readHeld(db: IDBDatabase): Promise<Held> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(['lists', 'meta'], 'readwrite');
+    const transaction = db.transaction(EVERY_STORE, 'readonly');
+    let held: Held;
+    gather(transaction, (found) => (held = found));
+    transaction.oncomplete = () => resolve(held);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB read was aborted'));
+  });
+}
+
+function addChange(db: IDBDatabase, make: (held: Held) => NewChange): Promise<QueuedChange> {
+  return new Promise((resolve, reject) => {
+    // `strict`: a change is on the phone's disk before anybody is told it is kept.
+    const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
+    let added: QueuedChange;
+    let refused: unknown;
+    gather(transaction, (held) => {
+      try {
+        const change = make(held);
+        const request = transaction.objectStore('changes').add(change);
+        request.onsuccess = () => (added = { ...change, seq: request.result as number } as QueuedChange);
+      } catch (error) {
+        refused = error;
+        transaction.abort();
+      }
+    });
+    transaction.oncomplete = () => resolve(added);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(refused ?? transaction.error ?? new Error('IndexedDB write was aborted'));
+  });
+}
+
+/** One `readwrite` transaction over the stores named: it all lands, or none of it does. */
+function write(db: IDBDatabase, stores: StoreName[], work: (store: (name: StoreName) => IDBObjectStore) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(stores, 'readwrite');
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write was aborted'));
     try {
-      work(transaction.objectStore('lists'), transaction.objectStore('meta'));
+      work((name) => transaction.objectStore(name));
     } catch (error) {
       transaction.abort();
       reject(error);

@@ -110,7 +110,36 @@ keeps what is there. Peck asks the browser once to keep its storage, so it is
 not cleared when the phone is short of room, and remembers the answer. The
 browser may say no.
 
-Nothing writes to a list yet: changing, and sending changes, come later.
+## What Peck keeps of your changes
+
+A change is saved on the phone the moment it is made, with or without signal,
+and is still there after Peck is closed, the phone restarts or a new version of
+Peck arrives. No screen makes a change yet, and none is sent to Hatch yet: both
+come later.
+
+The changes are the ones [Hatch takes as a
+queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
+specification, due date, asker or source; done, dropped and open again; a
+comment; a place in the rank; a move of your today line; and filing a ticket
+from a todo. Peck keeps them in the same database as the lists, in the order
+you made them. Each has an id and a time made on the phone, and says what each
+field it changes held when you last saw it.
+
+What Peck shows is Hatch's last answer with your waiting changes laid over it,
+so a change shows at once. A later look replaces Hatch's answer only: your
+waiting changes are laid over the new one, and nothing you did goes back. A
+change to a todo that Hatch no longer sends is kept, and shows nothing.
+
+- A todo made on the phone has no key until it is sent. It can be listed,
+  opened and changed like any other.
+- A ticket filed from a todo is not filed until the change is sent.
+- A todo can be given to somebody only as it is made. The queue has no change
+  of assignee.
+- The kept lists hold no notes and no specification. A change to either is kept
+  but not shown, and says nothing of what the field held, so Hatch will not
+  see that somebody else changed it first.
+
+Two Peck windows on one phone see each other's changes without a reload.
 
 ## Turn it off and on
 

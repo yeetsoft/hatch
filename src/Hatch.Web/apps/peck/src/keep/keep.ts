@@ -1,7 +1,11 @@
 import { createApi } from './api';
-import { openKeepDb, STEPS, type KeepDb } from './db';
+import { waitingFor, type ChangeInput, type QueuedChange, type Waiting } from './changes';
+import { openKeepDb, STEPS, type Held, type KeepDb } from './db';
+import { lay } from './overlay';
+import { prepare } from './prepare';
 import { createRefresh } from './refresh';
-import type { Failure, KeptList, Status } from './types';
+import type { Failure, KeptList, ShownList, Status } from './types';
+import { newId } from './uuid';
 
 export type KeepDeps = {
   fetch: typeof globalThis.fetch;
@@ -9,6 +13,16 @@ export type KeepDeps = {
   /** `navigator.storage`; absent where the browser has none. */
   storage?: Pick<StorageManager, 'persist'> | undefined;
   now: () => Date;
+  /** The id of a new change; a UUID. */
+  newId?: () => string;
+  /** Opens the line to Peck's other windows, when first wanted; answers nothing where the browser has none. */
+  channel?: () => KeepChannel | undefined;
+};
+
+/** What `keep/` needs of a `BroadcastChannel`: what one window posts, every other one hears. */
+export type KeepChannel = {
+  postMessage(message: unknown): void;
+  addEventListener(type: 'message', listener: () => void): void;
 };
 
 /** The parts of a page that say when to look again. `window` fits. */
@@ -22,8 +36,9 @@ export type KeepPage = {
 export const REFRESH_EVERY_MS = 60_000;
 
 /**
- * The phone's copy of every list the person is in. Screens read it here and are
- * told when it changes; nothing else in Peck calls Hatch.
+ * The phone's copy of every list the person is in, and the queue of changes
+ * waiting to be sent. Screens read both here, make every change here, and are
+ * told when either moves; nothing else in Peck calls Hatch or writes to the database.
  */
 export function createKeep(deps: KeepDeps) {
   const { now } = deps;
@@ -49,6 +64,45 @@ export function createKeep(deps: KeepDeps) {
     for (const listener of [...listeners]) listener();
   }
 
+  // Opened once, and not when this is made, so a test or a build step that imports it holds nothing open.
+  let line: { channel: KeepChannel | undefined } | null = null;
+  function otherWindows(): KeepChannel | undefined {
+    if (!line) {
+      line = { channel: deps.channel?.() };
+      line.channel?.addEventListener('message', notify);
+    }
+    return line.channel;
+  }
+
+  const shown = (row: KeptList, held: Held): ShownList => ({ ...row, full: lay(row.full, held.changes, held.owner) });
+
+  async function shownLists(): Promise<ShownList[]> {
+    const held = await (await db()).readHeld();
+    return held.lists.map((row) => shown(row, held));
+  }
+
+  async function shownList(key: string): Promise<ShownList | undefined> {
+    return (await shownLists()).find((list) => list.key === key);
+  }
+
+  /**
+   * The one way Peck changes anything. The change is saved on the phone before
+   * this answers, and what a screen reads shows it from then on. A change naming
+   * a list or a todo the phone does not hold is refused, and nothing is saved.
+   */
+  async function change(input: ChangeInput): Promise<QueuedChange> {
+    const added = await (await db()).addChange((held) => ({
+      ...prepare(input, held.lists.map((row) => shown(row, held))),
+      id: (deps.newId ?? newId)(),
+      madeAt: now().getTime(),
+    }));
+    notify();
+    otherWindows()?.postMessage('changed');
+    return added;
+  }
+
+  const readChanges = async (): Promise<QueuedChange[]> => (await db()).readChanges();
+
   /** Asks the browser once to keep Peck's storage, and remembers what it said. */
   async function askToPersist() {
     const storage = deps.storage;
@@ -72,6 +126,7 @@ export function createKeep(deps: KeepDeps) {
 
   /** Looks now, and again when Peck comes back to the front, signal returns, and every minute while in front. */
   function start(page: KeepPage): () => void {
+    otherWindows();
     const look = () => void refresh();
     const seen = () => {
       if (page.document.visibilityState === 'visible') look();
@@ -90,13 +145,26 @@ export function createKeep(deps: KeepDeps) {
   }
 
   return {
+    /** Hatch's last answer alone, with nothing that waits laid over it. A screen reads `shownLists`. */
     readLists: async (): Promise<KeptList[]> => (await db()).readLists(),
+    /** Hatch's last answer for one list, alone. A screen reads `shownList`. */
     readList: async (key: string): Promise<KeptList | undefined> => (await db()).readList(key),
+    /** Every list as a screen shows it. */
+    shownLists,
+    shownList,
+    change,
+    /** The changes waiting to be sent, in the order made. */
+    readChanges,
+    /** What waits for one todo, named by its key or, for one made here, its id. */
+    waitingOn: async (todo: string): Promise<Waiting> => waitingFor(todo, await readChanges()),
+    /** How many changes wait, in every list. */
+    waitingCount: async (): Promise<number> => (await readChanges()).length,
     status: (): Status => status,
     refresh,
-    /** Moves on every commit and every status change; the snapshot of `useSyncExternalStore`. */
+    /** Moves on every commit, every status change and every change made, here or in another window; the snapshot of `useSyncExternalStore`. */
     version: (): number => version,
     subscribe(listener: () => void): () => void {
+      otherWindows();
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },

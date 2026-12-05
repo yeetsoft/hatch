@@ -1,0 +1,167 @@
+/**
+ * What a screen reads: Hatch's last answer for a list with every waiting change
+ * laid over it, in the order made. Each change does to the copy what the route
+ * will do when it arrives. Nothing here writes, and what it is given is left as
+ * it was.
+ */
+
+import type { AskedByValue, QueuedChange, SourceValue } from './changes';
+import type { ListFull, Owner, ShownList, ShownTodo, TodoFull } from './types';
+
+export function lay(full: ListFull, changes: QueuedChange[], owner: Owner | undefined): ShownList['full'] {
+  const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
+  for (const change of changes) {
+    if (change.list === shown.key) apply(shown, change, owner);
+  }
+  return shown;
+}
+
+/** The todo of that key, open or closed. */
+export const findTodo = (full: ShownList['full'], key: string): ShownTodo | undefined =>
+  full.open.find((todo) => todo.key === key) ?? full.closed.find((todo) => todo.key === key);
+
+/** Changes `shown`, replacing rather than altering any todo in it. A change naming a todo that is not there does nothing. */
+function apply(shown: ShownList['full'], change: QueuedChange, owner: Owner | undefined) {
+  if (change.kind === 'make') {
+    shown.open.push(made(shown, change));
+    return;
+  }
+
+  if (change.kind === 'today') {
+    if (change.after === '') shown.todayAfterKey = null;
+    // Hatch takes a line only under an open, placed todo.
+    else if (shown.open.some((todo) => todo.key === change.after && !todo.inInbox)) shown.todayAfterKey = change.after;
+    return;
+  }
+
+  const todo = findTodo(shown, change.todo);
+  if (!todo) return;
+
+  switch (change.kind) {
+    case 'edit': {
+      const { title, dueAt, askedBy, source } = change.fields;
+      // The notes and the specification are not in a whole list, so there is nothing to lay them over.
+      replace(shown, {
+        ...todo,
+        // Hatch ignores a blank title.
+        ...(title?.to.trim() ? { title: title.to.trim() } : {}),
+        ...(dueAt ? { dueAt: dueAt.to.trim() || null } : {}),
+        ...(askedBy ? { askedBy: asker(shown, askedBy.to) } : {}),
+        ...(source ? { source: origin(source.to) } : {}),
+      });
+      return;
+    }
+
+    case 'state': {
+      if (todo.state === change.state) return;
+      if (change.state === 'open') reopen(shown, todo, change.afterKey, change.beforeKey);
+      else close(shown, todo, change.state, change.madeAt);
+      return;
+    }
+
+    case 'place': {
+      if (todo.state !== 'open') return;
+      stepUp(shown, todo.key);
+      shown.open = shown.open.filter((other) => other.key !== todo.key);
+      const at = between(shown.open, change.above, change.below) ?? 0;
+      shown.open.splice(at, 0, { ...todo, inInbox: false });
+      return;
+    }
+
+    case 'comment': {
+      const comment = {
+        // Never one of Hatch's own ids, which are positive.
+        id: -change.seq,
+        author: owner?.name ?? '',
+        body: change.body.trim(),
+        kind: '',
+        createdAt: iso(change.madeAt),
+      };
+      replace(shown, { ...todo, comments: [...todo.comments, comment] });
+      return;
+    }
+
+    case 'file':
+      replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
+      return;
+  }
+}
+
+/** A todo made on this phone: at the bottom, in the inbox, under the id of the change until Hatch gives it a key. */
+function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'make' }>): ShownTodo {
+  const { title, dueAt, assignee, askedBy, source } = change.fields;
+  const member = assignee && shown.members.find((one) => one.personId === assignee.id);
+  return {
+    key: change.id,
+    title: title.trim(),
+    state: 'open',
+    inInbox: true,
+    askedBy: askedBy ? asker(shown, askedBy) : null,
+    source: source ? origin(source) : null,
+    dueAt: dueAt?.trim() || null,
+    assignee: assignee ? { ...assignee, name: member?.name ?? '' } : null,
+    createdAt: iso(change.madeAt),
+    closedAt: null,
+    linkedTicket: null,
+    comments: [],
+    events: [],
+    madeHere: true,
+  };
+}
+
+function replace(shown: ShownList['full'], todo: ShownTodo) {
+  const swap = (other: ShownTodo) => (other.key === todo.key ? todo : other);
+  shown.open = shown.open.map(swap);
+  shown.closed = shown.closed.map(swap);
+}
+
+function close(shown: ShownList['full'], todo: ShownTodo, state: 'done' | 'dropped', at: number) {
+  stepUp(shown, todo.key);
+  shown.open = shown.open.filter((other) => other.key !== todo.key);
+  const closed: ShownTodo = { ...todo, state, inInbox: false, closedAt: state === 'done' ? iso(at) : null };
+  // Newest first.
+  shown.closed = [closed, ...shown.closed.filter((other) => other.key !== todo.key)];
+}
+
+/** Back between the neighbours named where either is still open and placed; else into the inbox, at the top. */
+function reopen(shown: ShownList['full'], todo: ShownTodo, afterKey?: string, beforeKey?: string) {
+  shown.closed = shown.closed.filter((other) => other.key !== todo.key);
+  const at = between(shown.open, afterKey ? [afterKey] : [], beforeKey ? [beforeKey] : []);
+  shown.open.splice(at ?? 0, 0, { ...todo, state: 'open', inInbox: at === null, closedAt: null });
+}
+
+/**
+ * Where a todo goes among `open`: after the first of `above` that is still open
+ * and placed, else before the first of `below` that is; null where none is.
+ */
+function between(open: ShownTodo[], above: string[], below: string[]): number | null {
+  const placed = (key: string) => open.findIndex((todo) => todo.key === key && !todo.inInbox);
+  const first = (keys: string[]) => keys.map(placed).find((index) => index >= 0);
+
+  const after = first(above);
+  if (after !== undefined) return after + 1;
+  return first(below) ?? null;
+}
+
+/** A today line under a todo that is leaving its place steps up to the placed todo above it, as Hatch moves it. */
+function stepUp(shown: ShownList['full'], key: string) {
+  if (shown.todayAfterKey !== key) return;
+  const index = shown.open.findIndex((todo) => todo.key === key);
+  shown.todayAfterKey = shown.open.slice(0, Math.max(index, 0)).findLast((todo) => !todo.inInbox)?.key ?? null;
+}
+
+const trimmed = (text: string | null | undefined): string | null => text?.trim() || null;
+
+/** As Hatch reads it: nothing in it is nobody, and a member picked without a name gives their own. */
+function asker(shown: ShownList['full'], value: AskedByValue): TodoFull['askedBy'] {
+  const personId = value.personId ?? null;
+  const name = trimmed(value.name) ?? shown.members.find((one) => one.personId === personId)?.name ?? null;
+  return name === null && personId === null ? null : { name: name ?? '', personId };
+}
+
+function origin(value: SourceValue): TodoFull['source'] {
+  const [kind, quote, link] = [trimmed(value.kind), trimmed(value.quote), trimmed(value.link)];
+  return kind === null && quote === null && link === null ? null : { kind: kind ?? '', quote, link };
+}
+
+const iso = (at: number): string => new Date(at).toISOString();

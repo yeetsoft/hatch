@@ -122,7 +122,7 @@ public class PeckKeepsListsTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Name);
             var kept = await WaitForTheListToBeKeptAsync(harness, deadline);
             output.WriteLine($"kept: {kept}");
-            Assert.Equal(1, kept.GetProperty("version").GetInt32());
+            Assert.Equal(2, kept.GetProperty("version").GetInt32());
             Assert.Equal(LocalCaller.DefaultName, kept.GetProperty("owner").GetProperty("name").GetString());
             var list = kept.GetProperty("lists").EnumerateArray().Single();
             Assert.Equal(ListKey, list.GetProperty("key").GetString());
