@@ -153,7 +153,7 @@ export function todoOf(change: QueuedChange): string | null {
   return change.kind === 'today' ? null : change.todo;
 }
 
-function whatOf(change: Exclude<QueuedChange, { kind: 'today' }>): What {
+export function whatOf(change: Exclude<QueuedChange, { kind: 'today' }>): What {
   switch (change.kind) {
     case 'make':
       return 'added';

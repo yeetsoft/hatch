@@ -8,7 +8,7 @@ import type { Failure } from './types';
 
 const AT = Date.UTC(2026, 11, 5, 9, 14);
 
-function setup(options: { persist?: () => Promise<boolean> | boolean; withStorage?: boolean } = {}) {
+function setup(options: { persist?: () => Promise<boolean> | boolean; withStorage?: boolean; newId?: () => string } = {}) {
   const hatch = createHatch();
   const factory = new IDBFactory();
   const clock = { at: AT };
@@ -18,6 +18,7 @@ function setup(options: { persist?: () => Promise<boolean> | boolean; withStorag
     indexedDB: factory,
     storage: options.withStorage === false ? undefined : { persist },
     now: () => new Date(clock.at),
+    newId: options.newId,
   });
   /** A second look at the same database, as another tab or a later session has. */
   const inspect = async () => {
@@ -555,5 +556,39 @@ describe('when it looks again', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(looks(hatch)).toBe(1);
+  });
+});
+
+describe('telling this window of the sender', () => {
+  it('calls a subscriber as the sender moves, and last when it is idle again', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1', ['One']);
+    await keep.refresh();
+    const states: string[] = [];
+    keep.subscribe(() => states.push(keep.sendState().state));
+
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
+    await vi.waitFor(() => expect(keep.sendState()).toMatchObject({ state: 'idle', gone: 1 }));
+
+    expect(states).toContain('sending');
+    expect(states.at(-1)).toBe('idle');
+  });
+});
+
+describe('what Hatch held back', () => {
+  it('lists a refused change from readAside, and nothing before one is refused', async () => {
+    let made = 0;
+    const { hatch, keep } = setup({ newId: () => `00000000-0000-4000-8000-00000000000${++made}` });
+    hatch.hold('AAA', 'a1', ['One']);
+    await keep.refresh();
+    expect(await keep.readAside()).toEqual([]);
+    hatch.changes.answer('00000000-0000-4000-8000-000000000001', { outcome: 'refused', reason: 'Not yours to change' });
+
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
+    await vi.waitFor(async () => expect(await keep.readAside()).toHaveLength(1));
+
+    const [aside] = await keep.readAside();
+    expect(aside.why).toEqual({ kind: 'refused', reason: 'Not yours to change' });
+    expect(aside.change).toMatchObject({ kind: 'comment', todo: 'AAA-1' });
   });
 });
