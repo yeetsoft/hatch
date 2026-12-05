@@ -960,7 +960,9 @@ public class AdminSurfaceTests
         // keyless runner's. See BackupController.PostBackupRun.
         "BackupController.PostBackupRun",
         "WipController.PutWip",
-        "AssigneeController.PutIssueAssignee",
+        // The assignee write left this list for the lists: it accepts a key only so that a key reads 404 for
+        // a todo, and refuses one itself - 403 key_not_accepted - for every issue a key can see. See
+        // AssigneeController.PutIssueAssignee and TheWrite_RefusesAKey_InTheActionRatherThanTheGate.
         "IssueExpediteController.PutIssuePriority",
         "IssueExpediteController.PutIssueExpedite",
 

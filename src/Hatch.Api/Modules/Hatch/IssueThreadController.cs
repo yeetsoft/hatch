@@ -24,9 +24,11 @@ public class IssueThreadController(
     ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
 {
     [HttpGet("comments")]
+    [TakesLists]
     public async Task<ActionResult<IReadOnlyList<CommentDto>>> GetComments(string key, CancellationToken ct)
     {
-        if (await IssueIdAsync(key, ct) is not { } issueId) return NotFound();
+        if (await IssueAsync(key, ct) is not { } found) return NotFound();
+        var issueId = found.Id;
 
         var comments = await db.Comments.AsNoTracking()
             .Where(c => c.IssueId == issueId)
@@ -60,9 +62,11 @@ public class IssueThreadController(
     /// question would be a session that had already been told to stop.
     /// </remarks>
     [HttpPost("comments")]
+    [TakesLists]
     public async Task<ActionResult<CommentDto>> AddComment(string key, CommentCreateRequest request, CancellationToken ct)
     {
-        if (await IssueIdAsync(key, ct) is not { } issueId) return NotFound();
+        if (await IssueAsync(key, ct) is not { } found) return NotFound();
+        var issueId = found.Id;
 
         var body = request.Body?.Trim();
         if (string.IsNullOrEmpty(body)) return BadRequest("a comment needs something in it");
@@ -77,6 +81,12 @@ public class IssueThreadController(
         var kind = request.Kind?.Trim() ?? EfHatchComment.Note;
         if (!EfHatchComment.IsValidKind(kind))
             return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", or nothing at all");
+
+        // A todo is a person's own list item. A question is the loop's - it blocks dispatch
+        // and is announced to a room - and so are an answer and a message, so a todo
+        // takes the plain note and nothing else, before anything is written.
+        if (found.Type == EfHatchIssue.Todo && kind != EfHatchComment.Note)
+            return BadRequest($"a comment on a todo is a plain note - a {kind} belongs to the work on a board issue");
 
         // An answer names its question; nothing else may. Checked rather than
         // ignored, because a client that sent both a note and an answersId has
@@ -241,9 +251,11 @@ public class IssueThreadController(
     /// question is almost always "what just happened to this".
     /// </summary>
     [HttpGet("events")]
+    [TakesLists]
     public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(string key, CancellationToken ct)
     {
-        if (await IssueIdAsync(key, ct) is not { } issueId) return NotFound();
+        if (await IssueAsync(key, ct) is not { } found) return NotFound();
+        var issueId = found.Id;
 
         var events = await db.IssueEvents.AsNoTracking()
             .Where(e => e.IssueId == issueId)
@@ -254,10 +266,11 @@ public class IssueThreadController(
         return events.Select(e => new IssueEventDto(e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At)).ToList();
     }
 
-    private async Task<long?> IssueIdAsync(string key, CancellationToken ct)
+    private async Task<(long Id, string Type)?> IssueAsync(string key, CancellationToken ct)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return null;
 
-        return await db.Issues.WithKey(projectKey, number).Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
+        var row = await db.Issues.WithKey(projectKey, number).Select(i => new { i.Id, i.Type }).FirstOrDefaultAsync(ct);
+        return row is null ? null : (row.Id, row.Type);
     }
 }

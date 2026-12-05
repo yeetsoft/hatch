@@ -1849,6 +1849,18 @@ public record ClaimHeartbeatRequest(
     string? UsageProbeOff = null);
 
 /// <summary>
+/// A todo to add to a list. Only the title is needed.
+/// </summary>
+/// <param name="Title">What is to be done. Required.</param>
+/// <param name="Description">More about it, in the person's own words. Optional.</param>
+/// <param name="DueAt">When it is due, a date or a date and time as an issue's is. Optional.</param>
+/// <param name="Assignee">
+/// Who it is given to, in the shape <c>PUT /api/issues/{key}/assignee</c> takes:
+/// <c>{ "kind": "person", "id": "..." }</c>. Optional, and always a member of the list.
+/// </param>
+public record TodoCreateRequest(string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee);
+
+/// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that
 /// column - the server decides both, so no client has to know what "the inbox"
 /// is called this week.

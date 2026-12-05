@@ -141,7 +141,7 @@ public class ReportsControllerConsumptionTests
 
         var result = await h.Reports.GetConsumption(null, null, "saga", null, ct: default);
 
-        Assert.Equal($"a type is {string.Join(", ", EfHatchIssue.Types)} or all - not \"saga\"", Refusal(result));
+        Assert.Equal($"a type is {string.Join(", ", EfHatchIssue.BoardTypes)} or all - not \"saga\"", Refusal(result));
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public class ReportsControllerConsumptionTests
 
         var result = await h.Reports.GetConsumptionCsv(null, null, "saga", null, ct: default);
 
-        Assert.Equal($"a type is {string.Join(", ", EfHatchIssue.Types)} or all - not \"saga\"", Refusal(result));
+        Assert.Equal($"a type is {string.Join(", ", EfHatchIssue.BoardTypes)} or all - not \"saga\"", Refusal(result));
     }
 
     [Fact]

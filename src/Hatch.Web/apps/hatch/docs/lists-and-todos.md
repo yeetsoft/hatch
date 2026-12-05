@@ -2,7 +2,7 @@
 title: Lists and todos
 section: Concepts
 order: 26
-summary: A list is a place with a name and a key, made by one person, who owns it and may share it. What it is, who sees it, how to make one and how to share it.
+summary: A list is a place with a name and a key, made by one person, who owns it and may share it, and holding todos. What it is, who sees it, how to make one, how to share it and what a todo is.
 ---
 
 A **list** is a place for work that belongs to one person, who may share it. It has a name and a key, the way a
@@ -90,6 +90,55 @@ offers it. A todo shares the board's columns, so two things on the **Statuses** 
 
 Each route is listed with its answers in the [API reference](api-reference#lists).
 
+## Todos
+
+A **todo** is one thing to do, on a list. A member adds one, and every member of the list can read it,
+edit it, comment on it and give it to another member. Nobody who is not a member sees it: to an
+admin who is not on the list, and to every key, a todo does not exist, and each route that names its
+key answers `404`, the same as for a key nobody minted.
+
+A todo is an issue of its own type, `todo`, so it has a key: the list's key and a number, such as
+`TODO-3`. It is made one way, `POST /api/lists/{key}/todos`:
+
+```
+{ "title": "Buy milk", "description": "From the shop", "dueAt": "2026-12-24", "assignee": { "kind": "person", "id": "..." } }
+```
+
+Only the title is needed. The todo takes the list's next number and stands at the bottom of the
+board's leftmost column that is neither done nor deferred. `POST /api/issues` refuses the type with a
+sentence, and a list's id is no project to file an issue on. `GET /api/lists/{key}/todos` answers the
+list's open todos, in the order they stand in.
+
+### What a member does with one
+
+- **Read and edit it.** `GET`, `PATCH` and `DELETE /api/issues/{key}` take a todo. A patch may change
+  its `title`, `description`, `specification` and `dueAt`.
+- **Comment on it.** A comment on a todo is a plain note. A question, an answer or a message is refused
+  with `400`: those belong to the loop's work on a board issue, and a question is announced to a Slack
+  room.
+- **Give it to a member.** `PUT /api/issues/{key}/assignee` takes a person who is on the list. Any other
+  person, and a key, is refused with `400` and a sentence. Taking a person off the list clears
+  the assignee from every open todo they held, each with its own `assignee_changed` event, in the same
+  save. A todo that is done keeps its name.
+- **Attach a file or a picture.** An upload onto a todo, and the reads that serve it, work for a
+  member and for nobody else.
+
+### What a todo leaves behind
+
+A todo is a card with nothing that makes a card part of the loop:
+
+- **No columns of its own.** It stands in a column of the board, and a patch that names `statusId`,
+  `readyAt` or `projectId` is refused with `400`. It cannot be moved, held back or put in another project.
+- **No playbook.** The loop never offers it, and the move, the claim, pre-approval, the playbook,
+  questions, dependencies and human work all answer `404` for its key.
+- **No pull request.** A patch that names `pullRequestUrl`, `filedFromKey` or `openedWaitingPullRequest`
+  is refused with `400`.
+- **No parent and no children.** `parentKey` is refused, no type may hang under a todo, and a todo is
+  never retyped: nor can any other issue be retyped to `todo`.
+- **No message.** Nothing done to a todo is announced to a Slack room or wakes a runner.
+
+A todo cannot be closed yet, and the board's own type picker never offers `todo`.
+
 ## Sharing a list
 
 An owner adds a person who has a Hatch login with `PUT /api/lists/{key}/members/{personId}`:
@@ -121,4 +170,4 @@ A person who is not a member still gets `404`, and so does every key.
 A plain member holds no power on a board. A role on a list is read for that list alone, and it
 does not let anybody approve or move work into a protected column.
 
-Removing a person does not yet take them off the work assigned to them; that comes with todos.
+Taking a person off a list also takes their name off the open todos they held in it. See [Todos](lists-and-todos#todos).

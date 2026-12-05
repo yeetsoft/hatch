@@ -632,7 +632,7 @@ public class WorkControllerTests
         var h = await NewAsync();
         var filed = new Dictionary<string, string>();
         var rank = 1024L;
-        foreach (var type in EfHatchIssue.Types)
+        foreach (var type in EfHatchIssue.BoardTypes)
             filed[type] = Key(await h.FileAsync(type, $"an ordinary {type}", h.Todo, rank: rank += 1024));
 
         var queue = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key, e => e.Blocked);

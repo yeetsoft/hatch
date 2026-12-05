@@ -131,7 +131,7 @@ public class ReportsControllerFlowTests
         var result = await h.Reports.GetFlow(null, null, null, "saga", default);
 
         Assert.Equal(
-            $"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"saga\"", Refusal(result));
+            $"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"saga\"", Refusal(result));
     }
 
     // ---- The repeatable project filter ----

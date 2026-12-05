@@ -288,8 +288,8 @@ public class ReportsController(
         if (RangeBounds.Resolve(from, to, now, DefaultRange, out var start, out var end) is { } refusal)
             return BadRequest(refusal);
 
-        if (type is not null && !EfHatchIssue.IsValidType(type))
-            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"{type}\"");
+        if (type is not null && !EfHatchIssue.IsBoardType(type))
+            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
         var ids = (projectId ?? []).Distinct().ToList();
 
@@ -853,10 +853,10 @@ public class ReportsController(
             resolvedType = "epic";
         else if (string.Equals(trimmedType, "all", StringComparison.OrdinalIgnoreCase))
             resolvedType = "all";
-        else if (EfHatchIssue.IsValidType(trimmedType))
+        else if (EfHatchIssue.IsBoardType(trimmedType))
             resolvedType = trimmedType;
         else
-            return (null, $"a type is {string.Join(", ", EfHatchIssue.Types)} or all - not \"{type}\"");
+            return (null, $"a type is {string.Join(", ", EfHatchIssue.BoardTypes)} or all - not \"{type}\"");
 
         var trimmedSort = sort?.Trim();
         ConsumptionReport.ConsumptionSort resolvedSort;

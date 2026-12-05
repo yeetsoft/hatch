@@ -19,8 +19,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// <remarks>
 /// <para><b>Two lists, and a new route fails until it is on one.</b>
 /// <see cref="ListTaking"/> holds a probe for each route that takes a list: the
-/// five of <c>ListsController</c>, which carry <c>TakesLists</c> and are let
-/// through to the caller's own lists and no others. <see cref="ListFree"/>
+/// routes of <c>ListsController</c> and the issue routes that reach a todo, which carry
+/// <c>TakesLists</c> and are let through to the caller's own lists and no others. <see cref="ListFree"/>
 /// names every other action, and it is
 /// spelled out here rather than derived from the matrix's own lists: a route
 /// added next year would otherwise classify itself. An action on neither, on
@@ -84,6 +84,21 @@ public class ScopeListMatrixTests
         // For the owner these are a no-op 200 and a 409 on the only owner, so neither takes a row away.
         ("ListsController.PutMember", Lookup(t => Put($"/api/lists/{t.ProjectKey}/members/{t.PersonId}", new { role = "owner" }))),
         ("ListsController.DeleteMember", Lookup(t => Delete($"/api/lists/{t.ProjectKey}/members/{t.PersonId}"))),
+        // A todo is the one thing a list holds, and these are the routes that reach it: to a member they answer,
+        // and to everybody else - an admin, a removed person, every key - the todo is a key nothing has. The
+        // matrix's own issue probes name LLL-1, the list's seeded todo.
+        ("ListsController.GetTodos", Lookup(t => Get($"/api/lists/{t.ProjectKey}/todos"))),
+        ("ListsController.AddTodo", Lookup(t => Post($"/api/lists/{t.ProjectKey}/todos", new { title = "a todo" }))),
+        ("IssuesController.GetIssue", Lookup(t => Get($"/api/issues/{t.Key}"))),
+        ("IssuesController.PatchIssue", Lookup(t => Patch($"/api/issues/{t.Key}", new { description = "patched" }))),
+        ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
+        ("IssueThreadController.AddComment", Lookup(t => Post($"/api/issues/{t.Key}/comments", new { body = "a comment" }))),
+        ("IssueThreadController.GetEvents", Lookup(t => Get($"/api/issues/{t.Key}/events"))),
+        ("AssigneeController.PutIssueAssignee", Lookup(t => Put($"/api/issues/{t.Key}/assignee", new { kind = (string?)null, id = (Guid?)null }))),
+        ("IssueAttachmentsController.PostIssueAttachment", Lookup(t => new Req(HttpMethod.Post, $"/api/issues/{t.Key}/attachments", File: PngSignature))),
+        ("AttachmentsController.GetAttachment", Lookup(t => Get($"/api/attachments/{t.AttachmentId}"))),
+        ("ImagesController.GetImage", Lookup(t => Get($"/api/images/{t.AttachmentId}"))),
+        ("IssuesController.DeleteIssue", Lookup(t => Delete($"/api/issues/{t.Key}")) with { Destructive = true, Last = true }),
         ("ListsController.DeleteList", Lookup(t => Delete($"/api/lists/{t.ProjectKey}")) with { Destructive = true, Last = true }),
         // Reads past the filters and carries no TakesLists: an admin's route, which a member is refused.
         ("ListsController.GetAllLists", Rows(false, t => Get("/api/lists/all")) with { AdminOnly = true, RefusesKey = true }),
@@ -104,9 +119,7 @@ public class ScopeListMatrixTests
         "AmbitionsController.GetReport",
         "AmbitionsController.GetReportPdf",
         "AssigneeController.GetAssignees",
-        "AssigneeController.PutIssueAssignee",
         "AttachmentsController.DeleteAttachment",
-        "AttachmentsController.GetAttachment",
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",
         "AttentionController.GetAttention",
@@ -156,11 +169,9 @@ public class ScopeListMatrixTests
         "GooseController.ListFindings",
         "GooseController.ListRuns",
         "GooseFindingBugController.PostBug",
-        "ImagesController.GetImage",
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
-        "IssueAttachmentsController.PostIssueAttachment",
         "IssueBudgetController.GetIssueBudget",
         "IssueBudgetController.PatchIssueBudget",
         "IssueCapabilitiesController.DeleteCapability",
@@ -203,9 +214,6 @@ public class ScopeListMatrixTests
         "IssueStallController.PutHold",
         "IssueStallController.PutStall",
         "IssueStopgapController.PutIssueStopgap",
-        "IssueThreadController.AddComment",
-        "IssueThreadController.GetComments",
-        "IssueThreadController.GetEvents",
         "IssueTitleLevelController.PutIssueTitleLevel",
         "IssueWaitingPullRequestController.DeleteWaitingPullRequest",
         "IssueWaitingPullRequestController.PutWaitingPullRequest",
@@ -214,10 +222,7 @@ public class ScopeListMatrixTests
         "IssueWorkLogController.PostEntry",
         "IssuesController.BulkEdit",
         "IssuesController.CreateIssue",
-        "IssuesController.DeleteIssue",
-        "IssuesController.GetIssue",
         "IssuesController.MoveIssue",
-        "IssuesController.PatchIssue",
         "IssuesController.SearchIssues",
         "LandingController.PutLanding",
         "LocalModelsController.CreateLocalModel",
@@ -452,7 +457,10 @@ public class ScopeListMatrixTests
 
         string Say(string name, Req req, HttpStatusCode status) => $"{caller}: {name} {req.Method} {req.Path} answered {(int)status}";
 
-        var probes = ProjectBearing.Where(p => !leaks.Contains(p.Name)).ToList();
+        // The routes that take a list answer its member, so they are asked in the test below; here is every
+        // route that does not, and each of those must read the list as absent.
+        var taking = ListTaking.Select(p => p.Name).ToHashSet();
+        var probes = ProjectBearing.Where(p => !leaks.Contains(p.Name) && !taking.Contains(p.Name)).ToList();
 
         // A lookup of the list or its issue, held to what an id nothing has
         // answers.
@@ -602,6 +610,7 @@ public class ScopeListMatrixTests
         {
             using var message = new HttpRequestMessage(req.Method, req.Path);
             if (req.Json is not null) message.Content = new StringContent(req.Json, Encoding.UTF8, "application/json");
+            if (req.File is not null) message.Content = new MultipartFormDataContent { { new ByteArrayContent(req.File), "file", "probe.png" } };
 
             using var response = await deadline.BoundAsync(phase, () => client.SendAsync(message));
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
@@ -753,7 +762,7 @@ public class ScopeListMatrixTests
         // The list has no build row, so its trunk build is an id nothing has.
         return new(
             ListKey, seed.List.Project, seed.List.Dream, ids.PlaybookList, ids.ProposalsList, 999_999, seed.List.Finding,
-            ScopeSeed.CanonicalList, ids.Todo, ids.Done, person.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyList);
+            ScopeSeed.CanonicalList, ids.Todo, ids.Done, person.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyList, seed.List.Attachment);
     }
 
     /// <summary>What a request about an id nothing has names.</summary>

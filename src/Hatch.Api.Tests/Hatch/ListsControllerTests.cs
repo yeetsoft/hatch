@@ -816,7 +816,7 @@ public class ListsControllerTests
         {
             var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = visible ?? VisibleProjects.Everything };
             var db = new HatchContext(Options, scope);
-            var lists = new ListsController(db, new FakeTimeProvider(Now), caller, actors, new ProjectAccess(db, actors))
+            var lists = new ListsController(db, new FakeTimeProvider(Now), caller, actors, new ProjectAccess(db, actors), new RankService(db), TestClaims.With())
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ISSUE_TYPES } from '../types';
+import { ISSUE_TYPES, LEGAL_PARENT_TYPES } from '../types';
 import { ISSUE_TYPE_ROWS, issueTypeRow } from './issueType';
 
 describe('ISSUE_TYPE_ROWS', () => {
@@ -24,5 +24,16 @@ describe('ISSUE_TYPE_ROWS', () => {
   it('finds a row by type', () => {
     expect(issueTypeRow('bug').picture).toBe('beetle');
     expect(issueTypeRow('bug').outline).toBe('disc');
+  });
+});
+
+describe('the todo', () => {
+  // A todo is added to a list and is never filed, retyped or picked on the board, so no
+  // picker may offer it.
+  it('is not a type the board offers', () => {
+    expect(ISSUE_TYPES as string[]).not.toContain('todo');
+    expect(ISSUE_TYPE_ROWS.map((row) => row.name as string)).not.toContain('todo');
+    expect(Object.keys(LEGAL_PARENT_TYPES)).not.toContain('todo');
+    for (const parents of Object.values(LEGAL_PARENT_TYPES)) expect(parents as string[]).not.toContain('todo');
   });
 });
