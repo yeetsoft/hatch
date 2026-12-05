@@ -376,18 +376,23 @@ internal sealed class WalledHost : IAsyncDisposable
     /// membership a list has, and so the one a later increment would first let
     /// through to it.
     /// </summary>
-    public async Task MakeOwnerOfListAsync(WalledPerson person)
+    public Task MakeOwnerOfListAsync(WalledPerson person) => AddToListAsync(person, ProjectMemberRole.Owner);
+
+    /// <summary>Makes <paramref name="person"/> a plain member of the list: one who reads it and changes nothing.</summary>
+    public Task MakeMemberOfListAsync(WalledPerson person) => AddToListAsync(person, ProjectMemberRole.Member);
+
+    private async Task AddToListAsync(WalledPerson person, string role)
     {
         await EnsureStartedAsync();
 
-        await deadline.BoundAsync($"making {person.Name} an owner of the list", async () =>
+        await deadline.BoundAsync($"making {person.Name} a {role} of the list", async () =>
         {
             var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
             await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
 
             db.ProjectMembers.Add(new EfHatchProjectMember
             {
-                ProjectId = Seed.List.Project, PersonId = person.Id, Role = ProjectMemberRole.Owner, CreatedAt = DateTimeOffset.UtcNow,
+                ProjectId = Seed.List.Project, PersonId = person.Id, Role = role, CreatedAt = DateTimeOffset.UtcNow,
             });
             await db.SaveChangesAsync();
         });
