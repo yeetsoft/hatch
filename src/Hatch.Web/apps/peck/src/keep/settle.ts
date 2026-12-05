@@ -1,0 +1,173 @@
+/**
+ * What a sent batch does to what is held, once Hatch has answered it: pure,
+ * and given everything it needs rather than reaching for the database itself,
+ * so `db.ts` can run it inside the transaction that writes its answer.
+ */
+
+import { namesAsOwn, renamed, type Aside, type ChangeResult, type HeldField, type QueuedChange } from './changes';
+import type { Held, Plan } from './db';
+import { apply } from './overlay';
+import type { ListFull, Owner, ShownTodo, TodoFull } from './types';
+
+const KNOWN_OUTCOMES = new Set(['written', 'already_written', 'clash', 'refused']);
+
+/** Why a change naming a todo that was never made is set aside. */
+export const NEVER_MADE = 'that todo was never made';
+
+/**
+ * Walks `batch` in the order sent, matching each to its answer in `results` by
+ * id (case-insensitive, never by position). A missing or unknown answer stops
+ * the walk there, leaving that change and all after it as they were.
+ */
+export function settle(held: Held, batch: readonly QueuedChange[], results: readonly ChangeResult[], now: number): Plan {
+  const byId = new Map(results.map((result) => [result.id.toLowerCase(), result]));
+  const queue = new Map(held.changes.map((change) => [change.seq, change]));
+  const aside = new Map(held.aside.map((row) => [row.id, row]));
+  const lists = new Map(held.lists.map((row) => [row.key, row]));
+
+  const deleteSeqs = new Set<number>();
+  const asidePuts = new Map<string, Aside>();
+  const touchedLists = new Set<string>();
+  const touchedQueue = new Set<number>();
+
+  function listFor(key: string): ListFull | undefined {
+    const row = lists.get(key);
+    if (!row) return undefined;
+    if (!touchedLists.has(key)) {
+      touchedLists.add(key);
+      lists.set(key, { ...row, mark: '', full: { ...row.full, open: [...row.full.open], closed: [...row.full.closed] } });
+    }
+    return lists.get(key)!.full;
+  }
+
+  function rewrite(from: string, to: string) {
+    for (const [seq, change] of queue) {
+      const next = renamed(change, from, to);
+      if (next !== change) {
+        queue.set(seq, next);
+        touchedQueue.add(seq);
+      }
+    }
+    for (const [id, row] of aside) {
+      const next = renamed(row.change, from, to);
+      if (next !== row.change) {
+        const updated: Aside = { ...row, change: next };
+        aside.set(id, updated);
+        asidePuts.set(id, updated);
+      }
+    }
+  }
+
+  function asideDependentsOf(madeId: string) {
+    for (const [seq, change] of [...queue]) {
+      if (!namesAsOwn(change, madeId)) continue;
+      queue.delete(seq);
+      deleteSeqs.add(seq);
+      touchedQueue.delete(seq);
+      const row: Aside = { id: change.id, seq: change.seq, change, why: { kind: 'refused', reason: NEVER_MADE }, at: now };
+      aside.set(row.id, row);
+      asidePuts.set(row.id, row);
+    }
+  }
+
+  for (const original of batch) {
+    const current = queue.get(original.seq);
+    // Already resolved, by a cascade from an earlier change in this walk refusing the make it named.
+    if (!current) continue;
+
+    const result = byId.get(current.id.toLowerCase());
+    if (!result || !KNOWN_OUTCOMES.has(result.outcome)) break;
+
+    const settled = () => {
+      queue.delete(current.seq);
+      deleteSeqs.add(current.seq);
+      touchedQueue.delete(current.seq);
+    };
+
+    if (result.outcome === 'written' || result.outcome === 'already_written') {
+      settled();
+      write(listFor, current, result, held.owner);
+      if (current.kind === 'make' && result.key) rewrite(current.id, result.key);
+      continue;
+    }
+
+    if (result.outcome === 'clash') {
+      settled();
+      const [applied, trimmed] = split(current, result.held ?? []);
+      if (applied) write(listFor, applied, result, held.owner);
+      const row: Aside = { id: current.id, seq: current.seq, change: trimmed, why: { kind: 'clash', held: result.held ?? [] }, at: now };
+      asidePuts.set(row.id, row);
+      continue;
+    }
+
+    // refused
+    settled();
+    const row: Aside = { id: current.id, seq: current.seq, change: current, why: { kind: 'refused', reason: result.reason ?? '' }, at: now };
+    asidePuts.set(row.id, row);
+    if (current.kind === 'make') asideDependentsOf(current.id);
+  }
+
+  return {
+    deleteSeqs: [...deleteSeqs],
+    aside: [...asidePuts.values()],
+    lists: [...touchedLists].map((key) => lists.get(key)!),
+    changes: [...touchedQueue].map((seq) => queue.get(seq)!),
+  };
+}
+
+/** Lays a written or already-written change on the stored list, then fixes up what the overlay only guesses at before it is sent. */
+function write(
+  listFor: (key: string) => ListFull | undefined,
+  change: QueuedChange,
+  result: ChangeResult,
+  owner: Owner | undefined,
+) {
+  const full = listFor(change.list);
+  if (!full) return; // The copy lacks this list: the change still leaves the queue.
+
+  apply(full, change, owner);
+  if (change.kind === 'make' && result.key) madeKey(full, change.id, result.key);
+  if (change.kind === 'file' && result.key) filed(full, change.todo, result.key);
+}
+
+/** The todo `apply` made under the change's own id now has its real key, and is no longer `madeHere`. */
+function madeKey(full: ListFull, id: string, key: string) {
+  full.open = full.open.map((todo) => {
+    if (todo.key !== id) return todo;
+    const { madeHere, ...rest } = todo as ShownTodo;
+    void madeHere;
+    return { ...rest, key };
+  });
+}
+
+/** The todo filed carries the new ticket's key, not the phone's guess at it. */
+function filed(full: ListFull, todo: string, ticketKey: string) {
+  const patch = (row: TodoFull): TodoFull => {
+    if (row.key !== todo) return row;
+    const { filing, ...rest } = row as ShownTodo;
+    void filing;
+    return { ...rest, linkedTicket: { key: ticketKey, title: row.title, column: '' } };
+  };
+  full.open = full.open.map(patch);
+  full.closed = full.closed.map(patch);
+}
+
+/**
+ * `applied` is `change` with the held fields left out, to write the rest; null
+ * where nothing is left to write. `trimmed` is `change` with only the held
+ * fields, to keep laid over the copy; the whole change for a `state`, which
+ * holds nothing else.
+ */
+function split(change: QueuedChange, held: HeldField[]): [QueuedChange | null, QueuedChange] {
+  if (change.kind !== 'edit') return [null, change];
+
+  const names = new Set(held.map((field) => field.field));
+  const entries = Object.entries(change.fields);
+  const notHeld = Object.fromEntries(entries.filter(([field]) => !names.has(field)));
+  const heldOnly = Object.fromEntries(entries.filter(([field]) => names.has(field)));
+
+  return [
+    Object.keys(notHeld).length > 0 ? ({ ...change, fields: notHeld } as QueuedChange) : null,
+    { ...change, fields: heldOnly } as QueuedChange,
+  ];
+}

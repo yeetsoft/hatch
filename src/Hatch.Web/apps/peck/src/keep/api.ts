@@ -11,6 +11,18 @@ export type CallResult<T> =
   | { kind: 'missing' }
   | { kind: 'failed'; reason: CallFailure };
 
+export type PostResult<T> =
+  | { kind: 'ok'; body: T }
+  /** `401`, or a `403` the person waiting for approval reads the same way. */
+  | { kind: 'unauthorized' }
+  /** `400`: the sentence Hatch gave, or `Hatch could not read this change` where it gave none. */
+  | { kind: 'unreadable'; sentence: string }
+  /** No answer, a `5xx`, no `Hatch-Revision`, another status, or a body that cannot be read. */
+  | { kind: 'failed' };
+
+/** What a `400` is answered with where Hatch gives no sentence of its own. */
+export const NO_SENTENCE = 'Hatch could not read this change';
+
 const REVISION = 'Hatch-Revision';
 
 /**
@@ -49,7 +61,33 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return failed(body.cutOff ? 'no-signal' : 'hatch-failing');
   }
 
-  return { call };
+  async function post<T>(path: string, body: unknown): Promise<PostResult<T>> {
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      return { kind: 'failed' };
+    }
+
+    if (!response.headers.has(REVISION)) return { kind: 'failed' };
+    if (response.status === 401) return { kind: 'unauthorized' };
+    if (response.status === 403) {
+      const read = await readJson<{ error?: unknown }>(response);
+      return read.ok && read.value?.error === 'pending_approval' ? { kind: 'unauthorized' } : { kind: 'failed' };
+    }
+    if (response.status === 400) return { kind: 'unreadable', sentence: await readSentence(response) };
+    if (!response.ok) return { kind: 'failed' };
+
+    const read = await readJson<T>(response);
+    return read.ok && read.value !== null ? { kind: 'ok', body: read.value } : { kind: 'failed' };
+  }
+
+  return { call, post };
 }
 
 export type Api = ReturnType<typeof createApi>;
@@ -63,4 +101,21 @@ async function readJson<T>(response: Response): Promise<{ ok: true; value: T | n
   } catch (error) {
     return { ok: false, cutOff: !(error instanceof SyntaxError) };
   }
+}
+
+/** A `400`'s body is a JSON string or plain text; either is taken as the sentence. */
+async function readSentence(response: Response): Promise<string> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return NO_SENTENCE;
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed === 'string' && parsed.trim()) return parsed;
+  } catch {
+    // Not JSON: the text itself is the sentence.
+  }
+  return text.trim() || NO_SENTENCE;
 }

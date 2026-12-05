@@ -2,12 +2,23 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChangeInput, What } from './changes';
 import { createKeep, type Keep, type KeepChannel } from './keep';
+import type { Locks } from './send';
 import { createHatch } from './testKit';
 import { newId } from './uuid';
 
 const AT = Date.UTC(2026, 11, 5, 9, 14);
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/**
+ * This file is about the queue and the overlay, not about sending it: the lock
+ * is always somebody else's, so `change()`'s own kick of the sender never
+ * reaches the network, and every change here waits exactly as it did before
+ * there was a sender to kick.
+ */
+const NO_LOCKS: Locks = {
+  request: (async (_name: string, _options: unknown, callback: (lock: null) => unknown) => callback(null)) as Locks['request'],
+};
 
 /** The line between windows, as `BroadcastChannel` has it: what one posts, every other one hears. */
 function aLine() {
@@ -30,7 +41,7 @@ async function setup() {
   const channel = aLine();
   let made = 0;
   const open = () =>
-    createKeep({ fetch: hatch.fetch, indexedDB: factory, now: () => new Date(clock.at), newId: () => id(++made), channel });
+    createKeep({ fetch: hatch.fetch, indexedDB: factory, now: () => new Date(clock.at), newId: () => id(++made), channel, locks: NO_LOCKS });
   const keep = open();
   hatch.hold('AAA', 'a1', ['First', 'Second']);
   hatch.hold('BBB', 'b1', ['Third']);
@@ -370,7 +381,7 @@ describe('two windows on one phone', () => {
 
   it('works where the browser has no line between windows', async () => {
     const { factory, hatch } = await setup();
-    const alone = createKeep({ fetch: hatch.fetch, indexedDB: factory, now: () => new Date(AT), channel: () => undefined });
+    const alone = createKeep({ fetch: hatch.fetch, indexedDB: factory, now: () => new Date(AT), channel: () => undefined, locks: NO_LOCKS });
 
     await alone.change({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
 

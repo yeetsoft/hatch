@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { ChangeResult, HeldField } from './changes';
 import type { ListFull, ListSummary, TodoFull } from './types';
 
 /** What the tests of `keep/` share: a Hatch that answers the way its routes do. Never bundled. */
@@ -55,6 +56,8 @@ export const aSignInPage = (): Response => new Response('<!doctype html>', { sta
  * `broken` answers that instead, whatever it holds. A `/full` whose mark is the
  * one sent answers `304`, as the real one does.
  */
+type ScriptedResult = { outcome: string; key?: string; reason?: string; held?: HeldField[] };
+
 export function createHatch() {
   const state = {
     lists: [] as ListSummary[],
@@ -64,6 +67,52 @@ export function createHatch() {
   };
   const calls: { path: string; mark: string | null }[] = [];
 
+  const changeState = {
+    posts: [] as unknown[][],
+    written: new Map<string, string>(),
+    script: new Map<string, ScriptedResult>(),
+    omit: new Set<string>(),
+    malformed: new Map<string, string | undefined>(),
+    dropNext: false,
+  };
+
+  function resultFor(sent: { id: string; kind?: string; todo?: string }): ChangeResult {
+    const id = sent.id;
+    const lower = id.toLowerCase();
+
+    const scripted = changeState.script.get(lower);
+    if (scripted) {
+      if (scripted.outcome === 'written' || scripted.outcome === 'already_written') changeState.written.set(lower, scripted.key ?? id);
+      return { id, ...scripted };
+    }
+
+    const already = changeState.written.get(lower);
+    if (already !== undefined) return { id, outcome: 'already_written', key: already };
+
+    const key = sent.kind === 'make' ? `K${changeState.written.size + 1}` : (sent.todo ?? id);
+    changeState.written.set(lower, key);
+    return { id, outcome: 'written', key };
+  }
+
+  async function postChanges(init: RequestInit | undefined): Promise<Response> {
+    const sent = (JSON.parse(String(init?.body)) as { changes: { id: string; kind?: string; todo?: string }[] }).changes;
+    changeState.posts.push(sent);
+
+    const malformed = sent.find((one) => changeState.malformed.has(one.id.toLowerCase()));
+    if (malformed) {
+      const sentence = changeState.malformed.get(malformed.id.toLowerCase());
+      return sentence === undefined ? hatchSays(400) : hatchSays(400, sentence);
+    }
+
+    const drop = changeState.dropNext;
+    changeState.dropNext = false;
+
+    const results = sent.map(resultFor).filter((result) => !changeState.omit.has(result.id.toLowerCase()));
+
+    if (drop) throw new TypeError('Failed to fetch');
+    return hatchSays(200, { results });
+  }
+
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = String(input);
     const sent = new Headers(init?.headers).get('If-None-Match');
@@ -71,6 +120,8 @@ export function createHatch() {
 
     const broken = state.broken.get(path);
     if (broken) return broken();
+
+    if (path === '/api/todos/changes' && init?.method === 'POST') return postChanges(init);
 
     if (path === '/api/me') return hatchSays(200, state.me);
     if (path === '/api/lists') return hatchSays(200, state.lists);
@@ -95,5 +146,23 @@ export function createHatch() {
 
   const callsTo = (path: string) => calls.filter((call) => call.path === path);
 
-  return { state, fetch, calls, callsTo, hold, drop };
+  /** What `POST /api/todos/changes` has seen and how it answers, for a test to steer or read. */
+  const changes = {
+    /** Every batch posted, in the bodies sent. */
+    posts: changeState.posts,
+    /** The key a change id was written under, once seen. */
+    written: (id: string) => changeState.written.get(id.toLowerCase()),
+    /** The next time this id is seen, answer it this way instead of the default `written`. */
+    answer: (id: string, result: ScriptedResult) => void changeState.script.set(id.toLowerCase(), result),
+    /** The result for this id never comes back, as if the answer did not name it. */
+    omit: (id: string) => void changeState.omit.add(id.toLowerCase()),
+    /** Stops omitting this id's result. */
+    allow: (id: string) => void changeState.omit.delete(id.toLowerCase()),
+    /** A batch naming this id is refused whole, `400`, with `sentence` or none. */
+    malformed: (id: string, sentence?: string) => void changeState.malformed.set(id.toLowerCase(), sentence),
+    /** The next post's answer is lost, as a cut signal loses it, though the write it describes still lands. */
+    dropNext: () => void (changeState.dropNext = true),
+  };
+
+  return { state, fetch, calls, callsTo, hold, drop, changes };
 }

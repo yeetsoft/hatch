@@ -347,7 +347,7 @@ describe('reading after Peck is closed', () => {
 
 describe('the database’s version', () => {
   it('is a number, and has one step for each version', () => {
-    expect(VERSION).toBe(2);
+    expect(VERSION).toBe(3);
     expect(STEPS).toHaveLength(VERSION);
   });
 

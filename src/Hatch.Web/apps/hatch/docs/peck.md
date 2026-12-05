@@ -121,8 +121,7 @@ browser may say no.
 
 A change is saved on the phone the moment it is made, with or without signal,
 and is still there after Peck is closed, the phone restarts or a new version of
-Peck arrives. No screen makes a change yet, and none is sent to Hatch yet: both
-come later.
+Peck arrives. No screen makes a change yet; sending the queue is covered below.
 
 The changes are the ones [Hatch takes as a
 queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
@@ -147,6 +146,15 @@ change to a todo that Hatch no longer sends is kept, and shows nothing.
   see that somebody else changed it first.
 
 Two Peck windows on one phone see each other's changes without a reload.
+
+The queue goes up to Hatch while Peck is open, in the order you made it, a
+batch at a time. A change is never written twice: sending the same one again,
+because an answer was lost or Peck closed mid-send, is safe. Hatch answers each
+one written, held back in part, or refused; a held or refused change is set
+aside, with what Hatch said, and stays laid over your copy until you choose
+what to do with it. Only one of your windows sends at a time; a browser with
+no way to say which window that is sends from every one, which is just as
+safe, since a change is never written twice either way.
 
 ## Turn it off and on
 

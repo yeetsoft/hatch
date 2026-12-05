@@ -4,6 +4,7 @@ import { openKeepDb, STEPS, type Held, type KeepDb } from './db';
 import { lay } from './overlay';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
+import { createSend, type Locks } from './send';
 import type { Failure, KeptList, ShownList, Status } from './types';
 import { newId } from './uuid';
 
@@ -17,6 +18,10 @@ export type KeepDeps = {
   newId?: () => string;
   /** Opens the line to Peck's other windows, when first wanted; answers nothing where the browser has none. */
   channel?: () => KeepChannel | undefined;
+  /** `navigator.locks`; absent where the browser has none, which sends from every window. */
+  locks?: Locks | undefined;
+  /** The sender's wait between retries; defaults to `setTimeout` and is injected by a test. */
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
 
 /** What `keep/` needs of a `BroadcastChannel`: what one window posts, every other one hears. */
@@ -54,6 +59,7 @@ export function createKeep(deps: KeepDeps) {
     }));
 
   const refreshOnce = createRefresh({ api, db, now });
+  const send = createSend({ api, db, now, locks: deps.locks, channel: () => otherWindows(), refresh, wait: deps.wait });
 
   let status: Status = { lastTried: null, failure: null };
   let version = 0;
@@ -74,7 +80,7 @@ export function createKeep(deps: KeepDeps) {
     return line.channel;
   }
 
-  const shown = (row: KeptList, held: Held): ShownList => ({ ...row, full: lay(row.full, held.changes, held.owner) });
+  const shown = (row: KeptList, held: Held): ShownList => ({ ...row, full: lay(row.full, held.changes, held.aside, held.owner) });
 
   async function shownLists(): Promise<ShownList[]> {
     const held = await (await db()).readHeld();
@@ -97,6 +103,7 @@ export function createKeep(deps: KeepDeps) {
       madeAt: now().getTime(),
     }));
     notify();
+    void send.kick();
     otherWindows()?.postMessage('changed');
     return added;
   }
@@ -124,23 +131,34 @@ export function createKeep(deps: KeepDeps) {
     return status.failure;
   }
 
-  /** Looks now, and again when Peck comes back to the front, signal returns, and every minute while in front. */
+  /**
+   * Looks now, and again when Peck comes back to the front, signal returns,
+   * and every minute while in front. Each of those also kicks the sender
+   * first, falling back to a plain refresh only where it did not go.
+   */
   function start(page: KeepPage): () => void {
     otherWindows();
-    const look = () => void refresh();
+    const look = () =>
+      void send.kick().then((went) => {
+        if (!went) void refresh();
+      });
+    const online = () =>
+      void send.online().then((went) => {
+        if (!went) void refresh();
+      });
     const seen = () => {
       if (page.document.visibilityState === 'visible') look();
     };
 
     look();
     page.document.addEventListener('visibilitychange', seen);
-    page.addEventListener('online', look);
+    page.addEventListener('online', online);
     const timer = setInterval(seen, REFRESH_EVERY_MS);
 
     return () => {
       clearInterval(timer);
       page.document.removeEventListener('visibilitychange', seen);
-      page.removeEventListener('online', look);
+      page.removeEventListener('online', online);
     };
   }
 
@@ -161,6 +179,8 @@ export function createKeep(deps: KeepDeps) {
     waitingCount: async (): Promise<number> => (await readChanges()).length,
     status: (): Status => status,
     refresh,
+    /** What the sender is doing now: idle, sending, waiting to retry, or signed out; and each todo it is moving. */
+    sendState: send.state,
     /** Moves on every commit, every status change and every change made, here or in another window; the snapshot of `useSyncExternalStore`. */
     version: (): number => version,
     subscribe(listener: () => void): () => void {
