@@ -142,6 +142,14 @@ public record ProjectMemberDto(Guid PersonId, string Name, string Role);
 /// <param name="MyRole">The caller's own role on the list - <c>owner</c> until others can be added.</param>
 public record ListDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOnlyList<ProjectMemberDto> Members, string MyRole);
 
+/// <summary>
+/// A list as an admin sees that it exists: its key, its name, when it was made, who is
+/// in it, and whether an owner is left. Nothing from inside it - no todo, no title, no
+/// count - and no time that moves when a todo does.
+/// </summary>
+/// <param name="HasLiveOwner">False when every owner's person is gone, so nobody is left who may change the list.</param>
+public record ListSummaryDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOnlyList<ProjectMemberDto> Members, bool HasLiveOwner);
+
 /// <summary>A new list: its key and its name, both required, under the rules a project's follow.</summary>
 public record ListCreateRequest(string? Key, string? Name);
 

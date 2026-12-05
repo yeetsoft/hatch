@@ -45,6 +45,22 @@ public class ListsController(
         return await ToDtosAsync(lists, ct);
     }
 
+    /// <summary>
+    /// Every list on the installation, A to Z by key: its key, name, when it was made and
+    /// who is in it. An admin's alone, and no key's. It is the one thing an admin gains
+    /// over a person who is not a member: that a list exists. Nothing inside one is read,
+    /// and every route that names a list still answers 404 to an admin who is not in it.
+    /// </summary>
+    /// <remarks>
+    /// Carries no <see cref="TakesListsAttribute"/>: that lets a request through to the
+    /// caller's own lists, which this route must not rely on. It reads past the filters
+    /// instead, in <see cref="ReadEveryListAsync"/>.
+    /// </remarks>
+    [HttpGet("all")]
+    [RequireAdmin]
+    public async Task<ActionResult<IReadOnlyList<ListSummaryDto>>> GetAllLists(CancellationToken ct) =>
+        await ReadEveryListAsync(ct);
+
     [HttpGet("{key}")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
@@ -70,6 +86,7 @@ public class ListsController(
         var key = request.Key?.Trim().ToUpperInvariant();
         if (!EfHatchProject.IsValidKey(key))
             return BadRequest($"a list key is two to six letters or digits starting with a letter - not \"{request.Key}\"");
+        if (KeptKey(key!) is { } kept) return kept;
 
         var name = request.Name?.Trim();
         if (string.IsNullOrEmpty(name)) return BadRequest("a list needs a name");
@@ -126,6 +143,7 @@ public class ListsController(
             var rekey = request.Key.Trim().ToUpperInvariant();
             if (!EfHatchProject.IsValidKey(rekey))
                 return BadRequest($"a list key is two to six letters or digits starting with a letter - not \"{request.Key}\"");
+            if (KeptKey(rekey) is { } kept) return kept;
 
             if (rekey != list.Key)
             {
@@ -262,6 +280,55 @@ public class ListsController(
         var wanted = key.Trim().ToUpperInvariant();
         var lists = tracked ? db.Projects : db.Projects.AsNoTracking();
         return await lists.FirstOrDefaultAsync(p => p.Kind == ProjectKinds.List && p.Key == wanted, ct);
+    }
+
+    /// <summary>
+    /// Refuses the key <c>ALL</c>. Routing ignores case and a literal beats <c>{key}</c>, so
+    /// a list keyed that way could never be read by <c>GET /api/lists/ALL</c>: the route
+    /// that lists every list would take it.
+    /// </summary>
+    private static BadRequestObjectResult? KeptKey(string key) =>
+        key == "ALL" ? new BadRequestObjectResult("ALL is kept for the route that lists every list") : null;
+
+    /// <summary>
+    /// Every list and its members, read past the query filters: the one place a list the
+    /// caller is not in is read at all. Two reads however many lists there are, each
+    /// projected to the few columns that leave, so no issue, playbook or dream row is
+    /// touched. A member whose person is gone is left out.
+    /// </summary>
+    private async Task<List<ListSummaryDto>> ReadEveryListAsync(CancellationToken ct)
+    {
+        var lists = await db.Projects.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Kind == ProjectKinds.List)
+            .OrderBy(p => p.Key)
+            .Select(p => new { p.Id, p.Key, p.Name, p.CreatedAt })
+            .ToListAsync(ct);
+        if (lists.Count == 0) return [];
+
+        var ids = lists.Select(l => l.Id).ToList();
+        var rows = (await db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
+                .Where(m => ids.Contains(m.ProjectId))
+                .Select(m => new { m.ProjectId, m.PersonId, m.Role })
+                .ToListAsync(ct))
+            .GroupBy(m => m.ProjectId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var summaries = new List<ListSummaryDto>(lists.Count);
+        foreach (var list in lists)
+        {
+            var members = new List<ProjectMemberDto>();
+            foreach (var row in rows.GetValueOrDefault(list.Id, []))
+            {
+                if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
+                members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+            }
+
+            summaries.Add(new ListSummaryDto(
+                list.Key, list.Name, list.CreatedAt, members,
+                members.Any(m => m.Role == ProjectMemberRole.Owner)));
+        }
+
+        return summaries;
     }
 
     /// <summary>
