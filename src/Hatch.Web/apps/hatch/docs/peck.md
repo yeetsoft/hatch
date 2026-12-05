@@ -58,7 +58,14 @@ browser keeps Peck's files only where Hatch is served over HTTPS, or from the
 machine you are at.
 
 With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
-A new version of the kept files takes over once every Peck window is closed.
+A new version of Peck never replaces the one you are using. Peck looks for one
+when it is opened, when it comes back to the front, and when signal returns. A
+new version downloads quietly and waits. It takes over at a quiet moment: when
+Peck is opened, before the first screen is drawn, or when Peck goes to the
+background and nothing is in use. Text you have typed and not saved, and an
+open sheet, count as in use. The page then loads again at the same address, and
+the database on your phone is not touched. Closing Peck and opening it again
+always brings the new version.
 
 Turning Peck off, or a person no longer being a User, removes the kept files
 the next time Peck is opened with signal. A Peck that is off is then not found,

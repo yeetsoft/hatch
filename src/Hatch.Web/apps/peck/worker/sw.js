@@ -20,10 +20,19 @@ const scope = new URL(self.registration.scope)
 const PAGE = scope.pathname + 'index.html'
 const kept = new Set(KEEP.map(([url]) => url))
 
-// No skipWaiting and no clients.claim: a new version waits until every window
-// of Peck is closed, so a page never has its files swapped under it.
+// A new version waits behind the one in use. Nothing here activates it: only
+// the page may ask, with TAKE_OVER, and it asks at a quiet moment
+// (src/lib/newVersion.ts), so a page never has its files swapped under it.
+// There is no clients.claim: a window that was open stays with the version it
+// began with, and the page reloads once the switch is done.
+const TAKE_OVER = 'peck:take-over'
+
 self.addEventListener('install', (event) => {
   event.waitUntil(install())
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === TAKE_OVER) self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
