@@ -2,17 +2,30 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './peck.css';
 import { App } from './App';
+import { takeOverAtOpen } from './lib/newVersion';
 import { registerWorker } from './lib/registerWorker';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const production = import.meta.env.PROD;
+const base = import.meta.env.BASE_URL;
+const reload = () => location.reload();
 
-registerWorker({
-  production: import.meta.env.PROD,
-  base: import.meta.env.BASE_URL,
-  workers: navigator.serviceWorker,
-  page: window,
+// A version already waiting takes over before the first screen, which is then
+// not drawn: the page is about to be loaded again.
+void takeOverAtOpen({ production, base, workers: navigator.serviceWorker, reload }).then((opened) => {
+  if (opened === 'reloading') return;
+
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+
+  registerWorker({
+    production,
+    base,
+    workers: navigator.serviceWorker,
+    page: window,
+    loaded: document.readyState === 'complete',
+    version: { document, reload },
+  });
 });

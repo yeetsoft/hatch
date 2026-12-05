@@ -67,6 +67,7 @@ let stores: Map<string, Map<string, Response>>;
 let unregistered: number;
 let listeners: Map<string, (event: unknown) => void>;
 let failPut: boolean;
+let tookOver: number;
 
 const caches = {
   has: async (name: string) => stores.has(name),
@@ -92,6 +93,7 @@ beforeEach(() => {
   unregistered = 0;
   listeners = new Map();
   failPut = false;
+  tookOver = 0;
   network = (path) => fromHatch(`served ${path}`);
 
   const self = {
@@ -103,10 +105,12 @@ beforeEach(() => {
       },
     },
     addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
+    skipWaiting: async () => {
+      tookOver += 1;
+    },
     clients: {},
   };
   forbid(self, 'indexedDB');
-  forbid(self, 'skipWaiting');
   forbid(self.clients, 'claim');
 
   const fetch = async (input: string | Read, init?: RequestInit) => {
@@ -208,6 +212,39 @@ describe('activate', () => {
     await fire('activate');
 
     expect([...stores.keys()]).toEqual([CACHE, 'somebody-else']);
+  });
+});
+
+/** A message from a page, as the worker is handed it. */
+const tell = (data: unknown) => listeners.get('message')!({ data });
+
+describe('taking over', () => {
+  it('does not happen on install, activate or any read', async () => {
+    await fire('install');
+    await fire('activate');
+    await load().answer;
+    await request(SCRIPT).answer;
+    await request('/api/me').answer;
+
+    expect(tookOver).toBe(0);
+  });
+
+  it('happens when a page asks, and only then', () => {
+    tell({ type: 'peck:take-over' });
+
+    expect(tookOver).toBe(1);
+  });
+
+  it.each([
+    ['another type', { type: 'peck:other' }],
+    ['no type', {}],
+    ['a string', 'peck:take-over'],
+    ['nothing', undefined],
+    ['null', null],
+  ])('does not happen for %s', (_, data) => {
+    tell(data);
+
+    expect(tookOver).toBe(0);
   });
 });
 
