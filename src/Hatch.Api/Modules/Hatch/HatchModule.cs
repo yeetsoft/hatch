@@ -42,6 +42,7 @@ public static class HatchModule
         services.AddScoped<ITodoChangeKind, PlaceTodoChange>();
         services.AddScoped<ITodoChangeKind, CommentTodoChange>();
         services.AddScoped<ITodoChangeKind, TodayTodoChange>();
+        services.AddScoped<ITodoChangeKind, FileTodoChange>();
 
         // Scoped for the same reason: it holds a scoped HatchContext. Not for
         // WorkController's sake - it builds its own from its own primary-ctor

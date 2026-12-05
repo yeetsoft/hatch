@@ -149,7 +149,7 @@ internal sealed class TodoWorld
         var provider = services.BuildServiceProvider();
 
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
-            [new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new TodayTodoChange(), .. extra],
+            [new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new TodayTodoChange(), new FileTodoChange(), .. extra],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors)
         {
@@ -340,7 +340,7 @@ internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActo
     public required AttachmentsController Attachments { get; init; }
     public required ImagesController Images { get; init; }
 
-    /// <summary>The route that takes a queue of changes, with the six kinds the module registers.</summary>
+    /// <summary>The route that takes a queue of changes, with the seven kinds the module registers.</summary>
     public required TodoChangesController Changes { get; init; }
 
     /// <summary>The same route with one more kind registered, for a test of what the queue does with a kind that misbehaves.</summary>

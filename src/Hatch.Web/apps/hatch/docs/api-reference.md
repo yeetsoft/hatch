@@ -286,7 +286,7 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
-position, `change 3 has no id of its own`). `kind` is one of the six below.
+position, `change 3 has no id of its own`). `kind` is one of the seven below.
 
 | `kind` | Fields | The single route it is |
 |---|---|---|
@@ -296,10 +296,17 @@ position, `change 3 has no id of its own`). `kind` is one of the six below.
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
 | `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
+| `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it) | `POST /issues`, filed from the todo |
 
 A change runs the same code as its route. It refuses what the route refuses, in the route's words, and writes
 the events the route writes: a test for each kind sends one write through both doors and compares them. So who
 may do what is the routes' own, and a key is refused every change as it is refused every todo.
+
+A `file` files a ticket from a todo, once, when the change arrives. The ticket takes the todo's title and description, is
+filed from the todo, and lands where `POST /issues` puts a ticket. It is refused, and nothing is filed, where the
+project is a list, where the person may not file into it, or where the todo is gone. The todo is left as it was and
+gains no event. A reader outside the todo's list sees the ticket with no filed-from, and nothing of the todo or its
+list anywhere on it.
 
 A todo is named by its key (`TODO-3`) or, for a todo made earlier in the same request, by the `id` of the
 change that made it. A key never parses as a UUID, so one field serves for both. An `edit` sends each field
@@ -316,8 +323,8 @@ The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"? } ] }`, one e
 
 | `outcome` | Carries | Meaning |
 |---|---|---|
-| `written` | `key` | The change was written. `key` is the todo's, the new todo's for a `make`, and the list's for a `today` |
-| `already_written` | `key` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`. A client treats it as it treats `written` |
+| `written` | `key` | The change was written. `key` is the todo's, the new todo's for a `make`, the list's for a `today`, and the new ticket's for a `file` |
+| `already_written` | `key` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`, the ticket's for a `file`. A client treats it as it treats `written` |
 | `refused` | `reason` | Nothing was written for this change, and nothing is left behind, so sent again it is judged again. `reason` is a sentence |
 
 Each change is saved on its own. A change that is refused, or that fails, leaves every change before it written and
