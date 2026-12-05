@@ -53,7 +53,7 @@ public static class WorkOutChanges
 
         // Every project's issues, as the tree is read: an epic in a project the
         // caller cannot see still stands beneath the ambition.
-        var epics = (await db.Issues.IgnoreQueryFilters().AsNoTracking()
+        var epics = (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(i => epicIds.Contains(i.Id) && i.Type == "epic")
                 .Select(i => new
                 {
@@ -62,7 +62,7 @@ public static class WorkOutChanges
                 .ToListAsync(ct))
             .ToDictionary(i => i.Id);
 
-        var serves = (await db.CapabilityLinks.IgnoreQueryFilters().AsNoTracking()
+        var serves = (await db.CapabilityLinks.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(l => epicIds.Contains(l.IssueId))
                 .Select(l => new { l.IssueId, l.Capability!.Position })
                 .ToListAsync(ct))

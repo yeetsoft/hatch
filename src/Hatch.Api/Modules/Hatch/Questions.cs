@@ -87,7 +87,7 @@ public static class Questions
     public static async Task<QuestionStanding?> StandingAsync(
         HatchContext db, long questionId, CancellationToken ct, bool ignoreFilters = false)
     {
-        var comments = ignoreFilters ? db.Comments.IgnoreQueryFilters() : db.Comments;
+        var comments = ignoreFilters ? db.Comments.IgnoreQueryFilters().BoardsOnly() : db.Comments;
 
         var question = await comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.Kind == EfHatchComment.Question)
@@ -151,7 +151,7 @@ public static class Questions
         // Query-wide, so the answer lookup inside Open is unscoped too: an
         // ancestor's question in a project the reader cannot see still holds.
         var waiting = ignoreFilters
-            ? db.Comments.IgnoreQueryFilters().AsNoTracking()
+            ? db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(c => c.Kind == EfHatchComment.Question)
                 .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id))
                 .Where(c => !c.Issue!.Status!.IsTerminal)

@@ -65,8 +65,6 @@ public class ScopeListMatrixTests
 
     private const string ListKey = "LLL";
 
-    private const string Ha3043 = "HA-3043";
-
     /// <summary>The list's key as a word, so random bytes in a body cannot match it.</summary>
     private static readonly Regex ListKeyAsAWord = new(@"\bLLL\b", RegexOptions.CultureInvariant);
 
@@ -361,12 +359,7 @@ public class ScopeListMatrixTests
     /// one that is gone, and on one with no ticket.
     /// </summary>
     private static readonly (string Route, string Ticket)[] KnownLeaks =
-    [
-        // The winner of a repository is looked up past the filters, so a PUT for a remote only the
-        // list binds answers with the list's key as projectKey. A board is spared by a stored build
-        // row for its remote, which the list has none of.
-        ("TrunkBuildController.PutTrunkBuild", Ha3043),
-    ];
+    [];
 
     /// <summary>
     /// A new route fails the build until it is classified. The failure names it
