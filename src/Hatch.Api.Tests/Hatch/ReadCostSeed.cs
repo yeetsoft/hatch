@@ -133,8 +133,8 @@ internal static class ReadCostSeed
         await using var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
 
-        // One connection for all of it, so the flush at the end publishes
-        // every counter the seed moved before a read is measured.
+        // One connection for all of it, kept open: the look at which pages
+        // VACUUM left unmarked, at the end, is a raw command and needs it open.
         await db.Database.OpenConnectionAsync();
 
         var windowStart = now.AddDays(-WindowDays);
@@ -393,10 +393,6 @@ internal static class ReadCostSeed
         // whenever it gets round to it, and an index-only scan counts fewer
         // rows once it has - so the numbers would move between runs.
         await SettleVisibilityAsync(db);
-
-        // The seed's own counters, published now and not in the middle of the
-        // first read.
-        await ReadCounter.FlushAsync(db.Database.GetDbConnection());
 
         return (connectionString, board);
     }
