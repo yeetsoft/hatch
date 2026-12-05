@@ -83,6 +83,9 @@ public class ScopeListMatrixTests
         ("ListsController.GetList", Lookup(t => Get($"/api/lists/{t.ProjectKey}"))),
         ("ListsController.CreateList", Rows(false, t => Post("/api/lists", new { key = t.ProjectKey + "X", name = "made" })) with { RefusesKey = true }),
         ("ListsController.PatchList", Lookup(t => Patch($"/api/lists/{t.ProjectKey}", new { name = "renamed" }))),
+        // For the owner these are a no-op 200 and a 409 on the only owner, so neither takes a row away.
+        ("ListsController.PutMember", Lookup(t => Put($"/api/lists/{t.ProjectKey}/members/{t.PersonId}", new { role = "owner" }))),
+        ("ListsController.DeleteMember", Lookup(t => Delete($"/api/lists/{t.ProjectKey}/members/{t.PersonId}"))),
         ("ListsController.DeleteList", Lookup(t => Delete($"/api/lists/{t.ProjectKey}")) with { Destructive = true, Last = true }),
     ];
 
@@ -540,16 +543,20 @@ public class ScopeListMatrixTests
     }
 
     /// <summary>
-    /// The routes that take a list, asked three ways. The member's request reaches
+    /// The routes that take a list, asked five ways. The owner's request reaches
     /// the list: neither a 404 nor a 403, and the delete is a 409 because the
     /// seeded list holds an issue. An admin who is not a member, and a key, are
     /// answered exactly what a key no list has is answered - the status and the
     /// shape of the body - and the list's text and key are in none of it.
+    /// A plain member reads the list and is refused every write with a 403, and a
+    /// person who was added and then taken off is answered as a stranger is.
     /// </summary>
     [SkippableTheory(Timeout = CaseTimeoutMs)]
     [InlineData("member person")]
     [InlineData("admin person")]
     [InlineData("member key")]
+    [InlineData("plain member")]
+    [InlineData("removed person")]
     public async Task TheRoutesThatTakeLists_ReachTheMembersList_AndNoOnesElse(string caller)
     {
         Skip.IfNot(
@@ -563,11 +570,27 @@ public class ScopeListMatrixTests
 
         var member = await host.AddPersonAsync("list owner", PersonRole.User);
         var admin = await host.AddPersonAsync("list admin", PersonRole.Admin);
+        var other = await host.AddPersonAsync("list reader", PersonRole.User);
         await host.MakeOwnerOfListAsync(member);
 
         var isKey = caller == "member key";
         var isMember = caller == "member person";
-        var person = caller == "admin person" ? admin : member;
+        var isPlain = caller == "plain member";
+        var person = caller switch { "admin person" => admin, "plain member" or "removed person" => other, _ => member };
+
+        if (isPlain) await host.MakeMemberOfListAsync(other);
+
+        if (caller == "removed person")
+        {
+            // Added and then taken off through the owner's own calls, as a person would.
+            using var owner = await host.AsPersonAsync(member);
+            using var added = await deadline.BoundAsync("adding the person", () => owner.PutAsync(
+                $"/api/lists/{ListKey}/members/{other.Id}", new StringContent("{\"role\":\"member\"}", Encoding.UTF8, "application/json")));
+            Assert.True(added.StatusCode == HttpStatusCode.OK, $"PUT member answered {(int)added.StatusCode}");
+            using var taken = await deadline.BoundAsync("taking the person off", () => owner.DeleteAsync($"/api/lists/{ListKey}/members/{other.Id}"));
+            Assert.True(taken.StatusCode == HttpStatusCode.OK, $"DELETE member answered {(int)taken.StatusCode}");
+        }
+
         using var client = isKey
             ? await host.AsKeyAsync(await host.MintKeyAsync("list-takes", member))
             : await host.AsPersonAsync(person);
@@ -603,6 +626,23 @@ public class ScopeListMatrixTests
                     failures.Add($"{said} - the member's own list is missing from the answer");
                 if (name == "ListsController.GetList" && !ListKeyAsAWord.IsMatch(body))
                     failures.Add($"{said} - the list's key is missing from the answer");
+                continue;
+            }
+
+            if (isPlain)
+            {
+                // A plain member reads the list and its members, and every write is theirs to be refused.
+                if (name is "ListsController.GetLists" or "ListsController.GetList")
+                {
+                    if (status != HttpStatusCode.OK) failures.Add($"{said} - a plain member reads the list");
+                    else if (!ListKeyAsAWord.IsMatch(body)) failures.Add($"{said} - the list's key is missing from the answer");
+                }
+                else if (name is "ListsController.PatchList" or "ListsController.DeleteList" or "ListsController.PutMember" or "ListsController.DeleteMember")
+                {
+                    if (status != HttpStatusCode.Forbidden) failures.Add($"{said} - a plain member may not change the list or who is on it: 403");
+                    else if (string.IsNullOrWhiteSpace(body)) failures.Add($"{said} - a 403 says why in a sentence");
+                }
+
                 continue;
             }
 

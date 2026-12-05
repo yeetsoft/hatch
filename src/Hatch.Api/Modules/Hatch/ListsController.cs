@@ -163,6 +163,96 @@ public class ListsController(
     }
 
     /// <summary>
+    /// Adds a person to a list or changes their role, as an owner or a member.
+    /// An owner's alone. A list keeps one owner at least, and has no claim route
+    /// to recover from none, so the last owner is never demoted.
+    /// </summary>
+    [HttpPut("{key}/members/{personId:guid}")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IReadOnlyList<ProjectMemberDto>>> PutMember(
+        string key, Guid personId, ProjectMemberWriteRequest request, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: true, ct);
+        if (list is null) return NotFound();
+        if (!await access.IsOwnerAsync(list.Id, ct)) return NotAnOwnerOfMembers();
+
+        if (await actors.ResolveAsync(ActorKind.Person, personId, ct) is null)
+            return BadRequest("there is no such person");
+
+        var role = request.Role?.Trim();
+        if (!ProjectMemberRole.IsListRole(role))
+            return BadRequest($"a list role is \"owner\" or \"member\" - not \"{request.Role}\"");
+
+        var existing = await db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == list.Id && m.PersonId == personId, ct);
+
+        if (existing is { Role: ProjectMemberRole.Owner } && role != ProjectMemberRole.Owner &&
+            await LiveOwnerCountAsync(list.Id, ct) == 1)
+            return Conflict($"{list.Key} would be left with no owner");
+
+        if (existing is null)
+            db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = list.Id, PersonId = personId, Role = role!, CreatedAt = time.GetUtcNow() });
+        else if (existing.Role != role)
+            existing.Role = role!;
+        else
+            return await LiveMembersAsync(list.Id, ct);
+
+        await db.SaveChangesAsync(ct);
+        return await LiveMembersAsync(list.Id, ct);
+    }
+
+    /// <summary>
+    /// Takes a person off a list. An owner's alone, and never the last owner. An
+    /// owner may take themselves off while another owner remains, and loses the
+    /// list at their next request.
+    /// </summary>
+    [HttpDelete("{key}/members/{personId:guid}")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IReadOnlyList<ProjectMemberDto>>> DeleteMember(string key, Guid personId, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: true, ct);
+        if (list is null) return NotFound();
+        if (!await access.IsOwnerAsync(list.Id, ct)) return NotAnOwnerOfMembers();
+
+        var row = await db.ProjectMembers.FirstOrDefaultAsync(m => m.ProjectId == list.Id && m.PersonId == personId, ct);
+        if (row is null) return NotFound();
+
+        if (row.Role == ProjectMemberRole.Owner && await LiveOwnerCountAsync(list.Id, ct) == 1)
+            return Conflict($"{list.Key} would be left with no owner");
+
+        db.ProjectMembers.Remove(row);
+        await db.SaveChangesAsync(ct);
+        return await LiveMembersAsync(list.Id, ct);
+    }
+
+    /// <summary>The list's members whose person still exists, as every answer names them.</summary>
+    private async Task<List<ProjectMemberDto>> LiveMembersAsync(int listId, CancellationToken ct)
+    {
+        var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == listId).ToListAsync(ct);
+        return await LiveMembersAsync(rows, ct);
+    }
+
+    /// <summary>
+    /// Member rows as members: a row whose person is gone is left out, here and
+    /// nowhere else, so no answer names a person who does not exist.
+    /// </summary>
+    private async Task<List<ProjectMemberDto>> LiveMembersAsync(IReadOnlyList<EfHatchProjectMember> rows, CancellationToken ct)
+    {
+        var members = new List<ProjectMemberDto>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
+            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+        }
+
+        return members;
+    }
+
+    private async Task<int> LiveOwnerCountAsync(int listId, CancellationToken ct) =>
+        (await LiveMembersAsync(listId, ct)).Count(m => m.Role == ProjectMemberRole.Owner);
+
+    /// <summary>
     /// The list with this key, read through the query filters, so one the caller is
     /// not a member of reads as absent. A board never matches: the kind is asked
     /// for here, and not left to the filter.
@@ -200,12 +290,7 @@ public class ListsController(
         {
             var held = rows.GetValueOrDefault(list.Id, []);
 
-            var members = new List<ProjectMemberDto>(held.Count);
-            foreach (var row in held)
-            {
-                if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-                members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
-            }
+            var members = await LiveMembersAsync(held, ct);
 
             var mine = me is { Kind: ActorKind.Person } ? held.FirstOrDefault(row => row.PersonId == me.Id)?.Role : null;
             dtos.Add(new ListDto(list.Key, list.Name, list.CreatedAt, members, mine ?? ""));
@@ -230,4 +315,7 @@ public class ListsController(
 
     private ObjectResult NotAnOwner() =>
         new("only a list's owner may change it") { StatusCode = StatusCodes.Status403Forbidden };
+
+    private ObjectResult NotAnOwnerOfMembers() =>
+        new("only a list's owner may add or remove its members") { StatusCode = StatusCodes.Status403Forbidden };
 }

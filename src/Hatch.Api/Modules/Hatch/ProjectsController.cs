@@ -464,7 +464,7 @@ public class ProjectsController(
             return BadRequest("there is no such person");
 
         var role = request.Role?.Trim();
-        if (!ProjectMemberRole.IsKnown(role))
+        if (!ProjectMemberRole.IsBoardRole(role))
             return BadRequest($"a role is \"owner\" or \"approver\" - not \"{request.Role}\"");
 
         var members = await LiveMembersAsync(id, ct);
