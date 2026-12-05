@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Every change a person's phone is holding, in one request. Each is applied in the order sent through the route that makes that
+/// Every change a person's phone is holding, in one request. A change the same sender has sent before is not written again. Each is applied in the order sent through the route that makes that
 /// write on its own, saved on its own, and answered under its own id.
 /// </summary>
 /// <remarks>
@@ -27,7 +27,7 @@ public class TodoChangesController(TodoChangeQueue queue) : ControllerBase
     public const int MaxChanges = 500;
 
     /// <summary>
-    /// Applies the queue of <c>changes</c> in order and answers one entry for each, in the order sent: <c>written</c>, with the
+    /// Applies the queue of <c>changes</c> in order and answers one entry for each, in the order sent: <c>written</c> or <c>already_written</c>, with the
     /// key, or <c>refused</c>, with the reason in a sentence. Each change is saved on its own.
     /// </summary>
     [HttpPost("changes")]
@@ -48,6 +48,9 @@ public class TodoChangesController(TodoChangeQueue queue) : ControllerBase
             changes.Add(change!);
         }
 
-        return new TodoChangesAnswer(await queue.RunAsync(changes, ControllerContext, ct));
+        // [RequireRole] lets in nobody it cannot name, so this is the backstop.
+        if (await queue.RunAsync(changes, ControllerContext, ct) is not { } results) return Unauthorized();
+
+        return new TodoChangesAnswer(results);
     }
 }

@@ -24,8 +24,15 @@ public sealed class TodoChangeRun(IServiceProvider services, ControllerContext c
     internal void Made(Guid id, string? key) => made.TryAdd(id, key);
 
     /// <summary>
+    /// Notes a todo this sender's change made in an earlier request, so a later change may name it by that change's id. A make in
+    /// this request whose id has a record is a repeat and carries the same key, so the two never clash.
+    /// </summary>
+    internal void Known(Guid id, string key) => made.TryAdd(id, key);
+
+    /// <summary>
     /// What a name for a todo came to. A key is passed on as typed, and the route it reaches says what it says of one that is not
-    /// there. An id is the id of an earlier change in this request that made a todo: its key, or the sentence that it was never made.
+    /// there. An id is the id of a change of the sender's that made a todo, in this request or an earlier one: its key, or the
+    /// sentence that it was never made.
     /// </summary>
     public TodoName Resolve(string? name)
     {
@@ -34,7 +41,7 @@ public sealed class TodoChangeRun(IServiceProvider services, ControllerContext c
 
         if (!Guid.TryParse(typed, out var id)) return new(typed, null);
 
-        if (!made.TryGetValue(id, out var key)) return new(null, "no earlier change in this request that makes a todo has that id");
+        if (!made.TryGetValue(id, out var key)) return new(null, "no change of yours that makes a todo has that id");
         return key is null ? new(null, "that todo was never made") : new(key, null);
     }
 

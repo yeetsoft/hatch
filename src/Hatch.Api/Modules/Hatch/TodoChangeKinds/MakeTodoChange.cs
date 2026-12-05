@@ -12,7 +12,10 @@ public sealed class MakeTodoChange : ITodoChangeKind
 {
     private static readonly HashSet<string> Known = Fields.NamesOf<TodoCreateRequest>();
 
-    public string Kind => "make";
+    /// <summary>The kind's name, for the queue to find the makes a sender has sent before.</summary>
+    public const string Name = "make";
+
+    public string Kind => Name;
 
     public bool MakesATodo => true;
 

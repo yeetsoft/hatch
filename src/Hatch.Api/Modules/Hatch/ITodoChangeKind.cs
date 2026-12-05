@@ -15,7 +15,7 @@ public interface ITodoChangeKind
     string Kind { get; }
 
     /// <summary>
-    /// True for a kind that makes a todo, so a later change in the same request may name the todo by the id of the change that
+    /// True for a kind that makes a todo, so a later change from the same sender, in this request or a later one, may name the todo by the id of the change that
     /// made it. Its written outcome carries the new todo's key.
     /// </summary>
     bool MakesATodo => false;

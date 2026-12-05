@@ -30,12 +30,12 @@ public class HatchContextTests
     }
 
     [Fact]
-    public void TheModuleOwnsSixtyTables()
+    public void TheModuleOwnsSixtyOneTables()
     {
         using var db = NewContext();
 
         Assert.Equal(
-            ["Attachments", "BuildChecks", "Capabilities", "CapabilityLinks", "CapabilityVerdicts", "ChangeOutcomes", "ChangelogFiles", "ChangelogTasks", "ChatLinkSends", "ChatLinks", "ChatMessageFiles", "ChatMessages", "ChatProblems", "ChatRoomProjects", "ChatRoomReportPosts", "ChatRoomReportSchedules", "ChatRooms", "ChatSubjects", "ChatWorkspaceProjects", "ChatWorkspaces", "Comments", "Contributions", "DependencyFiles", "DreamRemands", "DreamThreads", "Dreams", "GooseFindings", "GooseRuns", "GooseSightings", "IssueBreakdowns", "IssueDependencies", "IssueEvents", "IssueRunnerOmissions", "Issues", "Landings", "LegacyRunners", "ListTodayLines", "LocalModels", "MergeChecks", "PersonHomes", "PersonScopeProjects", "PersonScopes", "PersonVisits", "PlaybookFiles", "PlaybookProposalChanges", "PlaybookProposals", "Playbooks", "ProjectLogos", "ProjectMembers", "ProjectReportNotes", "ProjectRepositories", "Projects", "RunnerConfigs", "RunnerFailureIssues", "RunnerFailures", "RunnerSessions", "RunnerStates", "Statuses", "TrunkBuilds", "Verdicts", "WipLimits", "WorkLogEntries"],
+            ["Attachments", "BuildChecks", "Capabilities", "CapabilityLinks", "CapabilityVerdicts", "ChangeOutcomes", "ChangelogFiles", "ChangelogTasks", "ChatLinkSends", "ChatLinks", "ChatMessageFiles", "ChatMessages", "ChatProblems", "ChatRoomProjects", "ChatRoomReportPosts", "ChatRoomReportSchedules", "ChatRooms", "ChatSubjects", "ChatWorkspaceProjects", "ChatWorkspaces", "Comments", "Contributions", "DependencyFiles", "DreamRemands", "DreamThreads", "Dreams", "GooseFindings", "GooseRuns", "GooseSightings", "IssueBreakdowns", "IssueDependencies", "IssueEvents", "IssueRunnerOmissions", "Issues", "Landings", "LegacyRunners", "ListTodayLines", "LocalModels", "MergeChecks", "PersonHomes", "PersonScopeProjects", "PersonScopes", "PersonVisits", "PlaybookFiles", "PlaybookProposalChanges", "PlaybookProposals", "Playbooks", "ProjectLogos", "ProjectMembers", "ProjectReportNotes", "ProjectRepositories", "Projects", "RunnerConfigs", "RunnerFailureIssues", "RunnerFailures", "RunnerSessions", "RunnerStates", "Statuses", "TodoChanges", "TrunkBuilds", "Verdicts", "WipLimits", "WorkLogEntries"],
             db.Model.GetEntityTypes().Select(TableName).OrderBy(n => n, StringComparer.Ordinal));
     }
 
