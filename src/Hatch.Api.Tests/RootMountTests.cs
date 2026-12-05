@@ -180,6 +180,18 @@ public class RootMountTests(RootMountFixture fixture) : IClassFixture<RootMountF
         Assert.Contains("immutable", response.Headers.CacheControl?.ToString());
     }
 
+    /// <summary>HA-3016: Peck installs from its own manifest, served as one and never cached.</summary>
+    [SkippableFact]
+    public async Task PecksManifestIsTheRightMediaType_NoCache()
+    {
+        fixture.SkipIfUnavailable();
+        var response = await fixture.Client.GetAsync("/peck/manifest.webmanifest");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/manifest+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
     [SkippableTheory]
     [InlineData("/apps/peck", "/peck/")]
     [InlineData("/apps/peck/", "/peck/")]
@@ -303,8 +315,8 @@ public sealed class RootMountFixture : IAsyncLifetime
     /// A fresh scratch content root, named for this run so parallel runs
     /// never collide: a scratch wwwroot/apps/hatch (index.html, a hashed
     /// asset, the manifest), wwwroot/apps/auth (the sign-in shell's index.html
-    /// and a hashed asset), wwwroot/apps/peck (the same pair for Peck) and
-    /// wwwroot/hatch-runner (the one binary RunnerController serves).
+    /// and a hashed asset), wwwroot/apps/peck (the same pair for Peck, and its
+    /// manifest) and wwwroot/hatch-runner (the one binary RunnerController serves).
     /// </summary>
     private static string WriteContentRoot()
     {
@@ -329,6 +341,9 @@ public sealed class RootMountFixture : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(peck, "assets"));
         File.WriteAllText(Path.Combine(peck, "index.html"), "Peck's index.html");
         File.WriteAllText(Path.Combine(peck, "assets", "peck-ABC123.js"), "// peck");
+        File.WriteAllText(
+            Path.Combine(peck, "manifest.webmanifest"),
+            """{"name":"Peck","id":"/peck/","start_url":"/peck/","scope":"/peck/"}""");
 
         return root;
     }
