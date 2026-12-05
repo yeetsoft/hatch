@@ -44,7 +44,9 @@ Users**: `pending`, `user` or `admin`.
   people, sessions and the core settings. With the wall up, an admin also
   controls every runner, not only the ones that work for them, may create a
   runner for any person or for nobody, and may change a runner's owner. A user
-  creates, rotates and revokes only their own runners.
+  creates, rotates and revokes only their own runners. An admin also sees which
+  [lists](lists-and-todos#what-an-admin-can-see) exist, through `GET /lists/all`,
+  and nothing inside one.
 
 The first `admin` is the first new Google identity to sign in while no admin
 exists. The `migrate` log says so, so that you sign in yourself before you
@@ -96,7 +98,9 @@ project rather than globally.
 - **An admin is not an owner.** The check a project runs reads only its own
   membership, never the signed-in person's role, so an `admin` who is not a
   member of a project cannot move its work into a Protected column either,
-  and has to be added by one of the project's owners like anybody else.
+  and has to be added by one of the project's owners like anybody else. The
+  same holds for a list: an admin who is not a member sees that it exists, in
+  `GET /lists/all`, and nothing inside it.
 - **Owner or approver.** The one permission membership grants: moving an
   issue into a [Protected](the-board-and-its-columns#column-flags) column by
   hand, and setting [pre-approval](issues#pre-approval) to or from

@@ -6,6 +6,10 @@ using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -379,6 +383,137 @@ public class ListsControllerTests
         Assert.Equal([await w.ListIdAsync("TODO")], await new ListMemberships(mary.Db, mary.Actors).IdsAsync(default));
         Assert.Empty(await new ListMemberships(key.Db, key.Actors).IdsAsync(default));
         Assert.Empty(await new ListMemberships(admin.Db, admin.Actors).IdsAsync(default));
+    }
+
+    // ---- What an admin sees: which lists exist ----
+
+    [Fact]
+    public async Task AnAdminWhoIsAMemberOfNothing_GetsEveryList_AToZ_WithMembersAndWhetherAnOwnerIsLeft()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ZED", "Mary's"), default);
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("ABC", "Joe's"), default);
+        await w.AddMemberAsync("ABC", w.Mary, ProjectMemberRole.Approver);
+
+        // Neither the filters nor the lists let through are the admin's: the route reads past both.
+        var admin = await w.OpenThroughAsync(w.Admin, VisibleProjects.Nothing);
+        var all = Value(await admin.Lists.GetAllLists(default));
+
+        Assert.Equal(["ABC", "ZED"], all.Select(l => l.Key));
+        Assert.Equal(["Joe's", "Mary's"], all.Select(l => l.Name));
+        Assert.All(all, l => Assert.Equal(Now, l.CreatedAt));
+        Assert.All(all, l => Assert.True(l.HasLiveOwner));
+        Assert.Equal(
+            [(w.Joe.Id, "Joe", ProjectMemberRole.Owner), (w.Mary.Id, "Mary", ProjectMemberRole.Approver)],
+            all[0].Members.Select(m => (m.PersonId, m.Name, m.Role)).OrderBy(m => m.Name, StringComparer.Ordinal));
+        Assert.Equal([(w.Mary.Id, "Mary", ProjectMemberRole.Owner)], all[1].Members.Select(m => (m.PersonId, m.Name, m.Role)));
+    }
+
+    [Fact]
+    public async Task AdminWithNoListsOnTheInstallation_GetsAnEmptyAnswer()
+    {
+        var w = new World();
+        await w.AddBoardAsync("AER");
+
+        Assert.Empty(Value(await w.Open(w.Admin).Lists.GetAllLists(default)));
+    }
+
+    [Fact]
+    public async Task AMemberWhoseLivePersonIsGone_IsLeftOut_AndALastOwnerGoneMeansNoLiveOwner()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ONE", "Mary's"), default);
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("TWO", "Joe's"), default);
+
+        // Joe's person goes: the stub directory no longer resolves him.
+        var admin = w.Open(w.Admin);
+        admin.Actors.Live.RemoveAll(a => a.Id == w.Joe.Id);
+
+        var all = Value(await admin.Lists.GetAllLists(default));
+
+        var one = all.Single(l => l.Key == "ONE");
+        Assert.True(one.HasLiveOwner);
+        Assert.Single(one.Members);
+
+        var two = all.Single(l => l.Key == "TWO");
+        Assert.Empty(two.Members);
+        Assert.False(two.HasLiveOwner);
+    }
+
+    [Fact]
+    public async Task AListThatHoldsAnIssue_ReadsWithNoPropertyBeyondTheFive()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+        await w.AddIssueAsync("TODO");
+
+        var all = Value(await w.Open(w.Admin).Lists.GetAllLists(default));
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            all, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var row = Assert.Single(doc.RootElement.EnumerateArray());
+        Assert.Equal(
+            ["createdAt", "hasLiveOwner", "key", "members", "name"],
+            row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("an issue", json);
+    }
+
+    [Fact]
+    public async Task TheLocalPerson_WithTheWallOff_GetsEveryList_BecauseTheGateLetsThemIn()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+
+        // The wall is off, so the role gate is dormant: nothing refuses the local person.
+        var context = AdminGateContext(new StubRoleGate { Enabled = false, Decision = RoleDecision.Dormant });
+        await new RequireAdminAttribute().OnAuthorizationAsync(context);
+        Assert.Null(context.Result);
+
+        var local = w.Open(w.LocalPerson);
+        Assert.Equal(["TODO"], Value(await local.Lists.GetAllLists(default)).Select(l => l.Key));
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("ALL")]
+    [InlineData(" All ")]
+    public async Task TheKeyAll_IsKeptForTheRouteThatListsEveryList_OnCreate(string key)
+    {
+        var w = new World();
+
+        var result = await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest(key, "Name"), default);
+
+        Assert.Equal("ALL is kept for the route that lists every list", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Empty(await w.AllProjectsAsync());
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("ALL")]
+    [InlineData(" All ")]
+    public async Task TheKeyAll_IsKeptForTheRouteThatListsEveryList_OnARekey(string key)
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var result = await mary.Lists.PatchList("TODO", new ListPatchRequest(null, key), default);
+
+        Assert.Equal("ALL is kept for the route that lists every list", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Equal("TODO", Assert.Single(await w.AllProjectsAsync()).Key);
+    }
+
+    private static AuthorizationFilterContext AdminGateContext(IRoleGate gate)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(gate);
+
+        var http = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        http.Request.Method = HttpMethods.Get;
+        http.Request.Path = "/api/lists/all";
+
+        return new AuthorizationFilterContext(new ActionContext(http, new RouteData(), new ActionDescriptor()), []);
     }
 
     private static T Value<T>(ActionResult<T> result) =>
