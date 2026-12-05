@@ -62,8 +62,10 @@ public sealed class RequestScope(IHttpContextAccessor? accessor = null)
     /// <summary>
     /// The projects of kind <see cref="Hatch.Contracts.ProjectKinds.List"/> this
     /// request may read. A list is not part of any scope, so a caller who sees
-    /// every project sees none but these. Empty until something fills it; a
-    /// later increment does, in <see cref="ScopeResolutionFilter"/>.
+    /// every project sees none but these. Empty unless the action carries
+    /// <see cref="TakesListsAttribute"/>, in which case
+    /// <see cref="ScopeResolutionFilter"/> fills it with the lists the caller is
+    /// a member of (<see cref="ListMemberships"/>).
     /// </summary>
     public IReadOnlySet<int> AllowedLists { get; set; } = new HashSet<int>();
 
