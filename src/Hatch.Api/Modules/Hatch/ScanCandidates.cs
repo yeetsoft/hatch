@@ -42,6 +42,7 @@ internal static class ScanCandidates
         SpecificationWrittenByKind = i.SpecificationWrittenByKind,
         StatusId = i.StatusId,
         ClosedAt = i.ClosedAt,
+        InboxAt = i.InboxAt,
         PreviousTitles = i.PreviousTitles,
         ParentId = i.ParentId,
         FiledFromId = i.FiledFromId,

@@ -835,7 +835,8 @@ public record IssueCardDto(
     string? PullRequestRecordedByKind = null,
     DateTimeOffset? EnteredColumnAt = null,
     bool Aged = false,
-    string? State = null)
+    string? State = null,
+    DateTimeOffset? InboxAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1288,7 +1289,8 @@ public record IssueDto(
     string? StopgapCauseKey = null,
     string? State = null,
     AskedByDto? AskedBy = null,
-    SourceDto? Source = null)
+    SourceDto? Source = null,
+    DateTimeOffset? InboxAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1912,6 +1914,18 @@ public record SourceDto(string Kind, string? Quote, string? Link);
 /// back between - what an undo sends; a closed todo always goes to the bottom of its column.
 /// </summary>
 public record TodoStateRequest(string? State, string? AfterKey = null, string? BeforeKey = null);
+
+/// <summary>
+/// Places an open todo in its list's rank, between two neighbours. Either key may be left out: with neither the
+/// todo goes to the bottom, with only <paramref name="AfterKey"/> just after it, with only <paramref name="BeforeKey"/> just before it.
+/// </summary>
+public record TodoPlaceRequest(string? AfterKey = null, string? BeforeKey = null);
+
+/// <summary>
+/// A list's open todos as <c>GET /api/lists/{key}/todos</c> answers them: <paramref name="Inbox"/> holds the ones not yet
+/// placed, newest first, and <paramref name="Ranked"/> the rest in rank order. For a closed state the inbox is empty.
+/// </summary>
+public record TodoListDto(IReadOnlyList<IssueCardDto> Inbox, IReadOnlyList<IssueCardDto> Ranked);
 
 /// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that

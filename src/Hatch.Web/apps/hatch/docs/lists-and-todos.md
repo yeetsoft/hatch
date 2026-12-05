@@ -140,12 +140,14 @@ A todo is an issue of its own type, `todo`, so it has a key: the list's key and 
 
 Only the title is needed. The todo takes the list's next number and stands at the bottom of the
 board's leftmost column that is neither done nor deferred. `POST /api/issues` refuses the type with a
-sentence, and a list's id is no project to file an issue on. `GET /api/lists/{key}/todos` answers the
-list's open todos, in the order they stand in. `?state=done` and `?state=dropped` answer the closed
-ones instead, newest first, a page at a time: `limit` (50 unless sent, at most 200) and `offset`.
-A done todo is ordered by when it was closed. A dropped one has no closed time, so it is ordered by
-when its last `status_changed` event was written, and by when it was last changed where it has none.
-Sending `limit` with `open` pages the open ones too.
+sentence, and a list's id is no project to file an issue on. `GET /api/lists/{key}/todos` answers
+`{ "inbox": [...], "ranked": [...] }`, each a list of cards. For the open todos, `inbox` holds the
+ones not yet placed, newest first, and `ranked` the rest, in the order they stand in. `?state=done`
+and `?state=dropped` answer the closed ones instead, in `ranked` with an empty `inbox`, newest first,
+a page at a time: `limit` (50 unless sent, at most 200) and `offset`. A done todo is ordered by when
+it was closed. A dropped one has no closed time, so it is ordered by when its last `status_changed`
+event was written, and by when it was last changed where it has none. Sending `limit` with `open`
+pages `ranked` alone; the inbox is always whole.
 
 ### Open, done and dropped
 
@@ -173,6 +175,33 @@ Renaming or reordering a column changes the state of no todo. Ticking or unticki
 or **Deferred** flag changes the state of every todo standing in it. A column ticked both reads as
 `dropped`, and is never the one a write picks for `done` or `dropped`.
 
+### The inbox
+
+A new todo waits in its list's **inbox** until a member places it in the rank, so nothing a person
+was asked is ranked by accident. The inbox is a time on the todo, `inboxAt`, and never a column:
+the todo stays in its open column and keeps its rank number, which is a place in the column the
+board shares, not a position in the list. So placing todos never changes the order of the board's
+issues in that column, and the board never changes the order of the list's todos, even when the
+column is renumbered. A todo that exists when this lands is already placed, with no `inboxAt`; a
+board issue never has one.
+
+- **Adding puts it there.** `POST /api/lists/{key}/todos` leaves the new todo in the inbox. Its
+  `created` event says so; no `inbox_changed` event is written.
+- **Place it.** `PUT /api/todos/{key}/place` with `{ "afterKey": "TODO-2", "beforeKey": "TODO-5" }`.
+  Either may be left out, for the top or the bottom; with neither it goes to the bottom. The todo
+  leaves the inbox. Placing a todo that is already placed re-ranks it the same way, and stays
+  out of the inbox. A neighbour must be an open todo of the same list that is itself placed:
+  one in another list, a closed one or one still in the inbox is `400` with a sentence, and nothing
+  is written. A closed todo cannot be placed (`409`).
+- **Send it back.** `PUT /api/todos/{key}/inbox` puts an open todo back in the inbox, keeping its
+  rank. One already there is answered unchanged and nothing is written. A closed todo is `409`.
+- **Closing takes it out.** Closing a todo clears `inboxAt`. Reopening it with no usable neighbour
+  (none named, or one that is closed, in the inbox or gone since) puts it in the inbox; reopening
+  it between one or two usable neighbours places it.
+- **The trail.** Entering or leaving the inbox writes one `inbox_changed` event on the todo, with
+  `{ from, to }`, each a time or null. Re-ranking a placed todo writes none.
+
+Both routes answer the `IssueDto`, and are a member's alone, as the state route is.
 ### Who asked, and where from
 
 A todo can say who asked for it and where the ask came from, so a member can tell whose it is and go

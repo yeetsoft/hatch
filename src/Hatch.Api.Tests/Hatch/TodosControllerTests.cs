@@ -215,12 +215,13 @@ public class TodosControllerTests
         var b = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("b", null, null, null), default));
         var c = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("c", null, null, null), default));
 
-        // Re-ranked by hand, and one closed: only the order and the open ones are the read's.
+        // Placed, re-ranked by hand, and one closed: only the order and the open ones are the read's.
+        await w.PlaceAllAsync(a.Key, b.Key, c.Key);
         await w.RerankAsync(c.Key, 1);
         await w.RerankAsync(a.Key, 2);
         await w.CloseAsync(b.Key);
 
-        var cards = Value(await (await w.OpenAsync(w.Joe)).Lists.GetTodos("TODO", default));
+        var cards = Value(await (await w.OpenAsync(w.Joe)).Lists.GetTodos("TODO", default)).Ranked;
 
         Assert.Equal([c.Key, a.Key], cards.Select(card => card.Key));
         Assert.All(cards, card => Assert.Equal("todo", card.Type));
@@ -235,8 +236,9 @@ public class TodosControllerTests
         await mary.Lists.AddTodo("TODO", new TodoCreateRequest("one", null, null, null), default);
         await mary.Lists.AddTodo("TWO", new TodoCreateRequest("two", null, null, null), default);
 
-        Assert.Equal(["TODO-1"], Value(await mary.Lists.GetTodos("TODO", default)).Select(c => c.Key));
-        Assert.Equal(["TWO-1"], Value(await mary.Lists.GetTodos("two", default)).Select(c => c.Key));
+        Assert.Equal(["TODO-1"], Value(await mary.Lists.GetTodos("TODO", default)).Inbox.Select(c => c.Key));
+        Assert.Equal(["TWO-1"], Value(await mary.Lists.GetTodos("two", default)).Inbox.Select(c => c.Key));
+        Assert.Empty(Value(await mary.Lists.GetTodos("TODO", default)).Ranked);
     }
 
     // ---- What a member does with one ----
@@ -472,6 +474,8 @@ public class TodosControllerTests
         Assert.True((await s.Thread.AddComment(key, new CommentCreateRequest("c"), default)).Result is NotFoundResult, $"{who}: AddComment");
         Assert.True((await s.Thread.GetEvents(key, default)).Result is NotFoundResult, $"{who}: GetEvents");
         Assert.True((await s.Todos.PutTodoState(key, new TodoStateRequest("done"), default)).Result is NotFoundResult, $"{who}: PutTodoState");
+        Assert.True((await s.Todos.PutTodoPlace(key, new TodoPlaceRequest(), default)).Result is NotFoundResult, $"{who}: PutTodoPlace");
+        Assert.True((await s.Todos.PutTodoInbox(key, default)).Result is NotFoundResult, $"{who}: PutTodoInbox");
         Assert.True((await s.Lists.GetTodos("TODO", default)).Result is NotFoundResult, $"{who}: GetTodos");
         Assert.True((await s.Lists.AddTodo("TODO", new TodoCreateRequest("t", null, null, null), default)).Result is NotFoundResult, $"{who}: AddTodo");
         Assert.True(await s.Attachments.GetAttachment(attachment, default) is NotFoundResult, $"{who}: GetAttachment");
@@ -765,7 +769,7 @@ public class TodosControllerTests
         Assert.Equal(["AddComment", "GetComments", "GetEvents"], Taking(typeof(IssueThreadController)));
         Assert.Equal(["PostIssueAttachment"], Taking(typeof(IssueAttachmentsController)));
         Assert.Equal(["PutIssueAssignee"], Taking(typeof(AssigneeController)));
-        Assert.Equal(["PutTodoState"], Taking(typeof(TodosController)));
+        Assert.Equal(["PutTodoInbox", "PutTodoPlace", "PutTodoState"], Taking(typeof(TodosController)));
         Assert.Equal(["GetAttachment"], Taking(typeof(AttachmentsController)));
         Assert.Equal(["GetImage"], Taking(typeof(ImagesController)));
     }
@@ -811,7 +815,7 @@ public class TodosControllerTests
         Value(await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest("done"), default));
 
         var events = await w.EventsAsync(todo.Key);
-        Assert.Equal([EfHatchIssueEvent.Created, EfHatchIssueEvent.StatusChanged], events.Select(e => e.Kind));
+        Assert.Equal([EfHatchIssueEvent.Created, EfHatchIssueEvent.StatusChanged, EfHatchIssueEvent.InboxChanged], events.Select(e => e.Kind));
         var changed = events[1];
         Assert.Equal("Mary", changed.Actor);
         using var payload = JsonDocument.Parse(changed.Payload!);
@@ -829,7 +833,7 @@ public class TodosControllerTests
 
         Assert.Equal("done", Value(await joe.Todos.PutTodoState(todo.Key, new TodoStateRequest("done"), default)).State);
         Assert.Equal("open", Value(await joe.Todos.PutTodoState(todo.Key, new TodoStateRequest("open"), default)).State);
-        Assert.Equal(["Mary", "Joe", "Joe"], (await w.EventsAsync(todo.Key)).Select(e => e.Actor));
+        Assert.Equal(["Mary", "Joe", "Joe", "Joe", "Joe"], (await w.EventsAsync(todo.Key)).Select(e => e.Actor));
     }
 
     [Theory]
@@ -867,7 +871,7 @@ public class TodosControllerTests
         var after = await w.RowAsync(second.Key);
         Assert.Equal((w.Doing.Id, before.Rank, before.UpdatedAt), (after.StatusId, after.Rank, after.UpdatedAt));
         Assert.Single(await w.EventsAsync(second.Key));
-        Assert.Equal(2, (await w.EventsAsync(todo.Key)).Count);
+        Assert.Equal(3, (await w.EventsAsync(todo.Key)).Count);
         var again = await w.RowAsync(todo.Key);
         Assert.Equal((closed.Rank, closed.UpdatedAt, closed.ClosedAt), (again.Rank, again.UpdatedAt, again.ClosedAt));
     }
@@ -956,6 +960,9 @@ public class TodosControllerTests
         var b = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("b", null, null, null), default));
         var c = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("c", null, null, null), default));
 
+        await PlacedAsync(mary, a.Key);
+        await PlacedAsync(mary, b.Key);
+        await PlacedAsync(mary, c.Key);
         foreach (var key in new[] { b.Key, c.Key })
             Value(await mary.Todos.PutTodoState(key, new TodoStateRequest("done"), default));
         Assert.True((await w.RowAsync(c.Key)).Rank > (await w.RowAsync(b.Key)).Rank, "a close goes to the bottom of Done");
@@ -963,6 +970,7 @@ public class TodosControllerTests
         // Reopened with no neighbours: the bottom of the open column, below a.
         Value(await mary.Todos.PutTodoState(c.Key, new TodoStateRequest("open"), default));
         Assert.True((await w.RowAsync(c.Key)).Rank > (await w.RowAsync(a.Key)).Rank);
+        await PlacedAsync(mary, c.Key);
 
         // Reopened between its old neighbours: an undo.
         Value(await mary.Todos.PutTodoState(a.Key, new TodoStateRequest("done"), default));
@@ -991,7 +999,7 @@ public class TodosControllerTests
         Value(await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest("dropped"), default));
 
         Assert.Equal("dropped", Value(await mary.Issues.GetIssue(todo.Key, default)).State);
-        Assert.Equal("dropped", Assert.Single(Value(await mary.Lists.GetTodos("TODO", default, state: "dropped"))).State);
+        Assert.Equal("dropped", Assert.Single(Value(await mary.Lists.GetTodos("TODO", default, state: "dropped")).Ranked).State);
         Assert.Null(Value(await w.Open(w.Mary).Issues.GetIssue(w.BoardIssueKey, default)).State);
     }
 
@@ -1025,13 +1033,13 @@ public class TodosControllerTests
         Value(await mary.Todos.PutTodoState(keys[3], new TodoStateRequest("dropped"), default));
 
         static IEnumerable<string> Keys(IEnumerable<IssueCardDto> cards) => cards.Select(c => c.Key);
-        Assert.Equal([keys[4]], Keys(Value(await mary.Lists.GetTodos("TODO", default))));
-        Assert.Equal([keys[2], keys[1], keys[0]], Keys(Value(await mary.Lists.GetTodos("TODO", default, state: "done"))));
-        Assert.Equal([keys[3]], Keys(Value(await mary.Lists.GetTodos("TODO", default, state: "dropped"))));
+        Assert.Equal([keys[4]], Keys(Value(await mary.Lists.GetTodos("TODO", default)).Inbox));
+        Assert.Equal([keys[2], keys[1], keys[0]], Keys(Value(await mary.Lists.GetTodos("TODO", default, state: "done")).Ranked));
+        Assert.Equal([keys[3]], Keys(Value(await mary.Lists.GetTodos("TODO", default, state: "dropped")).Ranked));
 
-        Assert.Equal([keys[1]], Keys(Value(await mary.Lists.GetTodos("TODO", default, state: "done", limit: 1, offset: 1))));
-        Assert.All(Value(await mary.Lists.GetTodos("TODO", default, state: "done")), card => Assert.Equal("done", card.State));
-        Assert.Equal(3, Value(await mary.Lists.GetTodos("TODO", default, state: "done", limit: 1000)).Count);
+        Assert.Equal([keys[1]], Keys(Value(await mary.Lists.GetTodos("TODO", default, state: "done", limit: 1, offset: 1)).Ranked));
+        Assert.All(Value(await mary.Lists.GetTodos("TODO", default, state: "done")).Ranked, card => Assert.Equal("done", card.State));
+        Assert.Equal(3, Value(await mary.Lists.GetTodos("TODO", default, state: "done", limit: 1000)).Ranked.Count);
     }
 
     [Fact]
@@ -1043,7 +1051,7 @@ public class TodosControllerTests
         var joesOpen = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Joes open", null, null, new AssigneeRequest(ActorKind.Person, w.Joe.Id)), default));
         Value(await mary.Todos.PutTodoState(joes.Key, new TodoStateRequest("dropped"), default));
 
-        Assert.DoesNotContain(joes.Key, Value(await mary.Lists.GetTodos("TODO", default)).Select(c => c.Key));
+        Assert.DoesNotContain(joes.Key, Value(await mary.Lists.GetTodos("TODO", default)).Ranked.Select(c => c.Key));
         Value(await mary.Lists.DeleteMember("TODO", w.Joe.Id, default));
 
         Assert.NotNull((await w.RowAsync(joes.Key)).AssigneePersonId);
@@ -1072,6 +1080,299 @@ public class TodosControllerTests
         Assert.IsType<NotFoundResult>((await (await w.OpenKeyAsync()).Todos.PutTodoState(todo.Key, new TodoStateRequest("done"), default)).Result);
         Assert.Equal(w.Inbox.Id, (await w.RowAsync(todo.Key)).StatusId);
         Assert.Equal(w.Inbox.Id, (await w.RowAsync(w.BoardIssueKey)).StatusId);
+    }
+
+    // ---- The inbox and the rank ----
+
+    private static async Task<IssueDto> AddAsync(Session s, string title) =>
+        Created(await s.Lists.AddTodo("TODO", new TodoCreateRequest(title, null, null, null), default));
+
+    private static async Task<IssueDto> PlacedAsync(Session s, string key, string? after = null, string? before = null) =>
+        Value(await s.Todos.PutTodoPlace(key, new TodoPlaceRequest(after, before), default));
+
+    /// <summary>What the list read answers, as text: <c>inbox: a, b | ranked: c</c>.</summary>
+    private static async Task<string> ReadAsync(Session s, string state = "open")
+    {
+        var read = Value(await s.Lists.GetTodos("TODO", default, state: state));
+        return Shape(read.Inbox.Select(c => c.Key), read.Ranked.Select(c => c.Key));
+    }
+
+    private static async Task<string[]> RankedAsync(Session s) =>
+        Value(await s.Lists.GetTodos("TODO", default)).Ranked.Select(c => c.Key).ToArray();
+
+    private static string Shape(IEnumerable<string> inbox, IEnumerable<string> ranked) =>
+        $"inbox: {string.Join(", ", inbox)} | ranked: {string.Join(", ", ranked)}";
+
+    private static async Task<List<IssueEventDto>> InboxEventsAsync(Session s, string key) =>
+        Value(await s.Thread.GetEvents(key, default)).Where(e => e.Kind == EfHatchIssueEvent.InboxChanged).OrderBy(e => e.Id).ToList();
+
+    [Fact]
+    public async Task ANewTodo_WaitsInTheInbox_AndCreationWritesNoInboxEvent()
+    {
+        var (w, mary, todo) = await OneTodoAsync("a");
+
+        Assert.Equal(Now, todo.InboxAt);
+        Assert.Equal(Now, (await w.RowAsync(todo.Key)).InboxAt);
+        Assert.Empty(await InboxEventsAsync(mary, todo.Key));
+        Assert.Equal(Shape(new[] { todo.Key }, Array.Empty<string>()), await ReadAsync(mary));
+    }
+
+    [Fact]
+    public async Task ATodoThatExistedBeforeTheInbox_IsAlreadyPlaced()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var old = await AddAsync(mary, "old");
+        await w.EditRowAsync(old.Key, i => i.InboxAt = null);
+        mary = await w.OpenAsync(w.Mary);
+
+        Assert.Null(Value(await mary.Issues.GetIssue(old.Key, default)).InboxAt);
+        Assert.Equal(Shape(Array.Empty<string>(), new[] { old.Key }), await ReadAsync(mary));
+    }
+
+    [Fact]
+    public async Task APlacedTodo_LeavesTheInbox_BetweenItsNeighbours_AtTheTop_OrAtTheBottom()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var a = await AddAsync(mary, "a");
+        var b = await AddAsync(mary, "b");
+        var c = await AddAsync(mary, "c");
+        var d = await AddAsync(mary, "d");
+
+        Assert.Null((await PlacedAsync(mary, a.Key)).InboxAt);
+        await PlacedAsync(mary, b.Key, after: a.Key);
+        await PlacedAsync(mary, c.Key, before: a.Key);
+        Assert.Equal(Shape(new[] { d.Key }, new[] { c.Key, a.Key, b.Key }), await ReadAsync(mary));
+
+        // Between two neighbours.
+        await PlacedAsync(mary, d.Key, after: a.Key, before: b.Key);
+        Assert.Equal(Shape(Array.Empty<string>(), new[] { c.Key, a.Key, d.Key, b.Key }), await ReadAsync(mary));
+        foreach (var todo in new[] { a, b, c, d }) Assert.Null((await w.RowAsync(todo.Key)).InboxAt);
+    }
+
+    [Fact]
+    public async Task EnteringAndLeavingTheInbox_WritesOneEventEach_AndAReRankNone()
+    {
+        var (w, mary, a) = await OneTodoAsync("a");
+        var b = await AddAsync(mary, "b");
+
+        await PlacedAsync(mary, a.Key);
+        var left = Assert.Single(await InboxEventsAsync(mary, a.Key));
+        Assert.Equal("Mary", left.Actor);
+        Assert.Equal(JsonValueKind.String, left.Payload!.Value.GetProperty("from").ValueKind);
+        Assert.Equal(JsonValueKind.Null, left.Payload.Value.GetProperty("to").ValueKind);
+
+        // Placed again: only a re-rank, and the todo is not touched at all.
+        await w.EditRowAsync(a.Key, i => i.UpdatedAt = Now.AddDays(-1));
+        await PlacedAsync(mary, b.Key);
+        await PlacedAsync(mary, a.Key, after: b.Key);
+        await PlacedAsync(mary, a.Key, before: b.Key);
+        Assert.Single(await InboxEventsAsync(mary, a.Key));
+        Assert.Equal(Now.AddDays(-1), (await w.RowAsync(a.Key)).UpdatedAt);
+        Assert.Null((await w.RowAsync(a.Key)).InboxAt);
+        Assert.Equal(Shape(Array.Empty<string>(), new[] { a.Key, b.Key }), await ReadAsync(mary));
+
+        Value(await mary.Todos.PutTodoInbox(a.Key, default));
+        var events = await InboxEventsAsync(mary, a.Key);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(JsonValueKind.Null, events[1].Payload!.Value.GetProperty("from").ValueKind);
+        Assert.Equal(JsonValueKind.String, events[1].Payload!.Value.GetProperty("to").ValueKind);
+    }
+
+    [Fact]
+    public async Task ANeighbourThatIsNoUsableTodo_IsRefusedWithASentence_AndNothingIsWritten()
+    {
+        var w = await World.NewAsync();
+        await w.AddListAsync("TWO", w.Mary);
+        var mary = await w.OpenAsync(w.Mary);
+        var a = await AddAsync(mary, "a");
+        var placed = await AddAsync(mary, "placed");
+        await PlacedAsync(mary, placed.Key);
+        var inInbox = await AddAsync(mary, "waiting");
+        var closed = await AddAsync(mary, "closed");
+        await PlacedAsync(mary, closed.Key);
+        Value(await mary.Todos.PutTodoState(closed.Key, new TodoStateRequest("done"), default));
+        var other = Created(await mary.Lists.AddTodo("TWO", new TodoCreateRequest("elsewhere", null, null, null), default));
+        await w.EditRowAsync(other.Key, i => i.InboxAt = null);
+        var before = await w.RowAsync(a.Key);
+
+        foreach (var (neighbour, fragment) in new[]
+        {
+            (other.Key, "is not a todo in TODO"),
+            (w.BoardIssueKey, "is not a todo in TODO"),
+            ("nonsense", "is not a todo in TODO"),
+            (closed.Key, "is closed"),
+            (inInbox.Key, "still in the inbox"),
+            (a.Key, "being placed"),
+        })
+        {
+            Assert.Contains(fragment, Refusal(await mary.Todos.PutTodoPlace(a.Key, new TodoPlaceRequest(neighbour, null), default)));
+            Assert.Contains(fragment, Refusal(await mary.Todos.PutTodoPlace(a.Key, new TodoPlaceRequest(placed.Key, neighbour), default)));
+        }
+
+        var after = await w.RowAsync(a.Key);
+        Assert.Equal((before.Rank, before.InboxAt, before.UpdatedAt), (after.Rank, after.InboxAt, after.UpdatedAt));
+        Assert.Empty(await InboxEventsAsync(mary, a.Key));
+    }
+
+    [Fact]
+    public async Task AClosedTodo_CannotBePlaced_OrSentToTheInbox()
+    {
+        var (w, mary, a) = await OneTodoAsync("a");
+        await PlacedAsync(mary, a.Key);
+        Value(await mary.Todos.PutTodoState(a.Key, new TodoStateRequest("dropped"), default));
+
+        Assert.IsType<ConflictObjectResult>((await mary.Todos.PutTodoPlace(a.Key, new TodoPlaceRequest(), default)).Result);
+        Assert.IsType<ConflictObjectResult>((await mary.Todos.PutTodoInbox(a.Key, default)).Result);
+
+        Value(await mary.Todos.PutTodoState(a.Key, new TodoStateRequest("done"), default));
+        Assert.IsType<ConflictObjectResult>((await mary.Todos.PutTodoPlace(a.Key, new TodoPlaceRequest(), default)).Result);
+        Assert.IsType<ConflictObjectResult>((await mary.Todos.PutTodoInbox(a.Key, default)).Result);
+        Assert.Null((await w.RowAsync(a.Key)).InboxAt);
+    }
+
+    [Fact]
+    public async Task APlacedTodo_IsSentBackToTheInbox_KeepingItsRank_AndRepeatingItWritesNothing()
+    {
+        var (w, mary, a) = await OneTodoAsync("a");
+        var b = await AddAsync(mary, "b");
+        await PlacedAsync(mary, a.Key);
+        await PlacedAsync(mary, b.Key);
+        var rank = (await w.RowAsync(a.Key)).Rank;
+
+        var sent = Value(await mary.Todos.PutTodoInbox(a.Key, default));
+        Assert.Equal(Now, sent.InboxAt);
+        Assert.Equal(rank, (await w.RowAsync(a.Key)).Rank);
+        Assert.Equal(Shape(new[] { a.Key }, new[] { b.Key }), await ReadAsync(mary));
+        var events = (await w.EventsAsync(a.Key)).Count;
+
+        var again = Value(await mary.Todos.PutTodoInbox(a.Key, default));
+        Assert.Equal(Now, again.InboxAt);
+        Assert.Equal(events, (await w.EventsAsync(a.Key)).Count);
+    }
+
+    [Fact]
+    public async Task ClosingATodo_TakesItOutOfTheInbox_AndReopeningPutsItBackOrPlacesIt()
+    {
+        var (w, mary, a) = await OneTodoAsync("a");
+        var b = await AddAsync(mary, "b");
+        var c = await AddAsync(mary, "c");
+        await PlacedAsync(mary, a.Key);
+        await PlacedAsync(mary, b.Key, after: a.Key);
+
+        // Closed straight from the inbox: out of it, with the event.
+        var closed = Value(await mary.Todos.PutTodoState(c.Key, new TodoStateRequest("done"), default));
+        Assert.Null(closed.InboxAt);
+        var out1 = Assert.Single(await InboxEventsAsync(mary, c.Key));
+        Assert.Equal(JsonValueKind.Null, out1.Payload!.Value.GetProperty("to").ValueKind);
+
+        // Reopened with no neighbours: nothing says where it goes, so it waits in the inbox.
+        var reopened = Value(await mary.Todos.PutTodoState(c.Key, new TodoStateRequest("open"), default));
+        Assert.Equal(Now, reopened.InboxAt);
+        Assert.Equal(2, (await InboxEventsAsync(mary, c.Key)).Count);
+
+        // Reopened between usable neighbours: placed, and no event.
+        Value(await mary.Todos.PutTodoState(b.Key, new TodoStateRequest("done"), default));
+        Assert.Single(await InboxEventsAsync(mary, b.Key)); // the placement alone
+        var back = Value(await mary.Todos.PutTodoState(b.Key, new TodoStateRequest("open", AfterKey: a.Key), default));
+        Assert.Null(back.InboxAt);
+        Assert.Single(await InboxEventsAsync(mary, b.Key));
+        Assert.Equal(Shape(new[] { c.Key }, new[] { a.Key, b.Key }), await ReadAsync(mary));
+
+        // A neighbour that is no longer usable counts as none: the todo goes to the inbox rather than being refused.
+        Value(await mary.Todos.PutTodoState(b.Key, new TodoStateRequest("done"), default));
+        var unusable = Value(await mary.Todos.PutTodoState(b.Key, new TodoStateRequest("open", AfterKey: c.Key, BeforeKey: w.BoardIssueKey), default));
+        Assert.Equal(Now, unusable.InboxAt);
+    }
+
+    [Fact]
+    public async Task TheOpenRead_AnswersTheInboxNewestFirst_AndTheRest_AndAClosedReadHasNoInbox()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var a = await AddAsync(mary, "a");
+        var b = await AddAsync(mary, "b");
+        var c = await AddAsync(mary, "c");
+        var d = await AddAsync(mary, "d");
+        var e = await AddAsync(mary, "e");
+        await PlacedAsync(mary, d.Key);
+        await PlacedAsync(mary, e.Key);
+        await w.EditRowAsync(a.Key, i => i.InboxAt = Now.AddHours(1));
+        Value(await mary.Todos.PutTodoState(b.Key, new TodoStateRequest("done"), default));
+        Value(await mary.Todos.PutTodoState(e.Key, new TodoStateRequest("dropped"), default));
+
+        Assert.Equal(Shape(new[] { a.Key, c.Key }, new[] { d.Key }), await ReadAsync(mary));
+
+        // limit and offset page the ranked todos alone.
+        var f = await AddAsync(mary, "f");
+        await PlacedAsync(mary, f.Key);
+        var paged = Value(await mary.Lists.GetTodos("TODO", default, limit: 1, offset: 1));
+        Assert.Equal([a.Key, c.Key], paged.Inbox.Select(x => x.Key));
+        Assert.Equal([f.Key], paged.Ranked.Select(x => x.Key));
+        Assert.All(paged.Inbox, card => Assert.NotNull(card.InboxAt));
+        Assert.All(paged.Ranked, card => Assert.Null(card.InboxAt));
+
+        var done = Value(await mary.Lists.GetTodos("TODO", default, state: "done", limit: 1));
+        Assert.Empty(done.Inbox);
+        Assert.Equal([b.Key], done.Ranked.Select(x => x.Key));
+        Assert.Equal(Shape(Array.Empty<string>(), new[] { e.Key }), await ReadAsync(mary, "dropped"));
+    }
+
+    [Fact]
+    public async Task PlacingTodos_NeverReordersTheBoardsIssues_EvenWhenTheColumnIsRenumbered()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var t1 = await AddAsync(mary, "t1");
+        var t2 = await AddAsync(mary, "t2");
+        await PlacedAsync(mary, t1.Key);
+        await PlacedAsync(mary, t2.Key, after: t1.Key);
+        await w.AddBoardIssuesAsync((2, 2500), (3, 4000));
+        await w.RerankAsync(t1.Key, 2000);
+        await w.RerankAsync(t2.Key, 3000);
+        mary = await w.OpenAsync(w.Mary);
+        var boardBefore = await w.BoardOrderAsync();
+
+        // Each lands just above the last, in the gap between the board issue and t2: the gap halves until it closes.
+        var added = new List<string>();
+        var before = t2.Key;
+        for (var i = 0; i < 14; i++)
+        {
+            var x = await AddAsync(mary, $"x{i}");
+            await PlacedAsync(mary, x.Key, before: before);
+            added.Insert(0, x.Key);
+            before = x.Key;
+        }
+
+        Assert.Equal(boardBefore, await w.BoardOrderAsync());
+        Assert.Equal(new[] { "AER-1", "AER-2", "AER-3" }, (await w.BoardOrderAsync()).ToArray());
+        var ranked = (await RankedAsync(mary));
+        Assert.Equal(new[] { t1.Key }.Concat(added).Append(t2.Key).ToArray(), ranked);
+    }
+
+    [Fact]
+    public async Task TheBoardMovingItsIssues_NeverReordersAListsTodos_EvenWhenTheColumnIsRenumbered()
+    {
+        var w = await World.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var t1 = await AddAsync(mary, "t1");
+        var t2 = await AddAsync(mary, "t2");
+        await PlacedAsync(mary, t1.Key);
+        await PlacedAsync(mary, t2.Key, after: t1.Key);
+        await w.AddBoardIssuesAsync((2, 1500), (3, 4000));
+        mary = await w.OpenAsync(w.Mary);
+        var todosBefore = (await RankedAsync(mary));
+
+        // Board issues dropped again and again just above AER-3 close the gap and renumber the whole column, todos included.
+        for (var i = 0; i < 14; i++)
+        {
+            await w.AddBoardIssuesAsync((10 + i, 0));
+            Value(await mary.Issues.MoveIssue($"AER-{10 + i}", new IssueMoveRequest(w.Inbox.Id, null, "AER-3"), default));
+        }
+
+        Assert.Equal(todosBefore, (await RankedAsync(mary)));
+        Assert.Equal(new[] { "AER-1", "AER-2" }.Concat(Enumerable.Range(10, 14).Select(n => $"AER-{n}")).Append("AER-3").ToArray(), (await w.BoardOrderAsync()).ToArray());
     }
 
     // ---- Helpers ----
@@ -1252,6 +1553,35 @@ public class TodosControllerTests
             await using var db = new HatchContext(Options);
             (await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == row.Id)).Rank = rank;
             await db.SaveChangesAsync();
+        }
+
+        /// <summary>Board issues in the Inbox column, each as (number, rank).</summary>
+        public async Task AddBoardIssuesAsync(params (int Number, long Rank)[] issues)
+        {
+            await using var db = new HatchContext(Options);
+            foreach (var (number, rank) in issues)
+                db.Issues.Add(new EfHatchIssue
+                {
+                    ProjectId = Board.Id, Number = number, Type = "story", Title = $"board story {number}", StatusId = Inbox.Id, Rank = rank,
+                    CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
+                });
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>The board's own issues in the Inbox column, in the order the column draws them.</summary>
+        public async Task<List<string>> BoardOrderAsync()
+        {
+            await using var db = new HatchContext(Options);
+            return await db.Issues.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.StatusId == Inbox.Id && i.Type != EfHatchIssue.Todo)
+                .OrderBy(i => i.Rank).ThenBy(i => i.Id)
+                .Select(i => i.Project!.Key + "-" + i.Number).ToListAsync();
+        }
+
+        /// <summary>Takes todos out of the inbox without going through the rank, for a test about something else.</summary>
+        public async Task PlaceAllAsync(params string[] keys)
+        {
+            foreach (var key in keys) await EditRowAsync(key, i => i.InboxAt = null);
         }
 
         public async Task TouchAsync(string key, DateTimeOffset at)

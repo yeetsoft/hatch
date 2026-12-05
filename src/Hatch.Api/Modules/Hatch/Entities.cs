@@ -1249,6 +1249,13 @@ public class EfHatchIssue
     public DateTimeOffset? ClosedAt { get; set; }
 
     /// <summary>
+    /// When a todo entered its list's inbox, null once it is placed in the rank (and always null on a board issue).
+    /// A time, not a column: the todo stays in its open column and keeps its <see cref="Rank"/>, so the board and
+    /// the list never disturb each other's order.
+    /// </summary>
+    public DateTimeOffset? InboxAt { get; set; }
+
+    /// <summary>
     /// Titles this issue once had and no longer does, oldest first, one per
     /// line - see <see cref="Retitle"/>. Weighted B in <see cref="SearchVector"/>
     /// beside <see cref="Description"/>, so a search for words from a title
@@ -3251,6 +3258,9 @@ public class EfHatchIssueEvent
     public const string Respecified = "respecified";
     public const string Retyped = "retyped";
     public const string StatusChanged = "status_changed";
+
+    /// <summary>A todo entered or left its list's inbox. Payload <c>{ from, to }</c>, each a time or null. Creation writes none.</summary>
+    public const string InboxChanged = "inbox_changed";
 
     /// <summary>The merge train brought the branch current - see <see cref="EfHatchIssue.BroughtCurrentAt"/>. Written on every call: the train only reports a real update.</summary>
     public const string BroughtCurrent = "brought_current";

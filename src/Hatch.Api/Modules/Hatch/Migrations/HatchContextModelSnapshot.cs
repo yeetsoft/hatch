@@ -1483,6 +1483,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool?>("HumanWork")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("InboxAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("LeftWholeName")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
