@@ -84,7 +84,11 @@ public class ScopeListMatrixTests
         ("ListsController.CreateList", Rows(false, t => Post("/api/lists", new { key = t.ProjectKey + "X", name = "made" })) with { RefusesKey = true }),
         ("ListsController.PatchList", Lookup(t => Patch($"/api/lists/{t.ProjectKey}", new { name = "renamed" }))),
         ("ListsController.DeleteList", Lookup(t => Delete($"/api/lists/{t.ProjectKey}")) with { Destructive = true, Last = true }),
+        // Reads past the filters and carries no TakesLists: an admin's route, which a member is refused.
+        ("ListsController.GetAllLists", Rows(false, t => Get("/api/lists/all")) with { AdminOnly = true, RefusesKey = true }),
     ];
+
+    private const string GetAllLists = "ListsController.GetAllLists";
 
     /// <summary>
     /// Every route that does not take a list, each for the same reason. A
@@ -536,7 +540,9 @@ public class ScopeListMatrixTests
             .Order()
             .ToList();
 
-        Assert.Equal(ListTaking.Select(p => p.Name).Order().ToList(), carrying);
+        // GetAllLists is probed here but carries no TakesLists on purpose: it is let through to nothing,
+        // and reads every list itself, for an admin alone.
+        Assert.Equal(ListTaking.Select(p => p.Name).Where(n => n != GetAllLists).Order().ToList(), carrying);
     }
 
     /// <summary>
@@ -585,13 +591,63 @@ public class ScopeListMatrixTests
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
 
-        // Deletes last, as the matrix does: a delete takes the rows the others read.
-        foreach (var (name, probe) in ListTaking.OrderBy(p => p.Probe.Destructive || p.Probe.Last))
+        // Deletes last, as the matrix does: a delete takes the rows the others read. The read of every
+        // list goes first, since a create probe by an admin makes lists of the admin's own, and the
+        // answer is held to the one list the seed made.
+        foreach (var (name, probe) in ListTaking.OrderBy(p => p.Name != GetAllLists).ThenBy(p => p.Probe.Destructive || p.Probe.Last))
         {
             var req = probe.Builds[0](onList);
             var (status, body) = await SendAsync($"{name} (list)", req);
             var (goneStatus, goneBody) = await SendAsync($"{name} (nonexistent)", probe.Builds[0](missing));
             var said = $"{caller}: {name} {req.Method} {req.Path} answered {(int)status}";
+
+            // The one route that says a list exists, to an admin: the opposite of every check below.
+            if (name == GetAllLists)
+            {
+                if (isKey)
+                {
+                    if (status != HttpStatusCode.Forbidden || !body.Contains("key_not_accepted", StringComparison.Ordinal))
+                        failures.Add($"{said} - a key is refused key_not_accepted");
+                }
+                else if (isMember)
+                {
+                    if (status != HttpStatusCode.Forbidden || !body.Contains("not_admin", StringComparison.Ordinal))
+                        failures.Add($"{said} - a person who is not an admin is refused not_admin");
+                    if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal) || ListKeyAsAWord.IsMatch(body))
+                        failures.Add($"{said} and its refusal holds the list's text or key");
+                }
+                else
+                {
+                    if (status != HttpStatusCode.OK)
+                    {
+                        failures.Add($"{said} - an admin is answered 200");
+                        continue;
+                    }
+
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+                    if (root.ValueKind != System.Text.Json.JsonValueKind.Array || root.GetArrayLength() != 1)
+                    {
+                        failures.Add($"{said} - the body is an array of the one list: {body}");
+                        continue;
+                    }
+
+                    var row = root[0];
+                    var props = row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
+                    string[] expected = ["createdAt", "hasLiveOwner", "key", "members", "name"];
+                    if (!props.SequenceEqual(expected))
+                        failures.Add($"{said} - the list's properties are [{string.Join(", ", props)}], and only [{string.Join(", ", expected)}] may leave");
+                    if (row.GetProperty("key").GetString() != ListKey) failures.Add($"{said} - the key is {ListKey}");
+                    if (row.GetProperty("name").GetString() != "L") failures.Add($"{said} - the name is L");
+                    if (row.GetProperty("members").GetArrayLength() != 1 || row.GetProperty("members")[0].GetProperty("role").GetString() != "owner")
+                        failures.Add($"{said} - the owner is listed");
+                    if (!row.GetProperty("hasLiveOwner").GetBoolean()) failures.Add($"{said} - the list has a live owner");
+                    if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal))
+                        failures.Add($"{said} and its body holds the list's text");
+                }
+
+                continue;
+            }
 
             if (isMember)
             {

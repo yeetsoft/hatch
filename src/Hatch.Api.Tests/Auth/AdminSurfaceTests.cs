@@ -838,6 +838,10 @@ public class AdminSurfaceTests
         // runner's own key, checking its build's sha256. See RunnerController.
         "RunnerController.Get",
         "RunnerController.Download",
+
+        // Every list that exists, for an admin alone: it reads past the filters and carries no TakesLists, so
+        // a key is refused. See ListsController.GetAllLists and PersonOnly.
+        "ListsController.GetAllLists",
     ];
 
     /// <summary>
@@ -1028,6 +1032,8 @@ public class AdminSurfaceTests
         "AttachmentsController.DeleteAttachment",
         "SettingsController.GetHatchSettings",
         "SettingsController.PutHatchSettings",
+        // An admin's read of which lists exist: no key's, since a key has no business knowing a list is there.
+        "ListsController.GetAllLists",
     ];
 
     /// <summary>
@@ -1224,6 +1230,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
+        "ListsController.GetAllLists",
     ];
 
     private static readonly string[] UserOutsideHatch =
