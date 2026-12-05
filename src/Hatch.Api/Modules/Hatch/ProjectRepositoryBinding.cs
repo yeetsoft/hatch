@@ -17,7 +17,7 @@ public static class ProjectRepositoryBinding
         // Every project's bindings: the winner is the same project whoever asks,
         // or two callers would file the same outage's bug under different
         // projects. What leaves is an id and a key.
-        var rows = await db.ProjectRepositories.IgnoreQueryFilters().AsNoTracking()
+        var rows = await db.ProjectRepositories.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(r => canonicals.Contains(r.Canonical))
             .Select(r => new { r.Canonical, r.SortOrder, r.ProjectId, Key = r.Project!.Key })
             .ToListAsync(ct);

@@ -58,7 +58,7 @@ public static class AmbitionBudget
         if (ambitionIds.Count == 0) return [];
 
         var tree = Rollup.ShapeOf(
-            (await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .OrderBy(i => i.Rank).ThenBy(i => i.Id)
                 .Select(i => new { i.Id, i.ParentId, i.StatusId })
                 .ToListAsync(ct))
@@ -68,7 +68,7 @@ public static class AmbitionBudget
         var under = ambitionIds.Distinct().ToDictionary(id => id, id => tree.DescendantIds(id).Append(id).ToList());
         var ids = under.Values.SelectMany(v => v).Distinct().ToList();
 
-        var costs = (await db.WorkLog.IgnoreQueryFilters().AsNoTracking()
+        var costs = (await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(w => ids.Contains(w.IssueId))
                 .Select(w => new { w.IssueId, w.CostUsd })
                 .ToListAsync(ct))

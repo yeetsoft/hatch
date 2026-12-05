@@ -551,7 +551,7 @@ public class WorkController(
         // builds no tree.
         var projects = (await db.Projects.AsNoTracking()
                 .Include(p => p.Repositories)
-                .Where(p => db.Issues.Any(i => i.ProjectId == p.Id && ids.Contains(i.StatusId)))
+                .Where(p => p.Kind == ProjectKinds.Board && db.Issues.Any(i => i.ProjectId == p.Id && ids.Contains(i.StatusId)))
                 .ToListAsync(ct))
             .Where(p => Dispatch.HoldsCheckout(p.Repositories, repos))
             .ToDictionary(p => p.Id);
@@ -567,7 +567,7 @@ public class WorkController(
         // a poll that loaded whole issues would carry every word of each one
         // across the wire every few seconds.
         var projectIds = projects.Keys.ToList();
-        var rows = (await db.Issues.AsNoTracking()
+        var rows = (await db.Issues.BoardsOnly().AsNoTracking()
                 .Where(i => ids.Contains(i.StatusId) && projectIds.Contains(i.ProjectId))
                 .OrderBy(i => i.Rank).ThenBy(i => i.Id)
                 .Select(i => new
@@ -784,7 +784,7 @@ public class WorkController(
         var (refusal, tags) = await CallerTagsAsync(tag, dangerous, ct);
         if (refusal is not null) return BadRequest(refusal);
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
@@ -859,7 +859,7 @@ public class WorkController(
         var (refusal, tags) = await CallerTagsAsync(tag, null, ct);
         if (refusal is not null) return BadRequest(refusal);
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
@@ -1053,7 +1053,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1267,7 +1267,7 @@ public class WorkController(
     private async Task<ActionResult<IssueDto>?> MergeOnceAsync(
         string projectKey, int number, PullRequestMergedRequest request, CancellationToken ct)
     {
-        var issue = await db.Issues.Include(i => i.Project)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1397,7 +1397,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
@@ -1491,7 +1491,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1576,7 +1576,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 

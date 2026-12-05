@@ -58,6 +58,13 @@ public class HatchContext : DbContext, IModuleContext
     /// tree rather than a filtered query and has to apply the scope itself:
     /// see <see cref="IssueClaims.LineageAsync"/>.
     /// </summary>
+    /// <remarks>
+    /// It tests a board's id and says nothing of a list, which a scope names
+    /// apart (<c>AllowedLists</c>). Its two users, <see cref="IssueClaims.LineageAsync"/>
+    /// and <see cref="BoardHealthTrail.IssuesFrom"/>, take their rows from a
+    /// tree built with <see cref="BoardRows.BoardsOnly(IQueryable{EfHatchIssue})"/>,
+    /// so no list's issue reaches the test and it needs no list branch.
+    /// </remarks>
     public bool CanSeeProject(int projectId) => Unbounded || Visible.Contains(projectId);
 
     public DbSet<EfHatchProject> Projects => Set<EfHatchProject>();

@@ -58,7 +58,7 @@ internal sealed class AncestorChains
 
             // The same columns PriorityTree.ForAsync reads for its rows, one-PR
             // rows, projects and setters - and HasPr is the same expression.
-            var read = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            var read = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(i => level.Contains(i.Id))
                 .Select(i => new
                 {
