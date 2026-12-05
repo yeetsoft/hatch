@@ -279,6 +279,56 @@ public class ChangelogFileControllerTests
         Assert.Single(await h.Db.ChangelogTasks.ToListAsync());
     }
 
+    [Theory]
+    [InlineData("doing")]
+    [InlineData("review")]
+    [InlineData("shelf")]
+    public async Task ATaskStartedOrDeferred_StillHoldsTheFiling_ADayLater(string column)
+    {
+        var h = await NewAsync();
+        await h.CloseAsync(1, 2);
+        await h.PutAsync(h.Request(null, Sha1));
+        var existing = Assert.Single(await h.TasksAsync());
+        existing.StatusId = h.Column(column);
+        await h.Db.SaveChangesAsync();
+        h.Time.Advance(ChangelogTasks.StuckAfter);
+
+        await h.PutAsync(h.Request(null, Sha2));
+
+        Assert.Single(await h.Db.ChangelogTasks.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ATaskStillUnstartedADayLater_NoLongerHoldsTheFiling_AndTheNextIsFiledFromAnotherIssue()
+    {
+        var h = await NewAsync();
+        await h.CloseAsync(1, 2, 3);
+        await h.PutAsync(h.Request(Cut(await h.ProjectionAsync(), 1), Sha1));
+        Assert.Equal("Record AER-3 in the changelog", Assert.Single(await h.TasksAsync()).Title);
+
+        h.Time.Advance(ChangelogTasks.StuckAfter);
+        await h.PutAsync(h.Request(Cut(await h.ProjectionAsync(), 1), Sha2));
+
+        // Never AER-3 again: whatever holds its task may be a hold it took from AER-3.
+        Assert.Equal(
+            ["Record AER-3 in the changelog", "Record AER-2 in the changelog"],
+            (await h.TasksAsync()).Select(t => t.Title));
+    }
+
+    [Fact]
+    public async Task AStuckTask_WhoseIssueIsAllTheFileLacks_FilesNothingMore()
+    {
+        var h = await NewAsync();
+        await h.CloseAsync(1, 2);
+        await h.PutAsync(h.Request(Cut(await h.ProjectionAsync(), 1), Sha1));
+        Assert.Equal("Record AER-2 in the changelog", Assert.Single(await h.TasksAsync()).Title);
+
+        h.Time.Advance(ChangelogTasks.StuckAfter);
+        await h.PutAsync(h.Request(Cut(await h.ProjectionAsync(), 1), Sha2));
+
+        Assert.Single(await h.Db.ChangelogTasks.ToListAsync());
+    }
+
     [Fact]
     public async Task ADoneTask_DoesNotHoldTheFiling()
     {
@@ -363,6 +413,7 @@ public class ChangelogFileControllerTests
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
+        public required FakeTimeProvider Time { get; init; }
         public required ChangelogFileController Controller { get; init; }
         public required int ProjectId { get; init; }
         public required int Todo { get; init; }
@@ -440,6 +491,7 @@ public class ChangelogFileControllerTests
             Review = review.Id,
             Shelf = shelf.Id,
             Done = done.Id,
+            Time = time,
         };
     }
 
