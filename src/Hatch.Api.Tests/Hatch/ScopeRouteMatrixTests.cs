@@ -131,6 +131,8 @@ public class ScopeRouteMatrixTests
         ("ListsController.DeleteList", ListsAreNoScopes),
         ("ListsController.GetList", ListsAreNoScopes),
         ("ListsController.GetAllLists", ListsAreNoScopes),
+        ("ListsController.HandListOver", ListsAreNoScopes),
+        ("ListsController.DeleteListForAdmin", ListsAreNoScopes),
         ("ListsController.GetLists", ListsAreNoScopes),
         ("ListsController.PatchList", ListsAreNoScopes),
         ("MeController.GetMe", NamesTheCaller),

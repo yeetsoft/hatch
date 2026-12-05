@@ -156,6 +156,21 @@ public class QueryFilterAuditTests
             + "the filters, since a list is hidden from everyone who is not in it and an admin must still know it "
             + "is there. What leaves is key, name, created time and member ids and names, never anything in a list: "
             + "both reads are projected to those columns, so no issue, playbook or dream row is read."),
+        ["ListsController.ReadForCleanupAsync"] = (2,
+            "The list an admin hands over or deletes, and its member rows, past the filters, since a list is "
+            + "hidden from everyone who is not in it and an admin who is not must still be able to clean one up. "
+            + "It reads the list's own row and its member rows only: nothing leaves, since no answer carries "
+            + "them - the route answers a status, or the list's key, name and members as GET /api/lists/all "
+            + "already does, and never an issue, playbook or dream."),
+        ["ListsController.PlaybooksNamingAsync"] = (1,
+            "How many playbooks name a list an admin is deleting: a playbook of a list is hidden from an admin who "
+            + "is not in it, and its foreign key would refuse the delete. Nothing leaves but the count, in a "
+            + "sentence that says the list is still named."),
+        ["ListsController.RemoveWithContentsAsync"] = (4,
+            "The ids of a list's issues, their comments and events and the list's attachments, past the filters, "
+            + "so an admin who is not a member can delete a list that has no live member without reading it. Each "
+            + "read selects ids only (a comment also its answer's id, to order the delete): no title, body, "
+            + "description or file is read, and nothing leaves - the route answers 204."),
         ["ListMemberships.IdsAsync"] = (1,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "

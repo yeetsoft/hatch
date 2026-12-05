@@ -84,9 +84,21 @@ public class ScopeListMatrixTests
         ("ListsController.DeleteList", Lookup(t => Delete($"/api/lists/{t.ProjectKey}")) with { Destructive = true, Last = true }),
         // Reads past the filters and carries no TakesLists: an admin's route, which a member is refused.
         ("ListsController.GetAllLists", Rows(false, t => Get("/api/lists/all")) with { AdminOnly = true, RefusesKey = true }),
+        // The same for the two an admin cleans up with. The seeded list has a live owner and a live member, so
+        // an admin who is not in it is answered 409 and nothing is destroyed.
+        ("ListsController.HandListOver", Rows(false, t => Put($"/api/lists/all/{t.ProjectKey}/owner", new { key = t.ProjectKey, personId = t.PersonId })) with { AdminOnly = true, RefusesKey = true }),
+        ("ListsController.DeleteListForAdmin", Rows(false, t => Send(HttpMethod.Delete, $"/api/lists/all/{t.ProjectKey}", new { key = t.ProjectKey })) with { AdminOnly = true, RefusesKey = true }),
     ];
 
     private const string GetAllLists = "ListsController.GetAllLists";
+    private const string HandListOver = "ListsController.HandListOver";
+    private const string DeleteListForAdmin = "ListsController.DeleteListForAdmin";
+
+    /// <summary>
+    /// The routes that an admin alone takes and that carry no <c>TakesLists</c>: each reads past the
+    /// filters itself, and a member and a key are refused them with nothing of the list in the answer.
+    /// </summary>
+    private static readonly string[] AdminRoutes = [GetAllLists, HandListOver, DeleteListForAdmin];
 
     /// <summary>
     /// Every route that does not take a list, each for the same reason. A
@@ -533,9 +545,9 @@ public class ScopeListMatrixTests
             .Order()
             .ToList();
 
-        // GetAllLists is probed here but carries no TakesLists on purpose: it is let through to nothing,
-        // and reads every list itself, for an admin alone.
-        Assert.Equal(ListTaking.Select(p => p.Name).Where(n => n != GetAllLists).Order().ToList(), carrying);
+        // The admin routes are probed here but carry no TakesLists on purpose: they are let through to
+        // nothing, and read the list themselves, for an admin alone.
+        Assert.Equal(ListTaking.Select(p => p.Name).Where(n => !AdminRoutes.Contains(n)).Order().ToList(), carrying);
     }
 
     /// <summary>
@@ -595,7 +607,7 @@ public class ScopeListMatrixTests
             var said = $"{caller}: {name} {req.Method} {req.Path} answered {(int)status}";
 
             // The one route that says a list exists, to an admin: the opposite of every check below.
-            if (name == GetAllLists)
+            if (AdminRoutes.Contains(name))
             {
                 if (isKey)
                 {
@@ -608,6 +620,17 @@ public class ScopeListMatrixTests
                         failures.Add($"{said} - a person who is not an admin is refused not_admin");
                     if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal) || ListKeyAsAWord.IsMatch(body))
                         failures.Add($"{said} and its refusal holds the list's text or key");
+                }
+                else if (name != GetAllLists)
+                {
+                    // The seeded list has a live owner, so the admin who is not in it is refused and nothing
+                    // is changed or destroyed; a key no list has is answered 404. No answer holds the list's text.
+                    if (status != HttpStatusCode.Conflict)
+                        failures.Add($"{said} - an admin who is not a member is refused 409, since the list has a live owner");
+                    if (goneStatus != HttpStatusCode.NotFound)
+                        failures.Add($"{said} for the list, but {(int)goneStatus} for a key no list has - that is a 404");
+                    if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal) || goneBody.Contains(WalledHost.ListMarker, StringComparison.Ordinal))
+                        failures.Add($"{said} and an answer holds the list's text");
                 }
                 else
                 {

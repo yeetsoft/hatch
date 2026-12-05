@@ -202,14 +202,16 @@ can see, so a hidden issue and a missing one both answer `404`.
 ## Lists
 
 A list is a project of kind `list`, made by a person who becomes its owner and
-is the only one who sees it. These six routes are the only ones that ask for
+is the only one who sees it. These eight routes are the only ones that ask for
 lists. Five let the caller through to the lists they are a member of and to
 no others. Scope does not reach a list: a person scoped to `none` still sees
 their own, and a person scoped to `all` sees nobody else's. To a person who is
 not a member, an admin included, and to every key, a list does not exist: each
 `/lists/{key}` route answers `404`, the same as for a key no list has, and
-`GET /lists` answers `[]`. The sixth, `GET /lists/all`, is an admin's alone and
-says only that a list exists, never what is in it. Everything else hides a list, from its owner too:
+`GET /lists` answers `[]`. The other three are an admin's alone: `GET /lists/all`
+says only that a list exists, never what is in it, and the hand-over and the
+delete under `/lists/all/{key}` clean up a list nobody is looking after without
+reading it. Everything else hides a list, from its owner too:
 `/projects`, `/board`, `/search` and `/plan` name none, and the routes under
 `/projects/{id}` answer `404` for a list's id.
 See [Lists and todos](lists-and-todos).
@@ -217,11 +219,13 @@ See [Lists and todos](lists-and-todos).
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/lists` | key | The lists the caller is a member of, A to Z by key: `[{ key, name, createdAt, members, myRole }]`, `members` being `[{ personId, name, role }]`. A key, and a person with no list, get `[]` |
-| GET | `/lists/all` | **admin** | Every list on the installation, A to Z by key: `[{ key, name, createdAt, members, hasLiveOwner }]`, `members` being `[{ personId, name, role }]`. Nothing from inside a list: no todo, title or count. `hasLiveOwner` is `false` when no owner's person is left, and a member whose person is gone is left out. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key. With the wall off the local person gets the same answer an admin does. It is the only thing an admin gains: `/lists/{key}` still answers `404` to an admin who is not a member |
+| GET | `/lists/all` | **admin** | Every list on the installation, A to Z by key: `[{ key, name, createdAt, members, hasLiveOwner }]`, `members` being `[{ personId, name, role }]`. Nothing from inside a list: no todo, title or count. `hasLiveOwner` is `false` when no owner's person is left, and a member whose person is gone is left out. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key. With the wall off the local person gets the same answer an admin does. It reads nothing but that a list exists: `/lists/{key}` still answers `404` to an admin who is not a member |
 | POST | `/lists` | **person** | `{ key, name }` makes a list and makes the caller its owner; `201` with the list. The key and the name follow a project's rules, with the same sentences saying "list": `400` for a bad key, a missing name or one over 120 characters, or for the key `ALL`, which is kept for `/lists/all`; `409` where a list or a board project holds the key. A key, and a program with no key, are refused with `403`; with the wall off the local person makes one |
 | GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
+| PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
+| DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
 
 ## Chat
 

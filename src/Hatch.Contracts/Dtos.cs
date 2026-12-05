@@ -150,6 +150,15 @@ public record ListDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOn
 /// <param name="HasLiveOwner">False when every owner's person is gone, so nobody is left who may change the list.</param>
 public record ListSummaryDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOnlyList<ProjectMemberDto> Members, bool HasLiveOwner);
 
+/// <summary>
+/// An admin's hand-over of a list nobody is looking after: the list's key, which must match
+/// the path, and the person who becomes its owner, who must be one of its live members.
+/// </summary>
+public record ListHandOverRequest(string? Key, Guid? PersonId);
+
+/// <summary>An admin's delete of a list with no live member: the list's key, which must match the path, so a wrong id deletes nothing.</summary>
+public record ListCleanupRequest(string? Key);
+
 /// <summary>A new list: its key and its name, both required, under the rules a project's follow.</summary>
 public record ListCreateRequest(string? Key, string? Name);
 
