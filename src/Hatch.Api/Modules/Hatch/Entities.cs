@@ -567,7 +567,16 @@ public static class ProjectMemberRole
     public const string Owner = "owner";
     public const string Approver = "approver";
 
-    public static bool IsKnown(string? role) => role is Owner or Approver;
+    /// <summary>A list's plain member: reads the list and changes nothing about it. Never held on a board.</summary>
+    public const string Member = "member";
+
+    public static bool IsKnown(string? role) => role is Owner or Approver or Member;
+
+    /// <summary>The roles a board project allows. A board's roles are these two and no others.</summary>
+    public static bool IsBoardRole(string? role) => role is Owner or Approver;
+
+    /// <summary>The roles a list allows: its owner, and a member who only reads.</summary>
+    public static bool IsListRole(string? role) => role is Owner or Member;
 }
 
 /// <summary>

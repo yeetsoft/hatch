@@ -201,9 +201,9 @@ can see, so a hidden issue and a missing one both answer `404`.
 
 ## Lists
 
-A list is a project of kind `list`, made by a person who becomes its owner and
-is the only one who sees it. These eight routes are the only ones that ask for
-lists. Five let the caller through to the lists they are a member of and to
+A list is a project of kind `list`, made by a person who becomes its owner. Only
+its members see it, and an owner shares it. These ten routes are the only ones that ask for
+lists. Seven let the caller through to the lists they are a member of and to
 no others. Scope does not reach a list: a person scoped to `none` still sees
 their own, and a person scoped to `all` sees nobody else's. To a person who is
 not a member, an admin included, and to every key, a list does not exist: each
@@ -224,6 +224,8 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
+| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role }]`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
+| DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. `404` and `403` as for the PUT |
 | PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
 | DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
 

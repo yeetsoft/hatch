@@ -501,9 +501,11 @@ public class AdminSurfaceTests
         // that says the list is there. POST refuses it in the action. See ListsController.
         "ListsController.CreateList",
         "ListsController.DeleteList",
+        "ListsController.DeleteMember",
         "ListsController.GetList",
         "ListsController.GetLists",
         "ListsController.PatchList",
+        "ListsController.PutMember",
 
         // The same for the build on the branch's tip: a fact about a sha that
         // every runner reads the same way, and a wrong one costs a stall,
@@ -1132,9 +1134,11 @@ public class AdminSurfaceTests
         // that says the list is there. POST refuses it in the action. See ListsController.
         "ListsController.CreateList",
         "ListsController.DeleteList",
+        "ListsController.DeleteMember",
         "ListsController.GetList",
         "ListsController.GetLists",
         "ListsController.PatchList",
+        "ListsController.PutMember",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
