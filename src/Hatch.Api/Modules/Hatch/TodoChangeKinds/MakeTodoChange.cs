@@ -1,0 +1,40 @@
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
+
+/// <summary>
+/// <c>make</c>: adds a todo to a list, through <see cref="ListsController.AddTodo"/>. It carries <c>list</c> and
+/// <c>fields</c>, the body of that route: <c>title</c>, <c>description</c>, <c>dueAt</c>, <c>assignee</c>, <c>askedBy</c>
+/// and <c>source</c>. The answer is the new todo's key, which a later change may name by this change's id.
+/// </summary>
+public sealed class MakeTodoChange : ITodoChangeKind
+{
+    private static readonly HashSet<string> Known = Fields.NamesOf<TodoCreateRequest>();
+
+    public string Kind => "make";
+
+    public bool MakesATodo => true;
+
+    public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
+    {
+        if (!change.TryText("list", out var list, out var problem)) return TodoChangeOutcome.Refuse(problem!);
+        if (!change.TryObject("fields", out var fields, out problem)) return TodoChangeOutcome.Refuse(problem!);
+
+        var request = new TodoCreateRequest(null, null, null, null);
+        if (fields is { } given)
+        {
+            foreach (var field in given.EnumerateObject())
+                if (!Known.Contains(field.Name))
+                    return TodoChangeOutcome.Refuse($"a todo has no field called \"{field.Name}\" - it has {string.Join(", ", Known.Order(StringComparer.Ordinal))}");
+
+            if (!Fields.TryRead(given, out request, out problem)) return TodoChangeOutcome.Refuse(problem!);
+        }
+
+        var answer = await run.Controller<ListsController>().AddTodo(list ?? "", request!, ct);
+
+        // The key is the one the route gave the new todo.
+        if (answer.Result is ObjectResult { Value: IssueDto made, StatusCode: >= 200 and < 300 }) return TodoChangeOutcome.Wrote(made.Key);
+        return ActionOutcome.From(answer, "", ActionOutcome.NoSuchList);
+    }
+}

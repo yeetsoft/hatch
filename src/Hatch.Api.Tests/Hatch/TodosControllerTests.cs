@@ -52,7 +52,7 @@ public class TodosControllerTests
     [Fact]
     public async Task AMember_AddsATodo_ThatTakesTheListsNextNumber_AndStandsInTheLeftmostOpenColumn()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         var first = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("  Buy milk ", "From the shop", "2026-12-24", null), default));
@@ -79,7 +79,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodo_GivenAMemberAtBirth_NamesThemAndWritesTheEvent()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var mary = await w.OpenAsync(w.Mary);
 
@@ -93,7 +93,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodo_StandsInTheLeftmostColumn_ThatIsNeitherDeferredNorDone()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
@@ -108,7 +108,7 @@ public class TodosControllerTests
     [InlineData("   ", "a todo needs a title")]
     public async Task ATodoWithNoTitle_IsRefused(string? title, string sentence)
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         var result = await mary.Lists.AddTodo("TODO", new TodoCreateRequest(title, null, null, null), default);
@@ -120,7 +120,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodoWithABadDate_OrALongTitle_OrAKeyOrAStrangerForAnAssignee_IsRefusedAndNothingIsMinted()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         Assert.Contains("dueAt", Refusal(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("t", null, "someday", null), default)));
@@ -134,7 +134,7 @@ public class TodosControllerTests
     [Fact]
     public async Task APlainMember_AddsATodoToo()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var joe = await w.OpenAsync(w.Joe);
 
@@ -149,7 +149,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodo_IsRefusedByTheRoutesThatFileIssues_WithASentence()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = w.Open(w.Mary);
 
         var created = await mary.Issues.CreateIssue(new IssueCreateRequest(w.Board.Id, "todo", "sneaky", null, null, null, null), default);
@@ -168,7 +168,7 @@ public class TodosControllerTests
     [Fact]
     public async Task AListsId_IsNoProjectToFileAnIssueOn()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = w.Open(w.Mary);
 
         var created = await mary.Issues.CreateIssue(new IssueCreateRequest((await w.ProjectAsync("TODO")).Id, "story", "into a list", null, null, null, null), default);
@@ -180,7 +180,7 @@ public class TodosControllerTests
     [Fact]
     public async Task NoIssueCanBeRetypedToATodo_OrHangUnderOne()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("t", null, null, null), default));
 
@@ -208,7 +208,7 @@ public class TodosControllerTests
     [Fact]
     public async Task TheOpenTodos_AreAnsweredInRankOrder_AndADoneOneIsLeftOut()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var mary = await w.OpenAsync(w.Mary);
         var a = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null), default));
@@ -230,7 +230,7 @@ public class TodosControllerTests
     [Fact]
     public async Task TheOpenTodos_OfAnotherList_AreNotThisLists()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddListAsync("TWO", w.Mary);
         var mary = await w.OpenAsync(w.Mary);
         await mary.Lists.AddTodo("TODO", new TodoCreateRequest("one", null, null, null), default);
@@ -246,7 +246,7 @@ public class TodosControllerTests
     [Fact]
     public async Task EveryMember_ReadsEditsCommentsAndGivesATodo()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
@@ -281,7 +281,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodoIsGivenToAMemberOfItsList_AndToNobodyElse()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
 
@@ -305,7 +305,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodoIsRefusedEveryFieldItHasNot_EachWithASentence_AndNothingIsWritten()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
         var before = await w.RowAsync(todo.Key);
@@ -345,7 +345,7 @@ public class TodosControllerTests
     [InlineData("message")]
     public async Task ACommentOnATodo_IsAPlainNote_AndTheLoopsKindsAreRefused(string kind)
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
 
@@ -361,7 +361,7 @@ public class TodosControllerTests
     [Fact]
     public async Task NothingAMemberDoesToATodo_QueuesAMessage()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         await w.AddRoomAsync();
         var mary = await w.OpenAsync(w.Mary);
@@ -381,7 +381,7 @@ public class TodosControllerTests
     [Fact]
     public async Task TakingAPersonOffTheList_UnassignsTheirOpenTodos_EachWithItsEvent_InOneSave()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var mary = await w.OpenAsync(w.Mary);
 
@@ -423,7 +423,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ToAPersonWhoIsNotAMember_AnAdminIncluded_ATodoDoesNotExist()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
         Guid attachment = await w.AttachAsync("TODO");
@@ -440,7 +440,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ToAKey_EvenTheOwnersKey_ATodoDoesNotExist()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
         Guid attachment = await w.AttachAsync("TODO");
@@ -456,7 +456,7 @@ public class TodosControllerTests
     [Fact]
     public async Task APersonTakenOffTheList_ReadsTheTodoAsAbsent()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
@@ -465,7 +465,7 @@ public class TodosControllerTests
         await AssertAbsentAsync(w, await w.OpenAsync(w.Joe), todo.Key, await w.AttachAsync("TODO"), "a removed person");
     }
 
-    private static async Task AssertAbsentAsync(World w, Session s, string key, Guid attachment, string who)
+    private static async Task AssertAbsentAsync(TodoWorld w, TodoSession s, string key, Guid attachment, string who)
     {
         Assert.True((await s.Issues.GetIssue(key, default)).Result is NotFoundResult, $"{who}: GetIssue");
         Assert.True((await s.Issues.PatchIssue(key, new IssuePatchRequest("x", null, null, null, null, null, null, null, null, null), default)).Result is NotFoundResult, $"{who}: PatchIssue");
@@ -494,7 +494,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodo_SaysWhoAskedAndWhereFrom_FromBirth_WithNoChangeEvent()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
@@ -515,7 +515,7 @@ public class TodosControllerTests
     [Fact]
     public async Task APersonNamedWithNoName_GivesTheirs_AndNeedNotBeOnTheList()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         // Joe is not a member of the list.
@@ -535,7 +535,7 @@ public class TodosControllerTests
     [InlineData("", "  ")]
     public async Task EitherField_WithNothingInIt_SaysNothingAtBirth(string? name, string? blank)
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
@@ -548,7 +548,7 @@ public class TodosControllerTests
     [Fact]
     public async Task APatch_SetsChangesAndClearsEitherField_EachChangeWithOneEvent()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddMemberAsync(w.Joe);
         var adder = await w.OpenAsync(w.Mary);
         var key = Created(await adder.Lists.AddTodo("TODO", new TodoCreateRequest("Fix the gate", null, null, null), default)).Key;
@@ -588,7 +588,7 @@ public class TodosControllerTests
     [Fact]
     public async Task SendingWhatATodoAlreadyHolds_WritesNothing_AndLeavesItsUpdatedTime()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
             "a", null, null, null, new AskedByRequest(null, w.Joe.Id), new SourceRequest("other", "q", null)), default)).Key;
@@ -627,7 +627,7 @@ public class TodosControllerTests
     [MemberData(nameof(Refused))]
     public async Task ABadValue_IsRefusedWithASentence_AndNothingIsWritten(AskedByRequest? askedBy, SourceRequest? source, string sentence)
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
 
         Assert.Contains(sentence, Refusal(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null, askedBy, source), default)));
@@ -646,7 +646,7 @@ public class TodosControllerTests
     [Fact]
     public async Task AValueAtItsLimit_IsKept()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var name = new string('n', PersonName.MaxChars);
         var quote = new string('q', EfHatchIssue.MaxSourceQuoteLength);
@@ -661,7 +661,7 @@ public class TodosControllerTests
     [Fact]
     public async Task AnIssueThatIsNotATodo_TakesNeitherField()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var before = (await w.RowAsync(w.BoardIssueKey)).UpdatedAt;
 
@@ -676,7 +676,7 @@ public class TodosControllerTests
     [Fact]
     public async Task APersonWhoIsDeleted_LeavesTheirName_AndTheReadDropsTheirId()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null, new AskedByRequest(null, w.Joe.Id)), default)).Key;
 
@@ -695,7 +695,7 @@ public class TodosControllerTests
     [Fact]
     public async Task BeingNamedAsTheOneWhoAsked_ShowsAPersonNothing_AndTellsNobody()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddRoomAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null, new AskedByRequest(null, w.Joe.Id)), default));
@@ -709,7 +709,7 @@ public class TodosControllerTests
     public async Task BothFields_AreOptionalOnTheWire_AndAnEmptyObjectIsNotAnAbsentOne()
     {
         var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
             "a", null, null, null, new AskedByRequest("Sam"), new SourceRequest("slack")), default));
@@ -736,7 +736,7 @@ public class TodosControllerTests
     [Fact]
     public async Task EveryOtherIssueRoute_AnswersATodosKeyAsAKeyNobodyMinted()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
 
@@ -778,9 +778,9 @@ public class TodosControllerTests
 
     // ---- Done, dropped and reopened ----
 
-    private static async Task<(World World, Session Mary, IssueDto Todo)> OneTodoAsync(string title = "Sweep")
+    private static async Task<(TodoWorld TodoWorld, TodoSession Mary, IssueDto Todo)> OneTodoAsync(string title = "Sweep")
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         return (w, mary, Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(title, null, null, null), default)));
     }
@@ -1071,7 +1071,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ABoardIssuesKey_IsNotATodo_AndAnAdminIsNoMember()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
 
@@ -1085,26 +1085,26 @@ public class TodosControllerTests
 
     // ---- The inbox and the rank ----
 
-    private static async Task<IssueDto> AddAsync(Session s, string title) =>
+    private static async Task<IssueDto> AddAsync(TodoSession s, string title) =>
         Created(await s.Lists.AddTodo("TODO", new TodoCreateRequest(title, null, null, null), default));
 
-    private static async Task<IssueDto> PlacedAsync(Session s, string key, string? after = null, string? before = null) =>
+    private static async Task<IssueDto> PlacedAsync(TodoSession s, string key, string? after = null, string? before = null) =>
         Value(await s.Todos.PutTodoPlace(key, new TodoPlaceRequest(after, before), default));
 
     /// <summary>What the list read answers, as text: <c>inbox: a, b | ranked: c</c>.</summary>
-    private static async Task<string> ReadAsync(Session s, string state = "open")
+    private static async Task<string> ReadAsync(TodoSession s, string state = "open")
     {
         var read = Value(await s.Lists.GetTodos("TODO", default, state: state));
         return Shape(read.Inbox.Select(c => c.Key), read.Ranked.Select(c => c.Key));
     }
 
-    private static async Task<string[]> RankedAsync(Session s) =>
+    private static async Task<string[]> RankedAsync(TodoSession s) =>
         Value(await s.Lists.GetTodos("TODO", default)).Ranked.Select(c => c.Key).ToArray();
 
     private static string Shape(IEnumerable<string> inbox, IEnumerable<string> ranked) =>
         $"inbox: {string.Join(", ", inbox)} | ranked: {string.Join(", ", ranked)}";
 
-    private static async Task<List<IssueEventDto>> InboxEventsAsync(Session s, string key) =>
+    private static async Task<List<IssueEventDto>> InboxEventsAsync(TodoSession s, string key) =>
         Value(await s.Thread.GetEvents(key, default)).Where(e => e.Kind == EfHatchIssueEvent.InboxChanged).OrderBy(e => e.Id).ToList();
 
     [Fact]
@@ -1121,7 +1121,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ATodoThatExistedBeforeTheInbox_IsAlreadyPlaced()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var old = await AddAsync(mary, "old");
         await w.EditRowAsync(old.Key, i => i.InboxAt = null);
@@ -1134,7 +1134,7 @@ public class TodosControllerTests
     [Fact]
     public async Task APlacedTodo_LeavesTheInbox_BetweenItsNeighbours_AtTheTop_OrAtTheBottom()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var a = await AddAsync(mary, "a");
         var b = await AddAsync(mary, "b");
@@ -1184,7 +1184,7 @@ public class TodosControllerTests
     [Fact]
     public async Task ANeighbourThatIsNoUsableTodo_IsRefusedWithASentence_AndNothingIsWritten()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         await w.AddListAsync("TWO", w.Mary);
         var mary = await w.OpenAsync(w.Mary);
         var a = await AddAsync(mary, "a");
@@ -1290,7 +1290,7 @@ public class TodosControllerTests
     [Fact]
     public async Task TheOpenRead_AnswersTheInboxNewestFirst_AndTheRest_AndAClosedReadHasNoInbox()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var a = await AddAsync(mary, "a");
         var b = await AddAsync(mary, "b");
@@ -1323,7 +1323,7 @@ public class TodosControllerTests
     [Fact]
     public async Task PlacingTodos_NeverReordersTheBoardsIssues_EvenWhenTheColumnIsRenumbered()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var t1 = await AddAsync(mary, "t1");
         var t2 = await AddAsync(mary, "t2");
@@ -1355,7 +1355,7 @@ public class TodosControllerTests
     [Fact]
     public async Task TheBoardMovingItsIssues_NeverReordersAListsTodos_EvenWhenTheColumnIsRenumbered()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var t1 = await AddAsync(mary, "t1");
         var t2 = await AddAsync(mary, "t2");
@@ -1378,9 +1378,9 @@ public class TodosControllerTests
 
     // ---- The today line ----
 
-    private static async Task<(World World, Session Mary, string A, string B, string C)> ThreePlacedAsync()
+    private static async Task<(TodoWorld TodoWorld, TodoSession Mary, string A, string B, string C)> ThreePlacedAsync()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var a = await AddAsync(mary, "a");
         var b = await AddAsync(mary, "b");
@@ -1395,20 +1395,20 @@ public class TodosControllerTests
     private static string Line(string? after, params string[] today) =>
         $"{(after is null ? "at the top" : $"under {after}")}: {string.Join(", ", today)}";
 
-    private static async Task<string> TodayAsync(Session s)
+    private static async Task<string> TodayAsync(TodoSession s)
     {
         var read = Value(await s.Lists.GetTodos("TODO", default));
         Assert.All(read.Inbox, card => Assert.False(card.Today, $"{card.Key} is in the inbox"));
         return Line(read.TodayAfterKey, read.Ranked.Where(c => c.Today).Select(c => c.Key).ToArray());
     }
 
-    private static async Task<string[]> TodaySetAsync(Session s) =>
+    private static async Task<string[]> TodaySetAsync(TodoSession s) =>
         Value(await s.Lists.GetTodos("TODO", default)).Ranked.Where(c => c.Today).Select(c => c.Key).ToArray();
 
-    private static async Task<string?> SetTodayAsync(Session s, string? after) =>
+    private static async Task<string?> SetTodayAsync(TodoSession s, string? after) =>
         Value(await s.Lists.PutToday("TODO", new TodoTodayRequest(after), default)).TodayAfterKey;
 
-    private static async Task<List<(Guid Person, long After)>> LinesAsync(World w)
+    private static async Task<List<(Guid Person, long After)>> LinesAsync(TodoWorld w)
     {
         await using var db = new HatchContext(w.Options);
         return (await db.ListTodayLines.IgnoreQueryFilters().AsNoTracking().OrderBy(l => l.Id).ToListAsync())
@@ -1670,7 +1670,7 @@ public class TodosControllerTests
     [Fact]
     public async Task TheTodayLine_IsAMembersAlone_ToAnAdminAndEveryKeyTheListIsAbsent()
     {
-        var w = await World.NewAsync();
+        var w = await TodoWorld.NewAsync();
         var mary = await w.OpenAsync(w.Mary);
         var todo = await AddAsync(mary, "a");
         await PlacedAsync(mary, todo.Key);
@@ -1697,284 +1697,4 @@ public class TodosControllerTests
 
     private static string Refusal<T>(ActionResult<T> result) =>
         Assert.IsType<BadRequestObjectResult>(result.Result).Value!.ToString()!;
-
-    /// <summary>A house with one board, one list its owner Mary made, four columns, and the people around them.</summary>
-    private sealed class World
-    {
-        public DbContextOptions<HatchContext> Options { get; } =
-            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
-
-        public Actor Mary { get; } = new(ActorKind.Person, Guid.NewGuid(), "Mary");
-        public Actor Joe { get; } = new(ActorKind.Person, Guid.NewGuid(), "Joe");
-        public Actor Admin { get; } = new(ActorKind.Person, Guid.NewGuid(), "Admin");
-        public Actor AKey { get; } = new(ActorKind.Key, Guid.NewGuid(), "a-key");
-
-        public EfHatchStatus Parked { get; private set; } = null!;
-        public EfHatchStatus Inbox { get; private set; } = null!;
-        public EfHatchStatus Doing { get; private set; } = null!;
-        public EfHatchStatus Done { get; private set; } = null!;
-        public EfHatchProject Board { get; private set; } = null!;
-        public string BoardIssueKey => "AER-1";
-
-        /// <summary>People who have since been deleted: no later session's directory knows them.</summary>
-        public HashSet<Guid> Deleted { get; } = [];
-
-        public static async Task<World> NewAsync()
-        {
-            var w = new World();
-            await using var db = new HatchContext(w.Options);
-
-            w.Parked = new EfHatchStatus { Name = "Parked", SortOrder = 5, IsDeferred = true };
-            w.Inbox = new EfHatchStatus { Name = "Inbox", SortOrder = 10 };
-            w.Doing = new EfHatchStatus { Name = "Doing", SortOrder = 20 };
-            w.Done = new EfHatchStatus { Name = "Done", SortOrder = 30, IsTerminal = true };
-            db.Statuses.AddRange(w.Parked, w.Inbox, w.Doing, w.Done);
-
-            w.Board = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now, NextIssueNumber = 2 };
-            db.Projects.Add(w.Board);
-            await db.SaveChangesAsync();
-
-            db.Issues.Add(new EfHatchIssue
-            {
-                ProjectId = w.Board.Id, Number = 1, Type = "story", Title = "a board story", StatusId = w.Inbox.Id, Rank = 1000,
-                CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
-            });
-            await db.SaveChangesAsync();
-
-            await w.AddListAsync("TODO", w.Mary);
-            return w;
-        }
-
-        public async Task AddListAsync(string key, Actor owner)
-        {
-            await using var db = new HatchContext(Options);
-            var list = new EfHatchProject { Key = key, Name = key, Kind = ProjectKinds.List, CreatedAt = Now };
-            db.Projects.Add(list);
-            db.ProjectMembers.Add(new EfHatchProjectMember { Project = list, PersonId = owner.Id, Role = ProjectMemberRole.Owner, CreatedAt = Now });
-            await db.SaveChangesAsync();
-        }
-
-        public async Task AddMemberAsync(Actor person)
-        {
-            await using var db = new HatchContext(Options);
-            db.ProjectMembers.Add(new EfHatchProjectMember
-            {
-                ProjectId = (await ProjectAsync("TODO")).Id, PersonId = person.Id, Role = ProjectMemberRole.Member, CreatedAt = Now,
-            });
-            await db.SaveChangesAsync();
-        }
-
-        /// <summary>A request as <paramref name="me"/>, before the filter has let it through to any list.</summary>
-        public Session Open(Actor me) => Build(me, key: false);
-
-        /// <summary>The same, after <see cref="ScopeResolutionFilter"/> has let the request through to the caller's own lists.</summary>
-        public async Task<Session> OpenAsync(Actor me)
-        {
-            var session = Open(me);
-            await session.LetThroughAsync();
-            return session;
-        }
-
-        /// <summary>A key whose owner is a member of the list: still a key, and no member.</summary>
-        public async Task<Session> OpenKeyAsync()
-        {
-            var session = Build(AKey, key: true);
-            await session.LetThroughAsync();
-            return session;
-        }
-
-        private Session Build(Actor me, bool key)
-        {
-            var actors = new StubActorDirectory { Me = me, Principal = key ? Mary : me };
-            foreach (var person in new[] { Mary, Joe, Admin }.Where(p => !Deleted.Contains(p.Id))) actors.Live.Add(person);
-            actors.Live.Add(AKey);
-
-            var caller = key
-                ? new StubCallerIdentity { ApiKey = new EfApiKey { Name = me.Name, Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now } }
-                : new StubCallerIdentity { Person = new EfPerson { Name = me.Name, CreatedAt = Now, UpdatedAt = Now } };
-
-            var time = new FakeTimeProvider(Now);
-            var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = VisibleProjects.Everything };
-            var db = new HatchContext(Options, scope);
-            var access = new ProjectAccess(db, actors);
-            var claims = TestClaims.With();
-            var ranks = new RankService(db);
-            var outbox = new ChatOutbox(db, time);
-            var links = new ChatLinks(Options2());
-
-            var controllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
-            return new Session(db, scope, actors)
-            {
-                Lists = new ListsController(db, time, caller, actors, access, ranks, claims, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
-                Issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = controllerContext },
-                Thread = new IssueThreadController(db, caller, time, outbox, links),
-                Assignee = new AssigneeController(db, actors, claims, caller, time),
-                Todos = new TodosController(db, ranks, actors, claims, caller, time),
-                Attachments = new AttachmentsController(db, time, caller),
-                Images = new ImagesController(db),
-            };
-
-            static IOptions<HatchOptions> Options2() => Microsoft.Extensions.Options.Options.Create(new HatchOptions());
-        }
-
-        public async Task<EfHatchProject> ProjectAsync(string key)
-        {
-            await using var db = new HatchContext(Options);
-            return await db.Projects.IgnoreQueryFilters().AsNoTracking().SingleAsync(p => p.Key == key);
-        }
-
-        public async Task<EfHatchIssue> RowAsync(string key)
-        {
-            IssueKey.TryParse(key, out var projectKey, out var number);
-            await using var db = new HatchContext(Options);
-            return await db.Issues.IgnoreQueryFilters().AsNoTracking().WithKey(projectKey, number).SingleAsync();
-        }
-
-        public async Task<int> CountIssuesAsync(string projectKey)
-        {
-            await using var db = new HatchContext(Options);
-            return await db.Issues.IgnoreQueryFilters().CountAsync(i => i.Project!.Key == projectKey);
-        }
-
-        public async Task<List<EfHatchComment>> CommentsAsync(string key)
-        {
-            var row = await RowAsync(key);
-            await using var db = new HatchContext(Options);
-            return await db.Comments.IgnoreQueryFilters().Where(c => c.IssueId == row.Id).ToListAsync();
-        }
-
-        public async Task<List<EfHatchIssueEvent>> EventsAsync(string key)
-        {
-            var row = await RowAsync(key);
-            await using var db = new HatchContext(Options);
-            return await db.IssueEvents.IgnoreQueryFilters().Where(e => e.IssueId == row.Id).OrderBy(e => e.Id).ToListAsync();
-        }
-
-        public async Task<int> ChatMessagesAsync()
-        {
-            await using var db = new HatchContext(Options);
-            return await db.ChatMessages.IgnoreQueryFilters().CountAsync();
-        }
-
-        public async Task RerankAsync(string key, long rank)
-        {
-            var row = await RowAsync(key);
-            await using var db = new HatchContext(Options);
-            (await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == row.Id)).Rank = rank;
-            await db.SaveChangesAsync();
-        }
-
-        /// <summary>Board issues in the Inbox column, each as (number, rank).</summary>
-        public async Task AddBoardIssuesAsync(params (int Number, long Rank)[] issues)
-        {
-            await using var db = new HatchContext(Options);
-            foreach (var (number, rank) in issues)
-                db.Issues.Add(new EfHatchIssue
-                {
-                    ProjectId = Board.Id, Number = number, Type = "story", Title = $"board story {number}", StatusId = Inbox.Id, Rank = rank,
-                    CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
-                });
-            await db.SaveChangesAsync();
-        }
-
-        /// <summary>The board's own issues in the Inbox column, in the order the column draws them.</summary>
-        public async Task<List<string>> BoardOrderAsync()
-        {
-            await using var db = new HatchContext(Options);
-            return await db.Issues.IgnoreQueryFilters().AsNoTracking()
-                .Where(i => i.StatusId == Inbox.Id && i.Type != EfHatchIssue.Todo)
-                .OrderBy(i => i.Rank).ThenBy(i => i.Id)
-                .Select(i => i.Project!.Key + "-" + i.Number).ToListAsync();
-        }
-
-        /// <summary>Takes todos out of the inbox without going through the rank, for a test about something else.</summary>
-        public async Task PlaceAllAsync(params string[] keys)
-        {
-            foreach (var key in keys) await EditRowAsync(key, i => i.InboxAt = null);
-        }
-
-        public async Task TouchAsync(string key, DateTimeOffset at)
-        {
-            var row = await RowAsync(key);
-            await using var db = new HatchContext(Options);
-            (await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == row.Id)).UpdatedAt = at;
-            await db.SaveChangesAsync();
-        }
-
-        public async Task CloseAsync(string key)
-        {
-            var row = await RowAsync(key);
-            await using var db = new HatchContext(Options);
-            var issue = await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == row.Id);
-            issue.StatusId = Done.Id;
-            issue.ClosedAt = Now;
-            await db.SaveChangesAsync();
-        }
-
-        /// <summary>Changes a column's flags or name, as an operator does on the Statuses page.</summary>
-        public async Task EditStatusAsync(int id, Action<EfHatchStatus> edit)
-        {
-            await using var db = new HatchContext(Options);
-            edit(await db.Statuses.SingleAsync(s => s.Id == id));
-            await db.SaveChangesAsync();
-        }
-
-        public async Task RemoveStatusAsync(int id)
-        {
-            await using var db = new HatchContext(Options);
-            db.Statuses.Remove(await db.Statuses.SingleAsync(s => s.Id == id));
-            await db.SaveChangesAsync();
-        }
-
-        public async Task EditRowAsync(string key, Action<EfHatchIssue> edit)
-        {
-            var row = await RowAsync(key);
-            await using var db = new HatchContext(Options);
-            edit(await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == row.Id));
-            await db.SaveChangesAsync();
-        }
-
-        public async Task LimitStoriesAsync(int limit)
-        {
-            await using var db = new HatchContext(Options);
-            db.WipLimits.Add(new EfHatchWipLimit { Types = EfHatchWipLimit.StoriesAndBugs, Limit = limit });
-            await db.SaveChangesAsync();
-        }
-
-        /// <summary>An image the list holds, as an upload onto one of its todos leaves it.</summary>
-        public async Task<Guid> AttachAsync(string listKey)
-        {
-            await using var db = new HatchContext(Options);
-            var attachment = new EfHatchAttachment
-            {
-                Id = Guid.NewGuid(), Bytes = [1], ContentType = "image/png", FileName = "f.png", Size = 1,
-                CreatedAt = Now, ProjectId = (await ProjectAsync(listKey)).Id,
-            };
-            db.Attachments.Add(attachment);
-            await db.SaveChangesAsync();
-            return attachment.Id;
-        }
-
-        /// <summary>A Slack room that takes every kind of message, so a message that was queued would have somewhere to go.</summary>
-        public async Task AddRoomAsync()
-        {
-            await using var db = new HatchContext(Options);
-            var seed = new ChatOutboxSeed(db, Now);
-            var workspace = await seed.WorkspaceAsync("TACME", (await ProjectAsync("AER")).Id);
-            await seed.RoomAsync(workspace, "C1", questions: true);
-        }
-    }
-
-    private sealed record Session(HatchContext Db, RequestScope Scope, StubActorDirectory Actors)
-    {
-        public required ListsController Lists { get; init; }
-        public required IssuesController Issues { get; init; }
-        public required IssueThreadController Thread { get; init; }
-        public required AssigneeController Assignee { get; init; }
-        public required TodosController Todos { get; init; }
-        public required AttachmentsController Attachments { get; init; }
-        public required ImagesController Images { get; init; }
-
-        public async Task LetThroughAsync() => Scope.AllowedLists = await new ListMemberships(Db, Actors).IdsAsync(default);
-    }
 }
