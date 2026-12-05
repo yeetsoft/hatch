@@ -240,7 +240,7 @@ See [Lists and todos](lists-and-todos#todos).
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, and a key's id. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
+| POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee?, askedBy?, source? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. `askedBy` and `source` are [who asked and where from](#who-asked-and-where-from), and one given here writes no change event. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, a key's id, and a bad `askedBy` or `source`. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
 | GET | `/lists/{key}/todos` | key | The list's todos as cards (`IssueCardDto`, as `GET /issues` answers), each with its `state`. `?state=open` (the default) answers the open ones in rank order, all of them unless `limit` is sent. `?state=done` and `?state=dropped` answer the closed ones, newest first: a done todo by its closed time, a dropped one (no closed time) by its latest `status_changed` event, or its updated time where it has none. `limit` is 50 unless sent and at most 200 for a closed state, and `offset` skips that many. `400` for another `state`, a `limit` under 1 or an `offset` under 0. `404` as for the POST |
 | PUT | `/todos/{key}/state` | key | `{ state, afterKey?, beforeKey? }` sets the todo to `open`, `done` or `dropped` and answers `200` with the `IssueDto`. The server picks the column: open is the leftmost column the board draws that is not terminal, done the leftmost terminal one that is not deferred, dropped the leftmost deferred one that is not terminal. Done sets `closedAt`, dropped leaves it empty, and reopening clears it. A change writes one `status_changed` event; setting the state the todo already has writes nothing, and the updated time stays. A closed todo goes to the bottom of its column; a reopened one to the bottom of the open column, or between the todos `afterKey` and `beforeKey` name. The board's gates never refuse it (a protected column, a full WIP section, a claim), and it announces nothing: no Slack message, no changelog task, no deferral note. `400` for another state or none. `409` with a sentence naming the missing kind where the board has no such column, and nothing changes. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
 
@@ -254,11 +254,11 @@ A todo answers these issue routes, for a member of its list and nobody else:
 
 | Method | Path | For a todo |
 |---|---|---|
-| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim |
-| PATCH | `/issues/{key}` | `title`, `description`, `specification` and `dueAt`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
+| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, and with `askedBy` and `source` where it holds them |
+| PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`. A change to [either of the last two](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
 | GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note. A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `commented`, and the edits |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `commented`, and the edits, `asked_by_changed` and `source_changed` among them |
 | PUT | `/issues/{key}/assignee` | A member of the list, or nobody. `400` with a sentence for any other person and for a key. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -267,6 +267,27 @@ Every other issue route answers a todo's key with `404`: the move, the bulk edit
 the playbook, questions, dependencies and human work. No issue can be retyped to `todo`, and none can name
 a todo as its `parentKey`, its `filedFromKey` or its `projectId`'s project. Nothing a member does to a todo
 sends a message to a Slack room or wakes a runner.
+
+### Who asked, and where from
+
+Two fields only a todo has. A `PATCH /issues/{key}` that names either on any other issue is `400` with a
+sentence, and nothing is written.
+
+| Field | Shape | Rules |
+|---|---|---|
+| `askedBy` | `{ name?, personId? }` | `name` is trimmed, otherwise kept as written, and at most 240 characters. `personId` names a live person, who need not be on the list; with no `name`, theirs at the time is taken. Naming a person shows them nothing |
+| `source` | `{ kind, quote?, link? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote or a link. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters |
+
+A field left out is left alone. One sent with nothing in it, `{}` or every member blank, clears it, and
+each object is written whole. An unknown `kind`, a `personId` that names nobody, a link of any other
+scheme and a value over its length are each `400` with a sentence, and nothing is written.
+
+Both are on the `IssueDto` that `GET`, `PATCH`, the add and the state write answer, and are `null` or absent where the
+todo does not say. The cards of `GET /lists/{key}/todos` do not carry them. The read drops the
+`personId` of a person since deleted and keeps the name.
+
+A patch that changes one writes one event, `asked_by_changed` or `source_changed`, with payload
+`{ from, to }`, each side the object or `null`. Sending the value a todo already reads as writes nothing.
 
 ## Chat
 

@@ -829,8 +829,28 @@ export interface WaitingPullRequest {
   at: string;
 }
 
+/** Who asked for a todo. Mirrors AskedByDto. */
+export interface AskedBy {
+  name: string;
+  /** Null where no person was picked, or the one picked has since been deleted. */
+  personId: string | null;
+}
+
+/** Where a todo's ask came from. Mirrors SourceDto. */
+export interface TodoSource {
+  kind: 'meeting' | 'slack' | 'email' | 'other';
+  /** Plain text, as typed. */
+  quote: string | null;
+  /** An http(s) URL, or null. */
+  link: string | null;
+}
+
 export interface Issue {
   key: string;
+  /** A todo's alone, and absent or null where it does not say. */
+  askedBy?: AskedBy | null;
+  /** The same, for where the ask came from. */
+  source?: TodoSource | null;
   projectId: number;
   projectKey: string;
   type: IssueType;
@@ -1500,6 +1520,8 @@ export type IssueEventKind =
   | 'project_changed'
   | 'ready_changed'
   | 'due_changed'
+  | 'asked_by_changed'
+  | 'source_changed'
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'
