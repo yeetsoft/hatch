@@ -1946,17 +1946,28 @@ public record TodoTodayDto(string? TodayAfterKey);
 public record TodoChangesRequest(IReadOnlyList<JsonElement>? Changes);
 
 /// <summary>
-/// What became of one change. <paramref name="Outcome"/> is <c>written</c>, <c>already_written</c> or <c>refused</c>. A written
+/// What became of one change. <paramref name="Outcome"/> is <c>written</c>, <c>already_written</c>, <c>clash</c> or <c>refused</c>. A written
 /// change carries the <paramref name="Key"/> of the todo it was about - the list's for a today line, and the new todo's for a
 /// make. <c>already_written</c> is the answer to a change the same sender has sent before under the same id: nothing is written
-/// again, and the key is the one the first answer carried. A client treats it as it treats <c>written</c>. A refused change
+/// again, and the key is the one the first answer carried. A client treats it as it treats <c>written</c>. A <c>clash</c> is a change some of whose fields were held back: it carries the <paramref name="Key"/> and
+/// the <paramref name="Held"/> fields, and the rest of its fields were written. A refused change
 /// carries a <paramref name="Reason"/>, a sentence, and has left nothing behind, so sent again it is judged again.
 /// </summary>
 public record TodoChangeResult(
     Guid Id,
     string Outcome,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Key = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeldField>? Held = null);
+
+/// <summary>
+/// One field of a todo that a change did not write, because it no longer held what the sender last saw. <paramref name="Field"/> is
+/// <c>title</c>, <c>description</c>, <c>specification</c>, <c>dueAt</c>, <c>askedBy</c>, <c>source</c> or <c>state</c>.
+/// <paramref name="Sent"/> is the value the change would have written and <paramref name="Now"/> the value the field holds; each stays
+/// in the answer when it is null, since null says the field holds nothing. <paramref name="By"/> and <paramref name="At"/> say who made
+/// the change that put <paramref name="Now"/> there, and when it happened.
+/// </summary>
+public record HeldField(string Field, System.Text.Json.JsonElement? Sent, System.Text.Json.JsonElement? Now, string? By, DateTimeOffset? At);
 
 /// <summary>One <see cref="TodoChangeResult"/> for each change sent, in the order sent.</summary>
 public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);

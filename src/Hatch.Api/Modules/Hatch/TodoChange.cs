@@ -146,13 +146,17 @@ public sealed class TodoChange
 
 /// <summary>
 /// What became of a change: written, with the key of what it was about, or refused, with a sentence. A refused change
-/// has written nothing.
+/// has written nothing. A written change may have held some of its fields back, and says which: it counts as written, since the
+/// rest of it was, and its record is saved with the answer.
 /// </summary>
-public readonly record struct TodoChangeOutcome(string? Key, string? Reason)
+public readonly record struct TodoChangeOutcome(string? Key, string? Reason, IReadOnlyList<HeldField>? Held = null)
 {
     public bool IsWritten => Reason is null;
 
     public static TodoChangeOutcome Wrote(string key) => new(key, null);
+
+    /// <summary>Written, but for the fields in <paramref name="held"/>, which a person is left to decide. No held field is plain written.</summary>
+    public static TodoChangeOutcome Wrote(string key, IReadOnlyList<HeldField> held) => new(key, null, held.Count == 0 ? null : held);
 
     public static TodoChangeOutcome Refuse(string reason) => new(null, reason);
 }

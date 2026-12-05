@@ -673,6 +673,12 @@ public class EfHatchTodoChange
     /// change named none: the server's clock is the only time it has, the same as <see cref="ReceivedAt"/>.
     /// </summary>
     public DateTimeOffset? HappenedAt { get; set; }
+
+    /// <summary>
+    /// The fields this change held back, as the JSON list its <c>clash</c> answer carried, so a change sent again is answered the same
+    /// and a person's pick can read what was held. Null where nothing was held. Plain text and not <c>jsonb</c>: it is read whole and never queried.
+    /// </summary>
+    public string? Answer { get; set; }
 }
 
 /// <summary>The three things a person's scope can be, and nothing else.</summary>

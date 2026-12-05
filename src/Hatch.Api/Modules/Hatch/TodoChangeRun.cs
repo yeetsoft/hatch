@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -55,6 +56,22 @@ public sealed class TodoChangeRun(IServiceProvider services, ControllerContext c
         var controller = ActivatorUtilities.CreateInstance<T>(services);
         controller.ControllerContext = context;
         return controller;
+    }
+
+    /// <summary>The first half of the advisory lock a todo is judged under; the second is a hash of its key. Not the queue's own class.</summary>
+    private const int TodoLockClass = 0x74646f;
+
+    /// <summary>
+    /// Holds a todo for the rest of the change's transaction, so two changes that check one field of it are judged one after the
+    /// other. Taken after the lock on the change's own id and never before it, so two locks cannot be taken in opposite orders.
+    /// Where there are no locks, as in memory, nothing is held.
+    /// </summary>
+    internal async Task LockTodoAsync(string canonicalKey, CancellationToken ct)
+    {
+        var db = Service<HatchContext>();
+        if (!db.Database.IsNpgsql()) return;
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({TodoLockClass}, hashtext({canonicalKey}))", ct);
     }
 
     /// <summary>A service of the request, for the kind that has to read before it writes.</summary>

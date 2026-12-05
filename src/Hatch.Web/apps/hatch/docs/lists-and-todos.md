@@ -283,6 +283,10 @@ list's todos do not.
   today line through the same code as the single route for that write, and is answered on its own. A queue
   that is sent again after the signal dropped writes nothing twice: a change already written is answered
   `already_written`. See [A queue of changes](api-reference#a-queue-of-changes).
+- **Keep both people's changes.** An edit or a close in a queue may say what each field held when the phone last saw it
+  (`was`). Two people who change different things on one todo both keep their change; only a change to the very same
+  field is held back, and the answer says what is there now and who put it there. See
+  [Fields that clash](api-reference#fields-that-clash).
 - **Say when it happened.** A change made on a plane and sent once the phone is back online carries
   `happenedAt`, and counts when it happened rather than when it arrived - a todo closed three days late is
   closed, and reported, three days back. See [A queue of changes](api-reference#a-queue-of-changes).

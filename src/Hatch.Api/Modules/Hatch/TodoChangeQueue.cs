@@ -19,7 +19,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <c>kind</c> a change carries, so adding one changes nothing in how a queue is taken.</para>
 ///
 /// <para>A written change leaves a <see cref="EfHatchTodoChange"/>, named by the sender and the change's id, and it is saved in
-/// the same transaction as the change itself, so there is never one without the other. A change that is refused or throws
+/// the same transaction as the change itself, so there is never one without the other. A change that held fields back is kept with
+/// its answer, so sent again it is answered <c>clash</c> again and not judged a second time. A change that is refused or throws
 /// rolls back and leaves no record: sent again, it is judged again. On Postgres a lock named for the sender and the id is
 /// held across the read of the record and the write, so two requests that carry one change run one after the other, and the
 /// second finds the first's record. The in-memory provider has neither transactions nor locks.</para>
@@ -139,6 +140,7 @@ public sealed class TodoChangeQueue(
                     Key = outcome.Key!,
                     ReceivedAt = time.GetUtcNow(),
                     HappenedAt = happenedAt,
+                    Answer = outcome.Held is { Count: > 0 } held ? JsonSerializer.Serialize(held, Answers) : null,
                 });
                 await db.SaveChangesAsync(ct);
                 if (transaction is not null) await transaction.CommitAsync(ct);
@@ -156,7 +158,9 @@ public sealed class TodoChangeQueue(
             }
 
             if (kind.MakesATodo) run.Made(change.Id, outcome.Key);
-            return new TodoChangeResult(change.Id, Written, Key: outcome.Key);
+            return outcome.Held is { Count: > 0 } clashed
+                ? new TodoChangeResult(change.Id, Clash, Key: outcome.Key, Held: clashed)
+                : new TodoChangeResult(change.Id, Written, Key: outcome.Key);
         }
         finally
         {
@@ -206,10 +210,16 @@ public sealed class TodoChangeQueue(
         db.TodoChanges.AsNoTracking()
             .FirstOrDefaultAsync(c => c.SenderKind == sender.Kind && c.SenderId == sender.Id && c.ChangeId == changeId, ct);
 
-    /// <summary>The answer to a change that was written before: the key the first answer carried.</summary>
+    /// <summary>
+    /// The answer to a change that was written before: the key the first answer carried, and where it held fields back, the same
+    /// <c>clash</c>, rebuilt from the record. The sender may have lost the first answer, and the change is not judged a second time.
+    /// </summary>
     private static TodoChangeResult Repeated(TodoChange change, ITodoChangeKind kind, EfHatchTodoChange earlier, TodoChangeRun run)
     {
         if (kind.MakesATodo && earlier.Kind == kind.Kind) run.Made(change.Id, earlier.Key);
+        if (earlier.Answer is { } answer && JsonSerializer.Deserialize<List<HeldField>>(answer, Answers) is { Count: > 0 } held)
+            return new TodoChangeResult(change.Id, Clash, Key: earlier.Key, Held: held);
+
         return new TodoChangeResult(change.Id, AlreadyWritten, Key: earlier.Key);
     }
 
@@ -251,6 +261,10 @@ public sealed class TodoChangeQueue(
 
     private const string Written = "written";
     private const string AlreadyWritten = "already_written";
+    private const string Clash = "clash";
+
+    /// <summary>The held fields as they are kept on the record, the way they are sent.</summary>
+    private static readonly JsonSerializerOptions Answers = new(JsonSerializerDefaults.Web);
     private const string Refusal = "refused";
 
     private static TodoChangeResult Refused(TodoChange change, string reason) => new(change.Id, Refusal, Reason: reason);
