@@ -5,12 +5,17 @@ import { lay } from './overlay';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
 import { createSend, type Locks } from './send';
+import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
 import type { Failure, KeptList, ShownList, Status } from './types';
 import { newId } from './uuid';
+// The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
+import { clearPeckDatabase } from '@hatch/ui/peckPhone';
 
 export type KeepDeps = {
   fetch: typeof globalThis.fetch;
   indexedDB: IDBFactory;
+  /** `localStorage`, scoped to the one key the signed-out marker lives at. */
+  session: Session;
   /** `navigator.storage`; absent where the browser has none. */
   storage?: Pick<StorageManager, 'persist'> | undefined;
   now: () => Date;
@@ -22,6 +27,8 @@ export type KeepDeps = {
   locks?: Locks | undefined;
   /** The sender's wait between retries; defaults to `setTimeout` and is injected by a test. */
   wait?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** `navigator.onLine`; defaults to always online where a test injects none. */
+  onLine?: () => boolean;
 };
 
 /** What `keep/` needs of a `BroadcastChannel`: what one window posts, every other one hears. */
@@ -50,13 +57,18 @@ export function createKeep(deps: KeepDeps) {
   // The database and storage are read from `deps` when used, not when this is made.
   const api = createApi(deps.fetch);
 
+  const isOnline = deps.onLine ?? (() => true);
+
   // A connection another tab closed is dropped, so the next read opens a fresh one.
   let opening: Promise<KeepDb> | null = null;
-  const db = () =>
-    (opening ??= openKeepDb(deps.indexedDB, STEPS, () => (opening = null)).catch((error) => {
+  // Once a marker is written, nothing here reads or writes the database again.
+  const db = () => {
+    if (readMarker(deps.session) !== 'none') return Promise.reject(new Error('Peck has signed out of Hatch on this phone'));
+    return (opening ??= openKeepDb(deps.indexedDB, STEPS, () => (opening = null)).catch((error) => {
       opening = null;
       throw error;
     }));
+  };
 
   const refreshOnce = createRefresh({ api, db, now });
   const send = createSend({ api, db, now, locks: deps.locks, channel: () => otherWindows(), refresh, wait: deps.wait });
@@ -110,6 +122,78 @@ export function createKeep(deps: KeepDeps) {
 
   const readChanges = async (): Promise<QueuedChange[]> => (await db()).readChanges();
 
+  /** What signing out now would leave behind, for the sheet to ask about before it does. */
+  async function leaving(): Promise<Leaving> {
+    const held = await (await db()).readHeld();
+    return { waiting: held.changes.length, aside: held.aside.length, signal: isOnline() && status.failure !== 'no-signal' };
+  }
+
+  /**
+   * Kicks the sender and waits for it to settle what it can - but not forever:
+   * a sender that falls to retrying is left to it, since "send what you can
+   * first" has already been answered by then.
+   */
+  async function sendFirst(): Promise<{ waiting: number; aside: number }> {
+    const kicked = send.kick();
+    let finished = false;
+    void kicked.then(
+      () => (finished = true),
+      () => (finished = true),
+    );
+    await pollUntil(() => finished || send.state().state === 'waiting' || send.state().state === 'signed-out');
+    const held = await (await db()).readHeld();
+    return { waiting: held.changes.length, aside: held.aside.length };
+  }
+
+  // Shares one call to Hatch for every look, online and front that finds a marker owed.
+  let owedCall: Promise<void> | null = null;
+
+  /** Tells Hatch this device signed out, once, sharing the one call in flight with anybody else that asks. */
+  function settleOwed(): Promise<void> {
+    if (readMarker(deps.session) !== 'owed') return Promise.resolve();
+    return (owedCall ??= api.signOut().then((read) => {
+      if (read) {
+        writeMarker(deps.session, 'done');
+        notify();
+      }
+      owedCall = null;
+    }));
+  }
+
+  /**
+   * Clears the phone and signs out of Hatch. The clear runs whether Hatch can
+   * be told or not, so a lost phone with no signal is still emptied; telling
+   * Hatch is then `settleOwed`'s job, tried again on every look until it
+   * answers.
+   */
+  async function signOut(): Promise<'signed-out' | 'owed'> {
+    send.halt();
+    if (opening) {
+      try {
+        (await opening).close();
+      } catch {
+        // Already failing to open; there is nothing open to close.
+      }
+      opening = null;
+    }
+    try {
+      await clearPeckDatabase(deps.indexedDB);
+    } catch {
+      // Nothing more can be done about a database that will not delete.
+    }
+    writeMarker(deps.session, 'owed');
+    notify();
+    otherWindows()?.postMessage('signed-out');
+
+    const read = await api.signOut();
+    if (read) {
+      writeMarker(deps.session, 'done');
+      notify();
+      return 'signed-out';
+    }
+    return 'owed';
+  }
+
   /** Asks the browser once to keep Peck's storage, and remembers what it said. */
   async function askToPersist() {
     const storage = deps.storage;
@@ -135,17 +219,30 @@ export function createKeep(deps: KeepDeps) {
    * Looks now, and again when Peck comes back to the front, signal returns,
    * and every minute while in front. Each of those also kicks the sender
    * first, falling back to a plain refresh only where it did not go.
+   *
+   * With a marker present, none of that runs: the owed call is made instead,
+   * where the marker is `owed`, and nothing else.
    */
   function start(page: KeepPage): () => void {
     otherWindows();
-    const look = () =>
+    const look = () => {
+      if (readMarker(deps.session) !== 'none') {
+        void settleOwed();
+        return;
+      }
       void send.kick().then((went) => {
         if (!went) void refresh();
       });
-    const online = () =>
+    };
+    const online = () => {
+      if (readMarker(deps.session) !== 'none') {
+        void settleOwed();
+        return;
+      }
       void send.online().then((went) => {
         if (!went) void refresh();
       });
+    };
     const seen = () => {
       if (page.document.visibilityState === 'visible') look();
     };
@@ -188,8 +285,33 @@ export function createKeep(deps: KeepDeps) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    /** `none`, `owed` or `done`: whether this phone has signed out, and whether Hatch has been told. */
+    marker: (): Marker => readMarker(deps.session),
+    /** Clears the marker: this browser is signed in again, on this phone or another. */
+    clearMarker: (): void => {
+      clearSessionMarker(deps.session);
+      notify();
+    },
+    leaving,
+    sendFirst,
+    signOut,
+    settleOwed,
     start,
   };
 }
 
 export type Keep = ReturnType<typeof createKeep>;
+
+/** Checks `predicate` once a macrotask, so a real wait or a real fetch gets to run between checks. */
+function pollUntil(predicate: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (predicate()) {
+        resolve();
+        return;
+      }
+      setTimeout(check, 0);
+    };
+    check();
+  });
+}
