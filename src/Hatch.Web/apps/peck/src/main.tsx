@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './peck.css';
 import { App } from './App';
+import { keep } from './keep';
 import { registerWorker } from './lib/registerWorker';
 
 createRoot(document.getElementById('root')!).render(
@@ -9,6 +10,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Once, and outside React, so StrictMode cannot start it twice.
+keep.start(window);
 
 registerWorker({
   production: import.meta.env.PROD,

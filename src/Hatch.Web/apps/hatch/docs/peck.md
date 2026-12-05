@@ -51,9 +51,11 @@ the right of the address bar.
 ## Working with no signal
 
 Once you have opened Peck with signal, it opens without it, at `/peck/` and at
-any address under it. It has nothing of yours to show yet, so it says
-**Couldn't reach Hatch.** That stays until lists land. The browser keeps Peck's
-files only where Hatch is served over HTTPS, or from the machine you are at.
+any address under it, and every list you are in is still there to read: see
+[what Peck keeps on the phone](#what-peck-keeps-on-the-phone). No screen shows
+them yet, so the page still says **Couldn't reach Hatch.** until one does. The
+browser keeps Peck's files only where Hatch is served over HTTPS, or from the
+machine you are at.
 
 With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
 A new version of the kept files takes over once every Peck window is closed.
@@ -62,6 +64,53 @@ Turning Peck off, or a person no longer being a User, removes the kept files
 the next time Peck is opened with signal. A Peck that is off is then not found,
 and somebody who is no longer a User is sent to sign in. Having no signal, being
 signed out, or an error from something between you and Hatch removes nothing.
+
+## What Peck keeps on the phone
+
+The first time Peck opens signed in, it keeps every list you are in, not only
+the one on screen, in one database of its own on that browser. For each list it
+holds everything Hatch has for it: the members, your [today
+line](lists-and-todos#the-today-line), every open todo, every todo closed in the
+last four weeks, and each todo's fields, linked ticket, comments and events,
+with the names of the people who ask. It also keeps your role in the list. This
+is [the whole-list read](api-reference#a-whole-list), one call for each list.
+
+Peck looks again:
+
+- when it opens;
+- when it comes back to the front;
+- when the browser says signal has returned;
+- once a minute while it is open and in front.
+
+Each look sends the mark Peck holds for each list, so a list that has not
+changed costs a short answer. Each list records when Hatch last answered for
+it, on the phone's clock, so a screen can say "as of 09:14".
+
+A list you were added to arrives on the next look. A list you left, or that
+was deleted, goes on the next look. Only Hatch's own answer takes a list off the
+phone: a look that fails never does.
+
+A look that fails changes nothing. It is all or none: Peck writes only once
+every list has answered, so a look cut off half-way leaves the last copy
+whole. One list that keeps failing holds the others back too. It says why it
+failed, for the strip that will tell you:
+
+- **No signal.** The call did not reach Hatch, or something else answered, such
+  as the sign-in page of a plane's Wi-Fi. Only an answer from Hatch itself
+  counts.
+- **Signed out.** Hatch answered and does not know who you are, or you are
+  waiting for approval. Peck does not jump to sign in while it is reading.
+- **Hatch is failing.** Hatch answered with an error, or with something Peck
+  could not read.
+- **Storage.** The browser would not let Peck read or write its own database.
+
+The database records whose it is, as `GET /api/me` names
+them, and has a version number: a later shape of it is reached by a step that
+keeps what is there. Peck asks the browser once to keep its storage, so it is
+not cleared when the phone is short of room, and remembers the answer. The
+browser may say no.
+
+Nothing writes to a list yet: changing, and sending changes, come later.
 
 ## Turn it off and on
 
