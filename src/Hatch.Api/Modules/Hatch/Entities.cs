@@ -632,6 +632,43 @@ public class EfHatchListTodayLine
     public EfHatchIssue? AfterTodo { get; set; }
 }
 
+/// <summary>
+/// A change a queue has written, kept so that the same change sent again is answered and not written twice. The sender and the
+/// change's id together name it: the same id from another sender is another change.
+/// </summary>
+/// <remarks>
+/// Only a written change has a row, so <see cref="Key"/> is the whole answer. A row has no foreign key to the todo or the list it
+/// was about, on purpose: it must outlive the todo, so a change that made a todo that was later deleted cannot make a second one.
+/// Nothing prunes the rows, because a phone keeps its queue through any number of launches. Keys are never reused.
+/// </remarks>
+[Table("TodoChanges")]
+[Index(nameof(SenderKind), nameof(SenderId), nameof(ChangeId), IsUnique = true)]
+public class EfHatchTodoChange
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>An <c>ActorKind</c>: a person, or a key where a key sends.</summary>
+    [MaxLength(8)]
+    public string SenderKind { get; set; } = "";
+
+    /// <summary>A bare <see cref="Guid"/> and not a foreign key, for the reason <see cref="EfHatchProjectMember.PersonId"/> is one.</summary>
+    public Guid SenderId { get; set; }
+
+    /// <summary>The id the sender gave the change.</summary>
+    public Guid ChangeId { get; set; }
+
+    /// <summary>The kind the change carried.</summary>
+    [MaxLength(32)]
+    public string Kind { get; set; } = "";
+
+    /// <summary>The key the first answer carried: the new todo's for a make, the list's for a today line.</summary>
+    [MaxLength(32)]
+    public string Key { get; set; } = "";
+
+    public DateTimeOffset ReceivedAt { get; set; }
+}
+
 /// <summary>The three things a person's scope can be, and nothing else.</summary>
 public static class PersonScopeMode
 {

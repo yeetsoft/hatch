@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -401,7 +402,7 @@ public class TodoChangesControllerTests
             new { id = Guid.NewGuid(), kind = "comment", todo = Guid.NewGuid(), body = "on nothing" });
 
         Assert.Equal(["written", "refused", "refused"], results.Select(r => r.Outcome));
-        Assert.All(results.Skip(1), r => Assert.Contains("no earlier change", r.Reason));
+        Assert.All(results.Skip(1), r => Assert.Contains("no change of yours", r.Reason));
     }
 
     // ---- A place names the todos it goes between ----
@@ -677,6 +678,157 @@ public class TodoChangesControllerTests
         Written(results, "ECHO");
     }
 
+    // ---- A change sent twice is written once ----
+
+    [Fact]
+    public async Task AQueueSentTwice_LeavesEachTodoCommentAndEventOnce_AndTheSecondAnswersCarryTheFirstKeys()
+    {
+        var w = await TodoWorld.NewAsync();
+        var made = Guid.NewGuid();
+        var queue = new object[]
+        {
+            new { id = made, kind = "make", list = "TODO", fields = new { title = "Sweep" } },
+            new { id = Guid.NewGuid(), kind = "comment", todo = made, body = "started" },
+            new { id = Guid.NewGuid(), kind = "edit", todo = made, fields = new { title = new { to = "Sweep well" } } },
+            new { id = Guid.NewGuid(), kind = "place", todo = made, above = Array.Empty<string>(), below = Array.Empty<string>() },
+            new { id = Guid.NewGuid(), kind = "today", list = "TODO", after = made },
+            new { id = Guid.NewGuid(), kind = "state", todo = made, state = "done" },
+        };
+
+        var first = await Send(await w.OpenAsync(w.Mary), queue);
+        Assert.All(first, r => Assert.Equal("written", r.Outcome));
+        var written = await SnapshotAsync(w);
+
+        // Another request, as a phone sends it after its signal dropped: the same changes under the same ids.
+        var second = await Send(await w.OpenAsync(w.Mary), queue);
+
+        Assert.All(second, r => Assert.Equal("already_written", r.Outcome));
+        Assert.Equal(first.Select(r => r.Id), second.Select(r => r.Id));
+        Assert.Equal(first.Select(r => r.Key), second.Select(r => r.Key));
+        Assert.Equal("TODO", second[4].Key);
+        Assert.All(second, r => Assert.Null(r.Reason));
+
+        Assert.Equal(written, await SnapshotAsync(w));
+        Assert.Equal(1, await w.CountIssuesAsync("TODO"));
+        Assert.Equal(["started"], (await w.CommentsAsync("TODO-1")).Select(c => c.Body));
+        Assert.Equal(6, (await w.RecordsAsync()).Count);
+    }
+
+    [Fact]
+    public async Task OneChangeRepeatedInTheSameQueue_IsStillRefused_AndTheRepeatInALaterQueueIsAnswered()
+    {
+        var w = await TodoWorld.NewAsync();
+        var id = Guid.NewGuid();
+        var change = new { id, kind = "make", list = "TODO", fields = new { title = "Sweep" } };
+
+        var results = await Send(await w.OpenAsync(w.Mary), change, change);
+        Assert.Equal(["written", "refused"], results.Select(r => r.Outcome));
+
+        results = await Send(await w.OpenAsync(w.Mary), change);
+        Assert.Equal("already_written", Assert.Single(results).Outcome);
+        Assert.Equal(1, await w.CountIssuesAsync("TODO"));
+    }
+
+    [Fact]
+    public async Task TheSameIdFromAnotherSender_IsAnotherChange_APersonOrAKey()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+        var id = Guid.NewGuid();
+        var make = new { id, kind = "make", list = "TODO", fields = new { title = "Sweep" } };
+
+        Written(await Send(await w.OpenAsync(w.Mary), make), "TODO-1");
+        Written(await Send(await w.OpenAsync(w.Joe), make), "TODO-2");
+
+        // A key writes no todo - every key reads every todo as absent - so it sends a kind that writes for a key.
+        var echo = new { id, kind = "echo" };
+        Written(await Send((await w.OpenKeyAsync()).ChangesPlus(new Echo()), echo), "ECHO");
+
+        Assert.Equal(2, await w.CountIssuesAsync("TODO"));
+        var records = await w.RecordsAsync();
+        Assert.Equal([ActorKind.Person, ActorKind.Person, ActorKind.Key], records.Select(r => r.SenderKind));
+        Assert.Equal([w.Mary.Id, w.Joe.Id, w.AKey.Id], records.Select(r => r.SenderId));
+        Assert.All(records, r => Assert.Equal(id, r.ChangeId));
+
+        // Each sender's own repeat is still a repeat, with its own key.
+        var again = await Send(await w.OpenAsync(w.Joe), make);
+        Assert.Equal("already_written", Assert.Single(again).Outcome);
+        Assert.Equal("TODO-2", again[0].Key);
+
+        again = await Send((await w.OpenKeyAsync()).ChangesPlus(new Echo()), echo);
+        Assert.Equal("already_written", Assert.Single(again).Outcome);
+        Assert.Equal("ECHO", again[0].Key);
+    }
+
+    [Fact]
+    public async Task ARefusedChange_LeavesNoRecord_AndSentAgainIsJudgedAgain()
+    {
+        var w = await TodoWorld.NewAsync();
+        var change = new { id = Guid.NewGuid(), kind = "make", list = "TODO", fields = new { title = "Sweep" } };
+
+        // Joe is no member of the list, so the route refuses.
+        var refused = await Send(await w.OpenAsync(w.Joe), change);
+        Assert.Equal("refused", Assert.Single(refused).Outcome);
+        Assert.Empty(await w.RecordsAsync());
+        Assert.Equal(0, await w.CountIssuesAsync("TODO"));
+
+        await w.AddMemberAsync(w.Joe);
+        Written(await Send(await w.OpenAsync(w.Joe), change), "TODO-1");
+        Assert.Single(await w.RecordsAsync());
+    }
+
+    [Fact]
+    public async Task ATodoMadeByAChange_IsNamedByThatChangesId_InALaterRequestFromTheSameSender()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+        var made = Guid.NewGuid();
+        Written(await Send(await w.OpenAsync(w.Mary), new { id = made, kind = "make", list = "TODO", fields = new { title = "Sweep" } }), "TODO-1");
+
+        var results = await Send(await w.OpenAsync(w.Mary),
+            new { id = Guid.NewGuid(), kind = "comment", todo = made, body = "started" },
+            new { id = Guid.NewGuid(), kind = "state", todo = made.ToString(), state = "done" });
+        Assert.Equal(["written", "written"], results.Select(r => r.Outcome));
+        Assert.Equal(["TODO-1", "TODO-1"], results.Select(r => r.Key));
+        Assert.Equal(["started"], (await w.CommentsAsync("TODO-1")).Select(c => c.Body));
+        Assert.Equal(w.Done.Id, (await w.RowAsync("TODO-1")).StatusId);
+
+        // Nobody else made it: for Joe the id names nothing.
+        var other = await Send(await w.OpenAsync(w.Joe), new { id = Guid.NewGuid(), kind = "comment", todo = made, body = "mine" });
+        Refused(other, "no change of yours that makes a todo has that id");
+    }
+
+    [Fact]
+    public async Task DeletingATodo_DoesNotLetTheChangeThatMadeItMakeASecond()
+    {
+        var w = await TodoWorld.NewAsync();
+        var make = new { id = Guid.NewGuid(), kind = "make", list = "TODO", fields = new { title = "Sweep" } };
+        var mary = await w.OpenAsync(w.Mary);
+        Written(await Send(mary, make), "TODO-1");
+
+        Assert.IsType<NoContentResult>(await mary.Issues.DeleteIssue("TODO-1", default));
+        Assert.Equal(0, await w.CountIssuesAsync("TODO"));
+
+        var again = await Send(await w.OpenAsync(w.Mary), make);
+        Assert.Equal("already_written", Assert.Single(again).Outcome);
+        Assert.Equal("TODO-1", again[0].Key);
+        Assert.Equal(0, await w.CountIssuesAsync("TODO"));
+        Assert.Single(await w.RecordsAsync());
+    }
+
+    [Fact]
+    public async Task ARequestWithNobodySending_IsNotLetIn()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        mary.Actors.Me = null;
+
+        var answer = await mary.Changes.PostChanges(Request(new { id = Guid.NewGuid(), kind = "make", list = "TODO", fields = new { title = "Sweep" } }), default);
+
+        Assert.IsType<UnauthorizedResult>(answer.Result);
+        Assert.Equal(0, await w.CountIssuesAsync("TODO"));
+    }
+
     // ---- Helpers ----
 
     /// <summary>One change of each kind, in the order <c>comment</c> ... about a todo, and <c>make</c> and <c>today</c> about a list.</summary>
@@ -690,12 +842,12 @@ public class TodoChangesControllerTests
         new { id = Guid.NewGuid(), kind = "today", list, after = todo },
     ];
 
-    private static TodoChangesRequest Request(params object[] changes) =>
+    internal static TodoChangesRequest Request(params object[] changes) =>
         new(changes.Select(c => JsonSerializer.SerializeToElement(c)).ToList());
 
     private static Task<IReadOnlyList<TodoChangeResult>> Send(TodoSession s, params object[] changes) => Send(s.Changes, changes);
 
-    private static async Task<IReadOnlyList<TodoChangeResult>> Send(TodoChangesController route, params object[] changes)
+    internal static async Task<IReadOnlyList<TodoChangeResult>> Send(TodoChangesController route, params object[] changes)
     {
         var answer = await route.PostChanges(Request(changes), default);
         return Assert.IsType<TodoChangesAnswer>(answer.Value).Results;

@@ -32,8 +32,13 @@ internal static class TodoTestClock
 /// <summary>A house with one board, one list its owner Mary made, four columns, and the people around them.</summary>
 internal sealed class TodoWorld
 {
-    public DbContextOptions<HatchContext> Options { get; } =
-        new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+    private TodoWorld(string? connectionString)
+    {
+        var builder = new DbContextOptionsBuilder<HatchContext>();
+        Options = (connectionString is null ? builder.UseInMemoryDatabase(Guid.NewGuid().ToString()) : builder.UseNpgsql(connectionString)).Options;
+    }
+
+    public DbContextOptions<HatchContext> Options { get; }
 
     public Actor Mary { get; } = new(ActorKind.Person, Guid.NewGuid(), "Mary");
     public Actor Joe { get; } = new(ActorKind.Person, Guid.NewGuid(), "Joe");
@@ -50,9 +55,10 @@ internal sealed class TodoWorld
     /// <summary>People who have since been deleted: no later session's directory knows them.</summary>
     public HashSet<Guid> Deleted { get; } = [];
 
-    public static async Task<TodoWorld> NewAsync()
+    /// <summary>The world, in memory, or in the Postgres the connection string names, where a test needs transactions and a unique index.</summary>
+    public static async Task<TodoWorld> NewAsync(string? connectionString = null)
     {
-        var w = new TodoWorld();
+        var w = new TodoWorld(connectionString);
         await using var db = new HatchContext(w.Options);
 
         w.Parked = new EfHatchStatus { Name = "Parked", SortOrder = 5, IsDeferred = true };
@@ -144,7 +150,7 @@ internal sealed class TodoWorld
 
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
             [new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new TodayTodoChange(), .. extra],
-            db, provider, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
+            db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors)
         {
             Lists = new ListsController(db, time, caller, actors, access, ranks, claims, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
@@ -200,6 +206,13 @@ internal sealed class TodoWorld
         var row = await RowAsync(key);
         await using var db = new HatchContext(Options);
         return await db.IssueEvents.IgnoreQueryFilters().Where(e => e.IssueId == row.Id).OrderBy(e => e.Id).ToListAsync();
+    }
+
+    /// <summary>Every record of a change that was written, oldest first.</summary>
+    public async Task<List<EfHatchTodoChange>> RecordsAsync()
+    {
+        await using var db = new HatchContext(Options);
+        return await db.TodoChanges.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
     }
 
     public async Task<int> ChatMessagesAsync()

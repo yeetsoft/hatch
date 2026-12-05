@@ -99,6 +99,7 @@ public class QueryFilterModelAuditTests
     [InlineData(typeof(EfHatchRunnerFailure))]
     [InlineData(typeof(EfHatchChatLink))]
     [InlineData(typeof(EfHatchChatLinkSend))]
+    [InlineData(typeof(EfHatchTodoChange))]
     public void TheTablesTheBriefLeavesOpen_CarryNoFilter_AndReachNoProject(Type clr)
     {
         var model = Model();

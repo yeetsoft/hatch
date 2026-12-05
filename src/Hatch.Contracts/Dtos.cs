@@ -1946,9 +1946,11 @@ public record TodoTodayDto(string? TodayAfterKey);
 public record TodoChangesRequest(IReadOnlyList<JsonElement>? Changes);
 
 /// <summary>
-/// What became of one change. <paramref name="Outcome"/> is <c>written</c> or <c>refused</c>. A written change carries the
-/// <paramref name="Key"/> of the todo it was about - the list's for a today line, and the new todo's for a make; a refused one
-/// carries a <paramref name="Reason"/>, a sentence.
+/// What became of one change. <paramref name="Outcome"/> is <c>written</c>, <c>already_written</c> or <c>refused</c>. A written
+/// change carries the <paramref name="Key"/> of the todo it was about - the list's for a today line, and the new todo's for a
+/// make. <c>already_written</c> is the answer to a change the same sender has sent before under the same id: nothing is written
+/// again, and the key is the one the first answer carried. A client treats it as it treats <c>written</c>. A refused change
+/// carries a <paramref name="Reason"/>, a sentence, and has left nothing behind, so sent again it is judged again.
 /// </summary>
 public record TodoChangeResult(
     Guid Id,

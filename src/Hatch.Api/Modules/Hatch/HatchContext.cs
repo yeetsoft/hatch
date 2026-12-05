@@ -71,6 +71,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchProjectRepository> ProjectRepositories => Set<EfHatchProjectRepository>();
     public DbSet<EfHatchProjectMember> ProjectMembers => Set<EfHatchProjectMember>();
     public DbSet<EfHatchListTodayLine> ListTodayLines => Set<EfHatchListTodayLine>();
+    public DbSet<EfHatchTodoChange> TodoChanges => Set<EfHatchTodoChange>();
     public DbSet<EfHatchPersonScope> PersonScopes => Set<EfHatchPersonScope>();
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
