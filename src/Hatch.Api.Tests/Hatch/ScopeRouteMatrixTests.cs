@@ -164,6 +164,7 @@ public class ScopeRouteMatrixTests
         ("ScopesController.GetScope", ScopeWriting),
         ("ScopesController.GetScopes", ScopeWriting),
         ("ScopesController.PutScope", ScopeWriting),
+        ("PeckController.GetPeck", "whether Peck is on; no project"),
         ("SettingsController.GetClaudeToken", HouseSettings),
         ("SettingsController.GetCredential", HouseSettings),
         ("SettingsController.GetHatchSettings", HouseSettings),

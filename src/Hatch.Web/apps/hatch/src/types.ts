@@ -3448,6 +3448,8 @@ export interface HatchSettings {
   canSaveSecrets: boolean;
   /** Which of the three secrets is set, unset, or stored but unreadable. The dotted fields above keep their meaning: dots when set and readable, empty otherwise. */
   secretStates: Record<'claudeSubscriptionToken' | 'codexApiKey' | 'xaiApiKey', SecretState>;
+  /** Whether Peck, the app at `/peck/`, is served. True where nobody has chosen. */
+  peckEnabled: boolean;
 }
 
 /** What the server says of a stored secret: nothing stored, stored and opens, or stored and this Hatch cannot open it. */
@@ -3462,6 +3464,8 @@ export interface HatchSettingsWriteRequest {
   localPersonName?: string;
   defaultMaxTokens?: string;
   defaultMaxTokensPerHour?: string;
+  /** Turns Peck on or off. An admin's to send. */
+  peckEnabled?: boolean;
 }
 
 // ---- Backups ----

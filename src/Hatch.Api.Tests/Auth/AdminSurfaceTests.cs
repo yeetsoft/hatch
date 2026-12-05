@@ -239,6 +239,10 @@ public class AdminSurfaceTests
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
 
+        // Whether Peck is on, for any signed-in person or key. A read of one
+        // switch; changing it is SettingsController's, and an admin's.
+        "PeckController.GetPeck",
+
         // Closed top-level epics, bucketed over a range rather than split by
         // day; key-accepting and open to a person, like GetTimeline.
         "ReportsController.GetChangelogReport",
@@ -1110,6 +1114,7 @@ public class AdminSurfaceTests
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
+        "PeckController.GetPeck",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",

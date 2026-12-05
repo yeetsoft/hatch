@@ -353,6 +353,119 @@ public class SettingsControllerTests
         await AssertAdminsOnly(NewFixture(false, caller), Caps(perHour: "200k"));
     }
 
+    // ---- The Peck switch ----
+
+    private static HatchSettingsWriteRequest Switch(bool on) => new(null, null, PeckEnabled: on);
+
+    private static async Task AssertPeckRefused(Fixture fixture, HatchSettingsWriteRequest request)
+    {
+        var answer = await fixture.Controller.PutHatchSettings(request, default);
+
+        var refusal = Assert.IsType<ObjectResult>(answer.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refusal.StatusCode);
+        Assert.Equal("turning Peck on or off is an admin's to do", refusal.Value);
+        Assert.Empty(fixture.Db.SiteSettings);
+    }
+
+    [Fact]
+    public async Task Peck_NothingStored_IsOn()
+    {
+        var fixture = NewFixture();
+
+        Assert.True((await fixture.Controller.GetHatchSettings(default)).PeckEnabled);
+        Assert.True((await fixture.Settings.GetAsync(default)).PeckEnabled);
+    }
+
+    [Fact]
+    public async Task Peck_StoredOff_IsOff()
+    {
+        var fixture = NewFixture((SiteSettingKeys.Peck, "off"));
+
+        Assert.False((await fixture.Controller.GetHatchSettings(default)).PeckEnabled);
+    }
+
+    /// <summary>Only a stored "off" turns it off: a hand-edited row can say anything and Peck stays on.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("on")]
+    [InlineData("OFF")]
+    [InlineData("x")]
+    public async Task Peck_StoredAnythingElse_IsOn(string stored)
+    {
+        var fixture = NewFixture((SiteSettingKeys.Peck, stored));
+
+        Assert.True((await fixture.Controller.GetHatchSettings(default)).PeckEnabled);
+    }
+
+    [Fact]
+    public async Task Peck_TurnedOffAndOn_RoundTripsAndWritesOnlyItsOwnRow()
+    {
+        var fixture = NewFixture();
+
+        Assert.False((await fixture.PutAsync(Switch(false))).PeckEnabled);
+        var row = Assert.Single(fixture.Db.SiteSettings);
+        Assert.Equal((SiteSettingKeys.Peck, "off"), (row.Key, row.Value));
+        Assert.False((await fixture.Settings.GetAsync(default)).PeckEnabled);
+
+        Assert.True((await fixture.PutAsync(Switch(true))).PeckEnabled);
+        row = Assert.Single(fixture.Db.SiteSettings);
+        Assert.Equal((SiteSettingKeys.Peck, "on"), (row.Key, row.Value));
+        Assert.True((await fixture.Settings.GetAsync(default)).PeckEnabled);
+    }
+
+    [Fact]
+    public async Task AnOmittedPeckSwitch_IsLeftAlone()
+    {
+        var fixture = NewFixture();
+        await fixture.PutAsync(Switch(false));
+
+        var settings = await fixture.PutAsync(new(null, LocalPersonName: "Grace"));
+
+        Assert.False(settings.PeckEnabled);
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AUserMayNotTurnPeckOnOrOff()
+    {
+        var caller = new StubCallerIdentity { Person = APerson(PersonRole.User) };
+        var fixture = NewFixture(true, caller);
+
+        await AssertPeckRefused(fixture, Switch(false));
+        await AssertPeckRefused(fixture, Switch(true));
+        // Nothing else in the same body is written either.
+        await AssertPeckRefused(fixture, Switch(false) with { LocalPersonName = "Ada" });
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_NobodyAtAllMayNotTurnPeckOff()
+    {
+        await AssertPeckRefused(NewFixture(true), Switch(false));
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AnAdminMayTurnPeckOff()
+    {
+        var caller = new StubCallerIdentity { Person = APerson(PersonRole.Admin) };
+
+        Assert.False((await NewFixture(true, caller).PutAsync(Switch(false))).PeckEnabled);
+    }
+
+    [Fact]
+    public async Task WithTheWallDown_ThePersonAtTheMachineMayTurnPeckOff()
+    {
+        Assert.False((await NewFixture().PutAsync(Switch(false))).PeckEnabled);
+    }
+
+    /// <summary>With the wall up the attribute refuses a key before the action runs - see PeckSwitchTests.</summary>
+    [Fact]
+    public async Task WithTheWallDown_AKeyOrARunnerMayNotTurnPeckOff()
+    {
+        await AssertPeckRefused(NewFixture(false, new StubCallerIdentity { ApiKey = AKey() }), Switch(false));
+        await AssertPeckRefused(
+            NewFixture(false, new StubCallerIdentity { Local = new Actor(ActorKind.Key, Guid.NewGuid(), "runner") }),
+            Switch(false));
+    }
+
     // ---- The agent keys, held exactly as the token is ----
 
     private static HatchSettingsWriteRequest Write(string key, string? value) => key switch
