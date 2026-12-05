@@ -499,11 +499,13 @@ public class AdminSurfaceTests
         "LandingController.PutLanding",
         // Lists: a key is let in so that it reads a 404 for a list, as it does for a key no list has, and not a 403
         // that says the list is there. POST refuses it in the action. See ListsController.
+        "ListsController.AddTodo",
         "ListsController.CreateList",
         "ListsController.DeleteList",
         "ListsController.DeleteMember",
         "ListsController.GetList",
         "ListsController.GetLists",
+        "ListsController.GetTodos",
         "ListsController.PatchList",
         "ListsController.PutMember",
 
@@ -627,9 +629,13 @@ public class AdminSurfaceTests
         // A related edge, cut the same way and for a different reason: under
         // the loop's "people only" rule an assignee is a dispatch gate, so a
         // key that could write one could clear a person's name off a ticket and
-        // hand itself work that was reserved. The directory read beside it is
-        // Key-accepting - it is a list of names, and an agent has to be able to
-        // say whose ticket it is declining to take. See AssigneeController.
+        // hand itself work that was reserved. The write is Key-accepting, so
+        // a key reads the same 404 a todo gives any route in this list for a
+        // caller who is not a member, but the action itself refuses a key's
+        // write with the same 403 on anything but a todo. The directory read
+        // beside it is Key-accepting too - it is a list of names, and an
+        // agent has to be able to say whose ticket it is declining to take.
+        // See AssigneeController.
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",
 
@@ -1050,6 +1056,7 @@ public class AdminSurfaceTests
     [
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
+        "AssigneeController.PutIssueAssignee",
         "AttachmentsController.GetAttachment",
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",
@@ -1130,11 +1137,13 @@ public class AdminSurfaceTests
         "LandingController.PutLanding",
         // Lists: a key is let in so that it reads a 404 for a list, as it does for a key no list has, and not a 403
         // that says the list is there. POST refuses it in the action. See ListsController.
+        "ListsController.AddTodo",
         "ListsController.CreateList",
         "ListsController.DeleteList",
         "ListsController.DeleteMember",
         "ListsController.GetList",
         "ListsController.GetLists",
+        "ListsController.GetTodos",
         "ListsController.PatchList",
         "ListsController.PutMember",
         "LocalModelsController.GetLocalModels",
