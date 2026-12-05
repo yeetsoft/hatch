@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DB_NAME, openKeepDb, STEPS, VERSION, type Step } from './db';
+import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
+import { openKeepDb, STEPS, VERSION, type Step } from './db';
 import { createKeep, REFRESH_EVERY_MS, type KeepPage } from './keep';
 import { aSignInPage, createHatch, full, hatchSays, summary, todo } from './testKit';
 import type { Failure } from './types';
@@ -357,7 +358,7 @@ describe('the database’s version', () => {
     // The database as the build before the queue made it, written without this build's help.
     const row = { key: 'AAA', myRole: 'owner', mark: 'a1', answeredAt: AT, list: summary('AAA'), full: full('AAA', 'a1') };
     await new Promise<void>((resolve, reject) => {
-      const request = factory.open(DB_NAME, 1);
+      const request = factory.open(PECK_DB_NAME, 1);
       request.onupgradeneeded = () => STEPS[0](request.result, request.transaction!);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {

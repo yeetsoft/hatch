@@ -200,6 +200,21 @@ what to do with it. Only one of your windows sends at a time; a browser with
 no way to say which window that is sends from every one, which is just as
 safe, since a change is never written twice either way.
 
+## Signing out
+
+Signing out of the board clears Peck's database from this phone: the lists it
+kept and the changes it was holding. Nothing of you is left behind for the next
+person to pick the phone up.
+
+When Peck holds changes that have not been sent to Hatch, the board asks first
+and says how many. **Stay signed in** is the default: it has the focus, and
+Escape means the same. **Sign out and lose them** signs out and clears the phone
+anyway. Changes Hatch set aside count as unsent, because they are lost too.
+
+The clear also runs when the board cannot reach Hatch, so an offline phone is
+emptied as well. A Peck window still open on the phone is not yet told to leave;
+that part of signing out comes next, and this section will say so when it does.
+
 ## Turn it off and on
 
 Peck is on until somebody turns it off.
