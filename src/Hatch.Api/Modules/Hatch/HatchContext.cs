@@ -43,6 +43,7 @@ public class HatchContext : DbContext, IModuleContext
     private VisibleProjects Scope => request?.Effective() ?? VisibleProjects.Everything;
     private bool Unbounded => Scope.Unbounded;
     private int[] Visible => Scope.Ids;
+    private int[] Lists => request?.AllowedLists.ToArray() ?? [];
 
     /// <summary>
     /// Whether this context reads every project - the same answer the query
@@ -578,6 +579,7 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.OnePullRequest).HasDefaultValue(false);
             e.Property(p => p.OnePullRequestPolicy).HasDefaultValue(global::Hatch.Contracts.OnePullRequestPolicies.Optional);
             e.Property(p => p.Priority).HasDefaultValue(global::Hatch.Contracts.ProjectPriorities.Normal);
+            e.Property(p => p.Kind).HasDefaultValue(global::Hatch.Contracts.ProjectKinds.Board);
 
             // At most one project binds the tracker's own repository. The
             // controller clears the old holder first; this is what makes a race
@@ -1031,12 +1033,25 @@ public class HatchContext : DbContext, IModuleContext
         });
 
         // ---- Scope: no row that belongs to a project leaves this context for a
-        // caller whose scope does not hold that project. One place, so the model
-        // audit can fail on an entity that reaches a project and says nothing.
+        // caller whose scope does not hold that project, and no row that belongs
+        // to a list leaves it for a request that has not been let through to
+        // that list. One place, so the model audit can fail on an entity that
+        // reaches a project and says nothing.
         //
-        // Every predicate opens with Unbounded, so a caller with everything - and
-        // a job, a test, the design-time factory - reads exactly what it did
-        // before. A hidden project reads as one that does not exist.
+        // The rule on a project, by its kind and id, is the same everywhere:
+        //
+        //     (kind == Board && (Unbounded || Visible.Contains(id)))
+        //     || (kind == List && Lists.Contains(id))
+        //
+        // It is spelled out in each filter because EF cannot translate a call to
+        // a helper. A board reads as the caller's scope says, so a caller with
+        // everything - and a job, a test, the design-time factory - reads every
+        // board. A list ignores scope: only RequestScope.AllowedLists shows it,
+        // to an unbounded caller too. A hidden project reads as one that does
+        // not exist.
+        //
+        // The kind is compared with ==, never != List: a navigation to a project
+        // that is filtered out reads null, and null passes !=.
         //
         // Through-issue predicates are written on the issue's own ProjectId
         // rather than leaning on the Issue filter being applied to the
@@ -1049,58 +1064,137 @@ public class HatchContext : DbContext, IModuleContext
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
-        modelBuilder.Entity<EfHatchProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Id));
-        modelBuilder.Entity<EfHatchIssue>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
-        modelBuilder.Entity<EfHatchProjectRepository>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
-        modelBuilder.Entity<EfHatchProjectMember>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
-        modelBuilder.Entity<EfHatchProjectLogo>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
-        modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
-        modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
-        modelBuilder.Entity<EfHatchChatRoomProject>().HasQueryFilter(e => Unbounded || Visible.Contains(e.ProjectId));
+        const string Board = global::Hatch.Contracts.ProjectKinds.Board;
+        const string List = global::Hatch.Contracts.ProjectKinds.List;
+
+        modelBuilder.Entity<EfHatchProject>().HasQueryFilter(e =>
+            (e.Kind == Board && (Unbounded || Visible.Contains(e.Id)))
+            || (e.Kind == List && Lists.Contains(e.Id)));
+        modelBuilder.Entity<EfHatchIssue>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectRepository>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectMember>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectLogo>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+
+        // Neither of these has a navigation to its project, so the rule is asked
+        // of the project's own row. A message with no project is everyone's.
+        modelBuilder.Entity<EfHatchChatRoomProject>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
         modelBuilder.Entity<EfHatchChatMessage>().HasQueryFilter(e =>
-            Unbounded || e.ProjectId == null || Visible.Contains(e.ProjectId.Value));
+            e.ProjectId == null
+            || Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
 
         // A global playbook, a dream leaning toward no project, and an
         // unlinked attachment are visible to everyone.
         modelBuilder.Entity<EfHatchPlaybook>().HasQueryFilter(e =>
-            Unbounded || e.ProjectId == null || Visible.Contains(e.ProjectId.Value));
+            e.ProjectId == null
+            || (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value)));
         modelBuilder.Entity<EfHatchDream>().HasQueryFilter(e =>
-            Unbounded || e.ProjectId == null || Visible.Contains(e.ProjectId.Value));
+            e.ProjectId == null
+            || (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value)));
         modelBuilder.Entity<EfHatchAttachment>().HasQueryFilter(e =>
-            Unbounded || e.ProjectId == null || Visible.Contains(e.ProjectId.Value));
+            e.ProjectId == null
+            || (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value)));
 
-        modelBuilder.Entity<EfHatchComment>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchIssueEvent>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchWorkLogEntry>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchMergeCheck>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchBuildCheck>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchLanding>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchVerdict>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchContribution>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchIssueRunnerOmission>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchIssueBreakdown>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchRunnerFailureIssue>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchIssueDependency>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchCapability>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchCapabilityLink>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchCapabilityVerdict>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Capability!.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchDreamRemand>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchChangelogTask>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
-        modelBuilder.Entity<EfHatchChangeOutcome>().HasQueryFilter(e => Unbounded || Visible.Contains(e.Issue!.ProjectId));
+        modelBuilder.Entity<EfHatchComment>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchIssueEvent>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchWorkLogEntry>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchMergeCheck>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchBuildCheck>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchLanding>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchVerdict>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchContribution>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchIssueRunnerOmission>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchIssueBreakdown>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchRunnerFailureIssue>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchIssueDependency>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchCapability>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchCapabilityLink>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchCapabilityVerdict>().HasQueryFilter(e =>
+            (e.Capability!.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Capability!.Issue!.ProjectId)))
+            || (e.Capability!.Issue!.Project!.Kind == List && Lists.Contains(e.Capability!.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchDreamRemand>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchChangelogTask>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchChangeOutcome>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
 
         // Unlike EfHatchPlaybook/EfHatchDream/EfHatchAttachment above, a
         // finding or a sighting with no project is nobody's - a check that
         // names no project (none exists yet) is read only by a caller whose
         // scope is everything, not by every caller the way a global playbook is.
         modelBuilder.Entity<EfHatchGooseSighting>().HasQueryFilter(e =>
-            Unbounded || (e.ProjectId != null && Visible.Contains(e.ProjectId.Value)));
+            (e.ProjectId == null && Unbounded)
+            || (e.ProjectId != null
+                && ((e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
+                    || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value)))));
         modelBuilder.Entity<EfHatchGooseFinding>().HasQueryFilter(e =>
-            Unbounded || (e.ProjectId != null && Visible.Contains(e.ProjectId.Value)));
+            (e.ProjectId == null && Unbounded)
+            || (e.ProjectId != null
+                && ((e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
+                    || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value)))));
 
-        // A proposal belongs to its issue; with no issue, to the playbooks its
-        // changes edit. One with neither is nobody's, and only an unbounded
-        // caller reads it.
+        // A proposal belongs to its issue. With no issue, it belongs to the
+        // playbooks its changes edit: an unbounded caller reads it, as does a
+        // caller who sees one of those playbooks. A proposal with neither is
+        // nobody's, and only an unbounded caller reads it. Either way, one change
+        // editing the playbook of a list this request has not been let through
+        // to hides the whole proposal.
         //
         // The changes are read with IgnoreQueryFilters, and that is the one
         // opt-out inside the model itself: a change's filter reads its proposal
@@ -1108,28 +1202,63 @@ public class HatchContext : DbContext, IModuleContext
         // target's filter without a guard against the loop - it overflows the
         // stack. The playbook rule is written out here instead, so nothing
         // hidden is let through by the opt-out.
+        //
+        // The opt-out is query-wide: an Include of a proposal's changes loads
+        // every one of them. That is why the list rule is on the proposal, issue
+        // or none, and not left to the change's own filter.
         modelBuilder.Entity<EfHatchPlaybookProposal>().HasQueryFilter(e =>
-            Unbounded
-            || (e.IssueId != null
-                ? Visible.Contains(e.Issue!.ProjectId)
-                : PlaybookProposalChanges.IgnoreQueryFilters().Any(c => c.ProposalId == e.Id && c.Playbook != null
-                    && (c.Playbook.ProjectId == null || Visible.Contains(c.Playbook.ProjectId.Value)))));
+            !PlaybookProposalChanges.IgnoreQueryFilters().Any(c => c.ProposalId == e.Id && c.Playbook != null
+                && c.Playbook.ProjectId != null
+                && c.Playbook.Project!.Kind == List && !Lists.Contains(c.Playbook.ProjectId.Value))
+            && (e.IssueId != null
+                ? (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue.ProjectId)))
+                    || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue.ProjectId))
+                : Unbounded
+                    || PlaybookProposalChanges.IgnoreQueryFilters().Any(c => c.ProposalId == e.Id && c.Playbook != null
+                        && (c.Playbook.ProjectId == null
+                            || (c.Playbook.Project!.Kind == Board && Visible.Contains(c.Playbook.ProjectId.Value))
+                            || (c.Playbook.Project!.Kind == List && Lists.Contains(c.Playbook.ProjectId.Value))))));
+
+        // PlaybookId, not Playbook, says whether a change names a playbook: a
+        // hidden playbook's navigation reads null.
         modelBuilder.Entity<EfHatchPlaybookProposalChange>().HasQueryFilter(e =>
-            Unbounded
-            || (e.Proposal!.IssueId != null
-                ? Visible.Contains(e.Proposal.Issue!.ProjectId)
-                : e.Playbook != null && (e.Playbook.ProjectId == null || Visible.Contains(e.Playbook.ProjectId.Value))));
+            e.Proposal!.IssueId != null
+                ? ((e.Proposal.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Proposal.Issue.ProjectId)))
+                    || (e.Proposal.Issue!.Project!.Kind == List && Lists.Contains(e.Proposal.Issue.ProjectId)))
+                  && (e.PlaybookId == null
+                    || (e.Playbook != null
+                        && (e.Playbook.ProjectId == null
+                            || e.Playbook.Project!.Kind == Board
+                            || (e.Playbook.Project!.Kind == List && Lists.Contains(e.Playbook.ProjectId.Value)))))
+                : (e.PlaybookId == null && Unbounded)
+                  || (e.Playbook != null
+                    && (e.Playbook.ProjectId == null
+                        || (e.Playbook.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Playbook.ProjectId.Value)))
+                        || (e.Playbook.Project!.Kind == List && Lists.Contains(e.Playbook.ProjectId.Value)))));
 
         // Keyed on a repository rather than a project: visible when any
-        // visible project binds that canonical.
+        // visible project binds that canonical. Unbounded stays outside the
+        // Any, unlike everywhere above: a verdict about a repository no project
+        // binds is still read by the attention panel and the trunk landings. So
+        // an unbounded caller also reads these four for a repository only a list
+        // binds, which no route can make. Add no IgnoreQueryFilters here: a
+        // scoped ExecuteDelete loses its whole WHERE to one.
         modelBuilder.Entity<EfHatchTrunkBuild>().HasQueryFilter(e =>
-            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical && Visible.Contains(r.ProjectId)));
+            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical
+                && ((r.Project!.Kind == Board && Visible.Contains(r.ProjectId))
+                    || (r.Project!.Kind == List && Lists.Contains(r.ProjectId)))));
         modelBuilder.Entity<EfHatchPlaybookFile>().HasQueryFilter(e =>
-            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical && Visible.Contains(r.ProjectId)));
+            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical
+                && ((r.Project!.Kind == Board && Visible.Contains(r.ProjectId))
+                    || (r.Project!.Kind == List && Lists.Contains(r.ProjectId)))));
         modelBuilder.Entity<EfHatchDependencyFile>().HasQueryFilter(e =>
-            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical && Visible.Contains(r.ProjectId)));
+            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical
+                && ((r.Project!.Kind == Board && Visible.Contains(r.ProjectId))
+                    || (r.Project!.Kind == List && Lists.Contains(r.ProjectId)))));
         modelBuilder.Entity<EfHatchChangelogFile>().HasQueryFilter(e =>
-            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical && Visible.Contains(r.ProjectId)));
+            Unbounded || ProjectRepositories.Any(r => r.Canonical == e.Canonical
+                && ((r.Project!.Kind == Board && Visible.Contains(r.ProjectId))
+                    || (r.Project!.Kind == List && Lists.Contains(r.ProjectId)))));
 
 
         // Search documents, each a STORED generated tsvector column. These

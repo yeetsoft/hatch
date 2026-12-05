@@ -58,6 +58,7 @@ namespace Hatch.Contracts;
 /// <param name="AllowsUnsignedCommitsAt">When <paramref name="AllowsUnsignedCommits"/> was last changed, or null until the first change - see <see cref="EfHatchProject.AllowsUnsignedCommitsAt"/>.</param>
 /// <param name="LastIssueNumber">The highest issue number this project has handed out, or 0 for none. Never lowered when an issue is deleted - see <see cref="EfHatchProject.NextIssueNumber"/>.</param>
 /// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
+/// <param name="Kind">What the project is - see <see cref="ProjectKinds"/> and <see cref="EfHatchProject.Kind"/>. A board by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -79,7 +80,8 @@ public record ProjectDto(
     bool FilesContributions = false, string? FilesContributionsBy = null, DateTimeOffset? FilesContributionsAt = null,
     bool AllowsUnsignedCommits = true, string? AllowsUnsignedCommitsBy = null, DateTimeOffset? AllowsUnsignedCommitsAt = null,
     int LastIssueNumber = 0,
-    ProjectTrainActDto? TrainDriver = null)
+    ProjectTrainActDto? TrainDriver = null,
+    string Kind = ProjectKinds.Board)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -5951,6 +5953,18 @@ public static class ProjectPriorities
     public const string Expedited = "expedited";
 
     public static readonly IReadOnlyList<string> All = [Paused, Normal, Expedited];
+}
+
+/// <summary>What a project is (<see cref="EfHatchProject.Kind"/>).</summary>
+public static class ProjectKinds
+{
+    /// <summary>A board of work, seen by whoever's scope holds it.</summary>
+    public const string Board = "board";
+
+    /// <summary>A list, left out of every read that has not been let through to it.</summary>
+    public const string List = "list";
+
+    public static readonly IReadOnlyList<string> All = [Board, List];
 }
 
 /// <summary>

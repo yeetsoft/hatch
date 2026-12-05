@@ -388,6 +388,15 @@ internal static class ReadCostSeed
             await db.SaveChangesAsync();
         }
 
+        // The database is emptied with a TRUNCATE, which keeps the column
+        // statistics, and ANALYZE writes none over them for a table left empty.
+        // So a table this seed fills nothing into would be planned on whatever
+        // an earlier test put in it, and a read's cost would follow the order
+        // the tests ran in.
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM pg_statistic WHERE starelid IN (SELECT c.oid FROM pg_class c " +
+            $"JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{HatchContext.Schema}')");
+
         // Statistics for the planner, and the visibility map for index-only
         // scans, both settled now. Left to autovacuum, the second is set
         // whenever it gets round to it, and an index-only scan counts fewer

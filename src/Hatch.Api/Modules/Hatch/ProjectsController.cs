@@ -1302,7 +1302,8 @@ public class ProjectsController(
             project.FilesContributions, project.FilesContributionsBy, project.FilesContributionsAt,
             project.AllowsUnsignedCommits, project.AllowsUnsignedCommitsBy, project.AllowsUnsignedCommitsAt,
             project.NextIssueNumber - 1,
-            trainDriver);
+            trainDriver,
+            project.Kind);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
