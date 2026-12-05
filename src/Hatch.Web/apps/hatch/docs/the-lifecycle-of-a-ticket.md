@@ -153,8 +153,11 @@ called `Record <KEY> in the changelog`, in the column that feeds the one where
 code gets written, so the file is brought current with no one asking. This is
 not a hop: nothing is carried, and the task is a new ticket, filed by `the
 board`. One such task stands at a time per repository; a later close files
-another only once the first has been picked up. The task names the command to
-run, and finishes with no code when the command prints `unchanged`.
+another only once the first has been picked up, or once it has waited an hour
+without being started, so one stuck task never holds the file back for good.
+The task is always agent work, even under an issue a person kept for
+themselves. It names the command to run, and finishes with no code when the
+command prints `unchanged`.
 
 ## What each move costs
 

@@ -2155,7 +2155,9 @@ elects for a changelog, naming the Projects page. It writes no event and asks
 no question. Where the stored state is `behind` or `absent` and no recorded
 changelog task for that canonical is open in any column, a deferred one
 included, it files one task, from the newest entry the file lacks; a `foreign`
-file files none.
+file files none. A task that has waited an hour left of the column where code
+gets written, never started and never deferred, no longer counts as open here,
+and the new task is filed from the newest entry with no open task of its own.
 
 ### Playbook proposals
 

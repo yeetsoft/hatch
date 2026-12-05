@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest';
 const ROOT = new URL('../../../../', import.meta.url);
 
 const SKIP_DIRS = new Set(['node_modules', 'dist']);
-const EXEMPT_FILES = new Set(['packages/ui/src/tokens.css']);
+/** Peck's stylesheet is the second: Peck loads none of @hatch/ui's tokens, so
+    its own cream, ink and orange are written once, there, light and dark. */
+const EXEMPT_FILES = new Set(['packages/ui/src/tokens.css', 'apps/peck/src/peck.css']);
 
 /** Case-insensitive: a hex literal not already part of a longer run of hex
     digits or word characters (so it does not clip a longer id), and not an
@@ -75,6 +77,11 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
     literal: '#14120f',
     reason: "Peck's icon egg, fetched outside any document",
   },
+  ...['#1f6f60', '#a73a74', '#6246c0', '#2a5fa8', '#5b6770'].map((literal) => ({
+    file: 'apps/peck/src/lib/avatarColor.ts',
+    literal,
+    reason: 'a colour an avatar can wear, picked by hash - not a theme token',
+  })),
   {
     file: 'apps/hatch/src/design/pages/ProjectMarkPage.tsx',
     literal: '#7a5cff',
