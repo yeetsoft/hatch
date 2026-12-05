@@ -1,0 +1,531 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openKeepDb, STEPS, VERSION, type Step } from './db';
+import { createKeep, REFRESH_EVERY_MS, type KeepPage } from './keep';
+import { aSignInPage, createHatch, full, hatchSays, summary, todo } from './testKit';
+import type { Failure } from './types';
+
+const AT = Date.UTC(2026, 11, 5, 9, 14);
+
+function setup(options: { persist?: () => Promise<boolean> | boolean; withStorage?: boolean } = {}) {
+  const hatch = createHatch();
+  const factory = new IDBFactory();
+  const clock = { at: AT };
+  const persist = vi.fn(async () => (options.persist ? await options.persist() : true));
+  const keep = createKeep({
+    fetch: hatch.fetch,
+    indexedDB: factory,
+    storage: options.withStorage === false ? undefined : { persist },
+    now: () => new Date(clock.at),
+  });
+  /** A second look at the same database, as another tab or a later session has. */
+  const inspect = async () => {
+    const db = await openKeepDb(factory);
+    return {
+      lists: await db.readLists(),
+      owner: await db.readMeta('owner'),
+      persisted: await db.readMeta('persist'),
+      close: () => db.close(),
+    };
+  };
+  return { hatch, factory, clock, persist, keep, inspect };
+}
+
+describe('the first fill', () => {
+  it('keeps every list the person is in, whole, with their role and the owner of the database', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1', ['One', 'Two'], 'owner');
+    hatch.hold('BBB', 'b1', ['Three'], 'member');
+
+    expect(await keep.refresh()).toBeNull();
+
+    const kept = await inspect();
+    expect(kept.lists.map((row) => row.key)).toEqual(['AAA', 'BBB']);
+    expect(kept.lists[0]).toEqual({
+      key: 'AAA',
+      myRole: 'owner',
+      mark: 'a1',
+      answeredAt: AT,
+      list: summary('AAA', 'owner'),
+      full: full('AAA', 'a1', ['One', 'Two']),
+    });
+    expect(kept.lists[1].myRole).toBe('member');
+    // The todo keeps all its fields: linked ticket, comments, events, who asked.
+    expect(kept.lists[0].full.open[0]).toEqual(todo('AAA-1', 'One'));
+    expect(kept.lists[0].full.askedByNames).toEqual(['Theo']);
+    expect(kept.owner).toEqual({ kind: 'person', name: 'Mary' });
+    kept.close();
+  });
+
+  it('asks the browser to keep its storage once, and remembers the answer', async () => {
+    const { hatch, keep, persist, inspect, clock } = setup({ persist: () => false });
+    hatch.hold('AAA', 'a1');
+
+    await keep.refresh();
+    clock.at += 1000;
+    await keep.refresh();
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    const kept = await inspect();
+    expect(kept.persisted).toEqual({ granted: false, at: AT });
+    kept.close();
+  });
+
+  it('works where the browser has no storage to ask', async () => {
+    const { hatch, keep } = setup({ withStorage: false });
+    hatch.hold('AAA', 'a1');
+
+    expect(await keep.refresh()).toBeNull();
+    expect(await keep.readLists()).toHaveLength(1);
+  });
+
+  it('reads a list by its key, and finds nothing for one it does not hold', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    expect((await keep.readList('AAA'))?.mark).toBe('a1');
+    expect(await keep.readList('ZZZ')).toBeUndefined();
+  });
+});
+
+describe('a later refresh', () => {
+  it('sends each list’s mark, and an unchanged list moves only when Hatch last answered', async () => {
+    const { hatch, keep, inspect, clock } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    const before = await inspect();
+    before.close();
+
+    clock.at += 5 * 60_000;
+    hatch.calls.length = 0;
+    await keep.refresh();
+
+    expect(hatch.callsTo('/api/lists/AAA/full')).toEqual([{ path: '/api/lists/AAA/full', mark: 'a1' }]);
+    const after = await inspect();
+    expect(after.lists[0].answeredAt).toBe(AT + 5 * 60_000);
+    expect({ ...after.lists[0], answeredAt: 0 }).toEqual({ ...before.lists[0], answeredAt: 0 });
+    after.close();
+  });
+
+  it('asks who the owner is only while the database has none, and never replaces it', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    hatch.state.me = { kind: 'person', name: 'Somebody else' };
+    await keep.refresh();
+
+    expect(hatch.callsTo('/api/me')).toHaveLength(1);
+    const kept = await inspect();
+    expect(kept.owner).toEqual({ kind: 'person', name: 'Mary' });
+    kept.close();
+  });
+
+  it('takes a changed list whole', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1', ['One']);
+    hatch.hold('BBB', 'b1');
+    await keep.refresh();
+
+    hatch.hold('AAA', 'a2', ['One', 'Two']);
+    await keep.refresh();
+
+    const [a, b] = await keep.readLists();
+    expect(a.mark).toBe('a2');
+    expect(a.full.open.map((t) => t.title)).toEqual(['One', 'Two']);
+    expect(b.mark).toBe('b1');
+  });
+
+  it('takes the role from the list of lists even where the list itself did not move', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1', ['One'], 'owner');
+    await keep.refresh();
+
+    hatch.state.lists = [summary('AAA', 'member')];
+    await keep.refresh();
+
+    expect((await keep.readList('AAA'))?.myRole).toBe('member');
+  });
+
+  it('brings in a list the person was added to', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    hatch.hold('BBB', 'b1');
+    await keep.refresh();
+
+    expect((await keep.readLists()).map((row) => row.key)).toEqual(['AAA', 'BBB']);
+  });
+
+  it('drops a list the person left, or that is gone, and only on Hatch’s own answer', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.hold('BBB', 'b1');
+    hatch.hold('CCC', 'c1');
+    await keep.refresh();
+
+    hatch.drop('BBB');
+    hatch.drop('CCC');
+    await keep.refresh();
+
+    expect((await keep.readLists()).map((row) => row.key)).toEqual(['AAA']);
+  });
+
+  it('leaves a list alone for a round when its own read says there is none, until the list of lists settles it', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.hold('BBB', 'b1');
+    await keep.refresh();
+
+    // Hatch still names BBB, but its read answers 404 this once.
+    hatch.state.fulls.delete('BBB');
+    expect(await keep.refresh()).toBeNull();
+
+    expect((await keep.readLists()).map((row) => row.key)).toEqual(['AAA', 'BBB']);
+  });
+
+  it('shares a refresh already running', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+
+    await Promise.all([keep.refresh(), keep.refresh(), keep.refresh()]);
+
+    expect(hatch.callsTo('/api/lists')).toHaveLength(1);
+  });
+});
+
+describe('a refresh that does not work', () => {
+  const unhappy: [string, () => Response | Promise<Response>, Failure][] = [
+    ['a fetch that throws', () => Promise.reject(new TypeError('Failed to fetch')), 'no-signal'],
+    ['an answer with no Hatch-Revision', aSignInPage, 'no-signal'],
+    ['a 401', () => hatchSays(401), 'signed-out'],
+    ['a person waiting for approval', () => hatchSays(403, { error: 'pending_approval' }), 'signed-out'],
+    ['another refusal', () => hatchSays(403, { error: 'peck_off' }), 'hatch-failing'],
+    ['a 500', () => hatchSays(500), 'hatch-failing'],
+    ['a body that is not JSON', () => new Response('<oops>', { status: 200, headers: { 'Hatch-Revision': 'x' } }), 'hatch-failing'],
+    ['a body of the wrong shape', () => hatchSays(200, { lists: [] }), 'hatch-failing'],
+  ];
+
+  const route = (where: 'the list of lists' | 'a list') => (where === 'a list' ? '/api/lists/BBB/full' : '/api/lists');
+
+  describe.each(['the list of lists', 'a list'] as const)('on %s', (where) => {
+    it.each(unhappy)('says why on %s, and changes nothing', async (_, answer, reason) => {
+      const { hatch, keep, inspect, clock } = setup();
+      hatch.hold('AAA', 'a1', ['One']);
+      hatch.hold('BBB', 'b1', ['Two']);
+      await keep.refresh();
+      const before = await inspect();
+      before.close();
+
+      // Everything moves on in Hatch, so a copy that took any of it would show.
+      hatch.hold('AAA', 'a2', ['One', 'More']);
+      hatch.hold('BBB', 'b2', ['Two', 'More']);
+      hatch.drop('CCC');
+      hatch.state.broken.set(route(where), answer);
+      clock.at += 60_000;
+
+      expect(await keep.refresh()).toBe(reason);
+
+      expect(keep.status()).toEqual({ lastTried: AT + 60_000, failure: reason });
+      const after = await inspect();
+      expect(after.lists).toEqual(before.lists);
+      after.close();
+    });
+  });
+
+  it('leaves every list as it was when the second of two reads is cut off', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1', ['One']);
+    hatch.hold('BBB', 'b1', ['Two']);
+    await keep.refresh();
+    const before = await inspect();
+    before.close();
+
+    hatch.hold('AAA', 'a2', ['One', 'More']);
+    hatch.hold('BBB', 'b2', ['Two', 'More']);
+    hatch.state.broken.set('/api/lists/BBB/full', () => Promise.reject(new TypeError('network error')));
+
+    expect(await keep.refresh()).toBe('no-signal');
+
+    const after = await inspect();
+    expect(after.lists).toEqual(before.lists);
+    after.close();
+  });
+
+  it('writes nothing from a first fill that fails, not even the owner', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.hold('BBB', 'b1');
+    hatch.state.broken.set('/api/lists/BBB/full', () => hatchSays(500));
+
+    expect(await keep.refresh()).toBe('hatch-failing');
+
+    const kept = await inspect();
+    expect(kept.lists).toEqual([]);
+    expect(kept.owner).toBeUndefined();
+    kept.close();
+  });
+
+  it('says signed out when Hatch cannot name who is asking, and writes nothing', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.broken.set('/api/me', () => hatchSays(204));
+
+    expect(await keep.refresh()).toBe('signed-out');
+
+    const kept = await inspect();
+    expect(kept.lists).toEqual([]);
+    kept.close();
+  });
+
+  it('does not send the page to sign in', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { pathname: '/peck/', search: '', replace });
+    try {
+      const { hatch, keep } = setup();
+      hatch.state.broken.set('/api/lists', () => hatchSays(401));
+
+      expect(await keep.refresh()).toBe('signed-out');
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('is a storage failure where the database will not open, and a later refresh can still work', async () => {
+    const hatch = createHatch();
+    hatch.hold('AAA', 'a1');
+    let broken = true;
+    const real = new IDBFactory();
+    const indexedDB = {
+      open: (...args: Parameters<IDBFactory['open']>) => {
+        if (broken) throw new DOMException('no storage here', 'SecurityError');
+        return real.open(...args);
+      },
+    } as unknown as IDBFactory;
+    const keep = createKeep({ fetch: hatch.fetch, indexedDB, now: () => new Date(AT) });
+
+    expect(await keep.refresh()).toBe('storage');
+    expect(hatch.calls).toEqual([]);
+
+    broken = false;
+    expect(await keep.refresh()).toBeNull();
+    expect(keep.status().failure).toBeNull();
+  });
+
+  it('clears the reason when the next refresh works', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.broken.set('/api/lists', () => hatchSays(500));
+    await keep.refresh();
+    expect(keep.status().failure).toBe('hatch-failing');
+
+    hatch.state.broken.clear();
+    await keep.refresh();
+
+    expect(keep.status()).toEqual({ lastTried: AT, failure: null });
+  });
+});
+
+describe('reading after Peck is closed', () => {
+  it('finds every list in a new session with no signal at all', async () => {
+    const { hatch, factory, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.hold('BBB', 'b1');
+    await keep.refresh();
+
+    const offline = vi.fn(() => Promise.reject(new TypeError('offline')));
+    const later = createKeep({ fetch: offline, indexedDB: factory, now: () => new Date(AT + 1000) });
+
+    expect((await later.readLists()).map((row) => row.key)).toEqual(['AAA', 'BBB']);
+    expect(await later.refresh()).toBe('no-signal');
+    expect((await later.readLists()).map((row) => row.key)).toEqual(['AAA', 'BBB']);
+  });
+});
+
+describe('the database’s version', () => {
+  it('is a number, and has one step for each version', () => {
+    expect(VERSION).toBe(1);
+    expect(STEPS).toHaveLength(VERSION);
+  });
+
+  it('reaches a later shape by a step that keeps what is there', async () => {
+    const factory = new IDBFactory();
+    const first = await openKeepDb(factory);
+    await first.commit({
+      put: [{ key: 'AAA', myRole: 'owner', mark: 'a1', answeredAt: AT, list: summary('AAA'), full: full('AAA', 'a1') }],
+      touch: [],
+      remove: [],
+      owner: { kind: 'person', name: 'Mary' },
+    });
+    first.close();
+
+    const seen: number[] = [];
+    const v2: Step = (db, transaction) => {
+      seen.push(2);
+      transaction.objectStore('lists').createIndex('byMark', 'mark');
+      db.createObjectStore('drafts', { keyPath: 'id' });
+    };
+
+    const second = await openKeepDb(factory, [...STEPS, v2]);
+
+    expect(seen).toEqual([2]);
+    expect((await second.readLists()).map((row) => row.key)).toEqual(['AAA']);
+    expect(await second.readMeta('owner')).toEqual({ kind: 'person', name: 'Mary' });
+    second.close();
+  });
+
+  it('runs each missing step in order, from the version the phone is at', async () => {
+    const factory = new IDBFactory();
+    (await openKeepDb(factory)).close();
+
+    const seen: string[] = [];
+    const steps: Step[] = [...STEPS, () => void seen.push('2'), () => void seen.push('3')];
+    (await openKeepDb(factory, steps)).close();
+
+    expect(seen).toEqual(['2', '3']);
+  });
+
+  it('lets another tab upgrade by closing its own connection, and opens again after', async () => {
+    const { hatch, factory, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    (await openKeepDb(factory, [...STEPS, () => {}])).close();
+
+    // The keep's connection was closed for the upgrade; the next read opens a new one.
+    // It is built for version 1 and the database is at 2, so it cannot open: a storage failure, not a hang.
+    hatch.hold('BBB', 'b1');
+    expect(await keep.refresh()).toBe('storage');
+  });
+});
+
+describe('what tells a screen', () => {
+  it('moves the version and calls every subscriber after a refresh, and not once unsubscribed', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    const heard = vi.fn();
+    const stop = keep.subscribe(heard);
+    const before = keep.version();
+
+    await keep.refresh();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(keep.version()).toBeGreaterThan(before);
+
+    stop();
+    await keep.refresh();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells them of a failure too', async () => {
+    const { hatch, keep } = setup();
+    hatch.state.broken.set('/api/lists', () => hatchSays(500));
+    const heard = vi.fn();
+    keep.subscribe(heard);
+
+    await keep.refresh();
+
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('when it looks again', () => {
+  beforeEach(() => {
+    // The fake database needs real timers for itself; only the interval is faked.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function aPage() {
+    const window = new EventTarget();
+    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+    const page = {
+      addEventListener: window.addEventListener.bind(window),
+      removeEventListener: window.removeEventListener.bind(window),
+      document,
+    } as unknown as KeepPage;
+    return { page, window, document };
+  }
+
+  const looks = (hatch: ReturnType<typeof createHatch>) => hatch.callsTo('/api/lists').length;
+  const settled = async (hatch: ReturnType<typeof createHatch>, count: number) =>
+    vi.waitFor(() => expect(looks(hatch)).toBe(count));
+
+  it('looks at once, when it opens', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    const { page } = aPage();
+
+    const stop = keep.start(page);
+    await settled(hatch, 1);
+    stop();
+  });
+
+  it('looks when it comes back to the front, and not when it goes away', async () => {
+    const { hatch, keep } = setup();
+    const { page, document } = aPage();
+    const stop = keep.start(page);
+    await settled(hatch, 1);
+
+    document.visibilityState = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.visibilityState = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await settled(hatch, 2);
+    stop();
+  });
+
+  it('looks when signal returns, however the browser says it is online', async () => {
+    const { hatch, keep } = setup();
+    const { page, window } = aPage();
+    const stop = keep.start(page);
+    await settled(hatch, 1);
+
+    window.dispatchEvent(new Event('online'));
+
+    await settled(hatch, 2);
+    stop();
+  });
+
+  it('looks every minute while in front, and not while hidden', async () => {
+    const { hatch, keep } = setup();
+    const { page, document } = aPage();
+    const stop = keep.start(page);
+    await settled(hatch, 1);
+
+    vi.advanceTimersByTime(REFRESH_EVERY_MS);
+    await settled(hatch, 2);
+
+    document.visibilityState = 'hidden';
+    vi.advanceTimersByTime(REFRESH_EVERY_MS * 3);
+    // Let anything that was going to start start before counting.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(looks(hatch)).toBe(2);
+
+    document.visibilityState = 'visible';
+    vi.advanceTimersByTime(REFRESH_EVERY_MS);
+    await settled(hatch, 3);
+    stop();
+  });
+
+  it('stops looking when stopped', async () => {
+    const { hatch, keep } = setup();
+    const { page, window, document } = aPage();
+    const stop = keep.start(page);
+    await settled(hatch, 1);
+
+    stop();
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(REFRESH_EVERY_MS * 2);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(looks(hatch)).toBe(1);
+  });
+});

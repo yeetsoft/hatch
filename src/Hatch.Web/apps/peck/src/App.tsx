@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { signInHref } from '@hatch/ui/signIn';
 import { Avatar } from './components/Avatar';
 import { PeckMark } from './components/PeckMark';
-import { readMe, type PeckMe } from './lib/me';
+import { readMe, type PeckMe } from './keep';
 
 export function App() {
   const [me, setMe] = useState<PeckMe>({ kind: 'loading' });

@@ -2,12 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './peck.css';
 import { App } from './App';
+import { keep } from './keep';
 import { takeOverAtOpen } from './lib/newVersion';
 import { registerWorker } from './lib/registerWorker';
 
 const production = import.meta.env.PROD;
 const base = import.meta.env.BASE_URL;
 const reload = () => location.reload();
+
+// Once, and outside React, so StrictMode cannot start it twice.
+keep.start(window);
 
 // A version already waiting takes over before the first screen, which is then
 // not drawn: the page is about to be loaded again.
