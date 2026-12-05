@@ -1,4 +1,4 @@
-import type { QueuedChange } from './changes';
+import type { Aside, QueuedChange } from './changes';
 import type { KeptList, Owner, PersistAnswer } from './types';
 
 export const DB_NAME = 'peck';
@@ -18,6 +18,10 @@ export const STEPS: Step[] = [
   // The queue of changes. The database numbers them, so their order holds across windows.
   (db) => {
     db.createObjectStore('changes', { keyPath: 'seq', autoIncrement: true });
+  },
+  // Changes Hatch held back or refused, kept beside the queue until the person chooses (HA-3060).
+  (db) => {
+    db.createObjectStore('aside', { keyPath: 'id' });
   },
 ];
 
@@ -42,11 +46,26 @@ export type Held = {
   lists: KeptList[];
   /** In the order made. */
   changes: QueuedChange[];
+  /** Set aside by a settle, in the order first queued. */
+  aside: Aside[];
   owner: Owner | undefined;
 };
 
 /** A change before the database has numbered it. */
 export type NewChange = QueuedChange extends infer C ? (C extends QueuedChange ? Omit<C, 'seq'> : never) : never;
+
+/**
+ * What one settle writes, all in one transaction: the changes a batch resolved
+ * leave the queue by their `seq`; `aside` is put whole, new or rewritten;
+ * `lists` are the stored rows a written change touched, whole, with their
+ * `mark` cleared; `changes` are waiting ones rewritten in place, by `seq`.
+ */
+export type Plan = {
+  deleteSeqs: number[];
+  aside: Aside[];
+  lists: KeptList[];
+  changes: QueuedChange[];
+};
 
 export type KeepDb = {
   readLists(): Promise<KeptList[]>;
@@ -63,6 +82,13 @@ export type KeepDb = {
    * it in between. What `make` throws is thrown here, and nothing is written.
    */
   addChange(make: (held: Held) => NewChange): Promise<QueuedChange>;
+  /**
+   * Settles a batch Hatch has answered. `build` is given what is held in the
+   * same transaction that writes, so a change made while the batch was out is
+   * seen and rewritten too. The plan it returns is written there, all or
+   * nothing.
+   */
+  settle(build: (held: Held) => Plan): Promise<void>;
   close(): void;
 };
 
@@ -109,6 +135,7 @@ function wrap(db: IDBDatabase): KeepDb {
     readChanges: () => read(db, 'changes', (store) => store.getAll()) as Promise<QueuedChange[]>,
     readHeld: () => readHeld(db),
     addChange: (make) => addChange(db, make),
+    settle: (build) => settle(db, build),
     close: () => db.close(),
   };
 }
@@ -137,9 +164,9 @@ function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore) {
   }
 }
 
-type StoreName = 'lists' | 'meta' | 'changes';
+type StoreName = 'lists' | 'meta' | 'changes' | 'aside';
 
-const EVERY_STORE: StoreName[] = ['lists', 'meta', 'changes'];
+const EVERY_STORE: StoreName[] = ['lists', 'meta', 'changes', 'aside'];
 
 function read(db: IDBDatabase, store: StoreName, ask: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -155,15 +182,19 @@ function read(db: IDBDatabase, store: StoreName, ask: (store: IDBObjectStore) =>
 function gather(transaction: IDBTransaction, then: (held: Held) => void) {
   const lists = transaction.objectStore('lists').getAll();
   const changes = transaction.objectStore('changes').getAll();
+  const aside = transaction.objectStore('aside').getAll();
   const owner = transaction.objectStore('meta').get('owner');
   // Requests answer in the order made, so when the last one does the others are done.
   owner.onsuccess = () =>
     then({
       lists: (lists.result as KeptList[]).sort(byKey),
       changes: changes.result as QueuedChange[],
+      aside: (aside.result as Aside[]).sort(byAsideSeq),
       owner: owner.result as Owner | undefined,
     });
 }
+
+const byAsideSeq = (a: Aside, b: Aside) => a.seq - b.seq;
 
 function readHeld(db: IDBDatabase): Promise<Held> {
   return new Promise((resolve, reject) => {
@@ -195,6 +226,26 @@ function addChange(db: IDBDatabase, make: (held: Held) => NewChange): Promise<Qu
     transaction.oncomplete = () => resolve(added);
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(refused ?? transaction.error ?? new Error('IndexedDB write was aborted'));
+  });
+}
+
+function settle(db: IDBDatabase, build: (held: Held) => Plan): Promise<void> {
+  return new Promise((resolve, reject) => {
+    // `strict`: an answer is on the phone's disk before the change it settles can be sent again.
+    const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
+    gather(transaction, (held) => {
+      const plan = build(held);
+      const changes = transaction.objectStore('changes');
+      const aside = transaction.objectStore('aside');
+      const lists = transaction.objectStore('lists');
+      for (const seq of plan.deleteSeqs) changes.delete(seq);
+      for (const row of plan.aside) aside.put(row);
+      for (const row of plan.lists) lists.put(row);
+      for (const change of plan.changes) changes.put(change);
+    });
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write was aborted'));
   });
 }
 

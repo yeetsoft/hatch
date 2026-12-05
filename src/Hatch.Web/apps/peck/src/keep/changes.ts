@@ -77,6 +77,70 @@ export type WireChange =
  */
 export type QueuedChange = { seq: number; id: string; madeAt: number; list: string } & WireChange;
 
+/** One field a clash held back, as `POST /api/todos/changes` answers it. */
+export type HeldField = { field: string; sent: unknown; now: unknown; by: string | null; at: string | null };
+
+/** What `POST /api/todos/changes` answers for one change sent, in the order sent. */
+export type ChangeResult = { id: string; outcome: string; key?: string; reason?: string; held?: HeldField[] };
+
+/** Why a change was set aside. */
+export type AsideWhy = { kind: 'clash'; held: HeldField[] } | { kind: 'refused'; reason: string };
+
+/**
+ * A change Hatch held back or refused, kept beside the queue until the person
+ * chooses (HA-3060). `change` is the queued change, trimmed to what was held
+ * back for a `clash` (the whole change for a `state`); whole for a `refused`.
+ * `seq` is its place in the queue it waited in, so the screen lays `aside` and
+ * the queue together in the order made. `at` is when it was set aside, on the
+ * phone's clock.
+ */
+export type Aside = { id: string; seq: number; change: QueuedChange; why: AsideWhy; at: number };
+
+/** The todo a change names as a neighbour, never as the one it is about. */
+function neighboursOf(change: QueuedChange): string[] {
+  if (change.kind === 'place') return [...change.above, ...change.below];
+  if (change.kind === 'state') return [change.afterKey, change.beforeKey].filter((key): key is string => key !== undefined);
+  return [];
+}
+
+/** Whether `change` names `id` as the todo it is about, or, for a `today`, as the line it follows. Never as a neighbour. */
+export function namesAsOwn(change: QueuedChange, id: string): boolean {
+  if (change.kind === 'today') return change.after === id;
+  return change.kind !== 'make' && change.todo === id;
+}
+
+/** Every id `change` names, as the todo it is about or as a neighbour, for rewriting a made id to its key. */
+export function idsNamed(change: QueuedChange): string[] {
+  const own = change.kind === 'make' ? [] : change.kind === 'today' ? [change.after] : [change.todo];
+  return [...own.filter((id): id is string => id !== undefined && id !== ''), ...neighboursOf(change)];
+}
+
+/** `change` with every place it names `from` renamed to `to`; the same change where it names it nowhere. */
+export function renamed(change: QueuedChange, from: string, to: string): QueuedChange {
+  if (!idsNamed(change).includes(from)) return change;
+  switch (change.kind) {
+    case 'today':
+      return { ...change, after: change.after === from ? to : change.after };
+    case 'place':
+      return {
+        ...change,
+        above: change.above.map((id) => (id === from ? to : id)),
+        below: change.below.map((id) => (id === from ? to : id)),
+      };
+    case 'state':
+      return {
+        ...change,
+        todo: change.todo === from ? to : change.todo,
+        afterKey: change.afterKey === from ? to : change.afterKey,
+        beforeKey: change.beforeKey === from ? to : change.beforeKey,
+      };
+    case 'make':
+      return change;
+    default:
+      return { ...change, todo: change.todo === from ? to : change.todo };
+  }
+}
+
 /** What the latest change to a todo did, for the mark beside it. */
 export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed';
 

@@ -5,12 +5,14 @@
  * it was.
  */
 
-import type { AskedByValue, QueuedChange, SourceValue } from './changes';
+import type { AskedByValue, Aside, QueuedChange, SourceValue } from './changes';
 import type { ListFull, Owner, ShownList, ShownTodo, TodoFull } from './types';
 
-export function lay(full: ListFull, changes: QueuedChange[], owner: Owner | undefined): ShownList['full'] {
+/** `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made. */
+export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], owner: Owner | undefined): ShownList['full'] {
   const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
-  for (const change of changes) {
+  const merged = [...changes, ...aside.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
+  for (const change of merged) {
     if (change.list === shown.key) apply(shown, change, owner);
   }
   return shown;
@@ -21,7 +23,7 @@ export const findTodo = (full: ShownList['full'], key: string): ShownTodo | unde
   full.open.find((todo) => todo.key === key) ?? full.closed.find((todo) => todo.key === key);
 
 /** Changes `shown`, replacing rather than altering any todo in it. A change naming a todo that is not there does nothing. */
-function apply(shown: ShownList['full'], change: QueuedChange, owner: Owner | undefined) {
+export function apply(shown: ShownList['full'], change: QueuedChange, owner: Owner | undefined) {
   if (change.kind === 'make') {
     shown.open.push(made(shown, change));
     return;

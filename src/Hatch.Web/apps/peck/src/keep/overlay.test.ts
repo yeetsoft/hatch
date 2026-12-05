@@ -20,7 +20,7 @@ function aList(): ListFull {
   };
 }
 
-const laid = (...changes: WireChange[]) => lay(aList(), queue(...changes), { kind: 'person', name: 'Mary' });
+const laid = (...changes: WireChange[]) => lay(aList(), queue(...changes), [], { kind: 'person', name: 'Mary' });
 
 const order = (shown: ShownList['full']) => shown.open.map((one) => one.title);
 
@@ -128,6 +128,7 @@ describe('laying changes over a list', () => {
         { kind: 'state', todo: 'AAA-3', state: 'done' },
         place('AAA-4', ['AAA-2'], []),
       ),
+      [],
       undefined,
     );
 
@@ -150,6 +151,22 @@ describe('laying changes over a list', () => {
   it('takes only the changes of its own list', () => {
     const changes = queue({ kind: 'make', list: 'AAA', fields: { title: 'New' } }).map((change) => ({ ...change, list: 'BBB' }));
 
-    expect(lay(aList(), changes, undefined)).toEqual(aList());
+    expect(lay(aList(), changes, [], undefined)).toEqual(aList());
+  });
+
+  it('lays a set-aside change over too, merged with the queue by seq', () => {
+    const [waiting] = queue({ kind: 'comment', todo: 'AAA-1', body: 'later' });
+    const [heldBack] = queue({ kind: 'edit', todo: 'AAA-1', fields: { title: { to: 'Held' } } });
+
+    const shown = lay(
+      aList(),
+      [{ ...waiting, seq: 2 }],
+      [{ id: heldBack.id, seq: 1, change: { ...heldBack, seq: 1 }, why: { kind: 'refused', reason: 'no' }, at: AT }],
+      { kind: 'person', name: 'Mary' },
+    );
+
+    const one = shown.open.find((t) => t.key === 'AAA-1')!;
+    expect(one.title).toBe('Held');
+    expect(one.comments.at(-1)?.body).toBe('later');
   });
 });
