@@ -63,6 +63,19 @@ export type ListFull = {
   asOf: string;
 };
 
+/** A todo as a screen reads it: Hatch's, with what waits on this phone laid over it. */
+export type ShownTodo = TodoFull & {
+  /** Made on this phone and not yet sent: its `key` is the id of the change that made it. */
+  madeHere?: true;
+  /** A ticket files from it when the change is sent. */
+  filing?: { project: string; type: string };
+};
+
+/** A list as a screen reads it. */
+export type ShownList = Omit<KeptList, 'full'> & {
+  full: Omit<ListFull, 'open' | 'closed'> & { open: ShownTodo[]; closed: ShownTodo[] };
+};
+
 /** Why a refresh did not happen, for the strip that tells the person. */
 export type Failure =
   /** Nothing of Hatch's answered: offline, or a sign-in page in the way. */

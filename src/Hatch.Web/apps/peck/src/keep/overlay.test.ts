@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import type { QueuedChange, WireChange } from './changes';
+import { lay } from './overlay';
+import { full, todo } from './testKit';
+import type { ListFull, ShownList } from './types';
+
+/** What each change does to the copy: the rules Hatch's routes keep, followed on the phone. */
+
+const AT = Date.UTC(2026, 11, 5, 9, 14);
+
+const queue = (...changes: WireChange[]): QueuedChange[] =>
+  changes.map((change, index) => ({ list: 'AAA', ...change, seq: index + 1, id: `id-${index + 1}`, madeAt: AT + index }));
+
+/** One in the inbox, three placed, and the today line under the second of those. */
+function aList(): ListFull {
+  return {
+    ...full('AAA', 'a1'),
+    open: [{ ...todo('AAA-4', 'Inbox'), inInbox: true }, todo('AAA-1', 'One'), todo('AAA-2', 'Two'), todo('AAA-3', 'Three')],
+    todayAfterKey: 'AAA-2',
+  };
+}
+
+const laid = (...changes: WireChange[]) => lay(aList(), queue(...changes), { kind: 'person', name: 'Mary' });
+
+const order = (shown: ShownList['full']) => shown.open.map((one) => one.title);
+
+const place = (key: string, above: string[], below: string[]): WireChange => ({ kind: 'place', todo: key, above, below });
+
+describe('a place in the rank', () => {
+  it('goes after the nearest above that is still open and placed', () => {
+    expect(order(laid(place('AAA-1', ['gone', 'AAA-4', 'AAA-3', 'AAA-2'], ['AAA-2'])))).toEqual(['Inbox', 'Two', 'Three', 'One']);
+  });
+
+  it('else before the nearest below', () => {
+    expect(order(laid(place('AAA-3', ['gone'], ['AAA-4', 'AAA-1'])))).toEqual(['Inbox', 'Three', 'One', 'Two']);
+  });
+
+  it('else at the top', () => {
+    expect(order(laid(place('AAA-2', ['gone'], [])))).toEqual(['Two', 'Inbox', 'One', 'Three']);
+  });
+
+  it('takes a todo out of the inbox', () => {
+    const shown = laid(place('AAA-4', ['AAA-1'], []));
+
+    expect(order(shown)).toEqual(['One', 'Inbox', 'Two', 'Three']);
+    expect(shown.open[1].inInbox).toBe(false);
+  });
+
+  it('leaves the today line where it was when its own todo is moved', () => {
+    expect(laid(place('AAA-2', ['AAA-3'], [])).todayAfterKey).toBe('AAA-1');
+  });
+});
+
+describe('closing and reopening', () => {
+  const state = (key: string, to: 'open' | 'done' | 'dropped', more: { afterKey?: string; beforeKey?: string } = {}): WireChange => ({
+    kind: 'state',
+    todo: key,
+    state: to,
+    ...more,
+  });
+
+  it('puts the newest closed first', () => {
+    const shown = laid(state('AAA-1', 'done'), state('AAA-3', 'dropped'));
+
+    expect(shown.closed.map((one) => one.title)).toEqual(['Three', 'One', 'Done long ago']);
+  });
+
+  it('steps the today line up past a todo that closes, and off the top where nothing is above', () => {
+    expect(laid(state('AAA-2', 'done')).todayAfterKey).toBe('AAA-1');
+    expect(laid(state('AAA-2', 'done'), state('AAA-1', 'done')).todayAfterKey).toBeNull();
+  });
+
+  it('reopens after the todo named above, placed', () => {
+    const shown = laid(state('AAA-99', 'open', { afterKey: 'AAA-1', beforeKey: 'AAA-2' }));
+
+    expect(order(shown)).toEqual(['Inbox', 'One', 'Done long ago', 'Two', 'Three']);
+    expect(shown.open[2]).toMatchObject({ state: 'open', inInbox: false, closedAt: null });
+    expect(shown.closed).toEqual([]);
+  });
+
+  it('else before the one named below', () => {
+    expect(order(laid(state('AAA-99', 'open', { afterKey: 'gone', beforeKey: 'AAA-3' })))).toEqual(['Inbox', 'One', 'Two', 'Done long ago', 'Three']);
+  });
+
+  it('else into the inbox, at the top', () => {
+    const shown = laid(state('AAA-99', 'open'));
+
+    expect(order(shown)[0]).toBe('Done long ago');
+    expect(shown.open[0].inInbox).toBe(true);
+  });
+
+  it('does nothing for the state the todo is in', () => {
+    expect(laid(state('AAA-1', 'open'))).toEqual(aList());
+  });
+});
+
+describe('an edit', () => {
+  it('clears a due date, who asked and where from', () => {
+    const shown = laid(
+      { kind: 'edit', todo: 'AAA-1', fields: { dueAt: { to: '2026-12-24' } } },
+      { kind: 'edit', todo: 'AAA-1', fields: { dueAt: { to: '' }, askedBy: { to: {} }, source: { to: {} } } },
+    );
+
+    expect(shown.open[1]).toMatchObject({ dueAt: null, askedBy: null, source: null });
+  });
+
+  it('keeps the title where the new one is blank', () => {
+    expect(order(laid({ kind: 'edit', todo: 'AAA-1', fields: { title: { to: '  ' } } }))[1]).toBe('One');
+  });
+});
+
+describe('the today line', () => {
+  it.each(['AAA-4', 'AAA-99'])('stays where it was rather than go under %s, which is not open and placed', (after) => {
+    expect(laid({ kind: 'today', list: 'AAA', after }).todayAfterKey).toBe('AAA-2');
+  });
+});
+
+describe('laying changes over a list', () => {
+  it('leaves what it was given as it was', () => {
+    const given = aList();
+
+    lay(
+      given,
+      queue(
+        { kind: 'make', list: 'AAA', fields: { title: 'New' } },
+        { kind: 'edit', todo: 'AAA-1', fields: { title: { to: 'Renamed' } } },
+        { kind: 'comment', todo: 'AAA-2', body: 'hello' },
+        { kind: 'state', todo: 'AAA-3', state: 'done' },
+        place('AAA-4', ['AAA-2'], []),
+      ),
+      undefined,
+    );
+
+    expect(given).toEqual(aList());
+  });
+
+  it('skips a change that names a todo the copy does not hold', () => {
+    expect(
+      laid(
+        { kind: 'edit', todo: 'gone', fields: { title: { to: 'x' } } },
+        { kind: 'state', todo: 'gone', state: 'done' },
+        { kind: 'comment', todo: 'gone', body: 'x' },
+        { kind: 'today', list: 'AAA', after: 'gone' },
+        { kind: 'file', todo: 'gone', project: 'HA', type: 'story' },
+        place('gone', [], []),
+      ),
+    ).toEqual(aList());
+  });
+
+  it('takes only the changes of its own list', () => {
+    const changes = queue({ kind: 'make', list: 'AAA', fields: { title: 'New' } }).map((change) => ({ ...change, list: 'BBB' }));
+
+    expect(lay(aList(), changes, undefined)).toEqual(aList());
+  });
+});

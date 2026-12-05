@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openKeepDb, STEPS, VERSION, type Step } from './db';
+import { DB_NAME, openKeepDb, STEPS, VERSION, type Step } from './db';
 import { createKeep, REFRESH_EVERY_MS, type KeepPage } from './keep';
 import { aSignInPage, createHatch, full, hatchSays, summary, todo } from './testKit';
 import type { Failure } from './types';
@@ -347,8 +347,35 @@ describe('reading after Peck is closed', () => {
 
 describe('the database’s version', () => {
   it('is a number, and has one step for each version', () => {
-    expect(VERSION).toBe(1);
+    expect(VERSION).toBe(2);
     expect(STEPS).toHaveLength(VERSION);
+  });
+
+  it('adds the queue to a phone at version 1, and keeps its lists and its owner', async () => {
+    const factory = new IDBFactory();
+    // The database as the build before the queue made it, written without this build's help.
+    const row = { key: 'AAA', myRole: 'owner', mark: 'a1', answeredAt: AT, list: summary('AAA'), full: full('AAA', 'a1') };
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open(DB_NAME, 1);
+      request.onupgradeneeded = () => STEPS[0](request.result, request.transaction!);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const transaction = request.result.transaction(['lists', 'meta'], 'readwrite');
+        transaction.objectStore('lists').put(row);
+        transaction.objectStore('meta').put({ kind: 'person', name: 'Mary' }, 'owner');
+        transaction.oncomplete = () => {
+          request.result.close();
+          resolve();
+        };
+      };
+    });
+
+    const now = await openKeepDb(factory);
+
+    expect(await now.readLists()).toEqual([row]);
+    expect(await now.readMeta('owner')).toEqual({ kind: 'person', name: 'Mary' });
+    expect(await now.readChanges()).toEqual([]);
+    now.close();
   });
 
   it('reaches a later shape by a step that keeps what is there', async () => {
@@ -363,15 +390,15 @@ describe('the database’s version', () => {
     first.close();
 
     const seen: number[] = [];
-    const v2: Step = (db, transaction) => {
-      seen.push(2);
+    const next: Step = (db, transaction) => {
+      seen.push(VERSION + 1);
       transaction.objectStore('lists').createIndex('byMark', 'mark');
       db.createObjectStore('drafts', { keyPath: 'id' });
     };
 
-    const second = await openKeepDb(factory, [...STEPS, v2]);
+    const second = await openKeepDb(factory, [...STEPS, next]);
 
-    expect(seen).toEqual([2]);
+    expect(seen).toEqual([VERSION + 1]);
     expect((await second.readLists()).map((row) => row.key)).toEqual(['AAA']);
     expect(await second.readMeta('owner')).toEqual({ kind: 'person', name: 'Mary' });
     second.close();
@@ -382,10 +409,10 @@ describe('the database’s version', () => {
     (await openKeepDb(factory)).close();
 
     const seen: string[] = [];
-    const steps: Step[] = [...STEPS, () => void seen.push('2'), () => void seen.push('3')];
+    const steps: Step[] = [...STEPS, () => void seen.push('3'), () => void seen.push('4')];
     (await openKeepDb(factory, steps)).close();
 
-    expect(seen).toEqual(['2', '3']);
+    expect(seen).toEqual(['3', '4']);
   });
 
   it('lets another tab upgrade by closing its own connection, and opens again after', async () => {
@@ -396,7 +423,7 @@ describe('the database’s version', () => {
     (await openKeepDb(factory, [...STEPS, () => {}])).close();
 
     // The keep's connection was closed for the upgrade; the next read opens a new one.
-    // It is built for version 1 and the database is at 2, so it cannot open: a storage failure, not a hang.
+    // It is built for an older version than the database is now at, so it cannot open: a storage failure, not a hang.
     hatch.hold('BBB', 'b1');
     expect(await keep.refresh()).toBe('storage');
   });
