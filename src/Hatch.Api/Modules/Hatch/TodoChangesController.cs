@@ -15,10 +15,12 @@ namespace Hatch.Api.Modules.Hatch;
 /// The whole request is refused in three cases only, and nothing is written: the caller is not let in (<c>401</c>), the
 /// body cannot be read (<c>400</c>), and it carries more than <see cref="MaxChanges"/> changes (<c>400</c>). Anything
 /// else is answered <c>200</c>, change by change - a refusal of one change is an entry in the answer and never a status.
-/// Who may do what is the single routes' own: this route checks no role beyond theirs.
+/// Who may do what is the single routes' own: this route checks no role beyond theirs. The route is Peck's alone, so the class wears
+/// <see cref="RequirePeckAttribute"/>: while Peck is off it refuses, and nothing is written.
 /// </remarks>
 [ApiController]
 [Route("api/todos")]
+[RequirePeck]
 public class TodoChangesController(TodoChangeQueue queue) : ControllerBase
 {
     /// <summary>The most changes one request may carry. Far past what a phone holds, and low enough that a request built by a loop is not a write nobody is watching.</summary>
