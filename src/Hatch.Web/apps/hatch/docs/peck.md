@@ -116,6 +116,30 @@ version of Peck waits.
 Times are 24-hour `HH:mm`, in the zone the phone is in. A screen reader hears
 the state in a sentence, with no counts, when it changes.
 
+### Where one todo stands
+
+Peck also has a small mark for a single todo, and two chips for its ticket. No
+screen shows them yet: the list that places them comes next.
+
+The mark says one thing at a time, the first of these that applies:
+
+1. **needs you.** Hatch held back or refused a change to the todo.
+2. **sending.** Peck is sending a change to it now.
+3. **on this phone.** A change to it waits to be sent.
+4. **sent.** Shown for four seconds after Peck sends the change, then nothing.
+   A mark that first appears after the change has gone shows nothing.
+
+As with the strip, only the window that is sending says sending or sent.
+
+Beside it is what was done last and when, such as "Done 14:02", "Added 14:10"
+or "Renamed 14:20". The other words are Edited, Dropped, Reopened, Moved,
+Commented and Filed.
+
+A todo with a ticket asked for and not yet filed has a chip that reads "Ticket
+files when you land". A todo linked to a ticket has a chip with the ticket's key
+and column. While there is no signal it adds when Hatch last answered for the
+list, as in "as of 09:14".
+
 ## What Peck keeps on the phone
 
 The first time Peck opens signed in, it keeps every list you are in, not only

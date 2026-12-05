@@ -332,3 +332,52 @@ body {
   margin: 0 0 1rem;
   padding-inline-start: 1.25rem;
 }
+
+/* Where one todo stands: a pill that says it in words, and beside it what was
+   done and when. It wraps rather than push a narrow row wider than the screen. */
+.peck-todo-mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  max-width: 100%;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.peck-pill {
+  padding: 0.125rem 0.5rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border-radius: 999px;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+.peck-todo-mark--needs-you .peck-pill {
+  background: var(--ink);
+  color: var(--background);
+}
+
+.peck-todo-mark-latest {
+  color: var(--muted);
+}
+
+/* A ticket beside a todo: one asked for, or the one it is linked to. */
+.peck-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.125rem 0.625rem;
+  color: var(--ink);
+  border: 1px solid var(--strong-rule);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.peck-chip--filing {
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border-color: transparent;
+}
