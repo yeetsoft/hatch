@@ -147,6 +147,15 @@ public class QueryFilterAuditTests
             "Whether a project key is taken. A key is unique across the house, so a hidden project's key is "
             + "just as taken as a visible one, and a filtered read would let a scoped caller through to the "
             + "unique index. What leaves is one bool, no row."),
+        ["ListsController.KeyTakenAsync"] = (1,
+            "Whether a list or board key is taken, for a create or a rekey. A key is unique across lists and "
+            + "boards, so a project the caller cannot see holds its key just as much as one they can, and a "
+            + "filtered read would let a caller through to the unique index. What leaves is one bool, no row."),
+        ["ListMemberships.IdsAsync"] = (1,
+            "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
+            + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "
+            + "person id and asks for member rows of lists alone, so what leaves is the caller's own list ids - "
+            + "never another person's, and nothing for a key or anybody who is not a person."),
         ["GooseFindings.FiledFromAFindingAsync"] = (1,
             "Whether an issue was filed as the bug for some finding, asked board-wide so every check agrees on "
             + "the answer regardless of the caller's own scope - a job's context already reads every project, "

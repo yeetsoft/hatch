@@ -497,6 +497,13 @@ public class AdminSurfaceTests
         // the verdict above: a fact about a sha any caller computes the same
         // way, not a statement about an agent's budget. See LandingController.
         "LandingController.PutLanding",
+        // Lists: a key is let in so that it reads a 404 for a list, as it does for a key no list has, and not a 403
+        // that says the list is there. POST refuses it in the action. See ListsController.
+        "ListsController.CreateList",
+        "ListsController.DeleteList",
+        "ListsController.GetList",
+        "ListsController.GetLists",
+        "ListsController.PatchList",
 
         // The same for the build on the branch's tip: a fact about a sha that
         // every runner reads the same way, and a wrong one costs a stall,
@@ -1111,6 +1118,13 @@ public class AdminSurfaceTests
         "IssuesController.PatchIssue",
         "IssuesController.SearchIssues",
         "LandingController.PutLanding",
+        // Lists: a key is let in so that it reads a 404 for a list, as it does for a key no list has, and not a 403
+        // that says the list is there. POST refuses it in the action. See ListsController.
+        "ListsController.CreateList",
+        "ListsController.DeleteList",
+        "ListsController.GetList",
+        "ListsController.GetLists",
+        "ListsController.PatchList",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",

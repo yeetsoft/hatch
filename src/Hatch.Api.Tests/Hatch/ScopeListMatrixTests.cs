@@ -9,17 +9,19 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// Every Hatch route, asked for a project of kind <c>list</c>, on the real host
-/// with the wall up. A list is invisible everywhere: a lookup of the list or of
-/// its issue answers what an id nothing has answers, and no list read carries
-/// the list's text or its key - for every kind of caller, the widest scope
-/// included. The twin of <see cref="ScopeRouteMatrixTests"/>, for a project
-/// that no scope names.
+/// with the wall up. A list is invisible everywhere but to the routes that take
+/// one, and to them only for a member: a lookup of the list or of its issue
+/// answers what an id nothing has answers, and no list read carries the list's
+/// text or its key - for every kind of caller, the widest scope included. The
+/// twin of <see cref="ScopeRouteMatrixTests"/>, for a project that no scope
+/// names.
 /// </summary>
 /// <remarks>
 /// <para><b>Two lists, and a new route fails until it is on one.</b>
-/// <see cref="ListTaking"/> holds a probe for each route that takes a list;
-/// none does yet, and the first is added with the work that lets a request
-/// through to one. <see cref="ListFree"/> names every other action, and it is
+/// <see cref="ListTaking"/> holds a probe for each route that takes a list: the
+/// five of <c>ListsController</c>, which carry <c>TakesLists</c> and are let
+/// through to the caller's own lists and no others. <see cref="ListFree"/>
+/// names every other action, and it is
 /// spelled out here rather than derived from the matrix's own lists: a route
 /// added next year would otherwise classify itself. An action on neither, on
 /// both, or named but gone fails <see cref="EveryHatchActionIsOnExactlyOneList"/>,
@@ -59,7 +61,7 @@ public class ScopeListMatrixTests
     /// <summary>Belt and braces over <see cref="Deadline"/>, a little past its own budget.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    private const string NoRouteTakesAListYet = "no route takes a list yet";
+    private const string NoRouteTakesAListYet = "it reads no list; only the routes of ListsController take one";
 
     private const string ListKey = "LLL";
 
@@ -69,10 +71,20 @@ public class ScopeListMatrixTests
     private static readonly Regex ListKeyAsAWord = new(@"\bLLL\b", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// The routes that take a list, with a probe each. Empty: nothing lets a
-    /// request through to a list yet.
+    /// The routes that take a list, with a probe each: the only ones a request is
+    /// let through to a list for, and then only to the caller's own. Each request
+    /// names the target's key, so the member's reaches the list and everybody
+    /// else's reaches what a key no list has would. <c>POST</c> names a key of its
+    /// own, one letter past the target's, so that it is a free key for every caller.
     /// </summary>
-    private static readonly (string Name, Probe Probe)[] ListTaking = [];
+    private static readonly (string Name, Probe Probe)[] ListTaking =
+    [
+        ("ListsController.GetLists", Rows(false, t => Get("/api/lists"))),
+        ("ListsController.GetList", Lookup(t => Get($"/api/lists/{t.ProjectKey}"))),
+        ("ListsController.CreateList", Rows(false, t => Post("/api/lists", new { key = t.ProjectKey + "X", name = "made" })) with { RefusesKey = true }),
+        ("ListsController.PatchList", Lookup(t => Patch($"/api/lists/{t.ProjectKey}", new { name = "renamed" }))),
+        ("ListsController.DeleteList", Lookup(t => Delete($"/api/lists/{t.ProjectKey}")) with { Destructive = true, Last = true }),
+    ];
 
     /// <summary>
     /// Every route that does not take a list, each for the same reason. A
@@ -501,6 +513,112 @@ public class ScopeListMatrixTests
                 if (ListKeyAsAWord.IsMatch(body))
                     failures.Add($"{Say(name, req, status)} and its body holds the list's key");
             }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    /// <summary>
+    /// The routes that carry <c>TakesLists</c> are exactly the ones probed in
+    /// <see cref="ListTaking"/>: a route that is let through to lists without a
+    /// probe, or probed without being let through, fails here and names itself.
+    /// </summary>
+    [Fact]
+    public void TheActionsThatTakeLists_AreExactlyThoseInListTaking()
+    {
+        var carrying = typeof(Program).Assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false, IsPublic: true } && typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
+            .SelectMany(t => t
+                .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
+                .Where(m => m.IsDefined(typeof(TakesListsAttribute), true) || t.IsDefined(typeof(TakesListsAttribute), true))
+                .Select(m => $"{t.Name}.{m.Name}"))
+            .Order()
+            .ToList();
+
+        Assert.Equal(ListTaking.Select(p => p.Name).Order().ToList(), carrying);
+    }
+
+    /// <summary>
+    /// The routes that take a list, asked three ways. The member's request reaches
+    /// the list: neither a 404 nor a 403, and the delete is a 409 because the
+    /// seeded list holds an issue. An admin who is not a member, and a key, are
+    /// answered exactly what a key no list has is answered - the status and the
+    /// shape of the body - and the list's text and key are in none of it.
+    /// </summary>
+    [SkippableTheory(Timeout = CaseTimeoutMs)]
+    [InlineData("member person")]
+    [InlineData("admin person")]
+    [InlineData("member key")]
+    public async Task TheRoutesThatTakeLists_ReachTheMembersList_AndNoOnesElse(string caller)
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            $"{HatchDatabase.Variable} is unset - the wall, the scope and the filters run on the real host over Postgres. Run `make test-api-db`.");
+
+        var logs = new CapturedLogs();
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), () => string.Join(Environment.NewLine, logs.Messages));
+
+        await using var host = await WalledHost.StartAsync(deadline, logs);
+
+        var member = await host.AddPersonAsync("list owner", PersonRole.User);
+        var admin = await host.AddPersonAsync("list admin", PersonRole.Admin);
+        await host.MakeOwnerOfListAsync(member);
+
+        var isKey = caller == "member key";
+        var isMember = caller == "member person";
+        var person = caller == "admin person" ? admin : member;
+        using var client = isKey
+            ? await host.AsKeyAsync(await host.MintKeyAsync("list-takes", member))
+            : await host.AsPersonAsync(person);
+
+        var onList = ListTarget(host, person);
+        var missing = MissingTarget(host, person);
+        var failures = new List<string>();
+
+        async Task<(HttpStatusCode Status, string Body)> SendAsync(string phase, Req req)
+        {
+            using var message = new HttpRequestMessage(req.Method, req.Path);
+            if (req.Json is not null) message.Content = new StringContent(req.Json, Encoding.UTF8, "application/json");
+
+            using var response = await deadline.BoundAsync(phase, () => client.SendAsync(message));
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+
+        // Deletes last, as the matrix does: a delete takes the rows the others read.
+        foreach (var (name, probe) in ListTaking.OrderBy(p => p.Probe.Destructive || p.Probe.Last))
+        {
+            var req = probe.Builds[0](onList);
+            var (status, body) = await SendAsync($"{name} (list)", req);
+            var (goneStatus, goneBody) = await SendAsync($"{name} (nonexistent)", probe.Builds[0](missing));
+            var said = $"{caller}: {name} {req.Method} {req.Path} answered {(int)status}";
+
+            if (isMember)
+            {
+                if (status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+                    failures.Add($"{said} - the member's own list must be reached");
+                if (name == "ListsController.DeleteList" && status != HttpStatusCode.Conflict)
+                    failures.Add($"{said} - the seeded list holds an issue, so a delete is a 409");
+                if (name == "ListsController.GetLists" && !ListKeyAsAWord.IsMatch(body))
+                    failures.Add($"{said} - the member's own list is missing from the answer");
+                if (name == "ListsController.GetList" && !ListKeyAsAWord.IsMatch(body))
+                    failures.Add($"{said} - the list's key is missing from the answer");
+                continue;
+            }
+
+            if (status != goneStatus)
+                failures.Add($"{said} for the list, but {(int)goneStatus} for one nothing has - they must read the same");
+            else if (!BodyShape(body).SequenceEqual(BodyShape(goneBody)))
+                failures.Add($"{said} for the list, with a body shaped [{string.Join(", ", BodyShape(body))}] where a missing one's is [{string.Join(", ", BodyShape(goneBody))}]");
+
+            if (probe.Kind == Kind.Lookup && status != HttpStatusCode.NotFound)
+                failures.Add($"{said} - a list that is not theirs must read as one nothing has: 404");
+            if (name == "ListsController.GetLists" && (status != HttpStatusCode.OK || BodyShape(body).Count != 0))
+                failures.Add($"{said} - a caller with no lists is answered an empty list");
+            if (name == "ListsController.CreateList" && isKey && status != HttpStatusCode.Forbidden)
+                failures.Add($"{said} - a key is refused a list");
+            if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal) || ListKeyAsAWord.IsMatch(body))
+                failures.Add($"{said} and its body holds the list's text or key");
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
