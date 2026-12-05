@@ -43,6 +43,11 @@ export type SendDeps = {
   /** Called each time this run moves, so this window hears it as the other windows do. */
   changed?: () => void;
   refresh: () => Promise<unknown>;
+  /**
+   * Asked each time a run holds the lock and is about to read the queue: false is no send. It says whether Hatch
+   * is signed in as the person the phone belongs to, so nothing goes under another name.
+   */
+  guard?: () => Promise<boolean>;
   /** Defaults to `setTimeout`; injected so a test can skip the wait. */
   wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
@@ -153,6 +158,15 @@ export function createSend(deps: SendDeps) {
     let sentAny = false;
 
     while (true) {
+      if (halted) {
+        state = idleState;
+        return false;
+      }
+      // Asked on every turn, not only the first: a sender that has been retrying must not carry on for somebody else.
+      if (deps.guard && !(await deps.guard())) {
+        state = idleState;
+        return false;
+      }
       if (halted) {
         state = idleState;
         return false;

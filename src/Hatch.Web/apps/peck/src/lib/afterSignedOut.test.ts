@@ -10,6 +10,10 @@ describe('afterSignedOut', () => {
     expect(afterSignedOut({ kind: 'signed-out' })).toBe('go-to-sign-in');
   });
 
+  it('goes to sign in where Hatch refuses, as it does where it says nobody is there', () => {
+    expect(afterSignedOut({ kind: 'refused' })).toBe('go-to-sign-in');
+  });
+
   it('stays on the plain page while loading, or on an error', () => {
     expect(afterSignedOut({ kind: 'loading' })).toBe('stay');
     expect(afterSignedOut({ kind: 'error' })).toBe('stay');
