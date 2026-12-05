@@ -337,7 +337,10 @@ public static class IssueProjection
                 LeftWholeReason: issue.LeftWholeReason,
                 LeftWholeName: issue.LeftWholeName,
                 Stopgap: issue.Stopgap,
-                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null);
+                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null,
+                // A todo's state is its column's, read off the same two flags a write picks by; a board issue has none.
+                State: issue.Type == EfHatchIssue.Todo && statuses.FirstOrDefault(s => s.Id == issue.StatusId) is { } column
+                    ? TodoStates.Of(column) : null);
         });
     }
 

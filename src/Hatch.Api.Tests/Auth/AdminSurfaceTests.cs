@@ -508,6 +508,8 @@ public class AdminSurfaceTests
         "ListsController.GetTodos",
         "ListsController.PatchList",
         "ListsController.PutMember",
+        // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
+        "TodosController.PutTodoState",
 
         // The same for the build on the branch's tip: a fact about a sha that
         // every runner reads the same way, and a wrong one costs a stall,
@@ -1150,6 +1152,8 @@ public class AdminSurfaceTests
         "ListsController.GetTodos",
         "ListsController.PatchList",
         "ListsController.PutMember",
+        // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
+        "TodosController.PutTodoState",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
