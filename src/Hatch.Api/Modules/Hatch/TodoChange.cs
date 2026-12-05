@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -149,7 +150,8 @@ public sealed class TodoChange
 /// has written nothing. A written change may have held some of its fields back, and says which: it counts as written, since the
 /// rest of it was, and its record is saved with the answer.
 /// </summary>
-public readonly record struct TodoChangeOutcome(string? Key, string? Reason, IReadOnlyList<HeldField>? Held = null)
+public readonly record struct TodoChangeOutcome(
+    string? Key, string? Reason, IReadOnlyList<HeldField>? Held = null, JsonNode? Note = null, bool Again = false)
 {
     public bool IsWritten => Reason is null;
 
@@ -159,4 +161,10 @@ public readonly record struct TodoChangeOutcome(string? Key, string? Reason, IRe
     public static TodoChangeOutcome Wrote(string key, IReadOnlyList<HeldField> held) => new(key, null, held.Count == 0 ? null : held);
 
     public static TodoChangeOutcome Refuse(string reason) => new(null, reason);
+
+    /// <summary>Written: a side was kept, and <paramref name="note"/> is saved with the record so a later pick of the same field reads it.</summary>
+    public static TodoChangeOutcome Picked(string key, JsonNode note) => new(key, null, Note: note);
+
+    /// <summary>Written, but nothing changed: this field of this held change was already picked. Saved with no note of its own.</summary>
+    public static TodoChangeOutcome AlreadyWritten(string key) => new(key, null, Again: true);
 }
