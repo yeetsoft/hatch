@@ -330,8 +330,12 @@ on every load, and a service worker's cache is exactly the layer that turns a de
 app until somebody clears it by hand. Peck has one, for `/peck/` only
 (`src/Hatch.Web/apps/peck/worker/sw.js`), so that it opens with no signal. It
 asks Hatch for the page first and answers with its own copy only when nothing
-carrying `Hatch-Revision` comes back, so a deploy still shows at once. It
-leaves `/api/` and the device's database alone, and removes itself and the
+carrying `Hatch-Revision` comes back, so a deploy still shows at once. A new
+version waits behind the one in use: it calls `skipWaiting` only when the page
+sends `peck:take-over`, and the page does that at a quiet moment (when Peck is
+opened with one waiting, or goes to the background with nothing busy;
+`src/lib/newVersion.ts`, `quiet.ts`, `busy.ts`) and reloads at the same
+address once the old files are gone. It leaves `/api/` and the device's database alone, and removes itself and the
 files it kept when Hatch answers that Peck is not there for this person. The
 build writes it (`apps/peck/vite-plugin-peck-worker.mts`), and its bytes change
 only when the worker or a kept file does. The manifest's own `<link>`, in
