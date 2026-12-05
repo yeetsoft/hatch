@@ -22,7 +22,8 @@ internal sealed record WalledKey(string Name, Guid? OwnerId, string Secret);
 /// <summary>
 /// Ids the seed does not hand back and a probe needs: a playbook and the
 /// proposals on each side, a trunk build and a finding on each side, and two columns a
-/// playbook can run between.
+/// playbook can run between. The list's own playbook, proposals, finding and a
+/// room bound to it alone sit beside them.
 /// </summary>
 /// <param name="ProposalsA">
 /// Every pending proposal a caller scoped to project A reads. Deciding
@@ -31,7 +32,8 @@ internal sealed record WalledKey(string Name, Guid? OwnerId, string Secret);
 /// </param>
 internal sealed record WalledIds(
     int PlaybookA, int PlaybookB, int[] ProposalsA, int[] ProposalsB, long TrunkBuildA, long TrunkBuildB,
-    long FindingA, long FindingB, int Todo, int Done, int ChatWorkspaceId, int ChatRoomId, int ChatRoomOnlyA, int ChatRoomOnlyB);
+    long FindingA, long FindingB, int Todo, int Done, int ChatWorkspaceId, int ChatRoomId, int ChatRoomOnlyA, int ChatRoomOnlyB,
+    int PlaybookList, int[] ProposalsList, long FindingList, int ChatRoomOnlyList);
 
 /// <summary>
 /// The real host with the wall up, over a migrated scratch database that holds
@@ -53,6 +55,9 @@ internal sealed class WalledHost : IAsyncDisposable
 {
     public const string HiddenMarker = "hidden-marker";
     public const string VisibleMarker = "visible-marker";
+
+    /// <summary>On the list's issue, comment and dream: a body that holds it says a list's text got out.</summary>
+    public const string ListMarker = "list-marker";
 
     private readonly string hatch;
     private readonly string quartz;
@@ -128,10 +133,14 @@ internal sealed class WalledHost : IAsyncDisposable
 
     /// <summary>
     /// The seed through an unscoped context, then the people. B's issue, comment
-    /// and dream carry <see cref="HiddenMarker"/> and A's carry
-    /// <see cref="VisibleMarker"/>, so a body that holds one says whose text it
-    /// is.
+    /// and dream carry <see cref="HiddenMarker"/>, A's carry
+    /// <see cref="VisibleMarker"/> and the list's carry <see cref="ListMarker"/>,
+    /// so a body that holds one says whose text it is.
     /// </summary>
+    /// <remarks>
+    /// The list's rows are read and written through a context let through to
+    /// the list: a list ignores scope, so a plain context cannot see them.
+    /// </remarks>
     private static async Task<(ScopeSeed, WalledIds, WalledPerson, WalledPerson, WalledPerson)> SeedAsync(string hatch)
     {
         var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
@@ -139,24 +148,28 @@ internal sealed class WalledHost : IAsyncDisposable
 
         var seed = await ScopeSeed.SeedAsync(db);
 
+        // Let through to the list, so the markers can be written onto its rows.
+        await using var inList = ScopeSeed.Request(options, VisibleProjects.Everything, [seed.List.Project]);
+
         foreach (var (issueId, dreamId, marker) in new[]
         {
             (seed.IssueA, seed.DreamA, VisibleMarker),
             (seed.IssueB, seed.DreamB, HiddenMarker),
+            (seed.List.Issue, seed.List.Dream, ListMarker),
         })
         {
-            var issue = await db.Issues.SingleAsync(i => i.Id == issueId);
+            var issue = await inList.Issues.SingleAsync(i => i.Id == issueId);
             issue.Title = $"{issue.Title} {marker}";
             issue.Description = $"{marker} description";
 
-            var comment = await db.Comments.FirstAsync(c => c.IssueId == issueId);
+            var comment = await inList.Comments.FirstAsync(c => c.IssueId == issueId);
             comment.Body = $"{marker} comment";
 
-            var dream = await db.Dreams.SingleAsync(d => d.Id == dreamId);
+            var dream = await inList.Dreams.SingleAsync(d => d.Id == dreamId);
             dream.Body = $"{marker} dream";
         }
 
-        await db.SaveChangesAsync();
+        await inList.SaveChangesAsync();
 
         var todo = await db.Statuses.SingleAsync(s => s.Name == "todo");
         var done = await db.Statuses.SingleAsync(s => s.Name == "done");
@@ -218,7 +231,12 @@ internal sealed class WalledHost : IAsyncDisposable
             WorkspaceId = chatWorkspace.Id, ExternalId = "C-MATRIX-B", Name = "matrix-room-b", AllProjects = false,
             CreatedAt = chatNow, UpdatedAt = chatNow,
         };
-        db.ChatRooms.AddRange(roomOnlyA, roomOnlyB);
+        var roomOnlyList = new EfHatchChatRoom
+        {
+            WorkspaceId = chatWorkspace.Id, ExternalId = "C-MATRIX-L", Name = "matrix-room-l", AllProjects = false,
+            CreatedAt = chatNow, UpdatedAt = chatNow,
+        };
+        db.ChatRooms.AddRange(roomOnlyA, roomOnlyB, roomOnlyList);
         await db.SaveChangesAsync();
 
         db.ChatRoomProjects.AddRange(
@@ -226,13 +244,25 @@ internal sealed class WalledHost : IAsyncDisposable
             new EfHatchChatRoomProject { RoomId = roomOnlyB.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.ProjectB });
         await db.SaveChangesAsync();
 
+        // The list's workspace binding and its room are written through the
+        // list's own context: a binding to a list reads as absent to every
+        // other. The workspace binding comes first, which the room's rests on.
+        inList.ChatWorkspaceProjects.Add(
+            new EfHatchChatWorkspaceProject { WorkspaceId = chatWorkspace.Id, ProjectId = seed.List.Project, CreatedAt = chatNow });
+        await inList.SaveChangesAsync();
+
+        inList.ChatRoomProjects.Add(
+            new EfHatchChatRoomProject { RoomId = roomOnlyList.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.List.Project });
+        await inList.SaveChangesAsync();
+
         var ids = new WalledIds(
             playbookA.Id, playbookB.Id, proposalsA, proposalsB,
             trunkBuilds.Single(t => t.Canonical == ScopeSeed.CanonicalA).Id,
             trunkBuilds.Single(t => t.Canonical == ScopeSeed.CanonicalB).Id,
             findings.Single(f => f.ProjectId == seed.ProjectA).Id,
             findings.Single(f => f.ProjectId == seed.ProjectB).Id,
-            todo.Id, done.Id, chatWorkspace.Id, chatRoom.Id, roomOnlyA.Id, roomOnlyB.Id);
+            todo.Id, done.Id, chatWorkspace.Id, chatRoom.Id, roomOnlyA.Id, roomOnlyB.Id,
+            seed.List.Playbook, seed.List.Proposals, seed.List.Finding, roomOnlyList.Id);
 
         // People straight in the database. A grant and a key are made later,
         // through the services, once the host is up.
@@ -338,6 +368,28 @@ internal sealed class WalledHost : IAsyncDisposable
             await app.SaveChangesAsync();
 
             return new WalledPerson(person.Id, person.Name, PersonScopeMode.All, person.Role);
+        });
+    }
+
+    /// <summary>
+    /// Makes <paramref name="person"/> an owner of the list - the most privileged
+    /// membership a list has, and so the one a later increment would first let
+    /// through to it.
+    /// </summary>
+    public async Task MakeOwnerOfListAsync(WalledPerson person)
+    {
+        await EnsureStartedAsync();
+
+        await deadline.BoundAsync($"making {person.Name} an owner of the list", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            db.ProjectMembers.Add(new EfHatchProjectMember
+            {
+                ProjectId = Seed.List.Project, PersonId = person.Id, Role = ProjectMemberRole.Owner, CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
         });
     }
 
