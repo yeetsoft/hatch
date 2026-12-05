@@ -119,7 +119,8 @@ offers it. A todo shares the board's columns, so two things on the **Statuses** 
 - A column that holds a todo cannot be deleted. The `DELETE /api/statuses/{id}` answer is `409`
   with the count of issues, and it names none of them, so it does not say which list holds one.
 - Ticking a column **Done** sets the closed time on each todo standing in it, and unticking it
-  clears the time. Neither is announced, and no changelog task is filed.
+  clears the time. Neither is announced, and no changelog task is filed. It also changes the
+  [state](lists-and-todos#open-done-and-dropped) of every todo standing there.
 
 Each route is listed with its answers in the [API reference](api-reference#lists).
 
@@ -140,7 +141,37 @@ A todo is an issue of its own type, `todo`, so it has a key: the list's key and 
 Only the title is needed. The todo takes the list's next number and stands at the bottom of the
 board's leftmost column that is neither done nor deferred. `POST /api/issues` refuses the type with a
 sentence, and a list's id is no project to file an issue on. `GET /api/lists/{key}/todos` answers the
-list's open todos, in the order they stand in.
+list's open todos, in the order they stand in. `?state=done` and `?state=dropped` answer the closed
+ones instead, newest first, a page at a time: `limit` (50 unless sent, at most 200) and `offset`.
+A done todo is ordered by when it was closed. A dropped one has no closed time, so it is ordered by
+when its last `status_changed` event was written, and by when it was last changed where it has none.
+Sending `limit` with `open` pages the open ones too.
+
+### Open, done and dropped
+
+Every todo has a `state`, on each read of it: `open`, `done` or `dropped`. It is not stored on the
+todo. Its column says it, by the two flags every column carries: a deferred column reads as
+`dropped`, a terminal one that is not deferred as `done`, and any other as `open`. A board issue
+carries no `state`.
+
+- **Set it.** `PUT /api/todos/{key}/state` with `{ "state": "done" }`. Any member may, an owner or
+  not. Another state, or none, is `400`.
+- **The server picks the column.** Open is the leftmost column the board draws that is not terminal.
+  Done is the leftmost terminal column that is not deferred. Dropped is the leftmost deferred column
+  that is not terminal. A board with no such column answers `409` with a sentence naming the
+  missing kind, and nothing changes.
+- **Done sets the closed time; dropped has none.** A dropped todo has no closed time, so
+  `status_changed`, written once for each change, says when. Reopening clears the time.
+- **Setting the state it has writes nothing.** No event, and the updated time stays.
+- **Placing.** A closed todo goes to the bottom of its new column. A reopened one goes to the bottom
+  of the open column, unless the write names `afterKey` and `beforeKey` (the todos it stood between),
+  which is what an undo sends.
+- **The board's gates do not apply.** A protected column, a full WIP section and a claim never
+  refuse a member. Nothing is announced: no Slack message, no changelog task and no deferral note.
+
+Renaming or reordering a column changes the state of no todo. Ticking or unticking its **Terminal**
+or **Deferred** flag changes the state of every todo standing in it. A column ticked both reads as
+`dropped`, and is never the one a write picks for `done` or `dropped`.
 
 ### What a member does with one
 
@@ -152,7 +183,7 @@ list's open todos, in the order they stand in.
 - **Give it to a member.** `PUT /api/issues/{key}/assignee` takes a person who is on the list. Any other
   person, and a key, is refused with `400` and a sentence. Taking a person off the list clears
   the assignee from every open todo they held, each with its own `assignee_changed` event, in the same
-  save. A todo that is done keeps its name.
+  save. A todo that is done or dropped keeps its name.
 - **Attach a file or a picture.** An upload onto a todo, and the reads that serve it, work for a
   member and for nobody else.
 
@@ -161,7 +192,8 @@ list's open todos, in the order they stand in.
 A todo is a card with nothing that makes a card part of the loop:
 
 - **No columns of its own.** It stands in a column of the board, and a patch that names `statusId`,
-  `readyAt` or `projectId` is refused with `400`. It cannot be moved, held back or put in another project.
+  `readyAt` or `projectId` is refused with `400`. It cannot be moved by hand, held back or put in
+  another project: its state, above, is the one thing that moves it.
 - **No playbook.** The loop never offers it, and the move, the claim, pre-approval, the playbook,
   questions, dependencies and human work all answer `404` for its key.
 - **No pull request.** A patch that names `pullRequestUrl`, `filedFromKey` or `openedWaitingPullRequest`
@@ -170,7 +202,7 @@ A todo is a card with nothing that makes a card part of the loop:
   never retyped: nor can any other issue be retyped to `todo`.
 - **No message.** Nothing done to a todo is announced to a Slack room or wakes a runner.
 
-A todo cannot be closed yet, and the board's own type picker never offers `todo`.
+The board's own type picker never offers `todo`.
 
 ## Sharing a list
 
