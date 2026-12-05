@@ -229,8 +229,9 @@ safe, since a change is never written twice either way.
 ## Signing out
 
 Signing out of the board clears Peck's database from this phone: the lists it
-kept and the changes it was holding. Nothing of you is left behind for the next
-person to pick the phone up.
+kept, the queue of changes it was holding, any of them Hatch had set aside, and
+who the phone belonged to. Nothing of you is left behind for the next person to
+pick the phone up.
 
 When Peck holds changes that have not been sent to Hatch, the board asks first
 and says how many. **Stay signed in** is the default: it has the focus, and
@@ -238,8 +239,24 @@ Escape means the same. **Sign out and lose them** signs out and clears the phone
 anyway. Changes Hatch set aside count as unsent, because they are lost too.
 
 The clear also runs when the board cannot reach Hatch, so an offline phone is
-emptied as well. A Peck window still open on the phone is not yet told to leave;
-that part of signing out comes next, and this section will say so when it does.
+emptied as well.
+
+Peck can clear itself the same way, with no signal needed either: it empties
+at once, and tells Hatch once it can reach it, trying again each time Peck
+opens, comes to the front, or signal returns, until it answers. From then on,
+every window of Peck on that phone - this one, and any other open at the time
+- shows one plain page in place of everything else: **Signed out**, with
+nothing on it but a link to sign in. It reaches Hatch again on its own once
+there is signal: if somebody has signed in again on this browser since, Peck
+starts over as theirs; otherwise it sends the browser to sign in.
+
+A lost phone keeps its copy until somebody signs out on it. Revoking its
+sign-in instead stops it reading or sending the next time it tries, but
+leaves what it holds on the phone until it is itself signed out.
+
+Peck's own worker and the files it has cached are left alone by all of this.
+They hold nothing of the person who signed out, only the shell Peck draws
+before it knows who is there.
 
 ## Turn it off and on
 

@@ -2,21 +2,45 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 import { openKeepDb, STEPS, VERSION, type Step } from './db';
-import { createKeep, REFRESH_EVERY_MS, type KeepPage } from './keep';
-import { aSignInPage, createHatch, full, hatchSays, summary, todo } from './testKit';
+import { createKeep, REFRESH_EVERY_MS, type KeepChannel, type KeepPage } from './keep';
+import { readMarker, writeMarker } from './signOut';
+import { aSignInPage, createHatch, fakeSession, full, hatchSays, summary, todo } from './testKit';
 import type { Failure } from './types';
 
 const AT = Date.UTC(2026, 11, 5, 9, 14);
 
-function setup(options: { persist?: () => Promise<boolean> | boolean; withStorage?: boolean; newId?: () => string } = {}) {
+function aPage() {
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+  const page = {
+    addEventListener: window.addEventListener.bind(window),
+    removeEventListener: window.removeEventListener.bind(window),
+    document,
+  } as unknown as KeepPage;
+  return { page, window, document };
+}
+
+function setup(
+  options: {
+    persist?: () => Promise<boolean> | boolean;
+    withStorage?: boolean;
+    onLine?: () => boolean;
+    wait?: (ms: number, signal: AbortSignal) => Promise<void>;
+    newId?: () => string;
+  } = {},
+) {
   const hatch = createHatch();
   const factory = new IDBFactory();
   const clock = { at: AT };
   const persist = vi.fn(async () => (options.persist ? await options.persist() : true));
+  const session = fakeSession();
   const keep = createKeep({
     fetch: hatch.fetch,
     indexedDB: factory,
+    session,
     storage: options.withStorage === false ? undefined : { persist },
+    onLine: options.onLine,
+    wait: options.wait,
     now: () => new Date(clock.at),
     newId: options.newId,
   });
@@ -30,7 +54,7 @@ function setup(options: { persist?: () => Promise<boolean> | boolean; withStorag
       close: () => db.close(),
     };
   };
-  return { hatch, factory, clock, persist, keep, inspect };
+  return { hatch, factory, clock, persist, keep, inspect, session };
 }
 
 describe('the first fill', () => {
@@ -307,7 +331,7 @@ describe('a refresh that does not work', () => {
         return real.open(...args);
       },
     } as unknown as IDBFactory;
-    const keep = createKeep({ fetch: hatch.fetch, indexedDB, now: () => new Date(AT) });
+    const keep = createKeep({ fetch: hatch.fetch, indexedDB, session: fakeSession(), now: () => new Date(AT) });
 
     expect(await keep.refresh()).toBe('storage');
     expect(hatch.calls).toEqual([]);
@@ -339,7 +363,7 @@ describe('reading after Peck is closed', () => {
     await keep.refresh();
 
     const offline = vi.fn(() => Promise.reject(new TypeError('offline')));
-    const later = createKeep({ fetch: offline, indexedDB: factory, now: () => new Date(AT + 1000) });
+    const later = createKeep({ fetch: offline, indexedDB: factory, session: fakeSession(), now: () => new Date(AT + 1000) });
 
     expect((await later.readLists()).map((row) => row.key)).toEqual(['AAA', 'BBB']);
     expect(await later.refresh()).toBe('no-signal');
@@ -470,17 +494,6 @@ describe('when it looks again', () => {
     vi.useRealTimers();
   });
 
-  function aPage() {
-    const window = new EventTarget();
-    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
-    const page = {
-      addEventListener: window.addEventListener.bind(window),
-      removeEventListener: window.removeEventListener.bind(window),
-      document,
-    } as unknown as KeepPage;
-    return { page, window, document };
-  }
-
   const looks = (hatch: ReturnType<typeof createHatch>) => hatch.callsTo('/api/lists').length;
   const settled = async (hatch: ReturnType<typeof createHatch>, count: number) =>
     vi.waitFor(() => expect(looks(hatch)).toBe(count));
@@ -556,6 +569,209 @@ describe('when it looks again', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(looks(hatch)).toBe(1);
+  });
+});
+
+describe('leaving', () => {
+  it('counts the queue and the aside rows, and reads signal', async () => {
+    const { hatch, keep } = setup({ onLine: () => true });
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    expect(await keep.leaving()).toEqual({ waiting: 1, aside: 0, signal: true });
+  });
+
+  it('counts a change set aside too, since it is unsent the same way', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    const change = await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+    hatch.changes.answer(change.id, { outcome: 'refused', reason: 'gone' });
+    await keep.sendFirst();
+
+    expect(await keep.leaving()).toEqual({ waiting: 0, aside: 1, signal: true });
+  });
+
+  it('has no signal where the browser is offline', async () => {
+    const { keep } = setup({ onLine: () => false });
+
+    expect((await keep.leaving()).signal).toBe(false);
+  });
+
+  it('has no signal where the last refresh found none, even online', async () => {
+    const { hatch, keep } = setup({ onLine: () => true });
+    hatch.state.broken.set('/api/lists', aSignInPage);
+    await keep.refresh();
+
+    expect((await keep.leaving()).signal).toBe(false);
+  });
+});
+
+describe('sendFirst', () => {
+  it('answers nothing waiting on an empty queue', async () => {
+    const { keep } = setup();
+
+    expect(await keep.sendFirst()).toEqual({ waiting: 0, aside: 0 });
+  });
+
+  it('shows a change set aside once the send settles', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    const change = await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+    hatch.changes.answer(change.id, { outcome: 'refused', reason: 'gone' });
+
+    expect(await keep.sendFirst()).toEqual({ waiting: 0, aside: 1 });
+  });
+
+  it('does not wait out a sender stuck retrying', async () => {
+    const hangs = () => new Promise<void>(() => {});
+    const { hatch, keep } = setup({ wait: hangs });
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    hatch.state.broken.set('/api/todos/changes', () => Promise.reject(new TypeError('network error')));
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    expect(await keep.sendFirst()).toEqual({ waiting: 1, aside: 0 });
+    expect(keep.sendState().state).toBe('waiting');
+  });
+});
+
+describe('signing out', () => {
+  it('clears the database, marks it owed, tells Hatch, and marks it done', async () => {
+    const { hatch, keep, factory, session } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    expect(await keep.signOut()).toBe('signed-out');
+
+    expect(readMarker(session)).toBe('done');
+    expect(await factory.databases()).toEqual([]);
+    expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+  });
+
+  it('leaves the marker owed where the call cannot be read', async () => {
+    const { hatch, keep, session } = setup();
+    hatch.state.broken.set('/api/auth/sign-out', aSignInPage);
+
+    expect(await keep.signOut()).toBe('owed');
+    expect(readMarker(session)).toBe('owed');
+  });
+
+  it('leaves the marker owed where the call drops', async () => {
+    const { hatch, keep, session } = setup();
+    hatch.state.broken.set('/api/auth/sign-out', () => Promise.reject(new TypeError('offline')));
+
+    expect(await keep.signOut()).toBe('owed');
+    expect(readMarker(session)).toBe('owed');
+  });
+
+  it('clears whether or not a queue was waiting', async () => {
+    const { hatch, keep, factory } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+
+    expect(await keep.signOut()).toBe('signed-out');
+    expect(await factory.databases()).toEqual([]);
+  });
+
+  it('refuses to read or write once a marker is set', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    await keep.signOut();
+
+    expect(await keep.refresh()).toBe('storage');
+    await expect(keep.readChanges()).rejects.toThrow();
+    await expect(keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' })).rejects.toThrow();
+  });
+
+  it('clears the marker, so the gate opens again', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    await keep.signOut();
+
+    keep.clearMarker();
+
+    expect(keep.marker()).toBe('none');
+    hatch.hold('BBB', 'b1');
+    expect(await keep.refresh()).toBeNull();
+  });
+});
+
+describe('two windows on one phone', () => {
+  it('a window that hears signed-out treats the marker as set', async () => {
+    const hatch = createHatch();
+    const factory = new IDBFactory();
+    const session = fakeSession();
+    const ends: { listeners: (() => void)[] }[] = [];
+    const channelFor = (): KeepChannel => {
+      const own = { listeners: [] as (() => void)[] };
+      ends.push(own);
+      return {
+        addEventListener: (_, listener) => void own.listeners.push(listener),
+        postMessage: () => ends.filter((end) => end !== own).forEach((end) => end.listeners.forEach((listener) => listener())),
+      };
+    };
+    const a = createKeep({ fetch: hatch.fetch, indexedDB: factory, session, now: () => new Date(AT), channel: channelFor });
+    const b = createKeep({ fetch: hatch.fetch, indexedDB: factory, session, now: () => new Date(AT), channel: channelFor });
+    const heard = vi.fn();
+    b.subscribe(heard);
+    a.subscribe(() => {});
+    hatch.hold('AAA', 'a1');
+    await a.refresh();
+
+    await a.signOut();
+
+    expect(heard).toHaveBeenCalled();
+    expect(b.marker()).toBe('done');
+  });
+});
+
+describe('settleOwed, and what start does with a marker', () => {
+  it('makes the owed call and nothing else, on the first look', async () => {
+    const { hatch, keep, session } = setup();
+    writeMarker(session, 'owed');
+    const { page } = aPage();
+
+    const stop = keep.start(page);
+    await vi.waitFor(() => expect(readMarker(session)).toBe('done'));
+
+    expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+    expect(hatch.callsTo('/api/lists')).toEqual([]);
+    stop();
+  });
+
+  it('does nothing at all once Hatch has already been told', async () => {
+    const { hatch, keep, session } = setup();
+    writeMarker(session, 'done');
+    const { page } = aPage();
+
+    const stop = keep.start(page);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(hatch.calls).toEqual([]);
+    stop();
+  });
+
+  it('shares one call to Hatch between look, online and the front', async () => {
+    const { hatch, keep, session } = setup();
+    writeMarker(session, 'owed');
+
+    await Promise.all([keep.settleOwed(), keep.settleOwed(), keep.settleOwed()]);
+
+    expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+  });
+
+  it('does nothing where there is no marker to settle', async () => {
+    const { hatch, keep } = setup();
+
+    await keep.settleOwed();
+
+    expect(hatch.calls).toEqual([]);
   });
 });
 

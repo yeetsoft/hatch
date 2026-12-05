@@ -62,3 +62,33 @@ describe('post', () => {
     expect(await api.post('/x', {})).toEqual({ kind: 'failed' });
   });
 });
+
+describe('signOut', () => {
+  it('posts to the sign-out route, same-origin', async () => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => hatchSays(204));
+    const api = createApi(fetch);
+
+    expect(await api.signOut()).toBe(true);
+
+    const [path, init] = fetch.mock.calls[0];
+    expect(path).toBe('/api/auth/sign-out');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+  });
+
+  it.each([
+    ['a 204', () => hatchSays(204)],
+    ['a 401', () => hatchSays(401)],
+    ['a 500', () => hatchSays(500)],
+  ])('counts %s as read, since it carries Hatch-Revision', async (_, answer) => {
+    const api = createApi(async () => answer());
+    expect(await api.signOut()).toBe(true);
+  });
+
+  it.each([
+    ['an answer with no Hatch-Revision', async () => aSignInPage()],
+    ['a fetch that throws', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('is not read for %s', async (_, answer) => {
+    const api = createApi(answer);
+    expect(await api.signOut()).toBe(false);
+  });
+});
