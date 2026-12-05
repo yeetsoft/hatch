@@ -140,7 +140,7 @@ public sealed class TodoChangeQueue(
                     Key = outcome.Key!,
                     ReceivedAt = time.GetUtcNow(),
                     HappenedAt = happenedAt,
-                    Answer = outcome.Held is { Count: > 0 } held ? JsonSerializer.Serialize(held, Answers) : null,
+                    Answer = outcome.Held is { Count: > 0 } held ? JsonSerializer.Serialize(held, Answers) : outcome.Note?.ToJsonString(),
                 });
                 await db.SaveChangesAsync(ct);
                 if (transaction is not null) await transaction.CommitAsync(ct);
@@ -158,6 +158,7 @@ public sealed class TodoChangeQueue(
             }
 
             if (kind.MakesATodo) run.Made(change.Id, outcome.Key);
+            if (outcome.Again) return new TodoChangeResult(change.Id, AlreadyWritten, Key: outcome.Key);
             return outcome.Held is { Count: > 0 } clashed
                 ? new TodoChangeResult(change.Id, Clash, Key: outcome.Key, Held: clashed)
                 : new TodoChangeResult(change.Id, Written, Key: outcome.Key);
@@ -217,8 +218,11 @@ public sealed class TodoChangeQueue(
     private static TodoChangeResult Repeated(TodoChange change, ITodoChangeKind kind, EfHatchTodoChange earlier, TodoChangeRun run)
     {
         if (kind.MakesATodo && earlier.Kind == kind.Kind) run.Made(change.Id, earlier.Key);
-        if (earlier.Answer is { } answer && JsonSerializer.Deserialize<List<HeldField>>(answer, Answers) is { Count: > 0 } held)
+        if (earlier.Answer is { Length: > 0 } answer && answer[0] == '['
+            && JsonSerializer.Deserialize<List<HeldField>>(answer, Answers) is { Count: > 0 } held)
+        {
             return new TodoChangeResult(change.Id, Clash, Key: earlier.Key, Held: held);
+        }
 
         return new TodoChangeResult(change.Id, AlreadyWritten, Key: earlier.Key);
     }
@@ -263,8 +267,8 @@ public sealed class TodoChangeQueue(
     private const string AlreadyWritten = "already_written";
     private const string Clash = "clash";
 
-    /// <summary>The held fields as they are kept on the record, the way they are sent.</summary>
-    private static readonly JsonSerializerOptions Answers = new(JsonSerializerDefaults.Web);
+    /// <summary>The held fields as they are kept on the record, the way they are sent. Internal so a <c>pick</c> may read them.</summary>
+    internal static readonly JsonSerializerOptions Answers = new(JsonSerializerDefaults.Web);
     private const string Refusal = "refused";
 
     private static TodoChangeResult Refused(TodoChange change, string reason) => new(change.Id, Refusal, Reason: reason);

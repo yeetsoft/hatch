@@ -286,7 +286,7 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
-position, `change 3 has no id of its own`). `kind` is one of the seven below.
+position, `change 3 has no id of its own`). `kind` is one of the eight below.
 
 A change about a todo may also carry `happenedAt`, a time written the way it reads back
 (`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
@@ -294,9 +294,9 @@ form. It is when the change happened, as against when it arrived: every event, c
 change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
 first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
 one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `state` and `place`
-clamp against a todo this way - `make` and `today` name none - and a timed one of those four that names a
-board issue instead is refused `there is no such todo`, the same as one that names a todo that is not there;
-left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
+clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those four that
+names a board issue instead is refused `there is no such todo`, the same as one that names a todo that is not
+there; left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
 
 | `kind` | Fields | The single route it is |
 |---|---|---|
@@ -307,6 +307,7 @@ left out, or sent on a board issue with no time, a change reaches one exactly as
 | `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
 | `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it) | `POST /issues`, filed from the todo |
+| `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
 
 A change runs the same code as its route. It refuses what the route refuses, in the route's words, and writes
 the events the route writes: a test for each kind sends one write through both doors and compares them. So who
@@ -413,6 +414,31 @@ Two changes to one field of one todo that arrive at the same moment end with one
 both written. A change that was held and is sent again is answered `clash` again with the same fields, and is not judged a
 second time. A `PATCH` or a `PUT` through a single route takes no `was` and stays as it is, the last write standing, so a
 direct edit and a queued one can still cross.
+
+#### Picking a side
+
+A person asked about a `clash` answers it with `pick`: `{ "id", "kind": "pick", "change", "field", "keep": "mine" | "theirs" }`.
+`change` is the `id` of the change that was held, exactly as it clashed - no `todo` is sent, since the held change's own
+record names it. `field` is one of the fields it held - `title`, `description`, `specification`, `dueAt`, `askedBy`,
+`source` or `state` - and `keep` is `"mine"`, the sender's own value, or `"theirs"`, the one there now. Only the sender of
+the held-back change may pick it, and a `change` or `field` that names no held change of that sender's is refused in one
+sentence, the same for both, so a pick cannot be used to learn whose change it was.
+
+Keeping `"theirs"` leaves the field alone. Keeping `"mine"` writes the sender's value, the same way the clash's own kind
+would have, as long as the field still holds what the clash named as there; where it has changed again since, nothing is
+written and the pick is answered `clash` itself, with a fresh `held` naming the value there now - which can in turn be
+picked, by this pick's own `id`. Where the field already holds the value being kept, nothing is written, but the pick still
+counts as answered.
+
+Either way, once a side is kept, Hatch adds a comment on the todo naming the value not kept, whose it was and when it was
+made: `Mary's title, set 5 Dec 2026 at 12:00 UTC, was not kept:`, a blank line, then the value. A value with nothing in it
+reads `nothing`. The comment's author is whoever picked. A value too long for one comment (over the 100,000 characters a
+comment takes) runs on into further comments that open `(continued)`, cut only between whole characters and never inside
+one; the route trims each comment, so whitespace right at a cut is dropped. The field's write, where there is one, and the
+comment are saved together - either both land or neither does.
+
+Picking the same field of the same held change a second time, under the same `id` or a new one, writes nothing and is
+answered `already_written`. A `pick` names no `todo`, so a `happenedAt` it carries is not clamped against one.
 
 ### Who asked, and where from
 

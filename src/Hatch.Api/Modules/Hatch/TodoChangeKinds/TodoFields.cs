@@ -290,6 +290,7 @@ internal static class TodoFields
         return new Judgement(false, notWritten, held);
     }
 
-    private static JsonElement? Element(JsonNode? node) =>
+    /// <summary>Internal so a <c>pick</c> may build a fresh <see cref="HeldField"/> from what a field holds now.</summary>
+    internal static JsonElement? Element(JsonNode? node) =>
         node is null ? null : JsonSerializer.SerializeToElement(node);
 }

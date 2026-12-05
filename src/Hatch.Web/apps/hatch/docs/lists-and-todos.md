@@ -287,6 +287,9 @@ list's todos do not.
   (`was`). Two people who change different things on one todo both keep their change; only a change to the very same
   field is held back, and the answer says what is there now and who put it there. See
   [Fields that clash](api-reference#fields-that-clash).
+- **Pick a side.** Asked about a held-back change, a person picks their own value or the other one. The value not kept
+  goes on the todo as a comment, naming whose it was and when it was made. See
+  [Picking a side](api-reference#picking-a-side).
 - **Say when it happened.** A change made on a plane and sent once the phone is back online carries
   `happenedAt`, and counts when it happened rather than when it arrived - a todo closed three days late is
   closed, and reported, three days back. See [A queue of changes](api-reference#a-queue-of-changes).

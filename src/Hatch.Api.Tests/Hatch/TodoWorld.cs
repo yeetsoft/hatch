@@ -149,7 +149,10 @@ internal sealed class TodoWorld
         var provider = services.BuildServiceProvider();
 
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
-            [new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new TodayTodoChange(), new FileTodoChange(), .. extra],
+            [
+                new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(),
+                new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), .. extra,
+            ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors)
         {

@@ -675,8 +675,11 @@ public class EfHatchTodoChange
     public DateTimeOffset? HappenedAt { get; set; }
 
     /// <summary>
-    /// The fields this change held back, as the JSON list its <c>clash</c> answer carried, so a change sent again is answered the same
-    /// and a person's pick can read what was held. Null where nothing was held. Plain text and not <c>jsonb</c>: it is read whole and never queried.
+    /// What the change answered, besides its key: the JSON list of fields a <c>clash</c> held back, so a change sent again is
+    /// answered the same and a person's <c>pick</c> can read what was held; or, for a <c>pick</c> itself, the JSON object naming
+    /// the held change and field it picked, so a later pick of the same one reads as already written. Told apart by their first
+    /// character, <c>[</c> or <c>{</c>. Null where nothing of either kind was written. Plain text and not <c>jsonb</c>: it is read
+    /// whole and never queried.
     /// </summary>
     public string? Answer { get; set; }
 }
