@@ -1,5 +1,7 @@
+using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Hatch;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -21,6 +23,8 @@ public class PeckRendersTests(ITestOutputHelper output)
 
     private const string Heading = "h1:text-is(\"Peck\")";
 
+    private const string SignIn = "a:text-is(\"Sign in\")";
+
     private static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -33,6 +37,57 @@ public class PeckRendersTests(ITestOutputHelper output)
         return RunAsync("PeckPhone", "phone", DeviceProfile.IPhone14Pro);
     }
 
+    /// <summary>With the wall off, an install that has somebody enrolled no longer calls an unsigned browser the person at the machine.</summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Peck_OffersSignIn_ToABrowserHatchCannotName()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckSignIn");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline);
+            AssertPeckIsBuilt();
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("enrolling a person", () => EnrolAsync(harness));
+
+            await harness.OpenAsync(deadline, baseUrl, "/peck/lists/FERN");
+            await harness.WaitForVisibleAsync(deadline, SignIn);
+            Assert.False(await harness.IsVisibleAsync(deadline, ".peck-name"));
+            Assert.Equal(
+                "/auth/?r=%2Fpeck%2Flists%2FFERN",
+                await harness.EvaluateOnAsync<string>(deadline, "reading the link", SignIn, "(link) => link.getAttribute('href')"));
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, "peck-sign-in")}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private static void AssertPeckIsBuilt() => Assert.True(
+        File.Exists(E2eHarness.PeckBundleIndex()),
+        $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+    private static async Task EnrolAsync(E2eHarness harness)
+    {
+        using var scope = harness.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        db.People.Add(new EfPerson { Name = "somebody enrolled", Role = PersonRole.User, CreatedAt = now, UpdatedAt = now });
+        await db.SaveChangesAsync();
+    }
+
     private async Task RunAsync(string name, string profileName, DeviceProfile? profile)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
@@ -42,10 +97,7 @@ public class PeckRendersTests(ITestOutputHelper output)
         try
         {
             await harness.LaunchBrowserAsync(deadline, profile);
-
-            Assert.True(
-                File.Exists(E2eHarness.PeckBundleIndex()),
-                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+            AssertPeckIsBuilt();
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
