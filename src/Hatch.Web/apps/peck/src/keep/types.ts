@@ -1,0 +1,101 @@
+/**
+ * The shapes of what Hatch answers for a list, as `api-reference.md#a-whole-list`
+ * and `GET /api/lists` describe them. Written by hand, since Peck takes nothing
+ * from the board's code.
+ */
+
+export type ListMember = { personId: string; name: string; role: string };
+
+/** One entry of `GET /api/lists`. */
+export type ListSummary = {
+  key: string;
+  name: string;
+  createdAt: string;
+  members: ListMember[];
+  myRole: string;
+};
+
+export type TodoComment = {
+  id: number;
+  author: string;
+  body: string;
+  kind: string;
+  createdAt: string;
+  [more: string]: unknown;
+};
+
+export type TodoEvent = {
+  id: number;
+  actor: string;
+  kind: string;
+  payload: unknown;
+  at: string;
+  arrivedAt?: string | null;
+};
+
+/** One todo, every field it has, as `GET /api/lists/{key}/full` answers it. */
+export type TodoFull = {
+  key: string;
+  title: string;
+  state: 'open' | 'done' | 'dropped';
+  inInbox: boolean;
+  askedBy: { name: string; personId: string | null } | null;
+  source: { kind: string; quote: string | null; link: string | null } | null;
+  dueAt: string | null;
+  assignee: { kind: string; id: string; name: string } | null;
+  createdAt: string;
+  closedAt: string | null;
+  linkedTicket: { key: string; title: string; column: string } | null;
+  comments: TodoComment[];
+  events: TodoEvent[];
+};
+
+/** `GET /api/lists/{key}/full`: a whole list. */
+export type ListFull = {
+  key: string;
+  name: string;
+  members: ListMember[];
+  todayAfterKey: string | null;
+  open: TodoFull[];
+  closed: TodoFull[];
+  askedByNames: string[];
+  mark: string;
+  asOf: string;
+};
+
+/** Why a refresh did not happen, for the strip that tells the person. */
+export type Failure =
+  /** Nothing of Hatch's answered: offline, or a sign-in page in the way. */
+  | 'no-signal'
+  /** Hatch answered, and does not know who is asking. */
+  | 'signed-out'
+  /** Hatch answered, and what it said was an error or could not be read. */
+  | 'hatch-failing'
+  /** The phone could not read or write its own database. */
+  | 'storage';
+
+/** What one list is on the phone. */
+export type KeptList = {
+  key: string;
+  /** The person's role in the list, from `GET /api/lists`. */
+  myRole: string;
+  /** The mark of `full`, sent back with the next read. */
+  mark: string;
+  /** When Hatch last answered for this list, on the phone's clock (ms since the epoch). */
+  answeredAt: number;
+  list: ListSummary;
+  full: ListFull;
+};
+
+/** Whose database this is, as `GET /api/me` answered it. */
+export type Owner = { kind: string; name: string };
+
+/** The browser's answer to `navigator.storage.persist()`, and when. */
+export type PersistAnswer = { granted: boolean; at: number };
+
+export type Status = {
+  /** When a refresh last finished, on the phone's clock; null before the first. */
+  lastTried: number | null;
+  /** Why the last refresh changed nothing; null when it worked. */
+  failure: Failure | null;
+};
