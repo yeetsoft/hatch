@@ -72,6 +72,50 @@ the next time Peck is opened with signal. A Peck that is off is then not found,
 and somebody who is no longer a User is sent to sign in. Having no signal, being
 signed out, or an error from something between you and Hatch removes nothing.
 
+### The strip under the masthead
+
+Every screen of Peck has a strip under its masthead. It says whether there is
+signal, what is waiting, and what needs you. It shows one state at a time, in
+this order, and no strip at all when there is nothing to say:
+
+1. **No signal.** The browser says it is offline, Peck's last look at Hatch
+   found none, or Peck is waiting to try again. It reads "No signal" and, when
+   changes are saved on the phone, how many: "No signal · 6 saved".
+2. **Sending.** Peck is sending what you did offline. It reads "Sending 4 of 6",
+   with a rule under it filled as far as it has sent. It shows only after
+   Peck has been sending for one second without a break, so a look that finds
+   nothing to send never flashes it. While Peck is sending, signal is taken as
+   back, so an old failure does not hold the strip on no signal.
+3. **Needs you.** Hatch held back or refused a change, and it waits for you. It
+   reads "One needs you." or "3 need you.", and after a send in this window,
+   "Sent 5 of 6. One needs you." After a reload there is no send to count, so
+   it says only who needs you.
+
+Only the window that is sending shows "Sending". Another window of Peck shows
+the count of changes waiting. Being signed out, Hatch failing, and the phone's
+own storage failing show no strip here.
+
+A tap anywhere on the strip opens a sheet that says more. Escape, the **Close**
+button and a tap outside close it, and an open sheet counts as in use, so a new
+version of Peck waits.
+
+- **Waits for signal** says what waits until you land: filing tickets ("Hatch
+  it" is saved, and the ticket is filed when you land), your agent (it runs on
+  your runner, so asking it waits too), and news from others. Peck cannot know
+  what others changed or which tickets moved while you are offline, so it says
+  they show when you land, and when your copy is from, as a time like `09:14`.
+  Everything else works with no signal, and each change keeps the time it was
+  made.
+- **Sending what you did offline** lists the changes still waiting, in the order
+  you made them, each with its time and the todo it is about. Under the list it
+  says Peck then catches up on what others changed, how many are sent ("4 of 6
+  sent"), and each ticket filed as it is written ("Filed HA-3200").
+- **Needs you** lists what Hatch held back, each with why. Choosing what to do
+  with each comes next.
+
+Times are 24-hour `HH:mm`, in the zone the phone is in. A screen reader hears
+the state in a sentence, with no counts, when it changes.
+
 ## What Peck keeps on the phone
 
 The first time Peck opens signed in, it keeps every list you are in, not only

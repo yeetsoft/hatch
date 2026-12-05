@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { signInHref } from '@hatch/ui/signIn';
 import { Avatar } from './components/Avatar';
 import { PeckMark } from './components/PeckMark';
+import { StatusStrip } from './components/StatusStrip';
 import { readMe, type PeckMe } from './keep';
 
 export function App() {
@@ -26,6 +27,7 @@ export function App() {
         <h1>Peck</h1>
         {me.kind === 'named' && <Avatar name={me.name} />}
       </header>
+      <StatusStrip />
       <main className="peck-page">
         {me.kind === 'signed-out' && (
           <p>
