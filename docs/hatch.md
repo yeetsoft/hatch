@@ -709,7 +709,9 @@ rather than a foreign key, for the reason `EfHatchIssue.AssigneePersonId`
 is one: Hatch owns its own schema and migration history, and a
 constraint into `public.People` is the compile-time coupling
 `Modules/README.md` exists to prevent), `Role`
-(`ProjectMemberRole.Owner` or `.Approver`, nothing else), `CreatedAt`.
+(`ProjectMemberRole.Owner`, `.Approver` or `.Member`), `CreatedAt`. A board allows
+`owner` and `approver` and refuses `member`; a list allows `owner` and
+`member` and refuses `approver`.
 Unique on `(ProjectId, PersonId)`.
 
 One row is one person's role on one project — who may own it, or approve
@@ -738,6 +740,15 @@ owner** — every guard above exists to keep from reaching that state any
 other way, and this is the one door back out of it: whoever calls it
 becomes an owner, refused with `409` ("{key} already has an owner") the
 moment one already exists.
+
+**A list's members are written by `PUT` and `DELETE /lists/{key}/members/{personId}`**,
+the same checks as the board's, in the same order: the lookup first, so a `403` never
+says the list is there, then the owner check, then the person, the role (`owner` or
+`member`) and the last-owner `409`. `member` is a list's plain member: it reads the
+list and its members and changes nothing. It counts for nothing in
+`SetterAuthority`, which asks for owner or approver alone, and a list has no
+`claim` route. The row is read on every request, so a person added sees the list at
+their next request and a person taken off gets `404` for it at their next.
 
 ### Person scope
 
@@ -4912,6 +4923,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/logo` | DELETE | **Person only** — plain `[RequireRole(User)]`. 404 with none uploaded |
 | `/lists` | GET, POST | The first routes that ask for lists (`[TakesLists]`: the filter lets the request through to the lists the caller is a member of, read by `ListMemberships`, and no others). GET answers the caller's lists with members and `myRole`; POST `{ key, name }` makes a project of kind `list` and an owner row for the caller, with a project's key and name rules and sentences saying "list", `409` for a key any project holds, and `403` for a key or a program with no key. To a non-member, an admin included, and to every key, a list does not exist: `GET` is `[]` |
 | `/lists/{key}` | GET, PATCH, DELETE | `404` for a list the caller is not a member of, before any other check, so a `403` never says a list is there; PATCH and DELETE are an owner's alone (`403` otherwise). PATCH renames and/or rekeys; DELETE `409`s while the list holds an issue. See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md) |
+| `/lists/{key}/members/{personId}` | PUT, DELETE | An owner's alone, after the same `404` lookup. PUT `{ role }` adds a person or changes their role: a list role is `owner` or `member`, `400` for `approver` and for a person who does not exist; DELETE takes them off, `404` for a person with no row. Both answer with the live members, and `409` where the list would be left with no owner. A list has no `claim` route |
 | `/statuses` | GET, POST | |
 | `/statuses/{id}` | PATCH, DELETE | DELETE 409s while any issue holds it |
 | `/statuses/{id}/express-skips` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ expressSkips }` — which columns an [express](#pre-approval) issue is carried past with no session. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |

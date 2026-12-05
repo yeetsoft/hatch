@@ -838,6 +838,19 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task AMemberRole_IsRefusedOnABoard_WhoseRolesAreOwnerAndApprover()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+
+        var result = await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+
+        Assert.Equal("a role is \"owner\" or \"approver\" - not \"member\"", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Single(Value(await h.Projects.GetMembers(created.Id, default)));
+    }
+
+    [Fact]
     public async Task DemotingTheSoleRemainingOwner_IsRefusedAndChangesNothing()
     {
         var h = await NewAsync();

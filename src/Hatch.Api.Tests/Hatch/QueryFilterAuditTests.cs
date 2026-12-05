@@ -189,6 +189,12 @@ public class QueryFilterAuditTests
             + "boards, so a project the caller cannot see holds its key just as much as one they can, and a "
             + "filtered read would let a caller through to the unique index. What leaves is one bool, no row."
             + " List: a list's key is taken for a board and for another list, so a list is read here on purpose and only as a bool."),
+        ["ListsController.ReadEveryListAsync"] = (2, ListRule.Reads,
+            "The admin's read of which lists exist: every list project and the member rows of those lists, past "
+            + "the filters, since a list is hidden from everyone who is not in it and an admin must still know it "
+            + "is there. What leaves is key, name, created time and member ids and names, never anything in a list: "
+            + "both reads are projected to those columns, so no issue, playbook or dream row is read."
+            + " List: the read is of lists on purpose, to tell an admin which exist, and it is projected to key, name, created time and member ids and names."),
         ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "

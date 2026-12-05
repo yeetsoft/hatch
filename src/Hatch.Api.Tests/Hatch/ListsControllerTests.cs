@@ -6,6 +6,10 @@ using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -333,6 +337,237 @@ public class ListsControllerTests
         Assert.Equal("Joe's", (await w.AllProjectsAsync()).Single().Name);
     }
 
+    // ---- Sharing a list ----
+
+    private static IReadOnlyList<ProjectMemberDto> Members(ActionResult<IReadOnlyList<ProjectMemberDto>> result) =>
+        result.Value ?? throw new Xunit.Sdk.XunitException($"expected members, got {result.Result}");
+
+    private static async Task<World> OwnedByMaryAsync()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+        return w;
+    }
+
+    private static int Status(IActionResult? result) =>
+        Assert.IsType<ObjectResult>(result).StatusCode ?? 0;
+
+    [Fact]
+    public async Task AnOwner_AddsAPersonAsAMember_AndAnswersWithTheMembers()
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var members = Members(await mary.Lists.PutMember("todo", w.Joe.Id, new ProjectMemberWriteRequest(" member "), default));
+
+        Assert.Equal(
+            new[] { ("Mary", ProjectMemberRole.Owner), ("Joe", ProjectMemberRole.Member) },
+            members.OrderByDescending(m => m.Role).Select(m => (m.Name, m.Role)));
+    }
+
+    [Fact]
+    public async Task AnOwner_ChangesAPersonsRole_AndASecondOwnerMayBeMade()
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+        await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+
+        var members = Members(await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default));
+
+        Assert.All(members, m => Assert.Equal(ProjectMemberRole.Owner, m.Role));
+        Assert.Equal(2, members.Count);
+    }
+
+    [Fact]
+    public async Task APutThatChangesNothing_WritesNothing_AndStillAnswersWithTheMembers()
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var members = Members(await mary.Lists.PutMember("TODO", w.Mary.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default));
+
+        Assert.Equal("Mary", Assert.Single(members).Name);
+        Assert.Equal(1, await mary.Db.ProjectMembers.CountAsync());
+    }
+
+    [Fact]
+    public async Task APersonAdded_SeesTheList_AtTheirNextRequest()
+    {
+        var w = await OwnedByMaryAsync();
+        Assert.Empty(Value(await (await w.OpenThroughAsync(w.Joe)).Lists.GetLists(default)));
+
+        await (await w.OpenThroughAsync(w.Mary)).Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+
+        var joe = await w.OpenThroughAsync(w.Joe);
+        var mine = Assert.Single(Value(await joe.Lists.GetLists(default)));
+        Assert.Equal(("TODO", ProjectMemberRole.Member), (mine.Key, mine.MyRole));
+        Assert.Equal("TODO", Value(await joe.Lists.GetList("TODO", default)).Key);
+    }
+
+    [Fact]
+    public async Task APlainMember_ReadsTheListAndItsMembers()
+    {
+        var w = await OwnedByMaryAsync();
+        await w.AddMemberAsync("TODO", w.Joe, ProjectMemberRole.Member);
+
+        var joe = await w.OpenThroughAsync(w.Joe);
+
+        var dto = Value(await joe.Lists.GetList("TODO", default));
+        Assert.Equal(["Joe", "Mary"], dto.Members.Select(m => m.Name).Order());
+        Assert.Equal(ProjectMemberRole.Member, dto.MyRole);
+    }
+
+    [Fact]
+    public async Task APlainMember_MayNotRenameRekeyDeleteOrChangeWhoIsOnTheList()
+    {
+        var w = await OwnedByMaryAsync();
+        await w.AddMemberAsync("TODO", w.Joe, ProjectMemberRole.Member);
+        var joe = await w.OpenThroughAsync(w.Joe);
+
+        Assert.Equal(403, Status((await joe.Lists.PatchList("TODO", new ListPatchRequest("x"), default)).Result));
+        Assert.Equal(403, Status((await joe.Lists.PatchList("TODO", new ListPatchRequest(Key: "NEW"), default)).Result));
+        Assert.Equal(403, Status(await joe.Lists.DeleteList("TODO", default)));
+        var put = await joe.Lists.PutMember("TODO", w.Admin.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+        Assert.Equal("only a list's owner may add or remove its members", Assert.IsType<ObjectResult>(put.Result).Value);
+        Assert.Equal(403, Status(put.Result));
+        Assert.Equal(403, Status((await joe.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default)).Result));
+        Assert.Equal(403, Status((await joe.Lists.DeleteMember("TODO", w.Mary.Id, default)).Result));
+        Assert.Equal(403, Status((await joe.Lists.DeleteMember("TODO", w.Joe.Id, default)).Result));
+
+        var rows = await w.MemberRowsAsync("TODO");
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(ProjectMemberRole.Member, rows.Single(r => r.PersonId == w.Joe.Id).Role);
+        Assert.Equal("Mine", (await w.AllProjectsAsync()).Single().Name);
+    }
+
+    [Fact]
+    public async Task ANonMember_AndAKey_FindNoListToShare()
+    {
+        var w = await OwnedByMaryAsync();
+        var joe = await w.OpenThroughAsync(w.Joe);
+        var key = await w.OpenKeyThroughAsync();
+
+        Assert.IsType<NotFoundResult>((await joe.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default)).Result);
+        Assert.IsType<NotFoundResult>((await joe.Lists.DeleteMember("TODO", w.Mary.Id, default)).Result);
+        Assert.IsType<NotFoundResult>((await key.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default)).Result);
+        Assert.IsType<NotFoundResult>((await key.Lists.DeleteMember("TODO", w.Mary.Id, default)).Result);
+        Assert.IsType<NotFoundResult>((await joe.Lists.PutMember("NOPE", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default)).Result);
+        Assert.Single(await w.MemberRowsAsync("TODO"));
+    }
+
+    [Fact]
+    public async Task APersonWhoDoesNotExist_IsRefused()
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var result = await mary.Lists.PutMember("TODO", Guid.NewGuid(), new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+
+        Assert.Equal("there is no such person", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Single(await w.MemberRowsAsync("TODO"));
+    }
+
+    [Theory]
+    [InlineData("approver")]
+    [InlineData("admin")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task AListRole_IsOwnerOrMember(string? role)
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var result = await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(role!), default);
+
+        Assert.Equal(
+            $"a list role is \"owner\" or \"member\" - not \"{role}\"",
+            Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Single(await w.MemberRowsAsync("TODO"));
+    }
+
+    [Fact]
+    public async Task TheLastOwner_IsNeitherDemotedNorRemoved()
+    {
+        var w = await OwnedByMaryAsync();
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var demote = await mary.Lists.PutMember("TODO", w.Mary.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+        var remove = await mary.Lists.DeleteMember("TODO", w.Mary.Id, default);
+
+        Assert.Equal("TODO would be left with no owner", Assert.IsType<ConflictObjectResult>(demote.Result).Value);
+        Assert.Equal("TODO would be left with no owner", Assert.IsType<ConflictObjectResult>(remove.Result).Value);
+        Assert.Equal(ProjectMemberRole.Owner, Assert.Single(await w.MemberRowsAsync("TODO")).Role);
+    }
+
+    [Fact]
+    public async Task AnOwnerWhoIsNotTheLastOne_MayBeDemotedOrRemoved_ByAnotherOwner()
+    {
+        var w = await OwnedByMaryAsync();
+        await w.AddMemberAsync("TODO", w.Joe, ProjectMemberRole.Owner);
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var demoted = Members(await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default));
+        Assert.Equal(ProjectMemberRole.Member, demoted.Single(m => m.Name == "Joe").Role);
+
+        await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default);
+        var removed = Members(await mary.Lists.DeleteMember("TODO", w.Joe.Id, default));
+        Assert.Equal("Mary", Assert.Single(removed).Name);
+    }
+
+    [Fact]
+    public async Task AnOwnerWhoTakesThemselvesOff_WhileAnotherRemains_LosesTheListAtTheirNextRequest()
+    {
+        var w = await OwnedByMaryAsync();
+        await w.AddMemberAsync("TODO", w.Joe, ProjectMemberRole.Owner);
+
+        var left = Members(await (await w.OpenThroughAsync(w.Mary)).Lists.DeleteMember("TODO", w.Mary.Id, default));
+
+        Assert.Equal("Joe", Assert.Single(left).Name);
+        var mary = await w.OpenThroughAsync(w.Mary);
+        Assert.Empty(Value(await mary.Lists.GetLists(default)));
+        Assert.IsType<NotFoundResult>((await mary.Lists.GetList("TODO", default)).Result);
+    }
+
+    [Fact]
+    public async Task APersonTakenOff_GetsWhatAStrangerGets_AtTheirNextRequest()
+    {
+        var w = await OwnedByMaryAsync();
+        await (await w.OpenThroughAsync(w.Mary)).Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+        Assert.Single(Value(await (await w.OpenThroughAsync(w.Joe)).Lists.GetLists(default)));
+
+        await (await w.OpenThroughAsync(w.Mary)).Lists.DeleteMember("TODO", w.Joe.Id, default);
+
+        var joe = await w.OpenThroughAsync(w.Joe);
+        Assert.Empty(Value(await joe.Lists.GetLists(default)));
+        Assert.IsType<NotFoundResult>((await joe.Lists.GetList("TODO", default)).Result);
+        Assert.IsType<NotFoundResult>((await joe.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Owner), default)).Result);
+    }
+
+    [Fact]
+    public async Task TakingOffAPersonWithNoRow_IsNotFound()
+    {
+        var w = await OwnedByMaryAsync();
+
+        var result = await (await w.OpenThroughAsync(w.Mary)).Lists.DeleteMember("TODO", w.Joe.Id, default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task AMemberRowForAPersonWhoIsGone_IsLeftOutOfEveryAnswer_AndDoesNotCountAsAnOwner()
+    {
+        var w = await OwnedByMaryAsync();
+        var gone = new Actor(ActorKind.Person, Guid.NewGuid(), "Gone");
+        await w.AddMemberAsync("TODO", gone, ProjectMemberRole.Owner);
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        Assert.Equal(["Mary"], Value(await mary.Lists.GetList("TODO", default)).Members.Select(m => m.Name));
+        Assert.Equal(["Mary"], Value(await mary.Lists.GetLists(default)).Single().Members.Select(m => m.Name));
+        Assert.Equal(["Mary"], Members(await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default)).Where(m => m.Role == ProjectMemberRole.Owner).Select(m => m.Name));
+        // The gone person's row is no second owner: Mary is still the last one.
+        Assert.IsType<ConflictObjectResult>((await mary.Lists.DeleteMember("TODO", w.Mary.Id, default)).Result);
+    }
+
     // ---- Deleting a list ----
 
     [Fact]
@@ -379,6 +614,137 @@ public class ListsControllerTests
         Assert.Equal([await w.ListIdAsync("TODO")], await new ListMemberships(mary.Db, mary.Actors).IdsAsync(default));
         Assert.Empty(await new ListMemberships(key.Db, key.Actors).IdsAsync(default));
         Assert.Empty(await new ListMemberships(admin.Db, admin.Actors).IdsAsync(default));
+    }
+
+    // ---- What an admin sees: which lists exist ----
+
+    [Fact]
+    public async Task AnAdminWhoIsAMemberOfNothing_GetsEveryList_AToZ_WithMembersAndWhetherAnOwnerIsLeft()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ZED", "Mary's"), default);
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("ABC", "Joe's"), default);
+        await w.AddMemberAsync("ABC", w.Mary, ProjectMemberRole.Approver);
+
+        // Neither the filters nor the lists let through are the admin's: the route reads past both.
+        var admin = await w.OpenThroughAsync(w.Admin, VisibleProjects.Nothing);
+        var all = Value(await admin.Lists.GetAllLists(default));
+
+        Assert.Equal(["ABC", "ZED"], all.Select(l => l.Key));
+        Assert.Equal(["Joe's", "Mary's"], all.Select(l => l.Name));
+        Assert.All(all, l => Assert.Equal(Now, l.CreatedAt));
+        Assert.All(all, l => Assert.True(l.HasLiveOwner));
+        Assert.Equal(
+            [(w.Joe.Id, "Joe", ProjectMemberRole.Owner), (w.Mary.Id, "Mary", ProjectMemberRole.Approver)],
+            all[0].Members.Select(m => (m.PersonId, m.Name, m.Role)).OrderBy(m => m.Name, StringComparer.Ordinal));
+        Assert.Equal([(w.Mary.Id, "Mary", ProjectMemberRole.Owner)], all[1].Members.Select(m => (m.PersonId, m.Name, m.Role)));
+    }
+
+    [Fact]
+    public async Task AdminWithNoListsOnTheInstallation_GetsAnEmptyAnswer()
+    {
+        var w = new World();
+        await w.AddBoardAsync("AER");
+
+        Assert.Empty(Value(await w.Open(w.Admin).Lists.GetAllLists(default)));
+    }
+
+    [Fact]
+    public async Task AMemberWhoseLivePersonIsGone_IsLeftOut_AndALastOwnerGoneMeansNoLiveOwner()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("ONE", "Mary's"), default);
+        await w.Open(w.Joe).Lists.CreateList(new ListCreateRequest("TWO", "Joe's"), default);
+
+        // Joe's person goes: the stub directory no longer resolves him.
+        var admin = w.Open(w.Admin);
+        admin.Actors.Live.RemoveAll(a => a.Id == w.Joe.Id);
+
+        var all = Value(await admin.Lists.GetAllLists(default));
+
+        var one = all.Single(l => l.Key == "ONE");
+        Assert.True(one.HasLiveOwner);
+        Assert.Single(one.Members);
+
+        var two = all.Single(l => l.Key == "TWO");
+        Assert.Empty(two.Members);
+        Assert.False(two.HasLiveOwner);
+    }
+
+    [Fact]
+    public async Task AListThatHoldsAnIssue_ReadsWithNoPropertyBeyondTheFive()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+        await w.AddIssueAsync("TODO");
+
+        var all = Value(await w.Open(w.Admin).Lists.GetAllLists(default));
+        var json = System.Text.Json.JsonSerializer.Serialize(
+            all, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+
+        var row = Assert.Single(doc.RootElement.EnumerateArray());
+        Assert.Equal(
+            ["createdAt", "hasLiveOwner", "key", "members", "name"],
+            row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("an issue", json);
+    }
+
+    [Fact]
+    public async Task TheLocalPerson_WithTheWallOff_GetsEveryList_BecauseTheGateLetsThemIn()
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+
+        // The wall is off, so the role gate is dormant: nothing refuses the local person.
+        var context = AdminGateContext(new StubRoleGate { Enabled = false, Decision = RoleDecision.Dormant });
+        await new RequireAdminAttribute().OnAuthorizationAsync(context);
+        Assert.Null(context.Result);
+
+        var local = w.Open(w.LocalPerson);
+        Assert.Equal(["TODO"], Value(await local.Lists.GetAllLists(default)).Select(l => l.Key));
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("ALL")]
+    [InlineData(" All ")]
+    public async Task TheKeyAll_IsKeptForTheRouteThatListsEveryList_OnCreate(string key)
+    {
+        var w = new World();
+
+        var result = await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest(key, "Name"), default);
+
+        Assert.Equal("ALL is kept for the route that lists every list", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Empty(await w.AllProjectsAsync());
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("ALL")]
+    [InlineData(" All ")]
+    public async Task TheKeyAll_IsKeptForTheRouteThatListsEveryList_OnARekey(string key)
+    {
+        var w = new World();
+        await w.Open(w.Mary).Lists.CreateList(new ListCreateRequest("TODO", "Mine"), default);
+        var mary = await w.OpenThroughAsync(w.Mary);
+
+        var result = await mary.Lists.PatchList("TODO", new ListPatchRequest(null, key), default);
+
+        Assert.Equal("ALL is kept for the route that lists every list", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Equal("TODO", Assert.Single(await w.AllProjectsAsync()).Key);
+    }
+
+    private static AuthorizationFilterContext AdminGateContext(IRoleGate gate)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(gate);
+
+        var http = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        http.Request.Method = HttpMethods.Get;
+        http.Request.Path = "/api/lists/all";
+
+        return new AuthorizationFilterContext(new ActionContext(http, new RouteData(), new ActionDescriptor()), []);
     }
 
     private static T Value<T>(ActionResult<T> result) =>
@@ -479,6 +845,13 @@ public class ListsControllerTests
             await using var db = new HatchContext(Options);
             db.Add(new EfHatchProjectMember { ProjectId = await ListIdAsync(key), PersonId = person.Id, Role = role, CreatedAt = Now });
             await db.SaveChangesAsync();
+        }
+
+        public async Task<List<EfHatchProjectMember>> MemberRowsAsync(string key)
+        {
+            await using var db = new HatchContext(Options);
+            var id = await ListIdAsync(key);
+            return await db.ProjectMembers.IgnoreQueryFilters().Where(m => m.ProjectId == id).ToListAsync();
         }
 
         public async Task AddIssueAsync(string key)

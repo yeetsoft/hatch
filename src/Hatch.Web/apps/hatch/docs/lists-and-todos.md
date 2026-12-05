@@ -2,11 +2,11 @@
 title: Lists and todos
 section: Concepts
 order: 26
-summary: A list is a private place with a name and a key, made by one person and seen by nobody else. What it is, who sees it and how to make one.
+summary: A list is a place with a name and a key, made by one person, who owns it and may share it. What it is, who sees it, how to make one and how to share it.
 ---
 
-A **list** is a place for work that belongs to one person. It has a name and a key, the way a
-project does, and the person who makes it is its **owner**. Nobody else sees it.
+A **list** is a place for work that belongs to one person, who may share it. It has a name and a key, the way a
+project does, and the person who makes it is its **owner**. Nobody else sees it until they share it.
 
 A list is not a board. The board, search, the plan and the project list never show one, and a
 [scope](people-roles-and-keys#scope) does not reach it: a person scoped to nothing still sees their
@@ -14,9 +14,11 @@ own list, and a person scoped to everything sees nobody else's.
 
 ## Who sees a list
 
-Only its members. As things stand a list has one, its owner.
+Only its members: its owners, and the people an owner has added.
 
-- **An admin who is not a member does not see it.** Being an admin does not open a list.
+- **An admin who is not a member does not see inside it,** and does see that it exists. Being an
+  admin does not open a list. [What an admin can see](lists-and-todos#what-an-admin-can-see) is
+  its key, name and members, and no more.
 - **A key does not see it,** not even a key its owner holds. A list is a person's, and a key is a
   program's.
 - **To anybody else the list does not exist.** Asking for it answers `404`, the same as for a key
@@ -24,6 +26,24 @@ Only its members. As things stand a list has one, its owner.
 
 Even its owner sees a list only through the list routes. The board, search and the plan leave it
 out, and so do the project routes: a list's id gives a `404` there.
+
+## What an admin can see
+
+An admin reads `GET /api/lists/all`, and only an admin: a person who is not an admin is refused
+with `403 not_admin`, and a key with `403 key_not_accepted`. It answers every list on the
+installation, A to Z by key, with:
+
+- its **key** and its **name**,
+- **when it was made,**
+- **who is in it,** each by person, name and role, and
+- whether an **owner is left.** It reads `false` when every owner's person is gone, so that an
+  admin can tell a list nobody can change any more.
+
+It never carries a todo, a title or a count of todos, and no time that moves when a todo changes.
+It is also all an admin gains: an admin who is not a member still gets `404` from every route that
+names the list, and `GET /api/lists` still names only their own. What an admin may do to a list is
+not part of it. With the [wall off](the-wall-off-on-and-required) the local person reads the same
+answer an admin does.
 
 ## Making a list
 
@@ -38,6 +58,8 @@ A signed-in person makes a list by sending a key and a name to `POST /api/lists`
 - The **name** is required and at most 120 characters.
 - A key that **any** list or board project already holds is refused with `409`. Keys are one
   namespace, so a list cannot share a key with a board.
+- The key `ALL` is kept for the route that lists every list, and is refused with `400`, on a create
+  and on a rekey alike.
 - Only a person makes a list. A key is refused with `403`, and so is a program with no key. With
   the [wall off](the-wall-off-on-and-required) the local person makes one.
 
@@ -67,3 +89,36 @@ offers it. A todo shares the board's columns, so two things on the **Statuses** 
   clears the time. Neither is announced, and no changelog task is filed.
 
 Each route is listed with its answers in the [API reference](api-reference#lists).
+
+## Sharing a list
+
+An owner adds a person who has a Hatch login with `PUT /api/lists/{key}/members/{personId}`:
+
+```
+{ "role": "member" }
+```
+
+The same call changes a person's role. `DELETE /api/lists/{key}/members/{personId}` takes a person
+off the list. Both answer with the list's members. Only an owner may call either.
+
+- **A list role is `owner` or `member`.** `approver` is a board's role and is refused with `400`.
+  `member` is refused the same way on a board.
+- **A person who does not exist is refused with `400`.** So is a key's id: only a person can be a
+  member.
+- **A list always keeps an owner.** Demoting or removing the only owner is refused with `409`. A
+  list has no claim route, so there is no way back from none.
+- **A person added sees the list at their next request.** A person taken off gets `404` for it at
+  their next request, and `GET /api/lists` no longer names it. An owner may take themselves off
+  while another owner remains, and then loses the list the same way.
+- **A member whose person no longer exists is left out** of every answer, and counts for nothing.
+
+## What a plain member may do
+
+A plain member sees the list and its members. They may not rename it, rekey it, delete it, or
+change who is on it: each of those is refused with `403` and a sentence saying only an owner may.
+A person who is not a member still gets `404`, and so does every key.
+
+A plain member holds no power on a board. A role on a list is read for that list alone, and it
+does not let anybody approve or move work into a protected column.
+
+Removing a person does not yet take them off the work assigned to them; that comes with todos.

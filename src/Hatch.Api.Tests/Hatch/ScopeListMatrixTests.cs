@@ -81,8 +81,15 @@ public class ScopeListMatrixTests
         ("ListsController.GetList", Lookup(t => Get($"/api/lists/{t.ProjectKey}"))),
         ("ListsController.CreateList", Rows(false, t => Post("/api/lists", new { key = t.ProjectKey + "X", name = "made" })) with { RefusesKey = true }),
         ("ListsController.PatchList", Lookup(t => Patch($"/api/lists/{t.ProjectKey}", new { name = "renamed" }))),
+        // For the owner these are a no-op 200 and a 409 on the only owner, so neither takes a row away.
+        ("ListsController.PutMember", Lookup(t => Put($"/api/lists/{t.ProjectKey}/members/{t.PersonId}", new { role = "owner" }))),
+        ("ListsController.DeleteMember", Lookup(t => Delete($"/api/lists/{t.ProjectKey}/members/{t.PersonId}"))),
         ("ListsController.DeleteList", Lookup(t => Delete($"/api/lists/{t.ProjectKey}")) with { Destructive = true, Last = true }),
+        // Reads past the filters and carries no TakesLists: an admin's route, which a member is refused.
+        ("ListsController.GetAllLists", Rows(false, t => Get("/api/lists/all")) with { AdminOnly = true, RefusesKey = true }),
     ];
+
+    private const string GetAllLists = "ListsController.GetAllLists";
 
     /// <summary>
     /// Every route that does not take a list, each for the same reason. A
@@ -529,20 +536,26 @@ public class ScopeListMatrixTests
             .Order()
             .ToList();
 
-        Assert.Equal(ListTaking.Select(p => p.Name).Order().ToList(), carrying);
+        // GetAllLists is probed here but carries no TakesLists on purpose: it is let through to nothing,
+        // and reads every list itself, for an admin alone.
+        Assert.Equal(ListTaking.Select(p => p.Name).Where(n => n != GetAllLists).Order().ToList(), carrying);
     }
 
     /// <summary>
-    /// The routes that take a list, asked three ways. The member's request reaches
+    /// The routes that take a list, asked five ways. The owner's request reaches
     /// the list: neither a 404 nor a 403, and the delete is a 409 because the
     /// seeded list holds an issue. An admin who is not a member, and a key, are
     /// answered exactly what a key no list has is answered - the status and the
     /// shape of the body - and the list's text and key are in none of it.
+    /// A plain member reads the list and is refused every write with a 403, and a
+    /// person who was added and then taken off is answered as a stranger is.
     /// </summary>
     [SkippableTheory(Timeout = CaseTimeoutMs)]
     [InlineData("member person")]
     [InlineData("admin person")]
     [InlineData("member key")]
+    [InlineData("plain member")]
+    [InlineData("removed person")]
     public async Task TheRoutesThatTakeLists_ReachTheMembersList_AndNoOnesElse(string caller)
     {
         Skip.IfNot(
@@ -556,11 +569,27 @@ public class ScopeListMatrixTests
 
         var member = await host.AddPersonAsync("list owner", PersonRole.User);
         var admin = await host.AddPersonAsync("list admin", PersonRole.Admin);
+        var other = await host.AddPersonAsync("list reader", PersonRole.User);
         await host.MakeOwnerOfListAsync(member);
 
         var isKey = caller == "member key";
         var isMember = caller == "member person";
-        var person = caller == "admin person" ? admin : member;
+        var isPlain = caller == "plain member";
+        var person = caller switch { "admin person" => admin, "plain member" or "removed person" => other, _ => member };
+
+        if (isPlain) await host.MakeMemberOfListAsync(other);
+
+        if (caller == "removed person")
+        {
+            // Added and then taken off through the owner's own calls, as a person would.
+            using var owner = await host.AsPersonAsync(member);
+            using var added = await deadline.BoundAsync("adding the person", () => owner.PutAsync(
+                $"/api/lists/{ListKey}/members/{other.Id}", new StringContent("{\"role\":\"member\"}", Encoding.UTF8, "application/json")));
+            Assert.True(added.StatusCode == HttpStatusCode.OK, $"PUT member answered {(int)added.StatusCode}");
+            using var taken = await deadline.BoundAsync("taking the person off", () => owner.DeleteAsync($"/api/lists/{ListKey}/members/{other.Id}"));
+            Assert.True(taken.StatusCode == HttpStatusCode.OK, $"DELETE member answered {(int)taken.StatusCode}");
+        }
+
         using var client = isKey
             ? await host.AsKeyAsync(await host.MintKeyAsync("list-takes", member))
             : await host.AsPersonAsync(person);
@@ -578,13 +607,63 @@ public class ScopeListMatrixTests
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
 
-        // Deletes last, as the matrix does: a delete takes the rows the others read.
-        foreach (var (name, probe) in ListTaking.OrderBy(p => p.Probe.Destructive || p.Probe.Last))
+        // Deletes last, as the matrix does: a delete takes the rows the others read. The read of every
+        // list goes first, since a create probe by an admin makes lists of the admin's own, and the
+        // answer is held to the one list the seed made.
+        foreach (var (name, probe) in ListTaking.OrderBy(p => p.Name != GetAllLists).ThenBy(p => p.Probe.Destructive || p.Probe.Last))
         {
             var req = probe.Builds[0](onList);
             var (status, body) = await SendAsync($"{name} (list)", req);
             var (goneStatus, goneBody) = await SendAsync($"{name} (nonexistent)", probe.Builds[0](missing));
             var said = $"{caller}: {name} {req.Method} {req.Path} answered {(int)status}";
+
+            // The one route that says a list exists, to an admin: the opposite of every check below.
+            if (name == GetAllLists)
+            {
+                if (isKey)
+                {
+                    if (status != HttpStatusCode.Forbidden || !body.Contains("key_not_accepted", StringComparison.Ordinal))
+                        failures.Add($"{said} - a key is refused key_not_accepted");
+                }
+                else if (caller != "admin person")
+                {
+                    if (status != HttpStatusCode.Forbidden || !body.Contains("not_admin", StringComparison.Ordinal))
+                        failures.Add($"{said} - a person who is not an admin is refused not_admin");
+                    if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal) || ListKeyAsAWord.IsMatch(body))
+                        failures.Add($"{said} and its refusal holds the list's text or key");
+                }
+                else
+                {
+                    if (status != HttpStatusCode.OK)
+                    {
+                        failures.Add($"{said} - an admin is answered 200");
+                        continue;
+                    }
+
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+                    if (root.ValueKind != System.Text.Json.JsonValueKind.Array || root.GetArrayLength() != 1)
+                    {
+                        failures.Add($"{said} - the body is an array of the one list: {body}");
+                        continue;
+                    }
+
+                    var row = root[0];
+                    var props = row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
+                    string[] expected = ["createdAt", "hasLiveOwner", "key", "members", "name"];
+                    if (!props.SequenceEqual(expected))
+                        failures.Add($"{said} - the list's properties are [{string.Join(", ", props)}], and only [{string.Join(", ", expected)}] may leave");
+                    if (row.GetProperty("key").GetString() != ListKey) failures.Add($"{said} - the key is {ListKey}");
+                    if (row.GetProperty("name").GetString() != "L") failures.Add($"{said} - the name is L");
+                    if (row.GetProperty("members").GetArrayLength() != 1 || row.GetProperty("members")[0].GetProperty("role").GetString() != "owner")
+                        failures.Add($"{said} - the owner is listed");
+                    if (!row.GetProperty("hasLiveOwner").GetBoolean()) failures.Add($"{said} - the list has a live owner");
+                    if (body.Contains(WalledHost.ListMarker, StringComparison.Ordinal))
+                        failures.Add($"{said} and its body holds the list's text");
+                }
+
+                continue;
+            }
 
             if (isMember)
             {
@@ -596,6 +675,23 @@ public class ScopeListMatrixTests
                     failures.Add($"{said} - the member's own list is missing from the answer");
                 if (name == "ListsController.GetList" && !ListKeyAsAWord.IsMatch(body))
                     failures.Add($"{said} - the list's key is missing from the answer");
+                continue;
+            }
+
+            if (isPlain)
+            {
+                // A plain member reads the list and its members, and every write is theirs to be refused.
+                if (name is "ListsController.GetLists" or "ListsController.GetList")
+                {
+                    if (status != HttpStatusCode.OK) failures.Add($"{said} - a plain member reads the list");
+                    else if (!ListKeyAsAWord.IsMatch(body)) failures.Add($"{said} - the list's key is missing from the answer");
+                }
+                else if (name is "ListsController.PatchList" or "ListsController.DeleteList" or "ListsController.PutMember" or "ListsController.DeleteMember")
+                {
+                    if (status != HttpStatusCode.Forbidden) failures.Add($"{said} - a plain member may not change the list or who is on it: 403");
+                    else if (string.IsNullOrWhiteSpace(body)) failures.Add($"{said} - a 403 says why in a sentence");
+                }
+
                 continue;
             }
 

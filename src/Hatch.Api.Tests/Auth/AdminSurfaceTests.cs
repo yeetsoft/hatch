@@ -501,9 +501,11 @@ public class AdminSurfaceTests
         // that says the list is there. POST refuses it in the action. See ListsController.
         "ListsController.CreateList",
         "ListsController.DeleteList",
+        "ListsController.DeleteMember",
         "ListsController.GetList",
         "ListsController.GetLists",
         "ListsController.PatchList",
+        "ListsController.PutMember",
 
         // The same for the build on the branch's tip: a fact about a sha that
         // every runner reads the same way, and a wrong one costs a stall,
@@ -838,6 +840,10 @@ public class AdminSurfaceTests
         // runner's own key, checking its build's sha256. See RunnerController.
         "RunnerController.Get",
         "RunnerController.Download",
+
+        // Every list that exists, for an admin alone: it reads past the filters and carries no TakesLists, so
+        // a key is refused. See ListsController.GetAllLists and PersonOnly.
+        "ListsController.GetAllLists",
     ];
 
     /// <summary>
@@ -1028,6 +1034,8 @@ public class AdminSurfaceTests
         "AttachmentsController.DeleteAttachment",
         "SettingsController.GetHatchSettings",
         "SettingsController.PutHatchSettings",
+        // An admin's read of which lists exist: no key's, since a key has no business knowing a list is there.
+        "ListsController.GetAllLists",
     ];
 
     /// <summary>
@@ -1122,9 +1130,11 @@ public class AdminSurfaceTests
         // that says the list is there. POST refuses it in the action. See ListsController.
         "ListsController.CreateList",
         "ListsController.DeleteList",
+        "ListsController.DeleteMember",
         "ListsController.GetList",
         "ListsController.GetLists",
         "ListsController.PatchList",
+        "ListsController.PutMember",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
@@ -1224,6 +1234,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
+        "ListsController.GetAllLists",
     ];
 
     private static readonly string[] UserOutsideHatch =
