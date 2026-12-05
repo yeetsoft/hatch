@@ -310,7 +310,9 @@ public class ListsController(
     /// one nothing has.
     /// </summary>
     /// <remarks>
-    /// Open todos come in the order they were ranked, and all of them unless <c>limit</c> is sent. Closed
+    /// The answer is always <c>{ inbox, ranked }</c>. For <c>open</c>, <c>inbox</c> holds every todo not yet placed, newest
+    /// first, and <c>ranked</c> the rest in the order they were ranked, all of them unless <c>limit</c> is sent (which
+    /// pages <c>ranked</c> alone). For a closed state <c>inbox</c> is empty. Closed
     /// ones are newest first, a page at a time (50, at most 200): a done todo by when it was closed, a dropped
     /// one - which has no closed time - by when it was last moved, and by when it was last changed where
     /// that is the only thing known. The state is the column's, so a todo is open when it stands in a column
@@ -319,7 +321,7 @@ public class ListsController(
     [HttpGet("{key}/todos")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
-    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetTodos(
+    public async Task<ActionResult<TodoListDto>> GetTodos(
         string key, CancellationToken ct, string state = TodoStates.Open, int? limit = null, int offset = 0)
     {
         var list = await FindAsync(key, tracked: false, ct);
@@ -332,10 +334,17 @@ public class ListsController(
 
         var todos = db.Issues.AsNoTracking().Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo);
 
+        var cards = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
+
         IQueryable<EfHatchIssue> page;
+        IReadOnlyList<IssueCardDto> inbox = [];
         if (state == TodoStates.Open)
         {
-            page = todos.Where(i => !i.Status!.IsTerminal && !i.Status.IsDeferred).OrderBy(i => i.Rank).ThenBy(i => i.Id);
+            var open = todos.Where(i => !i.Status!.IsTerminal && !i.Status.IsDeferred);
+            inbox = await cards.CardsAsync(
+                open.Where(i => i.InboxAt != null).OrderByDescending(i => i.InboxAt).ThenByDescending(i => i.Id), ct);
+
+            page = open.Where(i => i.InboxAt == null).OrderBy(i => i.Rank).ThenBy(i => i.Id);
             if (offset > 0) page = page.Skip(offset);
             if (limit is { } all) page = page.Take(all);
         }
@@ -349,14 +358,14 @@ public class ListsController(
             page = page.Skip(offset).Take(Math.Clamp(limit ?? ClosedPageDefault, 1, ClosedPageMax));
         }
 
-        return await new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext }
-            .CardsAsync(page, ct);
+        return new TodoListDto(inbox, await cards.CardsAsync(page, ct));
     }
 
     /// <summary>
     /// Adds a todo to a list, as any member may. It takes the list's next number, so
     /// its key is the list's key and a number, and it stands at the bottom of the
-    /// leftmost column that is not a done or a deferred one. The only way a todo is
+    /// leftmost column that is not a done or a deferred one, in the list's inbox until a
+    /// member places it. It writes no <c>inbox_changed</c> event: <c>created</c> says it. The only way a todo is
     /// made: <c>POST /api/issues</c> refuses the type.
     /// </summary>
     [HttpPost("{key}/todos")]
@@ -418,6 +427,7 @@ public class ListsController(
                 Description = description,
                 StatusId = status.Id,
                 Rank = await ranks.BottomAsync(status.Id, ct),
+                InboxAt = now,
                 DueAt = dueAt?.At,
                 DueAtHasTime = dueAt?.HasTime ?? false,
                 AssigneePersonId = assignee?.Id,

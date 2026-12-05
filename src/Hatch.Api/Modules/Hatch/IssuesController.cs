@@ -251,6 +251,7 @@ public class IssuesController(
                 i.PullRequestRecordedBy,
                 i.PullRequestRecordedByKind,
                 i.ClosedAt,
+                i.InboxAt,
                 i.NoCode,
                 i.CreatedBy,
                 Claim = new ClaimSnapshot(
@@ -341,7 +342,8 @@ public class IssuesController(
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
-                State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null));
+                State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
+                InboxAt: i.InboxAt));
         }
 
         return cards;

@@ -340,7 +340,8 @@ public static class IssueProjection
                 StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null,
                 // A todo's state is its column's, read off the same two flags a write picks by; a board issue has none.
                 State: issue.Type == EfHatchIssue.Todo && statuses.FirstOrDefault(s => s.Id == issue.StatusId) is { } column
-                    ? TodoStates.Of(column) : null);
+                    ? TodoStates.Of(column) : null,
+                InboxAt: issue.InboxAt);
         });
     }
 

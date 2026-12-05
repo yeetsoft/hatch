@@ -509,6 +509,8 @@ public class AdminSurfaceTests
         "ListsController.PatchList",
         "ListsController.PutMember",
         // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
+        "TodosController.PutTodoInbox",
+        "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
 
         // The same for the build on the branch's tip: a fact about a sha that
@@ -1153,6 +1155,8 @@ public class AdminSurfaceTests
         "ListsController.PatchList",
         "ListsController.PutMember",
         // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
+        "TodosController.PutTodoInbox",
+        "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",

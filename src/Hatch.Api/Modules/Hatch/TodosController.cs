@@ -64,8 +64,8 @@ public class TodosController(
         long? after = null, before = null;
         if (state == TodoStates.Open)
         {
-            after = await NeighbourIdAsync(request.AfterKey, ct);
-            before = await NeighbourIdAsync(request.BeforeKey, ct);
+            after = (await NeighbourAsync(request.AfterKey, todo, ct)).Id;
+            before = (await NeighbourAsync(request.BeforeKey, todo, ct)).Id;
         }
 
         var now = time.GetUtcNow();
@@ -81,6 +81,13 @@ public class TodosController(
         if (state == TodoStates.Done) todo.ClosedAt ??= now;
         todo.UpdatedAt = now;
 
+        // Closing takes a todo out of the inbox; reopening it with no neighbour that still qualifies puts it back in,
+        // since nothing says where it goes. With one or both it is placed, and leaves the inbox alone.
+        if (state != TodoStates.Open && todo.InboxAt is not null)
+            await SetInboxAsync(todo, null, now, ct);
+        else if (state == TodoStates.Open && after is null && before is null && todo.InboxAt is null)
+            await SetInboxAsync(todo, now, now, ct);
+
         // Placed after the column is set, and saved in one call with it, so a renumbered column and the todo that
         // caused it never land separately.
         todo.Rank = await ranks.PlaceAsync(to.Id, todo.Id, after, before, ct);
@@ -89,12 +96,115 @@ public class TodosController(
         return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
     }
 
-    /// <summary>A neighbour named by the client, or null when it named none, named a board issue, or one that has since gone.</summary>
-    private async Task<long?> NeighbourIdAsync(string? key, CancellationToken ct)
+    /// <summary>
+    /// Places an open todo in its list's rank, between the two neighbours named: either may be left out, for the top
+    /// or the bottom. The todo leaves the inbox, with an <c>inbox_changed</c> event; one already placed is only
+    /// re-ranked, and nothing is logged. A neighbour must be an open, placed todo of the same list, or nothing is written.
+    /// </summary>
+    [HttpPut("{key}/place")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IssueDto>> PutTodoPlace(string key, TodoPlaceRequest request, CancellationToken ct)
     {
-        if (key is null || !IssueKey.TryParse(key, out var projectKey, out var number)) return null;
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        return await db.Issues.WithKey(projectKey, number).Where(i => i.Type == EfHatchIssue.Todo)
-            .Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
+        var todo = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+        if (await IsClosedAsync(todo, ct)) return Conflict(Closed(todo, "placed"));
+
+        var after = await NeighbourAsync(request.AfterKey, todo, ct);
+        if (after.Why is not null) return BadRequest(after.Why);
+        var before = await NeighbourAsync(request.BeforeKey, todo, ct);
+        if (before.Why is not null) return BadRequest(before.Why);
+
+        var now = time.GetUtcNow();
+        todo.Rank = await ranks.PlaceAsync(todo.StatusId, todo.Id, after.Id, before.Id, ct);
+        if (todo.InboxAt is not null)
+        {
+            await SetInboxAsync(todo, null, now, ct);
+            todo.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
+    }
+
+    /// <summary>
+    /// Sends an open todo back to its list's inbox, keeping its rank. One already there is answered unchanged,
+    /// and a closed one is refused.
+    /// </summary>
+    [HttpPut("{key}/inbox")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IssueDto>> PutTodoInbox(string key, CancellationToken ct)
+    {
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+
+        var todo = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+        if (await IsClosedAsync(todo, ct)) return Conflict(Closed(todo, "sent to the inbox"));
+
+        var now = time.GetUtcNow();
+        if (todo.InboxAt is null)
+        {
+            await SetInboxAsync(todo, now, now, ct);
+            todo.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
+    }
+
+    private async Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct)
+    {
+        var column = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == todo.StatusId, ct);
+        return column is not null && TodoStates.Of(column) != TodoStates.Open;
+    }
+
+    private static string Closed(EfHatchIssue todo, string verb) =>
+        $"{IssueKey.Format(todo.Project!.Key, todo.Number)} is closed - only an open todo is {verb}; reopen it first";
+
+    /// <summary>Sets <c>InboxAt</c> and stages the <c>inbox_changed</c> event for the change. Saved by the caller.</summary>
+    private async Task SetInboxAsync(EfHatchIssue todo, DateTimeOffset? to, DateTimeOffset now, CancellationToken ct)
+    {
+        todo.Events.Add(new EfHatchIssueEvent
+        {
+            Actor = await caller.ActorNameAsync(ct),
+            Kind = EfHatchIssueEvent.InboxChanged,
+            Payload = System.Text.Json.JsonSerializer.Serialize(new { from = todo.InboxAt, to }),
+            At = now,
+        });
+        todo.InboxAt = to;
+    }
+
+    /// <summary>What a named neighbour came to: its id when it qualifies, nothing when none was named, a sentence when it does not.</summary>
+    private readonly record struct Neighbour(long? Id, string? Why);
+
+    /// <summary>
+    /// A neighbour named by the client. It qualifies when it is a todo of the same list, open and placed - not in the
+    /// inbox. One that does not reads as <c>Why</c>, a sentence for a refusal; a caller that is forgiving ignores it
+    /// and takes the id, which is then null, as it is when no key was named.
+    /// </summary>
+    private async Task<Neighbour> NeighbourAsync(string? key, EfHatchIssue todo, CancellationToken ct)
+    {
+        if (key is null) return new(null, null);
+
+        var list = todo.Project!.Key;
+        var absent = new Neighbour(null, $"{key} is not a todo in {list}");
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return absent;
+
+        var found = await db.Issues.AsNoTracking().WithKey(projectKey, number)
+            .Select(i => new
+            {
+                i.Id, i.ProjectId, i.Type, i.InboxAt,
+                Open = !i.Status!.IsTerminal && !i.Status.IsDeferred,
+            })
+            .FirstOrDefaultAsync(ct);
+        if (found is null || found.Type != EfHatchIssue.Todo || found.ProjectId != todo.ProjectId) return absent;
+        if (found.Id == todo.Id) return new(null, $"{key} is the todo being placed - name its neighbours");
+        if (!found.Open) return new(null, $"{key} is closed - a todo is placed between open ones");
+        if (found.InboxAt is not null) return new(null, $"{key} is still in the inbox - place it first, or name another neighbour");
+
+        return new(found.Id, null);
     }
 }

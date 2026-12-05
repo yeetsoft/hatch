@@ -89,6 +89,8 @@ public class ScopeListMatrixTests
         // matrix's own issue probes name LLL-1, the list's seeded todo.
         ("ListsController.GetTodos", Lookup(t => Get($"/api/lists/{t.ProjectKey}/todos"))),
         ("ListsController.AddTodo", Lookup(t => Post($"/api/lists/{t.ProjectKey}/todos", new { title = "a todo" }))),
+        ("TodosController.PutTodoInbox", Lookup(t => Put($"/api/todos/{t.Key}/inbox", new { }))),
+        ("TodosController.PutTodoPlace", Lookup(t => Put($"/api/todos/{t.Key}/place", new { }))),
         ("TodosController.PutTodoState", Lookup(t => Put($"/api/todos/{t.Key}/state", new { state = "open" }))),
         ("IssuesController.GetIssue", Lookup(t => Get($"/api/issues/{t.Key}"))),
         ("IssuesController.PatchIssue", Lookup(t => Patch($"/api/issues/{t.Key}", new { description = "patched" }))),
