@@ -834,7 +834,8 @@ public record IssueCardDto(
     string? PullRequestRecordedBy = null,
     string? PullRequestRecordedByKind = null,
     DateTimeOffset? EnteredColumnAt = null,
-    bool Aged = false)
+    bool Aged = false,
+    string? State = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1285,6 +1286,7 @@ public record IssueDto(
     string? LeftWholeName = null,
     string? Stopgap = null,
     string? StopgapCauseKey = null,
+    string? State = null,
     AskedByDto? AskedBy = null,
     SourceDto? Source = null)
 {
@@ -1903,6 +1905,13 @@ public record AskedByDto(string Name, Guid? PersonId);
 
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
 public record SourceDto(string Kind, string? Quote, string? Link);
+
+/// <summary>
+/// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.
+/// <paramref name="AfterKey"/> and <paramref name="BeforeKey"/> name the neighbours a reopened todo is put
+/// back between - what an undo sends; a closed todo always goes to the bottom of its column.
+/// </summary>
+public record TodoStateRequest(string? State, string? AfterKey = null, string? BeforeKey = null);
 
 /// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that

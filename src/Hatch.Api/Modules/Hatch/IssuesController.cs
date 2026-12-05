@@ -264,6 +264,9 @@ public class IssuesController(
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
+            ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
+            : new Dictionary<int, EfHatchStatus>();
 
         var cards = new List<IssueCardDto>(rows.Count);
         foreach (var i in rows)
@@ -337,7 +340,8 @@ public class IssuesController(
                 CreatedBy: i.CreatedBy,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
-                FromBeyondScope: disclosed.FromBeyondScope));
+                FromBeyondScope: disclosed.FromBeyondScope,
+                State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null));
         }
 
         return cards;

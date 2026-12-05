@@ -231,8 +231,8 @@ See [Lists and todos](lists-and-todos).
 
 ## Todos
 
-A todo is an issue of type `todo` that lives on a list. These two routes are the only ones that make
-or list them, and both take lists: they let the caller through to the lists they are a member of and
+A todo is an issue of type `todo` that lives on a list. These three routes are the only ones that make,
+list or close them, and all take lists: they let the caller through to the lists they are a member of and
 to no others. To a person who is not a member, an admin included, and to every key, a todo does not
 exist: every route below answers `404` for its key, as for a key nobody minted, and a list the
 caller is not a member of answers `404` for `/lists/{key}/todos`.
@@ -241,17 +241,20 @@ See [Lists and todos](lists-and-todos#todos).
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee?, askedBy?, source? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. `askedBy` and `source` are [who asked and where from](#who-asked-and-where-from), and one given here writes no change event. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, a key's id, and a bad `askedBy` or `source`. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
-| GET | `/lists/{key}/todos` | key | The list's open todos in rank order, as cards (`IssueCardDto`, as `GET /issues` answers). A todo that has been closed is left out. `404` as for the POST |
+| GET | `/lists/{key}/todos` | key | The list's todos as cards (`IssueCardDto`, as `GET /issues` answers), each with its `state`. `?state=open` (the default) answers the open ones in rank order, all of them unless `limit` is sent. `?state=done` and `?state=dropped` answer the closed ones, newest first: a done todo by its closed time, a dropped one (no closed time) by its latest `status_changed` event, or its updated time where it has none. `limit` is 50 unless sent and at most 200 for a closed state, and `offset` skips that many. `400` for another `state`, a `limit` under 1 or an `offset` under 0. `404` as for the POST |
+| PUT | `/todos/{key}/state` | key | `{ state, afterKey?, beforeKey? }` sets the todo to `open`, `done` or `dropped` and answers `200` with the `IssueDto`. The server picks the column: open is the leftmost column the board draws that is not terminal, done the leftmost terminal one that is not deferred, dropped the leftmost deferred one that is not terminal. Done sets `closedAt`, dropped leaves it empty, and reopening clears it. A change writes one `status_changed` event; setting the state the todo already has writes nothing, and the updated time stays. A closed todo goes to the bottom of its column; a reopened one to the bottom of the open column, or between the todos `afterKey` and `beforeKey` name. The board's gates never refuse it (a protected column, a full WIP section, a claim), and it announces nothing: no Slack message, no changelog task, no deferral note. `400` for another state or none. `409` with a sentence naming the missing kind where the board has no such column, and nothing changes. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
 
 `POST /issues` and the bulk edit refuse `type: "todo"` with `400` and a sentence saying a todo is added
 to a list, and a list's id is no `projectId` to file on: it answers `404`, the same as for a project
 nobody has. `GET /issues` and the other searches take no `todo` for `type`.
 
+Every read of a todo carries a `state` (`open`, `done` or `dropped`), which its column's flags decide: a deferred column is `dropped`, a terminal one that is not deferred is `done`, any other is `open`. A board issue's `state` is null, and `IssueDto` and `IssueCardDto` both end with it.
+
 A todo answers these issue routes, for a member of its list and nobody else:
 
 | Method | Path | For a todo |
 |---|---|---|
-| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"` and no parent, children, pull request or claim, and with `askedBy` and `source` where it holds them |
+| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, and with `askedBy` and `source` where it holds them |
 | PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`. A change to [either of the last two](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
 | GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note. A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
@@ -279,7 +282,7 @@ A field left out is left alone. One sent with nothing in it, `{}` or every membe
 each object is written whole. An unknown `kind`, a `personId` that names nobody, a link of any other
 scheme and a value over its length are each `400` with a sentence, and nothing is written.
 
-Both are on the `IssueDto` that `GET`, `PATCH` and the add answer, and are `null` or absent where the
+Both are on the `IssueDto` that `GET`, `PATCH`, the add and the state write answer, and are `null` or absent where the
 todo does not say. The cards of `GET /lists/{key}/todos` do not carry them. The read drops the
 `personId` of a person since deleted and keeps the name.
 

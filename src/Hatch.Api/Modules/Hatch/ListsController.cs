@@ -300,27 +300,57 @@ public class ListsController(
         return await LiveMembersAsync(list.Id, ct);
     }
 
+    /// <summary>The most closed todos one page of <c>GET /api/lists/{key}/todos</c> holds, and what it holds when <c>limit</c> is not sent.</summary>
+    private const int ClosedPageDefault = 50;
+    private const int ClosedPageMax = 200;
+
     /// <summary>
-    /// The list's open todos, in the order they were ranked, as cards. A member's
-    /// alone: to anyone else, an admin included, and to every key, the list is one
-    /// nothing has. A todo that is done is no longer open and is not here.
+    /// The list's todos in one state, as cards: <c>open</c> unless <c>state</c> says <c>done</c> or
+    /// <c>dropped</c>. A member's alone: to anyone else, an admin included, and to every key, the list is
+    /// one nothing has.
     /// </summary>
+    /// <remarks>
+    /// Open todos come in the order they were ranked, and all of them unless <c>limit</c> is sent. Closed
+    /// ones are newest first, a page at a time (50, at most 200): a done todo by when it was closed, a dropped
+    /// one - which has no closed time - by when it was last moved, and by when it was last changed where
+    /// that is the only thing known. The state is the column's, so a todo is open when it stands in a column
+    /// that is neither terminal nor deferred - never because it has no closed time.
+    /// </remarks>
     [HttpGet("{key}/todos")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
-    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetTodos(string key, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetTodos(
+        string key, CancellationToken ct, string state = TodoStates.Open, int? limit = null, int offset = 0)
     {
         var list = await FindAsync(key, tracked: false, ct);
         if (list is null) return NotFound();
 
-        var open = db.Issues.AsNoTracking()
-            .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo && i.ClosedAt == null)
-            .OrderBy(i => i.Rank)
-            .ThenBy(i => i.Id);
+        if (!TodoStates.IsKnown(state))
+            return BadRequest($"a todo's state is \"{TodoStates.Open}\", \"{TodoStates.Done}\" or \"{TodoStates.Dropped}\"");
+        if (limit is < 1) return BadRequest("limit is at least 1");
+        if (offset < 0) return BadRequest("offset is at least 0");
 
-        var cards = await new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext }
-            .CardsAsync(open, ct);
-        return cards;
+        var todos = db.Issues.AsNoTracking().Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo);
+
+        IQueryable<EfHatchIssue> page;
+        if (state == TodoStates.Open)
+        {
+            page = todos.Where(i => !i.Status!.IsTerminal && !i.Status.IsDeferred).OrderBy(i => i.Rank).ThenBy(i => i.Id);
+            if (offset > 0) page = page.Skip(offset);
+            if (limit is { } all) page = page.Take(all);
+        }
+        else
+        {
+            page = state == TodoStates.Done
+                ? todos.Where(i => i.Status!.IsTerminal && !i.Status.IsDeferred).OrderByDescending(i => i.ClosedAt).ThenByDescending(i => i.Id)
+                : todos.Where(i => i.Status!.IsDeferred)
+                    .OrderByDescending(i => i.Events.Where(e => e.Kind == EfHatchIssueEvent.StatusChanged).Max(e => (DateTimeOffset?)e.At) ?? i.UpdatedAt)
+                    .ThenByDescending(i => i.Id);
+            page = page.Skip(offset).Take(Math.Clamp(limit ?? ClosedPageDefault, 1, ClosedPageMax));
+        }
+
+        return await new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext }
+            .CardsAsync(page, ct);
     }
 
     /// <summary>
@@ -478,12 +508,12 @@ public class ListsController(
     /// Takes the person's name off the open todos they hold in the list, each with the
     /// <c>assignee_changed</c> event a person's own edit writes. Staged here and saved
     /// by the caller, so the person leaves the list and its todos in one save: a todo
-    /// is never left with an assignee who is not a member. A done todo keeps its name.
+    /// is never left with an assignee who is not a member. A done or a dropped todo keeps its name.
     /// </summary>
     private async Task UnassignOpenTodosAsync(int listId, Guid personId, CancellationToken ct)
     {
         var held = await db.Issues
-            .Where(i => i.ProjectId == listId && i.Type == EfHatchIssue.Todo && i.ClosedAt == null && i.AssigneePersonId == personId)
+            .Where(i => i.ProjectId == listId && i.Type == EfHatchIssue.Todo && !i.Status!.IsTerminal && !i.Status.IsDeferred && i.AssigneePersonId == personId)
             .ToListAsync(ct);
         if (held.Count == 0) return;
 
