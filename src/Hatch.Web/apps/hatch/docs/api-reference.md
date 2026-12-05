@@ -201,6 +201,9 @@ can see, so a hidden issue and a missing one both answer `404`.
 
 ## Lists
 
+While [Peck](peck#turn-it-off-and-on) is off, these routes refuse with a `403`
+that says an admin can turn Peck on in Settings. See [which routes refuse](#peck).
+
 A list is a project of kind `list`, made by a person who becomes its owner. Only
 its members see it, and an owner shares it. These ten routes are the only ones that ask for
 lists. Seven let the caller through to the lists they are a member of and to
@@ -230,6 +233,10 @@ See [Lists and todos](lists-and-todos).
 | DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
 
 ## Todos
+
+While [Peck](peck#turn-it-off-and-on) is off, these routes refuse with a `403`
+that says an admin can turn Peck on in Settings. The issue routes a todo
+answers, further down, stay open. See [which routes refuse](#peck).
 
 A todo is an issue of type `todo` that lives on a list. These three routes are the only ones that make,
 list or close them, and all take lists: they let the caller through to the lists they are a member of and
@@ -2771,7 +2778,13 @@ refused `key_not_accepted` before either sentence.
 
 **Refusals worth naming.** None of its own. While Peck is off, a route that
 exists only for Peck answers `403` with `Peck is off; an admin can turn it on in
-Settings`; this one does not, so a caller can ask.
+Settings`: every route under `/lists`, an admin's three under `/lists/all`
+included, and every route under `/todos`. The wall and the role gate answer
+first, so a caller they refuse reads their refusal, as before. `GET /peck` does
+not refuse, so a caller can ask. Nor do the issue routes the board also calls,
+even when the key they name is a todo's: `/issues/{key}` and its comments,
+events, assignee and attachments, and `/attachments/{id}` and `/images/{id}`.
+Who reaches a todo through them is decided by [the list's members](lists-and-todos#who-sees-a-list).
 
 ### What a night left behind
 

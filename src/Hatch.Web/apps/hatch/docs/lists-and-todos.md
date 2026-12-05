@@ -12,6 +12,9 @@ A list is not a board. The board, search, the plan and the project list never sh
 [scope](people-roles-and-keys#scope) does not reach it: a person scoped to nothing still sees their
 own list, and a person scoped to everything sees nobody else's.
 
+While [Peck is off](peck#turn-it-off-and-on), the list and todo routes refuse for everybody and nothing
+is deleted; a member still reaches a todo through its issue routes.
+
 ## Who sees a list
 
 Only its members: its owners, and the people an owner has added.

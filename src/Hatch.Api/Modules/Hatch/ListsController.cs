@@ -19,6 +19,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// <c>GET /api/projects</c> never names a list, and so that the switch that
 /// turns Peck off has a prefix to refuse.</para>
 ///
+/// <para>Every route here is Peck's alone, an admin's clean-up routes included,
+/// so the class wears <see cref="RequirePeckAttribute"/>: while Peck is off each
+/// refuses, after the role gate and before anything is read.</para>
+///
 /// <para>To anyone who is not a member - an admin included, and every key - a
 /// list does not exist: each <c>{key}</c> route answers 404 for it, the same as
 /// for a key no list has, and the lookup comes before any other check so a 403
@@ -28,6 +32,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 [ApiController]
 [Route("api/lists")]
+[RequirePeck]
 public class ListsController(
     HatchContext db, TimeProvider time, ICallerIdentity caller,
     IActorDirectory actors, IProjectAccess access, RankService ranks, IssueClaims claims,

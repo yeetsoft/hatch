@@ -175,6 +175,23 @@ public sealed class HatchClientTests
     }
 
     /// <summary>
+    /// HA-3020: a route of Peck's, asked while Peck is off, says what a browser
+    /// is told. <c>hatch api</c> prints a refusal through the same words.
+    /// </summary>
+    [Fact]
+    public async Task A_403_for_Peck_being_off_prints_the_sentence()
+    {
+        using var wire = new Wire();
+        wire.Reply("GET", "/api/lists", HttpStatusCode.Forbidden, "{\"error\":\"Peck is off; an admin can turn it on in Settings\"}");
+        using var client = new HatchClient(Settings("hatch_ak_test"), wire);
+
+        var thrown = await Assert.ThrowsAsync<HatchException>(
+            () => client.GetAsync<IReadOnlyList<ListDto>>("/api/lists", default));
+
+        Assert.Equal("hatch: 403 - Peck is off; an admin can turn it on in Settings", thrown.Message);
+    }
+
+    /// <summary>
     /// The one code that really is a key refusal still gets the fixed
     /// sentence, in place of the code rather than beside it.
     /// </summary>
