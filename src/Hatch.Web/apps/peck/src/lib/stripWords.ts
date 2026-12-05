@@ -16,18 +16,28 @@ export const NO_DETAIL: StripDetail = { queue: [], aside: [], filed: [], copyTim
 
 const needs = (count: number) => (count === 1 ? 'One needs you.' : `${count} need you.`);
 
-/** The strip's words. Empty where there is no strip. */
-export function stripText(standing: Standing): string {
+/** The strip's two halves: what it says, and the count that sits at its right. */
+export type StripWords = { message: string; count: string | null };
+
+export function stripWords(standing: Standing): StripWords {
   switch (standing.kind) {
     case 'clear':
-      return '';
+      return { message: '', count: null };
     case 'no-signal':
-      return standing.saved > 0 ? `No signal · ${standing.saved} saved` : 'No signal';
+      return { message: 'No signal. Everything still works.', count: standing.saved > 0 ? `${standing.saved} saved` : null };
     case 'sending':
-      return `Sending ${standing.sent} of ${standing.of}`;
+      return { message: 'Back online. Sending.', count: `${standing.sent} of ${standing.of}` };
     case 'needs-you':
-      return standing.of > 0 ? `Sent ${standing.sent} of ${standing.of}. ${needs(standing.aside)}` : needs(standing.aside);
+      return standing.of > 0
+        ? { message: `Sent ${standing.sent} of ${standing.of}. ${needs(standing.aside)}`, count: `${standing.sent} of ${standing.of}` }
+        : { message: needs(standing.aside), count: null };
   }
+}
+
+/** The strip's words as one line. Empty where there is no strip. */
+export function stripText(standing: Standing): string {
+  const { message, count } = stripWords(standing);
+  return count === null ? message : `${message} ${count}`;
 }
 
 /** The state in a sentence, with no counts, for a screen reader to say when it changes. */
@@ -36,9 +46,9 @@ export function stateSentence(standing: Standing): string {
     case 'clear':
       return '';
     case 'no-signal':
-      return 'No signal. Your changes are saved on this phone.';
+      return 'No signal. Everything still works.';
     case 'sending':
-      return 'Sending what you did offline.';
+      return 'Back online. Sending.';
     case 'needs-you':
       return 'Something needs you.';
   }

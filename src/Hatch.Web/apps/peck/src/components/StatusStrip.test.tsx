@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { Standing } from '../lib/standing';
 import { Sheet } from './Sheet';
 import { NeedsYouBody, NoSignalBody, SendingBody, SheetBody, StatusStrip, Strip } from './StatusStrip';
-import { NO_DETAIL, sheetTitle, stateSentence, stripText, type StripDetail } from '../lib/stripWords';
+import { NO_DETAIL, sheetTitle, stateSentence, stripText, stripWords, type StripDetail } from '../lib/stripWords';
 
 /** The words in some markup, with no tags and the entities read back. */
 const words = (markup: string) =>
   markup
     .replace(/<\/?(?:p|h2|h3|li|ol|ul|section|div|button|dialog)\b[^>]*>/g, ' ')
+    .replace(/<span class="peck-strip-count/g, ' $&')
     .replace(/<[^>]+>/g, '')
     .replace(/&quot;/g, '"')
     .replace(/&#x27;/g, "'")
@@ -28,17 +29,29 @@ describe('<Strip>', () => {
   });
 
   it.each([
-    [noSignal(6), 'No signal · 6 saved'],
-    [noSignal(1), 'No signal · 1 saved'],
-    [noSignal(0), 'No signal'],
-    [sending(4, 6), 'Sending 4 of 6'],
+    [noSignal(6), 'No signal. Everything still works. 6 saved'],
+    [noSignal(1), 'No signal. Everything still works. 1 saved'],
+    [noSignal(0), 'No signal. Everything still works.'],
+    [sending(4, 6), 'Back online. Sending. 4 of 6'],
+    [sending(1, 1), 'Back online. Sending. 1 of 1'],
     [needsYou(1), 'One needs you.'],
     [needsYou(3), '3 need you.'],
-    [needsYou(1, 5, 6), 'Sent 5 of 6. One needs you.'],
-    [needsYou(2, 5, 6), 'Sent 5 of 6. 2 need you.'],
+    [needsYou(1, 5, 6), 'Sent 5 of 6. One needs you. 5 of 6'],
+    [needsYou(2, 5, 6), 'Sent 5 of 6. 2 need you. 5 of 6'],
   ] as [Standing, string][])('reads %j as "%s"', (standing, text) => {
     expect(stripText(standing)).toBe(text);
     expect(render(<Strip standing={standing} />)).toBe(text);
+  });
+
+  it.each([
+    [{ kind: 'clear' } as Standing, '', null],
+    [noSignal(6), 'No signal. Everything still works.', '6 saved'],
+    [noSignal(0), 'No signal. Everything still works.', null],
+    [sending(4, 6), 'Back online. Sending.', '4 of 6'],
+    [needsYou(1), 'One needs you.', null],
+    [needsYou(1, 5, 6), 'Sent 5 of 6. One needs you.', '5 of 6'],
+  ])('splits %j into the message "%s" and the count %j', (standing, message, count) => {
+    expect(stripWords(standing)).toEqual({ message, count });
   });
 
   it('is one button, a class for its state, that opens a dialog', () => {
@@ -49,12 +62,15 @@ describe('<Strip>', () => {
     expect(renderToStaticMarkup(<Strip standing={needsYou(1)} />)).toContain('peck-strip--needs-you');
   });
 
-  it('sets counts in the label face', () => {
-    const markup = renderToStaticMarkup(<Strip standing={needsYou(2, 5, 6)} />);
+  it('sets the whole count in the label face, and none where there is no count', () => {
+    const count = (standing: Standing) => /<span class="peck-strip-count peck-count">([^<]*)<\/span>/.exec(renderToStaticMarkup(<Strip standing={standing} />))?.[1];
 
-    expect(markup).toContain('<span class="peck-count">5</span>');
-    expect(markup).toContain('<span class="peck-count">6</span>');
-    expect(markup).toContain('<span class="peck-count">2</span>');
+    expect(count(noSignal(6))).toBe('6 saved');
+    expect(count(sending(4, 6))).toBe('4 of 6');
+    expect(count(needsYou(2, 5, 6))).toBe('5 of 6');
+    expect(count(noSignal(0))).toBeUndefined();
+    expect(count(needsYou(1))).toBeUndefined();
+    expect(renderToStaticMarkup(<Strip standing={noSignal(0)} />)).not.toContain('peck-strip-count');
   });
 
   it('draws a rule under sending, filled to what has been sent', () => {
@@ -79,8 +95,8 @@ describe('<StatusStrip>', () => {
 describe('what a screen reader is told', () => {
   it.each([
     [{ kind: 'clear' } as Standing, ''],
-    [noSignal(6), 'No signal. Your changes are saved on this phone.'],
-    [sending(4, 6), 'Sending what you did offline.'],
+    [noSignal(6), 'No signal. Everything still works.'],
+    [sending(4, 6), 'Back online. Sending.'],
     [needsYou(3, 5, 6), 'Something needs you.'],
   ])('says %j as "%s", with no count', (standing, sentence) => {
     expect(stateSentence(standing)).toBe(sentence);
