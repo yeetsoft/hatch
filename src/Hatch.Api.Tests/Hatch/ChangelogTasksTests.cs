@@ -255,7 +255,7 @@ public class ChangelogTasksTests
     }
 
     [Fact]
-    public async Task ATaskStillUnstartedADayLater_NoLongerStandsIn_SoTheNextCloseFilesItsOwn()
+    public async Task ATaskStillUnstartedPastTheBound_NoLongerStandsIn_SoTheNextCloseFilesItsOwn()
     {
         var h = await NewAsync();
         await h.ElectAsync(Remote);
@@ -286,7 +286,7 @@ public class ChangelogTasksTests
     [InlineData(-1)]
     [InlineData(0)]
     [InlineData(1)]
-    public void Stuck_IsADayLeftOfImplementation_NeverInIt_NorDeferred_NorDone(int minutesPastTheBound)
+    public void Stuck_IsTheBoundLeftOfImplementation_NeverInIt_NorDeferred_NorDone(int minutesPastTheBound)
     {
         var todo = new EfHatchStatus { Id = 1, Name = "todo", SortOrder = 10 };
         var doing = new EfHatchStatus { Id = 2, Name = "doing", SortOrder = 20, IsImplementation = true };

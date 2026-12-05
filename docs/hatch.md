@@ -6628,14 +6628,16 @@ in for every later close: it will write the whole file when it is picked up.
 Once it has moved in, or is done, the next close files another. Closing a
 changelog task itself files nothing.
 
-**A stuck one stops standing.** A recorded task still left of that column a
-day after it was filed (`ChangelogTasks.StuckAfter`), neither terminal nor
+**A stuck one stops standing.** A recorded task still left of that column an
+hour after it was filed (`ChangelogTasks.StuckAfter`), neither terminal nor
 deferred, no longer stands in (`ChangelogTasks.Stuck`): the next close files a
 task of its own, under its own issue. Whatever holds the first - a hold it
 inherited from the issue above it, a person's name on it, a runner that never
-comes - costs a day of the file, never the rest of it. The stuck task is left
+comes - costs an hour of the file, never the rest of it. The stuck task is left
 where it is; when it is picked up, the file is already current, and it
-finishes with no code. A deferred task is never stuck, since a person parked it
+finishes with no code. A task that is only slow, waiting its turn behind other
+work, may get a sibling the same way; whichever runs second finishes with no
+code. A deferred task is never stuck, since a person parked it
 on purpose; one at or past the implementation column is being worked.
 
 **Where it is born.** The column that feeds the implementation column
@@ -6675,7 +6677,8 @@ the poll never files from an issue whose own recorded task is still open,
 stuck or not, so a hold inherited from that issue is not inherited again: from
 the newest entry the file lacks with no open task of its own, or where it lacks
 none, the newest such entry at all, and nothing where every entry it lacks has
-one. A stuck task so costs at most one more task a day. Known limits: two runners putting the same canonical in the same instant can
+one. A stuck task so costs at most one more task an hour, and never more than
+one for each entry the file lacks. Known limits: two runners putting the same canonical in the same instant can
 file two tasks (the close has the same window), and a gap whose task is
 cancelled with no commit heals at the next trunk move, since the runner puts
 once per sha.

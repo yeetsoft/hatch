@@ -47,10 +47,13 @@ public static class ChangelogTasks
     /// <summary>
     /// How long a recorded task may wait left of the implementation column
     /// before it stops standing in for later closes and stops holding the poll.
-    /// A day: long past the minutes a runner normally takes to pick one up, and
-    /// short enough that a stuck one costs a day of the file, not the rest of it.
+    /// An hour: past the minutes a runner normally takes to pick one up, and
+    /// short enough that a stuck one costs an hour of the file, not the rest of
+    /// it. A task that is only slow, waiting its turn behind other work, may get
+    /// a sibling; whichever runs second finds the file current and finishes with
+    /// no code.
     /// </summary>
-    public static readonly TimeSpan StuckAfter = TimeSpan.FromDays(1);
+    public static readonly TimeSpan StuckAfter = TimeSpan.FromHours(1);
 
     /// <summary>
     /// Whether a recorded task filed at <paramref name="filedAt"/>, standing in
@@ -166,8 +169,9 @@ public static class ChangelogTasks
     /// somebody parked on purpose must not be refiled each time. The one
     /// exception is a <see cref="Stuck"/> task, which holds nothing. Never filed
     /// from an issue whose own task is still open, stuck or not, so a hold that
-    /// task inherited from the issue is not inherited again, and a stuck task
-    /// costs at most one more task a day. Two runners putting the same canonical
+    /// task inherited from the issue is not inherited again: a stuck task costs
+    /// at most one more task an hour, and never more than one for each entry the
+    /// file lacks. Two runners putting the same canonical
     /// in the same instant can still file two; the close has the same window.
     /// </remarks>
     public static async Task FileForGapAsync(

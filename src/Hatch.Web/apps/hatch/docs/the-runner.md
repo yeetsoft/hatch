@@ -1182,7 +1182,7 @@ Where a repository is behind or has no file, and no changelog task for it is
 open in any column (a deferred one included, so a task somebody parked is not
 filed again every poll), the board files one, from the newest entry the file
 lacks. A task cancelled with no commit heals at the next trunk move, since
-the runner puts once per sha. So does one that has waited a day without being
+the runner puts once per sha. So does one that has waited an hour without being
 started: it stops holding the poll, and the next task is filed from the newest
 entry that has no open task of its own. Each entry carries an address built from the
 board's `PublicBaseUrl`, or from the address the request came in by where none

@@ -283,7 +283,7 @@ public class ChangelogFileControllerTests
     [InlineData("doing")]
     [InlineData("review")]
     [InlineData("shelf")]
-    public async Task ATaskStartedOrDeferred_StillHoldsTheFiling_ADayLater(string column)
+    public async Task ATaskStartedOrDeferred_StillHoldsTheFiling_PastTheBound(string column)
     {
         var h = await NewAsync();
         await h.CloseAsync(1, 2);
@@ -299,7 +299,7 @@ public class ChangelogFileControllerTests
     }
 
     [Fact]
-    public async Task ATaskStillUnstartedADayLater_NoLongerHoldsTheFiling_AndTheNextIsFiledFromAnotherIssue()
+    public async Task ATaskStillUnstartedPastTheBound_NoLongerHoldsTheFiling_AndTheNextIsFiledFromAnotherIssue()
     {
         var h = await NewAsync();
         await h.CloseAsync(1, 2, 3);
