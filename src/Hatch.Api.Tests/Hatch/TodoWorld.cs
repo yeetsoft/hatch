@@ -151,7 +151,7 @@ internal sealed class TodoWorld
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
             [
                 new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new AssignTodoChange(),
-                new HandoffTodoChange(), new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new TimeTodoChange(), .. extra,
+                new HandoffTodoChange(), new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new TimeTodoChange(), new WaitTodoChange(), new UnwaitTodoChange(), .. extra,
             ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors, time)
@@ -162,6 +162,8 @@ internal sealed class TodoWorld
             TimeKept = new IssueTimeController(db, actors),
             Assignee = new AssigneeController(db, actors, claims, caller, time),
             Todos = new TodosController(db, ranks, actors, claims, caller, time),
+            Waits = new TodoWaitsController(db, actors, claims, caller, time),
+            Dependencies = new IssueDependenciesController(db, actors, claims, caller, time),
             Attachments = new AttachmentsController(db, time, caller),
             Images = new ImagesController(db),
             Changes = QueueOf([]),
@@ -361,6 +363,8 @@ internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActo
     public required IssueTimeController TimeKept { get; init; }
     public required AssigneeController Assignee { get; init; }
     public required TodosController Todos { get; init; }
+    public required TodoWaitsController Waits { get; init; }
+    public required IssueDependenciesController Dependencies { get; init; }
     public required AttachmentsController Attachments { get; init; }
     public required ImagesController Images { get; init; }
 

@@ -676,6 +676,79 @@ public class TodosControllerTests
         Assert.Empty(await w.EventsAsync(w.BoardIssueKey));
     }
 
+    // ---- Needs a ticket ----
+
+    [Fact]
+    public async Task ANewTodo_ReadsNeedsTicketFalse_OrHoldsWhatTheAddSent()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var plain = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("plain", null, null, null), default));
+        var flagged = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("flagged", null, null, null, NeedsTicket: true), default));
+
+        Assert.False(plain.NeedsTicket);
+        Assert.True(flagged.NeedsTicket);
+        Assert.True((await w.RowAsync(flagged.Key)).NeedsTicket);
+
+        // The add writes no event, as for askedBy.
+        Assert.Empty((await w.EventsAsync(flagged.Key)).Where(e => e.Kind == EfHatchIssueEvent.NeedsTicketChanged));
+
+        var full = Assert.IsType<ListFullDto>(Assert.IsType<OkObjectResult>(await mary.Lists.GetListFull("TODO", default)).Value);
+        Assert.Equal([false, true], full.Open.OrderBy(t => t.Key).Select(t => t.NeedsTicket));
+    }
+
+    [Fact]
+    public async Task NeedsTicket_IsSetAndCleared_OneEventEach_AndNothingForAResend()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null), default)).Key;
+        var earlier = Now.AddDays(-1);
+        await w.TouchAsync(key, earlier);
+        mary = await w.OpenAsync(w.Mary);
+
+        // Sending false to a todo that holds false is no change.
+        Assert.False(Value(await mary.Issues.PatchIssue(key, Patch(needsTicket: false), default)).NeedsTicket);
+        Assert.Empty((await w.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.NeedsTicketChanged));
+        Assert.Equal(earlier, (await w.RowAsync(key)).UpdatedAt);
+
+        Assert.True(Value(await mary.Issues.PatchIssue(key, Patch(needsTicket: true), default)).NeedsTicket);
+        Assert.True(Value(await mary.Issues.PatchIssue(key, Patch(needsTicket: true), default)).NeedsTicket);
+        Assert.Single((await w.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.NeedsTicketChanged));
+
+        // A patch of something else leaves it alone.
+        Assert.True(Value(await mary.Issues.PatchIssue(key, new IssuePatchRequest("renamed", null, null, null, null, null, null, null, null, null), default)).NeedsTicket);
+
+        Assert.False(Value(await mary.Issues.PatchIssue(key, Patch(needsTicket: false), default)).NeedsTicket);
+        Assert.False((await w.RowAsync(key)).NeedsTicket);
+
+        var events = (await w.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.NeedsTicketChanged).ToList();
+        Assert.Equal(["Mary", "Mary"], events.Select(e => e.Actor));
+        Assert.Equal("""{"from":false,"to":true}""", events[0].Payload);
+        Assert.Equal("""{"from":true,"to":false}""", events[1].Payload);
+    }
+
+    [Fact]
+    public async Task NeedsTicket_OnAnIssueThatIsNotATodo_IsRefusedWithASentence_AndNothingIsWritten()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var before = (await w.RowAsync(w.BoardIssueKey)).UpdatedAt;
+
+        foreach (var wanted in new[] { true, false })
+            Assert.Equal(
+                "only a todo can need a ticket - leave needsTicket out",
+                Refusal(await mary.Issues.PatchIssue(w.BoardIssueKey, Patch(needsTicket: wanted) with { Title = "renamed" }, default)));
+
+        var row = await w.RowAsync(w.BoardIssueKey);
+        Assert.Equal(("a board story", before, false), (row.Title, row.UpdatedAt, row.NeedsTicket));
+        Assert.Empty(await w.EventsAsync(w.BoardIssueKey));
+
+        // A board issue shows it as null, where a todo shows false.
+        Assert.Null(Value(await mary.Issues.GetIssue(w.BoardIssueKey, default)).NeedsTicket);
+    }
+
     [Fact]
     public async Task APersonWhoIsDeleted_LeavesTheirName_AndTheReadDropsTheirId()
     {
@@ -731,8 +804,8 @@ public class TodosControllerTests
         Assert.Equal((new AskedByRequest(), new SourceRequest()), (emptied.AskedBy, emptied.Source));
     }
 
-    private static IssuePatchRequest Patch(AskedByRequest? askedBy = null, SourceRequest? source = null) =>
-        new(null, null, null, null, null, null, null, null, null, null, AskedBy: askedBy, Source: source);
+    private static IssuePatchRequest Patch(AskedByRequest? askedBy = null, SourceRequest? source = null, bool? needsTicket = null) =>
+        new(null, null, null, null, null, null, null, null, null, null, AskedBy: askedBy, Source: source, NeedsTicket: needsTicket);
 
     // ---- Every other route ----
 

@@ -212,6 +212,35 @@ board issue never has one.
 
 Both routes answer the `IssueDto`, and are a member's alone, as the state route is.
 
+### Waiting on a ticket
+
+A todo may wait on a board ticket: something that has to land before the todo can be done. A member
+says so with `PUT /api/todos/{key}/waits/{ticketKey}` and stops it with `DELETE` on the same address.
+Both answer the todo. Any member may, an owner or not.
+
+- **It is a dependency.** The wait is a row of the table a board's dependencies live in, with the todo
+  as the one that waits and the ticket as the one waited on. There is no table and no kind of link of
+  its own. A todo may wait on more than one ticket, and a wait that is already there is not made again.
+- **It is the todo's alone.** One `dependency_added` or `dependency_removed` event is written, on the
+  todo, with the `from` and `to` a board's own carry. The ticket gets no event and its updated time
+  does not move. A person who cannot see the list learns nothing of the wait from the ticket: not
+  from its page, its events, the board, search or the plan.
+- **The board does not know.** A ticket with a todo waiting on it is dispatched, counted and moved
+  exactly as one without. Shelving it leaves no note on the todo. No board issue ever waits on a
+  todo, and a ticket's `dependentKeys` never names one.
+- **What it refuses.** A key that names no board issue the caller can see is `400`, `there is no
+  AER-12`: a ticket outside their scope and a todo of any list read the same. A ticket in a terminal or
+  a deferred column has landed, and is `409`. So is a todo that is done or dropped. Nothing is written.
+  Stopping a wait that is not there writes nothing and answers the todo; stopping one on a ticket
+  that has landed is allowed.
+- **What the todo reads.** `GET /api/lists/{key}/full` names each ticket a todo waits on, with its
+  key, title, column and whether it has landed. A ticket the reader may not see comes with a blank
+  key and no title or column, and the todo still reads as waiting, and as landed or not.
+- **Deleting an end takes the wait.** Deleting the ticket, or the todo, removes it. Moving the ticket
+  to another project keeps it.
+- **From a phone.** The queue takes `wait` and `unwait`, with `todo` and `ticket`. Neither clashes:
+  see [a queue of changes](api-reference#a-queue-of-changes).
+
 ### The today line
 
 Each member of a list has their own **today line** in its rank. Everything above the line is what
@@ -273,6 +302,13 @@ member blank. Each object is written whole, so a patch that changes the quote se
 `GET /api/issues/{key}` answers both, as do the add, the patch and the state write. The cards of the
 list's todos do not.
 
+**`needsTicket` says a todo wants a ticket filed for it.** It is a yes-or-no flag, `false` until somebody sets
+it, and it files nothing: it is a mark for the people and the screens that read it. Send it when the todo is
+added, or later with `PATCH /api/issues/{key}` as `true` or `false`. A change is noted in the todo's history
+as `needs_ticket_changed`; sending the value the todo already holds is not a change. `GET /api/issues/{key}`
+and `GET /api/lists/{key}/full` answer it, and a board issue answers `null`. A queued `make` or `edit` takes it
+like any other field, and since a flag is last write wins, a `was` sent beside it is ignored.
+
 ### Pulled in from a board issue
 
 A board issue's own page offers **Pull in** - [see the issue page](issues#pull-in) - which makes a todo
@@ -294,7 +330,7 @@ once, at birth, the same as every other field a todo's patch refuses - see
 ### What a member does with one
 
 - **Read and edit it.** `GET`, `PATCH` and `DELETE /api/issues/{key}` take a todo. A patch may change
-  its `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`.
+  its `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`.
 - **Comment on it.** A comment on a todo is a plain note. A question, an answer or a message is refused
   with `400`: those belong to the loop's work on a board issue, and a question is announced to a Slack
   room.

@@ -44,6 +44,10 @@ vi.mock('./components/TodoPage', () => ({ TodoPage: ({ list, todoRef }: { list: 
 
 // Sort is HA-3027's own, read the same way.
 vi.mock('./components/SortScreen', () => ({ SortScreen: ({ listKey }: { listKey: string }) => `the sort screen for ${listKey}` }));
+// Focus is HA-3034's own, read the same way.
+vi.mock('./components/FocusScreen', () => ({
+  FocusScreen: ({ list, todoRef }: { list: string; todoRef?: string }) => `the focus screen for ${list}${todoRef === undefined ? '' : `/${todoRef}`}`,
+}));
 vi.mock('./lib/useRoute', async () => {
   const { routeOf } = await import('./lib/route');
   return { useRoute: () => routeOf(location.pathname) };
@@ -292,5 +296,46 @@ describe('<App> on a sort route', () => {
 
     expect(html).toContain('the stranger block');
     expect(html).not.toContain('the sort screen');
+  });
+});
+
+describe('<App> on a focus route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws focus on the list’s top todo for the bare address, whatever `me` is', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/lists/FERN/focus';
+
+    expect(markup()).toBe('the focus screen for FERN');
+  });
+
+  it('draws focus on that todo for the address that names one', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/lists/FERN/focus/TODO-3';
+
+    expect(markup()).toBe('the focus screen for FERN/TODO-3');
+  });
+
+  it('keeps the plain signed-out page on a focus route once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/lists/FERN/focus';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the focus screen');
+  });
+
+  it('keeps the stranger block on a focus route', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/lists/FERN/focus/TODO-3';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the focus screen');
   });
 });

@@ -2156,6 +2156,13 @@ public class EfHatchIssue
     public Guid? AskedByPersonId { get; set; }
 
     /// <summary>
+    /// Whether a person has said this todo needs a ticket filed for it. Only a
+    /// todo holds one; false everywhere else and for a todo nobody has flagged.
+    /// It files nothing and nothing here clears it.
+    /// </summary>
+    public bool NeedsTicket { get; set; }
+
+    /// <summary>
     /// Where a todo's ask came from, one of <see cref="SourceKinds"/>, or null
     /// where it does not say. <see cref="SourceQuote"/> and
     /// <see cref="SourceLink"/> are set only beside it.
@@ -3487,6 +3494,9 @@ public class EfHatchIssueEvent
 
     /// <summary>Who asked for a todo was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ name, personId }</c> or null.</summary>
     public const string AskedByChanged = "asked_by_changed";
+
+    /// <summary>A todo was marked as needing a ticket, or the mark was taken off. Payload <c>{ from, to }</c>, each side a boolean.</summary>
+    public const string NeedsTicketChanged = "needs_ticket_changed";
 
     /// <summary>Where a todo's ask came from was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ kind, quote, link }</c> or null.</summary>
     public const string SourceChanged = "source_changed";

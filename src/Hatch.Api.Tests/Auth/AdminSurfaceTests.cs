@@ -517,6 +517,8 @@ public class AdminSurfaceTests
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
+        "TodoWaitsController.DeleteWait",
+        "TodoWaitsController.PutWait",
         // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
         "TodoChangesController.PostChanges",
 
@@ -1170,6 +1172,8 @@ public class AdminSurfaceTests
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
+        "TodoWaitsController.DeleteWait",
+        "TodoWaitsController.PutWait",
         // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
         "TodoChangesController.PostChanges",
         "LocalModelsController.GetLocalModels",

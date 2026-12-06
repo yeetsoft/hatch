@@ -1,57 +1,47 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ShownTodo } from '../keep';
-import { todoPath } from '../lib/route';
+import { useRef, useState } from 'react';
+import type { TodoAction } from '../lib/useTodoActions';
 import { useFocusBack } from '../lib/useFocusBack';
 import { Sheet } from './Sheet';
 
-/** How long the sheet says **Copied** before it goes back to saying Copy link. */
-export const COPIED_MS = 2000;
+export { COPIED_MS, NO_LINK_WORDS } from '../lib/useTodoActions';
 
-/** Why Copy link is off for a todo made here and not yet sent: it has no key, so no address. */
-export const NO_LINK_WORDS = 'Not sent yet, so it has no link';
+const whyId = (action: TodoAction) => `peck-todo-menu-why-${action.id}`;
 
 /**
- * What the sheet holds: Drop for an open todo, Reopen for a done or a dropped
- * one, and Copy link, off with its reason beside it for a todo with no key yet.
- * Pure, so the choices can be read without opening the sheet.
+ * What the sheet holds: each of the todo's actions as a choice, off with its
+ * reason beside it where it has one. Pure, so the choices can be read without
+ * opening the sheet. `onChosen` runs after an action that does not keep the
+ * sheet open.
  */
-export function TodoMenuChoices({
-  todo,
-  copied,
-  onDrop,
-  onReopen,
-  onCopy,
-}: {
-  todo: ShownTodo;
-  copied: boolean;
-  onDrop: () => void;
-  onReopen: () => void;
-  onCopy: () => void;
-}) {
-  const noLink = todo.madeHere === true;
+export function TodoMenuChoices({ actions, onChosen }: { actions: readonly TodoAction[]; onChosen: () => void }) {
+  const off = actions.filter((action) => action.disabledWhy !== undefined);
+  const said = actions.find((action) => action.announce !== undefined)?.announce ?? '';
   return (
     <>
       <div className="peck-sheet-actions peck-todo-menu">
-        {todo.state === 'open' ? (
-          <button type="button" className="peck-sheet-choice" onClick={onDrop}>
-            Drop
+        {actions.map((action) => (
+          <button
+            key={action.id}
+            type="button"
+            className="peck-sheet-choice"
+            disabled={action.disabledWhy !== undefined}
+            aria-describedby={action.disabledWhy !== undefined ? whyId(action) : undefined}
+            onClick={() => {
+              action.run();
+              if (!action.keepsOpen) onChosen();
+            }}
+          >
+            {action.label}
           </button>
-        ) : (
-          <button type="button" className="peck-sheet-choice" onClick={onReopen}>
-            Reopen
-          </button>
-        )}
-        <button type="button" className="peck-sheet-choice" disabled={noLink} aria-describedby={noLink ? 'peck-todo-menu-why' : undefined} onClick={onCopy}>
-          {copied ? 'Copied' : 'Copy link'}
-        </button>
+        ))}
       </div>
-      {noLink && (
-        <p id="peck-todo-menu-why" className="peck-todo-menu-why">
-          {NO_LINK_WORDS}
+      {off.map((action) => (
+        <p key={action.id} id={whyId(action)} className="peck-todo-menu-why">
+          {action.disabledWhy}
         </p>
-      )}
+      ))}
       <p className="peck-sr-only" role="status">
-        {copied ? 'Link copied' : ''}
+        {said}
       </p>
     </>
   );
@@ -59,36 +49,15 @@ export function TodoMenuChoices({
 
 /**
  * The page's menu: a button in the top bar, labelled More, that opens a sheet
- * of what can be done to this todo as a whole. Choosing Drop or Reopen shuts
- * the sheet and does it; Copy link stays to say **Copied**. Focus goes back to
+ * of what can be done to this todo as a whole - the one list of its actions.
+ * Choosing one shuts the sheet and does it, unless it keeps the sheet open to
+ * say something back, as Copy link does with **Copied**. Focus goes back to
  * the button when the sheet shuts, however it shuts.
  */
-export function TodoMenu({ todo, list, onDrop, onReopen }: { todo: ShownTodo; list: string; onDrop: () => void; onReopen: () => void }) {
+export function TodoMenu({ actions }: { actions: readonly TodoAction[] }) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   useFocusBack(open, button);
-
-  // **Copied** lasts a moment.
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const shut = () => {
-    setOpen(false);
-    setCopied(false);
-  };
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(location.origin + todoPath(list, todo.key));
-      setCopied(true);
-    } catch {
-      // The browser would not let the page write to the clipboard: nothing was copied, and the sheet says nothing it did not do.
-    }
-  }
 
   return (
     <>
@@ -100,20 +69,8 @@ export function TodoMenu({ todo, list, onDrop, onReopen }: { todo: ShownTodo; li
         </svg>
       </button>
       {open && (
-        <Sheet title="This todo" onClose={shut}>
-          <TodoMenuChoices
-            todo={todo}
-            copied={copied}
-            onDrop={() => {
-              shut();
-              onDrop();
-            }}
-            onReopen={() => {
-              shut();
-              onReopen();
-            }}
-            onCopy={() => void copy()}
-          />
+        <Sheet title="This todo" onClose={() => setOpen(false)}>
+          <TodoMenuChoices actions={actions} onChosen={() => setOpen(false)} />
         </Sheet>
       )}
     </>

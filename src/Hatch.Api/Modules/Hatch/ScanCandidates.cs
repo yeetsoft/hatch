@@ -116,6 +116,7 @@ internal static class ScanCandidates
         GivenCommentId = i.GivenCommentId,
         AskedByName = i.AskedByName,
         AskedByPersonId = i.AskedByPersonId,
+        NeedsTicket = i.NeedsTicket,
         SourceKind = i.SourceKind,
         SourceQuote = i.SourceQuote,
         SourceLink = i.SourceLink,

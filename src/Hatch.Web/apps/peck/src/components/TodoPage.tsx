@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
 import type { ClashField, EditInput } from '../keep/changes';
 import type { ListMember } from '../keep/types';
@@ -6,11 +6,12 @@ import { askersOf } from '../lib/askers';
 import { isOverdue } from '../lib/overdue';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
-import { listPath, todoPath } from '../lib/route';
+import { isPlainClick } from '../lib/plainClick';
+import { focusPath, listPath, todoPath } from '../lib/route';
 import { renderMarkdown } from '../lib/renderMarkdown';
 import { resolveTodo } from '../lib/todoRef';
 import { trailWords } from '../lib/trailWords';
-import { goBack } from '../lib/useRoute';
+import { go, goBack } from '../lib/useRoute';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNeedsYou } from '../lib/useNeedsYou';
 import { useClosing } from '../lib/useClosing';
@@ -18,6 +19,7 @@ import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { ticketsOf } from '../lib/ticketLinks';
 import { useStanding } from '../lib/useStanding';
+import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { DueField } from './DueField';
@@ -67,12 +69,43 @@ function FieldRow({
  * it was dropped here, else its latest `status_changed` event, since Hatch's own
  * dropped todos keep none. Null while open.
  */
-function closedWords(todo: ShownTodo): string | null {
+export function closedWords(todo: ShownTodo): string | null {
   if (todo.state === 'open') return null;
   if (todo.state === 'done') return todo.closedAt ? `Done ${formatDate(todo.closedAt)}` : 'Done';
   if (todo.closedHere && todo.closedAt) return `Dropped ${formatDate(todo.closedAt)}`;
   const latest = [...todo.events].reverse().find((event) => event.kind === 'status_changed');
   return latest ? `Dropped ${formatDate(latest.at)}` : 'Dropped';
+}
+
+/**
+ * Opens Focus on this todo. A plain link, not one of the todo's actions: Focus's own
+ * row is those, and never offers itself. Off for a todo that is not open, with the
+ * reason said to a screen reader.
+ */
+function FocusLink({ list, todo }: { list: string; todo: ShownTodo }) {
+  if (todo.state !== 'open') {
+    return (
+      <button type="button" className="peck-focus-button" disabled>
+        Focus
+        <span className="peck-sr-only"> — only an open todo can be focused on.</span>
+      </button>
+    );
+  }
+
+  const href = focusPath(list, todo.key);
+  return (
+    <a
+      className="peck-focus-button"
+      href={href}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (!isPlainClick(event)) return;
+        event.preventDefault();
+        go(href);
+      }}
+    >
+      Focus
+    </a>
+  );
 }
 
 function Talk({ todo }: { todo: ShownTodo }) {
@@ -161,6 +194,8 @@ export interface TodoBodyProps {
   /** The fields with a clash waiting for the person. */
   needsYou: ReadonlySet<ClashField>;
   now: Date;
+  /** What can be done to the todo as a whole: the menu's sheet and Focus's row are drawn from this one list. */
+  actions: readonly TodoAction[];
   /** When Hatch last answered for the list (ms since the epoch); a ticket card says so with no signal. */
   asOf?: number;
   noSignal?: boolean;
@@ -173,8 +208,6 @@ export interface TodoBodyProps {
   onAssign: (personId: string | null) => void;
   /** The egg ticked on an open todo. */
   onTick: () => void;
-  /** Drop, from the menu. */
-  onDrop: () => void;
   /** The egg unticked on a done todo, or Reopen, from the menu: done or dropped, it is open again. */
   onReopen: () => void;
   onBack: () => void;
@@ -200,6 +233,7 @@ export function TodoBody({
   names,
   needsYou,
   now,
+  actions,
   asOf = 0,
   noSignal = false,
   comment,
@@ -208,7 +242,6 @@ export function TodoBody({
   onEdit,
   onAssign,
   onTick,
-  onDrop,
   onReopen,
   onBack,
 }: TodoBodyProps) {
@@ -228,7 +261,7 @@ export function TodoBody({
           <p className="peck-list-masthead-name">{listName}</p>
           {!todo.madeHere && <p className="peck-count peck-todo-key">{todo.key}</p>}
         </div>
-        <TodoMenu todo={todo} list={list} onDrop={onDrop} onReopen={onReopen} />
+        <TodoMenu actions={actions} />
       </header>
       <StatusStrip />
       <main className="peck-page peck-todo-page">
@@ -243,6 +276,7 @@ export function TodoBody({
             onToggle={todo.state === 'done' ? onReopen : onTick}
           />
           <NeedsYou field="state" needsYou={needsYou} names={names} />
+          <FocusLink list={list} todo={todo} />
         </div>
         <div className="peck-todo-title">
           <EditableTitle title={todo.title} onSave={(to) => onEdit({ title: { to } })} />
@@ -314,6 +348,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   }, []);
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
+  const actions = useTodoActions({ todo, list, closing });
 
   // A change made before the key arrived names the id of the make, so a clash over it may name either.
   const names = todo ? [...new Set([todo.key, todoRef])] : [];
@@ -356,6 +391,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         names={names}
         needsYou={needsYou}
         now={now}
+        actions={actions}
         asOf={state.kind === 'found' ? state.list.answeredAt : 0}
         noSignal={noSignal}
         comment={comment}
@@ -369,7 +405,6 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         onEdit={(fields) => void keep.change({ kind: 'edit', todo: todo.key, fields })}
         onAssign={(personId) => void keep.change({ kind: 'assign', todo: todo.key, assignee: personId === null ? null : { kind: 'person', id: personId } })}
         onTick={() => closing.tick(todo.key)}
-        onDrop={() => closing.drop(todo.key)}
         onReopen={() => closing.reopen(todo.key)}
         onBack={() => goBack(listPath(list))}
       />

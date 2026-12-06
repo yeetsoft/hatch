@@ -1513,6 +1513,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<bool>("NeedsTicket")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("NoCode")
                         .HasColumnType("text");
 
