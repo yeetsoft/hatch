@@ -45,6 +45,9 @@ internal sealed class TodoWorld
     public Actor Admin { get; } = new(ActorKind.Person, Guid.NewGuid(), "Admin");
     public Actor AKey { get; } = new(ActorKind.Key, Guid.NewGuid(), "a-key");
 
+    /// <summary>The keys that exist, as the auth service lists them: a test adds the keys it lets in, owned or not, revoked or not.</summary>
+    public StubAuthService Keys { get; } = new();
+
     public EfHatchStatus Parked { get; private set; } = null!;
     public EfHatchStatus Inbox { get; private set; } = null!;
     public EfHatchStatus Doing { get; private set; } = null!;
@@ -145,6 +148,7 @@ internal sealed class TodoWorld
         var services = new ServiceCollection();
         services.AddSingleton(db).AddSingleton<TimeProvider>(time).AddSingleton<ICallerIdentity>(caller).AddSingleton<IActorDirectory>(actors);
         services.AddSingleton<IProjectAccess>(access).AddSingleton(ranks).AddSingleton(claims).AddSingleton(outbox).AddSingleton(links);
+        services.AddSingleton<IAuthService>(Keys).AddSingleton(new ListAgents(db, Keys, time));
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         var provider = services.BuildServiceProvider();
 
@@ -156,7 +160,7 @@ internal sealed class TodoWorld
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors, time)
         {
-            Lists = new ListsController(db, time, caller, actors, access, ranks, claims, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
+            Lists = new ListsController(db, time, caller, actors, access, ranks, claims, new ListAgents(db, Keys, time), Keys, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
             Issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = controllerContext },
             Thread = new IssueThreadController(db, caller, time, outbox, links),
             TimeKept = new IssueTimeController(db, actors),

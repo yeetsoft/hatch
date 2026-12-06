@@ -119,6 +119,39 @@ today line, every open todo in rank order and every todo closed in the last 28 d
 can send back next time to hear, with `304` and no body, that nothing changed. See
 [the API reference](api-reference#a-whole-list).
 
+## Letting a key in
+
+A member may let one of their own keys into a list as their **agent**. It is the member saying that
+this program acts for them on this list.
+
+- **`PUT /api/lists/{key}/agent`** with `{ "apiKeyId": "…" }` lets the key in. Any member may, an
+  owner or not, and it is a person's call for themselves: a key that calls it gets `404`, as it does
+  from every list route. A second key replaces the first, so a member has one agent per list.
+- **`DELETE /api/lists/{key}/agent`** takes it out again.
+- Both answer the list's members, and each member carries `agent`: the key's name, or `null`. Every
+  read of a list's members says it.
+
+The key must be the caller's own and live. A key that is revoked, somebody else's or owned by nobody
+is refused with `400` and a sentence.
+
+**Letting a key in gives it nothing to read.** It still gets `404` from every list and todo route.
+The member's say-so is only half of it: a key reaches the list only while all four hold, and each
+one stops it with no other change.
+
+1. the member has not taken it out;
+2. the key is not revoked;
+3. the key still belongs to the member who let it in (an admin may hand a runner to someone else on
+   **Runners**);
+4. the member is still on the list.
+
+**When it goes, its todos come back.** Replacing or taking out the agent gives the open todos it
+held in that list back to the member, each with an `assignee_changed` event from the key to the
+member, in one save. They keep their column and their place. A done or dropped todo keeps its name.
+Taking the member off the list (`DELETE /api/lists/{key}/members/{personId}`) takes the agent row
+with them and unassigns the open todos the agent held, with the member's own. A key revoked or handed
+on stops reaching at once, and keeps the todos it holds until the member replaces or takes out the
+agent.
+
 ## What a list stays out of
 
 A list's todo is private to the list, and nothing outside Hatch is told about one. No Slack
