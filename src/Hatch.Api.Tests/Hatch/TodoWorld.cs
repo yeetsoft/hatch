@@ -128,7 +128,7 @@ internal sealed class TodoWorld
 
         var caller = key
             ? new StubCallerIdentity { ApiKey = new EfApiKey { Name = me.Name, Hash = [1], Prefix = "hatch_ak_x", CreatedAt = TodoTestClock.Now } }
-            : new StubCallerIdentity { Person = new EfPerson { Name = me.Name, CreatedAt = TodoTestClock.Now, UpdatedAt = TodoTestClock.Now } };
+            : new StubCallerIdentity { Person = new EfPerson { Id = me.Id, Name = me.Name, CreatedAt = TodoTestClock.Now, UpdatedAt = TodoTestClock.Now } };
 
         var time = new FakeTimeProvider(TodoTestClock.Now);
         var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = VisibleProjects.Everything };
@@ -151,7 +151,7 @@ internal sealed class TodoWorld
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
             [
                 new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new AssignTodoChange(),
-                new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new WaitTodoChange(), new UnwaitTodoChange(), .. extra,
+                new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new TimeTodoChange(), new WaitTodoChange(), new UnwaitTodoChange(), .. extra,
             ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors, time)
@@ -159,6 +159,7 @@ internal sealed class TodoWorld
             Lists = new ListsController(db, time, caller, actors, access, ranks, claims, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
             Issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = controllerContext },
             Thread = new IssueThreadController(db, caller, time, outbox, links),
+            TimeKept = new IssueTimeController(db, actors),
             Assignee = new AssigneeController(db, actors, claims, caller, time),
             Todos = new TodosController(db, ranks, actors, claims, caller, time),
             Waits = new TodoWaitsController(db, actors, claims, caller, time),
@@ -214,6 +215,13 @@ internal sealed class TodoWorld
     }
 
     /// <summary>Every record of a change that was written, oldest first.</summary>
+    /// <summary>Every stretch of time kept, whoever it is for, oldest first.</summary>
+    public async Task<List<EfHatchTodoTime>> TimesAsync()
+    {
+        await using var db = new HatchContext(Options);
+        return await db.TodoTimes.IgnoreQueryFilters().AsNoTracking().OrderBy(t => t.Id).ToListAsync();
+    }
+
     public async Task<List<EfHatchTodoChange>> RecordsAsync()
     {
         await using var db = new HatchContext(Options);
@@ -350,6 +358,9 @@ internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActo
     public required ListsController Lists { get; init; }
     public required IssuesController Issues { get; init; }
     public required IssueThreadController Thread { get; init; }
+
+    /// <summary>The read of the time kept against a todo.</summary>
+    public required IssueTimeController TimeKept { get; init; }
     public required AssigneeController Assignee { get; init; }
     public required TodosController Todos { get; init; }
     public required TodoWaitsController Waits { get; init; }

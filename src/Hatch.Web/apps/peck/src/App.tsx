@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 // component styles with it.
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
+import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
@@ -68,6 +69,10 @@ export function App() {
   }
   if (route.kind === 'sort' && marker === 'none' && !stranger) {
     return <SortScreen listKey={route.key} />;
+  }
+  if (route.kind === 'focus' && marker === 'none' && !stranger) {
+    // Keyed by what the address names, so moving from one todo's focus to another's starts the note afresh.
+    return <FocusScreen key={`${route.list}/${route.ref ?? ''}`} list={route.list} todoRef={route.ref} />;
   }
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,

@@ -30,7 +30,7 @@ public class TodoChangesControllerTests
             setup: (_, _) => Task.CompletedTask,
             single: async (w, s) => Created(await s.Lists.AddTodo("TODO",
                 new TodoCreateRequest("  Sweep the hall ", "Before the service", "2026-12-24", new AssigneeRequest("person", w.Joe.Id),
-                    new AskedByRequest("Ruth"), new SourceRequest("email", "can you?", "https://example.test/mail/1", "Gate thread")), default)),
+                    new AskedByRequest("Ruth"), new SourceRequest("email", "can you?", "https://example.test/mail/1", "Gate thread"), NeedsTicket: true), default)),
             queued: async (w, s) => Written(await Send(s, new
             {
                 id = Guid.NewGuid(), kind = "make", list = "TODO",
@@ -38,7 +38,7 @@ public class TodoChangesControllerTests
                 {
                     title = "  Sweep the hall ", description = "Before the service", dueAt = "2026-12-24",
                     assignee = new { kind = "person", id = w.Joe.Id }, askedBy = new { name = "Ruth" },
-                    source = new { kind = "email", quote = "can you?", link = "https://example.test/mail/1", name = "Gate thread" },
+                    source = new { kind = "email", quote = "can you?", link = "https://example.test/mail/1", name = "Gate thread" }, needsTicket = true,
                 },
             }), "TODO-1"),
             memberAdded: w => w.AddMemberAsync(w.Joe));
@@ -51,16 +51,44 @@ public class TodoChangesControllerTests
             setup: async (_, s) => Created(await s.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", "old", null, null), default)),
             single: async (_, s) => Value(await s.Issues.PatchIssue("TODO-1",
                 new IssuePatchRequest("Sweep well", "new words", null, null, null, null, "2026-12-30", null, null, null,
-                    Source: new SourceRequest("meeting", null, null, "Fernhill weekly")), default)),
+                    Source: new SourceRequest("meeting", null, null, "Fernhill weekly"), NeedsTicket: true), default)),
             queued: async (_, s) => Written(await Send(s, new
             {
                 id = Guid.NewGuid(), kind = "edit", todo = "TODO-1",
                 fields = new
                 {
                     title = new { to = "Sweep well" }, description = new { to = "new words" }, dueAt = new { to = "2026-12-30" },
-                    source = new { to = new { kind = "meeting", name = "Fernhill weekly" } },
+                    source = new { to = new { kind = "meeting", name = "Fernhill weekly" } }, needsTicket = new { to = true },
                 },
             }), "TODO-1"));
+    }
+
+    [Fact]
+    public async Task Edit_OfNeedsTicket_WritesOneEvent_HoweverOftenItIsSent_AndIgnoresAWas()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
+
+        // A was sent beside a flag is ignored: a flag is last write wins.
+        for (var i = 0; i < 3; i++)
+            Written(await Send(mary, new { id = Guid.NewGuid(), kind = "edit", todo = "TODO-1", fields = new { needsTicket = new { to = true, was = true } } }), "TODO-1");
+
+        Assert.True((await w.RowAsync("TODO-1")).NeedsTicket);
+        var events = (await w.EventsAsync("TODO-1")).Where(e => e.Kind == EfHatchIssueEvent.NeedsTicketChanged).ToList();
+        Assert.Single(events);
+        Assert.Equal("""{"from":false,"to":true}""", events[0].Payload);
+    }
+
+    [Fact]
+    public async Task Make_WithNeedsTicket_HoldsIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        Written(await Send(mary, new { id = Guid.NewGuid(), kind = "make", list = "TODO", fields = new { title = "Sweep", needsTicket = true } }), "TODO-1");
+
+        Assert.True((await w.RowAsync("TODO-1")).NeedsTicket);
     }
 
     [Fact]

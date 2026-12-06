@@ -161,7 +161,9 @@ public class IssuesController(
             {
                 var source = await LoadAsync(filedFromKey, ct);
                 if (source is null) return BadRequest($"there is no {filedFromKey}");
-                query = query.Where(i => i.FiledFromId == source.Id);
+                // A todo is filed from a ticket at birth (a person pulled it in), and a list's todos are
+                // the list's: the query filters show a member their own list's, so this says board rows only.
+                query = query.Where(i => i.FiledFromId == source.Id && i.Project!.Kind == ProjectKinds.Board);
             }
         }
 
@@ -447,7 +449,7 @@ public class IssuesController(
 
         // A todo is never named in a request (ResolveFiledFromAsync refuses it); the queue's file change, which has read
         // the todo itself, hands over its id instead.
-        var filedFrom = filedFromTodoId is null ? await ResolveFiledFromAsync(request.FiledFromKey, null, ct) : (null, null);
+        var filedFrom = filedFromTodoId is null ? await ResolveFiledFromAsync(db, request.FiledFromKey, null, ct) : (null, null);
         if (filedFrom.Error is { } filedFromError) return BadRequest(filedFromError);
 
         bool? onePr = null;
@@ -614,6 +616,8 @@ public class IssuesController(
         if (issue.Type == EfHatchIssue.Todo && TodoPatchRefusal(request) is { } todoRefusal) return BadRequest(todoRefusal);
         if (issue.Type != EfHatchIssue.Todo && (request.AskedBy is not null || request.Source is not null))
             return BadRequest(TodoOrigin.OnlyATodo);
+        if (issue.Type != EfHatchIssue.Todo && request.NeedsTicket is not null)
+            return BadRequest(TodoOrigin.OnlyATodoNeedsATicket);
 
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
@@ -637,6 +641,9 @@ public class IssuesController(
             if (!TodoOrigin.ReadSource(request.Source, out var source, out var refusal)) return BadRequest(refusal);
             edit = edit with { SetSource = true, Source = source };
         }
+
+        if (request.NeedsTicket is { } needsTicket)
+            edit = edit with { SetNeedsTicket = true, NeedsTicket = needsTicket };
 
         var actor = await caller.ActorNameAsync(ct);
         var who = await SetterAuthority.CallerAsync(actors, ct);
@@ -1002,7 +1009,7 @@ public class IssuesController(
         (EfHatchIssue? Issue, string? Error) filedFrom = (null, null);
         if (edit.FiledFromKey is not null)
         {
-            filedFrom = await ResolveFiledFromAsync(edit.FiledFromKey, issue.Id, ct);
+            filedFrom = await ResolveFiledFromAsync(db, edit.FiledFromKey, issue.Id, ct);
             if (filedFrom.Error is { } filedFromError) return (false, filedFromError, null, null, [], null);
         }
 
@@ -1175,6 +1182,12 @@ public class IssuesController(
                 issue.SourceLink = edit.Source?.Link;
                 issue.SourceName = edit.Source?.Name;
             }
+        }
+
+        if (edit.SetNeedsTicket && edit.NeedsTicket != issue.NeedsTicket)
+        {
+            events.Add(Event(actor, EfHatchIssueEvent.NeedsTicketChanged, new { from = issue.NeedsTicket, to = edit.NeedsTicket }, now));
+            issue.NeedsTicket = edit.NeedsTicket;
         }
 
         // Present-but-empty clears, the same as the dates. The event is what
@@ -1462,8 +1475,8 @@ public class IssuesController(
     /// </summary>
     /// <param name="key">Null for "no opinion", empty for "filed from nothing".</param>
     /// <param name="selfId">The issue being edited, when it already exists.</param>
-    private async Task<(EfHatchIssue? Issue, string? Error)> ResolveFiledFromAsync(
-        string? key, long? selfId, CancellationToken ct)
+    internal static async Task<(EfHatchIssue? Issue, string? Error)> ResolveFiledFromAsync(
+        HatchContext db, string? key, long? selfId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(key)) return (null, null);
         if (!IssueKey.TryParse(key, out var projectKeyPart, out var number))
@@ -1472,7 +1485,8 @@ public class IssuesController(
         var source = await db.Issues.Include(i => i.Project)
             .WithKey(projectKeyPart, number).FirstOrDefaultAsync(ct);
         // A todo is none of the board's: this route takes lists, so it is in view, and reads as absent.
-        if (source is null || source.Type == EfHatchIssue.Todo) return (null, $"there is no {key}");
+        // So is anything that stands in a list.
+        if (source is null || source.Type == EfHatchIssue.Todo || source.Project!.Kind != ProjectKinds.Board) return (null, $"there is no {key}");
         if (source.Id == selfId) return (null, "an issue cannot be filed from itself");
         return (source, null);
     }
@@ -1912,6 +1926,7 @@ public class IssuesController(
     /// <param name="SetPullRequest">The same flag for <c>pullRequestUrl</c>, read the same way.</param>
     /// <param name="SetAskedBy">The same flag for <c>askedBy</c>: true with a null <paramref name="AskedBy"/> clears it.</param>
     /// <param name="SetSource">The same flag for <c>source</c>.</param>
+    /// <param name="SetNeedsTicket">The same flag for <c>needsTicket</c>, which has no clear: a boolean is set to true or to false.</param>
     private sealed record IssueEdit(
         string? Title,
         string? Description,
@@ -1932,13 +1947,15 @@ public class IssuesController(
         bool SetAskedBy = false,
         AskedByDto? AskedBy = null,
         bool SetSource = false,
-        SourceDto? Source = null)
+        SourceDto? Source = null,
+        bool SetNeedsTicket = false,
+        bool NeedsTicket = false)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
             && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
-            && !SetAskedBy && !SetSource;
+            && !SetAskedBy && !SetSource && !SetNeedsTicket;
     }
 
     /// <summary>

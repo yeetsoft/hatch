@@ -43,6 +43,7 @@ public static class HatchModule
         services.AddScoped<ITodoChangeKind, CommentTodoChange>();
         services.AddScoped<ITodoChangeKind, AssignTodoChange>();
         services.AddScoped<ITodoChangeKind, PickTodoChange>();
+        services.AddScoped<ITodoChangeKind, TimeTodoChange>();
         services.AddScoped<ITodoChangeKind, TodayTodoChange>();
         services.AddScoped<ITodoChangeKind, FileTodoChange>();
         services.AddScoped<ITodoChangeKind, WaitTodoChange>();

@@ -109,7 +109,8 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g
                 .Select(r => IssueKey.Format(r.ProjectKey, r.Number)).ToList());
 
-        var filedRows = await db.Issues.AsNoTracking()
+        // Board rows only: a todo pulled in from a ticket is filed from it, and a ticket never names one.
+        var filedRows = await db.Issues.AsNoTracking().BoardsOnly()
             .Where(i => i.FiledFromId != null && ids.Contains(i.FiledFromId!.Value))
             .OrderBy(i => i.Project!.Key).ThenBy(i => i.Number)
             .Select(i => new { FiledFromId = i.FiledFromId!.Value, ProjectKey = i.Project!.Key, i.Number })
@@ -355,7 +356,8 @@ public static class IssueProjection
                     ? TodoStates.Of(column) : null,
                 AskedBy: askedBy.GetValueOrDefault(issue.Id),
                 Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null,
-                InboxAt: issue.InboxAt);
+                InboxAt: issue.InboxAt,
+                NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null);
         });
     }
 

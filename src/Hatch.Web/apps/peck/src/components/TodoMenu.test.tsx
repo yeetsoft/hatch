@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
+import { todoActions } from '../lib/useTodoActions';
 import { NO_LINK_WORDS, TodoMenu, TodoMenuChoices } from './TodoMenu';
 
 const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
@@ -21,11 +22,13 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 });
 
 const choices = (overrides: Partial<ShownTodo> = {}, copied = false) =>
-  renderToStaticMarkup(<TodoMenuChoices todo={todo(overrides)} copied={copied} onDrop={() => {}} onReopen={() => {}} onCopy={() => {}} />);
+  renderToStaticMarkup(
+    <TodoMenuChoices actions={todoActions({ todo: todo(overrides), copied, drop: () => {}, reopen: () => {}, copy: () => {} })} onChosen={() => {}} />,
+  );
 
 describe('<TodoMenu>', () => {
   it('is a button labelled More that opens a dialog, shut at first, with no sheet drawn', () => {
-    const markup = renderToStaticMarkup(<TodoMenu todo={todo()} list="TODO" onDrop={() => {}} onReopen={() => {}} />);
+    const markup = renderToStaticMarkup(<TodoMenu actions={todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} })} />);
 
     expect(markup).toMatch(/<button[^>]*aria-label="More"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"/);
     expect(markup).not.toContain('<dialog');
@@ -57,8 +60,8 @@ describe('<TodoMenuChoices>', () => {
   it('turns Copy link off for a todo made here, and says why in words a screen reader is given', () => {
     const markup = choices({ madeHere: true, key: 'local-1' });
 
-    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="peck-todo-menu-why"[^>]*>Copy link<\/button>/);
-    expect(markup).toContain(`<p id="peck-todo-menu-why" class="peck-todo-menu-why">${NO_LINK_WORDS}</p>`);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="peck-todo-menu-why-copy-link"[^>]*>Copy link<\/button>/);
+    expect(markup).toContain(`<p id="peck-todo-menu-why-copy-link" class="peck-todo-menu-why">${NO_LINK_WORDS}</p>`);
   });
 
   it('says Copied once it has, in the button and in a status for a screen reader', () => {
@@ -66,5 +69,34 @@ describe('<TodoMenuChoices>', () => {
 
     expect(markup).toContain('>Copied</button>');
     expect(markup).toContain('role="status">Link copied</p>');
+  });
+});
+
+describe('todoActions', () => {
+  const ids = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} }).map((action) => action.id);
+
+  it('lists Drop, then Copy link, for an open todo', () => {
+    expect(ids()).toEqual(['drop', 'copy-link']);
+  });
+
+  it('lists Reopen in Drop’s place for a done or a dropped todo', () => {
+    expect(ids({ state: 'done' })).toEqual(['reopen', 'copy-link']);
+    expect(ids({ state: 'dropped' })).toEqual(['reopen', 'copy-link']);
+  });
+
+  it('runs what it was given, and keeps the sheet open only for Copy link', () => {
+    const calls: string[] = [];
+    const actions = todoActions({ todo: todo(), copied: false, drop: () => calls.push('drop'), reopen: () => calls.push('reopen'), copy: () => calls.push('copy') });
+    actions.forEach((action) => action.run());
+
+    expect(calls).toEqual(['drop', 'copy']);
+    expect(actions.map((action) => action.keepsOpen === true)).toEqual([false, true]);
+  });
+
+  it('gives Copy link its reason for a todo made here, and none for one with a key', () => {
+    const copy = (overrides: Partial<ShownTodo>) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} })[1];
+
+    expect(copy({ madeHere: true, key: 'local-1' }).disabledWhy).toBe(NO_LINK_WORDS);
+    expect(copy({}).disabledWhy).toBeUndefined();
   });
 });

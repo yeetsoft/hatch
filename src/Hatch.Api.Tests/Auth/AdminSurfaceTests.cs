@@ -122,6 +122,7 @@ public class AdminSurfaceTests
         "IssueThreadController.GetComments",
         "IssueThreadController.AddComment",
         "IssueThreadController.GetEvents",
+        "IssueTimeController.GetTime",
 
         // The look-back answer that files its rework: whoever may answer may
         // overturn, so it takes a key as AddComment does.
@@ -503,6 +504,7 @@ public class AdminSurfaceTests
         "ListsController.CreateList",
         "ListsController.DeleteList",
         "ListsController.DeleteMember",
+        "ListsController.GetHeard",
         "ListsController.GetList",
         "ListsController.GetListFull",
         "ListsController.GetLists",
@@ -514,6 +516,8 @@ public class AdminSurfaceTests
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
+        "TodoWaitsController.DeleteWait",
+        "TodoWaitsController.PutWait",
         // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
         "TodoChangesController.PostChanges",
 
@@ -1137,6 +1141,7 @@ public class AdminSurfaceTests
         "IssueThreadController.AddComment",
         "IssueThreadController.GetComments",
         "IssueThreadController.GetEvents",
+        "IssueTimeController.GetTime",
         "IssueWorkLogController.GetWorkLog",
         "IssueWorkLogController.PostEntry",
         "IssuesController.BulkEdit",
@@ -1153,6 +1158,7 @@ public class AdminSurfaceTests
         "ListsController.CreateList",
         "ListsController.DeleteList",
         "ListsController.DeleteMember",
+        "ListsController.GetHeard",
         "ListsController.GetList",
         "ListsController.GetListFull",
         "ListsController.GetLists",
@@ -1164,6 +1170,8 @@ public class AdminSurfaceTests
         "TodosController.PutTodoInbox",
         "TodosController.PutTodoPlace",
         "TodosController.PutTodoState",
+        "TodoWaitsController.DeleteWait",
+        "TodoWaitsController.PutWait",
         // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
         "TodoChangesController.PostChanges",
         "LocalModelsController.GetLocalModels",

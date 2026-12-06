@@ -158,6 +158,9 @@ take it out: Hatch says which todos wait.
   landed, and then leaves it for the rank, at the place it holds.
 - A todo that names a ticket and does not wait on it stays in the rank, with
   its chip. A todo still in the inbox stays in the inbox, whatever it waits on.
+  A todo made with [Pull in](issues#pull-in), from a board issue's own page,
+  is one of these: it starts in the inbox, named from the ticket, and never
+  waits on it.
 - A fold row is not dragged, so the rows in the rank are the only ones that
   move. If your line sat under a todo now in the fold, dropping a row so that
   the line follows a different one writes the line under the row you can see,
@@ -300,15 +303,9 @@ It never clashes: the line is yours alone, so dragging it never asks you
 anything, even where you moved it from another phone a moment before. The
 last move, from whichever phone, is the one Hatch keeps.
 
-### Focus
-
-The masthead also carries **Focus**, which opens the page of the top todo above
-your line - until HA-2997 points it at focus itself. With nothing above the
-line, **Focus** is disabled and a screen reader is told why.
-
 ## A todo's page
 
-Tapping a row, whether in the list or in **Done today**, or **Focus**, opens that todo's own page, at
+Tapping a row, whether in the list or in **Done today**, opens that todo's own page, at
 `/peck/lists/{list key}/todos/{todo key}`. **Back** returns to the list,
 scrolled to where you left it.
 
@@ -410,6 +407,55 @@ with no signal, the same as [the list](#the-list) is.
 
 An address naming a todo that does not exist, or that is on a list you are
 not in, says so in a sentence and links back to your lists.
+
+**Focus**, beside the egg, opens [Focus on that todo](#focus-on-one-todo).
+
+## Focus on one todo
+
+Focus is one todo on a screen of its own, for when you are working on it. It has
+two addresses, and both survive a refresh:
+
+- `/peck/lists/{list key}/focus` is Focus on the list's top todo. Peck looks
+  for that todo each time the screen is drawn, and leaves the address as it is.
+- `/peck/lists/{list key}/focus/{todo key}` is Focus on that todo. A todo made on
+  the phone with no signal has no key yet, so it opens at the id Peck gave it
+  instead; once the key arrives the address changes to match, without losing
+  your place.
+
+**Focus** in the list's masthead opens the first. **Focus**, beside the egg on a
+todo's page, opens the second. It is off, and says why to a screen reader, for a
+todo that is done or dropped.
+
+The top todo is the first open todo above your line, in rank order, that is yours
+or nobody's. A todo given to somebody else is skipped, and so is one folded away
+as [waiting on Hatch](#waiting-on-hatch), which is not above the line. With no
+such todo, Focus says so in a sentence and links back to the list, and
+**Focus** in the masthead is disabled, with a screen reader told why.
+
+From the top, the screen shows a close button and the word **Focus**; who asked
+and where it came from, with the day, saying only what the todo has; the title;
+and the quote, where the todo has one. Under **Progress** it lists the todo's
+comments, oldest first, each with its time, and its day when that is not today.
+
+**What moved?** and **Log** add a note. A note is a comment on the todo, the same
+one the comment bar on a todo's page sends: it shows under **Progress** at once,
+goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
+other, and is never sent empty.
+
+Above the foot is a row of ways out. It holds every action in the one list that
+**More** on the todo's page draws too: **Drop** or **Reopen**, and **Copy link**.
+A way out added to the list shows in both. The row takes no room where the
+list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
+Focus stays on the todo until you leave it.
+
+**Close** returns to where you came from: the list, scrolled where you left it,
+or the todo's page. Opened at its own address, with nothing of Peck's behind it,
+it goes to the page of that todo, or to the list for the top todo.
+
+Focus is always in Peck's dark colours, whatever the device is set to. It reads
+what the phone keeps and writes through the queue, so it works with no signal,
+and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
+390 pixels wide, and every control is at least 44 pixels tall.
 
 ## Install it
 

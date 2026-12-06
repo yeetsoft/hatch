@@ -80,6 +80,7 @@ public class ScopeListMatrixTests
         ("ListsController.GetLists", Rows(false, t => Get("/api/lists"))),
         ("ListsController.GetList", Lookup(t => Get($"/api/lists/{t.ProjectKey}"))),
         ("ListsController.GetListFull", Lookup(t => Get($"/api/lists/{t.ProjectKey}/full"))),
+        ("ListsController.GetHeard", Lookup(t => Get($"/api/lists/{t.ProjectKey}/heard"))),
         ("ListsController.CreateList", Rows(false, t => Post("/api/lists", new { key = t.ProjectKey + "X", name = "made" })) with { RefusesKey = true }),
         ("ListsController.PatchList", Lookup(t => Patch($"/api/lists/{t.ProjectKey}", new { name = "renamed" }))),
         // For the owner these are a no-op 200 and a 409 on the only owner, so neither takes a row away.
@@ -105,6 +106,7 @@ public class ScopeListMatrixTests
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
         ("IssueThreadController.AddComment", Lookup(t => Post($"/api/issues/{t.Key}/comments", new { body = "a comment" }))),
         ("IssueThreadController.GetEvents", Lookup(t => Get($"/api/issues/{t.Key}/events"))),
+        ("IssueTimeController.GetTime", Lookup(t => Get($"/api/issues/{t.Key}/time"))),
         ("AssigneeController.PutIssueAssignee", Lookup(t => Put($"/api/issues/{t.Key}/assignee", new { kind = (string?)null, id = (Guid?)null }))),
         ("IssueAttachmentsController.PostIssueAttachment", Lookup(t => new Req(HttpMethod.Post, $"/api/issues/{t.Key}/attachments", File: PngSignature))),
         ("AttachmentsController.GetAttachment", Lookup(t => Get($"/api/attachments/{t.AttachmentId}"))),

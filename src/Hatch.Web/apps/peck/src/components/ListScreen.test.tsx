@@ -182,18 +182,27 @@ describe('<ListBody> in rank order', () => {
 });
 
 describe('<FocusButton>', () => {
-  it('links to the top todo above the line', () => {
+  it('links to Focus on the list, with a todo above the line that is the person’s', () => {
     const markup = renderToStaticMarkup(<FocusButton shape={shape({ before: [todo('A'), todo('B')], toGo: 2 })} listKey="FERN" />);
 
-    expect(markup).toContain('href="/peck/lists/FERN/todos/A"');
+    expect(markup).toContain('href="/peck/lists/FERN/focus"');
     expect(markup).not.toContain('disabled');
+  });
+
+  it('skips a todo somebody else has, and is disabled where that leaves none', () => {
+    const theirs = { ...todo('A'), assignee: { kind: 'person', id: 'p2', name: 'Theo' } };
+    const only = renderToStaticMarkup(<FocusButton shape={shape({ before: [theirs], toGo: 1 })} listKey="FERN" ownerName="Mary" />);
+    const then = renderToStaticMarkup(<FocusButton shape={shape({ before: [theirs, todo('B')], toGo: 2 })} listKey="FERN" ownerName="Mary" />);
+
+    expect(only).toContain('<button type="button" class="peck-focus-button" disabled="">Focus');
+    expect(then).toContain('href="/peck/lists/FERN/focus"');
   });
 
   it('is disabled and says why, with nothing above the line', () => {
     const markup = renderToStaticMarkup(<FocusButton shape={shape()} listKey="FERN" />);
 
     expect(markup).toContain('<button type="button" class="peck-focus-button" disabled="">Focus');
-    expect(markup).toContain('nothing is above the line');
+    expect(markup).toContain('nothing above the line is yours to do');
   });
 });
 

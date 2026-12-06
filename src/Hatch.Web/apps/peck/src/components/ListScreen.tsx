@@ -14,12 +14,13 @@ import { CSS } from '@dnd-kit/utilities';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { keep } from '../keep';
+import { topTodo } from '../lib/focusTodo';
 import { myInbox } from '../lib/inbox';
 import { shapeList, type ListShape } from '../lib/listShape';
 import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
 import { LINE_ID, rankDrop } from '../lib/rankDrop';
-import { todoPath } from '../lib/route';
+import { focusPath } from '../lib/route';
 import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
@@ -254,23 +255,24 @@ export function ListBody(props: ListBodyProps) {
 }
 
 /**
- * Opens the top todo above the person's line - what Focus does until HA-2997
- * gives it a page of its own. Disabled, and saying why to a screen reader,
- * where nothing stands above the line.
+ * Opens Focus on the list's top todo: the first above the person's line that is
+ * theirs or nobody's. The link is the bare address, which finds that todo again
+ * each time it is drawn. Disabled, and saying why to a screen reader, where
+ * there is none.
  */
-export function FocusButton({ shape, listKey }: { shape: ListShape; listKey: string }) {
-  const top = shape.before[0];
+export function FocusButton({ shape, listKey, ownerName }: { shape: ListShape; listKey: string; ownerName?: string }) {
+  const top = topTodo(shape, ownerName);
 
   if (!top) {
     return (
       <button type="button" className="peck-focus-button" disabled>
         Focus
-        <span className="peck-sr-only"> — nothing is above the line.</span>
+        <span className="peck-sr-only"> — nothing above the line is yours to do.</span>
       </button>
     );
   }
 
-  const href = todoPath(listKey, top.key);
+  const href = focusPath(listKey);
   return (
     <a
       className="peck-focus-button"
@@ -376,7 +378,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
         {state.kind === 'found' && (
           <ListPeople listKey={state.list.full.key} members={state.list.full.members} ownerName={ownerName} isOwner={state.list.myRole === 'owner'} />
         )}
-        {shape && <FocusButton shape={shape} listKey={listKey} />}
+        {shape && <FocusButton shape={shape} listKey={listKey} ownerName={ownerName} />}
       </header>
       <StatusStrip />
       <main className="peck-page peck-list-page">

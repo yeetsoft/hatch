@@ -5,8 +5,8 @@ import { AVATAR_PALETTE, avatarColorFor } from './avatarColor';
 
 const css = readFileSync(new URL('../peck.css', import.meta.url), 'utf8');
 
-/** Every value `--accent` is given, in every block of the stylesheet. */
-const accents = [...css.matchAll(/--accent\s*:\s*(#[0-9a-f]{3,8})\s*;/gi)].map((match) => match[1].toLowerCase());
+/** Every value `--accent` is given, in every block of the stylesheet - each once, since the night look repeats dark's. */
+const accents = [...new Set([...css.matchAll(/--accent\s*:\s*(#[0-9a-f]{3,8})\s*;/gi)].map((match) => match[1].toLowerCase()))];
 
 describe('avatarColorFor', () => {
   it('finds the accent in both schemes, so the next tests mean something', () => {
