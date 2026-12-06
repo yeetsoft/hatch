@@ -31,6 +31,8 @@ describe('drawField', () => {
     ['askedBy', { name: ' Theo ', personId: null }, 'Theo'],
     ['source', { kind: 'meeting', quote: ' We said so ', link: null }, 'We said so'],
     ['source', { kind: 'email', quote: null, link: null }, 'email'],
+    ['source', { kind: 'meeting', quote: null, link: null, name: ' Fernhill weekly ' }, 'Fernhill weekly'],
+    ['source', { kind: 'slack', quote: ' Can you? ', link: null, name: ' #support ' }, '#support: Can you?'],
     ['state', 'open', 'Open'],
     ['state', 'done', 'Done'],
     ['state', 'dropped', 'Dropped'],

@@ -103,7 +103,7 @@ describe('<TodoBody>', () => {
   it('says who asked, where from, and the day, with the quote set beneath', () => {
     const markup = body({
       askedBy: { name: 'Theo', personId: null },
-      source: { kind: 'slack', quote: 'could you look at this?', link: null },
+      source: { kind: 'slack', quote: 'could you look at this?', link: null, name: null },
     });
 
     expect(markup).toContain('Theo');
@@ -112,11 +112,19 @@ describe('<TodoBody>', () => {
     expect(markup).toContain('could you look at this?</textarea>');
   });
 
+  it('shows the sentence for a named meeting or channel', () => {
+    const meeting = body({ source: { kind: 'meeting', quote: null, link: null, name: 'Fernhill weekly' } });
+    expect(meeting).toContain('From Fernhill weekly');
+
+    const slack = body({ source: { kind: 'slack', quote: null, link: null, name: '#support' } });
+    expect(slack).toContain('From #support on Slack');
+  });
+
   it('links a web source so it opens in the browser, and never a link that is not http or https', () => {
-    const web = body({ source: { kind: 'email', quote: null, link: 'https://example.test/mail/1' } });
+    const web = body({ source: { kind: 'email', quote: null, link: 'https://example.test/mail/1', name: null } });
     expect(web).toContain('<a href="https://example.test/mail/1" target="_blank" rel="noopener noreferrer">');
 
-    const other = body({ source: { kind: 'other', quote: null, link: 'javascript:alert(1)' } });
+    const other = body({ source: { kind: 'other', quote: null, link: 'javascript:alert(1)', name: null } });
     expect(other).not.toContain('href="javascript:');
   });
 

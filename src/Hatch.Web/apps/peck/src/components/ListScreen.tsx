@@ -27,6 +27,7 @@ import { useShownList } from '../lib/useShownList';
 import { useShownLists } from '../lib/useShownLists';
 import { useStanding } from '../lib/useStanding';
 import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
+import { CaptureBar } from './CaptureBar';
 import { Fold } from './Fold';
 import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
@@ -295,7 +296,8 @@ export function FocusButton({ shape, listKey, ownerName }: { shape: ListShape; l
  * folded under them. Ticking a todo’s egg marks it done and offers Undo for a
  * few seconds; a filled egg in the fold takes a tick back. Drawn the same with
  * no signal, from whatever `keep` has kept; the
- * strip from `StatusStrip` sits under the masthead whichever it is.
+ * strip from `StatusStrip` sits under the masthead whichever it is. Once the
+ * list is on the phone, the capture bar is fixed to the foot, and adds a todo.
  */
 export function ListScreen({ listKey }: { listKey: string }) {
   /* A row is lifted, or has just been dropped and is being kept: the list shown stays as it was. */
@@ -402,7 +404,8 @@ export function ListScreen({ listKey }: { listKey: string }) {
           />
         )}
       </main>
-      <UndoBar what={offer?.what} title={offer?.title ?? null} onUndo={undo} />
+      <UndoBar withCaptureBar={found !== null} what={offer?.what} title={offer?.title ?? null} onUndo={undo} />
+      {found && <CaptureBar listKey={found.key} />}
     </>
   );
 }
