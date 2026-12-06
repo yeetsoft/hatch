@@ -602,7 +602,12 @@ such todo, Focus says so in a sentence and links back to the list, and
 
 From the top, the screen shows a close button and the word **Focus**; who asked
 and where it came from, with the day, saying only what the todo has; the title;
-and the quote, where the todo has one. Under **Progress** it lists the todo's
+and the quote, where the todo has one. Under the quote is the clock card, for an
+open todo: this sitting as `18:42` in large type (`1:02:05` from the first hour),
+with a line under it saying `this sitting · 41 min on it in all`, which is every
+minute counted on the todo, by anyone. At the right of the card is **Pause**.
+Pressing it stops the clock and the button reads **Resume**; **Resume** starts
+it again, and the time of the pause is left out of the sitting. Under **Progress** it lists the todo's
 comments, oldest first, each with its time, and its day when that is not today.
 
 **What moved?** and **Log** add a note. A note is a comment on the todo, the same
@@ -671,6 +676,15 @@ no signal, and the [strip](#the-strip-under-the-masthead) stays under the top. I
 
 The clock counts each minute of a person's once, however many devices ran it, and the first stretch to arrive keeps it. Focus left
 running on a phone while you work on another device counts those minutes one time, and a piece shorter than ten seconds is not counted.
+
+The clock starts when Focus opens on an open todo, and nothing is sent yet: the phone keeps the start time, and the clock is read
+from it, so locking the phone or using another app does not stop it. It stops, and the time is queued like any other change, on
+**Pause**, **Close**, **Done**, **Not now**, **Next**, **Drop**, **Hand off** and signing out. The next todo starts a clock of its
+own. **Split** does not stop it. Leaving the app does not stop it either: opening Peck at `/peck/` with a clock still running goes
+straight back to Focus on that todo, once each time Peck is opened, with the time right.
+
+A todo closed from somewhere else stops the clock at the time it was closed. A clock with no signal runs and is counted the same,
+and is sent when the signal comes back. Pausing and then reloading starts a fresh sitting, since only a running clock is kept.
 
 ## Install it
 
