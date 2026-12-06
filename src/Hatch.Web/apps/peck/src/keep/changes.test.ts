@@ -88,7 +88,7 @@ describe('each kind of change', () => {
         const todo = await shown(keep, 'AAA-1');
         return [todo.askedBy, todo.source];
       },
-      [{ name: 'Ada', personId: null }, { kind: 'email', quote: 'please', link: null }],
+      [{ name: 'Ada', personId: null }, { kind: 'email', quote: 'please', link: null, name: null }],
     ],
     [
       'done',

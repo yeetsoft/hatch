@@ -47,7 +47,7 @@ export type TodoFull = {
   state: 'open' | 'done' | 'dropped';
   inInbox: boolean;
   askedBy: { name: string; personId: string | null } | null;
-  source: { kind: string; quote: string | null; link: string | null } | null;
+  source: { kind: string; quote: string | null; link: string | null; name: string | null } | null;
   dueAt: string | null;
   assignee: { kind: string; id: string; name: string } | null;
   createdAt: string;
