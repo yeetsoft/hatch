@@ -43,6 +43,9 @@ public class PeckNewVersionTests(ITestOutputHelper output)
 
     private const string DeepLink = "/peck/lists/FERN";
 
+    /// <summary>The egg mark: on the masthead of every route (HA-3022's list route included), so a build that only cares that something drew can wait for it.</summary>
+    private const string AnyMasthead = ".peck-mark";
+
     /// <summary>
     /// Runs in every document of Peck, before its own script: notes that the
     /// document began, and when something was first drawn into its root. A page
@@ -165,7 +168,7 @@ public class PeckNewVersionTests(ITestOutputHelper output)
 
             // The page the worker draws, at an address that is not the root: the address is what a switch keeps.
             await harness.GoToAsync(deadline, DeepLink);
-            await harness.WaitForVisibleAsync(deadline, Heading);
+            await harness.WaitForVisibleAsync(deadline, AnyMasthead);
             await UntilAsync(harness.Page!, deadline, "waiting for the worker to control the page and keep its files", WorkerHasKeptItsFilesScript);
 
             var first = await harness.EvaluateAsync<System.Text.Json.JsonElement>(deadline, "reading the first build", WhatIsRunningScript);
@@ -189,7 +192,7 @@ public class PeckNewVersionTests(ITestOutputHelper output)
             // Peck goes to the background with nothing busy: the waiting version takes over and the page reloads.
             await harness.EvaluateAsync<object?>(deadline, "going to the background", GoToTheBackgroundScript);
             await UntilAsync(harness.Page!, deadline, "waiting for the second build to take over", IsBuildScript, "2");
-            await harness.WaitForVisibleAsync(deadline, Heading);
+            await harness.WaitForVisibleAsync(deadline, AnyMasthead);
 
             var second = await harness.EvaluateAsync<System.Text.Json.JsonElement>(deadline, "reading the second build", WhatIsRunningScript);
             output.WriteLine($"after: {second}");
@@ -212,7 +215,7 @@ public class PeckNewVersionTests(ITestOutputHelper output)
             tab.SetDefaultNavigationTimeout(0);
             tab.PageError += (_, message) => output.WriteLine($"page error: {message}");
             await deadline.BoundAsync("opening Peck with a version waiting", () => tab.GotoAsync(DeepLink));
-            await deadline.BoundAsync("waiting for the first screen", () => tab.Locator(Heading).First.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
+            await deadline.BoundAsync("waiting for the first screen", () => tab.Locator(AnyMasthead).First.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
             try
             {
                 await UntilAsync(tab, deadline, "waiting for the third build to take over", IsBuildScript, "3");

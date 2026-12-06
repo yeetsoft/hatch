@@ -1,0 +1,70 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { ShownTodo } from '../keep';
+import { avatarColorFor } from '../lib/avatarColor';
+import { TodoRow } from './TodoRow';
+
+const now = new Date('2026-12-05T12:00:00Z');
+
+const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
+  key: 'AAA-1',
+  title: 'Buy seed',
+  state: 'open',
+  inInbox: false,
+  askedBy: null,
+  source: null,
+  dueAt: null,
+  assignee: null,
+  createdAt: '2026-12-05T11:00:00Z',
+  closedAt: null,
+  linkedTicket: null,
+  comments: [],
+  events: [],
+  ...overrides,
+});
+
+describe('<TodoRow>', () => {
+  it('shows the title and its age', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo()} now={now} />);
+
+    expect(markup).toContain('<p class="peck-row-title">Buy seed</p>');
+    expect(markup).toContain('1h');
+  });
+
+  it('shows no avatar where nobody asked', () => {
+    expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} />)).not.toContain('peck-avatar');
+  });
+
+  it('shows an avatar with the name beside it, in the name’s own colour, where somebody asked', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ askedBy: { name: 'Theo', personId: null } })} now={now} />);
+
+    expect(markup).toContain('<span class="peck-avatar-name">Theo</span>');
+    expect(markup).toContain(`background:${avatarColorFor('Theo')}`);
+  });
+
+  it('shows a source mark, named for its kind, only where the todo has one', () => {
+    const none = renderToStaticMarkup(<TodoRow todo={todo()} now={now} />);
+    expect(none).not.toContain('peck-row-source');
+
+    const withSource = renderToStaticMarkup(<TodoRow todo={todo({ source: { kind: 'slack', quote: null, link: null } })} now={now} />);
+    expect(withSource).toContain('role="img" aria-label="From Slack"');
+  });
+
+  it('shows the comment count only above zero', () => {
+    expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} />)).not.toContain('peck-row-comments');
+
+    const one = renderToStaticMarkup(
+      <TodoRow todo={todo({ comments: [{ id: 1, author: 'Mary', body: 'hi', kind: 'comment', createdAt: now.toISOString() }] })} now={now} />,
+    );
+    expect(one).toContain('peck-row-comments');
+    expect(one).toContain('>1<');
+  });
+
+  it('says whose it is when it is not the owner’s', () => {
+    const someone = todo({ assignee: { kind: 'person', id: 'p1', name: 'Theo' } });
+
+    expect(renderToStaticMarkup(<TodoRow todo={someone} now={now} ownerName="Mary" />)).toContain('<p class="peck-row-has-it">Theo has it</p>');
+    expect(renderToStaticMarkup(<TodoRow todo={someone} now={now} ownerName="Theo" />)).not.toContain('has it');
+    expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} ownerName="Mary" />)).not.toContain('has it');
+  });
+});

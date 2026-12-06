@@ -3,20 +3,34 @@ import { useEffect, useState } from 'react';
 // component styles with it.
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
+import { ListScreen } from './components/ListScreen';
 import { PeckMark } from './components/PeckMark';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
-import { readMe, keep, type PeckMe } from './keep';
+import { readMe, keep, type PeckMe, type ShownList } from './keep';
 import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
 import { leaveIfNothingKept } from './lib/leaveIfNothingKept';
+import { routeOf } from './lib/route';
 import { settleSignedOut } from './lib/settleSignedOut';
 import { useSession } from './lib/useSession';
 import { useStranger } from './lib/useStranger';
 
 export function App() {
   const [me, setMe] = useState<PeckMe>({ kind: 'loading' });
+  const [lists, setLists] = useState<ShownList[]>([]);
   const marker = useSession();
   const stranger = useStranger();
+  const route = routeOf(location.pathname);
+
+  useEffect(() => {
+    let live = true;
+    void keep.shownLists().then((found) => {
+      if (live) setLists(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -47,6 +61,12 @@ export function App() {
       live = false;
     };
   }, [marker]);
+
+  // The list screen draws whatever `me` is, offline included: a key kept on the phone needs no sign-in to read.
+  // Signing out and another person's lists still take the plain page and the stranger block, whichever route this is.
+  if (route.kind === 'list' && marker === 'none' && !stranger) {
+    return <ListScreen listKey={route.key} />;
+  }
 
   return (
     <>
@@ -91,8 +111,20 @@ export function App() {
             <h2 className="peck-headline">This Hatch has Peck.</h2>
             <p className="peck-label">Your lists</p>
             <section className="peck-card">
-              <p>Nothing is here yet.</p>
-              <p className="peck-muted">Lists and todos will show up here as Peck grows.</p>
+              {lists.length === 0 ? (
+                <>
+                  <p>Nothing is here yet.</p>
+                  <p className="peck-muted">Lists and todos will show up here as Peck grows.</p>
+                </>
+              ) : (
+                <ul className="peck-home-lists">
+                  {lists.map((list) => (
+                    <li key={list.key}>
+                      <a href={`/peck/lists/${list.key}`}>{list.full.name}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
             <a className="peck-button" href="/docs/peck">
               See what's next for Peck

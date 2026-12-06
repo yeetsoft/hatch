@@ -452,6 +452,14 @@ export function createKeep(deps: KeepDeps) {
     /** Every list as a screen shows it. */
     shownLists,
     shownList,
+    /**
+     * Whose database this is, once a first refresh has written it; undefined
+     * before. A row's "{name} has it" compares an assignee's name against this
+     * one's, by name rather than id: the phone holds no person id of its own
+     * for `readMe` to compare, only this owner row. Two members sharing a name
+     * would read as the same person; nothing here tells them apart.
+     */
+    owner: async (): Promise<Owner | undefined> => (stranger ? undefined : (await db()).readMeta('owner')),
     change,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
