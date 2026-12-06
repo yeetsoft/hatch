@@ -816,6 +816,45 @@ a.peck-ticket-card-key {
   font-size: 1.25rem;
 }
 
+/* Above the list, while the inbox holds anything: the count on an accent
+   tile, "To sort", and the Sort button. Gone whole with an empty inbox. */
+.peck-inbox-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--accent-wash);
+  border-radius: 1rem;
+}
+
+.peck-inbox-banner-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.375rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 0.5rem;
+  font-weight: 700;
+}
+
+.peck-inbox-banner-text {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.peck-inbox-banner-button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+}
+
 .peck-list-section {
   margin: 0 0 1.5rem;
 }
@@ -1369,6 +1408,85 @@ a.peck-ticket-card-key {
 }
 
 .peck-focus-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Sort (HA-3027): one inbox todo at a time, its card, the four choices and
+   Skip, with room at the foot for the undo bar. */
+.peck-sort-page {
+  padding-top: 1rem;
+  padding-bottom: 6rem;
+}
+
+.peck-sort-progress {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+.peck-sort-title {
+  margin: 0 0 0.5rem;
+  font-weight: 800;
+  font-size: 1.375rem;
+}
+
+.peck-sort-title:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.peck-sort-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-sort-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-sort-quote {
+  overflow-wrap: anywhere;
+  font-style: italic;
+}
+
+.peck-sort-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.peck-sort-choice {
+  flex: 1 1 calc(50% - 0.375rem);
+  min-height: 2.75rem;
+  text-align: center;
+}
+
+.peck-sort-skip {
+  display: block;
+  margin: 1.25rem auto 0;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  font-family: var(--heading);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.peck-sort-skip:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }

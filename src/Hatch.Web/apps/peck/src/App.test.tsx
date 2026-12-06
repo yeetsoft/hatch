@@ -41,6 +41,9 @@ vi.mock('./components/ListScreen', () => ({ ListScreen: ({ listKey }: { listKey:
 // The todo page is HA-3028's own, read the same way; this hook has no `useState`/`useSyncExternalStore` stand-in
 // above, so it is mocked whole, computing the real route fresh from `location` each time it is asked.
 vi.mock('./components/TodoPage', () => ({ TodoPage: ({ list, todoRef }: { list: string; todoRef: string }) => `the todo page for ${list}/${todoRef}` }));
+
+// Sort is HA-3027's own, read the same way.
+vi.mock('./components/SortScreen', () => ({ SortScreen: ({ listKey }: { listKey: string }) => `the sort screen for ${listKey}` }));
 vi.mock('./lib/useRoute', async () => {
   const { routeOf } = await import('./lib/route');
   return { useRoute: () => routeOf(location.pathname) };
@@ -255,5 +258,39 @@ describe('<App> on a todo route', () => {
 
     expect(html).toContain('the stranger block');
     expect(html).not.toContain('the todo page');
+  });
+});
+
+describe('<App> on a sort route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the sort screen, whatever `me` is, where there is no marker and no stranger', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/lists/FERN/sort';
+
+    expect(markup()).toBe('the sort screen for FERN');
+  });
+
+  it('keeps the plain signed-out page on a sort route once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/lists/FERN/sort';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the sort screen');
+  });
+
+  it('keeps the stranger block on a sort route', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/lists/FERN/sort';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the sort screen');
   });
 });

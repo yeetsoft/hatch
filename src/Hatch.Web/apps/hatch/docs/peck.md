@@ -75,6 +75,55 @@ when the ask was made and moving while the screen stays open. An empty section
 says so in a few words, and a list with no placed, open todo says once that
 the list is clear, in place of the two sections.
 
+### The inbox and Sort
+
+A new ask lands in the **inbox**: nobody has placed it in the rank yet, so
+writing one down never waits on deciding where it goes. A todo is in your
+inbox while it is unplaced and is yours or nobody's; one given to somebody
+else leaves it for theirs. The inbox is meant to reach zero. The list is
+not: it is fine for the list to stay full for days, as long as nothing new
+is waiting to be placed.
+
+While your inbox holds anything, a banner sits above the list: the count on
+an orange tile, **To sort**, and a **Sort** button. It says nothing of how
+long the list is - only the inbox nags. With an empty inbox there is no
+banner.
+
+**Sort** opens at `/peck/lists/{list key}/sort`, its own address, so the
+phone's own Back leaves it for the list. It shows your inbox one todo at a
+time, oldest first: the title, who asked, where it came from with the
+quote, and how old it is, with a line above saying how far along you are,
+as `2 of 5`. Under the todo are four buttons, each at least 44 pixels tall
+and reachable by keyboard:
+
+- **Today** places it just above your line.
+- **Later** places it just below your line.
+- **Give to someone** asks which of the list's other people. The todo
+  becomes theirs, stays unplaced, and leaves your inbox for theirs. Not
+  offered in a list with nobody else in it.
+- **Drop** marks it dropped, no question asked.
+
+Each choice is sent through the same queue as any other change in Peck, so
+Sort works the same with no signal. It waits a few seconds before it is
+sent, so a bar at the foot offers **Undo**, the same as a tick does; making
+another choice, or leaving Sort, sends the one before it at once. A todo
+sent several times the same way in one walk - Today, say, twice in a row -
+keeps the order you sorted them in: the first one stands first.
+
+**Skip** leaves a todo in the inbox and moves on to the next; it comes back
+once everybody else in this walk is through. **Undo** takes the last choice
+back and shows that todo again. A todo that lands in your inbox while Sort
+is open - caught, or given to you by somebody else - joins the end of the
+walk.
+
+Once you reach the last one, Sort says the inbox is clear, with a button
+back to the list. Leaving partway - Back, or a link elsewhere - keeps every
+choice you made so far.
+
+When the next todo shows, the focus moves to its title, and a screen reader
+hears how far along you are. Sort holds at 390 pixels wide, in light and in
+dark, the same as the list does.
+
 ### Waiting on Hatch
 
 A todo that waits on a ticket is not yet yours to do, so it steps out of the
