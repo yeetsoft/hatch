@@ -57,7 +57,8 @@ const unknownTodo = (key: string) => new Error(`The phone holds no todo ${key}.`
 /**
  * Each field with what it held on screen, so Hatch can tell that somebody else
  * has changed it since. A todo made here has nothing Hatch could hold, and the
- * notes and the specification are not on the phone to be seen: those say nothing.
+ * specification is not on the phone to be seen. The notes are, but nothing on the
+ * phone edits them, so an edit of either says nothing of what was seen.
  */
 function whatWasSeen(fields: EditInput, todo: ShownTodo): EditFields {
   const { title, description, specification, dueAt, askedBy, source, needsTicket } = fields;

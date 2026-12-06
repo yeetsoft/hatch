@@ -75,6 +75,8 @@ export type TodoFull = {
   dueAt: string | null;
   /** A copy kept before this was sent has none: read it as `needsTicket === true`. */
   needsTicket?: boolean;
+  /** The todo's notes, `""` where it has none. A copy kept before this was sent has none: read it as not known, never as empty. */
+  description?: string;
   assignee: { kind: string; id: string; name: string } | null;
   createdAt: string;
   closedAt: string | null;
