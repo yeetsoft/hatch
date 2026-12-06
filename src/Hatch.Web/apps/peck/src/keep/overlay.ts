@@ -89,6 +89,13 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     case 'file':
       replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
       return;
+
+    case 'assign': {
+      const { assignee } = change;
+      const member = assignee && shown.members.find((one) => one.personId === assignee.id);
+      replace(shown, { ...todo, assignee: assignee ? { kind: assignee.kind, id: assignee.id, name: member?.name ?? '' } : null });
+      return;
+    }
   }
 }
 

@@ -8,6 +8,7 @@ import { clashHeading } from '../lib/clashWords';
 import type { Titles } from '../lib/describeChange';
 import { drawField } from '../lib/fieldValue';
 import { formatTime } from '../lib/formatTime';
+import { narrowTo } from '../lib/needsYou';
 
 export type ClashActions = {
   decide(asideId: string, field: ClashField, keep: 'mine' | 'theirs'): void;
@@ -146,19 +147,23 @@ const actions: ClashActions = {
 
 /**
  * What needs the person, asked one question at a time. Read when the sheet
- * opens and again whenever the phone's copy or queue moves under it.
+ * opens and again whenever the phone's copy or queue moves under it. Given the
+ * names a todo goes by, and a field, only the clashes over that field of that
+ * todo: the screen a todo's own page opens from its Needs you.
  */
-export function ClashSheet() {
+export function ClashSheet({ todo, field }: { todo?: readonly string[]; field?: ClashField } = {}) {
   const version = useSyncExternalStore(keep.subscribe, keep.version, () => 0);
   const decided = useSyncExternalStore(keep.subscribeDecision, keep.decided, () => null);
   const [questions, setQuestions] = useState<Question[]>([]);
+  const names = todo?.join('\n');
 
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
         const [aside, shown, kept] = await Promise.all([keep.readAside(), keep.shownLists(), keep.readLists()]);
-        if (live) setQuestions(questionsFrom(aside, titlesOf(shown, kept)));
+        const all = questionsFrom(aside, titlesOf(shown, kept));
+        if (live) setQuestions(names === undefined ? all : narrowTo(all, names.split('\n'), field));
       } catch {
         // The phone's own storage failing is HA-3061's to tell.
       }
@@ -166,7 +171,7 @@ export function ClashSheet() {
     return () => {
       live = false;
     };
-  }, [version]);
+  }, [version, names, field]);
 
   return <ClashQuestions questions={questions} decided={decided} actions={actions} />;
 }

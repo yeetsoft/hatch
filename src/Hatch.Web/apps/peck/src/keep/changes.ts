@@ -35,7 +35,7 @@ export type EditInput = { [K in keyof FieldValues]?: { to: FieldValues[K] } };
 /** The fields of an `edit` as they are kept: with what each held when the person last saw it. A `was` of null held nothing. */
 export type EditFields = { [K in keyof FieldValues]?: { was?: FieldValues[K] | null; to: FieldValues[K] } };
 
-/** The body of the add. Hatch's changes have no assignee edit, so a todo is given to somebody only as it is made. */
+/** The body of the add. Who has a todo after it is made changes by an `assign`, never an `edit`. */
 export type MakeFields = {
   title: string;
   description?: string;
@@ -59,6 +59,8 @@ type Plain =
   /** `after` empty puts the line at the top, so nothing is today. */
   | { kind: 'today'; list: string; after: string }
   | { kind: 'file'; todo: string; project: string; type: string }
+  /** Gives a todo to a person, or to nobody. Not a clashing field: the last write stands, so it says nothing of what it replaced. */
+  | { kind: 'assign'; todo: string; assignee: { kind: 'person'; id: string } | null }
   /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
   | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' };
 
@@ -149,7 +151,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
 }
 
 /** What the latest change to a todo did, for the mark beside it. */
-export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed';
+export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned';
 
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
@@ -177,6 +179,8 @@ export function whatOf(change: OfATodo): What {
       return 'commented';
     case 'file':
       return 'filed';
+    case 'assign':
+      return 'assigned';
   }
 }
 

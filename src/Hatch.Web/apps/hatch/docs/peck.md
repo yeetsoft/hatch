@@ -177,17 +177,36 @@ arrives, the page shows it and the address changes to match, without losing
 your place.
 
 Under the bar - **Back**, the list's name and the todo's key, in IBM Plex
-Mono - are the egg and the title, then one row for each field:
+Mono - are the egg and the title, then one row for each field. Every field
+changes where it stands: tap it, change it, and the change shows at once.
+There is no **Save** button and no edit mode, and each save is one change to
+one field, kept on the phone and sent as the others are, so it works the same
+with no signal. Each control is at least 44 pixels tall, has a name a screen
+reader says, works by keyboard, and gives the focus back to itself when its
+sheet or picker shuts.
 
-- **Asked by.** The avatar and name, where the ask came from (a meeting,
-  Slack, email or elsewhere), and the day it was asked. Where there is a
-  quote, it sits beneath, set as a quote; where there is a link, it opens in
-  the browser. With neither who asked nor where from, it says so.
-- **Due.** The date, or **No date**. A date that has passed says **Overdue**
-  in words, not by colour alone, unless the todo is done or dropped - closed
-  work is never overdue.
-- **Who does it.** **You** for you, a name for anyone else, **Nobody yet**
-  for a todo nobody has.
+- **Title.** Tap it to edit it in place. **Enter**, or leaving the field,
+  saves it; **Escape** puts the old title back. A title with nothing in it is
+  refused with a sentence and nothing is saved; leaving the field empty puts
+  the old title back.
+- **Asked by.** The avatar and name, and the day it was added. Tap it for the
+  names this list has heard from, the most recent first, with a box to type a
+  new one. **Nobody** clears it. With nobody, it says so.
+- **Where it came from.** Pick meeting, Slack, email or elsewhere, or **None**;
+  edit the quote and the link, each saved on leaving it. A link that does not
+  start with http:// or https:// is refused with a sentence. A saved link opens
+  in the browser. A quote or a link with no kind is kept as elsewhere.
+- **Due.** The date, or **No date**. Tap it for the phone's own date picker;
+  **Clear** takes the date off. A date that has passed says **Overdue** in
+  words, not by colour alone, unless the todo is done or dropped - closed work
+  is never overdue.
+- **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
+  a todo nobody has. Tap it for the list's people, and **Nobody**.
+
+A field that somebody else changed too, while you were away, says **Needs you**
+in words beside its name. Tap it for the question about that field alone; the
+other fields go on working. Who does it never says it: the last change made
+stands.
 
 **Talk** lists every comment, oldest first, each with who wrote it, when, and
 its text as markdown, sanitized the same way a comment on the board is.
@@ -425,13 +444,13 @@ read it, until somebody signs out of Peck on it.
 
 A change is saved on the phone the moment it is made, with or without signal,
 and is still there after Peck is closed, the phone restarts or a new version of
-Peck arrives. No screen makes a change yet; sending the queue is covered below.
+Peck arrives. Sending the queue is covered below.
 
 The changes are the ones [Hatch takes as a
 queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
 specification, due date, asker or source; done, dropped and open again; a
-comment; a place in the rank; a move of your today line; and filing a ticket
-from a todo. Peck keeps them in the same database as the lists, in the order
+comment; a place in the rank; a move of your today line; filing a ticket
+from a todo; and giving a todo to somebody, or to nobody. Peck keeps them in the same database as the lists, in the order
 you made them. Each has an id and a time made on the phone, and says what each
 field it changes held when you last saw it.
 
@@ -443,8 +462,8 @@ change to a todo that Hatch no longer sends is kept, and shows nothing.
 - A todo made on the phone has no key until it is sent. It can be listed,
   opened and changed like any other.
 - A ticket filed from a todo is not filed until the change is sent.
-- A todo can be given to somebody only as it is made. The queue has no change
-  of assignee.
+- A todo is given to somebody, or to nobody, by a change of its own. It
+  does not say what it replaced, so it never clashes: the last one made stands.
 - The kept lists hold no notes and no specification. A change to either is kept
   but not shown, and says nothing of what the field held, so Hatch will not
   see that somebody else changed it first.
