@@ -1326,7 +1326,7 @@ through the gate that was supposed to stop it.
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
 `CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`,
 `LeftWholeReason`, `LeftWholeName`, `AskedByName`/`AskedByPersonId`,
-`SourceKind`/`SourceQuote`/`SourceLink` (a todo's alone, all nullable:
+`SourceKind`/`SourceQuote`/`SourceLink`/`SourceName` (a todo's alone, all nullable:
 [who asked and where from](#issue)).
 
 **An issue carries a title level - how far a session may change its title.**
@@ -1412,17 +1412,18 @@ clears their open todos' assignee in the same save, each with an `assignee_chang
 Nothing done to a todo queues a chat message, and a todo carries no playbook, column of its own or
 pull request. See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md).
 
-**A todo says who asked for it and where from.** Five nullable columns, set by the add and the
+**A todo says who asked for it and where from.** Six nullable columns, set by the add and the
 patch through one rule (`TodoOrigin`). `AskedByName` is the name as written (`PersonName.MaxChars`),
 because most people who ask have no login, and `AskedByPersonId` is optional beside it: a live
 person, member of the list or not, whose name is taken where none is given. It is a bare `Guid`,
 never a foreign key, so a person since deleted leaves the name and the read drops the id, and it
 grants nothing - only membership shows a todo. `SourceKind` is `meeting`, `slack`, `email` or
-`other`, and `SourceQuote` (2,000, plain text) and `SourceLink` (500, `http` or `https`) are set
-only beside it. On the wire they are `askedBy`, `{ name, personId }`, and `source`,
-`{ kind, quote, link }`, optional on `IssueDto` and not on the list's cards; a request with nothing
-in either object clears it. A patch naming either on an issue that is not a todo is `400`. A
-change writes `asked_by_changed` or `source_changed`; the add writes neither.
+`other`, and `SourceQuote` (2,000, plain text), `SourceLink` (500, `http` or `https`) and
+`SourceName` (200, plain text - the meeting, channel or thread it came from) are set only beside
+it. On the wire they are `askedBy`, `{ name, personId }`, and `source`,
+`{ kind, quote, link, name }`, optional on `IssueDto` and not on the list's cards; a request with
+nothing in either object clears it. A patch naming either on an issue that is not a todo is `400`.
+A change writes `asked_by_changed` or `source_changed`; the add writes neither.
 
 **A todo can be marked as needing a ticket.** `NeedsTicket` is a non-null boolean column on the todo, false
 by default so every existing row reads false, and it is a todo's alone. On the wire it is `needsTicket`: a
@@ -4364,7 +4365,7 @@ split and as they stand now, written once by the actor `the board` beside the
 `ready_changed`, `due_changed`,
 `asked_by_changed` (who asked for a [todo](#issue) was set, changed or cleared - payload `{ from, to }`,
 each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
-or cleared - payload `{ from, to }`, each side `{ kind, quote, link }` or null),
+or cleared - payload `{ from, to }`, each side `{ kind, quote, link, name }` or null),
 `needs_ticket_changed` (a [todo](#issue) was marked as needing a ticket, or the mark taken off - payload `{ from, to }`,
 each side a boolean),
 `pull_request_changed`,

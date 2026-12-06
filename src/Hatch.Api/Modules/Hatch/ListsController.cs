@@ -572,6 +572,7 @@ public class ListsController(
                 SourceKind = source?.Kind,
                 SourceQuote = source?.Quote,
                 SourceLink = source?.Link,
+                SourceName = source?.Name,
                 CreatedBy = actor,
                 CreatedAt = now,
                 UpdatedAt = now,

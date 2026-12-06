@@ -4,23 +4,30 @@
  * between offers, so a screen reader that is not sent to it still says what
  * appears in it. `title` is the todo just closed; null when nothing is offered.
  * `onPage` is a todo's own page, where the comment bar is fixed to the foot and
- * the offer sits above it instead.
+ * the offer sits above it instead; `withCaptureBar` is a list, where the capture
+ * bar is fixed to the foot and the offer sits above that.
  */
 export function UndoBar({
   title,
   what = "Done",
   onPage = false,
+  withCaptureBar = false,
   onUndo,
 }: {
   title: string | null;
   what?: "Done" | "Dropped";
   onPage?: boolean;
+  withCaptureBar?: boolean;
   onUndo: () => void;
 }) {
   return (
     <div
       className={
-        onPage ? "peck-undo-region peck-undo-region--page" : "peck-undo-region"
+        onPage
+          ? "peck-undo-region peck-undo-region--page"
+          : withCaptureBar
+            ? "peck-undo-region peck-undo-region--capture"
+            : "peck-undo-region"
       }
       role="status"
     >

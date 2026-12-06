@@ -843,6 +843,8 @@ export interface TodoSource {
   quote: string | null;
   /** An http(s) URL, or null. */
   link: string | null;
+  /** The meeting, channel or thread it came from, as typed, or null. */
+  name: string | null;
 }
 
 export interface Issue {

@@ -254,14 +254,16 @@ a member sees the todo. If that person is later deleted, the name stays and the 
 read.
 
 **`source` is where it came from.** Its `kind` is `meeting`, `slack`, `email` or `other`, and is
-required. A `quote` of what was said and a `link` back to it are optional:
+required. A `quote` of what was said, a `link` back to it and a `name` - the meeting, channel or
+thread it came from - are optional:
 
 ```
-{ "source": { "kind": "slack", "quote": "could you look at the gate? it sticks", "link": "https://example.com/thread/12" } }
+{ "source": { "kind": "slack", "quote": "could you look at the gate? it sticks", "link": "https://example.com/thread/12", "name": "#support" } }
 ```
 
-The quote is plain text, kept as typed, with the space at either end trimmed. The link is an `http` or
-`https` address. A name is at most 240 characters, a quote 2,000 and a link 500.
+The quote and the name are plain text, kept as typed, with the space at either end trimmed. The link
+is an `http` or `https` address. An `askedBy` name is at most 240 characters, a `source` quote 2,000,
+a link 500 and a name 200.
 
 Send either one when the todo is added, or later with `PATCH /api/issues/{key}`. A patch that leaves a
 field out leaves it alone. **To clear one, send it with nothing in it**: `{ "askedBy": {} }`, or every

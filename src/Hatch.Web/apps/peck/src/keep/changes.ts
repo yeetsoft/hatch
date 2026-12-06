@@ -17,7 +17,7 @@ export const MOST_NEIGHBOURS = 5;
 export type AskedByValue = { name?: string; personId?: string | null };
 
 /** Where a todo's ask came from, as it is sent. `{}` clears it. */
-export type SourceValue = { kind?: string; quote?: string | null; link?: string | null };
+export type SourceValue = { kind?: string; quote?: string | null; link?: string | null; name?: string | null };
 
 /** What each field of an `edit` becomes. Hatch refuses a null: an empty text or `{}` clears a field. */
 export type FieldValues = {
