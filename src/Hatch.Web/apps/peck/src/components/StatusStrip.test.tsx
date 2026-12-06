@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Standing } from '../lib/standing';
 import { Sheet } from './Sheet';
-import { NeedsYouBody, NoSignalBody, SendingBody, SheetBody, StatusStrip, Strip } from './StatusStrip';
+import { NeedsYouBody, NoSignalBody, SendingBody, SheetBody, SignedOutBody, StatusStrip, Strip } from './StatusStrip';
 import { NO_DETAIL, sheetTitle, stateSentence, stripText, stripWords, type StripDetail } from '../lib/stripWords';
 
 /** The words in some markup, with no tags and the entities read back. */
@@ -19,6 +19,10 @@ const words = (markup: string) =>
 
 const render = (node: Parameters<typeof renderToStaticMarkup>[0]) => words(renderToStaticMarkup(node));
 
+// The sign-in link carries where the person is.
+vi.stubGlobal('location', { pathname: '/peck/lists/FERN', search: '' });
+
+const signedOut = (waiting: number) => ({ kind: 'signed-out', waiting }) as const;
 const noSignal = (saved: number) => ({ kind: 'no-signal', saved }) as const;
 const sending = (sent: number, of: number) => ({ kind: 'sending', sent, of }) as const;
 const needsYou = (aside: number, sent = 0, of = 0) => ({ kind: 'needs-you', aside, sent, of }) as const;
@@ -32,6 +36,9 @@ describe('<Strip>', () => {
     [noSignal(6), 'No signal. Everything still works. 6 saved'],
     [noSignal(1), 'No signal. Everything still works. 1 saved'],
     [noSignal(0), 'No signal. Everything still works.'],
+    [signedOut(6), 'Signal is back. Sign in to send. 6 waiting'],
+    [signedOut(1), 'Signal is back. Sign in to send. 1 waiting'],
+    [signedOut(0), 'Signal is back. Sign in to catch up.'],
     [sending(4, 6), 'Back online. Sending. 4 of 6'],
     [sending(1, 1), 'Back online. Sending. 1 of 1'],
     [needsYou(1), 'One needs you.'],
@@ -47,6 +54,8 @@ describe('<Strip>', () => {
     [{ kind: 'clear' } as Standing, '', null],
     [noSignal(6), 'No signal. Everything still works.', '6 saved'],
     [noSignal(0), 'No signal. Everything still works.', null],
+    [signedOut(6), 'Signal is back. Sign in to send.', '6 waiting'],
+    [signedOut(0), 'Signal is back. Sign in to catch up.', null],
     [sending(4, 6), 'Back online. Sending.', '4 of 6'],
     [needsYou(1), 'One needs you.', null],
     [needsYou(1, 5, 6), 'Sent 5 of 6. One needs you.', '5 of 6'],
@@ -58,6 +67,7 @@ describe('<Strip>', () => {
     const markup = renderToStaticMarkup(<Strip standing={noSignal(2)} />);
 
     expect(markup).toMatch(/^<button type="button" class="peck-strip peck-strip--no-signal" aria-haspopup="dialog">/);
+    expect(renderToStaticMarkup(<Strip standing={signedOut(2)} />)).toContain('peck-strip--signed-out');
     expect(renderToStaticMarkup(<Strip standing={sending(1, 2)} />)).toContain('peck-strip--sending');
     expect(renderToStaticMarkup(<Strip standing={needsYou(1)} />)).toContain('peck-strip--needs-you');
   });
@@ -96,6 +106,8 @@ describe('what a screen reader is told', () => {
   it.each([
     [{ kind: 'clear' } as Standing, ''],
     [noSignal(6), 'No signal. Everything still works.'],
+    [signedOut(6), 'Signal is back. Sign in to send.'],
+    [signedOut(0), 'Signal is back. Sign in to catch up.'],
     [sending(4, 6), 'Back online. Sending.'],
     [needsYou(3, 5, 6), 'Something needs you.'],
   ])('says %j as "%s", with no count', (standing, sentence) => {
@@ -114,6 +126,9 @@ describe('the sheets', () => {
 
   it('is titled for its state', () => {
     expect(sheetTitle(noSignal(1))).toBe('Waits for signal');
+    expect(sheetTitle(signedOut(6))).toBe('Sign in to send 6 changes');
+    expect(sheetTitle(signedOut(1))).toBe('Sign in to send 1 change');
+    expect(sheetTitle(signedOut(0))).toBe('Sign in to catch up');
     expect(sheetTitle(sending(1, 2))).toBe('Sending what you did offline');
     expect(sheetTitle(needsYou(1))).toBe('Needs you');
   });
@@ -160,7 +175,26 @@ describe('the sheets', () => {
     expect(render(<NeedsYouBody detail={detail} />)).toBe('Edited 14:05 · Buy milk · Not yours to change');
   });
 
+  it('says the sign-in ran out and that nothing is lost, and offers Sign in and Later', () => {
+    const body = renderToStaticMarkup(<SignedOutBody waiting={6} />);
+
+    expect(render(<SignedOutBody waiting={6} />)).toBe(
+      'Your Hatch sign-in ran out while you were away. Nothing is lost. The changes stay on this phone until you sign in. Sign in Later',
+    );
+    // Sign in is a link to Hatch's page that carries where the person was; Later is a button.
+    expect(body).toContain('<a class="peck-button" href="/auth/?r=%2Fpeck%2Flists%2FFERN">Sign in</a>');
+    expect(body).toContain('<button type="button" class="peck-button peck-button--quiet">Later</button>');
+  });
+
+  it('says there is nothing to send where nothing waits', () => {
+    const text = render(<SignedOutBody waiting={0} />);
+
+    expect(text).toContain('Nothing is lost.');
+    expect(text).not.toContain('The changes stay');
+  });
+
   it('picks the body for the state, and none for none', () => {
+    expect(render(<SheetBody standing={signedOut(6)} detail={detail} />)).toContain('Nothing is lost.');
     expect(render(<SheetBody standing={noSignal(1)} detail={detail} />)).toContain('Filing tickets');
     expect(render(<SheetBody standing={sending(1, 2)} detail={detail} />)).toContain('1 of 2 sent');
     expect(render(<SheetBody standing={needsYou(1)} detail={detail} />)).toContain('Not yours to change');

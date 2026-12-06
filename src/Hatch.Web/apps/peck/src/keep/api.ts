@@ -1,4 +1,4 @@
-import type { Failure } from './types';
+import type { Failure, Owner } from './types';
 
 /** Why a call did not bring an answer back. Never `storage`: that one is the database's. */
 export type CallFailure = Exclude<Failure, 'storage'>;
@@ -103,7 +103,21 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return response.headers.has(REVISION);
   }
 
-  return { call, post, signOut };
+  /**
+   * Who Hatch says is at this browser, as the name and kind a database is kept
+   * under. A 204, or a kind of none, is a browser Hatch cannot name: signed out.
+   */
+  async function readOwner(): Promise<{ kind: 'ok'; owner: Owner } | { kind: 'failed'; reason: CallFailure }> {
+    const me = await call<{ kind?: unknown; name?: unknown } | null>('/api/me');
+    if (me.kind === 'failed') return me;
+    if (me.kind !== 'ok' || me.body === null || me.body.kind === 'none') return { kind: 'failed', reason: 'signed-out' };
+    if (typeof me.body.kind !== 'string' || typeof me.body.name !== 'string' || me.body.name === '') {
+      return { kind: 'failed', reason: 'hatch-failing' };
+    }
+    return { kind: 'ok', owner: { kind: me.body.kind, name: me.body.name } };
+  }
+
+  return { call, post, signOut, readOwner };
 }
 
 export type Api = ReturnType<typeof createApi>;

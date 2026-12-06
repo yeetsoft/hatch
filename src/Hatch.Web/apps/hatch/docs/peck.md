@@ -82,20 +82,26 @@ this order, and no strip at all when there is nothing to say:
    found none, or Peck is waiting to try again. It reads "No signal. Everything
    still works." and, when changes are saved on the phone, how many on the
    right: "6 saved". With none waiting there is no count.
-2. **Sending.** Peck is sending what you did offline. It reads "Back online.
+2. **Signed out.** Hatch's sign-in ran out, and there is signal. It reads
+   "Signal is back. Sign in to send." with "6 waiting" on the right. With
+   nothing waiting it reads "Signal is back. Sign in to catch up." and has no
+   count. It shows on the same dark strip as no signal. See [When your sign-in
+   runs out](#when-your-sign-in-runs-out).
+3. **Sending.** Peck is sending what you did offline. It reads "Back online.
    Sending." with "4 of 6" on the right, and a rule under it filled as far as
    it has sent. It shows only after
    Peck has been sending for one second without a break, so a look that finds
    nothing to send never flashes it. While Peck is sending, signal is taken as
    back, so an old failure does not hold the strip on no signal.
-3. **Needs you.** Hatch held back or refused a change, and it waits for you. It
+4. **Needs you.** Hatch held back or refused a change, and it waits for you. It
    reads "One needs you." or "2 need you.", and after a send in this window,
    "Sent 5 of 6. One needs you." with "5 of 6" on the right. After a reload
    there is no send to count, so it says only who needs you, with no count.
 
-Only the window that is sending shows "Back online. Sending." Another window of Peck shows
-the count of changes waiting. Being signed out, Hatch failing, and the phone's
-own storage failing show no strip here.
+With no signal, no signal shows, even if the sign-in has run out too. Only the
+window that is sending shows "Back online. Sending." Another window of Peck shows
+the count of changes waiting. Hatch failing and the phone's own storage failing
+show no strip here.
 
 A tap anywhere on the strip opens a sheet that says more. Escape, the **Close**
 button and a tap outside close it, and an open sheet counts as in use, so a new
@@ -112,6 +118,7 @@ version of Peck waits.
   you made them, each with its time and the todo it is about. Under the list it
   says Peck then catches up on what others changed, how many are sent ("4 of 6
   sent"), and each ticket filed as it is written ("Filed HA-3200").
+- **Sign in to send 6 changes** is the sheet of the signed-out state. See below.
 - **Needs you** lists what Hatch held back, each with why. Choosing what to do
   with each comes next.
 
@@ -257,6 +264,55 @@ leaves what it holds on the phone until it is itself signed out.
 Peck's own worker and the files it has cached are left alone by all of this.
 They hold nothing of the person who signed out, only the shell Peck draws
 before it knows who is there.
+
+## When your sign-in runs out
+
+Your Hatch sign-in can run out while you are away: it lapses, or somebody
+revokes it. Peck takes a 401 from Hatch on any call, and a 403 saying you are
+waiting for approval, as the sign-in having run out. **Nothing is lost.** Peck
+keeps the copy of your lists and every change in the queue, and keeps them for
+as many launches as it takes. Only signing out on the phone, or choosing to
+clear them as described below, removes them.
+
+While you are signed out:
+
+- Peck does not leave for sign-in on its own when the phone holds a copy of
+  your lists. With no copy yet, there is nothing to keep, and it goes straight
+  to sign in as before.
+- The copy still shows, and a change you make still joins the queue. Nothing is
+  sent and nothing refreshes. Peck asks Hatch once each time it would have
+  looked, to learn when somebody signs in again, even in another window.
+- The strip says "Signal is back. Sign in to send." and the number waiting.
+- The sheet opens by itself once per launch, when the state begins, and after
+  that only when you tap the strip. It is titled "Sign in to send 6 changes"
+  and says your Hatch sign-in ran out while you were away, that nothing is
+  lost, and that the changes stay on the phone until you sign in. **Sign in**
+  goes to Hatch's sign-in page and brings you back to where you were, and the
+  queue goes up. **Later** closes the sheet and leaves the strip.
+
+Opening Peck with signal after your sign-in ran out sends the browser to sign
+in, as it does for anybody who is no longer a User, and the files on the phone
+are left as they were. The signed-out state shows when a call fails in a page
+that is already open, or when Peck is opened with no signal and signal then
+comes back. With the wall off Hatch never refuses, so this state never shows.
+
+### Somebody else signs in
+
+If the person who signs in is not the one the phone's lists belong to, Peck
+shows and sends none of it. Peck compares the name Hatch gives with the one it
+kept, when it opens and again each time signal returns or Peck comes to the
+front. It then says whose lists the phone holds and how many of their changes
+were never sent, and offers two choices:
+
+- **Clear them and carry on** removes those lists and changes from the phone for
+  good, and loads Peck again as the person who signed in.
+- **Sign out so Mary can sign in** (with the name of the first person) signs out
+  of Hatch and touches nothing on the phone. Peck then goes to sign in. If Hatch
+  cannot be told, the choices show again.
+
+No change is ever sent under another person's name. Peck cannot tell two
+people with the same name apart, so it compares the name and the kind of
+sign-in, and no more.
 
 ## Turn it off and on
 

@@ -112,3 +112,16 @@ export type Status = {
   /** Why the last refresh changed nothing; null when it worked. */
   failure: Failure | null;
 };
+
+/**
+ * A phone that holds one person's lists and has met another. Peck shows none of
+ * it and sends none of it until the person chooses what to do (HA-3061).
+ */
+export type Stranger = {
+  /** Whose lists the phone holds. */
+  owner: Owner;
+  /** Who Hatch says is signed in now. */
+  now: Owner;
+  /** Changes of the owner's that were never sent: the queue and what was set aside. */
+  unsent: number;
+};

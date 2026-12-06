@@ -17,6 +17,8 @@ function aKeep() {
     send: idle,
     failure: null as Failure | null,
     storageFails: false,
+    signedOut: false,
+    stranger: false,
   };
   const listeners = new Set<() => void>();
   const keep: StandingKeep = {
@@ -27,6 +29,8 @@ function aKeep() {
     readAside: async () => held.aside,
     sendState: () => held.send,
     status: () => ({ lastTried: null, failure: held.failure }),
+    signedOut: () => held.signedOut,
+    stranger: () => held.stranger,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -127,6 +131,82 @@ describe('the standing', () => {
     await moved();
 
     expect(standing.get()).toEqual({ kind: 'clear' });
+  });
+
+  describe('signed out', () => {
+    it('says so, with how many wait, once Hatch has refused and signal is there', async () => {
+      const { standing, held, moved } = setup();
+      held.changes = [change(1), change(2), change(3)];
+      held.signedOut = true;
+
+      await moved();
+
+      expect(standing.get()).toEqual({ kind: 'signed-out', waiting: 3 });
+    });
+
+    it('says so with a count of none where nothing waits', async () => {
+      const { standing, held, moved } = setup();
+      held.signedOut = true;
+
+      await moved();
+
+      expect(standing.get()).toEqual({ kind: 'signed-out', waiting: 0 });
+    });
+
+    it('gives way to no signal: with no signal, no signal shows', async () => {
+      const { standing, held, moved } = setup({ onLine: false });
+      held.changes = [change(1)];
+      held.signedOut = true;
+
+      await moved();
+
+      expect(standing.get()).toEqual({ kind: 'no-signal', saved: 1 });
+    });
+
+    it('gives way to no signal when the last look failed with none', async () => {
+      const { standing, held, moved } = setup();
+      held.failure = 'no-signal';
+      held.signedOut = true;
+
+      await moved();
+
+      expect(standing.get()).toMatchObject({ kind: 'no-signal' });
+    });
+
+    it('comes before sending and before needs you', async () => {
+      const { standing, held, moved } = setup();
+      held.changes = [change(1)];
+      held.aside = [aside('a', 1)];
+      held.send = { ...idle, state: 'sending', waitingAtStart: 1 };
+      held.signedOut = true;
+
+      await moved(1000);
+
+      expect(standing.get()).toEqual({ kind: 'signed-out', waiting: 1 });
+    });
+
+    it('is nothing again once Hatch names somebody', async () => {
+      const { standing, held, moved } = setup();
+      held.signedOut = true;
+      await moved();
+
+      held.signedOut = false;
+      await moved();
+
+      expect(standing.get()).toEqual({ kind: 'clear' });
+    });
+
+    it('is nothing for a phone that holds another person’s lists, whatever else is true', async () => {
+      const { standing, held, moved } = setup({ onLine: false });
+      held.changes = [change(1)];
+      held.aside = [aside('a', 1)];
+      held.signedOut = true;
+      held.stranger = true;
+
+      await moved();
+
+      expect(standing.get()).toEqual({ kind: 'clear' });
+    });
   });
 
   it('says no signal when the sender is waiting to retry', async () => {

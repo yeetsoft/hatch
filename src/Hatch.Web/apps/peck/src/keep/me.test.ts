@@ -49,18 +49,18 @@ describe('readMe', () => {
     expect(await read()).toEqual({ kind: 'signed-out' });
   });
 
-  it('sends a 401 to sign in, and back to the Peck address it was on', async () => {
+  it('reads a 401 as refused, and leaves the choice of where to go to the page', async () => {
     fetch.mockResolvedValue(answer(401));
 
-    expect(await read()).toEqual({ kind: 'loading' });
-    expect(replace).toHaveBeenCalledExactlyOnceWith('/auth/?r=%2Fpeck%2Flists%2FFERN');
+    expect(await read()).toEqual({ kind: 'refused' });
+    expect(replace).not.toHaveBeenCalled();
   });
 
-  it('sends a person waiting for approval to sign in', async () => {
+  it('reads a person waiting for approval as refused, and does not send them anywhere either', async () => {
     fetch.mockResolvedValue(answer(403, { error: 'pending_approval' }));
 
-    expect(await read()).toEqual({ kind: 'loading' });
-    expect(replace).toHaveBeenCalledOnce();
+    expect(await read()).toEqual({ kind: 'refused' });
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it.each([

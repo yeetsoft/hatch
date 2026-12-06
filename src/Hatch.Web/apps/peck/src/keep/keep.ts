@@ -6,7 +6,7 @@ import { prepare } from './prepare';
 import { createRefresh } from './refresh';
 import { createSend, type Locks } from './send';
 import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
-import type { Failure, KeptList, ShownList, Status } from './types';
+import type { Failure, KeptList, Owner, ShownList, Status, Stranger } from './types';
 import { newId } from './uuid';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
@@ -71,7 +71,7 @@ export function createKeep(deps: KeepDeps) {
   };
 
   const refreshOnce = createRefresh({ api, db, now });
-  const send = createSend({ api, db, now, locks: deps.locks, channel: () => otherWindows(), changed: notify, refresh, wait: deps.wait });
+  const send = createSend({ api, db, now, locks: deps.locks, channel: () => otherWindows(), changed: notify, refresh, wait: deps.wait, guard: allowed });
 
   let status: Status = { lastTried: null, failure: null };
   let version = 0;
@@ -80,6 +80,20 @@ export function createKeep(deps: KeepDeps) {
   function notify() {
     version++;
     for (const listener of [...listeners]) listener();
+  }
+
+  // Hatch refused a call (a 401, or a 403 saying `pending_approval`). It stays set until Hatch names somebody again,
+  // and nothing here clears the phone for it: the copy and the queue wait for the person to sign in.
+  let refused = false;
+  // Whether the person Hatch names now is the one the database was made for, as of the last look.
+  let verified = false;
+  // Set when somebody else signed in to a phone holding another person's lists.
+  let stranger: Stranger | null = null;
+
+  function markRefused(is: boolean) {
+    if (refused === is) return;
+    refused = is;
+    notify();
   }
 
   // Opened once, and not when this is made, so a test or a build step that imports it holds nothing open.
@@ -95,6 +109,8 @@ export function createKeep(deps: KeepDeps) {
   const shown = (row: KeptList, held: Held): ShownList => ({ ...row, full: lay(row.full, held.changes, held.aside, held.owner) });
 
   async function shownLists(): Promise<ShownList[]> {
+    // Another person's lists are not shown to this one.
+    if (stranger) return [];
     const held = await (await db()).readHeld();
     return held.lists.map((row) => shown(row, held));
   }
@@ -109,19 +125,82 @@ export function createKeep(deps: KeepDeps) {
    * a list or a todo the phone does not hold is refused, and nothing is saved.
    */
   async function change(input: ChangeInput): Promise<QueuedChange> {
+    // No change is ever made under another person's name.
+    if (stranger) throw new Error('Peck holds another person’s lists on this phone');
     const added = await (await db()).addChange((held) => ({
       ...prepare(input, held.lists.map((row) => shown(row, held))),
       id: (deps.newId ?? newId)(),
       madeAt: now().getTime(),
     }));
     notify();
-    void send.kick();
+    void kickSend();
     otherWindows()?.postMessage('changed');
     return added;
   }
 
-  const readChanges = async (): Promise<QueuedChange[]> => (await db()).readChanges();
-  const readAside = async (): Promise<Aside[]> => (await (await db()).readHeld()).aside;
+  const readChanges = async (): Promise<QueuedChange[]> => (stranger ? [] : (await db()).readChanges());
+  const readAside = async (): Promise<Aside[]> => (stranger ? [] : (await (await db()).readHeld()).aside);
+
+  /**
+   * Whether it is right to call Hatch with what this phone holds. A phone Hatch
+   * refused is asked once who is there; one whose owner is not who answers sends
+   * nothing and shows nothing, and is held for the person to choose what to do.
+   * A database with no owner yet has nothing to compare, and the first refresh
+   * writes one.
+   */
+  async function allowed(): Promise<boolean> {
+    if (stranger) return false;
+    if (verified && !refused) return true;
+
+    let owner: Owner | undefined;
+    try {
+      owner = await (await db()).readMeta('owner');
+    } catch {
+      // The database failing is `refresh`'s to report.
+      return true;
+    }
+    if (owner === undefined && !refused) return true;
+
+    const me = await api.readOwner();
+    if (me.kind === 'failed') {
+      status = { lastTried: now().getTime(), failure: me.reason };
+      // Not knowing who is there is no reason to send. A refusal is remembered; the rest is tried again.
+      if (me.reason === 'signed-out') markRefused(true);
+      notify();
+      return false;
+    }
+
+    markRefused(false);
+    if (owner === undefined || (owner.kind === me.owner.kind && owner.name === me.owner.name)) {
+      verified = true;
+      return true;
+    }
+
+    await holdStranger(owner, me.owner);
+    return false;
+  }
+
+  async function holdStranger(owner: Owner, current: Owner) {
+    send.halt();
+    let unsent = 0;
+    try {
+      const held = await (await db()).readHeld();
+      unsent = held.changes.length + held.aside.length;
+    } catch {
+      // The count is a courtesy: the choice is offered without it.
+    }
+    stranger = { owner, now: current, unsent };
+    notify();
+  }
+
+  /** Sends what waits, if it is right to, and notes where the sender ended up. */
+  async function kickSend(afterSignal = false): Promise<boolean> {
+    // The sender asks `allowed` itself, holding the lock, so a window that is not sending asks nothing.
+    const went = await (afterSignal ? send.online() : send.kick());
+    // The sender stops at a 401 and settles nothing; that stays set after its next run starts over.
+    if (send.state().state === 'signed-out') markRefused(true);
+    return went;
+  }
 
   /** What signing out now would leave behind, for the sheet to ask about before it does. */
   async function leaving(): Promise<Leaving> {
@@ -211,12 +290,43 @@ export function createKeep(deps: KeepDeps) {
   }
 
   async function refresh(): Promise<Failure | null> {
+    // Nothing refreshes for a phone Hatch refused, or one that holds another person's lists.
+    if (stranger) return status.failure;
+    if (refused) return 'signed-out';
     const outcome = await refreshOnce();
     status = { lastTried: now().getTime(), failure: outcome.kind === 'failed' ? outcome.reason : null };
+    if (outcome.kind === 'failed' && outcome.reason === 'signed-out') markRefused(true);
     if (outcome.kind === 'committed') await askToPersist();
     notify();
     return status.failure;
   }
+
+  /** Clears another person's lists off this phone, for the one who signed in to carry on. False where the database would not go. */
+  async function clearForNewPerson(): Promise<boolean> {
+    send.halt();
+    if (opening) {
+      try {
+        (await opening).close();
+      } catch {
+        // Already failing to open; there is nothing open to close.
+      }
+      opening = null;
+    }
+    try {
+      await clearPeckDatabase(deps.indexedDB);
+    } catch {
+      return false;
+    }
+    otherWindows()?.postMessage('changed');
+    return true;
+  }
+
+  /**
+   * Signs this device out of Hatch and nothing more, so the person whose lists
+   * these are can sign in. The phone's contents stay, and no marker is written:
+   * they are that person's, and waiting for them.
+   */
+  const signOutForOwner = (): Promise<boolean> => api.signOut();
 
   /**
    * Looks now, and again when Peck comes back to the front, signal returns,
@@ -228,36 +338,45 @@ export function createKeep(deps: KeepDeps) {
    */
   function start(page: KeepPage): () => void {
     otherWindows();
+    const go = async (afterSignal: boolean) => {
+      if (await kickSend(afterSignal)) return;
+      // The sender stopped at a refusal or at another person: nothing refreshes either.
+      if (refused || stranger) return;
+      if (await allowed()) await refresh();
+    };
     const look = () => {
       if (readMarker(deps.session) !== 'none') {
         void settleOwed();
         return;
       }
-      void send.kick().then((went) => {
-        if (!went) void refresh();
-      });
+      void go(false);
     };
     const online = () => {
       if (readMarker(deps.session) !== 'none') {
         void settleOwed();
         return;
       }
-      void send.online().then((went) => {
-        if (!went) void refresh();
-      });
+      // Whoever is signed in may have changed while there was no signal.
+      verified = false;
+      void go(true);
     };
     const seen = () => {
       if (page.document.visibilityState === 'visible') look();
     };
+    // Coming to the front is when another window of this browser may have signed in as somebody else.
+    const front = () => {
+      if (page.document.visibilityState === 'visible') verified = false;
+      seen();
+    };
 
     look();
-    page.document.addEventListener('visibilitychange', seen);
+    page.document.addEventListener('visibilitychange', front);
     page.addEventListener('online', online);
     const timer = setInterval(seen, REFRESH_EVERY_MS);
 
     return () => {
       clearInterval(timer);
-      page.document.removeEventListener('visibilitychange', seen);
+      page.document.removeEventListener('visibilitychange', front);
       page.removeEventListener('online', online);
     };
   }
@@ -297,6 +416,12 @@ export function createKeep(deps: KeepDeps) {
       clearSessionMarker(deps.session);
       notify();
     },
+    /** Whether Hatch refused a call and has not named anybody since: the queue and copy wait for a sign-in. */
+    signedOut: (): boolean => refused || send.state().state === 'signed-out',
+    /** Set where the person signed in is not the one this phone's lists belong to; null otherwise. */
+    stranger: (): Stranger | null => stranger,
+    clearForNewPerson,
+    signOutForOwner,
     leaving,
     sendFirst,
     signOut,

@@ -236,16 +236,18 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// address it is listening on. <paramref name="services"/> replaces services
     /// the host registered, for a case that needs a fake of something it reaches
     /// out to. <paramref name="secretKey"/> is the host's <c>Hatch:SecretKey</c>;
-    /// left out, the host has none.
+    /// left out, the host has none. <paramref name="walled"/> puts the wall up, so a browser
+    /// has to sign in; a case that does so makes its own people and invites through
+    /// <see cref="Services"/>.
     /// </summary>
-    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null)
+    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
     {
         // Quartz keeps its logging provider in a static bound to whichever
         // host built a scheduler first; see MinimalStartupTests for why it is
         // cleared on the way in and again on the way out.
         QuartzLogProvider.SetCurrentLogProvider(null);
 
-        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), services: services, secretKey: secretKey);
+        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
 
         // StartServer blocks, so Task.Run is what gives Deadline something to race.
