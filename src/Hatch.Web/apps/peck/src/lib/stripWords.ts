@@ -4,15 +4,13 @@ import type { Standing } from './standing';
 export type StripDetail = {
   /** The changes still waiting, in the order made, one line each. */
   queue: string[];
-  /** The changes held for the person, one line each with why. */
-  aside: string[];
   /** The key of each ticket filed by this run. */
   filed: string[];
   /** When the phone's copy of Hatch is from, as `HH:mm`; null before there is one. */
   copyTime: string | null;
 };
 
-export const NO_DETAIL: StripDetail = { queue: [], aside: [], filed: [], copyTime: null };
+export const NO_DETAIL: StripDetail = { queue: [], filed: [], copyTime: null };
 
 const needs = (count: number) => (count === 1 ? 'One needs you.' : `${count} need you.`);
 

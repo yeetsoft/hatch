@@ -54,6 +54,24 @@ describe('<Mark>', () => {
   });
 });
 
+describe('a mark that can be tapped', () => {
+  it('is a button round a mark that needs you, where it is given a way to open', () => {
+    const markup = renderToStaticMarkup(<Mark form="needs-you" onOpen={() => {}} />);
+
+    expect(markup).toMatch(/^<button type="button" class="peck-todo-mark-open">/);
+    expect(markup).toContain('peck-todo-mark--needs-you');
+    expect(words(markup)).toBe('needs you');
+  });
+
+  it.each(['sending', 'on-this-phone', 'sent'] as MarkForm[])('is only said, never a button, for %s', (form) => {
+    expect(renderToStaticMarkup(<Mark form={form} onOpen={() => {}} />)).not.toContain('<button');
+  });
+
+  it('is only said where it is given no way to open', () => {
+    expect(renderToStaticMarkup(<Mark form="needs-you" />)).not.toContain('<button');
+  });
+});
+
 describe('<TodoMark>', () => {
   // Rendered on the server, where no effect runs and nothing has been read.
   it('is nothing before anything has been read', () => {

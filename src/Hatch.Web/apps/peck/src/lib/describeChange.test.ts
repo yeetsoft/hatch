@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Aside, QueuedChange } from '../keep/changes';
-import { describeAside, describeChange } from './describeChange';
+import type { QueuedChange } from '../keep/changes';
+import { describeChange } from './describeChange';
 import { formatTime } from './formatTime';
 
 const ZONE = 'Pacific/Auckland';
@@ -41,6 +41,8 @@ describe('describeChange', () => {
     [{ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task' }, 'Filed 14:02 · Buy milk'],
     [{ kind: 'make', list: 'AAA', fields: { title: 'Call Theo' } }, 'Added 14:02 · Call Theo'],
     [{ kind: 'today', list: 'AAA', after: 'AAA-1' }, 'Moved the line 14:02'],
+    [{ kind: 'pick', change: 'c0', field: 'title', keep: 'mine' }, 'Kept yours 14:02 · the title'],
+    [{ kind: 'pick', change: 'c0', field: 'dueAt', keep: 'theirs' }, 'Kept theirs 14:02 · the due date'],
   ] as [unknown, string][])('says %j as "%s"', (wire, line) => {
     expect(describeChange({ ...base, ...(wire as object) } as QueuedChange, titles, ZONE)).toBe(line);
   });
@@ -51,33 +53,5 @@ describe('describeChange', () => {
 
   it('leaves the title off for a todo it does not know', () => {
     expect(describeChange({ ...base, kind: 'state', todo: 'ZZZ-9', state: 'done' }, titles, ZONE)).toBe('Done 14:02');
-  });
-});
-
-describe('describeAside', () => {
-  const change: QueuedChange = { ...base, kind: 'edit', todo: 'AAA-1', fields: { title: { to: 'Mine' } } };
-
-  it('gives the reason of a refused change', () => {
-    const aside: Aside = { id: 'c1', seq: 1, change, why: { kind: 'refused', reason: 'Not yours to change' }, at: AT };
-
-    expect(describeAside(aside, titles, ZONE)).toBe('Renamed 14:02 · Buy milk · Not yours to change');
-  });
-
-  it('names the fields a clash held back', () => {
-    const aside: Aside = {
-      id: 'c1',
-      seq: 1,
-      change,
-      why: {
-        kind: 'clash',
-        held: [
-          { field: 'title', sent: 'Mine', now: 'Theirs', by: 'Theo', at: null },
-          { field: 'dueAt', sent: 'a', now: 'b', by: null, at: null },
-        ],
-      },
-      at: AT,
-    };
-
-    expect(describeAside(aside, titles, ZONE)).toBe('Renamed 14:02 · Buy milk · Changed on Hatch meanwhile: title, dueAt');
   });
 });

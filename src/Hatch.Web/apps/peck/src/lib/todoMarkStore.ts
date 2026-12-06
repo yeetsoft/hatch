@@ -44,7 +44,7 @@ function together(waits: readonly Waiting[]): Waiting {
 function heldBack(aside: readonly Aside[], keys: readonly string[]): Waiting['latest'] {
   const own = aside.map((one) => one.change).filter((change) => keys.includes(todoOf(change) ?? ''));
   const last = own.sort((a, b) => a.madeAt - b.madeAt).at(-1);
-  return last && last.kind !== 'today' ? { what: whatOf(last), at: last.madeAt } : null;
+  return last && last.kind !== 'today' && last.kind !== 'pick' ? { what: whatOf(last), at: last.madeAt } : null;
 }
 
 export function createTodoMark({ keep, timers, keys }: { keep: TodoMarkKeep; timers: LingerTimers; keys: readonly string[] }): TodoMarkStore {

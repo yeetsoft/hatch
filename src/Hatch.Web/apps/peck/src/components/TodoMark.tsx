@@ -11,8 +11,8 @@ const FORM_WORDS: Record<MarkForm, string> = {
 };
 
 /** The mark itself: where a todo stands in words, and beside it what was done and when, where that is known. */
-export function Mark({ form, what, at, zone }: { form: MarkForm; what?: What; at?: number; zone?: string }) {
-  return (
+export function Mark({ form, what, at, zone, onOpen }: { form: MarkForm; what?: What; at?: number; zone?: string; onOpen?: () => void }) {
+  const mark = (
     // The strip says that Peck is sending; a mark in every row saying so again would drown it.
     <span className={`peck-todo-mark peck-todo-mark--${form}`} aria-live={form === 'sending' ? 'off' : undefined}>
       <span className="peck-pill">{FORM_WORDS[form]}</span>
@@ -23,14 +23,25 @@ export function Mark({ form, what, at, zone }: { form: MarkForm; what?: What; at
       )}
     </span>
   );
+
+  // Only what needs the person can be answered; every other mark is only said.
+  if (form === 'needs-you' && onOpen) {
+    return (
+      <button type="button" className="peck-todo-mark-open" onClick={onOpen}>
+        {mark}
+      </button>
+    );
+  }
+  return mark;
 }
 
 /**
  * The mark for the todo with the key `todo`; nothing where there is nothing to
  * say. `madeId` is for a todo made on this phone, as `useTodoMark` takes it.
+ * `onOpen` is asked for by a tap on a mark that needs the person.
  */
-export function TodoMark({ todo, madeId }: { todo: string; madeId?: string }) {
+export function TodoMark({ todo, madeId, onOpen }: { todo: string; madeId?: string; onOpen?: () => void }) {
   const mark = useTodoMark(todo, madeId);
   if (!mark) return null;
-  return <Mark form={mark.form} what={mark.latest?.what} at={mark.latest?.at} />;
+  return <Mark form={mark.form} what={mark.latest?.what} at={mark.latest?.at} onOpen={onOpen} />;
 }

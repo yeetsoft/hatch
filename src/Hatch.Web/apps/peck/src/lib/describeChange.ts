@@ -1,4 +1,5 @@
-import { whatOf, type Aside, type QueuedChange, type What } from '../keep/changes';
+import { whatOf, type QueuedChange, type What } from '../keep/changes';
+import { FIELD_NAMES } from './clashWords';
 import { formatTime } from './formatTime';
 
 const WORDS: Record<What, string> = {
@@ -23,15 +24,9 @@ export type Titles = ReadonlyMap<string, string>;
 export function describeChange(change: QueuedChange, titles: Titles, zone?: string): string {
   const time = formatTime(change.madeAt, zone);
   if (change.kind === 'today') return `Moved the line ${time}`;
+  if (change.kind === 'pick') return `Kept ${change.keep === 'mine' ? 'yours' : 'theirs'} ${time} · ${FIELD_NAMES[change.field]}`;
 
   const title = change.kind === 'make' ? change.fields.title : titles.get(change.todo);
   const what = `${WORDS[whatOf(change)]} ${time}`;
   return title ? `${what} · ${title}` : what;
-}
-
-/** One line for a change Hatch held back: the change, then why. */
-export function describeAside(aside: Aside, titles: Titles, zone?: string): string {
-  const line = describeChange(aside.change, titles, zone);
-  if (aside.why.kind === 'refused') return `${line} · ${aside.why.reason}`;
-  return `${line} · Changed on Hatch meanwhile: ${aside.why.held.map((held) => held.field).join(', ')}`;
 }

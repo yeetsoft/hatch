@@ -74,7 +74,7 @@ describe('unsentOnPhone', () => {
     const factory = new IDBFactory();
     const db = await openKeepDb(factory);
     const made = await db.addChange(() => newChange(1));
-    await db.settle(() => ({ deleteSeqs: [made.seq], aside: [asideRow(1, made)], lists: [], changes: [] }));
+    await db.settle(() => ({ deleteSeqs: [made.seq], deleteAsideIds: [], aside: [asideRow(1, made)], lists: [], changes: [] }));
     db.close();
 
     expect(await unsentOnPhone(factory)).toBe(1);
@@ -86,7 +86,7 @@ describe('unsentOnPhone', () => {
     const first = await db.addChange(() => newChange(1));
     await db.addChange(() => newChange(2));
     await db.addChange(() => newChange(3));
-    await db.settle(() => ({ deleteSeqs: [first.seq], aside: [asideRow(1, first)], lists: [], changes: [] }));
+    await db.settle(() => ({ deleteSeqs: [first.seq], deleteAsideIds: [], aside: [asideRow(1, first)], lists: [], changes: [] }));
     db.close();
 
     expect(await unsentOnPhone(factory)).toBe(3);

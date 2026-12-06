@@ -112,8 +112,41 @@ version of Peck waits.
   you made them, each with its time and the todo it is about. Under the list it
   says Peck then catches up on what others changed, how many are sent ("4 of 6
   sent"), and each ticket filed as it is written ("Filed HA-3200").
-- **Needs you** lists what Hatch held back, each with why. Choosing what to do
-  with each comes next.
+- **Needs you** asks one question at a time, with "N left" over it while more
+  wait. A question is either a clash or a refusal. The strip and a todo's
+  "needs you" mark both open it; the mark opens it only where a screen gives it
+  a way to.
+
+  A **clash** is a field you and somebody else both changed while you were
+  offline. The sheet names it ("You and Theo both renamed", or "someone" where
+  Hatch did not say who) and shows both values on cards: yours, with when you
+  made it, and theirs, with who and when. A change that clashed on several
+  fields is asked once for each. A value with nothing in it reads "empty", a due
+  date reads like `5 Dec 2026`, and a long value scrolls inside its card.
+
+  Tap the card to keep. The sheet then says "Kept yours." or "Kept theirs." with
+  **Undo**, and for five seconds nothing has been queued: Undo, or closing the
+  sheet, takes the choice back and the question is asked again. Closing Peck
+  inside the five seconds does the same. After them the choice is queued like any
+  change, as a `pick` that names only the held change, the field and the side,
+  and is sent when there is signal. Hatch writes your value if you kept yours
+  and the field still holds what it clashed with, and leaves the field alone if
+  you kept theirs. Either way it adds a comment on the todo with the value that
+  was not kept, whose it was and when it was made, so nothing is lost. Keeping
+  theirs also drops any change of yours still waiting for that field, since you
+  have given that value up. If the field has changed again by the time the pick
+  arrives, the pick itself clashes, and the sheet asks again with the new
+  value.
+
+  When you change one field of a todo more than once offline and each clashes,
+  the older clash is folded into the newest: you are asked once for that field,
+  about your latest.
+
+  A **refusal** shows the change, when you made it, and the sentence Hatch gave
+  for refusing it. **Resend** puts the change back in the queue as it was made,
+  **Discard** lets it go, and **Copy** puts the text it carried (a title, notes,
+  a specification or a comment) on the clipboard so that nothing you typed is
+  lost. A change with no text, such as marking a todo done, has no Copy.
 
 Times are 24-hour `HH:mm`, in the zone the phone is in. A screen reader hears
 the state in a sentence, with no counts, when it changes.
@@ -121,7 +154,9 @@ the state in a sentence, with no counts, when it changes.
 ### Where one todo stands
 
 Peck also has a small mark for a single todo, and two chips for its ticket. No
-screen shows them yet: the list that places them comes next.
+screen shows them yet: the list that places them comes next. A mark that says
+needs you becomes a button, to open the sheet above, wherever a screen gives it a
+way to open.
 
 The mark says one thing at a time, the first of these that applies:
 

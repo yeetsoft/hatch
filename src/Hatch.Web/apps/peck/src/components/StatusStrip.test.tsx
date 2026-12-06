@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Standing } from '../lib/standing';
 import { Sheet } from './Sheet';
-import { NeedsYouBody, NoSignalBody, SendingBody, SheetBody, StatusStrip, Strip } from './StatusStrip';
+import { NoSignalBody, SendingBody, SheetBody, StatusStrip, Strip } from './StatusStrip';
 import { NO_DETAIL, sheetTitle, stateSentence, stripText, stripWords, type StripDetail } from '../lib/stripWords';
 
 /** The words in some markup, with no tags and the entities read back. */
@@ -107,7 +107,6 @@ describe('what a screen reader is told', () => {
 describe('the sheets', () => {
   const detail: StripDetail = {
     queue: ['Done 14:02 · Buy milk', 'Added 14:10 · Call Theo'],
-    aside: ['Edited 14:05 · Buy milk · Not yours to change'],
     filed: ['HA-3200', 'HA-3201'],
     copyTime: '09:14',
   };
@@ -156,14 +155,11 @@ describe('the sheets', () => {
     expect(render(<SendingBody standing={sending(1, 2)} detail={NO_DETAIL} />)).not.toContain('Filed');
   });
 
-  it('lists what Hatch held back, each with why', () => {
-    expect(render(<NeedsYouBody detail={detail} />)).toBe('Edited 14:05 · Buy milk · Not yours to change');
-  });
-
   it('picks the body for the state, and none for none', () => {
     expect(render(<SheetBody standing={noSignal(1)} detail={detail} />)).toContain('Filing tickets');
     expect(render(<SheetBody standing={sending(1, 2)} detail={detail} />)).toContain('1 of 2 sent');
-    expect(render(<SheetBody standing={needsYou(1)} detail={detail} />)).toContain('Not yours to change');
+    // Read on the server nothing has been asked of the phone, so the clash sheet has no question yet.
+    expect(render(<SheetBody standing={needsYou(1)} detail={detail} />)).toBe('Nothing needs you now.');
     expect(render(<SheetBody standing={{ kind: 'clear' }} detail={detail} />)).toBe('');
   });
 });
