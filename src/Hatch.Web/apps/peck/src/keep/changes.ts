@@ -67,6 +67,11 @@ type Plain =
   | { kind: 'wait'; todo: string; ticket: string; shown?: { title: string; column: string } }
   /** Stops a todo waiting on a ticket. */
   | { kind: 'unwait'; todo: string; ticket: string }
+  /**
+   * A stretch of time spent on a todo, as it ended. `startedAt` is an ISO time, `ranSeconds` whole. Nothing sets
+   * `countedSeconds`: Hatch counts what it is told, and the phone's own count is a stand-in until it answers.
+   */
+  | { kind: 'time'; todo: string; startedAt: string; ranSeconds: number; countedSeconds?: number }
   /** Hands a todo to a person, with a note, and says who had it. Unlike an `assign`, it clashes on `assignee`: `was` is who had it when the person last saw it. */
   | { kind: 'handoff'; todo: string; to: { kind: 'person'; id: string }; note?: string; was?: { kind: string; id: string } | null }
   /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
@@ -159,7 +164,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
 }
 
 /** What the latest change to a todo did, for the mark beside it. */
-export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'waited' | 'stopped' | 'handedOff';
+export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'waited' | 'stopped' | 'handedOff' | 'timed';
 
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
@@ -193,6 +198,8 @@ export function whatOf(change: OfATodo): What {
       return 'waited';
     case 'unwait':
       return 'stopped';
+    case 'time':
+      return 'timed';
     case 'handoff':
       return 'handedOff';
   }

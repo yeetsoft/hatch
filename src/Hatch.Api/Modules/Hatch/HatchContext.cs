@@ -133,6 +133,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchProject> Projects => Set<EfHatchProject>();
     public DbSet<EfHatchProjectRepository> ProjectRepositories => Set<EfHatchProjectRepository>();
     public DbSet<EfHatchProjectMember> ProjectMembers => Set<EfHatchProjectMember>();
+    public DbSet<EfHatchListAgent> ListAgents => Set<EfHatchListAgent>();
     public DbSet<EfHatchListTodayLine> ListTodayLines => Set<EfHatchListTodayLine>();
     public DbSet<EfHatchTodoChange> TodoChanges => Set<EfHatchTodoChange>();
     public DbSet<EfHatchTodoTime> TodoTimes => Set<EfHatchTodoTime>();
@@ -740,6 +741,13 @@ public class HatchContext : DbContext, IModuleContext
             .HasForeignKey(m => m.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // The key a member let into a list goes with the list. No inverse navigation, as ProjectMembers has none.
+        modelBuilder.Entity<EfHatchListAgent>()
+            .HasOne(a => a.Project)
+            .WithMany()
+            .HasForeignKey(a => a.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         // A member's today line goes with the list, and with the todo it sits under: the line steps up before a todo
         // leaves the rank (TodayLines), so the cascade off the todo only ever catches a todo deleted outright.
         modelBuilder.Entity<EfHatchListTodayLine>()
@@ -1176,6 +1184,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectMember>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchListAgent>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchListTodayLine>().HasQueryFilter(e =>

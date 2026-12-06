@@ -12,7 +12,7 @@ public static class ListHeard
     private sealed record Row(string Name, Guid? PersonId, DateTimeOffset CreatedAt);
 
     public static async Task<List<HeardNameDto>> ReadAsync(
-        HatchContext db, IActorDirectory actors, EfHatchProject list, CancellationToken ct)
+        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, CancellationToken ct)
     {
         var rows = (await db.Issues.AsNoTracking()
                 .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo && i.AskedByName != null)
@@ -54,7 +54,7 @@ public static class ListHeard
         var names = new HashSet<string>(result.Select(h => h.Name), StringComparer.OrdinalIgnoreCase);
         var people = result.Where(h => h.PersonId is not null).Select(h => h.PersonId!.Value).ToHashSet();
 
-        var quiet = (await ListFullRead.ReadMembersAsync(db, actors, list, ct))
+        var quiet = (await ListFullRead.ReadMembersAsync(db, actors, agents, list, ct))
             .Where(m => !names.Contains(m.Name.Trim()) && !people.Contains(m.PersonId))
             .Select(m => new HeardNameDto(m.Name, m.PersonId, null, 0))
             .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)

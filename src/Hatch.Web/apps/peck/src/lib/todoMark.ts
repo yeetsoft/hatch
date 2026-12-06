@@ -62,6 +62,7 @@ const WORDS: Record<What, string> = {
   assigned: 'Assigned',
   waited: 'Waits',
   stopped: 'Stopped waiting',
+  timed: 'Timed',
   handedOff: 'Handed off',
 };
 

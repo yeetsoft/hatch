@@ -41,6 +41,7 @@ describe('describeChange', () => {
     [{ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task' }, 'Filed 14:02 · Buy milk'],
     [{ kind: 'wait', todo: 'AAA-1', ticket: 'HA-9' }, 'Made wait on a ticket 14:02 · Buy milk'],
     [{ kind: 'unwait', todo: 'AAA-1', ticket: 'HA-9' }, 'Stopped waiting 14:02 · Buy milk'],
+    [{ kind: 'time', todo: 'AAA-1', startedAt: '2026-12-05T13:50:00.000Z', ranSeconds: 600 }, 'Timed 14:02 · Buy milk'],
     [{ kind: 'make', list: 'AAA', fields: { title: 'Call Theo' } }, 'Added 14:02 · Call Theo'],
     [{ kind: 'today', list: 'AAA', after: 'AAA-1' }, 'Moved the line 14:02'],
     [{ kind: 'pick', change: 'c0', field: 'title', keep: 'mine' }, 'Kept yours 14:02 · the title'],
