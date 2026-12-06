@@ -280,6 +280,69 @@ describe('laying changes over a list', () => {
   });
 });
 
+describe('a wait', () => {
+  const ticket = { key: 'HA-1', title: 'A ticket', column: 'To Do', landed: false, waits: false, place: 2, places: 8 };
+  const row = (shown: ShownList['full'], key: string) => shown.open.find((one) => one.key === key)!;
+  const wait = (todo: string, ticketKey: string, shown?: { title: string; column: string }): WireChange => ({ kind: 'wait', todo, ticket: ticketKey, shown });
+  const unwait = (todo: string, ticketKey: string): WireChange => ({ kind: 'unwait', todo, ticket: ticketKey });
+
+  it('appends a ticket the todo does not name, with what the screen knew of it', () => {
+    const tickets = row(laid(wait('AAA-1', 'HA-9', { title: 'Mend the gate', column: 'To Do' })), 'AAA-1').tickets;
+
+    expect(tickets.at(-1)).toEqual({ key: 'HA-9', title: 'Mend the gate', column: 'To Do', landed: false, waits: true, linked: false });
+    expect(tickets[0]).toEqual(ticket);
+  });
+
+  it('appends a blank title and column where the screen knew none', () => {
+    expect(row(laid(wait('AAA-1', 'HA-9')), 'AAA-1').tickets.at(-1)).toMatchObject({ title: '', column: '', waits: true });
+  });
+
+  it('flips the row of a ticket it knows, whatever the case of the key', () => {
+    const tickets = row(laid(wait('AAA-1', 'ha-1')), 'AAA-1').tickets;
+
+    expect(tickets).toEqual([{ ...ticket, waits: true }]);
+  });
+
+  it('does nothing to a done or dropped todo', () => {
+    const closed = { ...aList(), closed: [todo('AAA-90', 'Gone', 'done')] };
+    const shown = lay(closed, queue(wait('AAA-90', 'HA-9'), wait('AAA-4', 'HA-9'), { kind: 'state', todo: 'AAA-1', state: 'done' }, wait('AAA-1', 'HA-9')), [], undefined);
+
+    expect(shown.closed.find((one) => one.key === 'AAA-90')!.tickets).toEqual(todo('AAA-90', 'Gone', 'done').tickets);
+    expect(row(shown, 'AAA-4').tickets.at(-1)).toMatchObject({ key: 'HA-9', waits: true });
+    expect(shown.closed.find((one) => one.key === 'AAA-1')!.tickets).toEqual(todo('AAA-1', 'One').tickets);
+  });
+
+  it('is undone by an unwait, which keeps a row the todo is linked to otherwise', () => {
+    const linked = { ...aList(), open: aList().open.map((one) => (one.key === 'AAA-1' ? { ...one, tickets: [{ ...ticket, waits: true, linked: true }] } : one)) };
+    const shown = lay(linked, queue(unwait('AAA-1', 'HA-1')), [], undefined);
+
+    expect(row(shown, 'AAA-1').tickets).toEqual([{ ...ticket, waits: false, linked: true }]);
+  });
+
+  it('keeps a row with no word on whether it is linked', () => {
+    expect(row(laid(wait('AAA-1', 'HA-1'), unwait('AAA-1', 'HA-1')), 'AAA-1').tickets).toEqual([ticket]);
+  });
+
+  it('drops a row the todo was tied to only by the wait', () => {
+    const only = { ...aList(), open: aList().open.map((one) => (one.key === 'AAA-1' ? { ...one, tickets: [{ ...ticket, waits: true, linked: false }] } : one)) };
+
+    expect(row(lay(only, queue(unwait('AAA-1', 'HA-1')), [], undefined), 'AAA-1').tickets).toEqual([]);
+    expect(row(laid(wait('AAA-1', 'HA-9'), unwait('AAA-1', 'HA-9')), 'AAA-1').tickets).toEqual(todo('AAA-1', 'One').tickets);
+  });
+
+  it('does not lay a refused wait or stop, so the copy stands as Hatch left it', () => {
+    const [waitChange, stopChange, editChange] = queue(wait('AAA-1', 'HA-9'), unwait('AAA-2', 'HA-1'), { kind: 'edit', todo: 'AAA-3', fields: { title: { to: 'Held' } } });
+    const refused = (change: QueuedChange): Aside => ({ id: change.id, seq: change.seq, change, why: { kind: 'refused', reason: 'no' }, at: AT });
+
+    const shown = lay(aList(), [], [refused(waitChange), refused(stopChange), refused(editChange)], undefined);
+
+    expect(row(shown, 'AAA-1').tickets).toEqual(todo('AAA-1', 'One').tickets);
+    expect(row(shown, 'AAA-2').tickets).toEqual(todo('AAA-2', 'Two').tickets);
+    // Every other refused change still lays.
+    expect(row(shown, 'AAA-3').title).toBe('Held');
+  });
+});
+
 describe('time', () => {
   const time = (ranSeconds: number, more: { countedSeconds?: number; todo?: string } = {}): WireChange => ({
     kind: 'time',

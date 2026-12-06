@@ -107,13 +107,35 @@ describe('shapeList', () => {
       expect(shape.next).toEqual([landed]);
     });
 
-    it('takes a todo in the inbox that waits into the fold, and out of the rank', () => {
+    it('folds a todo in the inbox that waits, out of both halves', () => {
       const inbox = todo('A', { inInbox: true, tickets: waits });
       const shape = shapeList(list([inbox], [], null), now);
 
       expect(shape.waiting).toEqual([inbox]);
       expect(shape.before).toEqual([]);
       expect(shape.next).toEqual([]);
+      expect(shape.toGo).toBe(0);
+    });
+
+    it('leaves an inbox todo that waits on nothing out of the fold', () => {
+      const shape = shapeList(list([todo('A', { inInbox: true })], [], null), now);
+
+      expect(shape.waiting).toEqual([]);
+    });
+
+    it('puts the inbox ones after the placed ones, oldest first', () => {
+      const newer = todo('N', { inInbox: true, tickets: waits, createdAt: '2026-12-03T09:00:00Z' });
+      const older = todo('O', { inInbox: true, tickets: waits, createdAt: '2026-12-02T09:00:00Z' });
+      const placed = todo('P', { tickets: waits });
+      const shape = shapeList(list([newer, older, placed], [], null), now);
+
+      expect(shape.waiting.map((one) => one.key)).toEqual(['P', 'O', 'N']);
+    });
+
+    it('does not fold a done todo that waits', () => {
+      const closed = todo('C', { state: 'done', closedAt: '2026-12-04T09:00:00Z', tickets: waits });
+
+      expect(shapeList(list([], [closed], null), now).waiting).toEqual([]);
     });
 
     it('takes a todo whose ticket is filing into the fold, out of the counts', () => {

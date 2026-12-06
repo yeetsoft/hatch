@@ -211,7 +211,7 @@ describe('a filed ticket', () => {
     const plan = settle(held, [change], [written('id-1', 'HA-42')], 2000);
 
     const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
-    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'First', column: '', landed: false, waits: true });
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'First', column: '', landed: false, waits: true, linked: true });
     expect(row.tickets.slice(0, -1)).toEqual(held.lists[0].full.open.find((t) => t.key === 'AAA-1')!.tickets);
     expect(row).not.toHaveProperty('filing');
     expect(row.needsTicket).toBe(false);
@@ -225,7 +225,7 @@ describe('a filed ticket', () => {
     const plan = settle(heldWith({ changes: [change] }), [change], [result], 2000);
 
     const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
-    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'Mend the gate', column: '', landed: false, waits: true });
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'Mend the gate', column: '', landed: false, waits: true, linked: true });
     expect(row).not.toHaveProperty('filing');
     expect(isWaiting(row)).toBe(true);
   });
@@ -457,5 +457,20 @@ describe('a cut-off batch', () => {
     const plan = settle(held, [first], [{ id: 'id-1', outcome: 'mysterious' }], 2000);
 
     expect(plan.deleteSeqs).toEqual([]);
+  });
+});
+
+describe('a written wait', () => {
+  const wait = (seq: number): QueuedChange => ({ seq, id: `id-${seq}`, madeAt: 1000, list: 'AAA', kind: 'wait', todo: 'AAA-1', ticket: 'HA-9', shown: { title: 'Mend the gate', column: 'To Do' } });
+
+  it('lands in the stored copy, with the ticket the screen showed', () => {
+    const change = wait(1);
+    const held = heldWith({ changes: [change] });
+
+    const plan = settle(held, [change], [written('id-1')], 2000);
+
+    const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-9', title: 'Mend the gate', column: 'To Do', landed: false, waits: true, linked: false });
+    expect(plan.deleteSeqs).toEqual([1]);
   });
 });

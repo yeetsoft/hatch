@@ -132,16 +132,51 @@ export function FilingCard() {
   );
 }
 
+/** What a card says under a ticket the todo waits on. */
+export const WAITS_WORDS = 'The todo stays off the list until the ticket lands, then comes back to the inbox.';
+
+/** Which button a card offers: none for a closed todo or a ticket the reader may not see. */
+export function ticketAction(ticket: TodoTicket, todoOpen: boolean): 'stop' | 'wait' | null {
+  if (!todoOpen || ticket.key === '') return null;
+  if (ticket.waits) return 'stop';
+  return ticket.landed ? null : 'wait';
+}
+
 /**
  * One ticket a todo is tied to, on the todo's page: the key as a link to the
- * ticket on the board (a new tab), the column, and the title. Nothing on it
- * changes anything. A ticket the reader may not see has no link and no title,
- * and says "outside your scope" where its key would be. With no signal it says
- * when it was last heard, as the chip does.
+ * ticket on the board (a new tab), the column, and the title. A ticket the
+ * reader may not see has no link and no title, and says "outside your scope"
+ * where its key would be. With no signal it says when it was last heard, as the
+ * chip does.
+ *
+ * For an open todo it has one button, where the ticket has a key: **Stop
+ * waiting** if the todo waits on it, **Wait on it** if it does not and the
+ * ticket has not landed. A done or dropped todo has neither, and nor does a
+ * ticket that has landed with no wait on it. Each asks nothing; the change is
+ * queued and the page changes at once.
  */
-export function TicketCard({ ticket, asOf, noSignal, zone }: { ticket: TodoTicket; asOf: number; noSignal: boolean; zone?: string }) {
+export function TicketCard({
+  ticket,
+  asOf,
+  noSignal,
+  zone,
+  todoOpen = false,
+  onWait,
+  onStopWaiting,
+}: {
+  ticket: TodoTicket;
+  asOf: number;
+  noSignal: boolean;
+  zone?: string;
+  /** Whether the todo is open: a done or dropped todo waits on nothing. */
+  todoOpen?: boolean;
+  onWait?: () => void;
+  onStopWaiting?: () => void;
+}) {
   const words = standingWords(ticket);
   const hidden = ticket.key === '';
+  const action = ticketAction(ticket, todoOpen);
+  const stillWaiting = ticket.waits && !ticket.landed;
   return (
     <li className="peck-ticket-card">
       <p className="peck-ticket-card-head">
@@ -160,6 +195,17 @@ export function TicketCard({ ticket, asOf, noSignal, zone }: { ticket: TodoTicke
         <p className="peck-ticket-card-asof">
           as of <span className="peck-count">{formatTime(asOf, zone)}</span>
         </p>
+      )}
+      {todoOpen && stillWaiting && <p className="peck-ticket-card-waits">{WAITS_WORDS}</p>}
+      {action === 'stop' && (
+        <button type="button" className="peck-ticket-card-action" onClick={onStopWaiting}>
+          Stop waiting<span className="peck-sr-only"> on {ticket.key}</span>
+        </button>
+      )}
+      {action === 'wait' && (
+        <button type="button" className="peck-ticket-card-action" onClick={onWait}>
+          Wait on it<span className="peck-sr-only">: {ticket.key}</span>
+        </button>
       )}
     </li>
   );

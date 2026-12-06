@@ -64,6 +64,10 @@ type Plain =
   | { kind: 'file'; todo: string; project: string; type: string; title?: string; description?: string }
   /** Gives a todo to a person, or to nobody. Not a clashing field: the last write stands, so it says nothing of what it replaced. */
   | { kind: 'assign'; todo: string; assignee: { kind: 'person'; id: string } | null }
+  /** Makes a todo wait on a ticket. `shown` is for the screen only - the ticket's title and column, for the row laid before Hatch sends one - and is never sent. */
+  | { kind: 'wait'; todo: string; ticket: string; shown?: { title: string; column: string } }
+  /** Stops a todo waiting on a ticket. */
+  | { kind: 'unwait'; todo: string; ticket: string }
   /**
    * A stretch of time spent on a todo, as it ended. `startedAt` is an ISO time, `ranSeconds` whole. Nothing sets
    * `countedSeconds`: Hatch counts what it is told, and the phone's own count is a stand-in until it answers.
@@ -161,7 +165,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
 }
 
 /** What the latest change to a todo did, for the mark beside it. */
-export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'handedOff' | 'timed';
+export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'waited' | 'stopped' | 'handedOff' | 'timed';
 
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
@@ -191,6 +195,10 @@ export function whatOf(change: OfATodo): What {
       return 'filed';
     case 'assign':
       return 'assigned';
+    case 'wait':
+      return 'waited';
+    case 'unwait':
+      return 'stopped';
     case 'time':
       return 'timed';
     case 'handoff':

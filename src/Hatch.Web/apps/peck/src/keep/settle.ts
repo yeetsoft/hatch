@@ -197,7 +197,7 @@ function filed(full: ListFull, change: Extract<QueuedChange, { kind: 'file' }>, 
     return {
       ...rest,
       needsTicket: false,
-      tickets: [...have, { key: ticketKey, title: change.title ?? row.title, column: '', landed: false, waits: true }],
+      tickets: [...have, { key: ticketKey, title: change.title ?? row.title, column: '', landed: false, waits: true, linked: true }],
     };
   };
   full.open = full.open.map(patch);

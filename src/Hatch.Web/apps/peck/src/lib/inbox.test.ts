@@ -32,6 +32,13 @@ const list = (open: ShownTodo[]): ShownList['full'] => ({
 });
 
 describe('myInbox', () => {
+  it('leaves out an inbox todo that waits on a ticket not yet landed, which is in the fold', () => {
+    const waits = { key: 'HA-1', title: 'T', column: 'To Do', landed: false, waits: true };
+    const full = list([todo('A', { tickets: [waits] }), todo('B', { tickets: [{ ...waits, landed: true }] }), todo('C')]);
+
+    expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['B', 'C']);
+  });
+
   it('holds an inbox todo nobody has', () => {
     const full = list([todo('A')]);
 

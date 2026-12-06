@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
 import type { ClashField, EditInput } from '../keep/changes';
-import type { ListMember } from '../keep/types';
+import type { ListMember, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
 import { isOverdue } from '../lib/overdue';
 import { formatDate } from '../lib/formatDate';
@@ -209,6 +209,10 @@ export interface TodoBodyProps {
   onEdit: (fields: EditInput) => void;
   /** Gives the todo to a person by id, or to nobody. */
   onAssign: (personId: string | null) => void;
+  /** Makes the todo wait on a ticket, by key, with its title and column as the card shows them. */
+  onWait?: (ticket: TodoTicket) => void;
+  /** Stops the todo waiting on a ticket, by key. */
+  onStopWaiting?: (ticket: string) => void;
   /** The egg ticked on an open todo. */
   onTick: () => void;
   /** The egg unticked on a done todo, or Reopen, from the menu: done or dropped, it is open again. */
@@ -244,6 +248,8 @@ export function TodoBody({
   onSend,
   onEdit,
   onAssign,
+  onWait,
+  onStopWaiting,
   onTick,
   onReopen,
   onBack,
@@ -316,7 +322,15 @@ export function TodoBody({
           <FieldRow label="In Hatch" {...row}>
             <ul className="peck-ticket-cards">
               {tickets.map((ticket, index) => (
-                <TicketCard key={ticket.key || `hidden-${index}`} ticket={ticket} asOf={asOf} noSignal={noSignal} />
+                <TicketCard
+                  key={ticket.key || `hidden-${index}`}
+                  ticket={ticket}
+                  asOf={asOf}
+                  noSignal={noSignal}
+                  todoOpen={todo.state === 'open'}
+                  onWait={() => onWait?.(ticket)}
+                  onStopWaiting={() => onStopWaiting?.(ticket.key)}
+                />
               ))}
               {todo.filing !== undefined && <FilingCard />}
             </ul>
@@ -416,6 +430,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         }}
         onEdit={(fields) => void keep.change({ kind: 'edit', todo: todo.key, fields })}
         onAssign={(personId) => void keep.change({ kind: 'assign', todo: todo.key, assignee: personId === null ? null : { kind: 'person', id: personId } })}
+        onWait={(ticket) => void keep.change({ kind: 'wait', todo: todo.key, ticket: ticket.key, shown: { title: ticket.title, column: ticket.column } })}
+        onStopWaiting={(ticket) => void keep.change({ kind: 'unwait', todo: todo.key, ticket })}
         onTick={() => closing.tick(todo.key)}
         onReopen={() => closing.reopen(todo.key)}
         onBack={() => goBack(listPath(list))}

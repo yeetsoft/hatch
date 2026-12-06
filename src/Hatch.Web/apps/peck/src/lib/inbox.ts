@@ -11,6 +11,6 @@ import { isWaiting } from './ticketLinks';
  */
 export function myInbox(full: ShownList['full'], ownerName?: string): ShownTodo[] {
   return full.open
-    .filter((todo) => todo.inInbox && isMine(todo, ownerName) && !isWaiting(todo))
+    .filter((todo) => todo.inInbox && !isWaiting(todo) && isMine(todo, ownerName))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }

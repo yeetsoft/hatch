@@ -8,10 +8,7 @@ export type ListShape = {
   before: ShownTodo[];
   /** Placed, open todos after the line, in rank order, less any waiting on Hatch. */
   next: ShownTodo[];
-  /**
-   * Open todos that wait on a ticket not yet landed, or on one being filed, in rank order: out of the rank, in a
-   * fold of their own. An inbox todo is among them, and out of the inbox (`lib/inbox.ts`).
-   */
+  /** Open todos that wait on a ticket not yet landed: out of the rank and the inbox, in a fold of their own. Placed ones in rank order, then those in the inbox, oldest first. */
   waiting: ShownTodo[];
   /** The open, placed todos above the line, not waiting - `before.length`. */
   toGo: number;
@@ -25,8 +22,8 @@ export type ListShape = {
  * `full` split at `todayAfterKey`. Placed is open and not in the inbox. The
  * split is made first, with every placed todo, and the waiting ones taken out
  * of both halves after, so a line under a todo now waiting still divides the
- * rest. A todo in the inbox that waits is in `waiting` too, in the order the
- * open todos stand. A line
+ * rest. A todo in the inbox that waits is in the fold
+ * too, after the placed ones, oldest first. A line
  * key not among the placed todos - stale, or never set - counts the same as no
  * line: nothing is before it. `now` gives local midnight, so it moves with the
  * phone's own clock rather than Hatch's.
@@ -39,7 +36,10 @@ export function shapeList(full: ShownList['full'], now: Date): ListShape {
   const below = at < 0 ? placed : placed.slice(at + 1);
   const before = above.filter((todo) => !isWaiting(todo));
   const next = below.filter((todo) => !isWaiting(todo));
-  const waiting = full.open.filter(isWaiting);
+  const inbox = full.open
+    .filter((todo) => todo.inInbox && isWaiting(todo))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const waiting = [...placed.filter(isWaiting), ...inbox];
 
   const done = doneToday(full, now);
 

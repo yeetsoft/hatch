@@ -1443,7 +1443,7 @@ describe('a ticket filed from a todo', () => {
     await keep.sendFirst();
 
     const row = await rowOf(keep);
-    expect(row.tickets.at(-1)).toEqual({ key: 'HA-3300', title: 'Mend the gate', column: '', landed: false, waits: true });
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-3300', title: 'Mend the gate', column: '', landed: false, waits: true, linked: true });
     expect(row).not.toHaveProperty('filing');
     expect(row.needsTicket).toBe(false);
     expect(isWaiting(row)).toBe(true);

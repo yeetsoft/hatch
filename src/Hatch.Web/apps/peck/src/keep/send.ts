@@ -296,6 +296,8 @@ function toWire(change: QueuedChange): Record<string, unknown> {
   const wire: Record<string, unknown> = { ...change, happenedAt: new Date(change.madeAt).toISOString() };
   delete wire.seq;
   delete wire.madeAt;
+  // For the screen only: the title and column a wait lays before Hatch has sent one.
+  delete wire.shown;
   if (change.kind !== 'make' && change.kind !== 'today') delete wire.list;
   return wire;
 }
