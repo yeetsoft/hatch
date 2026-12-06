@@ -13,6 +13,7 @@ const WORDS: Record<What, string> = {
   commented: 'Commented on',
   filed: 'Filed',
   assigned: 'Assigned',
+  timed: 'Timed',
   handedOff: 'Handed off',
 };
 
