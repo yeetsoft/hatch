@@ -8,16 +8,17 @@ import type { ShownListsState } from './lib/useShownLists';
  * and `useSyncExternalStore` are stood in for with a value a test sets first,
  * since they would otherwise read the real `keep`; `useEffect` is dropped,
  * since the redirect it drives is `afterSignedOut`'s own test, not this one.
- * `useState` is asked for `me` alone; the phone's lists are `useShownLists`,
- * stood in for below.
+ * `useState` is asked for `me`, and for whether the launch has looked for a
+ * stretch (a boolean, true unless a test says it has not); the phone's lists are
+ * `useShownLists`, stood in for below.
  */
-let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState } = { me: { kind: 'loading' }, marker: 'none' };
+let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState; looked?: boolean } = { me: { kind: 'loading' }, marker: 'none' };
 
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
   return {
     ...actual,
-    useState: () => [controlled.me, vi.fn()],
+    useState: (initial: unknown) => (initial === false ? [controlled.looked ?? true, vi.fn()] : [controlled.me, vi.fn()]),
     useEffect: () => {},
     useSyncExternalStore: () => controlled.marker,
   };
@@ -185,6 +186,24 @@ describe('<App> at /peck/ with lists on the phone', () => {
     controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger, shown: { ready: true, lists, last: 'B' } };
     expect(markup()).toContain('the stranger block');
     expect(markup()).not.toContain('the list screen');
+  });
+});
+
+describe('<App> at /peck/ before the launch has looked for a stretch', () => {
+  const held = (key: string, name: string) => ({ key, full: { name } }) as unknown as ShownList;
+
+  it('draws nothing, so the list is never drawn first and then left', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists: [held('A', 'Apple')], last: undefined }, looked: false };
+
+    expect(markup()).toBe('');
+  });
+
+  it('does not wait where the lists are not read yet, or the page is the signed-out one', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: false }, looked: false };
+    expect(markup()).toContain('This Hatch has Peck.');
+
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed', shown: { ready: true, lists: [held('A', 'Apple')], last: undefined }, looked: false };
+    expect(markup()).toContain('Signed out');
   });
 });
 
