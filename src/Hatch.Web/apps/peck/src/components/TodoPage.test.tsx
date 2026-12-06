@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShownTodo } from '../keep';
+import type { ClashField } from '../keep/changes';
 
 // `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for
 // here, as `apps/hatch`'s own comment tests stand in for `lib/markdown.ts`.
@@ -36,10 +37,19 @@ const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<type
     <TodoBody
       todo={todo(overrides)}
       listName="Chores"
+      members={[
+        { personId: 'p1', name: 'Mary', role: 'owner' },
+        { personId: 'p2', name: 'Theo', role: 'member' },
+      ]}
+      askers={['Theo', 'Ana']}
+      names={['TODO-3']}
+      needsYou={new Set()}
       now={now}
       comment=""
       onCommentChange={() => {}}
       onSend={() => {}}
+      onEdit={() => {}}
+      onAssign={() => {}}
       onBack={() => {}}
       {...extra}
     />,
@@ -81,9 +91,9 @@ describe('<TodoBody>', () => {
   });
 
   it('says "You" for the owner, a name for anyone else, and "Nobody yet" for nobody', () => {
-    expect(body({ assignee: { kind: 'person', id: 'p1', name: 'Mary' } }, { ownerName: 'Mary' })).toContain('<p>You</p>');
-    expect(body({ assignee: { kind: 'person', id: 'p1', name: 'Theo' } }, { ownerName: 'Mary' })).toContain('<p>Theo</p>');
-    expect(body()).toContain('<p>Nobody yet</p>');
+    expect(body({ assignee: { kind: 'person', id: 'p1', name: 'Mary' } }, { ownerName: 'Mary' })).toContain('Who does it: You. Change');
+    expect(body({ assignee: { kind: 'person', id: 'p1', name: 'Theo' } }, { ownerName: 'Mary' })).toContain('Who does it: Theo. Change');
+    expect(body()).toContain('Who does it: Nobody yet. Change');
   });
 
   it('says who asked, where from, and the day, with the quote set beneath', () => {
@@ -93,9 +103,9 @@ describe('<TodoBody>', () => {
     });
 
     expect(markup).toContain('Theo');
-    expect(markup).toContain('From Slack');
-    expect(markup).toContain('1 Dec 2026');
-    expect(markup).toContain('<blockquote class="peck-todo-quote">could you look at this?</blockquote>');
+    expect(markup).toMatch(/aria-checked="true"[^>]*>From Slack</);
+    expect(markup).toContain('Added 1 Dec 2026');
+    expect(markup).toContain('could you look at this?</textarea>');
   });
 
   it('links a web source so it opens in the browser, and never a link that is not http or https', () => {
@@ -103,7 +113,7 @@ describe('<TodoBody>', () => {
     expect(web).toContain('<a href="https://example.test/mail/1" target="_blank" rel="noopener noreferrer">');
 
     const other = body({ source: { kind: 'other', quote: null, link: 'javascript:alert(1)' } });
-    expect(other).not.toContain('javascript:alert');
+    expect(other).not.toContain('href="javascript:');
   });
 
   it('says nobody said, with neither who asked nor where from', () => {
@@ -156,6 +166,43 @@ describe('<TodoBody>', () => {
     expect(body({}, { comment: '' })).toContain('<button type="submit" class="peck-comment-send" disabled="">Send</button>');
     expect(body({}, { comment: '  ' })).toContain('disabled=""');
     expect(body({}, { comment: 'on it' })).not.toContain('disabled');
+  });
+});
+
+describe('<TodoBody> editing', () => {
+  it('says Needs you on the field with a clash, and on no other', () => {
+    const markup = body({}, { needsYou: new Set<ClashField>(['source']) });
+
+    expect(markup.match(/Needs you: /g)).toHaveLength(1);
+    expect(markup).toContain('Needs you: where it came from. Open');
+  });
+
+  it('says it for each field that has one, the title too', () => {
+    const markup = body({}, { needsYou: new Set<ClashField>(['title', 'dueAt', 'askedBy']) });
+
+    expect(markup).toContain('Needs you: the title. Open');
+    expect(markup).toContain('Needs you: the due date. Open');
+    expect(markup).toContain('Needs you: who asked. Open');
+  });
+
+  it('says nothing with no clash waiting', () => {
+    expect(body()).not.toContain('Needs you');
+  });
+
+  it('has no Save button and no edit mode: only the comment bar submits', () => {
+    const markup = body();
+
+    expect(markup).not.toMatch(/>Save</);
+    expect(markup.match(/type="submit"/g)).toHaveLength(1);
+  });
+
+  it('gives every control a label a screen reader says, and none an empty name', () => {
+    const markup = body({ dueAt: '2026-12-31', askedBy: { name: 'Theo', personId: null } });
+
+    for (const label of ['Title: Buy seed. Edit', 'Asked by: Theo. Change', 'Where it came from', 'Who does it: Nobody yet. Change']) {
+      expect(markup).toContain(label);
+    }
+    expect(markup).toContain('aria-label="Due: ');
   });
 });
 

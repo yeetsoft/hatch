@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
+import type { ClashField, EditInput } from '../keep/changes';
+import type { ListMember } from '../keep/types';
+import { askersOf } from '../lib/askers';
 import { isOverdue } from '../lib/overdue';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
@@ -9,32 +12,48 @@ import { resolveTodo } from '../lib/todoRef';
 import { trailWords } from '../lib/trailWords';
 import { goBack } from '../lib/useRoute';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
+import { useNeedsYou } from '../lib/useNeedsYou';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
+import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
+import { DueField } from './DueField';
+import { EditableTitle } from './EditableTitle';
+import { NeedsYou } from './NeedsYou';
 import { PeckMark } from './PeckMark';
-import { sourceLabel } from './SourceMark';
+import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
+import { WhoDoesItField } from './WhoDoesItField';
 
 /** A ref that names no todo this phone holds, or a list the person is not in. */
 export const todoNoticeFor = (ref: string): string => `${ref} isn’t a todo on this phone, or you’re not on its list.`;
 
-const isWebLink = (link: string): boolean => /^https?:\/\//i.test(link);
-
-function FieldRow({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * One field of the page: its name, a **Needs you** where somebody else changed
+ * it too (a tap opens the clash screen for this field alone), and the control
+ * that changes it where it stands.
+ */
+function FieldRow({
+  label,
+  field,
+  needsYou,
+  names,
+  children,
+}: {
+  label: string;
+  /** The field a clash over it would be about; none for one that cannot clash. */
+  field?: ClashField;
+  needsYou: ReadonlySet<ClashField>;
+  names: readonly string[];
+  children: ReactNode;
+}) {
   return (
     <section className="peck-todo-field">
       <p className="peck-label">{label}</p>
+      {field && <NeedsYou field={field} needsYou={needsYou} names={names} />}
       {children}
     </section>
   );
-}
-
-/** "You" for the owner, a name for anyone else, "Nobody yet" for a todo nobody has. */
-function whoDoesIt(todo: ShownTodo, ownerName?: string): string {
-  const name = todo.assignee?.name;
-  if (!name) return 'Nobody yet';
-  return name === ownerName ? 'You' : name;
 }
 
 /** Which it is, and when - a done todo's own `closedAt`, a dropped one's latest `status_changed` event, since it keeps none. Null while open. */
@@ -43,29 +62,6 @@ function closedWords(todo: ShownTodo): string | null {
   if (todo.state === 'done') return todo.closedAt ? `Done ${formatDate(todo.closedAt)}` : 'Done';
   const latest = [...todo.events].reverse().find((event) => event.kind === 'status_changed');
   return latest ? `Dropped ${formatDate(latest.at)}` : 'Dropped';
-}
-
-function AskedBy({ todo }: { todo: ShownTodo }) {
-  if (!todo.askedBy && !todo.source) return <p>Nobody said</p>;
-
-  return (
-    <>
-      <p className="peck-todo-asked-by">
-        {todo.askedBy && <Avatar name={todo.askedBy.name || 'Someone'} showName small />}
-        {todo.source && <span>{todo.askedBy ? ' · ' : ''}{sourceLabel(todo.source.kind)}</span>}
-        {' · '}
-        {formatDate(todo.createdAt)}
-      </p>
-      {todo.source?.quote && <blockquote className="peck-todo-quote">{todo.source.quote}</blockquote>}
-      {todo.source?.link && isWebLink(todo.source.link) && (
-        <p>
-          <a href={todo.source.link} target="_blank" rel="noopener noreferrer">
-            Open where it was asked
-          </a>
-        </p>
-      )}
-    </>
-  );
 }
 
 function Talk({ todo }: { todo: ShownTodo }) {
@@ -143,23 +139,53 @@ export interface TodoBodyProps {
   todo: ShownTodo;
   listName: string;
   ownerName?: string;
+  /** The list's people, for who does it. */
+  members: readonly ListMember[];
+  /** The names this list has heard from, most recent first, for who asked. */
+  askers: readonly string[];
+  /** What the todo goes by: its key, and for one made here the id of its make. A clash over it names either. */
+  names: readonly string[];
+  /** The fields with a clash waiting for the person. */
+  needsYou: ReadonlySet<ClashField>;
   now: Date;
   comment: string;
   onCommentChange: (text: string) => void;
   onSend: () => void;
+  /** One change to the fields named, made as they are chosen. */
+  onEdit: (fields: EditInput) => void;
+  /** Gives the todo to a person by id, or to nobody. */
+  onAssign: (personId: string | null) => void;
   onBack: () => void;
 }
 
 /**
  * Everything known about one todo, and the bar to comment on it: the bar
  * (Back, the list's name and the todo's own key), the egg and title, one row
- * each for who asked, the due date and who has it, Talk, and the trail, shut
- * at first. Pure, given what `TodoPage` has resolved - rendered the same with
- * no signal, since all of it is already on the phone.
+ * each for who asked, where it came from, the due date and who has it, Talk, and
+ * the trail, shut at first. Every field changes where it stands, one change to
+ * one field at a time, with no Save button. Pure, given what `TodoPage` has
+ * resolved - rendered the same with no signal, since all of it is already on
+ * the phone.
  */
-export function TodoBody({ todo, listName, ownerName, now, comment, onCommentChange, onSend, onBack }: TodoBodyProps) {
+export function TodoBody({
+  todo,
+  listName,
+  ownerName,
+  members,
+  askers,
+  names,
+  needsYou,
+  now,
+  comment,
+  onCommentChange,
+  onSend,
+  onEdit,
+  onAssign,
+  onBack,
+}: TodoBodyProps) {
   const closed = closedWords(todo);
   const overdue = isOverdue(todo.dueAt, todo.state, now);
+  const row = { needsYou, names };
 
   return (
     <>
@@ -175,24 +201,28 @@ export function TodoBody({ todo, listName, ownerName, now, comment, onCommentCha
       <StatusStrip />
       <main className="peck-page peck-todo-page">
         <PeckMark className="peck-mark peck-todo-egg" size={32} />
-        <h1 className="peck-headline">{todo.title}</h1>
+        <div className="peck-todo-title">
+          <EditableTitle title={todo.title} onSave={(to) => onEdit({ title: { to } })} />
+          <NeedsYou field="title" needsYou={needsYou} names={names} />
+        </div>
         {closed && (
           <p className="peck-todo-closed" role="status">
             {closed}
           </p>
         )}
 
-        <FieldRow label="Asked by">
-          <AskedBy todo={todo} />
+        <FieldRow label="Asked by" field="askedBy" {...row}>
+          <AskedByField askedBy={todo.askedBy} askers={askers} onSave={(to) => onEdit({ askedBy: { to } })} />
+          <p className="peck-todo-added">Added {formatDate(todo.createdAt)}</p>
         </FieldRow>
-        <FieldRow label="Due">
-          <p className={overdue ? 'peck-todo-overdue' : undefined}>
-            {todo.dueAt ? formatDate(todo.dueAt) : 'No date'}
-            {overdue && ' · Overdue'}
-          </p>
+        <FieldRow label="Where it came from" field="source" {...row}>
+          <SourceEditor source={todo.source} onSave={(to) => onEdit({ source: { to } })} />
         </FieldRow>
-        <FieldRow label="Who does it">
-          <p>{whoDoesIt(todo, ownerName)}</p>
+        <FieldRow label="Due" field="dueAt" {...row}>
+          <DueField dueAt={todo.dueAt} overdue={overdue} onSave={(to) => onEdit({ dueAt: { to } })} />
+        </FieldRow>
+        <FieldRow label="Who does it" {...row}>
+          <WhoDoesItField assignee={todo.assignee} members={members} ownerName={ownerName} onSave={onAssign} />
         </FieldRow>
 
         <Talk todo={todo} />
@@ -230,6 +260,10 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
 
+  // A change made before the key arrived names the id of the make, so a clash over it may name either.
+  const names = todo ? [...new Set([todo.key, todoRef])] : [];
+  const needsYou = useNeedsYou(names);
+
   // The key arriving changes the address alone: this page keeps reading `todoRef`, which still resolves it (HA-3028).
   useEffect(() => {
     if (!todo || todo.key === todoRef) return;
@@ -253,11 +287,17 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   if (!todo) return null; // Still loading: ListScreen draws the same way while it waits.
 
+  const full = state.kind === 'found' ? state.list.full : undefined;
+
   return (
     <TodoBody
       todo={todo}
-      listName={state.kind === 'found' ? state.list.full.name : ''}
+      listName={full?.name ?? ''}
       ownerName={ownerName}
+      members={full?.members ?? []}
+      askers={full ? askersOf(full) : []}
+      names={names}
+      needsYou={needsYou}
       now={now}
       comment={comment}
       onCommentChange={setComment}
@@ -267,6 +307,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         void keep.change({ kind: 'comment', todo: todo.key, body: trimmed });
         setComment('');
       }}
+      onEdit={(fields) => void keep.change({ kind: 'edit', todo: todo.key, fields })}
+      onAssign={(personId) => void keep.change({ kind: 'assign', todo: todo.key, assignee: personId === null ? null : { kind: 'person', id: personId } })}
       onBack={() => goBack(listPath(list))}
     />
   );
