@@ -1,4 +1,5 @@
 import type { ShownList, ShownTodo } from '../keep';
+import { isMine } from './focusTodo';
 
 /**
  * The person's own inbox: open todos nobody has placed yet that are theirs or
@@ -8,6 +9,6 @@ import type { ShownList, ShownTodo } from '../keep';
  */
 export function myInbox(full: ShownList['full'], ownerName?: string): ShownTodo[] {
   return full.open
-    .filter((todo) => todo.inInbox && (todo.assignee === null || todo.assignee.name === ownerName))
+    .filter((todo) => todo.inInbox && isMine(todo, ownerName))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }

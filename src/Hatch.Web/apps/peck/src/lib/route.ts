@@ -1,9 +1,15 @@
 /** Where a path under `/peck/` goes. */
-export type Route = { kind: 'list'; key: string } | { kind: 'todo'; list: string; ref: string } | { kind: 'sort'; key: string } | { kind: 'home' };
+export type Route =
+  | { kind: 'list'; key: string }
+  | { kind: 'todo'; list: string; ref: string }
+  | { kind: 'sort'; key: string }
+  | { kind: 'focus'; list: string; ref?: string }
+  | { kind: 'home' };
 
 const LIST = /^\/peck\/lists\/([^/]+)\/?$/;
 const TODO = /^\/peck\/lists\/([^/]+)\/todos\/([^/]+)\/?$/;
 const SORT = /^\/peck\/lists\/([^/]+)\/sort\/?$/;
+const FOCUS = /^\/peck\/lists\/([^/]+)\/focus(?:\/([^/]+))?\/?$/;
 
 function decoded(part: string): string {
   try {
@@ -16,7 +22,9 @@ function decoded(part: string): string {
 /**
  * `pathname` to a route. `/peck/lists/{key}` (a trailing slash is fine) is
  * that list, `/peck/lists/{key}/todos/{ref}` is one of its todos, and
- * `/peck/lists/{key}/sort` is Sort, each key or ref decoded; `ref` is a
+ * `/peck/lists/{key}/sort` is Sort, `/peck/lists/{key}/focus` is Focus on the
+ * list's top todo and `/peck/lists/{key}/focus/{ref}` is Focus on that one,
+ * each key or ref decoded; `ref` is a
  * todo's own key, or, for one made on this phone and not yet sent, the id of
  * the `make` that made it (`lib/todoRef.ts#resolveTodo`). Anything else is home.
  */
@@ -32,6 +40,15 @@ export function routeOf(pathname: string): Route {
   if (sort) {
     const key = decoded(sort[1]);
     return key === '' ? { kind: 'home' } : { kind: 'sort', key };
+  }
+
+  const focus = FOCUS.exec(pathname);
+  if (focus) {
+    const list = decoded(focus[1]);
+    if (list === '') return { kind: 'home' };
+    if (focus[2] === undefined) return { kind: 'focus', list };
+    const ref = decoded(focus[2]);
+    return ref === '' ? { kind: 'home' } : { kind: 'focus', list, ref };
   }
 
   const match = LIST.exec(pathname);
@@ -54,4 +71,10 @@ export function listPath(key: string): string {
 /** The address of a list's Sort, encoded. */
 export function sortPath(key: string): string {
   return `/peck/lists/${encodeURIComponent(key)}/sort`;
+}
+
+/** The address of Focus on a list's top todo, or, given `ref`, on that todo; both encoded. */
+export function focusPath(list: string, ref?: string): string {
+  const base = `/peck/lists/${encodeURIComponent(list)}/focus`;
+  return ref === undefined ? base : `${base}/${encodeURIComponent(ref)}`;
 }

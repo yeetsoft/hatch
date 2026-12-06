@@ -1,0 +1,295 @@
+using Hatch.Api.Tests.Hatch;
+using Microsoft.Playwright;
+using System.Text.Json;
+using Xunit.Abstractions;
+
+namespace Hatch.Api.Tests.E2e;
+
+/// <summary>
+/// HA-3034's acceptance, in a real browser: Focus on one todo, opened from the
+/// list's masthead and from a todo's page at 390px, reading who asked, where it
+/// came from, the quote and Progress; logging a note, which Hatch has as a
+/// comment; surviving a refresh; and Close returning to where the person came
+/// from. A second case does the same with no signal.
+///
+/// <para>Seeded through the API, as <see cref="PeckSortTests"/> does, on an
+/// unwalled host, so the person at the browser is the list's owner and every todo
+/// is theirs. Both cases run at <see cref="DeviceProfile.IPhone14ProChromium"/>:
+/// the offline case needs Chromium's own <c>SetOfflineAsync</c>, and the other
+/// takes the same profile for the same reasons <see cref="PeckSortTests"/> names.
+/// No screen makes a todo on the phone yet, so a todo made with no signal and no
+/// key is held by <c>FocusScreen.test.tsx</c> and <c>useTodoActions</c>'s own
+/// tests, not driven here.</para>
+/// </summary>
+[Collection(Jobs.QuartzSchedulerCollection.Name)]
+public class PeckFocusTests(ITestOutputHelper output)
+{
+    private const int CaseBudgetSeconds = 120;
+
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    private const string ListKey = "PECK";
+
+    private const string Today = "h1:text-is(\"Today\")";
+
+    private const string FocusTitle = ".peck-focus-title";
+
+    private static readonly string[] Titles = ["Draft the scope note", "Water the herbs", "File the invoice"];
+
+    /// <summary>
+    /// Runs in the page: a deferred column (a fresh install has none), the list, and three
+    /// todos placed in order with the line under the second. The first says who asked and
+    /// where it came from, with a quote, and has one comment already.
+    /// </summary>
+    private const string SeedScript = """
+        async ([key, titles]) => {
+          const call = async (method, path, body) => {
+            const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+            return { status: response.status, json: await response.json().catch(() => null) };
+          };
+          const statuses = [(await call('POST', '/api/statuses', { name: 'dropped', isDeferred: true })).status, (await call('POST', '/api/lists', { key, name: 'Chores' })).status];
+          const keys = [];
+          for (const title of titles) {
+            const body = title === titles[0] ? { title, askedBy: { name: 'Theo' }, source: { kind: 'meeting', quote: 'One page I can forward' } } : { title };
+            const made = await call('POST', `/api/lists/${key}/todos`, body);
+            statuses.push(made.status);
+            keys.push(made.json?.key);
+            statuses.push((await call('PUT', `/api/todos/${made.json?.key}/place`)).status);
+          }
+          statuses.push((await call('POST', `/api/issues/${keys[0]}/comments`, { body: 'Pulled last quarter’s numbers.' })).status);
+          statuses.push((await call('PUT', `/api/lists/${key}/today`, { afterKey: keys[1] })).status);
+          return { statuses, keys };
+        }
+        """;
+
+    /// <summary>Runs in the page: Focus as drawn - the title, who asked, the quote, each note, the paint behind it, and the fit.</summary>
+    private const string ReadFocusScript = """
+        () => {
+          const root = document.scrollingElement;
+          const controls = [...document.querySelectorAll('.peck-focus-close, .peck-focus-log-input, .peck-focus-log-button, .peck-focus-way')].map((el) => el.getBoundingClientRect());
+          return {
+            path: location.pathname,
+            word: document.querySelector('.peck-focus-word')?.textContent ?? null,
+            title: document.querySelector('.peck-focus-title')?.textContent ?? null,
+            asked: document.querySelector('.peck-focus-asked')?.textContent ?? null,
+            quote: document.querySelector('.peck-focus-quote')?.textContent ?? null,
+            progress: document.querySelector('.peck-focus-progress .peck-label')?.textContent ?? null,
+            notes: [...document.querySelectorAll('.peck-focus-note')].map((el) => el.textContent.trim()),
+            ways: [...document.querySelectorAll('.peck-focus-way')].map((el) => el.textContent),
+            background: getComputedStyle(document.querySelector('.peck-focus')).backgroundColor,
+            look: document.querySelector('.peck-focus')?.getAttribute('data-look') ?? null,
+            scroll: root.scrollWidth,
+            client: root.clientWidth,
+            shortestSide: Math.min(...controls.map((b) => b.height)),
+            strip: document.querySelector('.peck-strip')?.className ?? null,
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: the server's own answer for the list, read fresh, never the phone's copy.</summary>
+    private const string ReadHatchScript = """
+        async (key) => {
+          const response = await fetch(`/api/lists/${key}/full`, { cache: 'no-store' });
+          return await response.json();
+        }
+        """;
+
+    private static async Task<JsonElement> ReadFocusAsync(E2eHarness harness, Deadline deadline) =>
+        await harness.EvaluateAsync<JsonElement>(deadline, "reading Focus", ReadFocusScript);
+
+    /// <summary>Waits for Hatch itself to hold `note` as a comment on the todo with this key; false if it never does.</summary>
+    private static async Task<bool> HatchHasNoteAsync(E2eHarness harness, Deadline deadline, string key, string note)
+    {
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            var full = await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadHatchScript, ListKey);
+            foreach (var todo in full.GetProperty("open").EnumerateArray())
+            {
+                if (todo.GetProperty("key").GetString() != key) continue;
+                if (todo.GetProperty("comments").EnumerateArray().Any(c => c.GetProperty("body").GetString() == note)) return true;
+            }
+
+            await Task.Delay(250);
+        }
+
+        return false;
+    }
+
+    private async Task<(E2eHarness Harness, Deadline Deadline, string[] Keys)> StartAsync(string name)
+    {
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+
+        await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+        Assert.True(
+            File.Exists(E2eHarness.PeckBundleIndex()),
+            $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+        await harness.CreateDatabasesAsync(deadline);
+        var baseUrl = await harness.StartHostAsync(deadline);
+
+        await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+        await harness.WaitForVisibleAsync(deadline, Today);
+
+        var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new object[] { ListKey, Titles });
+        output.WriteLine($"seeded: {seeded}");
+        Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201 or 204, seeded.ToString()));
+        var keys = seeded.GetProperty("keys").EnumerateArray().Select(k => k.GetString()!).ToArray();
+
+        await harness.EvaluateAsync<object?>(deadline, "waiting for the worker", "() => navigator.serviceWorker.ready.then(() => null)");
+        await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
+        await harness.WaitForVisibleAsync(deadline, Today);
+        await harness.SetViewportAsync(deadline, 390, 844);
+
+        // Light, so the dark below is Focus's own and not the device's.
+        await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+        return (harness, deadline, keys);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Focus_OpensFromTheListAndATodosPage_LogsANote_AndClosesBack_AtPhoneWidth()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var (harness, deadline, keys) = await StartAsync("PeckFocus");
+        try
+        {
+            var page = harness.Page!;
+
+            // From the list's masthead: the bare address, the top todo.
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            var focus = await ReadFocusAsync(harness, deadline);
+            output.WriteLine($"focus from the list: {focus}");
+            Assert.Equal($"/peck/lists/{ListKey}/focus", focus.GetProperty("path").GetString());
+            Assert.Equal("Focus", focus.GetProperty("word").GetString());
+            Assert.Equal(Titles[0], focus.GetProperty("title").GetString());
+            Assert.Contains("Theo", focus.GetProperty("asked").GetString());
+            Assert.Contains("asked, from a meeting", focus.GetProperty("asked").GetString());
+            Assert.Equal("“One page I can forward”", focus.GetProperty("quote").GetString());
+            Assert.Equal("Progress", focus.GetProperty("progress").GetString());
+            var notes = focus.GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
+            Assert.Single(notes);
+            Assert.Contains("Pulled last quarter’s numbers.", notes[0]);
+            Assert.Contains("Drop", focus.GetProperty("ways").EnumerateArray().Select(w => w.GetString()));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-focus-1-from-the-list")}");
+
+            // Dark whatever the device says (it is set to light), and it fits a phone: nothing scrolls sideways, every control is a thumb tall.
+            Assert.Equal("night", focus.GetProperty("look").GetString());
+            Assert.Equal("rgb(20, 18, 15)", focus.GetProperty("background").GetString());
+            Assert.True(focus.GetProperty("scroll").GetInt32() <= focus.GetProperty("client").GetInt32(), $"Focus scrolls sideways at 390px: {focus}");
+            Assert.True(focus.GetProperty("shortestSide").GetDouble() >= 44, $"a control is under 44px tall: {focus}");
+
+            // An empty note is never sent: Log is off until there is something to say.
+            var input = page.Locator(".peck-focus-log-input");
+            var log = page.GetByRole(AriaRole.Button, new() { Name = "Log", Exact = true });
+            Assert.True(await deadline.BoundAsync("reading Log", () => log.IsDisabledAsync()));
+
+            // A note shows at once, and Hatch has it as a comment.
+            const string note = "Called the printer about the proof";
+            await deadline.BoundAsync("typing a note", () => input.FillAsync(note));
+            await deadline.BoundAsync("logging it", () => log.ClickAsync());
+            await deadline.BoundAsync("reading two notes", () => Assertions.Expect(page.Locator(".peck-focus-note")).ToHaveCountAsync(2));
+            await deadline.BoundAsync("reading the note box cleared", () => Assertions.Expect(input).ToHaveValueAsync(""));
+            var afterLog = await ReadFocusAsync(harness, deadline);
+            Assert.Contains(note, afterLog.GetProperty("notes").EnumerateArray().Last().GetString());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-focus-2-note-logged")}");
+            Assert.True(await HatchHasNoteAsync(harness, deadline, keys[0], note), "Hatch never received the note as a comment");
+
+            // A hard refresh lands on the same screen, with the note.
+            await deadline.BoundAsync("reloading", () => page.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            await deadline.BoundAsync("reading two notes after a refresh", () => Assertions.Expect(page.Locator(".peck-focus-note")).ToHaveCountAsync(2));
+            var refreshed = await ReadFocusAsync(harness, deadline);
+            Assert.Equal($"/peck/lists/{ListKey}/focus", refreshed.GetProperty("path").GetString());
+            Assert.Equal(Titles[0], refreshed.GetProperty("title").GetString());
+
+            // Close goes back to the list, where the person came from.
+            await deadline.BoundAsync("closing", () => page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, Today);
+            Assert.EndsWith($"/peck/lists/{ListKey}", new Uri(page.Url).AbsolutePath);
+
+            // From a todo's page: its own address, that todo, and Close goes back to the page.
+            await deadline.BoundAsync("opening the second todo's row", () => page.Locator($"a[href='/peck/lists/{ListKey}/todos/{keys[1]}']").ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, "a.peck-focus-button");
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            var fromPage = await ReadFocusAsync(harness, deadline);
+            output.WriteLine($"focus from the page: {fromPage}");
+            Assert.Equal($"/peck/lists/{ListKey}/focus/{keys[1]}", fromPage.GetProperty("path").GetString());
+            Assert.Equal(Titles[1], fromPage.GetProperty("title").GetString());
+            Assert.Equal("Progress", fromPage.GetProperty("progress").GetString());
+            Assert.Empty(fromPage.GetProperty("notes").EnumerateArray());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-focus-3-from-a-todos-page")}");
+
+            await deadline.BoundAsync("closing back to the page", () => page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the todo's page", () => Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/peck/lists/{ListKey}/todos/{keys[1]}$")));
+
+            // Opened straight at its own address, there is nothing of Peck's behind it: Close goes to the todo's page.
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/focus/{keys[2]}");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            Assert.Equal(Titles[2], (await ReadFocusAsync(harness, deadline)).GetProperty("title").GetString());
+            await deadline.BoundAsync("closing a fresh load", () => page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the todo's page", () => Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/peck/lists/{ListKey}/todos/{keys[2]}$")));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task WithNoSignal_Focus_ShowsANoteAtOnce_KeepsTheStrip_AndTheQueueCatchesUp()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var (harness, deadline, keys) = await StartAsync("PeckFocusOffline");
+        try
+        {
+            var page = harness.Page!;
+            await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            var offline = await ReadFocusAsync(harness, deadline);
+            output.WriteLine($"focus, offline: {offline}");
+            Assert.Equal(Titles[0], offline.GetProperty("title").GetString());
+            Assert.Equal("night", offline.GetProperty("look").GetString());
+
+            // The strip stays under the bar, and says there is no signal.
+            await deadline.BoundAsync("reading the strip", () => Assertions.Expect(page.Locator(".peck-strip--no-signal")).ToBeVisibleAsync());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-focus-4-no-signal")}");
+
+            const string note = "Wrote it as a range for now";
+            await deadline.BoundAsync("typing a note offline", () => page.Locator(".peck-focus-log-input").FillAsync(note));
+            await deadline.BoundAsync("logging it offline", () => page.GetByRole(AriaRole.Button, new() { Name = "Log", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading two notes offline", () => Assertions.Expect(page.Locator(".peck-focus-note")).ToHaveCountAsync(2));
+            Assert.Contains(note, (await ReadFocusAsync(harness, deadline)).GetProperty("notes").EnumerateArray().Last().GetString());
+
+            // Close works offline too: the list is read from the phone.
+            await deadline.BoundAsync("closing offline", () => page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+            Assert.True(await HatchHasNoteAsync(harness, deadline, keys[0], note), "Hatch never received the note logged with no signal");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+}

@@ -48,6 +48,32 @@
   }
 }
 
+/* Peck's dark tokens for a screen that is dark whatever the device says, named
+   by `data-look` (HA-3034). Focus carries it on its own root and, while it is
+   open, on the page's root, so the body behind it and the overscroll are dark
+   too. The values are the dark block's, held equal by tokens.test.ts; later looks
+   (day, orange) are blocks of their own beside this one. */
+[data-look='night'] {
+  color-scheme: dark;
+
+  --background: #14120f;
+  --card: #1e1b17;
+  --ink: #faf7f2;
+  --muted: #b3aa9c;
+  --rule: #2e2a24;
+  --strong-rule: #433d35;
+  --accent: #ff6a33;
+  --on-accent: #14120f;
+  --accent-wash: rgba(255, 106, 51, 0.14);
+  --accent-text: #ff7a45;
+  --masthead: #1e1b17;
+  --masthead-rule: #ff6a33;
+
+  /* `body` reads the root's tokens, so a screen that sets the look sets its own paint. */
+  background: var(--background);
+  color: var(--ink);
+}
+
 *,
 *::before,
 *::after {
@@ -2117,4 +2143,199 @@ a.peck-ticket-card-key {
 .peck-add-name .peck-field-input {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Focus (HA-3034): one todo on a screen of its own, in the night look. Every
+   control is at least a thumb tall, and what is long wraps rather than push the
+   page wider than a phone. */
+.peck-focus {
+  min-height: 100dvh;
+}
+
+.peck-focus-bar {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr 2.75rem;
+  align-items: center;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem 0.5rem 0.25rem;
+}
+
+.peck-focus-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.peck-focus-close:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-focus-word {
+  margin: 0;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.peck-focus-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem 1rem calc(5rem + var(--peck-keyboard, 0px));
+}
+
+.peck-focus-asked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.peck-focus-source {
+  flex: none;
+}
+
+.peck-focus-title {
+  margin: 0 0 1rem;
+  font-weight: 800;
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.peck-focus-closed {
+  margin: 0 0 1rem;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.peck-focus-quote {
+  margin: 0 0 1.75rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+.peck-focus-progress {
+  margin: 0 0 1rem;
+}
+
+.peck-focus-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-focus-note {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.75rem;
+}
+
+.peck-focus-note-when {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.peck-focus-note-text {
+  min-width: 0;
+}
+
+.peck-focus-log {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.peck-focus-log-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  max-height: 6rem;
+  padding: 0.625rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: none;
+}
+
+.peck-focus-log-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-focus-log-button,
+.peck-focus-way,
+.peck-focus-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.peck-focus-log-button:disabled,
+.peck-focus-way:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.peck-focus-log-button:focus-visible,
+.peck-focus-way:focus-visible,
+.peck-focus-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-focus-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.peck-focus-why {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-focus-nothing {
+  margin: 0 0 1.25rem;
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.2;
 }
