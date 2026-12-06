@@ -50,6 +50,8 @@ export type TodoTicket = {
   column: string;
   landed: boolean;
   waits: boolean;
+  /** Whether the todo is tied to it other than by waiting. A copy kept before Hatch sent this has none: read it as linked, so the row stays when the wait stops. */
+  linked?: boolean;
   place?: number;
   places?: number;
 };
