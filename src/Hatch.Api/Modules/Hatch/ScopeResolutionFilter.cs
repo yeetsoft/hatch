@@ -1,3 +1,4 @@
+using Hatch.Api.Services.Settings;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -33,8 +34,12 @@ public sealed class ScopeResolutionFilter : IAsyncActionFilter
             // A route that asks for lists is let through to the caller's own, and
             // to no other. Read after the scope, and never from it.
             if (context.ActionDescriptor.EndpointMetadata.OfType<TakesListsAttribute>().Any())
-                services.GetRequiredService<RequestScope>().AllowedLists =
-                    await services.GetRequiredService<ListMemberships>().IdsAsync(ct);
+            {
+                var scope = services.GetRequiredService<RequestScope>();
+                scope.AllowedLists = await services.GetRequiredService<ListMemberships>().IdsAsync(ct);
+                // Cached by the settings service, so asking once per request costs nothing.
+                scope.PeckOn = (await services.GetRequiredService<ISiteSettingsService>().GetAsync(ct)).PeckEnabled;
+            }
         }
 
         await next();
