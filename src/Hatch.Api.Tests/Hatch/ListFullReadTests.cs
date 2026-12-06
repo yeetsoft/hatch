@@ -38,7 +38,7 @@ public class ListFullReadTests
         await mary.Issues.MoveIssue(filed.Key, new IssueMoveRequest(w.Doing.Id, null, null), default);
         await FileFromAsync(w, placed.Key, filed.Key);
 
-        var closedDone = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Done chore", null, null, null), default));
+        var closedDone = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Done chore", "done notes", null, null), default));
         await mary.Todos.PutTodoPlace(closedDone.Key, new TodoPlaceRequest(), default);
         await mary.Todos.PutTodoState(closedDone.Key, new TodoStateRequest(TodoStates.Done), default);
 
@@ -70,6 +70,7 @@ public class ListFullReadTests
         Assert.Contains(inboxFull.Events, e => e.Kind == EfHatchIssueEvent.Created);
         Assert.Empty(inboxFull.Tickets);
         Assert.Null(inboxFull.ClosedAt);
+        Assert.Equal("a chore", inboxFull.Description);
 
         var placedFull = dto.Open.Single(o => o.Key == placed.Key);
         Assert.False(placedFull.InInbox);
@@ -78,16 +79,19 @@ public class ListFullReadTests
         Assert.Equal((ActorKind.Person, w.Joe.Id), (placedFull.Assignee!.Kind, placedFull.Assignee.Id));
         Assert.Equal("a note", Assert.Single(placedFull.Comments).Body);
         Assert.Equal(new TodoTicketDto(filed.Key, filed.Title, "Doing", false, false, 2, 3, true), Assert.Single(placedFull.Tickets));
+        Assert.Equal("", placedFull.Description);
 
         Assert.Equal([closedDropped.Key, closedDone.Key], dto.Closed.Select(c => c.Key).ToList());
 
         var doneFull = dto.Closed.Single(c => c.Key == closedDone.Key);
         Assert.Equal(TodoStates.Done, doneFull.State);
         Assert.NotNull(doneFull.ClosedAt);
+        Assert.Equal("done notes", doneFull.Description);
 
         var droppedFull = dto.Closed.Single(c => c.Key == closedDropped.Key);
         Assert.Equal(TodoStates.Dropped, droppedFull.State);
         Assert.Null(droppedFull.ClosedAt);
+        Assert.Equal("", droppedFull.Description);
 
         Assert.False(string.IsNullOrEmpty(dto.Mark));
         Assert.Equal(TodoTestClock.Now, dto.AsOf);
@@ -144,6 +148,16 @@ public class ListFullReadTests
             DueAt: null, PullRequestUrl: null, ProjectId: null, MoveDescendants: null), default);
         var mark1 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
         Assert.NotEqual(mark0, mark1);
+
+        // An edit of the notes: the read carries the new text and the mark moves.
+        mary.Time.Advance(TimeSpan.FromMinutes(1));
+        await mary.Issues.PatchIssue(todo.Key, new IssuePatchRequest(
+            Title: null, Description: "new notes", Type: null, StatusId: null, ParentKey: null, ReadyAt: null,
+            DueAt: null, PullRequestUrl: null, ProjectId: null, MoveDescendants: null), default);
+        var notesRead = Ok(await mary.Lists.GetListFull("TODO", default));
+        Assert.NotEqual(mark1, notesRead.Mark);
+        Assert.Equal("new notes", notesRead.Open.Single(o => o.Key == todo.Key).Description);
+        mark1 = notesRead.Mark;
 
         await mary.Thread.AddComment(todo.Key, new CommentCreateRequest("a note"), default);
         var mark2 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
