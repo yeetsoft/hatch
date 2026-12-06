@@ -10,7 +10,9 @@ namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
 /// </summary>
 public sealed class MakeTodoChange : ITodoChangeKind
 {
-    private static readonly HashSet<string> Known = Fields.NamesOf<TodoCreateRequest>();
+    // Pulling a todo in from a ticket is the board's, through the route; a queue does not make that link.
+    private static readonly HashSet<string> Known = Fields.NamesOf<TodoCreateRequest>()
+        .Where(name => name != "filedFromKey").ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The kind's name, for the queue to find the makes a sender has sent before.</summary>
     public const string Name = "make";

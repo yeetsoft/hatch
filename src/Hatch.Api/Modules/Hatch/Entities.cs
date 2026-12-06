@@ -633,6 +633,50 @@ public class EfHatchListTodayLine
 }
 
 /// <summary>
+/// A stretch of a person's time against a todo: when it started, how many seconds the clock ran and how many of those counted. Kept by
+/// the <c>time</c> change of the queue (<see cref="TodoChangeKinds.TimeTodoChange"/>) and read by <c>GET /issues/{key}/time</c> and the
+/// whole-list read.
+/// </summary>
+/// <remarks>
+/// Not an issue event: a stretch writes no event and does not touch the todo's <see cref="EfHatchIssue.UpdatedAt"/>, so nothing built for
+/// the board - the board, the plan, the reports, the changelog, search, a chat room - reads this table. The person is always the caller
+/// who kept it, and is a bare <see cref="Guid"/> for the reason <see cref="EfHatchProjectMember.PersonId"/> is one. The person's own
+/// <see cref="ChangeId"/> is unique with the person, so a resend is one row even where the queue's own record is not there to say so.
+/// </remarks>
+[Table("TodoTimes")]
+// The todo's page: this todo's stretches, newest first.
+[Index(nameof(IssueId), nameof(StartedAt))]
+// What a person has kept over a period, across todos: the reads that come after this one go by person and time.
+[Index(nameof(PersonId), nameof(StartedAt))]
+// A resend is one row, whatever else holds it back.
+[Index(nameof(PersonId), nameof(ChangeId), IsUnique = true)]
+public class EfHatchTodoTime
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The person whose time it is: the caller who sent it, never another.</summary>
+    public Guid PersonId { get; set; }
+
+    /// <summary>When the stretch started, taken as the server's time where the phone's was ahead of it.</summary>
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>How many whole seconds the clock ran. At least 1, and never past the server's clock.</summary>
+    public long RanSeconds { get; set; }
+
+    /// <summary>How many whole seconds counted. At least 1 and never more than <see cref="RanSeconds"/>.</summary>
+    public long CountedSeconds { get; set; }
+
+    /// <summary>The id the phone gave the change that kept this stretch.</summary>
+    public Guid ChangeId { get; set; }
+
+    public DateTimeOffset ReceivedAt { get; set; }
+}
+
+/// <summary>
 /// A change a queue has written, kept so that the same change sent again is answered and not written twice. The sender and the
 /// change's id together name it: the same id from another sender is another change.
 /// </summary>

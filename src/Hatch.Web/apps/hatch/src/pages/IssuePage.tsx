@@ -57,6 +57,7 @@ import { ClearClaimDialog } from '../components/ClearClaimDialog';
 import { Choice } from '../components/Choice';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
+import { PullInDialog } from '../components/PullInDialog';
 import { Command } from '../components/Command';
 import { AddDescription } from '../components/AddDescription';
 import { DescriptionEditor } from '../components/DescriptionEditor';
@@ -148,6 +149,8 @@ import { moneyPhrase } from '../lib/workLog';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
 import { remandOffer } from '../lib/remand';
+import { usePullIn } from '../lib/usePullIn';
+import { usePeck } from '../lib/usePeck';
 import { cardFromIssue } from '../lib/peekCard';
 import { useConsoleMoves } from '../lib/useConsole';
 import type { MoveResult } from '../lib/useConsole';
@@ -938,6 +941,11 @@ export function IssuePage() {
   // so the page shows where the dream went; there is no chicklet to raise here.
   const remanding = useRemand(load);
 
+  // The dialog "Pull in" raises, making a todo from this issue. Declared
+  // with the other hooks for the same reason remanding is.
+  const pullIn = usePullIn();
+  const peck = usePeck();
+
   // The dialog a status-bar press into a full WIP section raises. No
   // `onLeave`: `moveStatus`'s own catch has already re-read the issue before asking.
   const wip = useWipOverride();
@@ -1056,9 +1064,7 @@ export function IssuePage() {
         title={<InlineTitle issue={issue} onSave={(title) => void save({ title })} />}
         description={<IssueSubheader issue={issue} project={project} stopped={stopped} />}
         actions={
-          <Button variant="danger" onClick={() => void remove()}>
-            Delete
-          </Button>
+          <IssueActions peck={peck} onPullIn={() => pullIn.start(issue.key, issue.title)} onDelete={() => void remove()} />
         }
       />
 
@@ -1476,6 +1482,8 @@ export function IssuePage() {
         onClose={remanding.close}
       />
 
+      <PullInDialog issueKey={issue.key} pullIn={pullIn} />
+
       <WipOverrideDialog
         asking={wip.asking}
         busy={wip.busy}
@@ -1494,6 +1502,30 @@ export function IssuePage() {
 
       <MoveProjectDialog move={move} projects={projects} />
     </div>
+  );
+}
+
+/**
+ * The page header's row of buttons. Pull in is drawn only with Peck on - off,
+ * the board has no queue of its own to add the todo to, and a key pulling it
+ * open with no Peck is sent nowhere useful.
+ */
+export function IssueActions({
+  peck,
+  onPullIn,
+  onDelete,
+}: {
+  peck: boolean;
+  onPullIn: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      {peck && <Button onClick={onPullIn}>Pull in</Button>}
+      <Button variant="danger" onClick={onDelete}>
+        Delete
+      </Button>
+    </>
   );
 }
 

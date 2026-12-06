@@ -100,6 +100,26 @@ public sealed class TodoChange
         return false;
     }
 
+    /// <summary>
+    /// A whole number: a JSON integer that fits in 64 bits. Absent or null reads as <paramref name="value"/> null; anything else - text,
+    /// a fraction, a number too large to hold - is <paramref name="problem"/>, so nothing the caller sends can overflow later.
+    /// </summary>
+    public bool TryWholeNumber(string name, out long? value, out string? problem)
+    {
+        value = null;
+        problem = null;
+        if (!Body.TryGetProperty(name, out var found) || found.ValueKind == JsonValueKind.Null) return true;
+
+        if (found.ValueKind == JsonValueKind.Number && found.TryGetInt64(out var whole))
+        {
+            value = whole;
+            return true;
+        }
+
+        problem = $"{name} is a whole number of seconds";
+        return false;
+    }
+
     /// <summary>An object field. Absent or null reads as <paramref name="value"/> null; anything but an object is <paramref name="problem"/>.</summary>
     public bool TryObject(string name, out JsonElement? value, out string? problem)
     {
