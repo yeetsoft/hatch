@@ -8,6 +8,7 @@ import { closedSentence, focusPosition, nextTodo, topTodo } from '../lib/focusTo
 import { shapeList } from '../lib/listShape';
 import { renderMarkdown } from '../lib/renderMarkdown';
 import { focusPath, listPath, todoPath } from '../lib/route';
+import { waitChange, waitingOn } from '../lib/ticketSearch';
 import { resolveTodo } from '../lib/todoRef';
 import { useClosing } from '../lib/useClosing';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
@@ -22,6 +23,7 @@ import { StatusStrip } from './StatusStrip';
 import { FocusMenu } from './FocusMenu';
 import { closedWords, todoNoticeFor } from './TodoPage';
 import { UndoBar } from './UndoBar';
+import { WaitOnItSheet } from './WaitOnItSheet';
 
 /** What Focus says when nothing above the line is the person's to do. */
 export const NOTHING_TO_FOCUS_ON = 'Nothing above your line is yours to do right now.';
@@ -314,6 +316,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   const [owner, setOwner] = useState<{ name: string | undefined } | null>(null);
   const [note, setNote] = useState('');
   const [held, setHeld] = useState<string | null>(null);
+  const [waitOpen, setWaitOpen] = useState(false);
   // Passed over with Not now, and done here: kept for as long as focus is open, and nowhere else.
   const [passed, setPassed] = useState<ReadonlySet<string>>(() => new Set());
   const [doneInFocus, setDoneInFocus] = useState(0);
@@ -380,7 +383,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     replace(listPath(list));
   }
 
-  const actions = useTodoActions({ todo, list, closing });
+  const actions = useTodoActions({ todo, list, closing, waitOnIt: () => setWaitOpen(true) });
   // On the bare address, the first thing done to the top todo holds it where it is.
   const heldActions = actions.map((action) => ({
     ...action,
@@ -461,6 +464,16 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         onNext={() => moveOn(next, doneInFocus)}
         menu={menu}
       />
+      {waitOpen && (
+        <WaitOnItSheet
+          waitsOn={waitingOn(todo.tickets)}
+          onClose={() => setWaitOpen(false)}
+          onPick={(picked) => {
+            setWaitOpen(false);
+            void keep.change(waitChange(todo.key, picked));
+          }}
+        />
+      )}
       <UndoBar what={closing.offer?.what} title={closing.offer?.title ?? null} withFoot onUndo={closing.undo} />
     </>,
   );

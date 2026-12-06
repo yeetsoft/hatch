@@ -23,12 +23,12 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 
 const choices = (overrides: Partial<ShownTodo> = {}, copied = false) =>
   renderToStaticMarkup(
-    <TodoMenuChoices actions={todoActions({ todo: todo(overrides), copied, drop: () => {}, reopen: () => {}, copy: () => {} })} onChosen={() => {}} />,
+    <TodoMenuChoices actions={todoActions({ todo: todo(overrides), copied, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {} })} onChosen={() => {}} />,
   );
 
 describe('<TodoMenu>', () => {
   it('is a button labelled More that opens a dialog, shut at first, with no sheet drawn', () => {
-    const markup = renderToStaticMarkup(<TodoMenu actions={todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} })} />);
+    const markup = renderToStaticMarkup(<TodoMenu actions={todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {} })} />);
 
     expect(markup).toMatch(/<button[^>]*aria-label="More"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"/);
     expect(markup).not.toContain('<dialog');
@@ -73,28 +73,28 @@ describe('<TodoMenuChoices>', () => {
 });
 
 describe('todoActions', () => {
-  const ids = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} }).map((action) => action.id);
+  const ids = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {} }).map((action) => action.id);
 
-  it('lists Drop, then Copy link, for an open todo', () => {
-    expect(ids()).toEqual(['drop', 'copy-link']);
+  it('lists Drop, Wait on it, then Copy link, for an open todo', () => {
+    expect(ids()).toEqual(['drop', 'wait-on-it', 'copy-link']);
   });
 
-  it('lists Reopen in Drop’s place for a done or a dropped todo', () => {
+  it('lists Reopen in Drop’s place, and no Wait on it, for a done or a dropped todo', () => {
     expect(ids({ state: 'done' })).toEqual(['reopen', 'copy-link']);
     expect(ids({ state: 'dropped' })).toEqual(['reopen', 'copy-link']);
   });
 
   it('runs what it was given, and keeps the sheet open only for Copy link', () => {
     const calls: string[] = [];
-    const actions = todoActions({ todo: todo(), copied: false, drop: () => calls.push('drop'), reopen: () => calls.push('reopen'), copy: () => calls.push('copy') });
+    const actions = todoActions({ todo: todo(), copied: false, drop: () => calls.push('drop'), reopen: () => calls.push('reopen'), waitOnIt: () => calls.push('wait'), copy: () => calls.push('copy') });
     actions.forEach((action) => action.run());
 
-    expect(calls).toEqual(['drop', 'copy']);
-    expect(actions.map((action) => action.keepsOpen === true)).toEqual([false, true]);
+    expect(calls).toEqual(['drop', 'wait', 'copy']);
+    expect(actions.map((action) => action.keepsOpen === true)).toEqual([false, false, true]);
   });
 
   it('gives Copy link its reason for a todo made here, and none for one with a key', () => {
-    const copy = (overrides: Partial<ShownTodo>) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} })[1];
+    const copy = (overrides: Partial<ShownTodo>) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {} }).find((action) => action.id === 'copy-link')!;
 
     expect(copy({ madeHere: true, key: 'local-1' }).disabledWhy).toBe(NO_LINK_WORDS);
     expect(copy({}).disabledWhy).toBeUndefined();

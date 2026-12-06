@@ -18,6 +18,7 @@ import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { ticketsOf } from '../lib/ticketLinks';
+import { waitChange, waitingOn } from '../lib/ticketSearch';
 import { timeOf } from '../lib/timeShares';
 import { useStanding } from '../lib/useStanding';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
@@ -33,6 +34,7 @@ import { TicketCard } from './TicketChips';
 import { TimeField } from './TimeField';
 import { Tick } from './Tick';
 import { TodoMenu } from './TodoMenu';
+import { WaitOnItSheet } from './WaitOnItSheet';
 import { UndoBar } from './UndoBar';
 import { WhoDoesItField } from './WhoDoesItField';
 
@@ -358,6 +360,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   const noSignal = useStanding().kind === 'no-signal';
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
   const [comment, setComment] = useState('');
+  const [waitOpen, setWaitOpen] = useState(false);
   useKeyboardInset();
   // Always the key, never `todoRef`: a todo made here has its make's id for a key until Hatch answers, and a change on it is laid over the copy under that id.
   const closing = useClosing(state.kind === 'found' ? state.list.full : null);
@@ -373,7 +376,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   }, []);
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
-  const actions = useTodoActions({ todo, list, closing });
+  const actions = useTodoActions({ todo, list, closing, waitOnIt: () => setWaitOpen(true) });
 
   // A change made before the key arrived names the id of the make, so a clash over it may name either.
   const names = todo ? [...new Set([todo.key, todoRef])] : [];
@@ -435,6 +438,16 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         onReopen={() => closing.reopen(todo.key)}
         onBack={() => goBack(listPath(list))}
       />
+      {waitOpen && (
+        <WaitOnItSheet
+          waitsOn={waitingOn(todo.tickets)}
+          onClose={() => setWaitOpen(false)}
+          onPick={(picked) => {
+            setWaitOpen(false);
+            void keep.change(waitChange(todo.key, picked));
+          }}
+        />
+      )}
       <UndoBar onPage what={closing.offer?.what} title={closing.offer?.title ?? null} onUndo={closing.undo} />
     </>
   );

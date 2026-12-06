@@ -447,4 +447,15 @@ describe('a written wait', () => {
     expect(row.tickets.at(-1)).toEqual({ key: 'HA-9', title: 'Mend the gate', column: 'To Do', landed: false, waits: true, linked: false });
     expect(plan.deleteSeqs).toEqual([1]);
   });
+
+  it('clears the mark of a key named with no signal, once Hatch takes the wait', () => {
+    const change: QueuedChange = { seq: 1, id: 'id-1', madeAt: 1000, list: 'AAA', kind: 'wait', todo: 'AAA-1', ticket: 'HA-9' };
+    const held = heldWith({ changes: [change] });
+
+    const plan = settle(held, [change], [written('id-1')], 2000);
+
+    const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-9', title: '', column: '', landed: false, waits: true, linked: false });
+    expect(row.tickets.at(-1)).not.toHaveProperty('unchecked');
+  });
 });

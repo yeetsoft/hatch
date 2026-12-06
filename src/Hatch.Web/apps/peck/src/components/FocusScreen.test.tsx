@@ -33,7 +33,7 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 
 const comment = (id: number, createdAt: string, body: string, kind = 'comment') => ({ id, author: 'Mary', body, kind, createdAt });
 
-const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} });
+const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {} });
 
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof FocusBody>[0]> = {}) =>
   renderToStaticMarkup(

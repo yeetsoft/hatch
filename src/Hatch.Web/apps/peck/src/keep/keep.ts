@@ -1,6 +1,7 @@
 import { createApi, type SendResult } from './api';
 import { waitingFor, type Aside, type ChangeInput, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb, type NewChange, type StretchMove } from './db';
+import { createFindTickets, type FindResult } from './findTickets';
 import { createHandoffHold, type HandoffHold } from './handoffHold';
 import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
@@ -415,6 +416,14 @@ export function createKeep(deps: KeepDeps) {
     );
   }
 
+  const findOnBoard = createFindTickets({ api, isOnline });
+
+  /**
+   * Tickets a todo could wait on, found by a key, a number or title words. Needs signal and is never queued:
+   * with none it answers `no-signal`, and the sheet offers a whole key typed in instead.
+   */
+  const findTickets = async (query: string): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query));
+
   /** Sends what waits, if it is right to, and notes where the sender ended up. */
   async function kickSend(afterSignal = false): Promise<boolean> {
     // The sender asks `allowed` itself, holding the lock, so a window that is not sending asks nothing.
@@ -674,6 +683,7 @@ export function createKeep(deps: KeepDeps) {
     addMember,
     removeMember,
     readPeople,
+    findTickets,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
     /** The changes Hatch held back or refused, for the person to choose over. */

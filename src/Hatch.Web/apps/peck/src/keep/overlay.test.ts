@@ -249,8 +249,13 @@ describe('a wait', () => {
     expect(tickets[0]).toEqual(ticket);
   });
 
-  it('appends a blank title and column where the screen knew none', () => {
-    expect(row(laid(wait('AAA-1', 'HA-9')), 'AAA-1').tickets.at(-1)).toMatchObject({ title: '', column: '', waits: true });
+  it('appends a blank title and column where the screen knew none, marked unchecked', () => {
+    expect(row(laid(wait('AAA-1', 'HA-9')), 'AAA-1').tickets.at(-1)).toEqual({ key: 'HA-9', title: '', column: '', landed: false, waits: true, linked: false, unchecked: true });
+  });
+
+  it('does not mark a ticket the screen showed, nor one the todo already names', () => {
+    expect(row(laid(wait('AAA-1', 'HA-9', { title: 'Mend the gate', column: 'To Do' })), 'AAA-1').tickets.at(-1)).not.toHaveProperty('unchecked');
+    expect(row(laid(wait('AAA-1', 'HA-1')), 'AAA-1').tickets[0]).not.toHaveProperty('unchecked');
   });
 
   it('flips the row of a ticket it knows, whatever the case of the key', () => {

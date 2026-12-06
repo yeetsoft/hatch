@@ -52,6 +52,8 @@ export type TodoTicket = {
   waits: boolean;
   /** Whether the todo is tied to it other than by waiting. A copy kept before Hatch sent this has none: read it as linked, so the row stays when the wait stops. */
   linked?: boolean;
+  /** Named by a wait made with no signal: Hatch has not seen the key yet, so the title and column are blank until it takes the wait. */
+  unchecked?: true;
   place?: number;
   places?: number;
 };

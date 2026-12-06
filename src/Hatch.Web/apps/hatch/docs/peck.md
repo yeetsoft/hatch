@@ -430,6 +430,9 @@ keyboard.
 - **Reopen**, in place of Drop, for a todo that is done or dropped. It puts the
   todo back at the top of Before the line, as unticking a todo in **Done today**
   does.
+- **Wait on it**, for an open todo only, after **Drop**. It opens a sheet,
+  [Wait on a ticket](#wait-on-a-ticket). A done or dropped todo has no such
+  action.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
@@ -440,6 +443,35 @@ it, and the focus goes back to **More**. A change to a todo's state is kept and
 sent like any other, so ticking, dropping and reopening all work with no
 signal. A todo whose state somebody else changed too says **Needs you** beside
 the egg; tap it for the question.
+
+### Wait on a ticket
+
+**Wait on it**, in **More** on the todo's page and in Focus's row of ways out,
+is how you find a ticket and make the todo wait on it. It shuts the menu and
+opens a sheet with one box, **Ticket key or words**, and the focus in it. Type a
+whole key such as HA-12, a number, or some words from the title, and the sheet
+lists the tickets that match, each with its key, its title and its column.
+Choosing one makes the todo wait on it, with nothing asked: the sheet shuts,
+the todo folds into [Waiting on Hatch](#waiting-on-hatch) at once, and its row
+and its card show the key and the column. It is queued and sent like any other
+change.
+
+- A ticket that has landed, in a done or a deferred column, is not offered, nor
+  is one outside your scope, nor one the todo already waits on. A todo is never
+  offered, only tickets.
+- Finding a ticket by words needs signal. Peck waits a moment after you stop
+  typing before it asks, and shows only the answer for what is in the box now.
+- With no signal there is no search, and the sheet says "No signal, so Peck
+  cannot search. Type a whole ticket key to wait on it." A whole key typed in is
+  still offered, as **Wait on HA-12**. Choosing it queues the wait, and the row
+  and card show the key and say "Checked when signal returns". When signal
+  returns, Hatch checks the key: if it takes the wait, the card fills in the
+  title and column at the next refresh; if it refuses, the todo leaves the fold
+  and the refused-change sheet gives Hatch's own sentence.
+- **Enter** in the box chooses the first ticket listed. Each ticket is a button
+  at least 44 pixels tall with a name a screen reader says, as in "Wait on HA-12,
+  Mend the gate, To Do", and the sheet holds at 390 pixels wide, in light and in
+  dark.
 
 A todo that is done or dropped says which, and when. All of it - the fields,
 Talk and the trail - is read from what the phone keeps, so the page is whole
@@ -483,7 +515,7 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, and **Copy link**.
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Wait on it** for an open todo, and **Copy link**.
 A way out added to the list shows in both. The row takes no room where the
 list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
 Focus stays on that todo, with a **Next** button, until you press it or leave.

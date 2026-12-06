@@ -101,7 +101,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
       const have = todo.tickets ?? [];
       const tickets = have.some(same)
         ? have.map((ticket) => (same(ticket) ? { ...ticket, waits: true } : ticket))
-        : [...have, { key: change.ticket, title: change.shown?.title ?? '', column: change.shown?.column ?? '', landed: false, waits: true, linked: false }];
+        : [...have, { key: change.ticket, title: change.shown?.title ?? '', column: change.shown?.column ?? '', landed: false, waits: true, linked: false, ...(change.shown ? {} : { unchecked: true as const }) }];
       replace(shown, { ...todo, tickets });
       return;
     }

@@ -27,12 +27,27 @@ export type TodoAction = {
 
 /**
  * The list for one todo, in the order it is shown: Drop for an open todo, Reopen
- * for a done or a dropped one, then Copy link, off with its reason for a todo with
+ * for a done or a dropped one, Wait on it for an open one, then Copy link, off with its reason for a todo with
  * no key yet. Pure, so what is offered can be read without drawing either screen.
  */
-export function todoActions({ todo, copied, drop, reopen, copy }: { todo: ShownTodo; copied: boolean; drop: () => void; reopen: () => void; copy: () => void }): TodoAction[] {
+export function todoActions({
+  todo,
+  copied,
+  drop,
+  reopen,
+  waitOnIt,
+  copy,
+}: {
+  todo: ShownTodo;
+  copied: boolean;
+  drop: () => void;
+  reopen: () => void;
+  waitOnIt: () => void;
+  copy: () => void;
+}): TodoAction[] {
   return [
     todo.state === 'open' ? { id: 'drop', label: 'Drop', run: drop } : { id: 'reopen', label: 'Reopen', run: reopen },
+    ...(todo.state === 'open' ? [{ id: 'wait-on-it', label: 'Wait on it', run: waitOnIt }] : []),
     {
       id: 'copy-link',
       label: copied ? 'Copied' : 'Copy link',
@@ -49,7 +64,18 @@ export function todoActions({ todo, copied, drop, reopen, copy }: { todo: ShownT
  * made through `closing` and Copy link holding its own **Copied** for a moment.
  * The one place a later way out is added. Empty while there is no todo yet.
  */
-export function useTodoActions({ todo, list, closing }: { todo: ShownTodo | undefined; list: string; closing: Pick<Closing, 'drop' | 'reopen'> }): TodoAction[] {
+export function useTodoActions({
+  todo,
+  list,
+  closing,
+  waitOnIt,
+}: {
+  todo: ShownTodo | undefined;
+  list: string;
+  closing: Pick<Closing, 'drop' | 'reopen'>;
+  /** Opens the sheet that finds a ticket; the screen draws it, so it holds its open state. */
+  waitOnIt: () => void;
+}): TodoAction[] {
   const [copied, setCopied] = useState(false);
 
   // **Copied** lasts a moment.
@@ -75,6 +101,7 @@ export function useTodoActions({ todo, list, closing }: { todo: ShownTodo | unde
     copied,
     drop: () => closing.drop(todo.key),
     reopen: () => closing.reopen(todo.key),
+    waitOnIt,
     copy: () => void copy(),
   });
 }

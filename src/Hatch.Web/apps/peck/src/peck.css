@@ -1527,6 +1527,49 @@ a.peck-ticket-card-key {
   margin-top: 1.25rem;
 }
 
+/* Wait on it: one box, a line saying what the search is doing, and a button for each ticket found. */
+.peck-wait-line {
+  min-height: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.peck-wait-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-sheet .peck-wait-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: left;
+}
+
+.peck-wait-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.peck-wait-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.peck-wait-column {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 /* The row itself is the link now (HA-3028): the body keeps its own layout, and
    carries no underline or colour of its own - the row still reads as a row. */
 .peck-row-link {
