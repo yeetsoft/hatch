@@ -1906,6 +1906,13 @@ public record SourceRequest(string? Kind = null, string? Quote = null, string? L
 /// <summary>Who asked for a todo. <paramref name="PersonId"/> is null where none was picked, or the one picked has since been deleted.</summary>
 public record AskedByDto(string Name, Guid? PersonId);
 
+/// <summary>
+/// A name a list has heard: someone a todo was asked for by. <paramref name="LastHeardAt"/> is the newest
+/// todo that name asked for and <paramref name="Count"/> how many; both are null and 0 for a member who has
+/// asked for nothing. <paramref name="PersonId"/> is the login behind the name, or null where there is none.
+/// </summary>
+public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHeardAt, int Count);
+
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
 public record SourceDto(string Kind, string? Quote, string? Link);
 

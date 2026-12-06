@@ -30,8 +30,9 @@ public static class ListFullRead
     /// </summary>
     private sealed record Named(long TodoId, long TicketId, bool Waits, bool Landed, DateTimeOffset UpdatedAt, TodoTicketDto Dto);
 
-    public static async Task<ListFullDto> ReadAsync(
-        HatchContext db, IActorDirectory actors, EfHatchProject list, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The list's members whose person still exists, as the body and <see cref="ListHeard"/> both read them.</summary>
+    internal static async Task<List<ProjectMemberDto>> ReadMembersAsync(
+        HatchContext db, IActorDirectory actors, EfHatchProject list, CancellationToken ct)
     {
         var memberRows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == list.Id).ToListAsync(ct);
         var members = new List<ProjectMemberDto>(memberRows.Count);
@@ -40,6 +41,14 @@ public static class ListFullRead
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
             members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
         }
+
+        return members;
+    }
+
+    public static async Task<ListFullDto> ReadAsync(
+        HatchContext db, IActorDirectory actors, EfHatchProject list, DateTimeOffset now, CancellationToken ct)
+    {
+        var members = await ReadMembersAsync(db, actors, list, ct);
 
         var me = await actors.MeAsync(ct);
         long? anchor = me is { Kind: ActorKind.Person }
