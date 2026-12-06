@@ -2517,6 +2517,20 @@ one waited on), `CreatedBy`, `CreatedAt`. Unique on the pair, and indexed on
 `DependsOnId` alone for the reverse direction, which the **Blocks** list and the
 dispatcher both read.
 
+**A todo may wait on a ticket, and no issue waits on a todo.** A member of a
+list makes one of its todos wait on a board ticket with
+`PUT /api/todos/{key}/waits/{ticketKey}`, and the wait is a row of this same
+table: the todo is `IssueId`, the ticket is `DependsOnId`. Nothing else about the
+table changes, and nothing on the board reads it. `BoardsOnly` on a dependency
+wants both ends on a board, so the dispatcher's gate, the counts and every move
+of the ticket are what they were; the **Blocks** list, `dependentKeys` and the
+deferral note skip an edge whose waiting end is a todo, so a person who is not on
+the list learns nothing of it from the ticket. The event, `dependency_added` or
+`dependency_removed`, is written on the todo and never on the ticket. A board
+route takes no lists, so a todo's key is no issue to `POST
+/api/issues/{key}/dependencies`, whoever asks. Both ends' foreign keys cascade:
+deleting either takes the row.
+
 **An edge is what serialises work — not shared parentage.** The board used to
 guess: no unattended run started an issue while a sibling of it was awaiting
 review, which was right about the epics whose stories touch the same files and
