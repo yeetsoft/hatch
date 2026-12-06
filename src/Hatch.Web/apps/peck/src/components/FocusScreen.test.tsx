@@ -37,7 +37,22 @@ const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: to
 
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof FocusBody>[0]> = {}) =>
   renderToStaticMarkup(
-    <FocusBody todo={todo(overrides)} now={now} actions={actionsOf(overrides)} note="" onNoteChange={() => {}} onLog={() => {}} onClose={() => {}} {...extra} />,
+    <FocusBody
+      todo={todo(overrides)}
+      now={now}
+      actions={actionsOf(overrides)}
+      note=""
+      onNoteChange={() => {}}
+      onLog={() => {}}
+      onClose={() => {}}
+      position={null}
+      next="Call Omar"
+      closedWhy={null}
+      onDone={() => {}}
+      onNotNow={() => {}}
+      onNext={() => {}}
+      {...extra}
+    />,
   );
 
 describe('<FocusBody>', () => {
@@ -157,5 +172,48 @@ describe('<FocusBody> the way out', () => {
   it('draws no row at all where the list is empty', () => {
     expect(renderToStaticMarkup(<Ways actions={[]} />)).toBe('');
     expect(body({}, { actions: [] })).not.toContain('peck-focus-ways');
+  });
+});
+
+describe('<FocusBody> which one this is', () => {
+  it('says which one this is among today’s, on the right of the bar', () => {
+    const markup = body({}, { position: { n: 2, of: 4 } });
+
+    expect(markup).toContain('<p class="peck-focus-count peck-count">2 of 4 today</p>');
+    expect(markup.indexOf('peck-focus-word')).toBeLessThan(markup.indexOf('peck-focus-count'));
+    expect(markup.indexOf('peck-focus-count')).toBeLessThan(markup.indexOf('peck-focus-title'));
+  });
+
+  it('shows no count for a todo that is not above the line', () => {
+    expect(body({}, { position: null })).not.toContain('peck-focus-count');
+  });
+});
+
+describe('<FocusBody> the foot', () => {
+  it('has Done, in the accent and wide, with Not now beside it, after the page', () => {
+    const markup = body();
+
+    expect(markup).toMatch(/<button type="button" class="peck-focus-done">Done<\/button><button type="button" class="peck-focus-notnow">Not now<\/button>/);
+    expect(markup.indexOf('peck-focus-foot')).toBeGreaterThan(markup.indexOf('</main>'));
+  });
+
+  it('names the next todo, and says so on the last one', () => {
+    expect(body({}, { next: 'Call Omar' })).toContain('<p class="peck-focus-next">Next: Call Omar</p>');
+    expect(body({}, { next: null })).toContain('<p class="peck-focus-next">Last one.</p>');
+  });
+
+  it('gives Done and Not now way to one Next button for a todo that is closed, and says who closed it', () => {
+    const markup = body({ state: 'done', closedAt: '2026-12-05T10:00:00Z' }, { closedWhy: 'Theo marked this done.' });
+
+    expect(markup).toContain('Theo marked this done.');
+    expect(markup).toMatch(/class="peck-focus-done">Next<\/button>/);
+    expect(markup).not.toContain('>Done</button>');
+    expect(markup).not.toContain('Not now');
+  });
+
+  it('offers the way back to the list where a closed todo has no next', () => {
+    const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true }, { next: null });
+
+    expect(markup).toMatch(/class="peck-focus-done">Back to the list<\/button>/);
   });
 });
