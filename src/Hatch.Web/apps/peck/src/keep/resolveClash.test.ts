@@ -105,3 +105,35 @@ describe('discard', () => {
     expect(discard(held(), 'nope')).toBeUndefined();
   });
 });
+
+describe('resolveClash for a hand-off', () => {
+  const handoff: QueuedChange = {
+    seq: 1,
+    id: 'row-1',
+    madeAt: 1000,
+    list: 'AAA',
+    kind: 'handoff',
+    todo: 'AAA-1',
+    to: { kind: 'person', id: 'p2' },
+    was: null,
+  };
+  const row: Aside = {
+    id: 'row-1',
+    seq: 1,
+    change: handoff,
+    why: { kind: 'clash', held: [heldField('assignee', { to: { kind: 'person', id: 'p2' }, note: '' }, { kind: 'person', id: 'p3', name: 'Ada' })] },
+    at: 2000,
+  };
+
+  it('drops the row for theirs, and the pick is still sent', () => {
+    const resolution = resolveClash(held({ aside: [row] }), 'row-1', 'assignee', 'theirs', pick('theirs', 'assignee'));
+
+    expect(resolution).toEqual({ deleteAsideId: 'row-1', add: pick('theirs', 'assignee') });
+  });
+
+  it('makes a pick for mine, which Hatch answers by posting the hand-off again', () => {
+    const resolution = resolveClash(held({ aside: [row] }), 'row-1', 'assignee', 'mine', pick('mine', 'assignee'));
+
+    expect(resolution).toEqual({ deleteAsideId: 'row-1', add: pick('mine', 'assignee') });
+  });
+});

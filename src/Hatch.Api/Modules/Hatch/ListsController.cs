@@ -35,7 +35,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequirePeck]
 public class ListsController(
     HatchContext db, TimeProvider time, ICallerIdentity caller,
-    IActorDirectory actors, IProjectAccess access, RankService ranks, IssueClaims claims,
+    IActorDirectory actors, IProjectAccess access, RankService ranks, IssueClaims claims, ListAgents agents, IAuthService keys,
     ILogger<ListsController> logger) : ControllerBase
 {
     /// <summary>How many times adding a todo will read the list again and retry when another request took its number.</summary>
@@ -105,7 +105,7 @@ public class ListsController(
         await db.SaveChangesAsync(ct);
         logger.LogInformation("List {ListKey} handed to {PersonId} by {Actor}", held.List.Key, personId, await caller.ActorNameAsync(ct));
 
-        return await ToSummaryAsync(held.List.Key, held.List.Name, held.List.CreatedAt, held.Rows.Select(r => (r.PersonId, r.Role)), ct);
+        return await ToSummaryAsync(held.List.Key, held.List.Name, held.List.CreatedAt, held.Rows.Select(r => (r.PersonId, r.Role)), await agents.AgentsOfAsync(held.List.Id, ct), ct);
     }
 
     /// <summary>
@@ -177,7 +177,7 @@ public class ListsController(
         var list = await FindAsync(key, tracked: false, ct);
         if (list is null) return NotFound();
 
-        var full = await ListFullRead.ReadAsync(db, actors, list, time.GetUtcNow(), ct);
+        var full = await ListFullRead.ReadAsync(db, actors, agents, list, time.GetUtcNow(), ct);
 
         var etag = $"\"{full.Mark}\"";
         Response.Headers.ETag = etag;
@@ -201,7 +201,7 @@ public class ListsController(
         var list = await FindAsync(key, tracked: false, ct);
         if (list is null) return NotFound();
 
-        return Ok(await ListHeard.ReadAsync(db, actors, list, ct));
+        return Ok(await ListHeard.ReadAsync(db, actors, agents, list, ct));
     }
 
     /// <summary>
@@ -350,6 +350,119 @@ public class ListsController(
         await db.SaveChangesAsync(ct);
         return await LiveMembersAsync(list.Id, ct);
     }
+
+    /// <summary>
+    /// Lets one of the caller's own keys into the list as their agent, in place of any key they
+    /// let in before. A person's alone, for themselves, and any member's, not only an owner's. A
+    /// key that is revoked, somebody else's or ownerless is refused. Letting a key in gives it
+    /// nothing to read: a key still meets a 404 on every list route (<see cref="ListAgents"/>).
+    /// </summary>
+    /// <remarks>
+    /// The open todos the replaced key held in this list go back to the member in the same save.
+    /// A key that calls this meets <see cref="FindAsync"/>'s 404 first, as on every list route.
+    /// </remarks>
+    [HttpPut("{key}/agent")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IReadOnlyList<ProjectMemberDto>>> PutAgent(string key, ListAgentWriteRequest request, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: true, ct);
+        if (list is null) return NotFound();
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Person } me) return NotFound();
+
+        if (request.ApiKeyId is not { } keyId || keyId == Guid.Empty)
+            return BadRequest("name one of your own keys by its apiKeyId");
+
+        var chosen = (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == keyId);
+        if (chosen is null) return BadRequest("there is no such key");
+        if (!chosen.IsLive(time.GetUtcNow())) return BadRequest($"{chosen.Name} is revoked - a revoked key cannot be let in");
+        if (chosen.OwnerPersonId is null) return BadRequest($"{chosen.Name} belongs to nobody - a member lets in only a key that is their own");
+        if (chosen.OwnerPersonId != me.Id) return BadRequest($"{chosen.Name} is not your key - a member lets in only their own");
+
+        var row = await db.ListAgents.FirstOrDefaultAsync(a => a.ProjectId == list.Id && a.PersonId == me.Id, ct);
+        if (row is null)
+        {
+            db.ListAgents.Add(new EfHatchListAgent { ProjectId = list.Id, PersonId = me.Id, ApiKeyId = keyId, CreatedAt = time.GetUtcNow() });
+        }
+        else if (row.ApiKeyId != keyId)
+        {
+            await GiveBackOpenTodosAsync(list.Id, row.ApiKeyId, me.Id, ct);
+            row.ApiKeyId = keyId;
+            row.CreatedAt = time.GetUtcNow();
+        }
+        else
+        {
+            return await LiveMembersAsync(list.Id, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await LiveMembersAsync(list.Id, ct);
+    }
+
+    /// <summary>
+    /// Takes the caller's agent out of the list, and gives the open todos it held back to the
+    /// caller. A person's alone, for themselves, and any member's. Taking out an agent the member
+    /// has none of changes nothing and answers the members as before.
+    /// </summary>
+    [HttpDelete("{key}/agent")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IReadOnlyList<ProjectMemberDto>>> DeleteAgent(string key, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: true, ct);
+        if (list is null) return NotFound();
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Person } me) return NotFound();
+
+        var row = await db.ListAgents.FirstOrDefaultAsync(a => a.ProjectId == list.Id && a.PersonId == me.Id, ct);
+        if (row is not null)
+        {
+            await GiveBackOpenTodosAsync(list.Id, row.ApiKeyId, me.Id, ct);
+            db.ListAgents.Remove(row);
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await LiveMembersAsync(list.Id, ct);
+    }
+
+    /// <summary>
+    /// Gives the open todos a key holds in the list back to the member who let it in, each with an
+    /// <c>assignee_changed</c> event from the key to the member. Staged here and saved by the caller,
+    /// so the agent changes and its todos move in one save. A todo keeps its column and its place;
+    /// a done or a dropped one keeps its name.
+    /// </summary>
+    private async Task GiveBackOpenTodosAsync(int listId, Guid keyId, Guid personId, CancellationToken ct)
+    {
+        var held = await db.Issues
+            .Where(i => i.ProjectId == listId && i.Type == EfHatchIssue.Todo && !i.Status!.IsTerminal && !i.Status.IsDeferred && i.AssigneeApiKeyId == keyId)
+            .ToListAsync(ct);
+        if (held.Count == 0) return;
+
+        var from = await KeyActorAsync(keyId, ct);
+        var to = await actors.ResolveAsync(ActorKind.Person, personId, ct);
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
+
+        foreach (var todo in held)
+        {
+            todo.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor,
+                Kind = EfHatchIssueEvent.AssigneeChanged,
+                Payload = JsonSerializer.Serialize(new { from = AssigneeController.Side(from), to = AssigneeController.Side(to) }),
+                At = now,
+            });
+            todo.AssigneeApiKeyId = null;
+            todo.AssigneePersonId = personId;
+            todo.UpdatedAt = now;
+            TodoGiving.Clear(todo);
+        }
+    }
+
+    /// <summary>A key as the trail names it, revoked or not: the name a revoked key held is still the one the trail should read.</summary>
+    private async Task<Actor?> KeyActorAsync(Guid keyId, CancellationToken ct) =>
+        (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == keyId) is { } key ? new Actor(ActorKind.Key, key.Id, key.Name) : null;
+
+    private static readonly IReadOnlyDictionary<Guid, ListAgent> None = new Dictionary<Guid, ListAgent>();
 
     /// <summary>The most closed todos one page of <c>GET /api/lists/{key}/todos</c> holds, and what it holds when <c>limit</c> is not sent.</summary>
     private const int ClosedPageDefault = 50;
@@ -721,9 +834,13 @@ public class ListsController(
         if (row.Role == ProjectMemberRole.Owner && await LiveOwnerCountAsync(list.Id, ct) == 1)
             return Conflict($"{list.Key} would be left with no owner");
 
+        // The agent row goes whether or not the key still reaches, and so do the todos it holds.
+        var agentRow = await db.ListAgents.FirstOrDefaultAsync(a => a.ProjectId == list.Id && a.PersonId == personId, ct);
+        if (agentRow is not null) db.ListAgents.Remove(agentRow);
+
         db.ProjectMembers.Remove(row);
         db.ListTodayLines.RemoveRange(await db.ListTodayLines.Where(l => l.ProjectId == list.Id && l.PersonId == personId).ToListAsync(ct));
-        await UnassignOpenTodosAsync(list.Id, personId, ct);
+        await UnassignOpenTodosAsync(list.Id, personId, agentRow?.ApiKeyId, ct);
         await db.SaveChangesAsync(ct);
         return await LiveMembersAsync(list.Id, ct);
     }
@@ -733,15 +850,19 @@ public class ListsController(
     /// <c>assignee_changed</c> event a person's own edit writes. Staged here and saved
     /// by the caller, so the person leaves the list and its todos in one save: a todo
     /// is never left with an assignee who is not a member. A done or a dropped todo keeps its name.
+    /// The open todos the person's agent key held go with the person's own: <paramref name="agentKeyId"/>
+    /// is the key of the member's agent row, whether or not it still reaches.
     /// </summary>
-    private async Task UnassignOpenTodosAsync(int listId, Guid personId, CancellationToken ct)
+    private async Task UnassignOpenTodosAsync(int listId, Guid personId, Guid? agentKeyId, CancellationToken ct)
     {
         var held = await db.Issues
-            .Where(i => i.ProjectId == listId && i.Type == EfHatchIssue.Todo && !i.Status!.IsTerminal && !i.Status.IsDeferred && i.AssigneePersonId == personId)
+            .Where(i => i.ProjectId == listId && i.Type == EfHatchIssue.Todo && !i.Status!.IsTerminal && !i.Status.IsDeferred
+                && (i.AssigneePersonId == personId || (agentKeyId != null && i.AssigneeApiKeyId == agentKeyId)))
             .ToListAsync(ct);
         if (held.Count == 0) return;
 
-        var was = await actors.ResolveAsync(ActorKind.Person, personId, ct);
+        var person = await actors.ResolveAsync(ActorKind.Person, personId, ct);
+        var agent = agentKeyId is { } id ? await KeyActorAsync(id, ct) : null;
         var actor = await caller.ActorNameAsync(ct);
         var now = time.GetUtcNow();
 
@@ -749,18 +870,20 @@ public class ListsController(
         {
             // Each side carries its name as well as its id, as the assignee route's does: the
             // trail has to read after the person is gone.
+            var was = todo.AssigneePersonId == personId ? person : agent;
             todo.Events.Add(new EfHatchIssueEvent
             {
                 Actor = actor,
                 Kind = EfHatchIssueEvent.AssigneeChanged,
                 Payload = JsonSerializer.Serialize(new
                 {
-                    from = was is null ? null : new { kind = was.Kind, id = was.Id, name = was.Name },
+                    from = AssigneeController.Side(was),
                     to = (object?)null,
                 }),
                 At = now,
             });
             todo.AssigneePersonId = null;
+            todo.AssigneeApiKeyId = null;
             todo.UpdatedAt = now;
             TodoGiving.Clear(todo);
         }
@@ -770,20 +893,21 @@ public class ListsController(
     private async Task<List<ProjectMemberDto>> LiveMembersAsync(int listId, CancellationToken ct)
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == listId).ToListAsync(ct);
-        return await LiveMembersAsync(rows, ct);
+        return await LiveMembersAsync(rows, await agents.AgentsOfAsync(listId, ct), ct);
     }
 
     /// <summary>
     /// Member rows as members: a row whose person is gone is left out, here and
     /// nowhere else, so no answer names a person who does not exist.
     /// </summary>
-    private async Task<List<ProjectMemberDto>> LiveMembersAsync(IReadOnlyList<EfHatchProjectMember> rows, CancellationToken ct)
+    private async Task<List<ProjectMemberDto>> LiveMembersAsync(
+        IReadOnlyList<EfHatchProjectMember> rows, IReadOnlyDictionary<Guid, ListAgent> agentOf, CancellationToken ct)
     {
         var members = new List<ProjectMemberDto>(rows.Count);
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role));
+            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role, agentOf.GetValueOrDefault(row.PersonId)?.Name));
         }
 
         return members;
@@ -835,11 +959,12 @@ public class ListsController(
             .GroupBy(m => m.ProjectId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var agentsByList = await agents.AgentsOfAsync(ids, ct);
         var summaries = new List<ListSummaryDto>(lists.Count);
         foreach (var list in lists)
         {
             var held = rows.GetValueOrDefault(list.Id, []).Select(r => (r.PersonId, r.Role));
-            summaries.Add(await ToSummaryAsync(list.Key, list.Name, list.CreatedAt, held, ct));
+            summaries.Add(await ToSummaryAsync(list.Key, list.Name, list.CreatedAt, held, agentsByList.GetValueOrDefault(list.Id) ?? None, ct));
         }
 
         return summaries;
@@ -850,13 +975,14 @@ public class ListsController(
     /// out, and whether an owner is left. The one place a <see cref="ListSummaryDto"/> is built.
     /// </summary>
     private async Task<ListSummaryDto> ToSummaryAsync(
-        string key, string name, DateTimeOffset createdAt, IEnumerable<(Guid PersonId, string Role)> held, CancellationToken ct)
+        string key, string name, DateTimeOffset createdAt, IEnumerable<(Guid PersonId, string Role)> held,
+        IReadOnlyDictionary<Guid, ListAgent> agentOf, CancellationToken ct)
     {
         var members = new List<ProjectMemberDto>();
         foreach (var (personId, role) in held)
         {
             if (await actors.ResolveAsync(ActorKind.Person, personId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(personId, person.Name, role));
+            members.Add(new ProjectMemberDto(personId, person.Name, role, agentOf.GetValueOrDefault(personId)?.Name));
         }
 
         return new ListSummaryDto(key, name, createdAt, members, members.Any(m => m.Role == ProjectMemberRole.Owner));
@@ -979,6 +1105,13 @@ public class ListsController(
             Id = id, ProjectId = projectId, Bytes = [], ContentType = "", FileName = "", Size = 0, CreatedAt = default,
         }));
 
+        // The keys let in, by id: the in-memory provider does not cascade, as for the lines above.
+        var agentIds = await db.ListAgents.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.ProjectId == projectId)
+            .Select(a => a.Id)
+            .ToListAsync(ct);
+        db.ListAgents.RemoveRange(agentIds.Select(id => new EfHatchListAgent { Id = id, ProjectId = projectId, CreatedAt = default }));
+
         db.ProjectMembers.RemoveRange(held.Rows);
         db.Projects.Remove(held.List);
     }
@@ -1002,6 +1135,7 @@ public class ListsController(
         var rows = (await db.ProjectMembers.AsNoTracking().Where(m => ids.Contains(m.ProjectId)).ToListAsync(ct))
             .GroupBy(m => m.ProjectId)
             .ToDictionary(g => g.Key, g => g.ToList());
+        var agentsByList = await agents.AgentsOfAsync(ids, ct);
         var me = await actors.MeAsync(ct);
 
         var dtos = new List<ListDto>(lists.Count);
@@ -1009,7 +1143,7 @@ public class ListsController(
         {
             var held = rows.GetValueOrDefault(list.Id, []);
 
-            var members = await LiveMembersAsync(held, ct);
+            var members = await LiveMembersAsync(held, agentsByList.GetValueOrDefault(list.Id) ?? None, ct);
 
             var mine = me is { Kind: ActorKind.Person } ? held.FirstOrDefault(row => row.PersonId == me.Id)?.Role : null;
             dtos.Add(new ListDto(list.Key, list.Name, list.CreatedAt, members, mine ?? ""));

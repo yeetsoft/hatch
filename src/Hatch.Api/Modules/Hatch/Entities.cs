@@ -609,6 +609,31 @@ public class EfHatchProjectMember
 }
 
 /// <summary>
+/// The one key a member of a list has let into it, as their agent. A row says the member meant it and
+/// does not say the key reaches: <see cref="ListAgents"/> keeps a row only while the key is live, still
+/// its owner's, and its owner is still a member. Letting a key in gives it nothing to read.
+/// </summary>
+[Table("ListAgents")]
+[Index(nameof(ProjectId), nameof(PersonId), IsUnique = true)]
+[Index(nameof(ApiKeyId))]
+public class EfHatchListAgent
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The member who let the key in. A bare <see cref="Guid"/>, for the reason <see cref="EfHatchProjectMember.PersonId"/> is one.</summary>
+    public Guid PersonId { get; set; }
+
+    /// <summary>The key let in. A bare <see cref="Guid"/>, as <see cref="EfHatchIssue.AssigneeApiKeyId"/> is: a module never points a foreign key into <c>public</c>.</summary>
+    public Guid ApiKeyId { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
 /// One member's today line in one list's rank: it sits just under <see cref="AfterTodoId"/>, and every todo at or above that
 /// one is what the member means to do today. A row exists only while the line sits under a todo - the top is no row. It is
 /// stored as the todo and not as a rank number, so a renumber of the column never leaves it stale; see <c>TodayLines</c>.

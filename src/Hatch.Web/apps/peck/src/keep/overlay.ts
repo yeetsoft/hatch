@@ -6,12 +6,17 @@
  */
 
 import type { AskedByValue, Aside, QueuedChange, SourceValue } from './changes';
-import type { ListFull, Owner, ShownList, ShownTodo, TodoFull } from './types';
+import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoGiven, TodoTimeShare } from './types';
 
-/** `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made. */
+/**
+ * `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made.
+ * A hand-off Hatch held back for a clash is left out: nothing of it shows until the person picks a side.
+ * Refused time is left out too: it was not kept, so it is not counted.
+ */
 export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], owner: Owner | undefined): ShownList['full'] {
   const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
-  const merged = [...changes, ...aside.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
+  const asideShown = aside.filter((row) => row.change.kind !== 'time' && !(row.change.kind === 'handoff' && row.why.kind === 'clash'));
+  const merged = [...changes, ...asideShown.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
   for (const change of merged) {
     if (change.list === shown.key) apply(shown, change, owner);
   }
@@ -25,7 +30,7 @@ export const findTodo = (full: ShownList['full'], key: string): ShownTodo | unde
 /** Changes `shown`, replacing rather than altering any todo in it. A change naming a todo that is not there does nothing. */
 export function apply(shown: ShownList['full'], change: QueuedChange, owner: Owner | undefined) {
   if (change.kind === 'make') {
-    shown.open.push(made(shown, change));
+    shown.open.push(made(shown, change, owner));
     return;
   }
 
@@ -75,15 +80,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     }
 
     case 'comment': {
-      const comment = {
-        // Never one of Hatch's own ids, which are positive.
-        id: -change.seq,
-        author: owner?.name ?? '',
-        body: change.body.trim(),
-        kind: '',
-        createdAt: iso(change.madeAt),
-      };
-      replace(shown, { ...todo, comments: [...todo.comments, comment] });
+      replace(shown, { ...todo, comments: [...todo.comments, noteComment(change, change.body, owner)] });
       return;
     }
 
@@ -91,17 +88,89 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
       replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
       return;
 
+    case 'time': {
+      const added = change.countedSeconds ?? change.ranSeconds;
+      replace(shown, { ...todo, countedSeconds: (todo.countedSeconds ?? 0) + added, countedByPerson: withTime(shown, todo, owner, added) });
+      return;
+    }
+
     case 'assign': {
       const { assignee } = change;
       const member = assignee && shown.members.find((one) => one.personId === assignee.id);
-      replace(shown, { ...todo, assignee: assignee ? { kind: assignee.kind, id: assignee.id, name: member?.name ?? '' } : null });
+      const to = assignee ? { kind: assignee.kind, id: assignee.id, name: member?.name ?? '' } : null;
+      replace(shown, { ...todo, assignee: to, given: givenFor(shown, to, owner, change.madeAt) });
+      return;
+    }
+
+    // As `POST /todos/{key}/handoff` does: nothing for a todo that is not open; a note alone where it is already theirs.
+    case 'handoff': {
+      if (todo.state !== 'open') return;
+      const note = change.note?.trim() ?? '';
+      const comments = note === '' ? todo.comments : [...todo.comments, noteComment(change, note, owner)];
+      if (todo.assignee?.kind === change.to.kind && todo.assignee.id === change.to.id) {
+        replace(shown, { ...todo, comments });
+        return;
+      }
+      const member = shown.members.find((one) => one.personId === change.to.id);
+      replace(shown, {
+        ...todo,
+        assignee: { kind: change.to.kind, id: change.to.id, name: member?.name ?? '' },
+        inInbox: true,
+        comments,
+        given: givenBy(shown, owner, change.madeAt, note === '' ? null : -change.seq),
+      });
       return;
     }
   }
 }
 
+/**
+ * The todo's shares with `seconds` added to the owner's, most seconds first. A share is matched by name, as the
+ * rest of `keep` matches the owner; where there is none, the list member of that name gives the person. Where
+ * the owner is unknown or no member is called that, the shares are as they were.
+ */
+function withTime(shown: ShownList['full'], todo: ShownTodo, owner: Owner | undefined, seconds: number): TodoTimeShare[] {
+  const shares = todo.countedByPerson ?? [];
+  if (!owner) return shares;
+
+  const own = shares.find((share) => share.name === owner.name);
+  if (own) return sortedByTime(shares.map((share) => (share === own ? { ...share, countedSeconds: share.countedSeconds + seconds } : share)));
+
+  const member = shown.members.find((one) => one.name === owner.name);
+  return member ? sortedByTime([...shares, { personId: member.personId, name: member.name, countedSeconds: seconds }]) : shares;
+}
+
+const sortedByTime = (shares: TodoTimeShare[]): TodoTimeShare[] => [...shares].sort((a, b) => b.countedSeconds - a.countedSeconds);
+
+/** A comment laid by a change: never one of Hatch's own ids, which are positive. */
+function noteComment(change: { seq: number; madeAt: number }, body: string, owner: Owner | undefined): TodoFull['comments'][number] {
+  return { id: -change.seq, author: owner?.name ?? '', body: body.trim(), kind: '', createdAt: iso(change.madeAt) };
+}
+
+/** The member the owner is, by name, as the phone knows nobody else's id. */
+function ownerMember(shown: ShownList['full'], owner: Owner) {
+  return shown.members.find((one) => one.name === owner.name);
+}
+
+/** The owner as the giver of a todo. Null where the phone does not know who the owner is. */
+function givenBy(shown: ShownList['full'], owner: Owner | undefined, at: number, commentId: number | null): TodoGiven | null {
+  if (!owner) return null;
+  return { by: { kind: 'person', id: ownerMember(shown, owner)?.personId ?? '', name: owner.name }, at: iso(at), commentId };
+}
+
+/**
+ * How a todo reached `assignee`, as Hatch reads every todo: given by the owner
+ * when somebody else has it, and nothing when the owner has it or nobody does.
+ * Null too where the phone does not know the owner.
+ */
+function givenFor(shown: ShownList['full'], assignee: TodoFull['assignee'], owner: Owner | undefined, at: number): TodoGiven | null {
+  if (!assignee || !owner) return null;
+  const mine = ownerMember(shown, owner)?.personId === assignee.id || (assignee.name !== '' && assignee.name === owner.name);
+  return mine ? null : givenBy(shown, owner, at, null);
+}
+
 /** A todo made on this phone: at the bottom, in the inbox, under the id of the change until Hatch gives it a key. */
-function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'make' }>): ShownTodo {
+function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'make' }>, owner: Owner | undefined): ShownTodo {
   const { title, dueAt, assignee, askedBy, source, needsTicket } = change.fields;
   const member = assignee && shown.members.find((one) => one.personId === assignee.id);
   return {
@@ -114,6 +183,7 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
     dueAt: dueAt?.trim() || null,
     needsTicket: needsTicket === true,
     assignee: assignee ? { ...assignee, name: member?.name ?? '' } : null,
+    given: givenFor(shown, assignee ? { ...assignee, name: member?.name ?? '' } : null, owner, change.madeAt),
     createdAt: iso(change.madeAt),
     closedAt: null,
     tickets: [],

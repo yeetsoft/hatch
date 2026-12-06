@@ -154,6 +154,7 @@ public static class HatchModule
         // unbounded - that is how a job reads everything.
         services.AddScoped<RequestScope>();
         services.AddScoped<ListMemberships>();
+        services.AddScoped<ListAgents>();
         services.Configure<MvcOptions>(o => o.Filters.Add<ScopeResolutionFilter>());
 
         // The loser of a race to move an issue (StatusId is a concurrency

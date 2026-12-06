@@ -104,6 +104,11 @@ project rather than globally.
   `GET /lists/all`, and nothing inside it. An admin may hand one that has no
   live owner to a live member, or delete one that has no live member, and
   never touches a list that still has an owner.
+- **A key's owner may let it into a list, and nobody else.** A member of a list
+  can let one of their own keys into it as their
+  [agent](lists-and-todos#letting-a-key-in), with `PUT /lists/{key}/agent`. Not
+  an admin, for a key that is somebody else's, and not a key, for itself. Doing
+  so gives the key nothing to read; it still meets a `404` on every list route.
 - **Owner or approver.** The one permission membership grants: moving an
   issue into a [Protected](the-board-and-its-columns#column-flags) column by
   hand, and setting [pre-approval](issues#pre-approval) to or from
