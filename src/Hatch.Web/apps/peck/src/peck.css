@@ -776,6 +776,36 @@ a.peck-ticket-card-key {
   font-size: 0.8125rem;
 }
 
+/* What a card says under a ticket the todo waits on, and the one button a card
+   offers: Stop waiting, or Wait on it. The button is never under 44px to touch. */
+.peck-ticket-card-waits {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-ticket-card-action {
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.peck-ticket-card-action:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* The list screen's own masthead: the list's name above the headline, and the
    counts below it. Text sits on the same orange as the plain masthead's. */
 .peck-list-masthead {

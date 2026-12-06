@@ -193,22 +193,28 @@ dark, the same as the list does.
 ### Waiting on Hatch
 
 A todo that waits on a ticket is not yet yours to do, so it steps out of the
-rank. A placed, open todo that waits on a ticket which has not landed is in
-neither **Before the line** nor **Next**, and sits in a fold of its own,
-**Waiting on Hatch**, above **Done today**. Shut, the fold shows its count.
-Open, each row shows the title, who asked and the chip, with no egg to tick,
-and opens the todo's page. Nothing has to be done to put a todo there or to
-take it out: Hatch says which todos wait.
+rank. An open todo that waits on a ticket which has not landed is in neither
+**Before the line** nor **Next**, and sits in a fold of its own, **Waiting on
+Hatch**, above **Done today**. Shut, the fold shows its count. Open, each row
+shows the title, who asked and the chip, with no egg to tick, and opens the
+todo's page. Placed todos come first, in rank order, then those from the
+inbox, oldest first. A todo gets there when Hatch says it waits, or when you
+press **Wait on it** on its page (see [a todo's page](#a-todos-page)); it
+leaves when the ticket lands or when you press **Stop waiting**.
 
 - The fold is kept as you left it on this phone, shut at first, and is not
   drawn at all when nothing waits.
 - A todo that waits on several tickets stays in the fold until the last has
   landed, and then leaves it for the rank, at the place it holds.
 - A todo that names a ticket and does not wait on it stays in the rank, with
-  its chip. A todo still in the inbox stays in the inbox, whatever it waits on.
-  A todo made with [Pull in](issues#pull-in), from a board issue's own page,
-  is one of these: it starts in the inbox, named from the ticket, and never
-  waits on it.
+  its chip. A todo made with [Pull in](issues#pull-in), from a board issue's
+  own page, is one of these: it starts in the inbox, named from the ticket, and
+  never waits on it until you press **Wait on it**.
+- A todo in the inbox folds too. Once it waits it is out of the inbox's count
+  and out of **Sort**, and in the fold; when the ticket lands, or you press
+  **Stop waiting**, it comes back to the inbox.
+- A wait Hatch refuses leaves the fold: the todo stands where it stood, and the
+  refused-change sheet gives Hatch's own sentence.
 - A fold row is not dragged, so the rows in the rank are the only ones that
   move. If your line sat under a todo now in the fold, dropping a row so that
   the line follows a different one writes the line under the row you can see,
@@ -414,10 +420,23 @@ sheet or picker shuts.
   bar. The bar is as of the phone's last refresh, and an operator who adds,
   removes or reorders a column changes it at the next one. A row on the list
   keeps its chip and gets no bar. Nothing on a card changes anything; to move a
-  ticket, open it on the board. A ticket you may not see reads "outside your scope" where its key
+  ticket, open it on the board, except for the one button a card has for an
+  open todo (below). A ticket you may not see reads "outside your scope" where its key
   would be, with no link and no title, and "landed" where the column would be
   if it has. With no signal each card adds when Hatch last answered, as in "as
   of 09:14".
+
+  An open todo's cards have one button each, at least 44 pixels tall, reachable
+  by keyboard, and named for the ticket, as in "Stop waiting on HA-12". It asks
+  nothing: the change is queued and the page changes at once, with no signal
+  too. A ticket the todo waits on has **Stop waiting**, and a sentence under it
+  says the todo stays off the list until the ticket lands, then comes back to
+  the inbox. After it the todo leaves the fold; a ticket it is also linked to
+  keeps its chip and card, and one it was tied to only by the wait loses both.
+  A linked ticket that has not landed and that the todo does not wait on has
+  **Wait on it** instead, which folds the todo into **Waiting on Hatch** at once,
+  from the rank or the inbox. A ticket that has landed, one you may not see, and
+  every ticket of a done or dropped todo has neither button.
 
 A field that somebody else changed too, while you were away, says **Needs you**
 in words beside its name. Tap it for the question about that field alone; the
@@ -786,7 +805,7 @@ The changes are the ones [Hatch takes as a
 queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
 specification, due date, asker or source; done, dropped and open again; a
 comment; a place in the rank; a move of your today line; filing a ticket
-from a todo; giving a todo to somebody, or to nobody; and handing a todo to
+from a todo; making a todo wait on a ticket, and stopping; giving a todo to somebody, or to nobody; and handing a todo to
 somebody with a note. Peck keeps them in the same database as the lists, in the order
 you made them. Each has an id and a time made on the phone, and says what each
 field it changes held when you last saw it.
@@ -799,6 +818,8 @@ change to a todo that Hatch no longer sends is kept, and shows nothing.
 - A todo made on the phone has no key until it is sent. It can be listed,
   opened and changed like any other.
 - A ticket filed from a todo is not filed until the change is sent.
+- A wait, or a stop, shows at once and is sent with the rest. If Hatch refuses
+  it, the copy stands as Hatch left it and the refused-change sheet says why.
 - A todo is given to somebody, or to nobody, by a change of its own. It
   does not say what it replaced, so it never clashes: the last one made stands.
 - A hand-off says who had the todo when you made it, so it can clash, unlike a
