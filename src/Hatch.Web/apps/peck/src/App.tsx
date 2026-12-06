@@ -13,10 +13,12 @@ import { StrangerBlock } from './components/StrangerBlock';
 import { TodoPage } from './components/TodoPage';
 import { readMe, keep, type PeckMe } from './keep';
 import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
+import { takeLaunchFocus } from './lib/launchFocus';
 import { leaveIfNothingKept } from './lib/leaveIfNothingKept';
 import { listToOpen } from './lib/opening';
 import { settleSignedOut } from './lib/settleSignedOut';
-import { useRoute } from './lib/useRoute';
+import { focusPath } from './lib/route';
+import { replace, useRoute } from './lib/useRoute';
 import { useSession } from './lib/useSession';
 import { useShownLists } from './lib/useShownLists';
 import { useStranger } from './lib/useStranger';
@@ -27,6 +29,10 @@ export function App() {
   const marker = useSession();
   const stranger = useStranger();
   const route = useRoute();
+  // Whether this launch has looked for a stretch left open: `/peck/` waits for it, so the list is never drawn first and then left.
+  const [lookedForStretch, setLookedForStretch] = useState(false);
+  const atHome = route.kind === 'home' && marker === 'none' && !stranger && shownLists.ready;
+  const heldLists = shownLists.ready ? shownLists.lists : null;
 
   useEffect(() => {
     let live = true;
@@ -58,6 +64,34 @@ export function App() {
     };
   }, [marker]);
 
+  // A stretch left open on the phone takes `/peck/` to focus on its todo, once in a launch; with none, or after, to a list as before.
+  useEffect(() => {
+    if (!atHome || lookedForStretch) return;
+    let live = true;
+    void (async () => {
+      let target = null;
+      try {
+        const open = await keep.stretch();
+        // A list the phone no longer holds has no focus to open: its stretch is ended, so it is never stuck.
+        if (open && heldLists && !heldLists.some((list) => list.key === open.list)) {
+          await keep.endStretch();
+        } else if (live) {
+          target = takeLaunchFocus(open);
+        }
+      } catch {
+        // A phone that cannot read its own copy opens the list as before.
+      }
+      if (!live) return;
+      if (target) replace(focusPath(target.list, target.todo));
+      setLookedForStretch(true);
+    })();
+    return () => {
+      live = false;
+    };
+    // The lists are read at the moment the answer is in; only being at home matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atHome, lookedForStretch]);
+
   // The list screen and the todo's page draw whatever `me` is, offline included: a key kept on the phone needs no
   // sign-in to read. Signing out and another person's lists still take the plain page and the stranger block,
   // whichever route this is.
@@ -77,6 +111,7 @@ export function App() {
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,
   // so it opens with no signal, and the wrong list is never drawn first.
+  if (atHome && !lookedForStretch) return null;
   const opening = marker === 'none' && !stranger && shownLists.ready ? listToOpen(shownLists.lists, shownLists.last) : undefined;
   if (route.kind === 'home' && opening !== undefined) {
     return <ListScreen listKey={opening} />;

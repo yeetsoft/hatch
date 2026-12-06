@@ -250,7 +250,8 @@ every todo one at a time. `GET /lists/{key}/full` answers, for a member of the l
 `open` is every open todo, inbox and placed alike, one flat list in rank order - unlike
 `GET /lists/{key}/todos`, which splits the inbox from the rest. `closed` is every todo closed in
 the last 28 days, done or dropped, newest first. Each is a `TodoFullDto`: `key`, `title`, `state`,
-`inInbox`, `askedBy`, `source`, `needsTicket`, `dueAt`, `assignee`, `createdAt`, `closedAt` (null for a dropped
+`inInbox`, `askedBy`, `source`, `needsTicket`, `description` (the todo's notes, `""` where it has none; a
+copy kept before it was sent has none, which reads as not known, not as empty; the specification is not in the list), `dueAt`, `assignee`, `createdAt`, `closedAt` (null for a dropped
 todo), `tickets` (the board tickets it names, below), `comments`
 (as `GET /issues/{key}/comments` answers them) and `events` (as `GET /issues/{key}/events` answers
 them), then `countedSeconds` (every counted second kept on the todo, 0 for none) and `countedByPerson` (each person's share: see

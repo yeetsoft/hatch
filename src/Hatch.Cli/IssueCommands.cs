@@ -258,6 +258,9 @@ public sealed class IssueCommands(Cli cli)
         if (issue.FiledKeys.Count > 0) cli.Say.Line($"filed:    {string.Join(", ", issue.FiledKeys)}");
         if (issue.DependsOnKeys.Count > 0) cli.Say.Line($"depends:  {string.Join(", ", issue.DependsOnKeys)}");
         if (issue.DependentKeys.Count > 0) cli.Say.Line($"blocks:   {string.Join(", ", issue.DependentKeys)}");
+        // Todos is empty on every read but the single issue read, and for a reader outside every list, so a key never prints this.
+        if (issue.Todos.Count > 0)
+            cli.Say.Line($"todos:    {string.Join(", ", issue.Todos.Select(t => $"{t.Key} ({string.Join(", ", t.Links.Select(l => l.Replace('-', ' ')))})"))}");
         if (issue.ReadyAt is { Length: > 0 } ready) cli.Say.Line($"ready:    {ready}");
         if (issue.DueAt is { Length: > 0 } due) cli.Say.Line($"due:      {due}");
         foreach (var landing in issue.Landings ?? [])

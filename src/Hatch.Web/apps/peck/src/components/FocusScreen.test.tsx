@@ -130,6 +130,48 @@ describe('<FocusBody> Progress', () => {
   });
 });
 
+describe('<FocusBody> the clock', () => {
+  it('draws no card where the clock is not known, or the todo is closed', () => {
+    expect(body()).not.toContain('peck-focus-clock');
+    expect(body({}, { clock: null })).not.toContain('peck-focus-clock');
+  });
+
+  it('draws this sitting large, and the time on the todo in all under it', () => {
+    const markup = body({}, { clock: { sitting: 1122, total: 2460 } });
+
+    expect(markup).toMatch(/<p class="peck-focus-clock-time peck-count" aria-live="off">18:42<\/p>/);
+    expect(markup).toContain('this sitting · 41 min on it in all');
+  });
+
+  it('turns to hours from the first hour', () => {
+    expect(body({}, { clock: { sitting: 3600 + 125, total: 7500 } })).toContain('>1:02:05<');
+    expect(body({}, { clock: { sitting: 3599, total: 3599 } })).toContain('>59:59<');
+  });
+
+  it('says under a minute for a todo with next to no time on it', () => {
+    expect(body({}, { clock: { sitting: 5, total: 5 } })).toContain('under a minute on it in all');
+  });
+
+  it('puts the card between the title block and Progress, labelled for a screen reader, and does not announce the seconds', () => {
+    const markup = body({ source: { kind: 'meeting', quote: 'One page', link: null, name: null } }, { clock: { sitting: 5, total: 5 } });
+
+    expect(markup).toContain('aria-label="Time on this todo"');
+    expect(markup.indexOf('peck-focus-quote')).toBeLessThan(markup.indexOf('peck-focus-clock'));
+    expect(markup.indexOf('peck-focus-clock')).toBeLessThan(markup.indexOf('peck-focus-progress'));
+    expect(markup).not.toMatch(/aria-live="(polite|assertive)"[^>]*>\d+:\d\d/);
+  });
+
+  it('offers Pause while it runs, and Resume while it is paused', () => {
+    const running = body({}, { clock: { sitting: 5, total: 5 }, paused: false });
+    const paused = body({}, { clock: { sitting: 5, total: 5 }, paused: true });
+
+    expect(running).toMatch(/<button[^>]*aria-label="Pause"/);
+    expect(running).not.toContain('Resume');
+    expect(paused).toMatch(/<button[^>]*class="peck-focus-clock-button peck-focus-clock-resume"[^>]*>Resume<\/button>/);
+    expect(paused).not.toContain('aria-label="Pause"');
+  });
+});
+
 describe('<FocusBody> the note', () => {
   it('asks What moved? and has a Log button, off while the note is blank', () => {
     const blank = body();
@@ -152,6 +194,14 @@ describe('<FocusBody> the way out', () => {
     expect(markup).toContain('>Copy link</button>');
     expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Copy link<'));
     expect(markup).not.toContain('>Focus</button>');
+  });
+
+  it('shows Hand off in the row when the list has somebody else in it, and not otherwise', () => {
+    const withOthers = body({}, { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) });
+
+    expect(withOthers).toContain('>Hand off</button>');
+    expect(withOthers.indexOf('>Copy link<')).toBeLessThan(withOthers.indexOf('>Hand off<'));
+    expect(body()).not.toContain('Hand off');
   });
 
   it('shows Reopen in Drop’s place for a closed todo, and says it is Dropped', () => {

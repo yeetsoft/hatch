@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { TodoAction } from '../lib/useTodoActions';
 import { useFocusBack } from '../lib/useFocusBack';
 import { Sheet } from './Sheet';
@@ -11,9 +11,11 @@ const whyId = (action: TodoAction) => `peck-todo-menu-why-${action.id}`;
  * What the sheet holds: each of the todo's actions as a choice, off with its
  * reason beside it where it has one. Pure, so the choices can be read without
  * opening the sheet. `onChosen` runs after an action that does not keep the
- * sheet open.
+ * sheet open. `opener` is the button that opened the sheet: an action that opens
+ * a sheet of its own is given it to hand the focus back to, since this sheet's
+ * own choice is gone by then.
  */
-export function TodoMenuChoices({ actions, onChosen }: { actions: readonly TodoAction[]; onChosen: () => void }) {
+export function TodoMenuChoices({ actions, onChosen, opener }: { actions: readonly TodoAction[]; onChosen: () => void; opener?: RefObject<HTMLElement | null> }) {
   const off = actions.filter((action) => action.disabledWhy !== undefined);
   const said = actions.find((action) => action.announce !== undefined)?.announce ?? '';
   return (
@@ -27,7 +29,7 @@ export function TodoMenuChoices({ actions, onChosen }: { actions: readonly TodoA
             disabled={action.disabledWhy !== undefined}
             aria-describedby={action.disabledWhy !== undefined ? whyId(action) : undefined}
             onClick={() => {
-              action.run();
+              action.run(opener?.current);
               if (!action.keepsOpen) onChosen();
             }}
           >
@@ -70,7 +72,7 @@ export function TodoMenu({ actions }: { actions: readonly TodoAction[] }) {
       </button>
       {open && (
         <Sheet title="This todo" onClose={() => setOpen(false)}>
-          <TodoMenuChoices actions={actions} onChosen={() => setOpen(false)} />
+          <TodoMenuChoices actions={actions} onChosen={() => setOpen(false)} opener={button} />
         </Sheet>
       )}
     </>
