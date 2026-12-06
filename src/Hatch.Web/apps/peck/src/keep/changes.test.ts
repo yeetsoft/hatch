@@ -110,7 +110,7 @@ describe('each kind of change', () => {
         const todo = await shown(keep, 'AAA-1');
         return [todo.state, todo.closedAt, await titles(keep)];
       },
-      ['dropped', null, ['Second']],
+      ['dropped', new Date(AT).toISOString(), ['Second']],
     ],
     ['open again', { kind: 'state', todo: 'AAA-99', state: 'open' }, 'AAA-99', 'reopened', (keep) => titles(keep), ['Done long ago', 'First', 'Second']],
     [
