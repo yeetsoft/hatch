@@ -485,6 +485,11 @@ Focus reads what the phone keeps and writes through the queue, so it works with
 no signal, and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
 390 pixels wide, and every control is at least 44 pixels tall.
 
+### What focus counts
+
+The clock counts each minute of a person's once, however many devices ran it, and the first stretch to arrive keeps it. Focus left
+running on a phone while you work on another device counts those minutes one time, and a piece shorter than ten seconds is not counted.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with
