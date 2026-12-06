@@ -446,6 +446,27 @@ describe('halt', () => {
     expect(send.state().state).toBe('idle');
     expect(hatch.changes.posts).toEqual([]);
   });
+
+  // Post 1 is the refused batch; post 2 is the first single resend.
+  it.each([1, 2])('posts nothing more where it lands during a resend, after post %i', async (haltAfter) => {
+    const { hatch, keepDb } = await setup();
+    await withList(keepDb);
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'two' });
+    const third = await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'three' });
+    hatch.changes.malformed(third.id);
+    const api = createApi(async (input, init) => {
+      const answer = await hatch.fetch(input, init);
+      if (hatch.changes.posts.length === haltAfter) send.halt();
+      return answer;
+    });
+    const send = createSend({ api, db: () => Promise.resolve(keepDb), now: () => new Date(AT), refresh: vi.fn() });
+
+    expect(await send.kick()).toBe(false);
+    expect(send.state().state).toBe('idle');
+    expect(hatch.changes.posts).toHaveLength(haltAfter);
+    expect(await keepDb.readChanges()).toHaveLength(3);
+  });
 });
 
 describe('posting to the other windows', () => {
