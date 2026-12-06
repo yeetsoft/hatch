@@ -108,3 +108,102 @@ describe('the night look', () => {
     expect(css.indexOf("[data-look='night']")).toBeGreaterThan(css.indexOf('@media (prefers-color-scheme: dark)'));
   });
 });
+
+describe('the day look', () => {
+  const day = blockAfter(css, /\[data-look='day'\]\s*\{/);
+
+  it('names the same tokens as light does, with the same values, so the two cannot drift', () => {
+    const { '--heading': _heading, '--mono-label': _mono, ...colours } = light;
+    expect(day).toEqual(colours);
+  });
+
+  it('is light whatever the device says, and paints its own background and ink', () => {
+    const block = /\[data-look='day'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/color-scheme:\s*light/);
+    expect(block).toContain('background: var(--background)');
+    expect(block).toContain('color: var(--ink)');
+  });
+});
+
+const ORANGE: Record<string, string> = {
+  '--background': '#ff5a1f',
+  '--card': '#e8531c',
+  '--ink': '#14120f',
+  '--muted': '#14120f',
+  '--rule': '#14120f',
+  '--strong-rule': '#14120f',
+  '--accent': '#ff5a1f',
+  '--on-accent': '#14120f',
+  '--accent-wash': '#e8531c',
+  '--accent-text': '#14120f',
+  '--masthead': '#ff5a1f',
+  '--primary': '#14120f',
+  '--on-primary': '#faf7f2',
+};
+
+describe('the orange look', () => {
+  const orange = blockAfter(css, /\[data-look='orange'\]\s*\{/);
+
+  for (const [token, value] of Object.entries(ORANGE)) {
+    it(`orange ${token} is ${value}`, () => {
+      expect(orange[token]).toBe(value);
+    });
+  }
+
+  it('names exactly those tokens', () => {
+    expect(Object.keys(orange).sort()).toEqual(Object.keys(ORANGE).sort());
+  });
+
+  it('is light whatever the device says, and paints its own background and ink', () => {
+    const block = /\[data-look='orange'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/color-scheme:\s*light/);
+    expect(block).toContain('background: var(--background)');
+    expect(block).toContain('color: var(--ink)');
+  });
+
+  it('uses no colour outside the table of HA-2993 but the darker orange of the card', () => {
+    const table = new Set([...Object.values(LIGHT), ...Object.values(DARK)].filter((value) => value.startsWith('#')).map((value) => value.toLowerCase()));
+    table.add('#e8531c');
+    for (const [token, value] of Object.entries(orange)) {
+      if (token === '--on-primary') continue;
+      expect(table.has(value.toLowerCase()), token).toBe(true);
+    }
+    // The light on the primary is the table's own background.
+    expect(orange['--on-primary']).toBe(LIGHT['--background']);
+  });
+
+  it('comes after the dark block of the device, as every look does, so it wins on specificity ties', () => {
+    const lastDark = css.lastIndexOf('@media (prefers-color-scheme: dark)', css.indexOf("[data-look='night']"));
+    for (const look of ['night', 'day', 'orange']) {
+      expect(css.indexOf(`[data-look='${look}']`)).toBeGreaterThan(lastDark);
+    }
+  });
+});
+
+describe('the primary pair', () => {
+  it('is the accent and its ink in light, dark, night and day, and ink with light text in orange', () => {
+    const blocks = [light, dark, blockAfter(css, /\[data-look='night'\]\s*\{/), blockAfter(css, /\[data-look='day'\]\s*\{/)];
+    for (const block of blocks) {
+      expect(block['--primary']).toBe('var(--accent)');
+      expect(block['--on-primary']).toBe('var(--on-accent)');
+    }
+    const orange = blockAfter(css, /\[data-look='orange'\]\s*\{/);
+    expect(orange['--primary']).toBe(orange['--ink']);
+  });
+});
+
+describe('Focus’s note box', () => {
+  it('draws its placeholder in the muted token, whole, so it passes in every look', () => {
+    const placeholder = /\.peck-focus-log-input::placeholder\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(placeholder).toContain('color: var(--muted)');
+    expect(placeholder).toContain('opacity: 1');
+  });
+});
+
+describe('Focus’s controls when off', () => {
+  it('draw a dashed border, not a fade, so their text keeps its contrast in every look', () => {
+    const off = /\.peck-focus-log-button:disabled,\s*\.peck-focus-way:disabled\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(off).toContain('border-style: dashed');
+    expect(off).not.toContain('opacity');
+  });
+});
