@@ -36,10 +36,11 @@ public static class ListFullRead
 
     /// <summary>The list's members whose person still exists, as the body and <see cref="ListHeard"/> both read them.</summary>
     internal static async Task<List<ProjectMemberDto>> ReadMembersAsync(
-        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, CancellationToken ct)
+        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, CancellationToken ct,
+        IReadOnlyDictionary<Guid, ListAgent>? agentsRead = null)
     {
         var memberRows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == list.Id).ToListAsync(ct);
-        var agentOf = await agents.AgentsOfAsync(list.Id, ct);
+        var agentOf = agentsRead ?? await agents.AgentsOfAsync(list.Id, ct);
         var members = new List<ProjectMemberDto>(memberRows.Count);
         foreach (var row in memberRows)
         {
@@ -53,7 +54,11 @@ public static class ListFullRead
     public static async Task<ListFullDto> ReadAsync(
         HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, DateTimeOffset now, CancellationToken ct)
     {
-        var members = await ReadMembersAsync(db, actors, agents, list, ct);
+        // The list's agents, read once: the members read prints their names, and a todo held by a key reads
+        // as nobody's unless the key is one of them.
+        var agentsRead = await agents.AgentsOfAsync(list.Id, ct);
+        var reachingKeys = agentsRead.Values.Select(a => a.KeyId).ToHashSet();
+        var members = await ReadMembersAsync(db, actors, agents, list, ct, agentsRead);
 
         var me = await actors.MeAsync(ct);
         long? anchor = me is { Kind: ActorKind.Person }
@@ -153,6 +158,7 @@ public static class ListFullRead
             }
 
             var tickets = namedByTodo.GetValueOrDefault(row.Id, []).Select(n => n.Dto).ToList();
+            var assignee = await IssueProjection.ToTodoAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, reachingKeys, ct);
 
             var ownComments = commentsByIssue.GetValueOrDefault(row.Id, []);
             var ownEvents = eventsByIssue.GetValueOrDefault(row.Id, []);
@@ -166,7 +172,7 @@ public static class ListFullRead
                 askedBy,
                 row.SourceKind is { } sourceKind ? new SourceDto(sourceKind, row.SourceQuote, row.SourceLink, row.SourceName) : null,
                 IssueMoment.Format(row.DueAt, row.DueAtHasTime),
-                await IssueProjection.ToAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, ct),
+                assignee,
                 row.CreatedAt,
                 row.ClosedAt,
                 tickets,
@@ -179,7 +185,7 @@ public static class ListFullRead
                 ownTime.Sum(t => t.CountedSeconds),
                 TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))),
                 await IssueProjection.ToGivenAsync(
-                    actors, row.AssigneePersonId is not null || row.AssigneeApiKeyId is not null,
+                    actors, assignee is not null,
                     row.GivenByPersonId, row.GivenByApiKeyId, row.GivenAt, row.GivenCommentId, ct),
                 row.NeedsTicket,
                 row.Description);
