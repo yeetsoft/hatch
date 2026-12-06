@@ -25,6 +25,9 @@ vi.mock('./components/StatusStrip', () => ({ StatusStrip: () => 'the status stri
 vi.mock('./components/StrangerBlock', () => ({ StrangerBlock: () => 'the stranger block' }));
 vi.mock('./lib/useStranger', () => ({ useStranger: () => controlled.stranger ?? null }));
 
+// The avatar's button is its own test too, for the same reason.
+vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: string }) => `the avatar of ${name}` }));
+
 vi.stubGlobal('location', { pathname: '/peck/', search: '', replace: vi.fn() });
 
 const { App } = await import('./App');
@@ -40,7 +43,7 @@ describe('<App>', () => {
     expect(html).toContain('Signed out');
     expect(html).toContain('Sign in when you have signal.');
     expect(html).toContain('href="/auth/');
-    expect(html).not.toContain('peck-avatar');
+    expect(html).not.toContain('the avatar of');
     expect(html).not.toContain('This Hatch has Peck.');
     expect(html).not.toContain('the status strip');
   });
@@ -57,7 +60,7 @@ describe('<App>', () => {
     const html = markup();
 
     expect(html).toContain('This Hatch has Peck.');
-    expect(html).toContain('peck-avatar');
+    expect(html).toContain('the avatar of Mary');
     expect(html).toContain('the status strip');
     expect(html).not.toContain('Signed out');
   });
@@ -80,6 +83,8 @@ describe('<App>', () => {
 
     expect(html).toContain('the stranger block');
     expect(html).not.toContain('This Hatch has Peck.');
+    // The avatar's own sign out would clear the first person's lists; the block's two choices are the only ways out.
+    expect(html).not.toContain('the avatar of');
   });
 
   it('still offers plain sign in with no marker and nobody named', () => {

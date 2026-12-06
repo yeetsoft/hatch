@@ -249,10 +249,15 @@ export function createKeep(deps: KeepDeps) {
     return went;
   }
 
-  /** What signing out now would leave behind, for the sheet to ask about before it does. */
+  /**
+   * What signing out now would leave behind, for the sheet to ask about before
+   * it does. A sender waiting to retry is no signal, as the strip reads it:
+   * asked to send first, it would only go on waiting.
+   */
   async function leaving(): Promise<Leaving> {
     const held = await (await db()).readHeld();
-    return { waiting: held.changes.length, aside: held.aside.length, signal: isOnline() && status.failure !== 'no-signal' };
+    const signal = isOnline() && status.failure !== 'no-signal' && send.state().state !== 'waiting';
+    return { waiting: held.changes.length, aside: held.aside.length, signal };
   }
 
   /**
