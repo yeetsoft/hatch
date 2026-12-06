@@ -28,10 +28,10 @@ export type TodoAction = {
 
 /**
  * The list for one todo, in the order it is shown: Drop for an open todo, Reopen
- * for a done or a dropped one, Wait on it for an open one, then Copy link, off with
- * its reason for a todo with no key yet, then Hand off, for an open todo in a list
- * with somebody else in it and left out otherwise. Pure, so what is offered can be
- * read without drawing either screen.
+ * for a done or a dropped one, Wait on it for an open one, Split for an open one
+ * too, then Copy link, off with its reason for a todo with no key yet, then Hand
+ * off, for an open todo in a list with somebody else in it and left out otherwise.
+ * Pure, so what is offered can be read without drawing either screen.
  */
 export function todoActions({
   todo,
@@ -39,6 +39,7 @@ export function todoActions({
   drop,
   reopen,
   waitOnIt,
+  split,
   copy,
   canHandOff = false,
   handOff = () => {},
@@ -48,6 +49,7 @@ export function todoActions({
   drop: () => void;
   reopen: () => void;
   waitOnIt: () => void;
+  split: () => void;
   copy: () => void;
   /** Somebody besides the person is on the list, so there is someone to hand the todo to. */
   canHandOff?: boolean;
@@ -56,6 +58,7 @@ export function todoActions({
   return [
     todo.state === 'open' ? { id: 'drop', label: 'Drop', run: drop } : { id: 'reopen', label: 'Reopen', run: reopen },
     ...(todo.state === 'open' ? [{ id: 'wait-on-it', label: 'Wait on it', run: waitOnIt }] : []),
+    ...(todo.state === 'open' ? [{ id: 'split', label: 'Split', run: split }] : []),
     {
       id: 'copy-link',
       label: copied ? 'Copied' : 'Copy link',
@@ -71,14 +74,17 @@ export function todoActions({
 
 /**
  * What can be done to `todo`, as `todoActions` reads it, with Drop and Reopen
- * made through `closing` and Copy link holding its own **Copied** for a moment.
- * The one place a later way out is added. Empty while there is no todo yet.
+ * made through `closing`, Wait on it and Split each asking its host to draw its own
+ * sheet (`waitOnIt`, `onSplit`: the menu's own sheet shuts when an action runs, so
+ * the host holds the one it opens), and Copy link holding its own **Copied** for a
+ * moment. The one place a later way out is added. Empty while there is no todo yet.
  */
 export function useTodoActions({
   todo,
   list,
   closing,
   waitOnIt,
+  onSplit,
   canHandOff = false,
   onHandOff,
 }: {
@@ -87,6 +93,7 @@ export function useTodoActions({
   closing: Pick<Closing, 'drop' | 'reopen'>;
   /** Opens the sheet that finds a ticket; the screen draws it, so it holds its open state. */
   waitOnIt: () => void;
+  onSplit: () => void;
   /** Somebody besides the person is on the list. */
   canHandOff?: boolean;
   /** Opens the hand-off sheet; `opener` is the control pressed. */
@@ -118,6 +125,7 @@ export function useTodoActions({
     drop: () => closing.drop(todo.key),
     reopen: () => closing.reopen(todo.key),
     waitOnIt,
+    split: onSplit,
     copy: () => void copy(),
     canHandOff: canHandOff && onHandOff !== undefined,
     handOff: onHandOff,

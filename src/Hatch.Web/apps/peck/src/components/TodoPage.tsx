@@ -33,8 +33,9 @@ import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
-import { TicketCard } from './TicketChips';
+import { FilingCard, TicketCard } from './TicketChips';
 import { TimeField } from './TimeField';
+import { SplitSheet } from './SplitSheet';
 import { Tick } from './Tick';
 import { TodoMenu } from './TodoMenu';
 import { WaitOnItSheet } from './WaitOnItSheet';
@@ -325,7 +326,7 @@ export function TodoBody({
             <TimeField todo={todo} ownerName={ownerName} />
           </FieldRow>
         )}
-        {tickets.length > 0 && (
+        {(tickets.length > 0 || todo.filing !== undefined) && (
           <FieldRow label="In Hatch" {...row}>
             <ul className="peck-ticket-cards">
               {tickets.map((ticket, index) => (
@@ -339,6 +340,7 @@ export function TodoBody({
                   onStopWaiting={() => onStopWaiting?.(ticket.key)}
                 />
               ))}
+              {todo.filing !== undefined && <FilingCard />}
             </ul>
           </FieldRow>
         )}
@@ -370,6 +372,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   // Always the key, never `todoRef`: a todo made here has its make's id for a key until Hatch answers, and a change on it is laid over the copy under that id.
   const full = state.kind === 'found' ? state.list.full : undefined;
   const closing = useClosing(full);
+  // Held here, not in the menu: the menu's sheet shuts when an action runs, and the split sheet must outlast it.
+  const [splitting, setSplitting] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -388,6 +392,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
     list,
     closing,
     waitOnIt: () => setWaitOpen(true),
+    onSplit: () => setSplitting(true),
     canHandOff: handOff.canHandOff,
     onHandOff: handOff.start,
   });
@@ -462,6 +467,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
           }}
         />
       )}
+      {splitting && todo.state === 'open' && <SplitSheet todo={todo} list={list} onClose={() => setSplitting(false)} />}
       <UndoBar onPage what={offer?.what} title={offer?.title ?? null} onUndo={closing.offer ? closing.undo : handOff.undo} />
       {handOff.sheet && <HandOffSheet {...handOff.sheet} />}
     </>

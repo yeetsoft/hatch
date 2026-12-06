@@ -4,6 +4,7 @@ import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 import { openKeepDb, STEPS, VERSION, type Step } from './db';
 import { createKeep, REFRESH_EVERY_MS, type Keep, type KeepChannel, type KeepPage } from './keep';
 import { LOOK_KEY, readLook } from '../lib/focusLook';
+import { isWaiting } from '../lib/ticketLinks';
 import type { Locks } from './send';
 import { readMarker, writeMarker } from './signOut';
 import { aSignInPage, createHatch, fakeSession, full, hatchSays, summary, todo } from './testKit';
@@ -1321,5 +1322,169 @@ describe('the stretch kept on the phone', () => {
     await expect(stranger.openStretch('AAA', 'AAA-2')).rejects.toThrow();
     await expect(stranger.endStretch()).rejects.toThrow();
     stop();
+  });
+});
+
+describe('the projects a ticket can be filed into', () => {
+  /** What `GET /api/projects` answers for one project, with the fields Peck keeps none of. */
+  const project = (key: string, name: string, more: object = {}) => ({ id: 1, key, name, kind: 'board', issueCount: 12, repositories: [], members: [], ...more });
+
+  it('is none until a refresh has read them', async () => {
+    const { keep } = setup();
+
+    expect(await keep.projects()).toBeUndefined();
+  });
+
+  it('keeps each as its key and name, and nothing else, in the order Hatch gave them', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.projects = [project('HA', 'Hatch'), project('AER', 'Aerie', { canApprove: true })];
+
+    expect(await keep.refresh()).toBeNull();
+
+    expect(await keep.projects()).toEqual([
+      { key: 'HA', name: 'Hatch' },
+      { key: 'AER', name: 'Aerie' },
+    ]);
+    const kept = await inspect();
+    expect(kept.lists).toHaveLength(1);
+  });
+
+  it('leaves out a list, which cannot be filed into', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.projects = [project('HA', 'Hatch'), project('FERN', 'Chores', { kind: 'list' })];
+
+    await keep.refresh();
+
+    expect(await keep.projects()).toEqual([{ key: 'HA', name: 'Hatch' }]);
+  });
+
+  it('is refreshed with every refresh, so a project taken away is gone', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.projects = [project('HA', 'Hatch'), project('AER', 'Aerie')];
+    await keep.refresh();
+
+    hatch.state.projects = [project('HA', 'Hatch')];
+    await keep.refresh();
+
+    expect(await keep.projects()).toEqual([{ key: 'HA', name: 'Hatch' }]);
+  });
+
+  it('keeps an empty list where Hatch says there are none', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.projects = [project('HA', 'Hatch')];
+    await keep.refresh();
+
+    hatch.state.projects = [];
+    await keep.refresh();
+
+    expect(await keep.projects()).toEqual([]);
+  });
+
+  it.each([
+    ['it fails to answer', () => hatchSays(500)],
+    ['the signal is lost', () => Promise.reject(new TypeError('network error'))],
+    ['the route is not there', () => hatchSays(404)],
+    ['it answers something that is not a list', () => hatchSays(200, { projects: [] })],
+    ['an item has no name', () => hatchSays(200, [{ key: 'HA' }])],
+  ])('keeps the last list, and the refresh still commits, where %s', async (_, answer) => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.projects = [project('HA', 'Hatch')];
+    await keep.refresh();
+
+    hatch.state.broken.set('/api/projects', answer);
+    hatch.hold('AAA', 'a2', ['Changed']);
+    expect(await keep.refresh()).toBeNull();
+
+    expect(await keep.projects()).toEqual([{ key: 'HA', name: 'Hatch' }]);
+    expect((await inspect()).lists[0].mark).toBe('a2');
+  });
+
+  it('is none where the first read failed, and the refresh still commits', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.broken.set('/api/projects', () => hatchSays(500));
+
+    expect(await keep.refresh()).toBeNull();
+
+    expect(await keep.projects()).toBeUndefined();
+    expect((await inspect()).lists).toHaveLength(1);
+  });
+
+  it('is gone after signing out', async () => {
+    const { hatch, keep, factory } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.projects = [project('HA', 'Hatch')];
+    await keep.refresh();
+
+    await keep.signOut();
+
+    const fresh = createKeep({ fetch: hatch.fetch, indexedDB: factory, session: fakeSession(), now: () => new Date(AT) });
+    expect(await fresh.projects()).toBeUndefined();
+  });
+});
+
+describe('a ticket filed from a todo', () => {
+  const rowOf = async (keep: Keep) => (await keep.shownList('AAA'))!.full.open.find((one) => one.key === 'AAA-1')!;
+
+  it('shows the todo waiting on the new ticket, and no longer needing one, as soon as it is answered', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    // Hatch is down for the refresh that follows the send, so what shows is what the answer laid.
+    await keep.refresh();
+    const change = await keep.change({ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task', title: 'Mend the gate' });
+    hatch.changes.answer(change.id, { outcome: 'written', key: 'HA-3300' });
+    hatch.state.broken.set('/api/lists', () => hatchSays(500));
+
+    await keep.sendFirst();
+
+    const row = await rowOf(keep);
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-3300', title: 'Mend the gate', column: '', landed: false, waits: true, linked: true });
+    expect(row).not.toHaveProperty('filing');
+    expect(row.needsTicket).toBe(false);
+    expect(isWaiting(row)).toBe(true);
+  });
+
+  it('is followed by a refresh, which brings the column Hatch holds the ticket in', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    const change = await keep.change({ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task', title: 'Mend the gate' });
+    hatch.changes.answer(change.id, { outcome: 'written', key: 'HA-3300' });
+    const filed = { key: 'HA-3300', title: 'Mend the gate', column: 'To Do', landed: false, waits: true };
+    const held = hatch.state.fulls.get('AAA')!;
+    hatch.state.fulls.set('AAA', { ...held, mark: 'a2', open: held.open.map((one) => (one.key === 'AAA-1' ? { ...one, needsTicket: false, tickets: [...one.tickets, filed] } : one)) });
+    const reads = hatch.callsTo('/api/lists/AAA/full').length;
+
+    await keep.sendFirst();
+
+    expect(hatch.callsTo('/api/lists/AAA/full').length).toBe(reads + 1);
+    expect((await rowOf(keep)).tickets.at(-1)).toEqual(filed);
+  });
+
+  it('is back where it stood where Hatch refuses it, and needs a ticket again', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    const held = hatch.state.fulls.get('AAA')!;
+    hatch.state.fulls.set('AAA', { ...held, open: held.open.map((one) => (one.key === 'AAA-1' ? { ...one, needsTicket: true } : one)) });
+    await keep.refresh();
+    const change = await keep.change({ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task', title: 'Mend the gate' });
+
+    const waiting = (await keep.shownList('AAA'))!.full.open.find((one) => one.key === 'AAA-1')!;
+    expect(waiting.filing).toEqual({ project: 'HA', type: 'task', title: 'Mend the gate' });
+    expect(waiting.needsTicket).toBe(false);
+
+    hatch.changes.answer(change.id, { outcome: 'refused', reason: 'No such project.' });
+    await keep.sendFirst();
+
+    const after = (await keep.shownList('AAA'))!.full.open.find((one) => one.key === 'AAA-1')!;
+    expect(after).not.toHaveProperty('filing');
+    expect(isWaiting(after)).toBe(false);
+    expect(after.needsTicket).toBe(true);
+    expect(after.tickets.map((ticket) => ticket.key)).toEqual(['HA-1']);
   });
 });

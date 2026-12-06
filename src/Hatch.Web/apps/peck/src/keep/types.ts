@@ -119,8 +119,14 @@ export type ShownTodo = TodoFull & {
   /** Marked done by a change still waiting on this phone: the time it shows is this phone's own tick, and nobody else's. */
   closedHere?: true;
   /** A ticket files from it when the change is sent. */
-  filing?: { project: string; type: string };
+  filing?: { project: string; type: string; title?: string; description?: string };
 };
+
+/**
+ * A board project the person may file a ticket into, as the phone keeps it: its key and name, and nothing else.
+ * `GET /api/projects` answers every project the caller can see, so "may file into" is taken to mean "visible".
+ */
+export type KeptProject = { key: string; name: string };
 
 /** A list as a screen reads it. */
 export type ShownList = Omit<KeptList, 'full'> & {

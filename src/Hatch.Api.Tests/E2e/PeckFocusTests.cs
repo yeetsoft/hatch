@@ -522,4 +522,129 @@ public class PeckFocusTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    private const string OpenSheet = "dialog.peck-sheet[open]";
+
+    /// <summary>Runs in the page: Hatch's own open todos for the list as title and key, read fresh.</summary>
+    private const string ReadOpenScript = """
+        async (key) => {
+          const full = await (await fetch(`/api/lists/${key}/full`, { cache: 'no-store' })).json();
+          return full.open.map((t) => ({ key: t.key, title: t.title }));
+        }
+        """;
+
+    /// <summary>
+    /// Splits the todo Focus is on: opens the sheet from the row of ways out, retitles the first,
+    /// writes the second, and presses Split. Answers once the sheet has shut.
+    /// </summary>
+    private async Task SplitInFocusAsync(E2eHarness harness, Deadline deadline, string first, string second)
+    {
+        var page = harness.Page!;
+        await deadline.BoundAsync("pressing Split", () => page.Locator(".peck-focus-way", new() { HasTextString = "Split" }).ClickAsync());
+        await harness.WaitForVisibleAsync(deadline, OpenSheet);
+        await deadline.BoundAsync("reading the sheet's title", () => Assertions.Expect(page.Locator($"{OpenSheet} h2")).ToHaveTextAsync("Split this todo"));
+        var save = page.Locator(OpenSheet).GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true });
+        Assert.True(await deadline.BoundAsync("reading Split", () => save.IsDisabledAsync()), "Split was on with nothing in the second");
+        await deadline.BoundAsync("writing the first", () => page.Locator($"{OpenSheet} input[name=first]").FillAsync(first));
+        await deadline.BoundAsync("writing the second", () => page.Locator($"{OpenSheet} input[name=second]").FillAsync(second));
+        output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-focus-split-sheet")}");
+        await deadline.BoundAsync("pressing Enter in the second", () => page.Locator($"{OpenSheet} input[name=second]").PressAsync("Enter"));
+        await deadline.BoundAsync("reading the sheet shut", () => Assertions.Expect(page.Locator(OpenSheet)).ToHaveCountAsync(0));
+    }
+
+    /// <summary>
+    /// A split from Focus, with the signal on or off: the address does not change, the first's
+    /// title changes in place, the foot names the second at once, and Done on the first opens it.
+    /// Hatch ends up holding both titles, and the second's page says it was split off the first.
+    /// </summary>
+    private async Task SplitInFocusCaseAsync(string name, bool offline)
+    {
+        var (harness, deadline, keys) = await StartAsync(name);
+        try
+        {
+            var page = harness.Page!;
+            if (offline) await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            var before = await ReadFocusAsync(harness, deadline);
+            Assert.Equal($"/peck/lists/{ListKey}/focus", before.GetProperty("path").GetString());
+            Assert.Contains("Split", before.GetProperty("ways").EnumerateArray().Select(w => w.GetString()));
+
+            const string firstRenamed = "Draft the scope note: outline";
+            const string second = "Draft the scope note: costs";
+            await SplitInFocusAsync(harness, deadline, firstRenamed, second);
+
+            // The screen stays on the first, renamed in place, and the foot names the second.
+            await deadline.BoundAsync("reading the renamed first", () => Assertions.Expect(page.Locator(FocusTitle)).ToHaveTextAsync(firstRenamed));
+            await deadline.BoundAsync("reading the foot", () => Assertions.Expect(page.Locator(".peck-focus-next")).ToHaveTextAsync($"Next: {second}"));
+            var after = await ReadMovingAsync(harness, deadline);
+            output.WriteLine($"after the split: {after}");
+            Assert.Equal($"/peck/lists/{ListKey}/focus", after.GetProperty("path").GetString());
+            Assert.Equal(before.GetProperty("notes").GetArrayLength(), (await ReadFocusAsync(harness, deadline)).GetProperty("notes").GetArrayLength());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-split-after{(offline ? "-no-signal" : "")}")}");
+
+            // Done on the first opens the second.
+            await deadline.BoundAsync("pressing Done", () => page.GetByRole(AriaRole.Button, new() { Name = "Done", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the second", () => Assertions.Expect(page.Locator(FocusTitle)).ToHaveTextAsync(second));
+
+            if (offline) await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+
+            // Hatch ends up holding the second as a todo of its own, and the first under its new title (done).
+            JsonElement open = default;
+            var found = false;
+            for (var attempt = 0; attempt < 40 && !found; attempt++)
+            {
+                open = await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadOpenScript, ListKey);
+                found = open.EnumerateArray().Any(t => t.GetProperty("title").GetString() == second);
+                if (!found) await Task.Delay(250);
+            }
+
+            Assert.True(found, $"Hatch never held the second todo: {open}");
+            var secondKey = open.EnumerateArray().First(t => t.GetProperty("title").GetString() == second).GetProperty("key").GetString()!;
+            var firstClosed = false;
+            JsonElement full = default;
+            for (var attempt = 0; attempt < 80 && !firstClosed; attempt++)
+            {
+                full = await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadHatchScript, ListKey);
+                firstClosed = full.GetProperty("closed").EnumerateArray().Any(t => t.GetProperty("key").GetString() == keys[0] && t.GetProperty("title").GetString() == firstRenamed);
+                if (!firstClosed) await Task.Delay(250);
+            }
+
+            Assert.True(firstClosed, $"Hatch never held the first as done under its new title: {string.Join(", ", full.GetProperty("closed").EnumerateArray().Select(t => $"{t.GetProperty("key")} {t.GetProperty("title")} {t.GetProperty("state")}"))} | open: {string.Join(", ", full.GetProperty("open").EnumerateArray().Select(t => $"{t.GetProperty("key")} {t.GetProperty("title")}"))}");
+
+            // After a refresh both have keys: the second's page says it was split off the first.
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{secondKey}");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+            await deadline.BoundAsync("reading the second's trail", () => Assertions.Expect(page.Locator(".peck-todo-trail-list")).ToContainTextAsync($"split it off {keys[0]}"));
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{keys[0]}");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+            await deadline.BoundAsync("reading the first's trail", () => Assertions.Expect(page.Locator(".peck-todo-trail-list")).ToContainTextAsync($"split it in two, making {secondKey}"));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Split_InFocus_StaysOnTheFirst_ShowsTheSecondAsNext_AndBothReachHatch()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        await SplitInFocusCaseAsync("PeckFocusSplit", offline: false);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task WithNoSignal_Split_InFocus_ShowsTheSecondAtOnce_AndBothReachHatchWhenTheSignalReturns()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        await SplitInFocusCaseAsync("PeckFocusSplitOffline", offline: true);
+    }
 }

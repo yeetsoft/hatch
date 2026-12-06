@@ -45,6 +45,11 @@ export type MakeFields = {
   askedBy?: AskedByValue;
   source?: SourceValue;
   needsTicket?: boolean;
+  /**
+   * Makes this todo as the second half of a split: the key of the open todo it is split from, or the id of the `make` that made
+   * that one on this phone. It takes the first's asker, source, due date and holder, so none of those are sent beside it.
+   */
+  splitFromKey?: string;
 };
 
 type State = TodoFull['state'];
@@ -60,7 +65,8 @@ type Plain =
   | { kind: 'comment'; todo: string; body: string }
   /** `after` empty puts the line at the top, so nothing is today. */
   | { kind: 'today'; list: string; after: string }
-  | { kind: 'file'; todo: string; project: string; type: string }
+  /** `title` is always sent; `description` only where the phone knows the todo's notes or the person wrote one, so Hatch otherwise uses the todo's own. */
+  | { kind: 'file'; todo: string; project: string; type: string; title?: string; description?: string }
   /** Gives a todo to a person, or to nobody. Not a clashing field: the last write stands, so it says nothing of what it replaced. */
   | { kind: 'assign'; todo: string; assignee: { kind: 'person'; id: string } | null }
   /** Makes a todo wait on a ticket. `shown` is for the screen only - the ticket's title and column, for the row laid before Hatch sends one - and is never sent. */
@@ -124,15 +130,23 @@ function neighboursOf(change: QueuedChange): string[] {
   return [];
 }
 
-/** Whether `change` names `id` as the todo it is about, or, for a `today`, as the line it follows. Never as a neighbour. */
+/** Whether `change` names `id` as the todo it is about, or, for a `today`, as the line it follows, or, for a split `make`, as the todo it is split from. Never as a neighbour. */
 export function namesAsOwn(change: QueuedChange, id: string): boolean {
   if (change.kind === 'today') return change.after === id;
-  return change.kind !== 'make' && change.kind !== 'pick' && change.todo === id;
+  if (change.kind === 'make') return change.fields.splitFromKey === id;
+  return change.kind !== 'pick' && change.todo === id;
 }
 
 /** Every id `change` names, as the todo it is about or as a neighbour, for rewriting a made id to its key. */
 export function idsNamed(change: QueuedChange): string[] {
-  const own = change.kind === 'make' || change.kind === 'pick' ? [] : change.kind === 'today' ? [change.after] : [change.todo];
+  const own =
+    change.kind === 'make'
+      ? [change.fields.splitFromKey]
+      : change.kind === 'pick'
+        ? []
+        : change.kind === 'today'
+          ? [change.after]
+          : [change.todo];
   return [...own.filter((id): id is string => id !== undefined && id !== ''), ...neighboursOf(change)];
 }
 
@@ -156,6 +170,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
         beforeKey: change.beforeKey === from ? to : change.beforeKey,
       };
     case 'make':
+      return { ...change, fields: { ...change.fields, splitFromKey: change.fields.splitFromKey === from ? to : change.fields.splitFromKey } };
     case 'pick':
       return change;
     default:

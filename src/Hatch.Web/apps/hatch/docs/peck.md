@@ -221,6 +221,14 @@ leaves when the ticket lands or when you press **Stop waiting**.
   **Stop waiting**, it comes back to the inbox.
 - A wait Hatch refuses leaves the fold: the todo stands where it stood, and the
   refused-change sheet gives Hatch's own sentence.
+- A todo whose ticket is still to be filed waits the same way, from the moment
+  the change is queued on the phone. Its row says **Ticket files when you
+  land** where a ticket's key would be, beside the key of any ticket it already
+  has, and it no longer says it needs a ticket. When Hatch answers, the row
+  shows the new ticket's key and its title and goes on waiting on it; the
+  column shows once a refresh has told the phone, and one follows the answer.
+  If Hatch refuses the change, the todo is back where it stood and says it
+  needs a ticket again.
 - A fold row is not dragged, so the rows in the rank are the only ones that
   move. If your line sat under a todo now in the fold, dropping a row so that
   the line follows a different one writes the line under the row you can see,
@@ -414,8 +422,8 @@ sheet or picker shuts.
   has no row. It lists no stretches: the time endpoint has those. A stretch
   still waiting on the phone to be sent is not counted yet. It is read from
   the phone's copy, so it shows with no signal.
-- **In Hatch.** Drawn only where the todo names a ticket, between **Who does
-  it** and **Talk**: one card for each ticket, with its key, a link to the
+- **In Hatch.** Drawn only where the todo names a ticket, or its ticket is still
+  to be filed, between **Who does it** and **Talk**: one card for each ticket, with its key, a link to the
   ticket on the board that opens in a new tab, its title, and the column it
   stands in. Under the title a bar shows how far the ticket has come: one
   segment for each column the board draws that is not deferred, in the board's
@@ -426,8 +434,20 @@ sheet or picker shuts.
   bar. The bar is as of the phone's last refresh, and an operator who adds,
   removes or reorders a column changes it at the next one. A row on the list
   keeps its chip and gets no bar. Nothing on a card changes anything; to move a
-  ticket, open it on the board, except for the one button a card has for an
-  open todo (below). A ticket you may not see reads "outside your scope" where its key
+  never waits on it until you press **Wait on it**.
+- A todo in the inbox folds too. Once it waits it is out of the inbox's count
+  and out of **Sort**, and in the fold; when the ticket lands, or you press
+  **Stop waiting**, it comes back to the inbox.
+- A wait Hatch refuses leaves the fold: the todo stands where it stood, and the
+  refused-change sheet gives Hatch's own sentence.
+- A todo whose ticket is still to be filed waits the same way, from the moment
+  the change is queued on the phone. Its row says **Ticket files when you
+  land** where a ticket's key would be, beside the key of any ticket it already
+  has, and it no longer says it needs a ticket. When Hatch answers, the row
+  shows the new ticket's key and its title and goes on waiting on it; the
+  column shows once a refresh has told the phone, and one follows the answer.
+  If Hatch refuses the change, the todo is back where it stood and says it
+  needs a ticket again.
   would be, with no link and no title, and "landed" where the column would be
   if it has. With no signal each card adds when Hatch last answered, as in "as
   of 09:14".
@@ -477,6 +497,8 @@ keyboard.
 - **Wait on it**, for an open todo only, after **Drop**. It opens a sheet,
   [Wait on a ticket](#wait-on-a-ticket). A done or dropped todo has no such
   action.
+- **Split**, for an open todo only. See [Split a todo](#split-a-todo) below. It is
+  left out of the menu for a todo that is done or dropped, not shown off.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
@@ -527,6 +549,46 @@ An address naming a todo that does not exist, or that is on a list you are
 not in, says so in a sentence and links back to your lists.
 
 **Focus**, beside the egg, opens [Focus on that todo](#focus-on-one-todo).
+
+### Split a todo
+
+**Split** turns one todo into two. It is in **More** on the todo's page, after
+**Wait on it** and before **Copy link**, and in the row of ways out in
+[Focus](#focus-on-one-todo). It opens a sheet titled **Split this todo**, with two
+boxes: **First**, which holds the todo's title, and **Second**, which is empty.
+
+- **Split** is off until both boxes say something. A title is one line, and at most
+  300 characters, as in the capture bar; a longer one leaves **Split** off and says
+  so under the box.
+- Enter in **Second** splits.
+- Change **First** to rename the todo as you split it. Left as it was, the todo's
+  title is not touched.
+
+Pressing it shuts the sheet and the second todo shows at once, right below the
+first, on the same side of the line.
+
+The two are peers. **What the second keeps** from the first: who asked, where it
+came from, the due date and who does it, and its place in the rank. A line you
+had drawn under the first now sits under the second, so the second is not carried
+above it. **What stays with the first**: its comments, its time, its notes and the
+ticket it is linked to. The second starts with none of those.
+
+Each todo's trail says it: the first says it was split in two, making the second,
+and the second says it was split off the first. A todo made on the phone and not
+yet sent has no trail until Hatch has sent it.
+
+It works with no signal. The second is made through
+[the queue of changes](#what-peck-keeps-of-your-changes), and the rename waits
+behind it. Where the first was made on the phone and not yet sent, the second
+waits for it. A clash over the rename holds the rename and never the second todo.
+
+From a todo's page you stay on the page. In [Focus](#focus-on-one-todo) the screen
+stays on the first todo, the address does not change, and the second is the next
+todo, so **Done** on the first opens it.
+
+The sheet works by keyboard, keeps the focus inside while it is open, and gives it
+back to the button you pressed when it shuts. Every control is at least 44 pixels
+tall. It holds at 390 pixels wide, in light and in dark, and in Focus's three looks.
 
 ### Hand off
 
@@ -607,11 +669,12 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, **Wait on it** for
-an open todo, **Copy link**, and **Hand off** where the list has somebody else in
-it. A way out added to the list shows in both. The row takes no room where the
-list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
-Focus stays on that todo, with a **Next** button, until you press it or leave.
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Wait on it** and
+**Split** for an open todo, **Copy link**, and **Hand off** where the list has
+somebody else in it. A way out added to the list shows in both. The row takes no
+room where the list is empty. **Drop** says **Dropped** and offers **Undo** for
+five seconds, and Focus stays on that todo, with a **Next** button, until you
+press it or leave.
 
 At the foot are **Done** and **Not now**. **Done** is the wide button in the
 accent colour. It marks the todo done, the same change the egg on the list makes,
@@ -627,6 +690,10 @@ address for the next todo's, so the history does not grow and **Close** still
 returns to where you came from. With no next, Focus closes to the list, and the
 list says in one line, at the top of the page, how many todos were done in Focus and how
 many are left above the line.
+
+**Split** opens the [split sheet](#split-a-todo). Focus stays on this todo and the
+second one is the next, so nothing else moves: the address, your note and the
+todos you passed are as they were.
 
 **Hand off** opens the [hand-off sheet](#hand-off). Once you press its button the
 todo is the other person's, so Focus moves on to the next one, the same as after
@@ -889,9 +956,17 @@ counted that way. Source: WebKit, ["Full Third-Party Cookie Blocking and
 More"](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/),
 March 2020, checked 2026-12-05.
 
-Beside the database, the phone keeps two small choices in the browser's own
-storage: whether each fold is open, and [the look](#focus-on-one-todo) Focus
-wears, under `peck.focus.look`. Neither is a todo, so signing out leaves them.
+Beside the database, the phone keeps small choices in the browser's own
+storage: whether each fold is open, [the look](#focus-on-one-todo) Focus
+wears, under `peck.focus.look`, and, for each list, the project and type a
+ticket was last filed into, under `peck.hatchit.` and the list's key (the type
+starts on `epic`, and a project Hatch no longer offers reads as none chosen).
+None is a todo, so signing out leaves them.
+
+The database also holds the board projects you may file a ticket into, each as
+its key and name and nothing else. Every refresh reads them again; a read that
+fails leaves the last list and does not fail the refresh. Signing out clears
+them with the rest of the copy.
 
 The copy is not encrypted. Anyone holding the phone while it is unlocked can
 read it, until somebody signs out of Peck on it.

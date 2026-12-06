@@ -1,8 +1,8 @@
-import type { TodoTicket } from '../keep/types';
+import type { ShownTodo, TodoTicket } from '../keep/types';
 import { formatTime } from '../lib/formatTime';
 import { progressOf } from '../lib/ticketProgress';
 
-/** For a todo with a ticket asked for and not yet filed. */
+/** For a todo with a ticket asked for and not yet filed: it files when the change is sent, and the todo waits on it. */
 export function FilingChip() {
   return <span className="peck-chip peck-chip--filing">Ticket files when you land</span>;
 }
@@ -69,10 +69,32 @@ export function LinkedTicketChip({
   );
 }
 
-/** The chip for a todo, or nothing where it names no ticket. */
-export function TicketChip({ tickets, asOf, noSignal, zone }: { tickets: readonly TodoTicket[]; asOf: number; noSignal: boolean; zone?: string }) {
-  if (tickets.length === 0) return null;
-  return <LinkedTicketChip ticket={tickets[0]} more={tickets.length - 1} asOf={asOf} noSignal={noSignal} zone={zone} />;
+/**
+ * The chip for a todo, or nothing where it names no ticket and none is filing. Filing alone is the words; with a
+ * ticket already linked, the linked chip and then the words beside it.
+ */
+export function TicketChip({
+  tickets,
+  filing,
+  asOf,
+  noSignal,
+  zone,
+}: {
+  tickets: readonly TodoTicket[];
+  filing?: ShownTodo['filing'];
+  asOf: number;
+  noSignal: boolean;
+  zone?: string;
+}) {
+  if (tickets.length === 0) return filing === undefined ? null : <FilingChip />;
+  const linked = <LinkedTicketChip ticket={tickets[0]} more={tickets.length - 1} asOf={asOf} noSignal={noSignal} zone={zone} />;
+  if (filing === undefined) return linked;
+  return (
+    <>
+      {linked}
+      <FilingChip />
+    </>
+  );
 }
 
 /** Where a ticket is on the board: the address of its page there, the same origin Peck is served from. */
@@ -100,6 +122,17 @@ export function TicketBar({ ticket }: { ticket: TodoTicket }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** What a todo waiting on a ticket still to be filed shows on its page, beside any ticket it already has: the same words as the chip. */
+export function FilingCard() {
+  return (
+    <li className="peck-ticket-card">
+      <p className="peck-ticket-card-head">
+        <span className="peck-ticket-card-key">Ticket files when you land</span>
+      </p>
+    </li>
   );
 }
 
