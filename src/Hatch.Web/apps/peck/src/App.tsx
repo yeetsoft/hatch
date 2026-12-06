@@ -71,8 +71,8 @@ export function App() {
     return <SortScreen listKey={route.key} />;
   }
   if (route.kind === 'focus' && marker === 'none' && !stranger) {
-    // Keyed by what the address names, so moving from one todo's focus to another's starts the note afresh.
-    return <FocusScreen key={`${route.list}/${route.ref ?? ''}`} list={route.list} todoRef={route.ref} />;
+    // Keyed by the list alone: Done and Not now move from one todo to the next within one screen, which keeps the todos passed over.
+    return <FocusScreen key={route.list} list={route.list} todoRef={route.ref} />;
   }
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,
