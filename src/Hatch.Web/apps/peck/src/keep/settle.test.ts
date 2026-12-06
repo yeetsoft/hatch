@@ -474,3 +474,31 @@ describe('a written wait', () => {
     expect(plan.deleteSeqs).toEqual([1]);
   });
 });
+
+describe('a split', () => {
+  const split = (seq: number, from: string, overrides: Partial<Extract<QueuedChange, { kind: 'make' }>> = {}): QueuedChange =>
+    make(seq, { fields: { title: 'Second', splitFromKey: from }, ...overrides });
+
+  it('has its first’s id rewritten to the key once the first’s own make is answered', () => {
+    const first = make(1, { id: 'local-1' });
+    const second = split(2, 'local-1', { id: 'local-2' });
+    const held = heldWith({ changes: [first, second] });
+
+    const plan = settle(held, [first], [written('local-1', 'AAA-9')], 2000);
+
+    expect(plan.changes.find((c) => c.seq === 2)).toMatchObject({ kind: 'make', fields: { title: 'Second', splitFromKey: 'AAA-9' } });
+  });
+
+  it('is set aside as never made, with its own dependents, where the first’s make is refused', () => {
+    const first = make(1, { id: 'local-1' });
+    const second = split(2, 'local-1', { id: 'local-2' });
+    const dependent = edit(3, { todo: 'local-2' });
+    const held = heldWith({ changes: [first, second, dependent] });
+
+    const plan = settle(held, [first], [refused('local-1', 'that could not be made')], 2000);
+
+    expect([...plan.deleteSeqs].sort()).toEqual([1, 2, 3]);
+    expect(plan.aside.find((a) => a.id === 'local-2')).toMatchObject({ why: { kind: 'refused', reason: NEVER_MADE } });
+    expect(plan.aside.find((a) => a.id === 'id-3')).toMatchObject({ why: { kind: 'refused', reason: NEVER_MADE } });
+  });
+});

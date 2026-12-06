@@ -24,6 +24,7 @@ import { Avatar } from './Avatar';
 import { HandOffSheet } from './HandOffSheet';
 import { noticeFor } from './ListScreen';
 import { SourceMark, sourceLabel } from './SourceMark';
+import { SplitSheet } from './SplitSheet';
 import { StatusStrip } from './StatusStrip';
 import { FocusMenu } from './FocusMenu';
 import { closedWords, todoNoticeFor } from './TodoPage';
@@ -365,6 +366,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   useKeyboardInset();
   const full = state.kind === 'found' ? state.list.full : null;
   const closing = useClosing(full);
+  // Held here, not in the menu: the split sheet outlasts the action that opens it. Splitting moves nothing on this screen.
+  const [splitting, setSplitting] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -422,7 +425,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   }
 
   const handOff = useHandOff({ full, todo, ownerName: owner?.name });
-  const actions = useTodoActions({ todo, list, closing, canHandOff: handOff.canHandOff, onHandOff: handOff.start });
+  const actions = useTodoActions({ todo, list, closing, onSplit: () => setSplitting(true), canHandOff: handOff.canHandOff, onHandOff: handOff.start });
   // On the bare address, the first thing done to the top todo holds it where it is.
   const heldActions = actions.map((action) => ({
     ...action,
@@ -569,6 +572,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         onPause={() => void pause()}
         onResume={resume}
       />
+      {splitting && todo.state === 'open' && <SplitSheet todo={todo} list={list} onClose={() => setSplitting(false)} />}
       <UndoBar
         what={offer?.what}
         title={offer?.title ?? null}

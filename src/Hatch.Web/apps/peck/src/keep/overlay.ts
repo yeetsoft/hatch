@@ -38,6 +38,12 @@ export const findTodo = (full: ShownList['full'], key: string): ShownTodo | unde
 /** Changes `shown`, replacing rather than altering any todo in it. A change naming a todo that is not there does nothing. */
 export function apply(shown: ShownList['full'], change: QueuedChange, owner: Owner | undefined) {
   if (change.kind === 'make') {
+    const second = change.fields.splitFromKey;
+    const first = second === undefined ? undefined : shown.open.find((todo) => todo.key === second);
+    if (first) {
+      split(shown, first, change, owner);
+      return;
+    }
     shown.open.push(made(shown, change, owner));
     return;
   }
@@ -229,6 +235,29 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
     events: [],
     madeHere: true,
   };
+}
+
+/**
+ * The second half of a split, as Hatch makes it: right below the first, placed where the first is placed and in the inbox
+ * where it is, with the first's asker, source, due date and holder and nothing of its own to say. A line that sat under
+ * the first is carried under the second.
+ */
+function split(shown: ShownList['full'], first: ShownTodo, change: Extract<QueuedChange, { kind: 'make' }>, owner: Owner | undefined) {
+  const base = made(shown, { ...change, fields: { title: change.fields.title } }, owner);
+  const second: ShownTodo = {
+    ...base,
+    inInbox: first.inInbox,
+    askedBy: first.askedBy,
+    source: first.source,
+    dueAt: first.dueAt,
+    assignee: first.assignee,
+    // Carried from the first, not given to whoever holds it.
+    given: null,
+    needsTicket: false,
+  };
+  const at = shown.open.findIndex((todo) => todo.key === first.key);
+  shown.open.splice(at + 1, 0, second);
+  if (shown.todayAfterKey === first.key) shown.todayAfterKey = second.key;
 }
 
 function replace(shown: ShownList['full'], todo: ShownTodo) {

@@ -45,6 +45,11 @@ export type MakeFields = {
   askedBy?: AskedByValue;
   source?: SourceValue;
   needsTicket?: boolean;
+  /**
+   * Makes this todo as the second half of a split: the key of the open todo it is split from, or the id of the `make` that made
+   * that one on this phone. It takes the first's asker, source, due date and holder, so none of those are sent beside it.
+   */
+  splitFromKey?: string;
 };
 
 type State = TodoFull['state'];
@@ -125,15 +130,23 @@ function neighboursOf(change: QueuedChange): string[] {
   return [];
 }
 
-/** Whether `change` names `id` as the todo it is about, or, for a `today`, as the line it follows. Never as a neighbour. */
+/** Whether `change` names `id` as the todo it is about, or, for a `today`, as the line it follows, or, for a split `make`, as the todo it is split from. Never as a neighbour. */
 export function namesAsOwn(change: QueuedChange, id: string): boolean {
   if (change.kind === 'today') return change.after === id;
-  return change.kind !== 'make' && change.kind !== 'pick' && change.todo === id;
+  if (change.kind === 'make') return change.fields.splitFromKey === id;
+  return change.kind !== 'pick' && change.todo === id;
 }
 
 /** Every id `change` names, as the todo it is about or as a neighbour, for rewriting a made id to its key. */
 export function idsNamed(change: QueuedChange): string[] {
-  const own = change.kind === 'make' || change.kind === 'pick' ? [] : change.kind === 'today' ? [change.after] : [change.todo];
+  const own =
+    change.kind === 'make'
+      ? [change.fields.splitFromKey]
+      : change.kind === 'pick'
+        ? []
+        : change.kind === 'today'
+          ? [change.after]
+          : [change.todo];
   return [...own.filter((id): id is string => id !== undefined && id !== ''), ...neighboursOf(change)];
 }
 
@@ -157,6 +170,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
         beforeKey: change.beforeKey === from ? to : change.beforeKey,
       };
     case 'make':
+      return { ...change, fields: { ...change.fields, splitFromKey: change.fields.splitFromKey === from ? to : change.fields.splitFromKey } };
     case 'pick':
       return change;
     default:
