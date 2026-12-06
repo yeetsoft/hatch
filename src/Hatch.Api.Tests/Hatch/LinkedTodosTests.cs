@@ -50,7 +50,8 @@ public class LinkedTodosTests
 
         var todo = Assert.Single(read.Todos);
         Assert.Equal("TODO-1", todo.Key);
-        Assert.Equal([TodoLinkNames.Filed], todo.Links);
+        // Filing the ticket also makes the todo wait on it.
+        Assert.Equal([TodoLinkNames.Filed, TodoLinkNames.Waits], todo.Links);
 
         // The key fields never name a todo, a member's read included.
         Assert.Null(read.FiledFromKey);
@@ -90,10 +91,7 @@ public class LinkedTodosTests
         // A todo hatched into a ticket and then waiting on it is filed and waits.
         await AddTodoAsync(mary, "TODO", "Paint the door");
         Assert.Equal("written", Assert.Single(await Send(await w.OpenAsync(w.Mary), File(Guid.NewGuid(), "TODO-2"))).Outcome);
-        // The queue files into the leftmost column, which here is parked, and a todo cannot wait on a ticket that has landed.
-        await w.EditRowAsync("AER-2", i => i.StatusId = w.Inbox.Id);
-        Ok(await mary.Waits.PutWait("TODO-2", "AER-2", default));
-
+        // Filing the ticket made the todo wait on it, so no wait is put by hand.
         var hatched = Assert.Single((await ReadAsync(await w.OpenAsync(w.Mary), "AER-2")).Todos);
         Assert.Equal("TODO-2", hatched.Key);
         Assert.Equal([TodoLinkNames.Filed, TodoLinkNames.Waits], hatched.Links);
