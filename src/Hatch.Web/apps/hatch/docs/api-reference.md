@@ -226,6 +226,7 @@ See [Lists and todos](lists-and-todos).
 | POST | `/lists` | **person** | `{ key, name }` makes a list and makes the caller its owner; `201` with the list. The key and the name follow a project's rules, with the same sentences saying "list": `400` for a bad key, a missing name or one over 120 characters, or for the key `ALL`, which is kept for `/lists/all`; `409` where a list or a board project holds the key. A key, and a program with no key, are refused with `403`; with the wall off the local person makes one |
 | GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
 | GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`. `404` as for the GET above |
+| GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
 | PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role }]`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
@@ -275,6 +276,20 @@ todo's own time), a wait added or removed, a named ticket's column or deletion, 
 todo, a column added, removed, reordered or flagged deferred (it moves a ticket's `place` and `places`), or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for
 `GET /lists/{key}`, and the read
 costs the same fixed number of queries for two hundred todos as for two.
+
+### The names a list has heard
+
+`GET /lists/{key}/heard` answers, for a member of the list, `[{ name, personId, lastHeardAt, count }]`:
+one entry for every distinct name a todo of the list was asked for by, open, done or dropped, however
+old. Names are compared as stored, trimmed, so `mary` and `Mary` are two entries; a blank name is left
+out. `lastHeardAt` is the newest `createdAt` of a todo that name asked for and `count` is how many it
+asked for. The entries run most recent first, ties A to Z. `personId` is the login behind the name: that
+of the newest todo the name asked for whose person still exists, else `null`.
+
+After them come the list's members who have asked for nothing, A to Z, as `{ name, personId,
+lastHeardAt: null, count: 0 }`. A member whose name (ignoring case) or login an entry above already holds
+is not listed twice. A list with no todos answers its members alone. `404` as for `GET /lists/{key}`:
+an admin who is not a member and every key read it too.
 
 ## Todos
 
