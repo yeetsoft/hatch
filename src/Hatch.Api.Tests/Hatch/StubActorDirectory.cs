@@ -26,6 +26,14 @@ public sealed class StubActorDirectory : IActorDirectory
     /// <summary>Everybody the directory knows about, in the order it will hand them back.</summary>
     public List<Actor> Live { get; } = [];
 
+    /// <summary>
+    /// More of the live, asked at each read rather than fixed - the keys an auth service lists, so a key revoked or
+    /// handed to somebody else after the directory was built reads as it would in the house.
+    /// </summary>
+    public Func<IEnumerable<Actor>>? Dynamic { get; set; }
+
+    private IEnumerable<Actor> All => Dynamic is null ? Live : Live.Concat(Dynamic());
+
     /// <summary>Who is making the request, as an actor. Null is the signed-out state.</summary>
     public Actor? Me { get; set; }
 
@@ -49,12 +57,12 @@ public sealed class StubActorDirectory : IActorDirectory
     }
 
     public Task<IReadOnlyList<Actor>> LiveAsync(CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<Actor>>(Live);
+        Task.FromResult<IReadOnlyList<Actor>>(All.ToList());
 
     public Task<Actor?> ResolveAsync(string? kind, Guid? id, CancellationToken ct) =>
         Task.FromResult(kind is null || id is null
             ? null
-            : Live.FirstOrDefault(a => a.Kind == kind && a.Id == id.Value));
+            : All.FirstOrDefault(a => a.Kind == kind && a.Id == id.Value));
 
     public Task<Actor?> MeAsync(CancellationToken ct) => Task.FromResult(Me);
 

@@ -202,9 +202,7 @@ public static class IssueProjection
         // as one - and an id naming somebody deleted or a key since revoked
         // resolves to null here, which is how "unassigned" arrives without a
         // sweeper ever having run.
-        var assignees = new Dictionary<long, AssigneeDto?>();
-        foreach (var issue in issues)
-            assignees[issue.Id] = await ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct);
+        var assignees = await AssigneesOfAsync(db, actors, issues.Select(AssigneeRow.Of), ct);
 
         // Who started each issue, by name - resolved here for the same reason
         // the assignee is: the ToDictionary lambda below cannot await. Cached
@@ -401,6 +399,65 @@ public static class IssueProjection
                 : null;
 
         return actor is null ? null : new AssigneeDto(actor.Kind, actor.Id, actor.Name);
+    }
+
+    /// <summary>The columns that say who holds an issue, with what is needed to judge a todo's key: its list and whether it is one.</summary>
+    public readonly record struct AssigneeRow(long Id, int ProjectId, bool IsTodo, Guid? PersonId, Guid? KeyId)
+    {
+        public static AssigneeRow Of(EfHatchIssue issue) =>
+            new(issue.Id, issue.ProjectId, issue.Type == EfHatchIssue.Todo, issue.AssigneePersonId, issue.AssigneeApiKeyId);
+    }
+
+    /// <summary>
+    /// The assignee of each row, as <see cref="ToAssigneeAsync"/> reads it - except that a todo held by a key
+    /// reads as nobody's unless that key still reaches the todo's list (<see cref="ListAgents.ReachingAsync"/>).
+    /// A board issue holding a key is read as before, and so is a todo held by a person.
+    /// </summary>
+    /// <remarks>
+    /// The reach is asked once for every list in the batch, and not at all when no todo in it holds a key. It
+    /// applies to a done todo the same as an open one: the rule is about the key and the list, not the state.
+    /// </remarks>
+    public static async Task<Dictionary<long, AssigneeDto?>> AssigneesOfAsync(
+        HatchContext db, IActorDirectory actors, IEnumerable<AssigneeRow> rows, CancellationToken ct)
+    {
+        var all = rows.ToList();
+        var heldByKey = all.Where(NeedsReach).ToList();
+
+        var reaching = new HashSet<(int ListId, Guid KeyId)>();
+        if (heldByKey.Count > 0)
+        {
+            var lists = heldByKey.Select(r => r.ProjectId).Distinct().ToList();
+            foreach (var reach in await ListAgents.ReachingAsync(db, actors, lists, ct))
+                reaching.Add((reach.ListId, reach.KeyId));
+        }
+
+        var assignees = new Dictionary<long, AssigneeDto?>(all.Count);
+        foreach (var row in all)
+        {
+            var reached = !NeedsReach(row) || reaching.Contains((row.ProjectId, row.KeyId!.Value));
+            assignees[row.Id] = reached ? await ToAssigneeAsync(actors, row.PersonId, row.KeyId, ct) : null;
+        }
+
+        return assignees;
+    }
+
+    /// <summary>A todo held by a key: the one row whose assignee depends on whether the key still reaches the list.</summary>
+    private static bool NeedsReach(AssigneeRow row) => row.IsTodo && row.PersonId is null && row.KeyId is not null;
+
+    /// <summary>One issue's assignee, the single-row form of <see cref="AssigneesOfAsync"/>.</summary>
+    public static async Task<AssigneeDto?> AssigneeOfAsync(
+        HatchContext db, IActorDirectory actors, EfHatchIssue issue, CancellationToken ct) =>
+        (await AssigneesOfAsync(db, actors, [AssigneeRow.Of(issue)], ct))[issue.Id];
+
+    /// <summary>
+    /// A todo's assignee where the keys that reach its list are already known: null for a key not among
+    /// <paramref name="reachingKeys"/>. For the reader that has read the list's agents for another reason.
+    /// </summary>
+    internal static async Task<AssigneeDto?> ToTodoAssigneeAsync(
+        IActorDirectory actors, Guid? personId, Guid? apiKeyId, IReadOnlySet<Guid> reachingKeys, CancellationToken ct)
+    {
+        if (personId is null && apiKeyId is { } keyId && !reachingKeys.Contains(keyId)) return null;
+        return await ToAssigneeAsync(actors, personId, apiKeyId, ct);
     }
 
     /// <summary>
