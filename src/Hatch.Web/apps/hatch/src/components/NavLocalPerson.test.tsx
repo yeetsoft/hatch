@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { signOutAndClear } from './NavLocalPerson';
+import { describe, expect, it, vi } from 'vitest';
+import { decideSignOut, signOutAndClear } from './NavLocalPerson';
 
 describe('signOutAndClear', () => {
   it('signs out, then clears, in that order', async () => {
@@ -51,5 +51,28 @@ describe('signOutAndClear', () => {
         },
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('decideSignOut', () => {
+  it('leaves with no question when nothing is unsent', () => {
+    const leave = vi.fn();
+    const ask = vi.fn();
+
+    decideSignOut({ countUnsent: 0, leave, ask });
+
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('asks instead of leaving when a change is unsent', () => {
+    const leave = vi.fn();
+    const ask = vi.fn();
+
+    decideSignOut({ countUnsent: 1, leave, ask });
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledWith(1);
+    expect(leave).not.toHaveBeenCalled();
   });
 });
