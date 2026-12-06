@@ -1323,6 +1323,176 @@ describe('the stretch kept on the phone', () => {
     await expect(stranger.endStretch()).rejects.toThrow();
     stop();
   });
+
+  describe('a stretch that ran long', () => {
+    const LONG = 2 * 60 * 60;
+
+    it('is owed rather than queued, past two hours, and blocks the next from opening', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 10);
+
+      await keep.openStretch('AAA', 'AAA-2');
+
+      expect(await queued(keep)).toEqual([]);
+      expect(await keep.stretch()).toBeUndefined();
+      const [first] = await keep.owed();
+      expect(first).toMatchObject({ list: 'AAA', todo: 'AAA-1', title: 'One', startedAt: AT, endedAt: AT + seconds(LONG + 10), ranSeconds: LONG + 10 });
+    });
+
+    it('does not ask at exactly two hours', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG);
+      await keep.endStretch();
+
+      expect(await keep.owed()).toEqual([]);
+      expect((await queued(keep))[0]).toMatchObject({ kind: 'time', ranSeconds: LONG });
+    });
+
+    it('is owed by a pause too, and the sitting banks nothing until it is answered', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 30);
+
+      expect(await keep.pauseStretch()).toBe(0);
+
+      expect(await queued(keep)).toEqual([]);
+      expect(await keep.owed()).toHaveLength(1);
+    });
+
+    it('starts lastActiveAt at the stretch’s own start where nothing touched it', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 10);
+      await keep.endStretch();
+
+      expect((await keep.owed())[0].lastActiveAt).toBe(AT);
+    });
+
+    it('a pause is itself a moment touched, so its lastActiveAt is the pause itself', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 10);
+
+      await keep.pauseStretch();
+
+      expect((await keep.owed())[0].lastActiveAt).toBe(clock.at);
+    });
+
+    it('touchStretch moves lastActiveAt to now, and does nothing with none open', async () => {
+      const { keep, clock } = await aPhone();
+      await expect(keep.touchStretch()).resolves.toBeUndefined();
+
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(90);
+      await keep.touchStretch();
+      clock.at += seconds(LONG - 90 + 10);
+      await keep.endStretch();
+
+      expect((await keep.owed())[0].lastActiveAt).toBe(AT + seconds(90));
+    });
+
+    it('refuses to open while one is owed, even on another todo', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 10);
+      await keep.endStretch();
+
+      await keep.openStretch('AAA', 'AAA-2');
+
+      expect(await keep.stretch()).toBeUndefined();
+      expect(await keep.owed()).toHaveLength(1);
+    });
+
+    it('drops an owed stretch whose todo no list holds any more', async () => {
+      const { keep, hatch, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 10);
+      await keep.endStretch();
+      hatch.drop('AAA');
+      await keep.refresh();
+
+      expect(await keep.owed()).toEqual([]);
+    });
+
+    describe('answerOwed', () => {
+      async function owing() {
+        const phone = await aPhone();
+        await phone.keep.openStretch('AAA', 'AAA-1');
+        phone.clock.at += seconds(LONG + 100);
+        await phone.keep.endStretch();
+        const [row] = await phone.keep.owed();
+        return { ...phone, row };
+      }
+
+      it('queues the whole stretch for all', async () => {
+        const { keep, row } = await owing();
+
+        await keep.answerOwed(row.id, { kind: 'all' });
+
+        expect(await keep.owed()).toEqual([]);
+        expect(await queued(keep)).toMatchObject([{ kind: 'time', todo: 'AAA-1', ranSeconds: LONG + 100 }]);
+        expect((await queued(keep))[0]).not.toHaveProperty('countedSeconds');
+      });
+
+      it('queues nothing for none', async () => {
+        const { keep, row } = await owing();
+
+        await keep.answerOwed(row.id, { kind: 'none' });
+
+        expect(await keep.owed()).toEqual([]);
+        expect(await queued(keep)).toEqual([]);
+      });
+
+      it('queues what counts up to the time named, for until', async () => {
+        const { keep, row } = await owing();
+
+        await keep.answerOwed(row.id, { kind: 'until', at: row.startedAt + seconds(90) });
+
+        expect(await queued(keep)).toMatchObject([{ kind: 'time', todo: 'AAA-1', ranSeconds: LONG + 100, countedSeconds: 90 }]);
+      });
+
+      it('finds nothing the second time, as two windows may answer it', async () => {
+        const { keep, row } = await owing();
+        await keep.answerOwed(row.id, { kind: 'all' });
+        const before = await queued(keep);
+
+        await keep.answerOwed(row.id, { kind: 'none' });
+
+        expect(await queued(keep)).toEqual(before);
+      });
+
+      it('opens the next stretch again once answered', async () => {
+        const { keep, row, clock } = await owing();
+        await keep.answerOwed(row.id, { kind: 'all' });
+
+        await keep.openStretch('AAA', 'AAA-2');
+
+        expect((await keep.stretch())?.todo).toBe('AAA-2');
+        expect((await keep.stretch())?.startedAt).toBe(clock.at);
+      });
+    });
+
+    it('counts as waiting when signing out, and is never sent unanswered', async () => {
+      const { keep, clock } = await aPhone();
+      await keep.openStretch('AAA', 'AAA-1');
+      clock.at += seconds(LONG + 10);
+
+      expect((await keep.leaving()).waiting).toBe(1);
+      expect(await keep.sendFirst()).toEqual({ waiting: 1, aside: 0 });
+      expect(await keep.owed()).toHaveLength(1);
+    });
+
+    it('is found again after the database is opened afresh', async () => {
+      const phone = await aPhone();
+      await phone.keep.openStretch('AAA', 'AAA-1');
+      phone.clock.at += seconds(LONG + 10);
+      await phone.keep.endStretch();
+
+      expect(await another(phone).owed()).toHaveLength(1);
+    });
+  });
 });
 
 describe('the projects a ticket can be filed into', () => {

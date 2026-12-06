@@ -9,7 +9,7 @@ import { createRefresh } from './refresh';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
 import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
-import { begin, cut, elapsed, endAt, MIN_SECONDS, type Stretch } from './stretch';
+import { asks, begin, counted, cut, elapsed, endAt, lastActiveFor, MIN_SECONDS, type Answer, type Owed, type Stretch } from './stretch';
 import type { Failure, KeptList, KeptProject, Owner, ShownList, ShownTodo, Status, Stranger } from './types';
 import { newId } from './uuid';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
@@ -31,6 +31,9 @@ export type CallOutcome =
 
 /** One person Hatch lists for an assignee. */
 export type Person = { id: string; name: string };
+
+/** One stretch owed an answer, with the title of the todo it ran on. */
+export type OwedShown = Owed & { title: string };
 
 export type KeepDeps = {
   fetch: typeof globalThis.fetch;
@@ -190,20 +193,36 @@ export function createKeep(deps: KeepDeps) {
   }
 
   /**
-   * What ending `stretch` at `at` does: the change it queues, where it ran long enough, and what is banked after.
-   * A todo no list holds any more (the list was left) ends the stretch into nothing, so it is never stuck.
+   * What ending `stretch` at `at` does: the change it queues, where it ran long enough, and what is banked
+   * after. A todo no list holds any more (the list was left) ends the stretch into nothing, so it is never
+   * stuck. A stretch that ran long is not kept yet: `owe` is what it waits on an answer with, and `banked`
+   * does not grow, since nothing of it is kept until then.
    */
-  function ending(held: Held, stretch: Stretch, at: number, closedAt?: string | null): { add?: NewChange; banked: number } {
+  function ending(held: Held, stretch: Stretch, at: number, closedAt?: string | null): { add?: NewChange; owe?: Owed; banked: number } {
     const found = holding(held, stretch.todo);
     if (!found) return { banked: stretch.banked };
     const end = endAt({ closedAt, now: at }, stretch);
     const { change, banked } = cut(stretch, end);
     if (!change) return { banked };
+    if (asks(change.ranSeconds)) {
+      return {
+        banked: stretch.banked,
+        owe: {
+          id: (deps.newId ?? newId)(),
+          list: found.list.key,
+          todo: found.todo.key,
+          startedAt: stretch.startedAt,
+          endedAt: end,
+          lastActiveAt: lastActiveFor(stretch, end),
+          ranSeconds: change.ranSeconds,
+        },
+      };
+    }
     return { banked, add: { kind: 'time', list: found.list.key, id: (deps.newId ?? newId)(), madeAt: end, todo: found.todo.key, ...change } };
   }
 
   /** Runs one move of the stretch, then tells screens and, where it queued a change, the sender and the other windows. */
-  async function moveStretch(build: (held: Held, stretch: Stretch | undefined) => StretchMove | undefined): Promise<StretchMove | undefined> {
+  async function moveStretch(build: (held: Held, stretch: Stretch | undefined, owed: Owed[]) => StretchMove | undefined): Promise<StretchMove | undefined> {
     // No time is ever kept under another person's name.
     if (stranger) throw new Error('Peck holds another person’s lists on this phone');
     const moved = await (await db()).changeStretch(build);
@@ -221,42 +240,108 @@ export function createKeep(deps: KeepDeps) {
   /**
    * Opens a stretch on a todo, ending any open one on another todo at now. Opening it on the todo already
    * open changes nothing, as a reload does. `banked` is what a screen carries over from earlier stretches.
+   * Opens nothing while any stretch is owed an answer, or where ending the open one just made it one: the
+   * next todo's clock does not start until the sheet is answered.
    */
   async function openStretch(list: string, todo: string, banked = 0): Promise<void> {
     const at = now().getTime();
-    await moveStretch((held, open) => {
+    await moveStretch((held, open, owed) => {
       const target = holding(held, todo);
       if (!target) throw new Error(`The phone holds no todo ${todo}.`);
       const same = open && (open.todo === todo || holding(held, open.todo)?.todo.key === target.todo.key);
-      if (open && same) return undefined;
+      if (open && same && owed.length === 0) return undefined;
       const ended = open ? ending(held, open, at) : undefined;
+      const grown = ended?.owe ? [...owed, ended.owe] : owed;
+      if (grown.length > 0) return { stretch: null, ...(grown !== owed ? { owed: grown } : {}) };
       return { stretch: begin(list, todo, at, banked), ...(ended?.add ? { add: ended.add } : {}) };
     });
   }
 
-  /** Ends the open stretch at now, queueing it where it ran long enough. Answers the seconds banked this sitting, with it. */
+  /** Ends the open stretch at now, queueing it where it ran long enough, or owing it where it ran long. Answers the seconds banked this sitting, with it. */
   async function pauseStretch(): Promise<number> {
     const at = now().getTime();
     let banked = 0;
-    await moveStretch((held, open) => {
+    await moveStretch((held, open, owed) => {
       if (!open) return undefined;
-      const ended = ending(held, open, at);
+      // A pause is itself a moment the person did something, so an owed stretch's time defaults to all of it.
+      const ended = ending(held, { ...open, lastActiveAt: at }, at);
       banked = ended.banked;
+      if (ended.owe) return { stretch: null, owed: [...owed, ended.owe] };
       return { stretch: null, ...(ended.add ? { add: ended.add } : {}) };
     });
     return banked;
   }
 
   /**
-   * Ends the open stretch, queueing it where it ran long enough. A todo closed elsewhere is ended at its
-   * `closedAt`. Ended twice, as two tabs may, it is one change: the second finds nothing open.
+   * Ends the open stretch, queueing it where it ran long enough, or owing it where it ran long. A todo closed
+   * elsewhere is ended at its `closedAt`. Ended twice, as two tabs may, it is one change: the second finds
+   * nothing open.
    */
   async function endStretch({ closedAt }: { closedAt?: string | null } = {}): Promise<void> {
     const at = now().getTime();
-    await moveStretch((held, open) => {
+    await moveStretch((held, open, owed) => {
       if (!open) return undefined;
       const ended = ending(held, open, at, closedAt);
+      if (ended.owe) return { stretch: null, owed: [...owed, ended.owe] };
       return { stretch: null, ...(ended.add ? { add: ended.add } : {}) };
+    });
+  }
+
+  /** Sets `lastActiveAt` to now on the open stretch; does nothing where none is open. */
+  async function touchStretch(): Promise<void> {
+    const at = now().getTime();
+    await moveStretch((_held, open) => {
+      if (!open) return undefined;
+      return { stretch: { ...open, lastActiveAt: at } };
+    });
+  }
+
+  /**
+   * The stretches waiting on an answer, oldest first, each with its todo's
+   * title from the phone's own copy. One whose todo no list holds any more is
+   * dropped, as a stretch left open is on a launch.
+   */
+  async function owed(): Promise<OwedShown[]> {
+    if (stranger) return [];
+    const list = (await (await db()).readMeta('owed')) ?? [];
+    if (list.length === 0) return [];
+    const held = await (await db()).readHeld();
+    const kept: OwedShown[] = [];
+    const remaining: Owed[] = [];
+    for (const row of list) {
+      const found = holding(held, row.todo);
+      if (!found) continue;
+      kept.push({ ...row, title: found.todo.title });
+      remaining.push(row);
+    }
+    if (remaining.length !== list.length) await (await db()).writeMeta('owed', remaining).catch(() => undefined);
+    return kept.sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  /**
+   * Answers an owed stretch: the entry goes, and where what it counts is above
+   * nothing, a `time` change is queued for it. A second answer for the same id
+   * finds nothing, as two windows may.
+   */
+  async function answerOwed(id: string, answer: Answer): Promise<void> {
+    if (stranger) throw new Error('Peck holds another person’s lists on this phone');
+    await moveStretch((_held, open, list) => {
+      const row = list.find((one) => one.id === id);
+      if (!row) return undefined;
+      const left = list.filter((one) => one.id !== id);
+      const seconds = counted(row, answer);
+      if (seconds <= 0) return { stretch: open ?? null, owed: left };
+      const add: NewChange = {
+        kind: 'time',
+        list: row.list,
+        id: (deps.newId ?? newId)(),
+        madeAt: row.endedAt,
+        todo: row.todo,
+        startedAt: new Date(row.startedAt).toISOString(),
+        ranSeconds: row.ranSeconds,
+        ...(seconds < row.ranSeconds ? { countedSeconds: seconds } : {}),
+      };
+      return { stretch: open ?? null, owed: left, add };
     });
   }
 
@@ -437,7 +522,9 @@ export function createKeep(deps: KeepDeps) {
     // An open stretch that would be queued if ended counts as one change waiting; nothing here ends it.
     const open = await (await db()).readMeta('stretch');
     const ranLong = open !== undefined && elapsed(open, now().getTime()) >= MIN_SECONDS;
-    return { waiting: held.changes.length + (ranLong ? 1 : 0), aside: held.aside.length, signal };
+    // A long stretch that already ended is waiting on an answer, the same way: never sent unanswered.
+    const list = (await (await db()).readMeta('owed')) ?? [];
+    return { waiting: held.changes.length + (ranLong ? 1 : 0) + list.length, aside: held.aside.length, signal };
   }
 
   /**
@@ -446,7 +533,8 @@ export function createKeep(deps: KeepDeps) {
    * first" has already been answered by then.
    */
   async function sendFirst(): Promise<{ waiting: number; aside: number }> {
-    // The open stretch joins the queue first, so what is sent includes the time.
+    // The open stretch joins the queue first, so what is sent includes the time. One that ran long is owed
+    // an answer instead, and is never sent: it still counts as waiting, below.
     if (!stranger) await endStretch();
     const kicked = send.kick();
     let finished = false;
@@ -456,7 +544,8 @@ export function createKeep(deps: KeepDeps) {
     );
     await pollUntil(() => finished || send.state().state === 'waiting' || send.state().state === 'signed-out');
     const held = await (await db()).readHeld();
-    return { waiting: held.changes.length, aside: held.aside.length };
+    const list = (await (await db()).readMeta('owed')) ?? [];
+    return { waiting: held.changes.length + list.length, aside: held.aside.length };
   }
 
   // The one call to Hatch for this device's sign-out, shared by whoever asks while it is in flight.
@@ -676,6 +765,10 @@ export function createKeep(deps: KeepDeps) {
     openStretch,
     pauseStretch,
     endStretch,
+    touchStretch,
+    /** The stretches owed an answer, oldest first. */
+    owed,
+    answerOwed,
     makeList,
     addMember,
     removeMember,

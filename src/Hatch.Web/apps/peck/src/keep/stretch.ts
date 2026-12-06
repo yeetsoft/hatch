@@ -8,15 +8,52 @@
 /** A stretch shorter than this, in whole seconds, is dropped and never queued. */
 export const MIN_SECONDS = 10;
 
+/** A stretch that ran longer than this asks whether all of it counted, once it ends. */
+export const LONG_SECONDS = 2 * 60 * 60;
+
+/** Whether a stretch that ran `ranSeconds` asks before it is kept. */
+export const asks = (ranSeconds: number): boolean => ranSeconds > LONG_SECONDS;
+
 /**
  * The one open stretch. `todo` is the key it was opened on, or, for a todo made
  * here, the id of its make. `banked` is the seconds of earlier stretches this
- * sitting that were queued, for a screen to add to what it counts.
+ * sitting that were queued, for a screen to add to what it counts. `lastActiveAt`
+ * is the last moment the person did something in focus on it; a stretch kept
+ * before this was asked for has none, and reads as its own start.
  */
-export type Stretch = { list: string; todo: string; startedAt: number; banked: number };
+export type Stretch = { list: string; todo: string; startedAt: number; banked: number; lastActiveAt?: number };
 
 /** What a queued stretch carries: when it began, and the whole seconds it ran. */
 export type Ran = { startedAt: string; ranSeconds: number };
+
+/**
+ * A stretch that ran long, ended, and is waiting on an answer before any of it
+ * is kept. `id` is its own, since more than one can wait at a time. Times are
+ * ms since the epoch; `lastActiveAt` is clamped between `startedAt` and `endedAt`.
+ */
+export type Owed = { id: string; list: string; todo: string; startedAt: number; endedAt: number; lastActiveAt: number; ranSeconds: number };
+
+/** What answering an owed stretch says counted: all of it, none, or up to a time between its start and its end. */
+export type Answer = { kind: 'all' } | { kind: 'none' } | { kind: 'until'; at: number };
+
+/** `value`, kept between `lo` and `hi`. */
+const clampBetween = (value: number, lo: number, hi: number): number => Math.min(Math.max(value, lo), hi);
+
+/** `lastActiveAt` for an owed stretch: the stretch's own, defaulting to its start, clamped to run from its start to `endedAt`. */
+export const lastActiveFor = (stretch: Stretch, endedAt: number): number => clampBetween(stretch.lastActiveAt ?? stretch.startedAt, stretch.startedAt, endedAt);
+
+/**
+ * The whole seconds of `owed` that `answer` counts: all of what ran, none, or up
+ * to the time named, clamped to the stretch and never above what ran. A count
+ * under `MIN_SECONDS` is none.
+ */
+export function counted(owed: Owed, answer: Answer): number {
+  if (answer.kind === 'none') return 0;
+  if (answer.kind === 'all') return owed.ranSeconds;
+  const at = clampBetween(answer.at, owed.startedAt, owed.endedAt);
+  const seconds = Math.floor((at - owed.startedAt) / 1000);
+  return seconds < MIN_SECONDS ? 0 : Math.min(seconds, owed.ranSeconds);
+}
 
 export const begin = (list: string, todo: string, at: number, banked = 0): Stretch => ({ list, todo, startedAt: at, banked });
 
