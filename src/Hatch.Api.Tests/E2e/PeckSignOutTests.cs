@@ -47,6 +47,30 @@ public class PeckSignOutTests(ITestOutputHelper output)
 
     private const string PeckDatabaseGone = "async () => !(await indexedDB.databases()).some((db) => db.name === 'peck')";
 
+    private const string SignOutDialog = "[role=\"dialog\"] h3:text-is(\"Sign out with changes unsent?\")";
+
+    private const string AnyDialog = "[role=\"dialog\"]";
+
+    private const string SignOutAndLose = "[role=\"dialog\"] button:text-is(\"Sign out and lose them\")";
+
+    private const string CloseButton = "[role=\"dialog\"] button[aria-label=\"Close\"]";
+
+    /// <summary>Runs in the page: whether the dialog's overlay sits straight under <c>&lt;body&gt;</c>, and whether it covers the viewport.</summary>
+    private const string OverlayMeasureScript = """
+        () => {
+          const r = document.querySelector('.hatch-modal__overlay').getBoundingClientRect();
+          return {
+            onBody: document.querySelector('.hatch-modal__overlay').parentElement === document.body,
+            left: r.left,
+            top: r.top,
+            width: r.width,
+            height: r.height,
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+          };
+        }
+        """;
+
     /// <summary>Runs in the page: the avatar's button, the sheet's facts and every control in it, and whether the page scrolls sideways.</summary>
     private const string MeasureScript = """
         () => {
@@ -80,6 +104,14 @@ public class PeckSignOutTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task Board_SignOutClearsPecksDatabase_AtThePhoneProfile() =>
         FromTheBoardAsync("PeckBoardSignOutPhone", "phone", DeviceProfile.IPhone14ProChromium);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Board_EscapeKeepsYouSignedIn_AtTheDesktopProfile() =>
+        EscapeKeepsSignedInAsync("BoardEscapeSignOutDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Board_EscapeKeepsYouSignedIn_AtThePhoneProfile() =>
+        EscapeKeepsSignedInAsync("BoardEscapeSignOutPhone", "phone", DeviceProfile.IPhone14ProChromium);
 
     private Task LoseAsync(string name, string profileName, DeviceProfile? profile) =>
         RunAsync(name, profile, async (harness, deadline, baseUrl, personId) =>
@@ -183,6 +215,88 @@ public class PeckSignOutTests(ITestOutputHelper output)
             await harness.WaitForFunctionAsync(deadline, "waiting for the sign-in page", "() => location.pathname === '/auth/'");
             await harness.WaitForFunctionAsync(deadline, "waiting for Peck's database to be gone", PeckDatabaseGone);
             output.WriteLine($"{profileName}: after the board's Sign out, {harness.Page!.Url}, and no peck database");
+        });
+
+    /// <summary>
+    /// HA-3121's acceptance: the board's own ask, with one change unsent in Peck. The dialog covers the whole page,
+    /// and Escape, the backdrop and the close button all mean Stay signed in - none of them lose the change or sign
+    /// anybody out. Only choosing Sign out and lose them does.
+    /// </summary>
+    private Task EscapeKeepsSignedInAsync(string name, string profileName, DeviceProfile? profile) =>
+        RunAsync(name, profile, async (harness, deadline, baseUrl, personId) =>
+        {
+            // A second grant of the same person's, to read Hatch once the change is lost.
+            using var other = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(baseUrl) };
+            var (cookie, token) = await GrantAsync(harness, deadline, personId);
+            other.DefaultRequestHeaders.Add("Cookie", $"{cookie}={token}");
+            var before = await ReadHatchAsync(other, deadline);
+
+            // No signal for sending, and only for sending: the sign-out itself can still reach Hatch.
+            await deadline.BoundAsync("cutting off the changes route", () => harness.Page!.Context.RouteAsync(ChangesRoute, route => route.AbortAsync()));
+
+            var change = new { id = Guid.NewGuid().ToString(), madeAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), list = Peck.ListKey, kind = "make", fields = new { title = Peck.MadeTitle } };
+            Assert.Equal(1, await harness.EvaluateAsync<int>(deadline, "leaving one change in the queue", Peck.QueueScript, new object[] { change }));
+            await deadline.BoundAsync("reloading with the change waiting", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, NameSelector);
+
+            await harness.GoToAsync(deadline, "");
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.ClickAsync(deadline, "button.hatch-sign-out");
+
+            // The dialog is drawn over the whole page, not clipped to the gear's own panel.
+            await harness.WaitForVisibleAsync(deadline, SignOutDialog);
+            var overlay = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog's overlay", OverlayMeasureScript);
+            output.WriteLine($"{profileName} overlay: {overlay}");
+            Assert.True(overlay.GetProperty("onBody").GetBoolean(), $"the overlay is not a child of body: {overlay}");
+            Assert.Equal(0, overlay.GetProperty("left").GetDouble(), 1);
+            Assert.Equal(0, overlay.GetProperty("top").GetDouble(), 1);
+            Assert.Equal(overlay.GetProperty("innerWidth").GetDouble(), overlay.GetProperty("width").GetDouble(), 1);
+            Assert.Equal(overlay.GetProperty("innerHeight").GetDouble(), overlay.GetProperty("height").GetDouble(), 1);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "board-escape-dialog")}");
+
+            // Escape: the dialog goes, nobody is signed out, and the change is still in Peck.
+            await harness.PressKeyAsync(deadline, "Escape");
+            await harness.WaitForHiddenAsync(deadline, AnyDialog);
+            Assert.Equal("/", await harness.EvaluateAsync<string>(deadline, "reading the address", "() => location.pathname"));
+            Assert.False(
+                await harness.EvaluateAsync<bool>(deadline, "looking for Peck's database", PeckDatabaseGone),
+                "Peck's database was gone after Escape");
+
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            Assert.False(await harness.Page!.Locator(AnyDialog).IsVisibleAsync(), "the gear remembers the question after Escape");
+            await harness.WaitForVisibleAsync(deadline, "button.hatch-sign-out");
+
+            // The backdrop means the same as Escape.
+            await harness.ClickAsync(deadline, "button.hatch-sign-out");
+            await harness.WaitForVisibleAsync(deadline, SignOutDialog);
+            await deadline.BoundAsync("clicking the backdrop", () => harness.Page!.Mouse.ClickAsync(5, 5));
+            await harness.WaitForHiddenAsync(deadline, AnyDialog);
+            Assert.False(
+                await harness.EvaluateAsync<bool>(deadline, "looking for Peck's database", PeckDatabaseGone),
+                "Peck's database was gone after the backdrop");
+
+            // So does the close button.
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.ClickAsync(deadline, "button.hatch-sign-out");
+            await harness.WaitForVisibleAsync(deadline, SignOutDialog);
+            await harness.ClickAsync(deadline, CloseButton);
+            await harness.WaitForHiddenAsync(deadline, AnyDialog);
+            Assert.False(
+                await harness.EvaluateAsync<bool>(deadline, "looking for Peck's database", PeckDatabaseGone),
+                "Peck's database was gone after the close button");
+
+            // Losing it: the phone is emptied, the browser goes to sign in, and Hatch never had the change.
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.ClickAsync(deadline, "button.hatch-sign-out");
+            await harness.WaitForVisibleAsync(deadline, SignOutDialog);
+            await harness.ClickAsync(deadline, SignOutAndLose);
+            await harness.WaitForFunctionAsync(deadline, "waiting for the sign-in page", "() => location.pathname === '/auth/'");
+            await harness.WaitForFunctionAsync(deadline, "waiting for Peck's database to be gone", PeckDatabaseGone);
+
+            var after = await ReadHatchAsync(other, deadline);
+            Assert.Equal(before, after);
+            output.WriteLine($"{profileName}: {harness.Page!.Url}, Hatch's list is as it was: {after}");
         });
 
     /// <summary>

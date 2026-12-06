@@ -237,6 +237,7 @@ function MenuRoot({
     controller.pointerLeave(id);
   };
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (!wrapperRef.current?.contains(event.target as Node)) return;
     if (event.key === 'Escape' && open) {
       event.stopPropagation();
       controller.close(id);
