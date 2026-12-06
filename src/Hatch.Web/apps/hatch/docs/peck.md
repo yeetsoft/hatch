@@ -75,6 +75,24 @@ when the ask was made and moving while the screen stays open. An empty section
 says so in a few words, and a list with no placed, open todo says once that
 the list is clear, in place of the two sections.
 
+### The capture bar
+
+At the foot of every list is the capture bar: one line to type in, with an
+orange `+` beside it. It is always there once the list is on the phone, and
+it sits above the keyboard when the keyboard is up.
+
+Type a line and press **Enter**, or press the `+`. The line becomes one new
+todo: the line is its title, it lands in the list's inbox, and it is yours.
+Its where-it-came-from is set to **other**. The inbox banner's count goes
+up at once, from the phone's own copy, so it works with no signal; with
+signal the queue sends it, and the todo takes its key when Hatch answers.
+The field is cleared and keeps its focus, so the next line can be typed
+straight away with the keyboard still up.
+
+A line of nothing but spaces makes nothing, and the field stays as it was
+typed. A title can be at most 300 characters: a longer line is refused with a
+sentence under the bar and the text stays, for you to shorten.
+
 ### The inbox and Sort
 
 A new ask lands in the **inbox**: nobody has placed it in the rank yet, so
