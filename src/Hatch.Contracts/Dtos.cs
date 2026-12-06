@@ -1898,16 +1898,17 @@ public record AskedByRequest(string? Name = null, Guid? PersonId = null);
 /// Where a todo's ask came from. Sent with nothing in it - <c>{}</c>, or every
 /// member absent or blank - it clears what the todo holds.
 /// </summary>
-/// <param name="Kind"><c>meeting</c>, <c>slack</c>, <c>email</c> or <c>other</c>. Required beside a quote or a link.</param>
+/// <param name="Kind"><c>meeting</c>, <c>slack</c>, <c>email</c> or <c>other</c>. Required beside a quote, a link or a name.</param>
 /// <param name="Quote">What was said, as plain text. Optional.</param>
 /// <param name="Link">An <c>http</c> or <c>https</c> address to go back to. Optional.</param>
-public record SourceRequest(string? Kind = null, string? Quote = null, string? Link = null);
+/// <param name="Name">The meeting, channel or thread it came from, as plain text, at most 200 characters. Optional.</param>
+public record SourceRequest(string? Kind = null, string? Quote = null, string? Link = null, string? Name = null);
 
 /// <summary>Who asked for a todo. <paramref name="PersonId"/> is null where none was picked, or the one picked has since been deleted.</summary>
 public record AskedByDto(string Name, Guid? PersonId);
 
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
-public record SourceDto(string Kind, string? Quote, string? Link);
+public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);
 
 /// <summary>
 /// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.

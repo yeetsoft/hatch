@@ -1604,6 +1604,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("SourceName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("SourceQuote")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");

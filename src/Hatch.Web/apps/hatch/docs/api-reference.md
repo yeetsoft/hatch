@@ -543,7 +543,7 @@ sentence, and nothing is written.
 | Field | Shape | Rules |
 |---|---|---|
 | `askedBy` | `{ name?, personId? }` | `name` is trimmed, otherwise kept as written, and at most 240 characters. `personId` names a live person, who need not be on the list; with no `name`, theirs at the time is taken. Naming a person shows them nothing |
-| `source` | `{ kind, quote?, link? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote or a link. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters |
+| `source` | `{ kind, quote?, link?, name? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote, a link or a name. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters. `name` is the meeting, channel or thread it came from, trimmed and otherwise stored as typed, at most 200 characters |
 
 A field left out is left alone. One sent with nothing in it, `{}` or every member blank, clears it, and
 each object is written whole. An unknown `kind`, a `personId` that names nobody, a link of any other

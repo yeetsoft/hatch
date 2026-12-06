@@ -3,12 +3,13 @@ import type { SourceValue } from '../keep/changes';
 import type { TodoFull } from '../keep/types';
 import { useDraft } from '../lib/useDraft';
 import { isWebLink, kindOf, SOURCE_KINDS, sourceOutcome, type SourcePatch } from '../lib/sourceEdit';
-import { sourceLabel } from './SourceMark';
+import { sourceLabel, sourceSentence } from './SourceMark';
 
 export interface SourceViewProps {
   source: TodoFull['source'];
   quote: string;
   link: string;
+  name: string;
   /** The sentence for a link that is not a web address, or null. */
   error: string | null;
   onKind: (kind: string | null) => void;
@@ -16,15 +17,19 @@ export interface SourceViewProps {
   onQuoteBlur: () => void;
   onLink: (text: string) => void;
   onLinkCommit: () => void;
+  onName: (text: string) => void;
+  onNameBlur: () => void;
 }
 
-/** Where the ask came from, as drawn: the four kinds and None as a radio group, the quote and the link as fields. Pure, given what `SourceEditor` holds. */
-export function SourceView({ source, quote, link, error, onKind, onQuote, onQuoteBlur, onLink, onLinkCommit }: SourceViewProps) {
+/** Where the ask came from, as drawn: the four kinds and None as a radio group, a name, the quote and the link as fields. Pure, given what `SourceEditor` holds. */
+export function SourceView({ source, quote, link, name, error, onKind, onQuote, onQuoteBlur, onLink, onLinkCommit, onName, onNameBlur }: SourceViewProps) {
   const kind = kindOf(source);
+  const nameId = useId();
   const quoteId = useId();
   const linkId = useId();
   const errorId = useId();
   const saved = source?.link?.trim() ?? '';
+  const held = source?.name?.trim();
 
   return (
     <>
@@ -38,6 +43,20 @@ export function SourceView({ source, quote, link, error, onKind, onQuote, onQuot
           None
         </button>
       </div>
+
+      {held && kind !== null && <p className="peck-source-sentence">{sourceSentence(kind, held)}</p>}
+
+      <label className="peck-field-name" htmlFor={nameId}>
+        Name of the meeting, channel or thread
+      </label>
+      <input
+        id={nameId}
+        className="peck-field-input"
+        type="text"
+        value={name}
+        onChange={(event) => onName(event.target.value)}
+        onBlur={onNameBlur}
+      />
 
       <label className="peck-field-name" htmlFor={quoteId}>
         What was said
@@ -92,11 +111,12 @@ export function SourceView({ source, quote, link, error, onKind, onQuote, onQuot
 
 /**
  * Where a todo's ask came from, changed where it stands. Hatch takes a source
- * whole, so each control sends all three parts, the two it did not touch as they
- * stand (`lib/sourceEdit.ts`). The kind saves on a tap; the quote and the link
- * on leaving them, and the link on Enter as well.
+ * whole, so each control sends all four parts, the ones it did not touch as they
+ * stand (`lib/sourceEdit.ts`). The kind saves on a tap; the name, the quote and
+ * the link on leaving them, and the link on Enter as well.
  */
 export function SourceEditor({ source, onSave }: { source: TodoFull['source']; onSave: (to: SourceValue) => void }) {
+  const [name, setName] = useDraft(source?.name ?? '');
   const [quote, setQuote] = useDraft(source?.quote ?? '');
   const [link, setLink] = useDraft(source?.link ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -119,8 +139,9 @@ export function SourceEditor({ source, onSave }: { source: TodoFull['source']; o
     if (patch === null || patch.link !== undefined) setError(null);
     if (outcome.kind !== 'save') return;
 
-    const { kind, quote: said, link: where } = outcome.source;
-    latest.current = kind === undefined ? null : { kind, quote: said?.trim() || null, link: where?.trim() || null };
+    const { kind, quote: said, link: where, name: calledThis } = outcome.source;
+    latest.current =
+      kind === undefined ? null : { kind, quote: said?.trim() || null, link: where?.trim() || null, name: calledThis?.trim() || null };
     onSave(outcome.source);
   };
 
@@ -129,14 +150,18 @@ export function SourceEditor({ source, onSave }: { source: TodoFull['source']; o
       source={source}
       quote={quote}
       link={link}
+      name={name}
       error={error}
       onKind={(kind) => {
         change(kind === null ? null : { kind });
         if (kind === null) {
+          setName('');
           setQuote('');
           setLink('');
         }
       }}
+      onName={setName}
+      onNameBlur={() => change({ name })}
       onQuote={setQuote}
       onQuoteBlur={() => change({ quote })}
       onLink={(text) => {

@@ -64,7 +64,9 @@ describe('<OneTodo>', () => {
   });
 
   it('shows where it came from, with the quote', () => {
-    const markup = renderToStaticMarkup(<OneTodo {...props({ todo: todo({ source: { kind: 'meeting', quote: 'let’s get this sorted', link: null } }) })} />);
+    const markup = renderToStaticMarkup(
+      <OneTodo {...props({ todo: todo({ source: { kind: 'meeting', quote: 'let’s get this sorted', link: null, name: null } }) })} />,
+    );
 
     expect(markup).toContain('From a meeting');
     expect(markup).toContain('let’s get this sorted');

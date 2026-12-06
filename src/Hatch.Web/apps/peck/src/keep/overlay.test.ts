@@ -118,6 +118,12 @@ describe('an edit', () => {
   it('keeps the title where the new one is blank', () => {
     expect(order(laid({ kind: 'edit', todo: 'AAA-1', fields: { title: { to: '  ' } } }))[1]).toBe('One');
   });
+
+  it('sets where from with a name', () => {
+    const shown = laid({ kind: 'edit', todo: 'AAA-1', fields: { source: { to: { kind: 'meeting', name: 'Fernhill weekly' } } } });
+
+    expect(shown.open[1]).toMatchObject({ source: { kind: 'meeting', quote: null, link: null, name: 'Fernhill weekly' } });
+  });
 });
 
 describe('an assign', () => {

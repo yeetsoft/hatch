@@ -23,7 +23,9 @@ public class TodoChangeClashTests
         new("dueAt", null, "2026-12-10", "2026-12-11", "\"2026-12-10\"", EfHatchIssueEvent.DueChanged),
         new("askedBy", null, new { name = "Ann" }, new { name = "Bob" }, "{\"name\":\"Ann\",\"personId\":null}", EfHatchIssueEvent.AskedByChanged),
         new("source", null, new { kind = "email", quote = "hi" }, new { kind = "slack" },
-            "{\"kind\":\"email\",\"quote\":\"hi\",\"link\":null}", EfHatchIssueEvent.SourceChanged),
+            "{\"kind\":\"email\",\"quote\":\"hi\",\"link\":null,\"name\":null}", EfHatchIssueEvent.SourceChanged),
+        new("source", null, new { kind = "meeting", name = "Fernhill weekly" }, new { kind = "meeting", name = "Standup" },
+            "{\"kind\":\"meeting\",\"quote\":null,\"link\":null,\"name\":\"Fernhill weekly\"}", EfHatchIssueEvent.SourceChanged),
     ];
 
     [Fact]

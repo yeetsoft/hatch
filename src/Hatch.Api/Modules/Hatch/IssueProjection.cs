@@ -353,7 +353,7 @@ public static class IssueProjection
                 State: issue.Type == EfHatchIssue.Todo && statuses.FirstOrDefault(s => s.Id == issue.StatusId) is { } column
                     ? TodoStates.Of(column) : null,
                 AskedBy: askedBy.GetValueOrDefault(issue.Id),
-                Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink) : null,
+                Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null,
                 InboxAt: issue.InboxAt);
         });
     }

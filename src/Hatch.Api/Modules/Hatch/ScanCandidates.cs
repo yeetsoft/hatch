@@ -115,6 +115,7 @@ internal static class ScanCandidates
         SourceKind = i.SourceKind,
         SourceQuote = i.SourceQuote,
         SourceLink = i.SourceLink,
+        SourceName = i.SourceName,
         CreatedBy = i.CreatedBy,
         CreatedAt = i.CreatedAt,
         UpdatedAt = i.UpdatedAt,

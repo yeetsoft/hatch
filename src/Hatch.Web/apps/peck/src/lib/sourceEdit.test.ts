@@ -1,40 +1,65 @@
 import { describe, expect, it } from 'vitest';
 import { BAD_LINK, kindOf, sourceOutcome } from './sourceEdit';
 
-const source = (kind: string, quote: string | null = null, link: string | null = null) => ({ kind, quote, link });
+const source = (kind: string, quote: string | null = null, link: string | null = null, name: string | null = null) => ({
+  kind,
+  quote,
+  link,
+  name,
+});
 
 describe('sourceOutcome', () => {
-  it('sends a changed kind whole, with the quote and the link as they stand', () => {
-    expect(sourceOutcome(source('slack', 'Can you?', 'https://x.test/1'), { kind: 'email' })).toEqual({
+  it('sends a changed kind whole, with the quote, the link and the name as they stand', () => {
+    expect(sourceOutcome(source('slack', 'Can you?', 'https://x.test/1', 'Fernhill weekly'), { kind: 'email' })).toEqual({
       kind: 'save',
-      source: { kind: 'email', quote: 'Can you?', link: 'https://x.test/1' },
+      source: { kind: 'email', quote: 'Can you?', link: 'https://x.test/1', name: 'Fernhill weekly' },
     });
   });
 
-  it('sends a changed quote whole, with the kind and the link as they stand', () => {
+  it('sends a changed quote whole, with the kind, the link and the name as they stand', () => {
     expect(sourceOutcome(source('meeting', 'old', 'https://x.test/1'), { quote: ' new ' })).toEqual({
       kind: 'save',
-      source: { kind: 'meeting', quote: 'new', link: 'https://x.test/1' },
+      source: { kind: 'meeting', quote: 'new', link: 'https://x.test/1', name: '' },
     });
   });
 
-  it('sends a changed link whole, with the kind and the quote as they stand', () => {
+  it('sends a changed link whole, with the kind, the quote and the name as they stand', () => {
     expect(sourceOutcome(source('meeting', 'q'), { link: 'http://x.test/2' })).toEqual({
       kind: 'save',
-      source: { kind: 'meeting', quote: 'q', link: 'http://x.test/2' },
+      source: { kind: 'meeting', quote: 'q', link: 'http://x.test/2', name: '' },
+    });
+  });
+
+  it('sends a changed name whole, with the kind, the quote and the link as they stand', () => {
+    expect(sourceOutcome(source('meeting', 'q', 'https://x.test/1'), { name: ' Fernhill weekly ' })).toEqual({
+      kind: 'save',
+      source: { kind: 'meeting', quote: 'q', link: 'https://x.test/1', name: 'Fernhill weekly' },
     });
   });
 
   it('sends a quote typed with no source as `other`', () => {
-    expect(sourceOutcome(null, { quote: 'Said so' })).toEqual({ kind: 'save', source: { kind: 'other', quote: 'Said so', link: '' } });
+    expect(sourceOutcome(null, { quote: 'Said so' })).toEqual({
+      kind: 'save',
+      source: { kind: 'other', quote: 'Said so', link: '', name: '' },
+    });
   });
 
   it('sends a link typed with no source as `other`', () => {
-    expect(sourceOutcome(null, { link: 'https://x.test' })).toEqual({ kind: 'save', source: { kind: 'other', quote: '', link: 'https://x.test' } });
+    expect(sourceOutcome(null, { link: 'https://x.test' })).toEqual({
+      kind: 'save',
+      source: { kind: 'other', quote: '', link: 'https://x.test', name: '' },
+    });
+  });
+
+  it('sends a name typed with no source as `other`', () => {
+    expect(sourceOutcome(null, { name: 'Fernhill weekly' })).toEqual({
+      kind: 'save',
+      source: { kind: 'other', quote: '', link: '', name: 'Fernhill weekly' },
+    });
   });
 
   it('sends a kind alone where there is no source yet', () => {
-    expect(sourceOutcome(null, { kind: 'slack' })).toEqual({ kind: 'save', source: { kind: 'slack', quote: '', link: '' } });
+    expect(sourceOutcome(null, { kind: 'slack' })).toEqual({ kind: 'save', source: { kind: 'slack', quote: '', link: '', name: '' } });
   });
 
   it('sends `{}` for none', () => {
@@ -45,10 +70,17 @@ describe('sourceOutcome', () => {
     expect(sourceOutcome(null, null)).toEqual({ kind: 'keep' });
   });
 
-  it('empties the quote and keeps the kind and the link', () => {
-    expect(sourceOutcome(source('slack', 'q', 'https://x.test'), { quote: '' })).toEqual({
+  it('empties the quote and keeps the kind, the link and the name', () => {
+    expect(sourceOutcome(source('slack', 'q', 'https://x.test', 'Fernhill weekly'), { quote: '' })).toEqual({
       kind: 'save',
-      source: { kind: 'slack', quote: '', link: 'https://x.test' },
+      source: { kind: 'slack', quote: '', link: 'https://x.test', name: 'Fernhill weekly' },
+    });
+  });
+
+  it('empties the name and keeps the kind, the quote and the link', () => {
+    expect(sourceOutcome(source('slack', 'q', 'https://x.test', 'Fernhill weekly'), { name: '' })).toEqual({
+      kind: 'save',
+      source: { kind: 'slack', quote: 'q', link: 'https://x.test', name: '' },
     });
   });
 
@@ -61,7 +93,9 @@ describe('sourceOutcome', () => {
   });
 
   it('writes nothing for what is already there', () => {
-    expect(sourceOutcome(source('slack', 'q', 'https://x.test'), { quote: ' q ' })).toEqual({ kind: 'keep' });
+    expect(sourceOutcome(source('slack', 'q', 'https://x.test', 'Fernhill weekly'), { quote: ' q ', name: ' Fernhill weekly ' })).toEqual({
+      kind: 'keep',
+    });
   });
 });
 
