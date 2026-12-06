@@ -94,14 +94,14 @@ describe('todoActions', () => {
   });
 
   const handOffActions = (overrides: Partial<ShownTodo> = {}, handOff: (opener?: HTMLElement | null) => void = () => {}) =>
-    todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {}, canHandOff: true, handOff });
+    todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {}, canHandOff: true, handOff });
 
-  it('lists Hand off third for an open todo in a list with somebody else in it', () => {
+  it('lists Hand off last for an open todo in a list with somebody else in it', () => {
     const actions = handOffActions();
 
-    expect(actions.map((action) => action.id)).toEqual(['drop', 'copy-link', 'hand-off']);
-    expect(actions[2].label).toBe('Hand off');
-    expect(actions[2].disabledWhy).toBeUndefined();
+    expect(actions.map((action) => action.id)).toEqual(['drop', 'wait-on-it', 'copy-link', 'hand-off']);
+    expect(actions[3].label).toBe('Hand off');
+    expect(actions[3].disabledWhy).toBeUndefined();
   });
 
   it('leaves Hand off out, not off, with nobody else on the list', () => {
@@ -117,7 +117,7 @@ describe('todoActions', () => {
   it('gives Hand off the control pressed, so its sheet can give the focus back to it', () => {
     const opened: unknown[] = [];
     const button = {} as HTMLElement;
-    handOffActions({}, (opener) => opened.push(opener))[2].run(button);
+    handOffActions({}, (opener) => opened.push(opener))[3].run(button);
 
     expect(opened).toEqual([button]);
   });

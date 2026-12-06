@@ -197,7 +197,7 @@ describe('<FocusBody> the way out', () => {
   });
 
   it('shows Hand off in the row when the list has somebody else in it, and not otherwise', () => {
-    const withOthers = body({}, { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) });
+    const withOthers = body({}, { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) });
 
     expect(withOthers).toContain('>Hand off</button>');
     expect(withOthers.indexOf('>Copy link<')).toBeLessThan(withOthers.indexOf('>Hand off<'));
