@@ -68,7 +68,7 @@ public class ListFullReadTests
         Assert.Null(inboxFull.Assignee);
         Assert.Empty(inboxFull.Comments);
         Assert.Contains(inboxFull.Events, e => e.Kind == EfHatchIssueEvent.Created);
-        Assert.Null(inboxFull.LinkedTicket);
+        Assert.Empty(inboxFull.Tickets);
         Assert.Null(inboxFull.ClosedAt);
 
         var placedFull = dto.Open.Single(o => o.Key == placed.Key);
@@ -77,7 +77,7 @@ public class ListFullReadTests
         Assert.Equal(("Theo", (Guid?)null), (placedFull.AskedBy!.Name, placedFull.AskedBy.PersonId));
         Assert.Equal((ActorKind.Person, w.Joe.Id), (placedFull.Assignee!.Kind, placedFull.Assignee.Id));
         Assert.Equal("a note", Assert.Single(placedFull.Comments).Body);
-        Assert.Equal((filed.Key, filed.Title, "Doing"), (placedFull.LinkedTicket!.Key, placedFull.LinkedTicket.Title, placedFull.LinkedTicket.Column));
+        Assert.Equal(new TodoTicketDto(filed.Key, filed.Title, "Doing", false, false), Assert.Single(placedFull.Tickets));
 
         Assert.Equal([closedDropped.Key, closedDone.Key], dto.Closed.Select(c => c.Key).ToList());
 
@@ -163,15 +163,182 @@ public class ListFullReadTests
         var mark5 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
         Assert.NotEqual(mark4, mark5);
 
+        // A wait added, then removed.
+        var other = await TicketAsync(w, mary, "Other");
+        await WaitAsync(w, todo.Key, other.Key);
+        var markWaitAdded = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(mark5, markWaitAdded);
+
+        await UnwaitAsync(w, todo.Key, other.Key);
+        var markWaitRemoved = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(markWaitAdded, markWaitRemoved);
+
+        // A ticket filed from the todo, then moved to another column.
+        var fromTodo = await TicketAsync(w, mary, "From the todo");
+        await FiledFromTodoAsync(w, todo.Key, fromTodo.Key);
+        var markFiled = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(markWaitRemoved, markFiled);
+
+        mary.Time.Advance(TimeSpan.FromMinutes(1));
+        await mary.Issues.MoveIssue(fromTodo.Key, new IssueMoveRequest(w.Doing.Id, null, null), default);
+        var markMoved = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(markFiled, markMoved);
+
+        // A wait on a ticket of a board the caller cannot see, landing there.
+        var hidden = await AddHiddenTicketAsync(w, 1, "Secret", w.Doing);
+        await WaitAsync(w, todo.Key, hidden.Key);
+        mary.Scope.Current = OnlyTheBoard(w);
+        var markHiddenWait = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(markMoved, markHiddenWait);
+
+        await w.EditRowAsync(hidden.Key, row => { row.StatusId = w.Done.Id; row.UpdatedAt = TodoTestClock.Now + TimeSpan.FromHours(1); });
+        var markHiddenLanded = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(markHiddenWait, markHiddenLanded);
+        mary.Scope.Current = VisibleProjects.Everything;
+
+        // A named ticket deleted.
+        await DeleteTicketAsync(w, fromTodo.Key);
+        var markDeleted = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(markHiddenLanded, markDeleted);
+
         mary.Time.Advance(TimeSpan.FromMinutes(1));
         await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest(TodoStates.Done), default);
         var mark6 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
-        Assert.NotEqual(mark5, mark6);
+        Assert.NotEqual(markDeleted, mark6);
 
         // A closed todo passing out of the 28-day window.
         await w.EditRowAsync(todo.Key, row => row.ClosedAt = TodoTestClock.Now - TimeSpan.FromDays(ListFullRead.ClosedWindowDays + 1));
         var mark7 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
         Assert.NotEqual(mark6, mark7);
+    }
+
+    [Fact]
+    public async Task ATodoNamesATicketBy_AFiledFromLink_ATicketFiledFromIt_OrAWait_AndOnlyTheWaitWaits()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var fromTicket = await TicketAsync(w, mary, "Filed into", w.Doing);
+        var fromTodo = await TicketAsync(w, mary, "Filed from", w.Doing);
+        var waited = await TicketAsync(w, mary, "Waited on", w.Doing);
+        var one = await PlacedTodoAsync(mary, "One");
+        var two = await PlacedTodoAsync(mary, "Two");
+        var three = await PlacedTodoAsync(mary, "Three");
+        await FileFromAsync(w, one, fromTicket.Key);
+        await FiledFromTodoAsync(w, two, fromTodo.Key);
+        await WaitAsync(w, three, waited.Key);
+
+        var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal([new TodoTicketDto(fromTicket.Key, "Filed into", "Doing", false, false)], Of(dto, one));
+        Assert.Equal([new TodoTicketDto(fromTodo.Key, "Filed from", "Doing", false, false)], Of(dto, two));
+        Assert.Equal([new TodoTicketDto(waited.Key, "Waited on", "Doing", false, true)], Of(dto, three));
+    }
+
+    [Fact]
+    public async Task ATicketBothFiledFromTheTodoAndWaitedOn_IsNamedOnce_AsAWait()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var ticket = await TicketAsync(w, mary, "Both", w.Doing);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        await FileFromAsync(w, todo, ticket.Key);
+        await FiledFromTodoAsync(w, todo, ticket.Key);
+        await WaitAsync(w, todo, ticket.Key);
+
+        var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal([new TodoTicketDto(ticket.Key, "Both", "Doing", false, true)], Of(dto, todo));
+    }
+
+    [Fact]
+    public async Task ATicketHasLanded_InATerminalColumn_AndInADeferredOne_ButNotInAnOpenOne()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        foreach (var (title, column) in new[] { ("Finished", w.Done), ("Shelved", w.Parked), ("Going", w.Doing) })
+            await WaitAsync(w, todo, (await TicketAsync(w, mary, title, column)).Key);
+
+        var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal(
+            [("Going", "Doing", false), ("Finished", "Done", true), ("Shelved", "Parked", true)],
+            Of(dto, todo).Select(t => (t.Title, t.Column, t.Landed)).ToList());
+    }
+
+    [Fact]
+    public async Task TheTickets_AreOrdered_NotLandedFirst_ThenWaits_ThenTheOldest()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        var landedWait = await TicketAsync(w, mary, "landed wait", w.Done);
+        var openLink = await TicketAsync(w, mary, "open link", w.Doing);
+        var openWait = await TicketAsync(w, mary, "open wait", w.Doing);
+        var landedLink = await TicketAsync(w, mary, "landed link", w.Done);
+        var laterOpenWait = await TicketAsync(w, mary, "later open wait", w.Doing);
+        await WaitAsync(w, todo, laterOpenWait.Key);
+        await WaitAsync(w, todo, openWait.Key);
+        await WaitAsync(w, todo, landedWait.Key);
+        await FiledFromTodoAsync(w, todo, openLink.Key);
+        await FiledFromTodoAsync(w, todo, landedLink.Key);
+
+        var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal(
+            ["open wait", "later open wait", "open link", "landed wait", "landed link"],
+            Of(dto, todo).Select(t => t.Title).ToList());
+    }
+
+    [Fact]
+    public async Task ATicketOfABoardTheCallerCannotSee_IsABlankWait_OrNothingAtAll()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        var visible = await TicketAsync(w, mary, "In sight", w.Doing);
+        var hiddenWait = await AddHiddenTicketAsync(w, 1, "Secret wait", w.Done);
+        var hiddenLink = await AddHiddenTicketAsync(w, 2, "Secret link", w.Doing);
+        await WaitAsync(w, todo, visible.Key);
+        await WaitAsync(w, todo, hiddenWait.Key);
+        await EditFiledFromAsync(w, todo, hiddenLink.Id);
+        mary.Scope.Current = OnlyTheBoard(w);
+
+        var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal(
+            [new TodoTicketDto(visible.Key, "In sight", "Doing", false, true), new TodoTicketDto("", "", "", true, true)],
+            Of(dto, todo));
+
+        var body = System.Text.Json.JsonSerializer.Serialize(dto);
+        Assert.DoesNotContain(hiddenWait.Key, body);
+        Assert.DoesNotContain(hiddenLink.Key, body);
+        Assert.DoesNotContain("Secret", body);
+    }
+
+    [Fact]
+    public async Task AClosedTodo_NamesItsTickets_AsAnOpenOneDoes()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var ticket = await TicketAsync(w, mary, "Follow up", w.Doing);
+        var waited = await TicketAsync(w, mary, "Waited on", w.Done);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        await FileFromAsync(w, todo, ticket.Key);
+        await WaitAsync(w, todo, waited.Key);
+        await mary.Todos.PutTodoState(todo, new TodoStateRequest(TodoStates.Done), default);
+
+        var closed = Assert.Single(Ok(await mary.Lists.GetListFull("TODO", default)).Closed);
+
+        Assert.Equal(
+            [new TodoTicketDto(ticket.Key, "Follow up", "Doing", false, false), new TodoTicketDto(waited.Key, "Waited on", "Done", true, true)],
+            closed.Tickets);
     }
 
     [Fact]
@@ -229,6 +396,86 @@ public class ListFullReadTests
         var ticketId = (await w.RowAsync(ticketKey)).Id;
         await w.EditRowAsync(todoKey, row => row.FiledFromId = ticketId);
     }
+
+    /// <summary>Links a ticket to a todo the other way round: the ticket was filed from it.</summary>
+    private static async Task FiledFromTodoAsync(TodoWorld w, string todoKey, string ticketKey)
+    {
+        var todoId = (await w.RowAsync(todoKey)).Id;
+        await w.EditRowAsync(ticketKey, row => row.FiledFromId = todoId);
+    }
+
+    /// <summary>Points a todo's own filed-from at a ticket by id, for a ticket that has no key a caller can read.</summary>
+    private static async Task EditFiledFromAsync(TodoWorld w, string todoKey, long ticketId) =>
+        await w.EditRowAsync(todoKey, row => row.FiledFromId = ticketId);
+
+    /// <summary>
+    /// A dependency row saying the todo waits on the ticket. Written directly: the dependency route refuses a todo.
+    /// </summary>
+    private static async Task WaitAsync(TodoWorld w, string todoKey, string ticketKey)
+    {
+        var (todoId, ticketId) = ((await w.RowAsync(todoKey)).Id, (await w.RowAsync(ticketKey)).Id);
+        await using var db = new HatchContext(w.Options);
+        db.Dependencies.Add(new EfHatchIssueDependency { IssueId = todoId, DependsOnId = ticketId, CreatedBy = "test", CreatedAt = TodoTestClock.Now });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task UnwaitAsync(TodoWorld w, string todoKey, string ticketKey)
+    {
+        var (todoId, ticketId) = ((await w.RowAsync(todoKey)).Id, (await w.RowAsync(ticketKey)).Id);
+        await using var db = new HatchContext(w.Options);
+        db.Dependencies.RemoveRange(await db.Dependencies.IgnoreQueryFilters().Where(d => d.IssueId == todoId && d.DependsOnId == ticketId).ToListAsync());
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task DeleteTicketAsync(TodoWorld w, string ticketKey)
+    {
+        var id = (await w.RowAsync(ticketKey)).Id;
+        await using var db = new HatchContext(w.Options);
+        db.Issues.Remove(await db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == id));
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>A task on the board, moved to <paramref name="column"/> by a direct write where one is named.</summary>
+    private static async Task<IssueDto> TicketAsync(TodoWorld w, TodoSession session, string title, EfHatchStatus? column = null)
+    {
+        var ticket = Filed(await session.Issues.CreateIssue(new IssueCreateRequest(w.Board.Id, "task", title, null, null, null, null), default));
+        if (column is not null) await w.EditRowAsync(ticket.Key, row => row.StatusId = column.Id);
+        return ticket;
+    }
+
+    private static async Task<string> PlacedTodoAsync(TodoSession session, string title)
+    {
+        var todo = Created(await session.Lists.AddTodo("TODO", new TodoCreateRequest(title, null, null, null), default));
+        await session.Todos.PutTodoPlace(todo.Key, new TodoPlaceRequest(), default);
+        return todo.Key;
+    }
+
+    /// <summary>An issue of a second board, which <see cref="OnlyTheBoard"/> leaves out of the caller's scope.</summary>
+    private static async Task<(long Id, string Key)> AddHiddenTicketAsync(TodoWorld w, int number, string title, EfHatchStatus column)
+    {
+        await using var db = new HatchContext(w.Options);
+        var board = await db.Projects.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Key == "SEC");
+        if (board is null)
+        {
+            board = new EfHatchProject { Key = "SEC", Name = "Secret", CreatedAt = TodoTestClock.Now, NextIssueNumber = 1 };
+            db.Projects.Add(board);
+            await db.SaveChangesAsync();
+        }
+
+        var issue = new EfHatchIssue
+        {
+            ProjectId = board.Id, Number = number, Type = "task", Title = title, StatusId = column.Id, Rank = 1000 * number,
+            CreatedBy = "test", CreatedAt = TodoTestClock.Now, UpdatedAt = TodoTestClock.Now,
+        };
+        db.Issues.Add(issue);
+        await db.SaveChangesAsync();
+        return (issue.Id, IssueKey.Format("SEC", number));
+    }
+
+    private static VisibleProjects OnlyTheBoard(TodoWorld w) => new(false, new HashSet<int> { w.Board.Id });
+
+    private static IReadOnlyList<TodoTicketDto> Of(ListFullDto dto, string todoKey) =>
+        dto.Open.Concat(dto.Closed).Single(t => t.Key == todoKey).Tickets;
 
     private static async Task BackdateStatusChangedAsync(TodoWorld w, string key, DateTimeOffset at)
     {

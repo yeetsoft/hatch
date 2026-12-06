@@ -106,6 +106,22 @@ describe('a plain send', () => {
     expect(send.state()).toMatchObject({ state: 'idle' });
   });
 
+  it.each([
+    ['a person', { kind: 'person', id: 'p1' }],
+    ['nobody', null],
+  ] as const)('sends an assign to %s as the todo, the assignee and the time, and no `was`', async (_name, assignee) => {
+    const { hatch, send, keepDb } = await setup();
+    await withList(keepDb);
+    const change = await queue(keepDb, { kind: 'assign', todo: 'AAA-1', assignee });
+
+    await send.kick();
+
+    expect(hatch.changes.posts).toEqual([
+      [{ id: change.id, kind: 'assign', todo: 'AAA-1', assignee, happenedAt: new Date(AT).toISOString() }],
+    ]);
+    expect(await keepDb.readChanges()).toEqual([]);
+  });
+
   it('is nothing to send on an empty queue, and does not refresh', async () => {
     const { send, refresh } = await setup();
 

@@ -248,16 +248,26 @@ every todo one at a time. `GET /lists/{key}/full` answers, for a member of the l
 `GET /lists/{key}/todos`, which splits the inbox from the rest. `closed` is every todo closed in
 the last 28 days, done or dropped, newest first. Each is a `TodoFullDto`: `key`, `title`, `state`,
 `inInbox`, `askedBy`, `source`, `dueAt`, `assignee`, `createdAt`, `closedAt` (null for a dropped
-todo), `linkedTicket` (the ticket it was filed into - `key`, `title`, `column` - or null), `comments`
+todo), `tickets` (the board tickets it names, below), `comments`
 (as `GET /issues/{key}/comments` answers them) and `events` (as `GET /issues/{key}/events` answers
 them). `askedByNames` is every name that has ever asked for a todo in the list, not only the window.
+
+`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits }`.
+A todo names a ticket it was filed from (its own `filedFromKey`), a ticket filed from it, or a ticket it
+waits on; one ticket is named once, and `waits` is true where the todo waits on it. `landed` is true where
+the ticket stands in a terminal or a deferred column. The server fixes the order: not landed before landed,
+then a wait before a plain link, then the oldest ticket first. A ticket of a board the caller's scope does
+not hold is left out where it is only a link, as the board leaves it out. Where the todo waits on it, the
+entry is `{ key: "", title: "", column: "", landed, waits: true }`: the todo still shows that it waits, and
+whether that has landed, and nothing more.
 
 `mark` is also sent as the response's `ETag`. A later call that sends it back as `If-None-Match`
 and finds the answer unchanged gets `304` with no body, the pattern `GET /people/{id}/photo` uses
 for its own "nothing changed". The mark moves whenever the answer would: a todo, a comment, a
 member, the caller's own today line, the order the open todos stand in (a re-rank touches no
-todo's own time), a linked ticket's column, or a closed todo passing out of the
-28 days. `asOf` is when the server made the read. `404` as for `GET /lists/{key}`, and the read
+todo's own time), a wait added or removed, a named ticket's column or deletion, a ticket filed from a
+todo, or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for
+`GET /lists/{key}`, and the read
 costs the same fixed number of queries for two hundred todos as for two.
 
 ## Todos

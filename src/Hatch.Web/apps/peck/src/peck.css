@@ -1541,3 +1541,232 @@ body {
 .peck-list-people + .peck-focus-button {
   margin-inline-start: 0.75rem;
 }
+
+/* A todo's fields, changed where they stand (HA-3127). Every control is at
+   least a thumb tall, shows a focus ring, and wraps rather than push the page
+   wider than a phone. */
+.peck-todo-title {
+  margin: 0 0 1.5rem;
+}
+
+.peck-todo-title .peck-headline {
+  margin: 0;
+}
+
+.peck-title-button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.peck-title-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.25rem 0.625rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.peck-title-button:focus-visible,
+.peck-title-input:focus-visible,
+.peck-field-button:focus-visible,
+.peck-field-clear:focus-visible,
+.peck-field-input:focus-visible,
+.peck-kind:focus-visible,
+.peck-choice:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-field-error {
+  display: block;
+  margin: 0.375rem 0 0;
+  color: var(--accent-text);
+  font-family: var(--body, inherit);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.peck-todo-field p.peck-field-error {
+  margin: 0.375rem 0 0;
+}
+
+.peck-field-button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.peck-field-clear {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-start: 0.75rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.peck-due {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Hidden to the eye, and still there to be focused and to be shown as the phone's own picker. */
+.peck-due-input {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+
+.peck-todo-added {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-needs-you {
+  margin: -0.5rem 0 0.5rem;
+}
+
+.peck-field-name {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-field-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.peck-field-input[aria-invalid='true'] {
+  border-color: var(--accent-text);
+}
+
+.peck-quote-input {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.peck-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.peck-kind {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.peck-kind[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--background);
+  border-color: var(--ink);
+}
+
+/* The names and the people in a field's sheet: one tap each. */
+.peck-choices {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-choice {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.375rem 0.25rem;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.peck-choice[aria-current='true'] {
+  font-weight: 700;
+}
+
+.peck-choice-now {
+  margin-inline-start: 0.25rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.peck-add-name {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.peck-add-name .peck-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
