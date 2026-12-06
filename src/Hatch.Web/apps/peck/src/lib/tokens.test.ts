@@ -2,7 +2,7 @@
    once for dark. The stylesheet is read as text, as apps/hatch's tokens test
    reads tokens.css, so a value cannot drift without this saying which. */
 import { describe, expect, it } from 'vitest';
-import { css, dark, light } from './readTokens';
+import { blockAfter, css, dark, light } from './readTokens';
 
 const LIGHT: Record<string, string> = {
   '--background': '#faf7f2',
@@ -83,5 +83,28 @@ describe('peck.css tokens', () => {
     const button = /\.peck-button\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(button).toContain('background: var(--accent)');
     expect(button).toContain('color: var(--on-accent)');
+  });
+});
+
+describe('the night look', () => {
+  const night = blockAfter(css, /\[data-look='night'\]\s*\{/);
+
+  it('names the same tokens as dark does, with the same values, so the two cannot drift', () => {
+    const tokens = (block: Record<string, string>) => Object.fromEntries(Object.entries(block).filter(([name]) => name.startsWith('--')));
+    expect(tokens(night)).toEqual(tokens(dark));
+  });
+
+  it('is dark whatever the device says', () => {
+    expect(/\[data-look='night'\]\s*\{[^}]*color-scheme:\s*dark/.test(css)).toBe(true);
+  });
+
+  it('paints its own background and ink, since the body reads the root’s tokens', () => {
+    const block = /\[data-look='night'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block).toContain('background: var(--background)');
+    expect(block).toContain('color: var(--ink)');
+  });
+
+  it('comes after the root and the device’s dark block, so it wins on specificity ties', () => {
+    expect(css.indexOf("[data-look='night']")).toBeGreaterThan(css.indexOf('@media (prefers-color-scheme: dark)'));
   });
 });
