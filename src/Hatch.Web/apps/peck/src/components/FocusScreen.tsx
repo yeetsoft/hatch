@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
+import { setOutcome } from '../lib/focusOutcome';
 import { readLook, writeLook, type Look } from '../lib/focusLook';
-import { topTodo } from '../lib/focusTodo';
+import { closedSentence, focusPosition, nextTodo, topTodo } from '../lib/focusTodo';
 import { shapeList } from '../lib/listShape';
 import { renderMarkdown } from '../lib/renderMarkdown';
 import { focusPath, listPath, todoPath } from '../lib/route';
@@ -11,7 +12,7 @@ import { resolveTodo } from '../lib/todoRef';
 import { useClosing } from '../lib/useClosing';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
-import { goBack } from '../lib/useRoute';
+import { goBack, replace } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { Avatar } from './Avatar';
@@ -156,8 +157,11 @@ export function Ways({ actions }: { actions: readonly TodoAction[] }) {
   );
 }
 
-/** The top of the screen: the close button, the word Focus, and the menu at the right. */
-function FocusBar({ onClose, menu }: { onClose: () => void; menu?: ReactNode }) {
+/** Which one this is among today's, as `2 of 4 today`. */
+const countWords = (position: { n: number; of: number }): string => `${position.n} of ${position.of} today`;
+
+/** The top of the screen: the close button, the word Focus, which one this is for a todo above the line, and the menu at the right. */
+function FocusBar({ onClose, position = null, menu }: { onClose: () => void; position?: { n: number; of: number } | null; menu?: ReactNode }) {
   return (
     <header className="peck-focus-bar">
       <button type="button" className="peck-focus-close" aria-label="Close" onClick={onClose}>
@@ -166,8 +170,41 @@ function FocusBar({ onClose, menu }: { onClose: () => void; menu?: ReactNode }) 
         </svg>
       </button>
       <p className="peck-focus-word">Focus</p>
-      {menu}
+      <div className="peck-focus-end">
+        {position && <p className="peck-focus-count peck-count">{countWords(position)}</p>}
+        {menu}
+      </div>
     </header>
+  );
+}
+
+/**
+ * The foot: a line naming the next todo, or saying this is the last, and under
+ * it the buttons. An open todo has Done, wide and in the accent, with Not now
+ * beside it. A closed one has neither, since there is nothing left to do to it:
+ * one button moves on, or, with nothing next, back to the list.
+ */
+function FocusFoot({ closed, next, onDone, onNotNow, onNext }: { closed: boolean; next: string | null; onDone: () => void; onNotNow: () => void; onNext: () => void }) {
+  return (
+    <footer className="peck-focus-foot">
+      <p className="peck-focus-next">{next !== null ? `Next: ${next}` : 'Last one.'}</p>
+      <div className="peck-focus-foot-row">
+        {closed ? (
+          <button type="button" className="peck-focus-done" onClick={onNext}>
+            {next !== null ? 'Next' : 'Back to the list'}
+          </button>
+        ) : (
+          <>
+            <button type="button" className="peck-focus-done" onClick={onDone}>
+              Done
+            </button>
+            <button type="button" className="peck-focus-notnow" onClick={onNotNow}>
+              Not now
+            </button>
+          </>
+        )}
+      </div>
+    </footer>
   );
 }
 
@@ -181,23 +218,35 @@ export interface FocusBodyProps {
   /** Logs the note as a comment. Never called for a blank one. */
   onLog: () => void;
   onClose: () => void;
+  /** Which one this is among today's, for the bar; null for a todo that is not above the line. */
+  position: { n: number; of: number } | null;
+  /** The title of the todo Done and Not now move on to, for the foot; null where there is none. */
+  next: string | null;
+  /** Why a todo closed elsewhere is closed, in a sentence; null otherwise. */
+  closedWhy: string | null;
+  /** Marks the todo done, then moves on. */
+  onDone: () => void;
+  /** Moves on, changing nothing of the todo. */
+  onNotNow: () => void;
+  /** Moves on from a todo that is already closed. */
+  onNext: () => void;
   /** The menu at the bar's right: `FocusScreen` passes its own. Nothing is drawn there without one. */
   menu?: ReactNode;
 }
 
 /**
- * One todo on a screen of its own: a close button and the word Focus, then who
+ * One todo on a screen of its own: a close button, the word Focus and which one this is, then who
  * asked and where it came from, the title, the quote, what has moved so far and
- * the box to say what moved now, with the row of ways out last. Pure, given what
+ * the box to say what moved now, the row of ways out, and at the foot Done and Not now. Pure, given what
  * `FocusScreen` has resolved, so it draws the same with no signal.
  */
-export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClose, menu }: FocusBodyProps) {
+export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClose, position, next, closedWhy, onDone, onNotNow, onNext, menu }: FocusBodyProps) {
   const closed = closedWords(todo);
   const quote = todo.source?.quote ?? null;
 
   return (
     <>
-      <FocusBar onClose={onClose} menu={menu} />
+      <FocusBar onClose={onClose} position={position} menu={menu} />
       <StatusStrip />
       <main className="peck-focus-page">
         <Asked todo={todo} />
@@ -207,11 +256,17 @@ export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClo
             {closed}
           </p>
         )}
+        {closedWhy && (
+          <p className="peck-focus-closed" role="status">
+            {closedWhy}
+          </p>
+        )}
         {quote && <blockquote className="peck-focus-quote">{`“${quote}”`}</blockquote>}
         <Progress todo={todo} now={now} />
         <NoteBar note={note} onChange={onNoteChange} onLog={onLog} />
         <Ways actions={actions} />
       </main>
+      <FocusFoot closed={todo.state !== 'open'} next={next} onDone={onDone} onNotNow={onNotNow} onNext={onNext} />
     </>
   );
 }
@@ -245,8 +300,13 @@ function FocusNothing({ list, children }: { list: string; children: string }) {
  * page does).
  *
  * Whatever the person does to the todo from the row of ways out holds it on
- * screen: a todo dropped here stays, saying Dropped, instead of giving way to
- * the one under it. Moving on is the next story's.
+ * screen: a todo dropped here stays, saying Dropped, until they press Next.
+ * Done and Not now move on to the next todo above the line (`nextTodo`),
+ * rewriting the address rather than adding to the history, so Close still
+ * returns to where the person came from. Not now writes nothing; it only adds
+ * the todo to those passed over until focus closes. With no next, focus closes
+ * to the list, leaving how many were done for it to say. A todo closed from
+ * somewhere else is held on screen too, with who closed it and a Next.
  */
 export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string }) {
   const state = useShownList(list);
@@ -254,6 +314,11 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   const [owner, setOwner] = useState<{ name: string | undefined } | null>(null);
   const [note, setNote] = useState('');
   const [held, setHeld] = useState<string | null>(null);
+  // Passed over with Not now, and done here: kept for as long as focus is open, and nowhere else.
+  const [passed, setPassed] = useState<ReadonlySet<string>>(() => new Set());
+  const [doneInFocus, setDoneInFocus] = useState(0);
+  // The keys above the line as last seen while the todo on screen was open: a closed todo has no rank in the copy.
+  const order = useRef<string[]>([]);
   // The look the person chose, kept on this phone: not per list, and never sent anywhere.
   const [look, setLook] = useState<Look>(readLook);
   useKeyboardInset();
@@ -293,6 +358,26 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     if (todoRef !== undefined) todo = resolveTodo(state.list, todoRef);
     else if (held !== null) todo = resolveTodo(state.list, held);
     else if (shape && owner) todo = topTodo(shape, owner.name);
+  }
+
+  useEffect(() => {
+    if (shape && todo && todo.state === 'open') order.current = shape.before.map((one) => one.key);
+    // Only the todo's key and state and the line matter; `todo` and `shape` are fresh objects.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todo?.key, todo?.state, shape]);
+
+  const next = todo && shape ? nextTodo({ order: order.current, before: shape.before, from: todo.key, ownerName: owner?.name, passed }) : undefined;
+  const position = todo && shape ? focusPosition(shape, todo.key) : null;
+
+  /** On to `to`, the address swapped for its own; with none, to the list, leaving how many were done. */
+  function moveOn(to: ShownTodo | undefined, done: number) {
+    setNote('');
+    if (to) {
+      replace(focusPath(list, to.key));
+      return;
+    }
+    setOutcome({ list, done });
+    replace(listPath(list));
   }
 
   const actions = useTodoActions({ todo, list, closing });
@@ -360,9 +445,23 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
           setNote('');
         }}
         onClose={() => goBack(todoRef !== undefined ? todoPath(list, todo.key) : listPath(list))}
+        position={position}
+        next={next?.title ?? null}
+        closedWhy={owner ? closedSentence(todo, owner.name) : null}
+        onDone={() =>
+          closing.tick(todo.key, () => {
+            setDoneInFocus((count) => count + 1);
+            moveOn(next, doneInFocus + 1);
+          })
+        }
+        onNotNow={() => {
+          setPassed((set) => new Set(set).add(todo.key));
+          moveOn(next, doneInFocus);
+        }}
+        onNext={() => moveOn(next, doneInFocus)}
         menu={menu}
       />
-      <UndoBar what={closing.offer?.what} title={closing.offer?.title ?? null} onUndo={closing.undo} />
+      <UndoBar what={closing.offer?.what} title={closing.offer?.title ?? null} withFoot onUndo={closing.undo} />
     </>,
   );
 }
