@@ -95,6 +95,9 @@ public class ScopeListMatrixTests
         ("TodosController.PutTodoInbox", Lookup(t => Put($"/api/todos/{t.Key}/inbox", new { }))),
         ("TodosController.PutTodoPlace", Lookup(t => Put($"/api/todos/{t.Key}/place", new { }))),
         ("TodosController.PutTodoState", Lookup(t => Put($"/api/todos/{t.Key}/state", new { state = "open" }))),
+        // A wait names a board ticket of the seed. To a member it answers the todo, a refusal or a 409 and never a 404; to everybody else the todo is one nothing has.
+        ("TodoWaitsController.PutWait", Lookup(t => Put($"/api/todos/{t.Key}/waits/BBB-1", new { }))),
+        ("TodoWaitsController.DeleteWait", Lookup(t => Delete($"/api/todos/{t.Key}/waits/BBB-1"))),
         // Answers 200 whoever asks, a refusal for each change in the body: to everybody who is not a member the todo is one nothing has.
         // So it is read as rows, held to the answer for a todo nothing has, and the sentence it refuses with holds no key.
         ("TodoChangesController.PostChanges", Rows(false, t => Post("/api/todos/changes", new { changes = new[] { new { id = Guid.Parse("5a1b7c52-0b4e-4d0e-9a53-6f4c1f6d2e11"), kind = "comment", todo = t.Key, body = "a comment" } } }))),

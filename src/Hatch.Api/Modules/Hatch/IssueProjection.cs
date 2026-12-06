@@ -136,8 +136,9 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g
                 .Select(r => IssueKey.Format(r.ProjectKey, r.Number)).ToList());
 
+        // A todo never blocks on a board page: what a list's todo waits on a ticket for is the list's, and is read as its own field.
         var dependentRows = await db.Dependencies.AsNoTracking()
-            .Where(d => ids.Contains(d.DependsOnId))
+            .Where(d => ids.Contains(d.DependsOnId) && d.Issue!.Type != EfHatchIssue.Todo)
             .OrderBy(d => d.Issue!.Project!.Key).ThenBy(d => d.Issue!.Number)
             .Select(d => new { d.DependsOnId, ProjectKey = d.Issue!.Project!.Key, d.Issue!.Number })
             .ToListAsync(ct);
