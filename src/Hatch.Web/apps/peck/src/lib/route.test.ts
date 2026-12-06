@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, routeOf, sortPath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, routeOf, sortPath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -78,6 +78,30 @@ describe('todoPath', () => {
 describe('listPath', () => {
   it('names the list, encoded', () => {
     expect(listPath('F E')).toBe('/peck/lists/F%20E');
+  });
+});
+
+describe('a meeting route', () => {
+  it('is a meeting route for /peck/lists/{key}/meeting, with or without a trailing slash', () => {
+    expect(routeOf('/peck/lists/FERN/meeting')).toEqual({ kind: 'meeting', list: 'FERN' });
+    expect(routeOf('/peck/lists/FERN/meeting/')).toEqual({ kind: 'meeting', list: 'FERN' });
+  });
+
+  it('decodes the key', () => {
+    expect(routeOf('/peck/lists/F%20E/meeting')).toEqual({ kind: 'meeting', list: 'F E' });
+  });
+
+  it('is home for an empty key, and for anything after meeting', () => {
+    expect(routeOf('/peck/lists//meeting')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/lists/FERN/meeting/extra')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('meetingPath', () => {
+  it('encodes the key', () => {
+    expect(meetingPath('FERN')).toBe('/peck/lists/FERN/meeting');
+    expect(meetingPath('F E/1')).toBe('/peck/lists/F%20E%2F1/meeting');
+    expect(routeOf(meetingPath('F E/1'))).toEqual({ kind: 'meeting', list: 'F E/1' });
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeardName, ListMember, ShownTodo } from '../keep/types';
-import { heardNames, namesStartingWith } from './heardNames';
+import { heardNames, namesStartingWith, withMeetingPeople } from './heardNames';
 
 const members: ListMember[] = [
   { personId: 'p1', name: 'Mary Hale', role: 'owner' },
@@ -102,5 +102,33 @@ describe('namesStartingWith', () => {
 
   it('matches the start of the name, not the middle', () => {
     expect(namesStartingWith(all, 'ale')).toEqual([]);
+  });
+});
+
+describe('withMeetingPeople', () => {
+  const heard = (name: string, personId: string | null = null): HeardName => ({ name, personId, lastHeardAt: '2026-12-01T09:00:00Z', count: 2 });
+
+  it('puts the people at the meeting first, in the order they were added, and the rest after, as they were', () => {
+    const names = withMeetingPeople([heard('Mary'), heard('Theo'), heard('Zoe')], [{ name: 'Zoe' }, { name: 'Dana', personId: 'p1' }]);
+
+    expect(names.map((one) => one.name)).toEqual(['Zoe', 'Dana', 'Mary', 'Theo']);
+  });
+
+  it('keeps the entry the list has for a person it has heard, ignoring case and accents', () => {
+    const names = withMeetingPeople([heard('Zoë', 'p9')], [{ name: 'zoe' }]);
+
+    expect(names).toEqual([heard('Zoë', 'p9')]);
+  });
+
+  it('adds a person never heard as a name with no history, carrying the login they were added with', () => {
+    expect(withMeetingPeople([], [{ name: 'Dana', personId: 'p1' }, { name: 'Theo' }])).toEqual([
+      { name: 'Dana', personId: 'p1', lastHeardAt: null, count: 0 },
+      { name: 'Theo', personId: null, lastHeardAt: null, count: 0 },
+    ]);
+  });
+
+  it('changes nothing with nobody at the meeting', () => {
+    const names = [heard('Mary')];
+    expect(withMeetingPeople(names, [])).toEqual(names);
   });
 });

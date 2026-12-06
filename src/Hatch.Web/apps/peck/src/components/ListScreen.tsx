@@ -33,6 +33,7 @@ import { Fold } from './Fold';
 import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
 import { ListSwitcher } from './ListSwitcher';
+import { MeetingEntry } from './MeetingEntry';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
 import { DoneRow, TodoRow, WaitingRow } from './TodoRow';
@@ -403,6 +404,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
           </p>
         )}
         {shape && focused && focused.list === listKey && <FocusLine done={focused.done} left={shape.toGo} />}
+        {found && <MeetingEntry listKey={found.key} listName={found.name} />}
         {found && <InboxBanner listKey={found.key} count={myInbox(found, ownerName).length} />}
         {shape && found && (
           <ListBody

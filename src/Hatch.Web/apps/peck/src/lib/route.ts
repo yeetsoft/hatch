@@ -3,12 +3,14 @@ export type Route =
   | { kind: 'list'; key: string }
   | { kind: 'todo'; list: string; ref: string }
   | { kind: 'sort'; key: string }
+  | { kind: 'meeting'; list: string }
   | { kind: 'focus'; list: string; ref?: string }
   | { kind: 'home' };
 
 const LIST = /^\/peck\/lists\/([^/]+)\/?$/;
 const TODO = /^\/peck\/lists\/([^/]+)\/todos\/([^/]+)\/?$/;
 const SORT = /^\/peck\/lists\/([^/]+)\/sort\/?$/;
+const MEETING = /^\/peck\/lists\/([^/]+)\/meeting\/?$/;
 const FOCUS = /^\/peck\/lists\/([^/]+)\/focus(?:\/([^/]+))?\/?$/;
 
 function decoded(part: string): string {
@@ -22,7 +24,8 @@ function decoded(part: string): string {
 /**
  * `pathname` to a route. `/peck/lists/{key}` (a trailing slash is fine) is
  * that list, `/peck/lists/{key}/todos/{ref}` is one of its todos, and
- * `/peck/lists/{key}/sort` is Sort, `/peck/lists/{key}/focus` is Focus on the
+ * `/peck/lists/{key}/sort` is Sort, `/peck/lists/{key}/meeting` is the
+ * list's meeting mode, `/peck/lists/{key}/focus` is Focus on the
  * list's top todo and `/peck/lists/{key}/focus/{ref}` is Focus on that one,
  * each key or ref decoded; `ref` is a
  * todo's own key, or, for one made on this phone and not yet sent, the id of
@@ -40,6 +43,12 @@ export function routeOf(pathname: string): Route {
   if (sort) {
     const key = decoded(sort[1]);
     return key === '' ? { kind: 'home' } : { kind: 'sort', key };
+  }
+
+  const meeting = MEETING.exec(pathname);
+  if (meeting) {
+    const list = decoded(meeting[1]);
+    return list === '' ? { kind: 'home' } : { kind: 'meeting', list };
   }
 
   const focus = FOCUS.exec(pathname);
@@ -77,4 +86,9 @@ export function sortPath(key: string): string {
 export function focusPath(list: string, ref?: string): string {
   const base = `/peck/lists/${encodeURIComponent(list)}/focus`;
   return ref === undefined ? base : `${base}/${encodeURIComponent(ref)}`;
+}
+
+/** The address of a list's meeting mode, encoded. */
+export function meetingPath(list: string): string {
+  return `/peck/lists/${encodeURIComponent(list)}/meeting`;
 }

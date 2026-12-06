@@ -5,6 +5,7 @@ import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
 import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
+import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
 import { SortScreen } from './components/SortScreen';
@@ -16,6 +17,7 @@ import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
 import { leaveIfNothingKept } from './lib/leaveIfNothingKept';
 import { listToOpen } from './lib/opening';
 import { settleSignedOut } from './lib/settleSignedOut';
+import { useMeeting } from './lib/useMeeting';
 import { useRoute } from './lib/useRoute';
 import { useSession } from './lib/useSession';
 import { useShownLists } from './lib/useShownLists';
@@ -27,6 +29,7 @@ export function App() {
   const marker = useSession();
   const stranger = useStranger();
   const route = useRoute();
+  const running = useMeeting();
 
   useEffect(() => {
     let live = true;
@@ -70,14 +73,24 @@ export function App() {
   if (route.kind === 'sort' && marker === 'none' && !stranger) {
     return <SortScreen listKey={route.key} />;
   }
+  if (route.kind === 'meeting' && marker === 'none' && !stranger) {
+    return <MeetingScreen listKey={route.list} />;
+  }
   if (route.kind === 'focus' && marker === 'none' && !stranger) {
     // Keyed by the list alone: Done and Not now move from one todo to the next within one screen, which keeps the todos passed over.
     return <FocusScreen key={route.list} list={route.list} todoRef={route.ref} />;
   }
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,
-  // so it opens with no signal, and the wrong list is never drawn first.
-  const opening = marker === 'none' && !stranger && shownLists.ready ? listToOpen(shownLists.lists, shownLists.last) : undefined;
+  // so it opens with no signal, and the wrong list is never drawn first. A meeting running on the phone is opened instead:
+  // the back arrow is the way out of it, and the banner on the list the way back.
+  const ready = marker === 'none' && !stranger && shownLists.ready && running.ready;
+  const meeting = ready && running.ready ? running.meeting : undefined;
+  const meetingOpens = meeting !== undefined && shownLists.ready && shownLists.lists.some((list) => list.key === meeting.list);
+  if (route.kind === 'home' && ready && meeting && meetingOpens) {
+    return <MeetingScreen listKey={meeting.list} />;
+  }
+  const opening = ready && shownLists.ready ? listToOpen(shownLists.lists, shownLists.last) : undefined;
   if (route.kind === 'home' && opening !== undefined) {
     return <ListScreen listKey={opening} />;
   }

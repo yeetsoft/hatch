@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Marker, PeckMe, ShownList, Stranger } from './keep';
+import type { MeetingState } from './lib/useMeeting';
 import type { ShownListsState } from './lib/useShownLists';
 
 /**
@@ -11,7 +12,7 @@ import type { ShownListsState } from './lib/useShownLists';
  * `useState` is asked for `me` alone; the phone's lists are `useShownLists`,
  * stood in for below.
  */
-let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState } = { me: { kind: 'loading' }, marker: 'none' };
+let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState; running?: MeetingState } = { me: { kind: 'loading' }, marker: 'none' };
 
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
@@ -27,6 +28,7 @@ vi.mock('react', async () => {
 vi.mock('./components/StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('./components/StrangerBlock', () => ({ StrangerBlock: () => 'the stranger block' }));
 vi.mock('./lib/useShownLists', () => ({ useShownLists: () => controlled.shown ?? { ready: false } }));
+vi.mock('./lib/useMeeting', () => ({ useMeeting: () => controlled.running ?? { ready: true, meeting: undefined } }));
 vi.mock('./lib/useStranger', () => ({ useStranger: () => controlled.stranger ?? null }));
 
 // The avatar's button is its own test too, for the same reason.
@@ -42,6 +44,8 @@ vi.mock('./components/ListScreen', () => ({ ListScreen: ({ listKey }: { listKey:
 // above, so it is mocked whole, computing the real route fresh from `location` each time it is asked.
 vi.mock('./components/TodoPage', () => ({ TodoPage: ({ list, todoRef }: { list: string; todoRef: string }) => `the todo page for ${list}/${todoRef}` }));
 
+// Meeting mode is HA-3006's own, read the same way.
+vi.mock('./components/MeetingScreen', () => ({ MeetingScreen: ({ listKey }: { listKey: string }) => `the meeting screen for ${listKey}` }));
 // Sort is HA-3027's own, read the same way.
 vi.mock('./components/SortScreen', () => ({ SortScreen: ({ listKey }: { listKey: string }) => `the sort screen for ${listKey}` }));
 // Focus is HA-3034's own, read the same way.
@@ -185,6 +189,62 @@ describe('<App> at /peck/ with lists on the phone', () => {
     controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger, shown: { ready: true, lists, last: 'B' } };
     expect(markup()).toContain('the stranger block');
     expect(markup()).not.toContain('the list screen');
+  });
+});
+
+describe('<App> at /peck/ with a meeting running', () => {
+  const held = (key: string, name: string) => ({ key, full: { name } }) as unknown as ShownList;
+  const lists = [held('B', 'Zebra'), held('A', 'Apple')];
+  const running = (list: string): MeetingState => ({ ready: true, meeting: { list, name: 'Weekly', startedAt: 0, people: [], asking: null, notes: [] } });
+
+  it('opens the meeting, not the list used last', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none', shown: { ready: true, lists, last: 'B' }, running: running('A') };
+
+    expect(markup()).toBe('the meeting screen for A');
+  });
+
+  it('draws nothing of a list until it is known whether a meeting runs', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none', shown: { ready: true, lists, last: 'B' }, running: { ready: false } };
+
+    expect(markup()).not.toContain('the list screen');
+    expect(markup()).not.toContain('the meeting screen');
+  });
+
+  it('opens the list where the meeting’s list is no longer on the phone', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none', shown: { ready: true, lists, last: 'B' }, running: running('GONE') };
+
+    expect(markup()).toBe('the list screen for B');
+  });
+
+  it('keeps the signed-out page and the stranger block over a meeting', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed', shown: { ready: true, lists, last: 'B' }, running: running('A') };
+    expect(markup()).toContain('Signed out');
+
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger, shown: { ready: true, lists, last: 'B' }, running: running('A') };
+    expect(markup()).toContain('the stranger block');
+    expect(markup()).not.toContain('the meeting screen');
+  });
+});
+
+describe('<App> on a meeting route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the meeting screen, whatever `me` is', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/lists/FERN/meeting';
+
+    expect(markup()).toBe('the meeting screen for FERN');
+  });
+
+  it('keeps the plain signed-out page once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/lists/FERN/meeting';
+
+    expect(markup()).toContain('Signed out');
+    expect(markup()).not.toContain('the meeting screen');
   });
 });
 

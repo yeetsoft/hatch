@@ -1,4 +1,5 @@
 import type { Aside, QueuedChange } from './changes';
+import type { Meeting } from './meeting';
 import type { Stretch } from './stretch';
 import type { KeptList, Owner, PersistAnswer } from './types';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
@@ -30,7 +31,7 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; meeting: Meeting };
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {
@@ -86,6 +87,9 @@ export type Resolution = {
 /** What one move of the stretch writes: the stretch it becomes, and the change it ends into, if any. */
 export type StretchMove = { stretch: Stretch | null; add?: NewChange };
 
+/** What one move of the meeting writes: the meeting it becomes (`null` ends it), and the change a line made in it queues, if any. */
+export type MeetingMove = { meeting: Meeting | null; add?: NewChange };
+
 export type KeepDb = {
   readLists(): Promise<KeptList[]>;
   readList(key: string): Promise<KeptList | undefined>;
@@ -110,6 +114,14 @@ export type KeepDb = {
    * throws is thrown here, and nothing is written.
    */
   changeStretch(build: (held: Held, stretch: Stretch | undefined) => StretchMove | undefined): Promise<StretchMove | undefined>;
+  /**
+   * Starts, moves or ends the one running meeting, and queues the change a line
+   * made in it comes to, in one transaction. `build` is given what is held and
+   * the meeting held now, and answers what the meeting becomes (`null` deletes
+   * it) and any change to add; `undefined` writes nothing. This answers what
+   * `build` answered. What `build` throws is thrown here, and nothing is written.
+   */
+  changeMeeting(build: (held: Held, meeting: Meeting | undefined) => MeetingMove | undefined): Promise<MeetingMove | undefined>;
   /**
    * Settles a batch Hatch has answered. `build` is given what is held in the
    * same transaction that writes, so a change made while the batch was out is
@@ -171,6 +183,7 @@ function wrap(db: IDBDatabase): KeepDb {
     readHeld: () => readHeld(db),
     addChange: (make) => addChange(db, make),
     changeStretch: (build) => changeStretch(db, build),
+    changeMeeting: (build) => changeMeeting(db, build),
     settle: (build) => settle(db, build),
     resolvePick: (build) => resolvePick(db, build),
     close: () => db.close(),
@@ -282,6 +295,35 @@ function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | u
           const meta = transaction.objectStore('meta');
           if (answered.stretch) meta.put(answered.stretch, 'stretch');
           else meta.delete('stretch');
+          if (answered.add) transaction.objectStore('changes').add(answered.add);
+        } catch (error) {
+          answered = undefined;
+          refused = error;
+          transaction.abort();
+        }
+      };
+    });
+    transaction.oncomplete = () => resolve(answered);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(refused ?? transaction.error ?? new Error('IndexedDB write was aborted'));
+  });
+}
+
+function changeMeeting(db: IDBDatabase, build: (held: Held, meeting: Meeting | undefined) => MeetingMove | undefined): Promise<MeetingMove | undefined> {
+  return new Promise((resolve, reject) => {
+    // `strict`: a line is on the phone's disk, with its note, before anybody is told it is kept.
+    const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
+    let answered: MeetingMove | undefined;
+    let refused: unknown;
+    gather(transaction, (held) => {
+      const asked = transaction.objectStore('meta').get('meeting');
+      asked.onsuccess = () => {
+        try {
+          answered = build(held, asked.result as Meeting | undefined);
+          if (!answered) return;
+          const meta = transaction.objectStore('meta');
+          if (answered.meeting) meta.put(answered.meeting, 'meeting');
+          else meta.delete('meeting');
           if (answered.add) transaction.objectStore('changes').add(answered.add);
         } catch (error) {
           answered = undefined;

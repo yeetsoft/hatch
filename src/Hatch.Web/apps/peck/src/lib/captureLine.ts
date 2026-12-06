@@ -1,5 +1,5 @@
-import type { MakeFields } from '../keep/changes';
-import type { Reading } from './readLine';
+import type { MakeFields, SourceValue } from '../keep/changes';
+import type { ReadAsker, Reading } from './readLine';
 
 /** The longest title Hatch keeps (`EfHatchIssue.MaxTitleLength`), checked here so the bar never sends a line it will be refused for. */
 export const TITLE_MOST = 300;
@@ -21,15 +21,18 @@ export type CaptureOutcome =
  * What the capture bar does with `typed`, read as `read`. A line with no title
  * once its marks are gone makes nothing and says nothing; a title over the
  * limit is refused with a sentence; any other line is one new todo carrying
- * every field the line sets, and nothing it does not.
+ * every field the line sets, and nothing it does not. `source` is what the
+ * todo says it came from, and defaults to `CAPTURE_SOURCE`. `askedBy` is who
+ * asked where the line does not say: an `@name` in the line always wins.
  */
-export function captureOutcome(typed: string, read: Reading): CaptureOutcome {
+export function captureOutcome(typed: string, read: Reading, options: { source?: SourceValue; askedBy?: ReadAsker } = {}): CaptureOutcome {
   const title = read.title.trim();
   if (typed.trim() === '' || title === '') return { kind: 'nothing' };
   if (title.length > TITLE_MOST) return { kind: 'refused', sentence: TOO_LONG };
 
-  const fields: MakeFields = { title, source: CAPTURE_SOURCE };
-  if (read.askedBy) fields.askedBy = read.askedBy;
+  const fields: MakeFields = { title, source: options.source ?? CAPTURE_SOURCE };
+  const askedBy = read.askedBy ?? options.askedBy;
+  if (askedBy) fields.askedBy = askedBy;
   if (read.assignee) fields.assignee = { kind: 'person', id: read.assignee.personId };
   if (read.dueAt) fields.dueAt = read.dueAt;
   if (read.needsTicket) fields.needsTicket = true;

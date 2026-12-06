@@ -1323,3 +1323,175 @@ describe('the stretch kept on the phone', () => {
     stop();
   });
 });
+
+describe('the meeting kept on the phone', () => {
+  /** A sender that never gets the lock, so what is queued stays queued. */
+  const NO_LOCKS: Locks = {
+    request: (async (_name: string, _options: unknown, callback: (lock: null) => unknown) => callback(null)) as Locks['request'],
+  };
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+  async function aPhone() {
+    let made = 0;
+    const phone = setup({ newId: () => id(++made), locks: NO_LOCKS });
+    phone.hatch.hold('AAA', 'a1', ['One', 'Two']);
+    phone.hatch.hold('BBB', 'b1', ['Three']);
+    await phone.keep.refresh();
+    return phone;
+  }
+
+  const another = (phone: Awaited<ReturnType<typeof aPhone>>) =>
+    createKeep({ fetch: phone.hatch.fetch, indexedDB: phone.factory, session: phone.session, now: () => new Date(phone.clock.at), locks: NO_LOCKS });
+
+  it('holds no meeting until one is started', async () => {
+    const { keep } = await aPhone();
+
+    expect(await keep.meeting()).toBeUndefined();
+  });
+
+  it('starts a meeting on a list, named and timed, with nobody in it', async () => {
+    const { keep } = await aPhone();
+
+    await keep.startMeeting('AAA', '  Fernhill weekly ');
+
+    expect(await keep.meeting()).toEqual({ list: 'AAA', name: 'Fernhill weekly', startedAt: AT, people: [], asking: null, notes: [] });
+  });
+
+  it('refuses a blank name, a name over the most, and a list the phone does not hold', async () => {
+    const { keep } = await aPhone();
+
+    await expect(keep.startMeeting('AAA', '   ')).rejects.toThrow();
+    await expect(keep.startMeeting('AAA', 'x'.repeat(201))).rejects.toThrow();
+    await expect(keep.startMeeting('NOPE', 'Weekly')).rejects.toThrow();
+    expect(await keep.meeting()).toBeUndefined();
+  });
+
+  it('refuses a second meeting unless it replaces the first', async () => {
+    const { keep } = await aPhone();
+    await keep.startMeeting('AAA', 'First');
+
+    await expect(keep.startMeeting('BBB', 'Second')).rejects.toThrow();
+    expect((await keep.meeting())?.name).toBe('First');
+
+    await keep.startMeeting('BBB', 'Second', { replace: true });
+    expect(await keep.meeting()).toMatchObject({ list: 'BBB', name: 'Second', notes: [] });
+  });
+
+  it('adds a person who then asks, and tapping them again chooses nobody', async () => {
+    const { keep } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+
+    await keep.addPerson({ name: 'Dana', personId: 'p1' });
+    await keep.addPerson({ name: 'Theo' });
+    expect(await keep.meeting()).toMatchObject({ people: [{ name: 'Dana', personId: 'p1' }, { name: 'Theo' }], asking: 'Theo' });
+
+    await keep.chooseAsker('Dana');
+    expect((await keep.meeting())?.asking).toBe('Dana');
+    await keep.chooseAsker('Dana');
+    expect((await keep.meeting())?.asking).toBeNull();
+  });
+
+  it('makes a todo and notes it on the meeting in one move, queued as a make by the same id', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+    clock.at += 90_000;
+
+    const made = await keep.makeInMeeting({ title: 'Order seed', source: { kind: 'meeting', name: 'Weekly' }, askedBy: { name: 'Dana' } });
+
+    const waiting = await keep.readChanges();
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]).toMatchObject({ kind: 'make', id: made.id, list: 'AAA', madeAt: clock.at, fields: { title: 'Order seed', source: { kind: 'meeting', name: 'Weekly' }, askedBy: { name: 'Dana' } } });
+    expect((await keep.meeting())?.notes).toEqual([{ id: made.id, at: clock.at, title: 'Order seed' }]);
+    // The todo is on the list at once, from the phone's own copy, carrying where it came from.
+    const todos = (await keep.shownList('AAA'))!.full.open;
+    expect(todos.find((todo) => todo.key === made.id)).toMatchObject({ title: 'Order seed', source: { kind: 'meeting', name: 'Weekly' }, madeHere: true });
+  });
+
+  it('keeps neither the todo nor the note where the phone no longer holds the list', async () => {
+    const { keep, hatch } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+    hatch.drop('AAA');
+    await keep.refresh();
+
+    await expect(keep.makeInMeeting({ title: 'Order seed' })).rejects.toThrow();
+
+    expect(await keep.readChanges()).toEqual([]);
+    expect((await keep.meeting())?.notes).toEqual([]);
+  });
+
+  it('makes nothing where no meeting runs', async () => {
+    const { keep } = await aPhone();
+
+    await expect(keep.makeInMeeting({ title: 'Order seed' })).rejects.toThrow();
+    expect(await keep.readChanges()).toEqual([]);
+  });
+
+  it('finds the meeting again after the database is opened afresh', async () => {
+    const phone = await aPhone();
+    await phone.keep.startMeeting('AAA', 'Weekly');
+    await phone.keep.addPerson({ name: 'Dana' });
+    await phone.keep.makeInMeeting({ title: 'Order seed' });
+
+    const later = await another(phone).meeting();
+
+    expect(later).toMatchObject({ list: 'AAA', name: 'Weekly', asking: 'Dana', people: [{ name: 'Dana' }], notes: [{ title: 'Order seed' }] });
+  });
+
+  it('ends the meeting and leaves its todos where they were made', async () => {
+    const { keep } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+    await keep.makeInMeeting({ title: 'Order seed' });
+
+    await keep.endMeeting();
+
+    expect(await keep.meeting()).toBeUndefined();
+    expect(await keep.readChanges()).toHaveLength(1);
+    expect((await keep.shownList('AAA'))!.full.open.map((todo) => todo.title)).toContain('Order seed');
+  });
+
+  it('ends once where two windows end it', async () => {
+    const phone = await aPhone();
+    await phone.keep.startMeeting('AAA', 'Weekly');
+
+    await expect(Promise.all([phone.keep.endMeeting(), another(phone).endMeeting()])).resolves.toBeDefined();
+
+    expect(await phone.keep.meeting()).toBeUndefined();
+  });
+
+  it('tells screens when the meeting moves', async () => {
+    const { keep } = await aPhone();
+    const before = keep.version();
+
+    await keep.startMeeting('AAA', 'Weekly');
+    const started = keep.version();
+    await keep.addPerson({ name: 'Dana' });
+
+    expect(started).toBeGreaterThan(before);
+    expect(keep.version()).toBeGreaterThan(started);
+  });
+
+  it('is gone with the phone’s copy when the person signs out', async () => {
+    const { keep } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+
+    await keep.signOut();
+    const phone = await aPhone();
+
+    expect(await phone.keep.meeting()).toBeUndefined();
+  });
+
+  it('holds no meeting for another person', async () => {
+    const phone = await aPhone();
+    await phone.keep.startMeeting('AAA', 'Weekly');
+    phone.hatch.state.me = { kind: 'person', name: 'Susan' };
+    const stranger = createKeep({ fetch: phone.hatch.fetch, indexedDB: phone.factory, session: fakeSession(), now: () => new Date(phone.clock.at), wait: () => new Promise(() => {}) });
+    const stop = stranger.start(aPage().page);
+    await vi.waitFor(() => expect(stranger.stranger()).not.toBeNull());
+
+    expect(await stranger.meeting()).toBeUndefined();
+    await expect(stranger.startMeeting('AAA', 'Another', { replace: true })).rejects.toThrow();
+    await expect(stranger.makeInMeeting({ title: 'x' })).rejects.toThrow();
+    await expect(stranger.endMeeting()).rejects.toThrow();
+    stop();
+  });
+});
