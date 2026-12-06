@@ -40,6 +40,8 @@ export function createHandoffHold({
   let held: HandoffInput | null = null;
   let timer: unknown = null;
   let committing: Promise<void> | null = null;
+  // The hand-off waiting behind a commit: it takes the place of the one committed in the same step, so no look finds nothing held.
+  let successor: HandoffInput | null = null;
   // Every `hold` waits its turn on this one chain.
   let chain: Promise<void> = Promise.resolve();
   const listeners = new Set<() => void>();
@@ -66,7 +68,8 @@ export function createHandoffHold({
       } catch {
         // The phone's own storage failing is HA-3061's to tell; the hand-off is let go.
       } finally {
-        held = null;
+        held = successor;
+        successor = null;
         committing = null;
         tell();
       }
@@ -77,8 +80,14 @@ export function createHandoffHold({
   return {
     hold(input) {
       const run = chain.then(async () => {
-        await commitNow();
-        held = input;
+        if (held !== null || committing) {
+          successor = input;
+          await commitNow();
+        } else {
+          held = input;
+        }
+        // Undone in the moment between, it is no longer held and there is nothing to time.
+        if (held !== input) return;
         timer = timers.setTimeout(() => {
           timer = null;
           void commitNow();

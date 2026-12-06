@@ -27,6 +27,7 @@ export type FieldValues = {
   dueAt: string;
   askedBy: AskedByValue;
   source: SourceValue;
+  needsTicket: boolean;
 };
 
 /** The fields of an `edit` as a caller sends them: only what each becomes. */
@@ -43,6 +44,7 @@ export type MakeFields = {
   assignee?: { kind: 'person'; id: string };
   askedBy?: AskedByValue;
   source?: SourceValue;
+  needsTicket?: boolean;
 };
 
 type State = TodoFull['state'];

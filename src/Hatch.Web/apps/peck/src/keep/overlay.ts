@@ -48,7 +48,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
 
   switch (change.kind) {
     case 'edit': {
-      const { title, dueAt, askedBy, source } = change.fields;
+      const { title, dueAt, askedBy, source, needsTicket } = change.fields;
       // The notes and the specification are not in a whole list, so there is nothing to lay them over.
       replace(shown, {
         ...todo,
@@ -57,6 +57,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
         ...(dueAt ? { dueAt: dueAt.to.trim() || null } : {}),
         ...(askedBy ? { askedBy: asker(shown, askedBy.to) } : {}),
         ...(source ? { source: origin(source.to) } : {}),
+        ...(needsTicket ? { needsTicket: needsTicket.to } : {}),
       });
       return;
     }
@@ -145,7 +146,7 @@ function givenFor(shown: ShownList['full'], assignee: TodoFull['assignee'], owne
 
 /** A todo made on this phone: at the bottom, in the inbox, under the id of the change until Hatch gives it a key. */
 function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'make' }>, owner: Owner | undefined): ShownTodo {
-  const { title, dueAt, assignee, askedBy, source } = change.fields;
+  const { title, dueAt, assignee, askedBy, source, needsTicket } = change.fields;
   const member = assignee && shown.members.find((one) => one.personId === assignee.id);
   return {
     key: change.id,
@@ -155,6 +156,7 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
     askedBy: askedBy ? asker(shown, askedBy) : null,
     source: source ? origin(source) : null,
     dueAt: dueAt?.trim() || null,
+    needsTicket: needsTicket === true,
     assignee: assignee ? { ...assignee, name: member?.name ?? '' } : null,
     given: givenFor(shown, assignee ? { ...assignee, name: member?.name ?? '' } : null, owner, change.madeAt),
     createdAt: iso(change.madeAt),

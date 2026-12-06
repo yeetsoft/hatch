@@ -115,6 +115,25 @@ describe('an edit', () => {
     expect(shown.open[1]).toMatchObject({ dueAt: null, askedBy: null, source: null });
   });
 
+  it('lays the needs-a-ticket flag over the todo, on and off', () => {
+    const on = laid({ kind: 'edit', todo: 'AAA-1', fields: { needsTicket: { to: true } } });
+    expect(on.open[1]).toMatchObject({ needsTicket: true });
+
+    const off = laid(
+      { kind: 'edit', todo: 'AAA-1', fields: { needsTicket: { to: true } } },
+      { kind: 'edit', todo: 'AAA-1', fields: { needsTicket: { to: false } } },
+    );
+    expect(off.open[1]).toMatchObject({ needsTicket: false });
+  });
+
+  it('lays a todo made here with the flag it was made with, false where it had none', () => {
+    const marked = laid({ kind: 'make', list: 'AAA', fields: { title: 'New', needsTicket: true } });
+    const plain = laid({ kind: 'make', list: 'AAA', fields: { title: 'New' } });
+
+    expect(marked.open.at(-1)).toMatchObject({ title: 'New', needsTicket: true });
+    expect(plain.open.at(-1)).toMatchObject({ title: 'New', needsTicket: false });
+  });
+
   it('keeps the title where the new one is blank', () => {
     expect(order(laid({ kind: 'edit', todo: 'AAA-1', fields: { title: { to: '  ' } } }))[1]).toBe('One');
   });
