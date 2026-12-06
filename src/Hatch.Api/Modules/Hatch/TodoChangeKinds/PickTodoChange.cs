@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
@@ -24,7 +25,7 @@ public sealed class PickTodoChange : ITodoChangeKind
     private const string Mine = "mine";
     private const string Theirs = "theirs";
 
-    private static readonly IReadOnlyList<TodoField> Rows = [.. TodoFields.Editable, TodoFields.State];
+    private static readonly IReadOnlyList<TodoField> Rows = [.. TodoFields.Editable, TodoFields.State, TodoFields.Assignee];
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private static readonly JsonElement JsonNull = JsonSerializer.SerializeToElement<object?>(null);
 
@@ -67,7 +68,14 @@ public sealed class PickTodoChange : ITodoChangeKind
 
         var seen = row.Was(held.Now ?? JsonNull);
         if (seen.Refusal is not null) return TodoChangeOutcome.Refuse(seen.Refusal);
-        var wanted = await row.To(held.Sent ?? JsonNull, actors, ct);
+
+        // A hand-off's Sent is the whole { "to", "note" }, not the bare value the other fields send - so only the
+        // "to" half of it is what the field's own To() reads as what is wanted.
+        var toInput = field == TodoFields.Assignee.Name && held.Sent is { ValueKind: JsonValueKind.Object } sentObject
+            && sentObject.TryGetProperty("to", out var toElement)
+                ? toElement
+                : held.Sent ?? JsonNull;
+        var wanted = await row.To(toInput, actors, ct);
         if (wanted.Refusal is not null) return TodoChangeOutcome.Refuse(wanted.Refusal);
 
         var there = row.Held(todo);
@@ -77,6 +85,8 @@ public sealed class PickTodoChange : ITodoChangeKind
                 var (by, at) = await TodoFields.LastChangeAsync(db, todo.Id, row.Kinds, ct);
                 return TodoChangeOutcome.Wrote(record.Key, [new HeldField(field!, held.Sent, TodoFields.Element(there.Shown), by, at)]);
             case FieldVerdict.Write:
+            // A hand-off already theirs is Same, not Write - and still has to run, so the note still arrives.
+            case FieldVerdict.Same when field == TodoFields.Assignee.Name:
                 var wrote = await WriteAsync(run, record.Key, field!, held.Sent, ct);
                 if (!wrote.IsWritten) return wrote;
                 break;
@@ -120,6 +130,22 @@ public sealed class PickTodoChange : ITodoChangeKind
             return ActionOutcome.From(answer, key, ActionOutcome.NoSuchTodo);
         }
 
+        if (field == TodoFields.Assignee.Name)
+        {
+            AssigneeRequest? to = null;
+            string? note = null;
+            if (sent is { ValueKind: JsonValueKind.Object } handoff)
+            {
+                if (handoff.TryGetProperty("to", out var toValue) && toValue.ValueKind == JsonValueKind.Object)
+                    to = toValue.Deserialize<AssigneeRequest>(Web);
+                if (handoff.TryGetProperty("note", out var noteValue) && noteValue.ValueKind == JsonValueKind.String)
+                    note = noteValue.GetString();
+            }
+
+            var answer = await run.Controller<TodosController>().PostTodoHandoff(key, new TodoHandoffRequest(to, note), ct);
+            return ActionOutcome.From(answer, key, ActionOutcome.NoSuchTodo);
+        }
+
         var patch = new JsonObject { [field] = sent is { } value ? JsonNode.Parse(value.GetRawText()) : null };
         if (!Fields.TryRead(JsonSerializer.SerializeToElement(patch), out IssuePatchRequest? request, out var problem))
             return TodoChangeOutcome.Refuse(problem!);
@@ -157,6 +183,7 @@ public sealed class PickTodoChange : ITodoChangeKind
         "askedBy" => "asked by",
         "source" => "source",
         "state" => "state",
+        "assignee" => "assignee",
         _ => field,
     };
 
@@ -173,6 +200,8 @@ public sealed class PickTodoChange : ITodoChangeKind
             case "askedBy":
                 var name = Text(v, "name");
                 return name ?? "nothing";
+            case "assignee":
+                return Text(v, "name") ?? "nobody";
             case "source":
                 var parts = new[] { Text(v, "kind"), Text(v, "name"), Quoted(v), Text(v, "link") }.OfType<string>().ToList();
                 return parts.Count == 0 ? "nothing" : string.Join(", ", parts);

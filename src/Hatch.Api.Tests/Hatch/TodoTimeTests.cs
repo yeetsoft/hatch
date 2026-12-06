@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
+using Microsoft.EntityFrameworkCore;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
@@ -279,7 +280,7 @@ public class TodoTimeTests
 
         var results = await Send(mary,
             Stretch(Guid.NewGuid(), "TODO-1", Now.AddMinutes(-5), 60),
-            Stretch(Guid.NewGuid(), "TODO-2", Now.AddMinutes(-5), 90));
+            Stretch(Guid.NewGuid(), "TODO-2", Now.AddMinutes(-20), 90));
 
         Assert.All(results, r => Assert.Equal("written", r.Outcome));
         Assert.Equal(2, (await w.TimesAsync()).Count);
@@ -411,5 +412,228 @@ public class TodoTimeTests
         var thread = JsonSerializer.Serialize(Value(await mary.Thread.GetEvents("TODO-1", default)));
         Assert.DoesNotContain("counted", thread, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(await w.CommentsAsync("TODO-1"));
+    }
+
+    // A minute counts once. The kept stretch in these is [T, T + 100 s).
+    private static readonly DateTimeOffset T = Now.AddHours(-1);
+
+    private static List<(DateTimeOffset Start, long Ran, long Counted)> Rows(IEnumerable<EfHatchTodoTime> times) =>
+        times.Select(t => (t.StartedAt, t.RanSeconds, t.CountedSeconds)).ToList();
+
+    private static async Task<(TodoWorld World, TodoSession Mary)> WithAKeptStretchAsync()
+    {
+        var (w, mary) = await WithATodoAsync();
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T, 100)), 100);
+        return (w, mary);
+    }
+
+    private static TodoChangeResult KeptOf(IReadOnlyList<TodoChangeResult> results, long seconds, string outcome = "written")
+    {
+        var only = Assert.Single(results);
+        Assert.True(only.Outcome == outcome, only.Reason);
+        Assert.Equal(seconds, only.KeptSeconds);
+        return only;
+    }
+
+    [Fact]
+    public async Task AStretchInsideKeptTime_KeepsNothing_AndIsStillWritten()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(20), 30)), 0);
+
+        Assert.Equal([(T, 100L, 100L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchOverTheSameTimeUnderAnotherChange_KeepsNothing()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T, 100)), 0);
+
+        Assert.Equal([(T, 100L, 100L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchBeforeAndIntoKeptTime_KeepsTheBeforePart_AsLongAsItCounted()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-50), 100)), 50);
+
+        Assert.Equal([(T, 100L, 100L), (T.AddSeconds(-50), 50L, 50L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchIntoKeptTimeAndPastIt_KeepsThePastPart()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(60), 100)), 60);
+
+        Assert.Equal([(T, 100L, 100L), (T.AddSeconds(100), 60L, 60L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchAroundKeptTime_IsKeptAsTwoRows()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-30), 200)), 100);
+
+        Assert.Equal(
+            [(T, 100L, 100L), (T.AddSeconds(-30), 30L, 30L), (T.AddSeconds(100), 70L, 70L)],
+            Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchAlreadyKept_IsNeverChangedByOneThatArrivesLater()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+        var first = Assert.Single(await w.TimesAsync());
+
+        await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-30), 200));
+
+        var kept = (await w.TimesAsync()).Single(t => t.Id == first.Id);
+        Assert.Equal((first.StartedAt, first.RanSeconds, first.CountedSeconds, first.ChangeId), (kept.StartedAt, kept.RanSeconds, kept.CountedSeconds, kept.ChangeId));
+    }
+
+    [Fact]
+    public async Task AnotherPersonsTime_IsNeverCutAgainstTheCallers_AndBothKeepTheSameHour()
+    {
+        var (w, _) = await WithAKeptStretchAsync();
+        await w.AddMemberAsync(w.Joe);
+        var joe = await w.OpenAsync(w.Joe);
+
+        KeptOf(await Send(joe, Stretch(Guid.NewGuid(), "TODO-1", T, 100)), 100);
+
+        var rows = await w.TimesAsync();
+        Assert.Equal([w.Mary.Id, w.Joe.Id], rows.Select(t => t.PersonId));
+        Assert.Equal([(T, 100L, 100L), (T, 100L, 100L)], Rows(rows));
+    }
+
+    [Fact]
+    public async Task TwoStretchesInOneQueue_TheFirstKeepsTheMinutes_InEitherOrder()
+    {
+        var (w, mary) = await WithATodoAsync();
+
+        var results = await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T, 100), Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-50), 100));
+
+        Assert.Equal([100L, 50L], results.Select(r => r.KeptSeconds));
+        Assert.Equal([(T, 100L, 100L), (T.AddSeconds(-50), 50L, 50L)], Rows(await w.TimesAsync()));
+
+        var reverse = await TodoWorld.NewAsync();
+        var maryAgain = await reverse.OpenAsync(reverse.Mary);
+        await AddTodoAsync(maryAgain, "Sweep");
+
+        results = await Send(maryAgain, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-50), 100), Stretch(Guid.NewGuid(), "TODO-1", T, 100));
+
+        Assert.Equal([100L, 50L], results.Select(r => r.KeptSeconds));
+        Assert.Equal([(T.AddSeconds(-50), 100L, 100L), (T.AddSeconds(50), 50L, 50L)], Rows(await reverse.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchOverTimeKeptOnATodoInAListThePersonHasLeft_StillKeepsNothingOfIt()
+    {
+        var (w, _) = await WithATodoAsync();
+        await w.AddListAsync("CHORES", w.Mary);
+        var chores = await w.OpenAsync(w.Mary);
+        Assert.IsType<CreatedResult>((await chores.Lists.AddTodo("CHORES", new TodoCreateRequest("Mop", null, null, null), default)).Result);
+        // The list's own todo is CHORES-1; the first list's is TODO-1.
+        Assert.Equal("CHORES-1", Assert.Single(await Send(chores, Stretch(Guid.NewGuid(), "CHORES-1", T, 100))).Key);
+
+        await using (var db = new HatchContext(w.Options))
+        {
+            var chore = await db.Projects.IgnoreQueryFilters().SingleAsync(p => p.Key == "CHORES");
+            db.ProjectMembers.RemoveRange(db.ProjectMembers.Where(m => m.ProjectId == chore.Id && m.PersonId == w.Mary.Id));
+            await db.SaveChangesAsync();
+        }
+
+        var after = await w.OpenAsync(w.Mary);
+        KeptOf(await Send(after, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-20), 60)), 20);
+
+        var rows = await w.TimesAsync();
+        Assert.Equal([(T, 100L, 100L), (T.AddSeconds(-20), 20L, 20L)], Rows(rows));
+        Assert.NotEqual(rows[0].IssueId, rows[1].IssueId);
+    }
+
+    [Fact]
+    public async Task APieceUnderTenSeconds_IsNotKept_AndTheRestOfTheStretchIs()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-5), 200)), 95);
+
+        Assert.Equal([(T, 100L, 100L), (T.AddSeconds(100), 95L, 95L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AWholeStretchUnderTenSeconds_KeepsNothing_AndTenSecondsKeepsAll()
+    {
+        var (w, mary) = await WithATodoAsync();
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T, 9)), 0);
+        Assert.Empty(await w.TimesAsync());
+
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T, 10)), 10);
+        Assert.Equal([(T, 10L, 10L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AShortenedStretch_CoversOnlyWhatItCounted()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+
+        // Ran past the start of kept time, counted only the part before it.
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-100), 200, 50)), 50);
+        // Counted only a part wholly inside kept time.
+        KeptOf(await Send(mary, Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(50), 200, 30)), 0);
+
+        Assert.Equal([(T, 100L, 100L), (T.AddSeconds(-100), 200L, 50L)], Rows(await w.TimesAsync()));
+    }
+
+    [Fact]
+    public async Task AStretchCutInTwo_SentAgain_IsAlreadyWrittenWithTheSameKeptSeconds_AndAddsNoRow()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+        var around = Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(-30), 200);
+        KeptOf(await Send(mary, around), 100);
+
+        var again = KeptOf(await Send(mary, around), 100, "already_written");
+
+        Assert.Equal("TODO-1", again.Key);
+        Assert.Equal(3, (await w.TimesAsync()).Count);
+    }
+
+    [Fact]
+    public async Task AFullyCoveredStretch_SentAgain_IsAlreadyWrittenWithZeroKept()
+    {
+        var (w, mary) = await WithAKeptStretchAsync();
+        var inside = Stretch(Guid.NewGuid(), "TODO-1", T.AddSeconds(20), 30);
+        KeptOf(await Send(mary, inside), 0);
+
+        KeptOf(await Send(mary, inside), 0, "already_written");
+
+        Assert.Single(await w.TimesAsync());
+    }
+
+    [SkippableFact]
+    public async Task TwoStretchesOverTheSameMinutesFromTwoSessionsAtOnce_KeepThoseMinutesOnce()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - this goes through a real Postgres. Run `make test-api-db`.");
+        var w = await TodoWorld.NewAsync(await HatchDatabase.PrepareAsync());
+        var first = await w.OpenAsync(w.Mary);
+        await AddTodoAsync(first, "Sweep");
+        var second = await w.OpenAsync(w.Mary);
+
+        var sent = await Task.WhenAll(
+            TodoChangesControllerTests.Send(first.Changes, Stretch(Guid.NewGuid(), "TODO-1", T, 300)),
+            TodoChangesControllerTests.Send(second.Changes, Stretch(Guid.NewGuid(), "TODO-1", T, 300)));
+
+        Assert.All(sent.Select(Assert.Single), r => Assert.Equal("written", r.Outcome));
+        Assert.Equal([0L, 300L], sent.Select(s => s[0].KeptSeconds ?? -1).Order());
+        var row = Assert.Single(await w.TimesAsync());
+        Assert.Equal((T, 300L, 300L), (row.StartedAt, row.RanSeconds, row.CountedSeconds));
     }
 }

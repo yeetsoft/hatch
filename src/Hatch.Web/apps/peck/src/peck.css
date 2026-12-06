@@ -25,6 +25,9 @@
   --accent-wash: #ffe4d6;
   --accent-text: #b23a0c;
   --masthead: #ff5a1f;
+  /* What a screen's main button is painted: the accent and its ink, except in orange, where it is ink and light. */
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
 
   --heading: 'Bricolage Grotesque Variable', system-ui, sans-serif;
   --mono-label: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -45,14 +48,62 @@
     --masthead: #1e1b17;
     /* Light's masthead has no rule, so only dark has one to name. */
     --masthead-rule: #ff6a33;
+    --primary: var(--accent);
+    --on-primary: var(--on-accent);
   }
 }
 
-/* Peck's dark tokens for a screen that is dark whatever the device says, named
-   by `data-look` (HA-3034). Focus carries it on its own root and, while it is
-   open, on the page's root, so the body behind it and the overscroll are dark
-   too. The values are the dark block's, held equal by tokens.test.ts; later looks
-   (day, orange) are blocks of their own beside this one. */
+/* Focus's looks (HA-3034, HA-3037): token blocks for a screen that wears one
+   whatever the device says, named by `data-look`. Focus carries it on its own
+   root and, while it is open, on the page's root, so the body behind it and the
+   overscroll wear it too. Night is the dark block's tokens and day the light
+   block's, each held equal by tokens.test.ts. Orange is its own: the accent
+   behind everything with ink on it. Muted is ink there, since the table's muted
+   fails on orange, so muted lines are told apart by size. `#e8531c`, the card,
+   is the one colour outside HA-2993's table. All three follow the dark block, so
+   they win on specificity ties. */
+[data-look='day'] {
+  color-scheme: light;
+
+  --background: #faf7f2;
+  --card: #fffdf9;
+  --ink: #14120f;
+  --muted: #635d54;
+  --rule: #e3dcd0;
+  --strong-rule: #d2c9b9;
+  --accent: #ff5a1f;
+  --on-accent: #14120f;
+  --accent-wash: #ffe4d6;
+  --accent-text: #b23a0c;
+  --masthead: #ff5a1f;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+
+  background: var(--background);
+  color: var(--ink);
+}
+
+[data-look='orange'] {
+  color-scheme: light;
+
+  --background: #ff5a1f;
+  --card: #e8531c;
+  --ink: #14120f;
+  --muted: #14120f;
+  --rule: #14120f;
+  --strong-rule: #14120f;
+  --accent: #ff5a1f;
+  --on-accent: #14120f;
+  --accent-wash: #e8531c;
+  --accent-text: #14120f;
+  --masthead: #ff5a1f;
+  --primary: #14120f;
+  --on-primary: #faf7f2;
+
+  background: var(--background);
+  color: var(--ink);
+}
+
 [data-look='night'] {
   color-scheme: dark;
 
@@ -68,6 +119,8 @@
   --accent-text: #ff7a45;
   --masthead: #1e1b17;
   --masthead-rule: #ff6a33;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
 
   /* `body` reads the root's tokens, so a screen that sets the look sets its own paint. */
   background: var(--background);
@@ -2273,6 +2326,59 @@ a.peck-ticket-card-key {
   outline-offset: -3px;
 }
 
+/* The menu's button sits in the bar's right-hand cell: three dots in a 44px target. */
+.peck-focus-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.peck-focus-more:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+/* The looks: a radio and its name, each row a thumb tall. */
+.peck-focus-looks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.peck-focus-looks legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.peck-focus-look {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-focus-look input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.peck-focus-look input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .peck-focus-word {
   margin: 0;
   font-family: var(--mono-label);
@@ -2375,6 +2481,12 @@ a.peck-ticket-card-key {
   resize: none;
 }
 
+/* The browser fades a placeholder to a grey that fails on orange: it is the muted token, whole. */
+.peck-focus-log-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .peck-focus-log-input:focus-visible {
   outline: 3px solid var(--accent-text);
   outline-offset: 2px;
@@ -2403,7 +2515,8 @@ a.peck-ticket-card-key {
 
 .peck-focus-log-button:disabled,
 .peck-focus-way:disabled {
-  opacity: 0.5;
+  /* Off is a dashed border, not a fade, so the text keeps its contrast in every look. */
+  border-style: dashed;
   cursor: default;
 }
 

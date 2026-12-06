@@ -77,7 +77,7 @@ public class ListFullReadTests
         Assert.Equal(("Theo", (Guid?)null), (placedFull.AskedBy!.Name, placedFull.AskedBy.PersonId));
         Assert.Equal((ActorKind.Person, w.Joe.Id), (placedFull.Assignee!.Kind, placedFull.Assignee.Id));
         Assert.Equal("a note", Assert.Single(placedFull.Comments).Body);
-        Assert.Equal(new TodoTicketDto(filed.Key, filed.Title, "Doing", false, false, 2, 3), Assert.Single(placedFull.Tickets));
+        Assert.Equal(new TodoTicketDto(filed.Key, filed.Title, "Doing", false, false, 2, 3, true), Assert.Single(placedFull.Tickets));
 
         Assert.Equal([closedDropped.Key, closedDone.Key], dto.Closed.Select(c => c.Key).ToList());
 
@@ -230,8 +230,8 @@ public class ListFullReadTests
 
         var dto = Ok(await mary.Lists.GetListFull("TODO", default));
 
-        Assert.Equal([new TodoTicketDto(fromTicket.Key, "Filed into", "Doing", false, false, 2, 3)], Of(dto, one));
-        Assert.Equal([new TodoTicketDto(fromTodo.Key, "Filed from", "Doing", false, false, 2, 3)], Of(dto, two));
+        Assert.Equal([new TodoTicketDto(fromTicket.Key, "Filed into", "Doing", false, false, 2, 3, true)], Of(dto, one));
+        Assert.Equal([new TodoTicketDto(fromTodo.Key, "Filed from", "Doing", false, false, 2, 3, true)], Of(dto, two));
         Assert.Equal([new TodoTicketDto(waited.Key, "Waited on", "Doing", false, true, 2, 3)], Of(dto, three));
     }
 
@@ -249,7 +249,69 @@ public class ListFullReadTests
 
         var dto = Ok(await mary.Lists.GetListFull("TODO", default));
 
-        Assert.Equal([new TodoTicketDto(ticket.Key, "Both", "Doing", false, true, 2, 3)], Of(dto, todo));
+        Assert.Equal([new TodoTicketDto(ticket.Key, "Both", "Doing", false, true, 2, 3, true)], Of(dto, todo));
+    }
+
+    [Fact]
+    public async Task ATicket_SaysWhetherItIsLinkedApartFromAWait()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var waitOnly = await TicketAsync(w, mary, "Only waited on", w.Doing);
+        var filedFrom = await TicketAsync(w, mary, "Filed from", w.Doing);
+        var both = await TicketAsync(w, mary, "Both", w.Doing);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        await WaitAsync(w, todo, waitOnly.Key);
+        await FiledFromTodoAsync(w, todo, filedFrom.Key);
+        await WaitAsync(w, todo, both.Key);
+        await FiledFromTodoAsync(w, todo, both.Key);
+
+        var named = Of(Ok(await mary.Lists.GetListFull("TODO", default)), todo).ToDictionary(t => t.Key);
+
+        Assert.Equal(3, named.Count);
+        Assert.Equal((true, false), (named[waitOnly.Key].Waits, named[waitOnly.Key].Linked));
+        Assert.Equal((false, true), (named[filedFrom.Key].Waits, named[filedFrom.Key].Linked));
+        Assert.Equal((true, true), (named[both.Key].Waits, named[both.Key].Linked));
+    }
+
+    [Fact]
+    public async Task AWaitOnAHiddenTicket_IsNotLinked_EvenWhereTheTodoWasFiledFromIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        var hidden = await AddHiddenTicketAsync(w, 1, "Secret", w.Done);
+        await WaitAsync(w, todo, hidden.Key);
+        await EditFiledFromAsync(w, todo, hidden.Id);
+        mary.Scope.Current = OnlyTheBoard(w);
+
+        var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal([new TodoTicketDto("", "", "", true, true, 0, 0, false)], Of(dto, todo));
+    }
+
+    [Fact]
+    public async Task FilingTheTicketFromTheTodo_MovesTheMark_WithTheWaitUnchanged()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var ticket = await TicketAsync(w, mary, "Follow up", w.Doing);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        await WaitAsync(w, todo, ticket.Key);
+        var waitOnly = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        // The wait stays and no updated time moves (the test row edit writes none), so only the flag can move the mark.
+        await FiledFromTodoAsync(w, todo, ticket.Key);
+        var linked = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        var before = Assert.Single(Of(waitOnly, todo));
+        var after = Assert.Single(Of(linked, todo));
+        Assert.Equal((true, false), (before.Waits, before.Linked));
+        Assert.Equal((true, true), (after.Waits, after.Linked));
+        Assert.NotEqual(waitOnly.Mark, linked.Mark);
     }
 
     [Fact]
@@ -337,7 +399,7 @@ public class ListFullReadTests
         var closed = Assert.Single(Ok(await mary.Lists.GetListFull("TODO", default)).Closed);
 
         Assert.Equal(
-            [new TodoTicketDto(ticket.Key, "Follow up", "Doing", false, false, 2, 3), new TodoTicketDto(waited.Key, "Waited on", "Done", true, true, 3, 3)],
+            [new TodoTicketDto(ticket.Key, "Follow up", "Doing", false, false, 2, 3, true), new TodoTicketDto(waited.Key, "Waited on", "Done", true, true, 3, 3)],
             closed.Tickets);
     }
 

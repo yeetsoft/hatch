@@ -574,6 +574,16 @@ public record StatusRunnerTagsWriteRequest(IReadOnlyList<string> Tags);
 public record AssigneeDto(string Kind, Guid Id, string Name);
 
 /// <summary>
+/// How a todo reached whoever has it: who gave it, when, and the comment that
+/// carried the note, if any. Null wherever nobody gave it - there is no
+/// assignee to have been given it to, or the giver no longer resolves.
+/// </summary>
+/// <param name="By">The giver, in the shape an assignee is - see <see cref="AssigneeDto"/>.</param>
+/// <param name="At">When it was given.</param>
+/// <param name="CommentId">The note's own comment, or null where there was none.</param>
+public record GivenDto(AssigneeDto By, DateTimeOffset At, long? CommentId);
+
+/// <summary>
 /// One contributor to an issue's effective runner tags - the project's own,
 /// or one ancestor's own - see <see cref="RunnerTagSourceKinds"/>.
 /// </summary>
@@ -837,7 +847,8 @@ public record IssueCardDto(
     bool Aged = false,
     string? State = null,
     DateTimeOffset? InboxAt = null,
-    bool Today = false)
+    bool Today = false,
+    GivenDto? Given = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1293,6 +1304,7 @@ public record IssueDto(
     AskedByDto? AskedBy = null,
     SourceDto? Source = null,
     DateTimeOffset? InboxAt = null,
+    GivenDto? Given = null,
     bool? NeedsTicket = null)
 {
     // A default parameter value must be a compile-time constant, so the
@@ -1957,7 +1969,10 @@ public record TodoTodayDto(string? TodayAfterKey);
 /// <summary>
 /// A board ticket a todo names, as <c>GET /lists/{key}/full</c> answers each entry of
 /// <see cref="TodoFullDto.Tickets"/>. A todo names a ticket it was filed from, a ticket filed from it, or a
-/// ticket it waits on; <paramref name="Waits"/> is true where it waits on it. <paramref name="Landed"/> is true
+/// ticket it waits on; <paramref name="Waits"/> is true where it waits on it. <paramref name="Linked"/> is true
+/// where the todo was filed from the ticket or the ticket was filed from the todo, and false where the wait is the
+/// only link, so a reader can keep the ticket after the wait ends. A ticket both waited on and filed from reads
+/// both true, once. A wait on a ticket of a board the caller cannot see reads <c>Linked</c> false. <paramref name="Landed"/> is true
 /// where the ticket stands in a terminal or a deferred column. Where the todo waits on a ticket of a board the
 /// caller cannot see, <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Column"/> are empty
 /// and the other two still say what is true.
@@ -1968,7 +1983,7 @@ public record TodoTodayDto(string? TodayAfterKey);
 /// <c>Place == 0</c> with <paramref name="Places"/> still set, which a reader takes as shelved. A ticket the caller
 /// cannot see reports <c>0</c> and <c>0</c>, so there is nothing to draw.</para>
 /// </summary>
-public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0);
+public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0, bool Linked = false);
 
 /// <summary>
 /// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of
@@ -1981,7 +1996,15 @@ public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
     IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
-    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, bool NeedsTicket = false);
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false);
+
+/// <summary>
+/// Hands a todo to another member of its list, with an optional note - <c>POST /api/todos/{key}/handoff</c>.
+/// <paramref name="To"/> is a person on the list, never the caller and never a key. The note, where
+/// there is one, is added as a plain comment. Where the todo is already <paramref name="To"/>'s, only
+/// the note is written.
+/// </summary>
+public record TodoHandoffRequest(AssigneeRequest? To, string? Note);
 
 /// <summary>
 /// One person's share of a todo's time, in whole seconds that counted. <paramref name="Name"/> is null where the person is gone.
@@ -2033,7 +2056,8 @@ public record TodoChangeResult(
     string Outcome,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Key = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeldField>? Held = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeldField>? Held = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? KeptSeconds = null);
 
 /// <summary>
 /// One field of a todo that a change did not write, because it no longer held what the sender last saw. <paramref name="Field"/> is
