@@ -477,6 +477,8 @@ keyboard.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
+- **Split**, for an open todo only. See [Split a todo](#split-a-todo) below. It is
+  left out of the menu for a todo that is done or dropped, not shown off.
 - **Hand off**, for an open todo in a list with somebody else in it. See
   [Hand off](#hand-off) below.
 
@@ -495,6 +497,46 @@ An address naming a todo that does not exist, or that is on a list you are
 not in, says so in a sentence and links back to your lists.
 
 **Focus**, beside the egg, opens [Focus on that todo](#focus-on-one-todo).
+
+### Split a todo
+
+**Split** turns one todo into two. It is in **More** on the todo's page, after
+**Drop** and before **Copy link**, and in the row of ways out in
+[Focus](#focus-on-one-todo). It opens a sheet titled **Split this todo**, with two
+boxes: **First**, which holds the todo's title, and **Second**, which is empty.
+
+- **Split** is off until both boxes say something. A title is one line, and at most
+  300 characters, as in the capture bar; a longer one leaves **Split** off and says
+  so under the box.
+- Enter in **Second** splits.
+- Change **First** to rename the todo as you split it. Left as it was, the todo's
+  title is not touched.
+
+Pressing it shuts the sheet and the second todo shows at once, right below the
+first, on the same side of the line.
+
+The two are peers. **What the second keeps** from the first: who asked, where it
+came from, the due date and who does it, and its place in the rank. A line you
+had drawn under the first now sits under the second, so the second is not carried
+above it. **What stays with the first**: its comments, its time, its notes and the
+ticket it is linked to. The second starts with none of those.
+
+Each todo's trail says it: the first says it was split in two, making the second,
+and the second says it was split off the first. A todo made on the phone and not
+yet sent has no trail until Hatch has sent it.
+
+It works with no signal. The second is made through
+[the queue of changes](#what-peck-keeps-of-your-changes), and the rename waits
+behind it. Where the first was made on the phone and not yet sent, the second
+waits for it. A clash over the rename holds the rename and never the second todo.
+
+From a todo's page you stay on the page. In [Focus](#focus-on-one-todo) the screen
+stays on the first todo, the address does not change, and the second is the next
+todo, so **Done** on the first opens it.
+
+The sheet works by keyboard, keeps the focus inside while it is open, and gives it
+back to the button you pressed when it shuts. Every control is at least 44 pixels
+tall. It holds at 390 pixels wide, in light and in dark, and in Focus's three looks.
 
 ### Hand off
 
@@ -570,7 +612,7 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, **Copy link**, and
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Split** for an open todo, **Copy link**, and
 **Hand off** where the list has somebody else in it. A way out added to the list
 shows in both. The row takes no room where the
 list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
@@ -590,6 +632,10 @@ address for the next todo's, so the history does not grow and **Close** still
 returns to where you came from. With no next, Focus closes to the list, and the
 list says in one line, at the top of the page, how many todos were done in Focus and how
 many are left above the line.
+
+**Split** opens the [split sheet](#split-a-todo). Focus stays on this todo and the
+second one is the next, so nothing else moves: the address, your note and the
+todos you passed are as they were.
 
 **Hand off** opens the [hand-off sheet](#hand-off). Once you press its button the
 todo is the other person's, so Focus moves on to the next one, the same as after
