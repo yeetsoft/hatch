@@ -55,8 +55,8 @@ sections, **Before the line** and **Next**, each labelled with its count. A
 todo in the inbox, one done and one dropped are never rows: only a placed,
 open todo is. Between the sections is a dashed rule in the accent colour,
 reading **Today's line** - under the todo your line sits under, or at the top
-where it has none. Rows drag, the line does not yet (HA-3026): see
-[Rank a todo](#rank-a-todo).
+where it has none. The line drags the same way a row does: see
+[Drag the line](#drag-the-line).
 
 A row shows the egg, which is a checkbox (see [Tick a todo off](#tick-a-todo-off)), the title, who asked (an avatar and their name,
 where somebody is named), a mark for where the ask came from - a meeting,
@@ -192,6 +192,17 @@ any other change (see [what Peck keeps of your
 changes](#what-peck-keeps-of-your-changes)). A move is said by the todos the
 row now sits between, never by a number, so it lands where you put it among the
 todos still there, and never clashes with somebody else's.
+
+### Drag the line
+
+Today's line drags by the same finger, mouse and keyboard gestures as a row
+(see above). A drop writes only the line - never a todo - through the same
+queue as everything else, and it can stand above every row, so nothing is
+today, or below every row, so everything is.
+
+It never clashes: the line is yours alone, so dragging it never asks you
+anything, even where you moved it from another phone a moment before. The
+last move, from whichever phone, is the one Hatch keeps.
 
 ### Focus
 

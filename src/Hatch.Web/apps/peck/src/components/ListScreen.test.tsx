@@ -95,7 +95,7 @@ describe('<ListBody> in rank order', () => {
   it('draws the line among the rows as an item of the same order, in the order the shape gives', () => {
     const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A'), todo('B')], next: [todo('C')], toGo: 2 })} now={now} listKey="AAA" />);
 
-    expect(rows(markup)).toEqual(['A', 'B', 'C']);
+    expect(rows(markup)).toEqual(['A', 'B', LINE_ID, 'C']);
     expect(markup.indexOf('data-todo="B"')).toBeLessThan(markup.indexOf('Today’s line'));
   });
 
@@ -104,7 +104,7 @@ describe('<ListBody> in rank order', () => {
       <ListBody shape={shape({ before: [todo('A'), todo('B')], next: [todo('C')], toGo: 2 })} now={now} listKey="AAA" order={['B', LINE_ID, 'A', 'C']} />,
     );
 
-    expect(rows(markup)).toEqual(['B', 'A', 'C']);
+    expect(rows(markup)).toEqual(['B', LINE_ID, 'A', 'C']);
     expect(markup.indexOf('data-todo="B"')).toBeLessThan(markup.indexOf('Today’s line'));
     expect(markup.indexOf('Today’s line')).toBeLessThan(markup.indexOf('data-todo="A"'));
     expect(markup).toContain('<span>Before the line</span><span class="peck-count">1</span>');
@@ -113,10 +113,11 @@ describe('<ListBody> in rank order', () => {
 
   it('lets a row be reached and lifted from the keyboard, as a list item still', () => {
     const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />);
+    const row = markup.slice(markup.indexOf('<li'), markup.indexOf('</li>'));
 
-    expect(markup).toContain('tabindex="0"');
-    expect(markup).toContain('aria-roledescription="sortable"');
-    expect(markup).not.toContain('role="button"');
+    expect(row).toContain('tabindex="0"');
+    expect(row).toContain('aria-roledescription="sortable"');
+    expect(row).not.toContain('role="button"');
   });
 });
 
