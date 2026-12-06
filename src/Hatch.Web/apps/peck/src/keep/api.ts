@@ -20,6 +20,17 @@ export type PostResult<T> =
   /** No answer, a `5xx`, no `Hatch-Revision`, another status, or a body that cannot be read. */
   | { kind: 'failed' };
 
+export type SendResult<T> =
+  | { kind: 'ok'; body: T }
+  /** `400`, `403` or `409`: Hatch said no, in a sentence of its own. */
+  | { kind: 'refused'; status: number; sentence: string }
+  /** `401`, or a `403` the person waiting for approval reads the same way. */
+  | { kind: 'unauthorized' }
+  /** No answer, or one without `Hatch-Revision`: a Wi-Fi sign-in page in the way. */
+  | { kind: 'no-signal' }
+  /** Hatch answered, with a `5xx`, a `404`, another status, or a body that cannot be read. */
+  | { kind: 'failed' };
+
 /** What a `400` is answered with where Hatch gives no sentence of its own. */
 export const NO_SENTENCE = 'Hatch could not read this change';
 
@@ -88,6 +99,37 @@ export function createApi(fetch: typeof globalThis.fetch) {
   }
 
   /**
+   * A call that is made when the person asks and never queued, whose refusals
+   * carry the sentence Hatch gave: a list's key taken, an owner's alone. A 403
+   * saying `pending_approval` is the person's sign-in, not a refusal to read out.
+   */
+  async function send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<SendResult<T>> {
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method,
+        credentials: 'same-origin',
+        headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      return { kind: 'no-signal' };
+    }
+
+    if (!response.headers.has(REVISION)) return { kind: 'no-signal' };
+    if (response.status === 401) return { kind: 'unauthorized' };
+    if (response.status === 400 || response.status === 403 || response.status === 409) {
+      const sentence = await readSentence(response);
+      if (response.status === 403 && isPendingApproval(sentence)) return { kind: 'unauthorized' };
+      return { kind: 'refused', status: response.status, sentence };
+    }
+    if (!response.ok) return { kind: 'failed' };
+
+    const read = await readJson<T>(response);
+    return read.ok && read.value !== null ? { kind: 'ok', body: read.value } : { kind: 'failed' };
+  }
+
+  /**
    * Signs this device out of Hatch. Any answer that carries `Hatch-Revision`
    * counts as done, a 401 included: Hatch already agrees there is no grant,
    * so that is nothing new. Only a dropped call or one lacking the header -
@@ -117,7 +159,7 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return { kind: 'ok', owner: { kind: me.body.kind, name: me.body.name } };
   }
 
-  return { call, post, signOut, readOwner };
+  return { call, post, send, signOut, readOwner };
 }
 
 export type Api = ReturnType<typeof createApi>;
@@ -148,4 +190,14 @@ async function readSentence(response: Response): Promise<string> {
     // Not JSON: the text itself is the sentence.
   }
   return text.trim() || NO_SENTENCE;
+}
+
+/** The 403 of a person Hatch has not yet approved says so in JSON; a refusal of a list's owner is a sentence. */
+function isPendingApproval(sentence: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(sentence);
+    return typeof parsed === 'object' && parsed !== null && (parsed as { error?: unknown }).error === 'pending_approval';
+  } catch {
+    return false;
+  }
 }

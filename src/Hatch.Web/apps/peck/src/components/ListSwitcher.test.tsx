@@ -15,7 +15,8 @@ describe('<ListSwitcher>', () => {
     expect(markup).toContain('<svg');
   });
 
-  it('draws no sheet until pressed', () => {
+  it('draws no sheet until pressed, and so no New list either', () => {
     expect(markup).not.toContain('<dialog');
+    expect(markup).not.toContain('New list');
   });
 });

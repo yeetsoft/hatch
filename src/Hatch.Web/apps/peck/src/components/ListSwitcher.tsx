@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ShownList } from '../keep';
 import { shapeList } from '../lib/listShape';
 import { byName } from '../lib/opening';
+import { useFocusBack } from '../lib/useFocusBack';
+import { NewListSheet } from './NewListSheet';
 import { Sheet } from './Sheet';
 
-/** The name of the open list, as a button with a chevron, and the sheet of every list the person is in. */
+/**
+ * The name of the open list, as a button with a chevron, the sheet of every list the person is in, and at its
+ * foot "New list", which takes the sheet's place with the form that makes one.
+ */
 export function ListSwitcher({ name, currentKey, lists, now }: { name: string; currentKey: string; lists: readonly ShownList[]; now: Date }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'lists' | 'new' | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
 
   // As `AvatarButton` does: Escape hands the focus back by itself, a tap outside and Close do not.
-  useEffect(() => {
-    if (wasOpen.current && !open) button.current?.focus();
-    wasOpen.current = open;
-  }, [open]);
+  useFocusBack(open !== null, button);
 
   return (
     <>
@@ -22,17 +23,17 @@ export function ListSwitcher({ name, currentKey, lists, now }: { name: string; c
         ref={button}
         type="button"
         className="peck-list-switcher"
-        aria-expanded={open}
+        aria-expanded={open === 'lists'}
         aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen('lists')}
       >
         <span className="peck-list-switcher-name">{name}</span>
         <svg className="peck-list-switcher-chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
           <path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      {open && (
-        <Sheet title="Your lists" onClose={() => setOpen(false)}>
+      {open === 'lists' && (
+        <Sheet title="Your lists" onClose={() => setOpen(null)}>
           <ul className="peck-switcher-lists">
             {byName(lists).map((list) => {
               const current = list.key === currentKey;
@@ -49,8 +50,14 @@ export function ListSwitcher({ name, currentKey, lists, now }: { name: string; c
               );
             })}
           </ul>
+          <div className="peck-sheet-actions">
+            <button type="button" className="peck-sheet-choice" onClick={() => setOpen('new')}>
+              New list
+            </button>
+          </div>
         </Sheet>
       )}
+      {open === 'new' && <NewListSheet onClose={() => setOpen(null)} />}
     </>
   );
 }

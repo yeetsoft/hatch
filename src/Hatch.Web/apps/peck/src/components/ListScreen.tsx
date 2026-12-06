@@ -207,7 +207,9 @@ export function ListScreen({ listKey }: { listKey: string }) {
           <h1>Today</h1>
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
         </div>
-        {state.kind === 'found' && <ListPeople members={state.list.full.members} ownerName={ownerName} />}
+        {state.kind === 'found' && (
+          <ListPeople listKey={state.list.full.key} members={state.list.full.members} ownerName={ownerName} isOwner={state.list.myRole === 'owner'} />
+        )}
       </header>
       <StatusStrip />
       <main className="peck-page peck-list-page">
