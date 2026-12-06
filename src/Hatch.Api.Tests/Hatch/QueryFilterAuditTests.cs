@@ -286,6 +286,11 @@ public class QueryFilterAuditTests
             "Whether a column still holds an issue of a list, which the filter hides from a caller whose scope does not name the list: a delete would then reach the foreign key and answer a 500. List: it counts a list's issues and names none, so what leaves is a number in the refusal."),
         ["StatusesController.PatchStatus"] = (1, ListRule.Reads,
             "The issues of a list standing in a column that is ticked or unticked as done, so a list's issue closes and reopens with its column whichever caller makes the change. List: it reads the list's issues to set their closing time and returns none; they are never announced or filed for."),
+        ["TimeTodoChange.ApplyAsync"] = (2, ListRule.Reads,
+            "The caller's own kept stretches of time, on any todo, so a minute is kept once. A stretch kept on a todo of a list the "
+            + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "
+            + "are narrowed to the caller's own person id and select only a start and a counted length. "
+            + "List: it reads the caller's own stretches in a list's todos for their times and returns none; what leaves is a number of seconds kept."),
     };
 
     private static readonly Regex Call = new(@"\.IgnoreQueryFilters\(", RegexOptions.Compiled);
