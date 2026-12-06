@@ -16,7 +16,8 @@ export const NO_LINK_WORDS = 'Not sent yet, so it has no link';
 export type TodoAction = {
   id: string;
   label: string;
-  run: () => void;
+  /** `opener` is the control that was pressed, for an action that opens a sheet and gives the focus back to it when it shuts. */
+  run: (opener?: HTMLElement | null) => void;
   /** Present when the action is off for this todo: the reason, shown beside it. */
   disabledWhy?: string;
   /** The sheet stays open after it runs: the action says something back, as Copy link does. */
@@ -28,9 +29,27 @@ export type TodoAction = {
 /**
  * The list for one todo, in the order it is shown: Drop for an open todo, Reopen
  * for a done or a dropped one, then Copy link, off with its reason for a todo with
- * no key yet. Pure, so what is offered can be read without drawing either screen.
+ * no key yet, then Hand off, for an open todo in a list with somebody else in it
+ * and left out otherwise. Pure, so what is offered can be read without drawing either screen.
  */
-export function todoActions({ todo, copied, drop, reopen, copy }: { todo: ShownTodo; copied: boolean; drop: () => void; reopen: () => void; copy: () => void }): TodoAction[] {
+export function todoActions({
+  todo,
+  copied,
+  drop,
+  reopen,
+  copy,
+  canHandOff = false,
+  handOff = () => {},
+}: {
+  todo: ShownTodo;
+  copied: boolean;
+  drop: () => void;
+  reopen: () => void;
+  copy: () => void;
+  /** Somebody besides the person is on the list, so there is someone to hand the todo to. */
+  canHandOff?: boolean;
+  handOff?: (opener?: HTMLElement | null) => void;
+}): TodoAction[] {
   return [
     todo.state === 'open' ? { id: 'drop', label: 'Drop', run: drop } : { id: 'reopen', label: 'Reopen', run: reopen },
     {
@@ -41,6 +60,8 @@ export function todoActions({ todo, copied, drop, reopen, copy }: { todo: ShownT
       announce: copied ? 'Link copied' : undefined,
       disabledWhy: todo.madeHere === true ? NO_LINK_WORDS : undefined,
     },
+    // Only an open todo can be handed over: the server refuses a closed one, so it is left out, not disabled.
+    ...(todo.state === 'open' && canHandOff ? [{ id: 'hand-off', label: 'Hand off', run: handOff }] : []),
   ];
 }
 
@@ -49,7 +70,21 @@ export function todoActions({ todo, copied, drop, reopen, copy }: { todo: ShownT
  * made through `closing` and Copy link holding its own **Copied** for a moment.
  * The one place a later way out is added. Empty while there is no todo yet.
  */
-export function useTodoActions({ todo, list, closing }: { todo: ShownTodo | undefined; list: string; closing: Pick<Closing, 'drop' | 'reopen'> }): TodoAction[] {
+export function useTodoActions({
+  todo,
+  list,
+  closing,
+  canHandOff = false,
+  onHandOff,
+}: {
+  todo: ShownTodo | undefined;
+  list: string;
+  closing: Pick<Closing, 'drop' | 'reopen'>;
+  /** Somebody besides the person is on the list. */
+  canHandOff?: boolean;
+  /** Opens the hand-off sheet; `opener` is the control pressed. */
+  onHandOff?: (opener?: HTMLElement | null) => void;
+}): TodoAction[] {
   const [copied, setCopied] = useState(false);
 
   // **Copied** lasts a moment.
@@ -76,5 +111,7 @@ export function useTodoActions({ todo, list, closing }: { todo: ShownTodo | unde
     drop: () => closing.drop(todo.key),
     reopen: () => closing.reopen(todo.key),
     copy: () => void copy(),
+    canHandOff: canHandOff && onHandOff !== undefined,
+    handOff: onHandOff,
   });
 }
