@@ -1,6 +1,6 @@
 import type { Aside, QueuedChange } from './changes';
 import type { Stretch } from './stretch';
-import type { KeptList, Owner, PersistAnswer } from './types';
+import type { KeptList, KeptProject, Owner, PersistAnswer } from './types';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 
@@ -30,7 +30,7 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; projects: KeptProject[] };
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {
@@ -40,6 +40,8 @@ export type Commit = {
   remove: string[];
   /** Written only where the database has no owner yet. */
   owner?: Owner;
+  /** The projects Hatch just listed, replacing the last list. Left off where the read failed, so the last list stays. */
+  projects?: KeptProject[];
 };
 
 /** The copy and the queue as they stood at one moment. */
@@ -199,6 +201,8 @@ function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore) {
       if (got.result === undefined) meta.put(changes.owner, 'owner');
     };
   }
+
+  if (changes.projects) meta.put(changes.projects, 'projects');
 }
 
 type StoreName = 'lists' | 'meta' | 'changes' | 'aside';

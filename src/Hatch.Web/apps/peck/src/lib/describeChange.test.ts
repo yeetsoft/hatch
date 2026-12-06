@@ -39,6 +39,7 @@ describe('describeChange', () => {
     [{ kind: 'place', todo: 'AAA-1', above: [], below: [] }, 'Moved 14:02 · Buy milk'],
     [{ kind: 'comment', todo: 'AAA-1', body: 'hi' }, 'Commented on 14:02 · Buy milk'],
     [{ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task' }, 'Filed 14:02 · Buy milk'],
+    [{ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'task', title: 'Buy oat milk', description: 'Two litres.' }, 'Filed 14:02 · Buy milk'],
     [{ kind: 'wait', todo: 'AAA-1', ticket: 'HA-9' }, 'Made wait on a ticket 14:02 · Buy milk'],
     [{ kind: 'unwait', todo: 'AAA-1', ticket: 'HA-9' }, 'Stopped waiting 14:02 · Buy milk'],
     [{ kind: 'time', todo: 'AAA-1', startedAt: '2026-12-05T13:50:00.000Z', ranSeconds: 600 }, 'Timed 14:02 · Buy milk'],

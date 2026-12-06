@@ -28,15 +28,17 @@ export type TodoAction = {
 
 /**
  * The list for one todo, in the order it is shown: Drop for an open todo, Reopen
- * for a done or a dropped one, then Copy link, off with its reason for a todo with
- * no key yet, then Hand off, for an open todo in a list with somebody else in it
- * and left out otherwise. Pure, so what is offered can be read without drawing either screen.
+ * for a done or a dropped one, Split for an open one only, then Copy link, off with
+ * its reason for a todo with no key yet, then Hand off, for an open todo in a list with
+ * somebody else in it and left out otherwise. Pure, so what is offered can be read
+ * without drawing either screen.
  */
 export function todoActions({
   todo,
   copied,
   drop,
   reopen,
+  split,
   copy,
   canHandOff = false,
   handOff = () => {},
@@ -45,6 +47,7 @@ export function todoActions({
   copied: boolean;
   drop: () => void;
   reopen: () => void;
+  split: () => void;
   copy: () => void;
   /** Somebody besides the person is on the list, so there is someone to hand the todo to. */
   canHandOff?: boolean;
@@ -52,6 +55,7 @@ export function todoActions({
 }): TodoAction[] {
   return [
     todo.state === 'open' ? { id: 'drop', label: 'Drop', run: drop } : { id: 'reopen', label: 'Reopen', run: reopen },
+    ...(todo.state === 'open' ? [{ id: 'split', label: 'Split', run: split }] : []),
     {
       id: 'copy-link',
       label: copied ? 'Copied' : 'Copy link',
@@ -67,19 +71,23 @@ export function todoActions({
 
 /**
  * What can be done to `todo`, as `todoActions` reads it, with Drop and Reopen
- * made through `closing` and Copy link holding its own **Copied** for a moment.
- * The one place a later way out is added. Empty while there is no todo yet.
+ * made through `closing`, Split asking its host to draw the split sheet (`onSplit`:
+ * the menu's own sheet shuts when an action runs, so the host holds the split sheet),
+ * and Copy link holding its own **Copied** for a moment. The one place a later way
+ * out is added. Empty while there is no todo yet.
  */
 export function useTodoActions({
   todo,
   list,
   closing,
+  onSplit,
   canHandOff = false,
   onHandOff,
 }: {
   todo: ShownTodo | undefined;
   list: string;
   closing: Pick<Closing, 'drop' | 'reopen'>;
+  onSplit: () => void;
   /** Somebody besides the person is on the list. */
   canHandOff?: boolean;
   /** Opens the hand-off sheet; `opener` is the control pressed. */
@@ -110,6 +118,7 @@ export function useTodoActions({
     copied,
     drop: () => closing.drop(todo.key),
     reopen: () => closing.reopen(todo.key),
+    split: onSplit,
     copy: () => void copy(),
     canHandOff: canHandOff && onHandOff !== undefined,
     handOff: onHandOff,

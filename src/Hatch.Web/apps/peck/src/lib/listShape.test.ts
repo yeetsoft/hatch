@@ -137,6 +137,26 @@ describe('shapeList', () => {
 
       expect(shapeList(list([], [closed], null), now).waiting).toEqual([]);
     });
+
+    it('takes a todo whose ticket is filing into the fold, out of the counts', () => {
+      const filing = { project: 'HA', type: 'story' };
+      const [a, b, c] = [todo('A'), todo('B', { filing }), todo('C', { inInbox: true, filing })];
+      const shape = shapeList(list([a, b, c], [], 'B'), now);
+
+      expect(shape.waiting).toEqual([b, c]);
+      expect(shape.before).toEqual([a]);
+      expect(shape.toGo).toBe(1);
+      expect(shape.next).toEqual([]);
+    });
+
+    it('still splits the rest at a line under a todo that is waiting', () => {
+      const [a, b, c, d] = [todo('A'), todo('B', { filing: { project: 'HA', type: 'story' } }), todo('C'), todo('D')];
+      const shape = shapeList(list([a, b, c, d], [], 'B'), now);
+
+      expect(shape.before).toEqual([a]);
+      expect(shape.next).toEqual([c, d]);
+      expect(shape.waiting).toEqual([b]);
+    });
   });
 
   it('counts a todo done since local midnight, whoever ticked it, and leaves a dropped one out', () => {

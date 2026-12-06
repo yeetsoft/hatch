@@ -68,13 +68,16 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
 
   function asideDependentsOf(madeId: string) {
     for (const [seq, change] of [...queue]) {
-      if (!namesAsOwn(change, madeId)) continue;
+      // Gone already, set aside by the recursion below.
+      if (!queue.has(seq) || !namesAsOwn(change, madeId)) continue;
       queue.delete(seq);
       deleteSeqs.add(seq);
       touchedQueue.delete(seq);
       const row: Aside = { id: change.id, seq: change.seq, change, why: { kind: 'refused', reason: NEVER_MADE }, at: now };
       aside.set(row.id, row);
       asidePuts.set(row.id, row);
+      // A split's second never made is a todo that never was: whatever names it goes the same way.
+      if (change.kind === 'make') asideDependentsOf(change.id);
     }
   }
 
@@ -169,7 +172,7 @@ function write(
     madeKey(full, change.id, result.key);
     recordMade(change.list, change.id, result.key);
   }
-  if (change.kind === 'file' && result.key) filed(full, change.todo, result.key);
+  if (change.kind === 'file' && result.key) filed(full, change, result.key);
 }
 
 /** The todo `apply` made under the change's own id now has its real key, and is no longer `madeHere`. */
@@ -182,15 +185,23 @@ function madeKey(full: ListFull, id: string, key: string) {
   });
 }
 
-/** The todo filed carries the new ticket's key, not the phone's guess at it. */
-function filed(full: ListFull, todo: string, ticketKey: string) {
+/**
+ * The todo filed carries the new ticket's key, not the phone's guess at it, with the title the ticket was filed
+ * under, and still waits on it: `waits` keeps it in the fold once `filing` is gone. It no longer needs a ticket.
+ * The column is empty until the next refresh tells the phone.
+ */
+function filed(full: ListFull, change: Extract<QueuedChange, { kind: 'file' }>, ticketKey: string) {
   const patch = (row: TodoFull): TodoFull => {
-    if (row.key !== todo) return row;
+    if (row.key !== change.todo) return row;
     const { filing, ...rest } = row as ShownTodo;
     void filing;
     const have = rest.tickets ?? [];
-    if (have.some((ticket) => ticket.key === ticketKey)) return { ...rest, tickets: have };
-    return { ...rest, tickets: [...have, { key: ticketKey, title: row.title, column: '', landed: false, waits: false, linked: true }] };
+    if (have.some((ticket) => ticket.key === ticketKey)) return { ...rest, needsTicket: false, tickets: have };
+    return {
+      ...rest,
+      needsTicket: false,
+      tickets: [...have, { key: ticketKey, title: change.title ?? row.title, column: '', landed: false, waits: true, linked: true }],
+    };
   };
   full.open = full.open.map(patch);
   full.closed = full.closed.map(patch);

@@ -12,13 +12,15 @@ import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoGiven, TodoTi
  * `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made.
  * A refused wait or stop is the exception: Hatch said no, so the copy stands as it left it.
  * A hand-off Hatch held back for a clash is left out: nothing of it shows until the person picks a side.
- * Refused time is left out too: it was not kept, so it is not counted.
+ * Refused time is left out too: it was not kept, so it is not counted. A refused filing is left out the same way:
+ * no ticket was filed, so the todo is back where it stood and needs a ticket again.
  */
 export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], owner: Owner | undefined): ShownList['full'] {
   const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
   const asideShown = aside.filter(
     (row) =>
       row.change.kind !== 'time' &&
+      row.change.kind !== 'file' &&
       !(row.change.kind === 'handoff' && row.why.kind === 'clash') &&
       !(row.why.kind === 'refused' && (row.change.kind === 'wait' || row.change.kind === 'unwait')),
   );
@@ -36,6 +38,12 @@ export const findTodo = (full: ShownList['full'], key: string): ShownTodo | unde
 /** Changes `shown`, replacing rather than altering any todo in it. A change naming a todo that is not there does nothing. */
 export function apply(shown: ShownList['full'], change: QueuedChange, owner: Owner | undefined) {
   if (change.kind === 'make') {
+    const second = change.fields.splitFromKey;
+    const first = second === undefined ? undefined : shown.open.find((todo) => todo.key === second);
+    if (first) {
+      split(shown, first, change, owner);
+      return;
+    }
     shown.open.push(made(shown, change, owner));
     return;
   }
@@ -92,7 +100,16 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     }
 
     case 'file':
-      replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
+      replace(shown, {
+        ...todo,
+        needsTicket: false,
+        filing: {
+          project: change.project,
+          type: change.type,
+          ...(change.title !== undefined && { title: change.title }),
+          ...(change.description !== undefined && { description: change.description }),
+        },
+      });
       return;
 
     case 'wait': {
@@ -218,6 +235,29 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
     events: [],
     madeHere: true,
   };
+}
+
+/**
+ * The second half of a split, as Hatch makes it: right below the first, placed where the first is placed and in the inbox
+ * where it is, with the first's asker, source, due date and holder and nothing of its own to say. A line that sat under
+ * the first is carried under the second.
+ */
+function split(shown: ShownList['full'], first: ShownTodo, change: Extract<QueuedChange, { kind: 'make' }>, owner: Owner | undefined) {
+  const base = made(shown, { ...change, fields: { title: change.fields.title } }, owner);
+  const second: ShownTodo = {
+    ...base,
+    inInbox: first.inInbox,
+    askedBy: first.askedBy,
+    source: first.source,
+    dueAt: first.dueAt,
+    assignee: first.assignee,
+    // Carried from the first, not given to whoever holds it.
+    given: null,
+    needsTicket: false,
+  };
+  const at = shown.open.findIndex((todo) => todo.key === first.key);
+  shown.open.splice(at + 1, 0, second);
+  if (shown.todayAfterKey === first.key) shown.todayAfterKey = second.key;
 }
 
 function replace(shown: ShownList['full'], todo: ShownTodo) {

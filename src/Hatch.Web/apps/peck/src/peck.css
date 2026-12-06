@@ -2884,3 +2884,18 @@ a.peck-ticket-card-key {
   color: var(--muted);
   font-size: 0.875rem;
 }
+
+/* The split sheet: two single-line titles, each as wide as the sheet and no wider, so a long
+   title wraps in the error line and never pushes the sheet past a 390px screen. */
+.peck-split {
+  min-width: 0;
+}
+
+.peck-split .peck-field {
+  min-width: 0;
+}
+
+.peck-split .peck-input {
+  max-width: 100%;
+  box-sizing: border-box;
+}

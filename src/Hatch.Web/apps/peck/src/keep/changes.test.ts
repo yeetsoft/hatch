@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
-import { dropField, renamed, whatOf, withoutField, type Aside, type ChangeInput, type QueuedChange, type What } from './changes';
+import { dropField, idsNamed, namesAsOwn, renamed, todoOf, whatOf, withoutField, type Aside, type ChangeInput, type QueuedChange, type What } from './changes';
 import { createKeep, type Keep, type KeepChannel } from './keep';
 import type { Locks } from './send';
 import { createHatch, fakeSession } from './testKit';
@@ -649,5 +649,26 @@ describe('a hand-off', () => {
 
       expect(await list(keep)).toMatchObject({ open: [{ key: 'AAA-2' }] });
     });
+  });
+});
+
+describe('a split make', () => {
+  const split = (splitFromKey: string): Extract<QueuedChange, { kind: 'make' }> => ({ seq: 2, id: 'm2', madeAt: 1, list: 'AAA', kind: 'make', fields: { title: 'Second', splitFromKey } });
+
+  it('names the todo it is split from, and no other', () => {
+    expect(namesAsOwn(split('m1'), 'm1')).toBe(true);
+    expect(namesAsOwn(split('m1'), 'AAA-1')).toBe(false);
+    expect(namesAsOwn({ ...split('m1'), fields: { title: 'Plain' } }, 'm1')).toBe(false);
+    expect(idsNamed(split('m1'))).toEqual(['m1']);
+  });
+
+  it('has the id of the first’s make rewritten to its key, and a key left alone', () => {
+    expect(renamed(split('m1'), 'm1', 'AAA-7')).toEqual(split('AAA-7'));
+    expect(renamed(split('AAA-1'), 'm1', 'AAA-7')).toEqual(split('AAA-1'));
+  });
+
+  it('is its own todo for what is said about it', () => {
+    expect(todoOf(split('m1'))).toBe('m2');
+    expect(whatOf(split('m1') as Extract<QueuedChange, { kind: 'make' }>)).toBe('added');
   });
 });
