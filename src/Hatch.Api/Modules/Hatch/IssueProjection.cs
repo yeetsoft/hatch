@@ -24,10 +24,15 @@ public static class IssueProjection
     /// issue and the scan that hands out a hundred should not be able to
     /// disagree about what an issue looks like.
     /// </summary>
+    /// <remarks>
+    /// The one read that carries <see cref="IssueDto.Todos"/>: a card, the work scan and the dispatch prompt go through
+    /// <see cref="ToDtosAsync"/> and never name a todo.
+    /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
         CancellationToken ct) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id];
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id]
+        with { Todos = await LinkedTodos.ForAsync(db, issue, ct) };
 
     /// <summary>
     /// A batch of issues, in a fixed number of queries rather than a fixed
@@ -90,7 +95,8 @@ public static class IssueProjection
         var parentIds = issues.Select(i => i.ParentId).Concat(issues.Select(i => i.FiledFromId))
             .Concat(issues.Select(i => i.StopgapCauseId))
             .OfType<long>().Distinct().ToList();
-        var parentRows = await db.Issues.AsNoTracking()
+        // Board rows only, as filedRows below: a ticket filed from a todo has a filed-from, and it never names the todo.
+        var parentRows = await db.Issues.AsNoTracking().BoardsOnly()
             .Where(i => parentIds.Contains(i.Id))
             .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
             .ToListAsync(ct);
@@ -125,8 +131,10 @@ public static class IssueProjection
         // batch and each ordered by the *other* end's key, so the two lists a
         // page draws are stable between reads and a scan of the board does not
         // become two queries a row.
+        // The far end must be a board's, never a list's: a todo reads what it waits on here, and what waits on a
+        // todo is its own to say. The near end is left alone, since it is a todo's own read that carries the wait.
         var dependsOnRows = await db.Dependencies.AsNoTracking()
-            .Where(d => ids.Contains(d.IssueId))
+            .Where(d => ids.Contains(d.IssueId) && d.DependsOn!.Project!.Kind == global::Hatch.Contracts.ProjectKinds.Board)
             .OrderBy(d => d.DependsOn!.Project!.Key).ThenBy(d => d.DependsOn!.Number)
             .Select(d => new { d.IssueId, ProjectKey = d.DependsOn!.Project!.Key, d.DependsOn!.Number })
             .ToListAsync(ct);
