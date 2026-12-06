@@ -55,7 +55,7 @@ reading **Today's line** - under the todo your line sits under, or at the top
 where it has none. Neither the line nor the rows move yet; dragging one is
 HA-3025 and HA-3026.
 
-A row shows the empty egg, the title, who asked (an avatar and their name,
+A row shows the egg, which is a checkbox (see [Tick a todo off](#tick-a-todo-off)), the title, who asked (an avatar and their name,
 where somebody is named), a mark for where the ask came from - a meeting,
 Slack, email or elsewhere - how old the ask is, how many comments it has
 where it has any, and "{name} has it" where the todo is somebody else's. Age
@@ -63,6 +63,35 @@ is one unit - `now` under a minute, then `12m`, `3h`, `4d`, `6w` - counted from
 when the ask was made and moving while the screen stays open. An empty section
 says so in a few words, and a list with no placed, open todo says once that
 the list is clear, in place of the two sections.
+
+### Tick a todo off
+
+The egg at the left of a row is a checkbox. Tap it to mark the todo done. A
+screen reader says "Done: " and the todo's title, and the tap area is at
+least 44 pixels square, wider than the egg. Peck asks nothing first. The row
+leaves the list at once, and the counts in the masthead follow.
+
+For five seconds a bar at the foot of the screen says "Done: " and the title,
+with **Undo**. Undo puts the todo back exactly where it stood, between the same
+neighbours and with your line where it was. Ticking another todo replaces the
+bar.
+
+A tick is a change like any other: it is kept on the phone and sent when there
+is signal, so it works with none. The done time Hatch records is the moment you
+ticked, not the moment the tick arrived.
+
+Done todos go to a fold at the foot of the list, **Done today**. Shut, it shows
+how many. Open, it lists the todos done since midnight on your phone's own
+clock, newest first, whoever ticked them. Each shows the filled egg, the title
+struck through, who asked, and the time it was done, and "{name} ticked it"
+where somebody else did. The fold is a button that says whether it is open, and
+Peck keeps it open or shut on this phone, as you left it. With nothing done
+today it is not drawn.
+
+To take a tick back later, tap the filled egg in the fold. The todo is open
+again, at the top of **Before the line**: a todo you reopen is one that was not
+finished, so it is today's. For a person who has asked their device for less
+motion, a row that arrives does not fade in.
 
 A list key that is nobody's, or one you are not in, says so in a sentence and
 shows no todo, once the phone has had its first look at Hatch; before that it

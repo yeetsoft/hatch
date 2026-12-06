@@ -25,7 +25,8 @@ public class PeckListTests(ITestOutputHelper output)
 
     private const string Today = "h1:text-is(\"Today\")";
 
-    private const string RowTitle = ".peck-row-title";
+    /// <summary>A todo in one of the two sections: the done todos in the fold below them are rows too, and are not these.</summary>
+    private const string RowTitle = ".peck-list-section .peck-row-title";
 
     private const string SeededTitle = "Buy seed";
 
@@ -91,7 +92,7 @@ public class PeckListTests(ITestOutputHelper output)
     /// <summary>Runs in the page: the titles of every row, in the order drawn, and the masthead's count line.</summary>
     private const string ReadScreenScript = """
         () => ({
-          rows: [...document.querySelectorAll('.peck-row-title')].map((el) => el.textContent),
+          rows: [...document.querySelectorAll('.peck-list-section .peck-row-title')].map((el) => el.textContent),
           counts: document.querySelector('.peck-list-count')?.textContent ?? null,
           comments: document.querySelector('.peck-row-comments')?.textContent ?? null,
           asker: document.querySelector('.peck-avatar-name')?.textContent ?? null,
