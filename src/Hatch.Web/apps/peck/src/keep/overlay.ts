@@ -6,12 +6,17 @@
  */
 
 import type { AskedByValue, Aside, QueuedChange, SourceValue } from './changes';
-import type { ListFull, Owner, ShownList, ShownTodo, TodoFull } from './types';
+import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoTicket } from './types';
 
-/** `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made. */
+/**
+ * `changes` and `aside`, merged by `seq`, so a held-back or refused change still
+ * lays over the copy in the order made. A refused wait or stop is the exception:
+ * Hatch said no, so the copy stands as it left it.
+ */
 export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], owner: Owner | undefined): ShownList['full'] {
   const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
-  const merged = [...changes, ...aside.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
+  const laid = aside.filter((row) => !(row.why.kind === 'refused' && (row.change.kind === 'wait' || row.change.kind === 'unwait')));
+  const merged = [...changes, ...laid.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
   for (const change of merged) {
     if (change.list === shown.key) apply(shown, change, owner);
   }
@@ -90,6 +95,26 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     case 'file':
       replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
       return;
+
+    case 'wait': {
+      // A done or dropped todo waits on nothing. A ticket the todo did not name is tied to it only by this wait, so `unwait` can take it away again.
+      if (todo.state !== 'open') return;
+      const same = (ticket: TodoTicket) => ticket.key !== '' && ticket.key.toLowerCase() === change.ticket.toLowerCase();
+      const have = todo.tickets ?? [];
+      const tickets = have.some(same)
+        ? have.map((ticket) => (same(ticket) ? { ...ticket, waits: true } : ticket))
+        : [...have, { key: change.ticket, title: change.shown?.title ?? '', column: change.shown?.column ?? '', landed: false, waits: true, linked: false }];
+      replace(shown, { ...todo, tickets });
+      return;
+    }
+
+    case 'unwait': {
+      const same = (ticket: TodoTicket) => ticket.key !== '' && ticket.key.toLowerCase() === change.ticket.toLowerCase();
+      // A ticket the todo is tied to only by the wait goes with it; one with no word on it either way stays.
+      const tickets = (todo.tickets ?? []).flatMap((ticket) => (!same(ticket) ? [ticket] : ticket.linked === false ? [] : [{ ...ticket, waits: false }]));
+      replace(shown, { ...todo, tickets });
+      return;
+    }
 
     case 'assign': {
       const { assignee } = change;
