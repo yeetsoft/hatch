@@ -6,11 +6,14 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-3034's acceptance, in a real browser: Focus on one todo, opened from the
+/// HA-3034's and HA-3035's acceptance, in a real browser: Focus on one todo, opened from the
 /// list's masthead and from a todo's page at 390px, reading who asked, where it
 /// came from, the quote and Progress; logging a note, which Hatch has as a
 /// comment; surviving a refresh; and Close returning to where the person came
-/// from. A second case does the same with no signal.
+/// from. A second case does the same with no signal. A third presses Not now and
+/// Done down a line of three, and a fourth does it with no signal: the count in the
+/// bar, the line at the foot, the address swapped rather than added to the history,
+/// and the one line the list says on the way back.
 ///
 /// <para>Seeded through the API, as <see cref="PeckSortTests"/> does, on an
 /// unwalled host, so the person at the browser is the list's owner and every todo
@@ -42,7 +45,7 @@ public class PeckFocusTests(ITestOutputHelper output)
     /// where it came from, with a quote, and has one comment already.
     /// </summary>
     private const string SeedScript = """
-        async ([key, titles]) => {
+        async ([key, titles, lineAfter]) => {
           const call = async (method, path, body) => {
             const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
             return { status: response.status, json: await response.json().catch(() => null) };
@@ -57,7 +60,7 @@ public class PeckFocusTests(ITestOutputHelper output)
             statuses.push((await call('PUT', `/api/todos/${made.json?.key}/place`)).status);
           }
           statuses.push((await call('POST', `/api/issues/${keys[0]}/comments`, { body: 'Pulled last quarter’s numbers.' })).status);
-          statuses.push((await call('PUT', `/api/lists/${key}/today`, { afterKey: keys[1] })).status);
+          statuses.push((await call('PUT', `/api/lists/${key}/today`, { afterKey: keys[lineAfter] })).status);
           return { statuses, keys };
         }
         """;
@@ -115,7 +118,31 @@ public class PeckFocusTests(ITestOutputHelper output)
         return false;
     }
 
-    private async Task<(E2eHarness Harness, Deadline Deadline, string[] Keys)> StartAsync(string name)
+    /// <summary>Runs in the page: how Focus draws the bar's count, the foot and the history, for the moving-on cases.</summary>
+    private const string ReadMovingScript = """
+        () => ({
+          path: location.pathname,
+          title: document.querySelector('.peck-focus-title')?.textContent ?? null,
+          count: document.querySelector('.peck-focus-count')?.textContent ?? null,
+          next: document.querySelector('.peck-focus-next')?.textContent ?? null,
+          buttons: [...document.querySelectorAll('.peck-focus-foot button')].map((el) => el.textContent),
+          done: (() => { const el = document.querySelector('.peck-focus-done'); if (!el) return null; const box = el.getBoundingClientRect(); return { background: getComputedStyle(el).backgroundColor, width: box.width, height: box.height }; })(),
+          notNowHeight: document.querySelector('.peck-focus-notnow')?.getBoundingClientRect().height ?? null,
+          history: history.length,
+          scroll: document.scrollingElement.scrollWidth,
+          client: document.scrollingElement.clientWidth,
+        })
+        """;
+
+    /// <summary>Runs in the page: the keys Hatch holds as open, and as done, for the list, read fresh.</summary>
+    private const string ReadStatesScript = """
+        async (key) => {
+          const full = await (await fetch(`/api/lists/${key}/full`, { cache: 'no-store' })).json();
+          return { open: full.open.map((t) => t.key), done: full.closed.filter((t) => t.state === 'done').map((t) => t.key) };
+        }
+        """;
+
+    private async Task<(E2eHarness Harness, Deadline Deadline, string[] Keys)> StartAsync(string name, int lineAfter = 1)
     {
         var harness = new E2eHarness(name);
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
@@ -131,7 +158,7 @@ public class PeckFocusTests(ITestOutputHelper output)
         await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
         await harness.WaitForVisibleAsync(deadline, Today);
 
-        var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new object[] { ListKey, Titles });
+        var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new object[] { ListKey, Titles, lineAfter });
         output.WriteLine($"seeded: {seeded}");
         Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201 or 204, seeded.ToString()));
         var keys = seeded.GetProperty("keys").EnumerateArray().Select(k => k.GetString()!).ToArray();
@@ -243,6 +270,112 @@ public class PeckFocusTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    private async Task<JsonElement> ReadMovingAsync(E2eHarness harness, Deadline deadline) =>
+        await harness.EvaluateAsync<JsonElement>(deadline, "reading Focus's count and foot", ReadMovingScript);
+
+    /// <summary>
+    /// Not now on the first of three above the line, Done on the second, Done on the third, with the
+    /// signal on or off: what the bar counts, what the foot names, that the history does not grow,
+    /// what Hatch holds at the end, and the one line the list says. The first is passed over, so the
+    /// third is the last: Done on it closes to the list.
+    /// </summary>
+    private async Task MoveDownTheLineAsync(string name, bool offline)
+    {
+        var (harness, deadline, keys) = await StartAsync(name, lineAfter: 2);
+        try
+        {
+            var page = harness.Page!;
+            if (offline) await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            await deadline.BoundAsync("reading the first count", () => Assertions.Expect(page.Locator(".peck-focus-count")).ToHaveTextAsync("1 of 3 today"));
+            var first = await ReadMovingAsync(harness, deadline);
+            output.WriteLine($"first: {first}");
+            Assert.Equal(Titles[0], first.GetProperty("title").GetString());
+            Assert.Equal($"Next: {Titles[1]}", first.GetProperty("next").GetString());
+            Assert.Equal(new[] { "Done", "Not now" }, first.GetProperty("buttons").EnumerateArray().Select(b => b.GetString()!).ToArray());
+
+            // Done is the wide button in the accent colour, Not now sits beside it, and both are a thumb tall; nothing scrolls sideways.
+            var done = first.GetProperty("done");
+            Assert.Equal("rgb(255, 106, 51)", done.GetProperty("background").GetString());
+            Assert.True(done.GetProperty("width").GetDouble() > 150, $"Done is not wide: {first}");
+            Assert.True(done.GetProperty("height").GetDouble() >= 44 && first.GetProperty("notNowHeight").GetDouble() >= 44, $"a button is under 44px tall: {first}");
+            Assert.True(first.GetProperty("scroll").GetInt32() <= first.GetProperty("client").GetInt32(), $"Focus scrolls sideways at 390px: {first}");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-5-first-of-three{(offline ? "-no-signal" : "")}")}");
+            var history = first.GetProperty("history").GetInt32();
+
+            // Not now writes nothing and opens the second.
+            await deadline.BoundAsync("pressing Not now", () => page.GetByRole(AriaRole.Button, new() { Name = "Not now", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the second title", () => Assertions.Expect(page.Locator(FocusTitle)).ToHaveTextAsync(Titles[1]));
+            await deadline.BoundAsync("reading the second count", () => Assertions.Expect(page.Locator(".peck-focus-count")).ToHaveTextAsync("2 of 3 today"));
+            var second = await ReadMovingAsync(harness, deadline);
+            output.WriteLine($"second: {second}");
+            Assert.Equal($"/peck/lists/{ListKey}/focus/{keys[1]}", second.GetProperty("path").GetString());
+            Assert.Equal($"Next: {Titles[2]}", second.GetProperty("next").GetString());
+            Assert.Equal(history, second.GetProperty("history").GetInt32());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-6-second-of-three{(offline ? "-no-signal" : "")}")}");
+
+            // Done on the second: the first was passed over, so the third is next, and the count has moved with the done.
+            await deadline.BoundAsync("pressing Done on the second", () => page.GetByRole(AriaRole.Button, new() { Name = "Done", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the third title", () => Assertions.Expect(page.Locator(FocusTitle)).ToHaveTextAsync(Titles[2]));
+            await deadline.BoundAsync("reading the third count", () => Assertions.Expect(page.Locator(".peck-focus-count")).ToHaveTextAsync("3 of 3 today"));
+            var third = await ReadMovingAsync(harness, deadline);
+            output.WriteLine($"third: {third}");
+            Assert.Equal($"/peck/lists/{ListKey}/focus/{keys[2]}", third.GetProperty("path").GetString());
+            Assert.Equal("Last one.", third.GetProperty("next").GetString());
+            Assert.Equal(history, third.GetProperty("history").GetInt32());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-7-last-one{(offline ? "-no-signal" : "")}")}");
+
+            // Done on the last one: no next, so focus closes to the list, which says the one line.
+            await deadline.BoundAsync("pressing Done on the third", () => page.GetByRole(AriaRole.Button, new() { Name = "Done", Exact = true }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, Today);
+            Assert.EndsWith($"/peck/lists/{ListKey}", new Uri(page.Url).AbsolutePath);
+            await deadline.BoundAsync("reading the list's line", () => Assertions.Expect(page.Locator(".peck-list-focus-line")).ToHaveTextAsync("2 done in focus · 1 left above the line"));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-8-the-list-after{(offline ? "-no-signal" : "")}")}");
+
+            if (offline) await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+
+            // Hatch holds the two done and the one passed over still open: Not now wrote nothing.
+            var held = false;
+            for (var attempt = 0; attempt < 40 && !held; attempt++)
+            {
+                var states = await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadStatesScript, ListKey);
+                var open = states.GetProperty("open").EnumerateArray().Select(k => k.GetString()!).ToList();
+                var closed = states.GetProperty("done").EnumerateArray().Select(k => k.GetString()!).ToList();
+                held = open.SequenceEqual([keys[0]]) && closed.Order().SequenceEqual(new[] { keys[1], keys[2] }.Order());
+                if (!held) await Task.Delay(250);
+            }
+
+            Assert.True(held, "Hatch never held the second and third as done with the first still open");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task NotNowAndDone_MoveDownALineOfThree_CountAndNameTheNext_AndCloseToTheListsOneLine()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        await MoveDownTheLineAsync("PeckFocusMoves", offline: false);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task WithNoSignal_NotNowAndDone_MoveDownALineOfThree_AndTheQueueCatchesUp()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        await MoveDownTheLineAsync("PeckFocusMovesOffline", offline: true);
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]

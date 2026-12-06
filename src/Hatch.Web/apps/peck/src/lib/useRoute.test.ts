@@ -54,6 +54,30 @@ describe('go', () => {
   });
 });
 
+describe('replace', () => {
+  it('swaps the address without growing the history, and keeps the entry’s state', async () => {
+    const { history, entries } = fakeHistory({ path: '/peck/lists/FERN/focus/TODO-1', state: { peck: true, scrollY: 5 } });
+    vi.stubGlobal('history', history);
+    const { replace } = await import('./useRoute');
+
+    replace('/peck/lists/FERN/focus/TODO-2');
+
+    expect(entries).toHaveLength(1);
+    expect(location.pathname).toBe('/peck/lists/FERN/focus/TODO-2');
+    expect(history.state).toEqual({ peck: true, scrollY: 5 });
+  });
+
+  it('leaves an entry that is not this hook’s as it was, so a back still knows', async () => {
+    const { history } = fakeHistory({ path: '/peck/lists/FERN/focus', state: null });
+    vi.stubGlobal('history', history);
+    const { replace } = await import('./useRoute');
+
+    replace('/peck/lists/FERN/focus/TODO-2');
+
+    expect(history.state).toBeNull();
+  });
+});
+
 describe('rememberScroll and scrollToRestore', () => {
   it('saves the scroll position on the current entry, without pushing a new one', async () => {
     const { history, entries } = fakeHistory({ path: '/peck/lists/FERN', state: { peck: true } });
