@@ -19,6 +19,8 @@ export function drawField(field: ClashField, value: unknown, zone?: string): str
 }
 
 function draw(field: ClashField, value: unknown, zone?: string): string {
+  // Nobody has it is a value, not a blank.
+  if (field === 'assignee' && (value === null || value === undefined)) return 'Nobody';
   if (value === null || value === undefined) return '';
 
   switch (field) {
@@ -37,6 +39,16 @@ function draw(field: ClashField, value: unknown, zone?: string): string {
     case 'state': {
       const state = text(value);
       return STATES[state] ?? state;
+    }
+    case 'assignee': {
+      const { to, note, name } = value as { to?: { name?: unknown } | null; note?: unknown; name?: unknown };
+      // What was sent has `to`: who it was handed to, and the note under it. What is there now is a person, or nobody.
+      if (to !== undefined) {
+        const [who, said] = [text(to?.name), text(note)];
+        const line = who === '' ? '' : `To ${who}`;
+        return said === '' ? line : line === '' ? `"${said}"` : `${line}\n"${said}"`;
+      }
+      return text(name) || 'Nobody';
     }
     default:
       return text(value);

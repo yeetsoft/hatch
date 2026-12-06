@@ -59,6 +59,9 @@ export type TodoTicket = {
 /** One person's share of the time counted on a todo; `name` is null where the person is gone. */
 export type TodoTimeShare = { personId: string; name: string | null; countedSeconds: number };
 
+/** Who handed a todo over, when, and the comment that carried their note; null where it carried none. */
+export type TodoGiven = { by: { kind: string; id: string; name: string }; at: string; commentId: number | null };
+
 /** One todo, every field it has, as `GET /api/lists/{key}/full` answers it. */
 export type TodoFull = {
   key: string;
@@ -81,6 +84,8 @@ export type TodoFull = {
   countedByPerson?: TodoTimeShare[];
   comments: TodoComment[];
   events: TodoEvent[];
+  /** Who handed it over, where somebody did. A copy kept before this was sent has none: read it as null. */
+  given?: TodoGiven | null;
 };
 
 /** `GET /api/lists/{key}/full`: a whole list. */

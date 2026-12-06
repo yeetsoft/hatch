@@ -46,8 +46,22 @@ function textOf(row: Aside): string | null {
   return kept.length > 0 ? kept.join('\n\n') : null;
 }
 
+/** A person's name by their id, for what Hatch sends as an id alone. */
+export type People = ReadonlyMap<string, string>;
+
+/**
+ * What a held field sent, in a form a card can draw. Hatch sends a hand-off's
+ * `{ to, note }` with an id and no name: the name comes from `people`, or is empty.
+ */
+function sentOf(field: string, sent: unknown, people: People | undefined): unknown {
+  if (field !== 'assignee' || typeof sent !== 'object' || sent === null) return sent;
+  const { to, note } = sent as { to?: { kind?: string; id?: string } | null; note?: unknown };
+  if (!to) return sent;
+  return { to: { kind: to.kind, id: to.id, name: people?.get(to.id ?? '') ?? '' }, note };
+}
+
 /** What is set aside, flattened to the questions it holds, in the order they were made. */
-export function questionsFrom(aside: readonly Aside[], titles: Titles, zone?: string): Question[] {
+export function questionsFrom(aside: readonly Aside[], titles: Titles, zone?: string, people?: People): Question[] {
   return aside.flatMap((row): Question[] => {
     if (row.why.kind === 'refused') {
       return [{ kind: 'refused', asideId: row.id, line: describeChange(row.change, titles, zone), reason: row.why.reason, text: textOf(row) }];
@@ -58,7 +72,7 @@ export function questionsFrom(aside: readonly Aside[], titles: Titles, zone?: st
       field: (row.change.kind === 'pick' ? row.change.field : held.field) as ClashField,
       todo: titles.get(todoOf(row.change) ?? '') ?? null,
       todoKey: todoOf(row.change),
-      sent: held.sent,
+      sent: sentOf(held.field, held.sent, people),
       now: held.now,
       by: held.by,
       madeAt: row.change.madeAt,

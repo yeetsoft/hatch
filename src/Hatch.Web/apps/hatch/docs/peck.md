@@ -767,7 +767,8 @@ The changes are the ones [Hatch takes as a
 queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
 specification, due date, asker or source; done, dropped and open again; a
 comment; a place in the rank; a move of your today line; filing a ticket
-from a todo; making a todo wait on a ticket, and stopping; and giving a todo to somebody, or to nobody. Peck keeps them in the same database as the lists, in the order
+from a todo; making a todo wait on a ticket, and stopping; giving a todo to somebody, or to nobody; and handing a todo to
+somebody with a note. Peck keeps them in the same database as the lists, in the order
 you made them. Each has an id and a time made on the phone, and says what each
 field it changes held when you last saw it.
 
@@ -783,6 +784,10 @@ change to a todo that Hatch no longer sends is kept, and shows nothing.
   it, the copy stands as Hatch left it and the refused-change sheet says why.
 - A todo is given to somebody, or to nobody, by a change of its own. It
   does not say what it replaced, so it never clashes: the last one made stands.
+- A hand-off says who had the todo when you made it, so it can clash, unlike a
+  plain give. If somebody else changed who has it first, Peck sets the hand-off
+  aside and asks you, and writes nothing of it until you pick. A hand-off
+  waits five seconds for Undo before it is queued.
 - The kept lists hold no notes and no specification. A change to either is kept
   but not shown, and says nothing of what the field held, so Hatch will not
   see that somebody else changed it first.
