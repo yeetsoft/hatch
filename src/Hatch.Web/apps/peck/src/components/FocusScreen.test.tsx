@@ -54,7 +54,7 @@ describe('<FocusBody>', () => {
   });
 
   it('says who asked, where it came from and the day', () => {
-    const markup = body({ askedBy: { name: 'Dana', personId: null }, source: { kind: 'meeting', quote: null, link: null } });
+    const markup = body({ askedBy: { name: 'Dana', personId: null }, source: { kind: 'meeting', quote: null, link: null, name: null } });
 
     expect(markup).toContain('Dana');
     expect(markup).toContain(`asked, from a meeting, ${formatDate('2026-12-02T09:00:00Z')}`);
@@ -63,14 +63,14 @@ describe('<FocusBody>', () => {
   it('says only what there is: the source alone, the asker alone, or the day alone', () => {
     const day = formatDate('2026-12-02T09:00:00Z');
 
-    expect(body({ source: { kind: 'email', quote: null, link: null } })).toContain(`From email, ${day}`);
+    expect(body({ source: { kind: 'email', quote: null, link: null, name: null } })).toContain(`From email, ${day}`);
     expect(body({ askedBy: { name: 'Dana', personId: null } })).toContain(`asked, ${day}`);
     expect(body()).toContain(`Added ${day}`);
   });
 
   it('draws the quote where there is one, and no quote where there is none', () => {
-    expect(body({ source: { kind: 'slack', quote: 'One page I can forward', link: null } })).toContain('<blockquote class="peck-focus-quote">“One page I can forward”</blockquote>');
-    expect(body({ source: { kind: 'slack', quote: null, link: null } })).not.toContain('blockquote');
+    expect(body({ source: { kind: 'slack', quote: 'One page I can forward', link: null, name: null } })).toContain('<blockquote class="peck-focus-quote">“One page I can forward”</blockquote>');
+    expect(body({ source: { kind: 'slack', quote: null, link: null, name: null } })).not.toContain('blockquote');
     expect(body()).not.toContain('blockquote');
   });
 
