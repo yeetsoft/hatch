@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 import { openKeepDb, STEPS, VERSION, type Step } from './db';
 import { createKeep, REFRESH_EVERY_MS, type KeepChannel, type KeepPage } from './keep';
+import { LOOK_KEY, readLook } from '../lib/focusLook';
 import { readMarker, writeMarker } from './signOut';
 import { aSignInPage, createHatch, fakeSession, full, hatchSays, summary, todo } from './testKit';
 import type { Failure } from './types';
@@ -709,6 +710,25 @@ describe('signing out', () => {
     expect(readMarker(session)).toBe('done');
     expect(await factory.databases()).toEqual([]);
     expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+  });
+
+  it('leaves the look Focus is worn in alone: it says nothing about a todo', async () => {
+    const kept = new Map([[LOOK_KEY, 'orange']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+      clear: () => kept.clear(),
+    });
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    expect(await keep.signOut()).toBe('signed-out');
+
+    expect(readLook()).toBe('orange');
+    expect(kept.get(LOOK_KEY)).toBe('orange');
+    vi.unstubAllGlobals();
   });
 
   it('leaves the marker owed where the call cannot be read', async () => {

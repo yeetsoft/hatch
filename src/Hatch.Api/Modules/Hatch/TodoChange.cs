@@ -171,7 +171,7 @@ public sealed class TodoChange
 /// rest of it was, and its record is saved with the answer.
 /// </summary>
 public readonly record struct TodoChangeOutcome(
-    string? Key, string? Reason, IReadOnlyList<HeldField>? Held = null, JsonNode? Note = null, bool Again = false)
+    string? Key, string? Reason, IReadOnlyList<HeldField>? Held = null, JsonNode? Note = null, bool Again = false, long? KeptSeconds = null)
 {
     public bool IsWritten => Reason is null;
 
@@ -179,6 +179,10 @@ public readonly record struct TodoChangeOutcome(
 
     /// <summary>Written, but for the fields in <paramref name="held"/>, which a person is left to decide. No held field is plain written.</summary>
     public static TodoChangeOutcome Wrote(string key, IReadOnlyList<HeldField> held) => new(key, null, held.Count == 0 ? null : held);
+
+    /// <summary>Written: a stretch of time, of which <paramref name="seconds"/> were kept (0 where every second was already kept). The count is saved with the record so a resend reads it back.</summary>
+    public static TodoChangeOutcome Kept(string key, long seconds) =>
+        new(key, null, Note: new JsonObject { ["keptSeconds"] = seconds }, KeptSeconds: seconds);
 
     public static TodoChangeOutcome Refuse(string reason) => new(null, reason);
 

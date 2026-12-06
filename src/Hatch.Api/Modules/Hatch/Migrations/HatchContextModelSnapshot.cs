@@ -3549,10 +3549,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex("IssueId", "StartedAt");
 
-                    b.HasIndex("PersonId", "ChangeId")
-                        .IsUnique();
-
                     b.HasIndex("PersonId", "StartedAt");
+
+                    b.HasIndex("PersonId", "ChangeId", "StartedAt")
+                        .IsUnique();
 
                     b.ToTable("TodoTimes", "hatch");
                 });
