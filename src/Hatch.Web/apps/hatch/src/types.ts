@@ -847,6 +847,19 @@ export interface TodoSource {
   name: string | null;
 }
 
+/** How a todo is tied to an issue. See TodoLinkNames in Hatch.Contracts. */
+export type TodoLink = 'pulled-in' | 'filed' | 'waits';
+
+/** A todo tied to the issue being read, and how. See LinkedTodoDto. */
+export interface LinkedTodo {
+  key: string;
+  title: string;
+  state: 'open' | 'done' | 'dropped';
+  listKey: string;
+  listName: string;
+  links: TodoLink[];
+}
+
 export interface Issue {
   key: string;
   /** A todo's alone, and absent or null where it does not say. */
@@ -1016,6 +1029,8 @@ export interface Issue {
   contribution?: ContributionRecord | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
   filedKeys?: string[];
+  /** The todos tied to this issue in the lists the caller is in. Only the single issue read carries them. See IssueDto.Todos. */
+  todos?: LinkedTodo[];
   /** See IssueDto.ReleaseNote. */
   releaseNote: string | null;
   /** When an increment last left this ticket where it found it, or null.

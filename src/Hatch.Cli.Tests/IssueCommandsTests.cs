@@ -906,6 +906,39 @@ public sealed class IssueCommandsTests
     }
 
     [Fact]
+    public async Task Show_lists_the_todos_tied_to_the_issue_with_how_each_is_linked()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+        {
+            Todos =
+            [
+                new LinkedTodoDto("LLL-3", "Order the chairs", "open", "LLL", "Hall", ["pulled-in"]),
+                new LinkedTodoDto("LLL-4", "Book the van", "done", "LLL", "Hall", ["filed", "waits"]),
+            ],
+        });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("todos:    LLL-3 (pulled in), LLL-4 (filed, waits)", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_says_nothing_of_todos_when_there_are_none()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue());
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.DoesNotContain("todos:", h.Said);
+    }
+
+    [Fact]
     public async Task Brief_keeps_the_omitted_runners()
     {
         using var h = new CliHarness(clock: new FrozenClock(Now));

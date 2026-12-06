@@ -58,6 +58,7 @@ import { Choice } from '../components/Choice';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
 import { PullInDialog } from '../components/PullInDialog';
+import { linkWords, peckTodoHref } from '../lib/linkedTodos';
 import { Command } from '../components/Command';
 import { AddDescription } from '../components/AddDescription';
 import { DescriptionEditor } from '../components/DescriptionEditor';
@@ -183,6 +184,7 @@ import type {
   IssueEvent,
   IssueRollup,
   IssueType,
+  LinkedTodo,
   LocalModel,
   TitleLevel,
   HumanWork,
@@ -1429,6 +1431,8 @@ export function IssuePage() {
 
       <FiledSection issue={issue} board={board} />
 
+      <TodosSection todos={issue.todos ?? []} />
+
       <Dependencies
         issue={issue}
         board={board}
@@ -1566,6 +1570,40 @@ function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
         )}
       </IssueSection>
     </>
+  );
+}
+
+/**
+ * The todos tied to this issue, in the lists the reader is in: pulled in from
+ * it, filed it, or waiting on it. Read only - a row opens its todo in Peck and
+ * nothing here changes anything.
+ *
+ * Drawn only when the read has any. The API answers with none while Peck is
+ * off and none for a reader outside every list, so this does not ask `usePeck`
+ * again: one source of truth is enough.
+ *
+ * A plain `<a href>`, not a router link, as PullInDialog does: Peck is a
+ * separate app served beside the board.
+ */
+export function TodosSection({ todos }: { todos: LinkedTodo[] }) {
+  if (todos.length === 0) return null;
+
+  return (
+    <IssueSection id="todos" domId="todos" title="Todos" count={todos.length}>
+      <ul className="hatch-progress-list">
+        {todos.map((todo) => (
+          <li key={todo.key} className="hatch-progress-row">
+            <a href={peckTodoHref(todo.listKey, todo.key)} className="hatch-plan-key">
+              {todo.key}
+            </a>
+            <span className="hatch-progress-title">{todo.title}</span>
+            <span className="text-muted">{todo.listName}</span>
+            <span className="text-muted">{todo.state}</span>
+            <span className="text-muted">{todo.links.map(linkWords).join('; ')}</span>
+          </li>
+        ))}
+      </ul>
+    </IssueSection>
   );
 }
 
