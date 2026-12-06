@@ -241,9 +241,35 @@ anyway. Changes Hatch set aside count as unsent, because they are lost too.
 The clear also runs when the board cannot reach Hatch, so an offline phone is
 emptied as well.
 
-Peck can clear itself the same way, with no signal needed either: it empties
-at once, and tells Hatch once it can reach it, trying again each time Peck
-opens, comes to the front, or signal returns, until it answers. From then on,
+### From Peck
+
+Your initial at the right of the masthead is a button. It opens a sheet that
+says who is signed in, how many lists are on this phone, and when they were last
+refreshed, as a time like `09:14`, or **Not yet** before a first refresh.
+Escape, the **Close** button and a tap outside close it, and the focus goes back
+to your initial.
+
+Signing out here is the same choice as on the board. With nothing waiting, the
+sheet offers **Sign out**, which signs out at once and goes to sign-in. With
+changes that have not been sent, it says how many, such as "3 changes have not
+been sent.", and what it offers depends on signal:
+
+- **With signal:** **Send them first**, which has the focus, and **Sign out and
+  lose them**. **Send them first** shows how far the send has got and signs out
+  once nothing is left. If Hatch sets a change aside, or some still cannot be
+  sent, the sheet says so and asks again as it does with no signal. Closing the
+  sheet while it sends keeps you signed in.
+- **With no signal:** **Stay signed in**, which has the focus, and **Sign out
+  and lose them**. Peck takes it that there is no signal when the browser is
+  offline, its last look at Hatch found none, or it is waiting to try a send
+  again.
+
+**Sign out and lose them** never has the focus.
+
+Peck clears itself the same way as the board does, with no signal needed either:
+it empties at once, and tells Hatch once it can reach it, trying again each
+time Peck opens, comes to the front, or signal returns, until it answers. From
+then on,
 every window of Peck on that phone - this one, and any other open at the time
 - shows one plain page in place of everything else: **Signed out**, with
 nothing on it but a link to sign in. It reaches Hatch again on its own once

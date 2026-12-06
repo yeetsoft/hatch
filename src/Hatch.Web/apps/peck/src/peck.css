@@ -92,11 +92,33 @@ body {
   flex: none;
 }
 
+/* The way into the sign-out sheet: a thumb wide and tall around the circle.
+   The negative margins keep the masthead as tall, and the circle where it sat. */
+.peck-avatar-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block: -0.375rem;
+  margin-inline: auto -0.375rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.peck-avatar-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
 .peck-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-inline-start: auto;
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
@@ -344,6 +366,59 @@ body {
 .peck-sheet-lines {
   margin: 0 0 1rem;
   padding-inline-start: 1.25rem;
+}
+
+/* Who is signed in and what the phone holds, each under its label. */
+.peck-sheet-facts {
+  margin: 0 0 1.25rem;
+}
+
+.peck-sheet-facts > div {
+  margin-bottom: 0.75rem;
+}
+
+.peck-sheet-facts dt {
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-sheet-facts dd {
+  margin: 0;
+}
+
+/* The sheet's choices: the safe one filled, the one that loses changes outlined. */
+.peck-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.peck-sheet-actions .peck-button,
+.peck-sheet-choice {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.peck-sheet-choice {
+  padding: 0.5rem 1.25rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.peck-sheet-actions .peck-button:focus-visible,
+.peck-sheet-choice:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
 }
 
 /* Where one todo stands: a pill that says it in words, and beside it what was

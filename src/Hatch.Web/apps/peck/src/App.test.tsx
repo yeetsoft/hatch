@@ -23,6 +23,9 @@ vi.mock('react', async () => {
 // The strip is its own test, and would read these stand-ins as its own state.
 vi.mock('./components/StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 
+// The avatar's button is its own test too, for the same reason.
+vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: string }) => `the avatar of ${name}` }));
+
 vi.stubGlobal('location', { pathname: '/peck/', search: '', replace: vi.fn() });
 
 const { App } = await import('./App');
@@ -38,7 +41,7 @@ describe('<App>', () => {
     expect(html).toContain('Signed out');
     expect(html).toContain('Sign in when you have signal.');
     expect(html).toContain('href="/auth/');
-    expect(html).not.toContain('peck-avatar');
+    expect(html).not.toContain('the avatar of');
     expect(html).not.toContain('This Hatch has Peck.');
     expect(html).not.toContain('the status strip');
   });
@@ -55,7 +58,7 @@ describe('<App>', () => {
     const html = markup();
 
     expect(html).toContain('This Hatch has Peck.');
-    expect(html).toContain('peck-avatar');
+    expect(html).toContain('the avatar of Mary');
     expect(html).toContain('the status strip');
     expect(html).not.toContain('Signed out');
   });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's
 // component styles with it.
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
-import { Avatar } from './components/Avatar';
+import { AvatarButton } from './components/AvatarButton';
 import { PeckMark } from './components/PeckMark';
 import { StatusStrip } from './components/StatusStrip';
 import { readMe, keep, type PeckMe } from './keep';
@@ -52,7 +52,7 @@ export function App() {
       <header className="peck-masthead">
         <PeckMark className="peck-mark" size={28} />
         <h1>Peck</h1>
-        {marker === 'none' && me.kind === 'named' && <Avatar name={me.name} />}
+        {marker === 'none' && me.kind === 'named' && <AvatarButton name={me.name} />}
       </header>
       {marker === 'none' && <StatusStrip />}
       <main className="peck-page">

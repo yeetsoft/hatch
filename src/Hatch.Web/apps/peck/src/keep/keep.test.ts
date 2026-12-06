@@ -606,6 +606,18 @@ describe('leaving', () => {
 
     expect((await keep.leaving()).signal).toBe(false);
   });
+
+  it('has no signal where the sender is waiting to retry, though the last refresh answered', async () => {
+    const hangs = () => new Promise<void>(() => {});
+    const { hatch, keep } = setup({ wait: hangs });
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    hatch.state.broken.set('/api/todos/changes', () => Promise.reject(new TypeError('network error')));
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+    await keep.sendFirst();
+
+    expect(await keep.leaving()).toEqual({ waiting: 1, aside: 0, signal: false });
+  });
 });
 
 describe('sendFirst', () => {
