@@ -53,7 +53,8 @@ public static class Deferrals
         // the direction EfHatchIssueDependency's second index exists for. The
         // dependent's own key is not needed: the comment lands on its row and
         // the sentence is about the blocker.
-        var waiting = await db.Dependencies.AsNoTracking()
+        // Edges between two board issues only: a todo that waits on the ticket is told nothing, in the board's words or any other.
+        var waiting = await db.Dependencies.BoardsOnly().AsNoTracking()
             .Where(d => deferred.Contains(d.DependsOnId))
             .Select(d => new
             {
