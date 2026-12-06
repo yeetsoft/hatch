@@ -342,6 +342,27 @@ public class ListFullReadTests
     }
 
     [Fact]
+    public async Task ReRankingAPlacedTodo_MovesTheMark_SoAPhoneIsNotAnswered304WithTheOldOrder()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var first = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("First", null, null, null), default));
+        var second = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Second", null, null, null), default));
+        await mary.Todos.PutTodoPlace(first.Key, new TodoPlaceRequest(), default);
+        await mary.Todos.PutTodoPlace(second.Key, new TodoPlaceRequest(AfterKey: first.Key), default);
+        var before = Ok(await mary.Lists.GetListFull("TODO", default));
+        Assert.Equal([first.Key, second.Key], before.Open.Select(t => t.Key));
+
+        // A todo already placed is only re-ranked: no event, and no updated time.
+        await mary.Todos.PutTodoPlace(second.Key, new TodoPlaceRequest(BeforeKey: first.Key), default);
+        var after = Ok(await mary.Lists.GetListFull("TODO", default));
+
+        Assert.Equal([second.Key, first.Key], after.Open.Select(t => t.Key));
+        Assert.NotEqual(before.Mark, after.Mark);
+    }
+
+    [Fact]
     public async Task AToDoClosedTooLongAgo_IsLeftOutOfClosed()
     {
         var w = await TodoWorld.NewAsync();

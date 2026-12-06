@@ -264,8 +264,10 @@ whether that has landed, and nothing more.
 `mark` is also sent as the response's `ETag`. A later call that sends it back as `If-None-Match`
 and finds the answer unchanged gets `304` with no body, the pattern `GET /people/{id}/photo` uses
 for its own "nothing changed". The mark moves whenever the answer would: a todo, a comment, a
-member, the caller's own today line, a wait added or removed, a named ticket's column or deletion, a
-ticket filed from a todo, or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for `GET /lists/{key}`, and the read
+member, the caller's own today line, the order the open todos stand in (a re-rank touches no
+todo's own time), a wait added or removed, a named ticket's column or deletion, a ticket filed from a
+todo, or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for
+`GET /lists/{key}`, and the read
 costs the same fixed number of queries for two hundred todos as for two.
 
 ## Todos

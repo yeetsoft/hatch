@@ -1,0 +1,12 @@
+/* While a card is lifted (liftGuard.ts), on the board and in Peck: nothing under it scrolls,
+   chains to the page, or selects. */
+.hatch-lifting,
+.hatch-lifting body {
+  overscroll-behavior: none;
+}
+
+.hatch-lifting * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

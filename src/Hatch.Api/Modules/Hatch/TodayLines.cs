@@ -39,5 +39,9 @@ public static class TodayLines
             if (above is { } id) line.AfterTodoId = id;
             else db.ListTodayLines.Remove(line);
         }
+
+        // Seen now, while the line's own todo is still the one it was loaded with: a later renumber of the column touches
+        // many todos, and a change noticed only after it has been put back to the todo it stepped away from.
+        db.ChangeTracker.DetectChanges();
     }
 }

@@ -161,7 +161,7 @@ public static class ListFullRead
                 ? IssueKey.Format(list.Key, found.Number)
                 : null;
 
-        var mark = ComputeMark(members, anchor, every.Select(e => e.Row), namedByTodo, comments.Select(c => c.Id), events.Select(e => e.Id));
+        var mark = ComputeMark(members, anchor, open.Select(o => o.Id), every.Select(e => e.Row), namedByTodo, comments.Select(c => c.Id), events.Select(e => e.Id));
 
         return new ListFullDto(list.Key, list.Name, members, todayAfterKey, openDtos, closedDtos, askedByNames, mark, now);
     }
@@ -254,7 +254,7 @@ public static class ListFullRead
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
-    /// the caller's own today-line anchor, every todo in <see cref="ListFullDto.Open"/> or
+    /// the caller's own today-line anchor, the order the open todos stand in, every todo in <see cref="ListFullDto.Open"/> or
     /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it has landed and when it last
     /// changed, a wait on a hidden ticket included by its id alone - every comment id and every event id.
     /// Nothing here is read a second time for it, and nothing outside this set can change the
@@ -262,12 +262,15 @@ public static class ListFullRead
     /// <paramref name="todos"/> by the time this runs, so it moves the mark on its own.
     /// </summary>
     private static string ComputeMark(
-        IReadOnlyList<ProjectMemberDto> members, long? anchor, IEnumerable<Row> todos,
+        IReadOnlyList<ProjectMemberDto> members, long? anchor, IEnumerable<long> openOrder, IEnumerable<Row> todos,
         IReadOnlyDictionary<long, List<Named>> namedByTodo, IEnumerable<long> commentIds, IEnumerable<long> eventIds)
     {
         var text = new StringBuilder();
         text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}"));
         text.Append('\n').Append(anchor?.ToString() ?? "none");
+        // A re-rank touches no todo's UpdatedAt, so the order the open todos stand in is part of the mark: without it a
+        // dragged todo would be answered 304 and the phone would keep the order from before the drag.
+        text.Append('\n').AppendJoin(',', openOrder);
         text.Append('\n').AppendJoin(',', todos.OrderBy(t => t.Id).Select(t => $"{t.Id}|{t.UpdatedAt.UtcTicks}"));
         // Always written, even with nothing named, so a list that names no ticket still reads a new mark once.
         text.Append('\n').AppendJoin(',', namedByTodo.OrderBy(t => t.Key)
