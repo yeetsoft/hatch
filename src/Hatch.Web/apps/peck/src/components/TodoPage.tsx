@@ -25,6 +25,7 @@ import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
+import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
@@ -299,6 +300,9 @@ export function TodoBody({
         </FieldRow>
         <FieldRow label="Due" field="dueAt" {...row}>
           <DueField dueAt={todo.dueAt} overdue={overdue} onSave={(to) => onEdit({ dueAt: { to } })} />
+        </FieldRow>
+        <FieldRow label="Needs a ticket" {...row}>
+          <NeedsTicketField needsTicket={todo.needsTicket === true} onSave={(to) => onEdit({ needsTicket: { to } })} />
         </FieldRow>
         <FieldRow label="Who does it" {...row}>
           <WhoDoesItField assignee={todo.assignee} members={members} ownerName={ownerName} onSave={onAssign} />

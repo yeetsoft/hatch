@@ -211,28 +211,30 @@ public static class ListFullRead
         var result = new Dictionary<long, List<Named>>();
         if (allIds.Count == 0) return result;
 
-        // Todo id to ticket id to whether the todo waits on it.
-        var links = new Dictionary<long, Dictionary<long, bool>>();
-        void Link(long todoId, long ticketId, bool waits)
+        // Todo id to ticket id to whether the todo waits on it and whether it is linked apart from any wait
+        // (filed from the ticket, or the ticket filed from it). Both are OR-ed across the reads.
+        var links = new Dictionary<long, Dictionary<long, (bool Waits, bool Linked)>>();
+        void Link(long todoId, long ticketId, bool waits, bool linked)
         {
             if (!links.TryGetValue(todoId, out var own)) links[todoId] = own = [];
-            own[ticketId] = own.GetValueOrDefault(ticketId) || waits;
+            var had = own.GetValueOrDefault(ticketId);
+            own[ticketId] = (had.Waits || waits, had.Linked || linked);
         }
 
         foreach (var todo in todos)
-            if (todo.FiledFromId is { } filedFrom) Link(todo.Id, filedFrom, false);
+            if (todo.FiledFromId is { } filedFrom) Link(todo.Id, filedFrom, waits: false, linked: true);
 
         var filedFromTodo = await db.Issues.AsNoTracking().BoardsOnly()
             .Where(i => i.FiledFromId != null && allIds.Contains(i.FiledFromId.Value))
             .Select(i => new { i.Id, TodoId = i.FiledFromId!.Value })
             .ToListAsync(ct);
-        foreach (var row in filedFromTodo) Link(row.TodoId, row.Id, false);
+        foreach (var row in filedFromTodo) Link(row.TodoId, row.Id, waits: false, linked: true);
 
         var waitedOn = await db.Dependencies.AsNoTracking()
             .Where(d => allIds.Contains(d.IssueId))
             .Select(d => new { d.IssueId, d.DependsOnId })
             .ToListAsync(ct);
-        foreach (var row in waitedOn) Link(row.IssueId, row.DependsOnId, true);
+        foreach (var row in waitedOn) Link(row.IssueId, row.DependsOnId, waits: true, linked: false);
 
         var ticketIds = links.Values.SelectMany(l => l.Keys).Distinct().ToList();
         if (ticketIds.Count == 0) return result;
@@ -263,7 +265,7 @@ public static class ListFullRead
 
         // A wait on a ticket of a board the caller cannot see still says that the todo waits and whether
         // it landed. Nothing else is read of it: no key, no title, no column.
-        var hiddenIds = links.Values.SelectMany(l => l.Where(t => t.Value).Select(t => t.Key))
+        var hiddenIds = links.Values.SelectMany(l => l.Where(t => t.Value.Waits).Select(t => t.Key))
             .Distinct().Where(id => !visible.ContainsKey(id)).ToList();
         var hidden = hiddenIds.Count == 0
             ? new Dictionary<long, (bool Landed, DateTimeOffset UpdatedAt)>()
@@ -276,12 +278,12 @@ public static class ListFullRead
         foreach (var (todoId, own) in links)
         {
             var named = new List<Named>();
-            foreach (var (ticketId, waits) in own)
+            foreach (var (ticketId, (waits, linked)) in own)
             {
                 if (visible.TryGetValue(ticketId, out var ticket))
                     named.Add(new Named(todoId, ticketId, waits, ticket.Landed, ticket.UpdatedAt,
                         new TodoTicketDto(IssueKey.Format(ticket.ProjectKey, ticket.Number), ticket.Title, ticket.ColumnName, ticket.Landed, waits,
-                            PlaceOf(ticket.StatusId), places)));
+                            PlaceOf(ticket.StatusId), places, linked)));
                 else if (waits && hidden.TryGetValue(ticketId, out var blank))
                     named.Add(new Named(todoId, ticketId, true, blank.Landed, blank.UpdatedAt,
                         new TodoTicketDto("", "", "", blank.Landed, true)));
@@ -304,7 +306,7 @@ public static class ListFullRead
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
     /// the caller's own today-line anchor, the order the open todos stand in, every todo in <see cref="ListFullDto.Open"/> or
-    /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it has landed and when it last
+    /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it is linked apart from any wait, whether it has landed and when it last
     /// changed, and where its column stands on the board and how many columns the board draws, a wait on a hidden ticket included by its id alone - every comment id, every event id and what each person has counted on each todo.
     /// Nothing here is read a second time for it, and nothing outside this set can change the
     /// answer: a todo ageing past <see cref="ClosedWindowDays"/> is already gone from
@@ -327,7 +329,7 @@ public static class ListFullRead
         // phone would be answered 304 and keep the old bar.
         text.Append('\n').AppendJoin(',', namedByTodo.OrderBy(t => t.Key)
             .SelectMany(t => t.Value.OrderBy(n => n.TicketId))
-            .Select(n => $"{n.TodoId}>{n.TicketId}|{n.Waits}|{n.Landed}|{n.UpdatedAt.UtcTicks}|{n.Dto.Place}/{n.Dto.Places}"));
+            .Select(n => $"{n.TodoId}>{n.TicketId}|{n.Waits}|{n.Dto.Linked}|{n.Landed}|{n.UpdatedAt.UtcTicks}|{n.Dto.Place}/{n.Dto.Places}"));
         text.Append('\n').AppendJoin(',', commentIds.Order());
         text.Append('\n').AppendJoin(',', eventIds.Order());
         // A stretch writes no event and does not touch a todo's UpdatedAt, so without its own line a new total would be answered 304
