@@ -201,6 +201,30 @@ body {
   cursor: pointer;
 }
 
+/* The second choice beside a main one: the same shape, with no fill. */
+.peck-button--quiet {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.peck-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* A sheet's choices, and the stranger block's: side by side where there is room, stacked where there is not. */
+.peck-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.peck-stranger p {
+  margin: 0 0 0.75rem;
+}
+
 .peck-button:focus-visible,
 .peck-page a:focus-visible {
   outline: 3px solid var(--ink);
@@ -236,6 +260,7 @@ body {
 }
 
 .peck-strip--no-signal,
+.peck-strip--signed-out,
 .peck-strip--needs-you {
   background: var(--ink);
   color: var(--background);
@@ -247,6 +272,7 @@ body {
 }
 
 .peck-strip--no-signal:focus-visible,
+.peck-strip--signed-out:focus-visible,
 .peck-strip--needs-you:focus-visible {
   outline: 3px solid var(--background);
   outline-offset: -6px;
@@ -390,12 +416,6 @@ body {
 }
 
 /* The sheet's choices: the safe one filled, the one that loses changes outlined. */
-.peck-sheet-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
 .peck-sheet-actions .peck-button,
 .peck-sheet-choice {
   min-width: 2.75rem;

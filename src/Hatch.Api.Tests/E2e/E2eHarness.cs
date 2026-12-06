@@ -236,11 +236,11 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// address it is listening on. <paramref name="services"/> replaces services
     /// the host registered, for a case that needs a fake of something it reaches
     /// out to. <paramref name="secretKey"/> is the host's <c>Hatch:SecretKey</c>;
-    /// left out, the host has none. <paramref name="walled"/> puts the wall up,
-    /// for a case that signs somebody in and so has something to sign out of.
+    /// left out, the host has none. <paramref name="walled"/> puts the wall up, so a browser
+    /// has to sign in; a case that does so makes its own people and invites through
+    /// <see cref="Services"/>.
     /// </summary>
-    public async Task<string> StartHostAsync(
-        Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
+    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
     {
         // Quartz keeps its logging provider in a static bound to whichever
         // host built a scheduler first; see MinimalStartupTests for why it is
