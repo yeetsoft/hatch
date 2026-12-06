@@ -1969,7 +1969,10 @@ public record TodoTodayDto(string? TodayAfterKey);
 /// <summary>
 /// A board ticket a todo names, as <c>GET /lists/{key}/full</c> answers each entry of
 /// <see cref="TodoFullDto.Tickets"/>. A todo names a ticket it was filed from, a ticket filed from it, or a
-/// ticket it waits on; <paramref name="Waits"/> is true where it waits on it. <paramref name="Landed"/> is true
+/// ticket it waits on; <paramref name="Waits"/> is true where it waits on it. <paramref name="Linked"/> is true
+/// where the todo was filed from the ticket or the ticket was filed from the todo, and false where the wait is the
+/// only link, so a reader can keep the ticket after the wait ends. A ticket both waited on and filed from reads
+/// both true, once. A wait on a ticket of a board the caller cannot see reads <c>Linked</c> false. <paramref name="Landed"/> is true
 /// where the ticket stands in a terminal or a deferred column. Where the todo waits on a ticket of a board the
 /// caller cannot see, <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Column"/> are empty
 /// and the other two still say what is true.
@@ -1980,7 +1983,7 @@ public record TodoTodayDto(string? TodayAfterKey);
 /// <c>Place == 0</c> with <paramref name="Places"/> still set, which a reader takes as shelved. A ticket the caller
 /// cannot see reports <c>0</c> and <c>0</c>, so there is nothing to draw.</para>
 /// </summary>
-public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0);
+public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0, bool Linked = false);
 
 /// <summary>
 /// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of
