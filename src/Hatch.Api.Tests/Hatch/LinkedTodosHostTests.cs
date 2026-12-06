@@ -149,7 +149,8 @@ public class LinkedTodosHostTests
         var todos = root.GetProperty("todos").EnumerateArray().ToDictionary(t => t.GetProperty("key").GetString()!);
         Assert.Equal(todoKeys.Order().ToArray(), todos.Keys.Order().ToArray());
         Assert.Equal(["pulled-in"], Links(todos[t1]));
-        Assert.Equal(["filed"], Links(todos[t2]));
+        // Filing a ticket from a todo also makes the todo wait on it.
+        Assert.Equal(["filed", "waits"], Links(todos[t2]));
         Assert.Equal(["waits"], Links(todos[t3]));
         Assert.All(todos.Values, t =>
         {
