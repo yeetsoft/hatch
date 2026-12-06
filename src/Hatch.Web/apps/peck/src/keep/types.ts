@@ -85,6 +85,13 @@ export type ListFull = {
   asOf: string;
 };
 
+/**
+ * One name a list has heard from, as `GET /api/lists/{key}/heard` answers it:
+ * most recent first, then members who never asked (`lastHeardAt: null`, `count: 0`).
+ * `personId` is a login id, the same kind as `ListMember.personId`.
+ */
+export type HeardName = { name: string; personId: string | null; lastHeardAt: string | null; count: number };
+
 /** A todo as a screen reads it: Hatch's, with what waits on this phone laid over it. */
 export type ShownTodo = TodoFull & {
   /** Made on this phone and not yet sent: its `key` is the id of the change that made it. */
@@ -129,6 +136,8 @@ export type KeptList = {
    * key is still open or closed on each refresh.
    */
   madeKeys?: Record<string, string>;
+  /** The names the list has heard from, for the capture bar to offer (HA-3134). A copy kept before this was asked for has none: read it as empty. */
+  heard?: HeardName[];
 };
 
 /** Whose database this is, as `GET /api/me` answered it. */

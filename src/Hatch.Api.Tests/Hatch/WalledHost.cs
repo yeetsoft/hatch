@@ -81,6 +81,9 @@ internal sealed class WalledHost : IAsyncDisposable
         All = all;
     }
 
+    /// <summary>The scratch database the host runs over, for a case that reads or writes a row the routes do not.</summary>
+    public string ConnectionString => hatch;
+
     public ScopeSeed Seed { get; }
 
     public WalledIds Ids { get; }
