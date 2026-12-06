@@ -171,7 +171,7 @@ public class TodosController(
 
     /// <summary>
     /// Hands an open todo to another member of its list, with an optional note. One write: the assignee
-    /// becomes <c>to</c>, the note is added as a plain comment, the todo goes to the inbox (<see cref="SetInboxAsync"/>),
+    /// becomes <c>to</c>, the note is added as a plain comment, the todo goes to the inbox (<see cref="TodoInbox.Set"/>),
     /// and the todo records who gave it (<see cref="TodoGiving"/>) - unless it is already <c>to</c>'s, in which case
     /// only the note is written.
     /// </summary>
@@ -251,7 +251,7 @@ public class TodosController(
         if (!alreadyTheirs)
         {
             await TodayLines.StepUpAsync(db, todo, ct);
-            await SetInboxAsync(todo, now, now, ct);
+            TodoInbox.Set(todo, now, actorName, now);
         }
 
         todo.UpdatedAt = now;
