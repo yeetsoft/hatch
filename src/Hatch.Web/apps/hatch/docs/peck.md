@@ -131,6 +131,12 @@ and reachable by keyboard:
   offered in a list with nobody else in it.
 - **Drop** marks it dropped, no question asked.
 
+A todo somebody gave you says so under its age: **From {name}**, and the day.
+Where they sent a note with it, the note is set under that as a quote, in plain
+text. A todo given from Sort, or handed over at capture, says who it came from
+the same way, with no note. The todo is not placed: it waits in your inbox for
+you to say where it goes.
+
 Each choice is sent through the same queue as any other change in Peck, so
 Sort works the same with no signal. It waits a few seconds before it is
 sent, so a bar at the foot offers **Undo**, the same as a tick does; making
@@ -414,6 +420,8 @@ keyboard.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
+- **Hand off**, for an open todo in a list with somebody else in it. See
+  [Hand off](#hand-off) below.
 
 A dropped todo's egg is off, and a screen reader says "Dropped: use Reopen in
 the menu": Reopen is the one way back. Choosing something in the sheet shuts
@@ -430,6 +438,47 @@ An address naming a todo that does not exist, or that is on a list you are
 not in, says so in a sentence and links back to your lists.
 
 **Focus**, beside the egg, opens [Focus on that todo](#focus-on-one-todo).
+
+### Hand off
+
+**Hand off** gives an open todo to somebody else on the list. It is in **More**
+on the todo's page, after **Copy link**, and in the row of ways out in
+[Focus](#focus-on-one-todo). It opens a sheet titled **Hand off**.
+
+- **Who it can go to.** Under **Hand off to** are the list's other people, each
+  with an avatar and a name, as radio buttons. Never a key, and never nobody:
+  to give a todo to nobody, use **Who does it** on the page. In a list with
+  nobody else in it, **Hand off** is not offered at all, and nor is it for a
+  todo that is done or dropped.
+- **The note.** A box called **Note**, which you can leave empty. A note is a
+  comment on the todo, so it shows in Talk, and the person it goes to reads it in
+  Sort. Spaces round it are cut off, and a note of nothing is not sent.
+- **Hand off** is off until somebody is picked.
+
+Pressing it shuts the sheet and the todo shows at once as theirs, from what the
+phone keeps. For five seconds a bar says "Handed to " and the person's name, and
+the title, with **Undo**. The hand-off waits on the phone that long, so **Undo**
+sends nothing and the todo stays as it was. Leaving the page, or the page going
+into the background, sends it at once.
+
+From a todo's page you stay on the page. **Who does it** now names the person,
+and under it says **From** your name and the day. The note is in Talk. From
+[Focus](#focus-on-one-todo), the next todo above the line opens, as it does after
+**Not now**; **Undo** goes back to the one you handed off.
+
+The todo lands in the other person's inbox, unplaced, for them to place. Sort
+shows it with **From {name}**, the day, and your note as a quote.
+
+It works with no signal: the hand-off waits in the queue of changes, and the
+[strip](#the-strip-under-the-masthead) counts it. Where somebody else changed who
+has the todo in the meantime, **Who does it** says **Needs you** and the question
+asks which to keep; until you pick, nothing of the hand-off shows as sent. Keeping
+yours sends the note as well.
+
+The sheet works by keyboard, keeps the focus inside while it is open, and gives it
+back to the button you pressed when it shuts. Every control is at least 44 pixels
+tall and has a name a screen reader says. It holds at 390 pixels wide, in light
+and in dark, and in Focus's three looks.
 
 ## Focus on one todo
 
@@ -464,8 +513,9 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, and **Copy link**.
-A way out added to the list shows in both. The row takes no room where the
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Copy link**, and
+**Hand off** where the list has somebody else in it. A way out added to the list
+shows in both. The row takes no room where the
 list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
 Focus stays on that todo, with a **Next** button, until you press it or leave.
 
@@ -483,6 +533,11 @@ address for the next todo's, so the history does not grow and **Close** still
 returns to where you came from. With no next, Focus closes to the list, and the
 list says in one line, at the top of the page, how many todos were done in Focus and how
 many are left above the line.
+
+**Hand off** opens the [hand-off sheet](#hand-off). Once you press its button the
+todo is the other person's, so Focus moves on to the next one, the same as after
+**Not now**, and with no next it closes to the list. A bar offers **Undo** for
+five seconds; it brings you back to the todo you handed off.
 
 On the right of the top is which one this is among today's, as **2 of 4 today**:
 the todos done today and the open ones above your line down to this one, over the

@@ -61,6 +61,28 @@ const bodyProps = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof TodoBody>[0]> = {}) =>
   renderToStaticMarkup(<TodoBody {...bodyProps(overrides, extra)} />);
 
+describe('<TodoBody> a todo that was given', () => {
+  const given = { by: { kind: 'person', id: 'p2', name: 'Theo' }, at: '2026-12-04T10:00:00Z', commentId: null };
+
+  it('says who gave it and when, beneath the name in Who does it', () => {
+    const markup = body({ assignee: { kind: 'person', id: 'p1', name: 'Mary' }, given }, { ownerName: 'Mary' });
+
+    expect(markup).toContain('<p class="peck-todo-given">From Theo, ');
+    expect(markup.indexOf('Who does it')).toBeLessThan(markup.indexOf('peck-todo-given'));
+    expect(markup.indexOf('peck-todo-given')).toBeLessThan(markup.indexOf('>Talk<'));
+  });
+
+  it('says nothing of it for a todo nobody gave', () => {
+    expect(body()).not.toContain('peck-todo-given');
+  });
+
+  it('shows Needs you on Who does it where somebody else changed it too', () => {
+    const markup = body({}, { needsYou: new Set<ClashField>(['assignee']) });
+
+    expect(markup.indexOf('Needs you')).toBeGreaterThan(markup.indexOf('Who does it'));
+  });
+});
+
 describe('<TodoBody>', () => {
   it('draws the bar with the list’s name and the todo’s key, and the title', () => {
     const markup = body();
