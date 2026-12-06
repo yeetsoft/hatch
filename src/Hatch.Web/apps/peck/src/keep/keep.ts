@@ -277,19 +277,33 @@ export function createKeep(deps: KeepDeps) {
     return { waiting: held.changes.length, aside: held.aside.length };
   }
 
-  // Shares one call to Hatch for every look, online and front that finds a marker owed.
-  let owedCall: Promise<void> | null = null;
+  // The one call to Hatch for this device's sign-out, shared by whoever asks while it is in flight.
+  let owedCall: Promise<boolean> | null = null;
+
+  /**
+   * Tells Hatch this device signed out, or joins the call already doing so.
+   * True where Hatch answered, and the marker is then `done`; false where it
+   * did not, and the marker stays `owed`.
+   */
+  function tellHatch(): Promise<boolean> {
+    return (owedCall ??= api
+      .signOut()
+      .then((read) => {
+        if (read) {
+          writeMarker(deps.session, 'done');
+          notify();
+        }
+        return read;
+      })
+      .finally(() => {
+        owedCall = null;
+      }));
+  }
 
   /** Tells Hatch this device signed out, once, sharing the one call in flight with anybody else that asks. */
-  function settleOwed(): Promise<void> {
-    if (readMarker(deps.session) !== 'owed') return Promise.resolve();
-    return (owedCall ??= api.signOut().then((read) => {
-      if (read) {
-        writeMarker(deps.session, 'done');
-        notify();
-      }
-      owedCall = null;
-    }));
+  async function settleOwed(): Promise<void> {
+    if (readMarker(deps.session) !== 'owed') return;
+    await tellHatch();
   }
 
   /**
@@ -303,6 +317,9 @@ export function createKeep(deps: KeepDeps) {
     // gets its turn, so nothing reopens the database while it is being cleared.
     writeMarker(deps.session, 'owed');
     notify();
+    // The call starts here, or is already started by whoever the notice woke,
+    // and is joined at the end: asking again then could find it already over.
+    const told = tellHatch();
     send.halt();
     if (opening) {
       try {
@@ -319,13 +336,7 @@ export function createKeep(deps: KeepDeps) {
     }
     otherWindows()?.postMessage('signed-out');
 
-    const read = await api.signOut();
-    if (read) {
-      writeMarker(deps.session, 'done');
-      notify();
-      return 'signed-out';
-    }
-    return 'owed';
+    return (await told) ? 'signed-out' : 'owed';
   }
 
   /** Asks the browser once to keep Peck's storage, and remembers what it said. */
