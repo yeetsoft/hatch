@@ -37,8 +37,22 @@ export type TodoEvent = {
  * A ticket a todo is tied to, as the whole-list read gives it. One the reader may
  * not see has a blank `key`, `title` and `column`; `landed` and `waits` still hold.
  * `waits` is whether the todo waits on it; `landed` is whether it has.
+ *
+ * `places` is how many columns the board draws (every one that is not deferred)
+ * and `place` is the ticket's column among them, counting from 1: `places` for a
+ * terminal column, `0` for a deferred one. A ticket the reader may not see has
+ * `0` and `0`. A copy kept before Hatch sent them has neither, and reads as no
+ * bar: see `lib/ticketProgress.ts`.
  */
-export type TodoTicket = { key: string; title: string; column: string; landed: boolean; waits: boolean };
+export type TodoTicket = {
+  key: string;
+  title: string;
+  column: string;
+  landed: boolean;
+  waits: boolean;
+  place?: number;
+  places?: number;
+};
 
 /** One todo, every field it has, as `GET /api/lists/{key}/full` answers it. */
 export type TodoFull = {
@@ -47,7 +61,7 @@ export type TodoFull = {
   state: 'open' | 'done' | 'dropped';
   inInbox: boolean;
   askedBy: { name: string; personId: string | null } | null;
-  source: { kind: string; quote: string | null; link: string | null } | null;
+  source: { kind: string; quote: string | null; link: string | null; name: string | null } | null;
   dueAt: string | null;
   assignee: { kind: string; id: string; name: string } | null;
   createdAt: string;

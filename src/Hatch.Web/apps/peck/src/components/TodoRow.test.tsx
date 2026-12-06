@@ -54,7 +54,7 @@ describe('<TodoRow>', () => {
     expect(none).not.toContain('peck-row-source');
 
     const withSource = renderToStaticMarkup(
-      <TodoRow todo={todo({ source: { kind: 'slack', quote: null, link: null } })} now={now} listKey="FERN" />,
+      <TodoRow todo={todo({ source: { kind: 'slack', quote: null, link: null, name: null } })} now={now} listKey="FERN" />,
     );
     expect(withSource).toContain('role="img" aria-label="From Slack"');
   });
@@ -143,6 +143,13 @@ describe('<TodoRow> ticket chip', () => {
 
     expect(markup).toContain('<span class="peck-count">HA-12</span> · In Progress');
     expect(markup.indexOf('peck-row-comments')).toBeLessThan(markup.indexOf('peck-chip'));
+  });
+
+  it('draws no bar on a row, whatever the ticket carries: the chip is all it keeps', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [ticket({ place: 6, places: 8 })] })} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('peck-chip');
+    expect(markup).not.toContain('peck-ticket-bar');
   });
 
   it('adds +N for the tickets after the first', () => {

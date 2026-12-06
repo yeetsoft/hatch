@@ -1179,6 +1179,9 @@ public class EfHatchIssue
 
     public const int MaxSourceLinkLength = 500;
 
+    /// <summary>The meeting, channel or thread it came from: a name, not a transcript.</summary>
+    public const int MaxSourceNameLength = 200;
+
     /// <summary>Where a todo's ask can have come from, as written on the wire.</summary>
     public static readonly string[] SourceKinds = ["meeting", "slack", "email", "other"];
 
@@ -2123,6 +2126,10 @@ public class EfHatchIssue
     /// <summary>An <c>http</c> or <c>https</c> address to go back to, or null.</summary>
     [MaxLength(MaxSourceLinkLength)]
     public string? SourceLink { get; set; }
+
+    /// <summary>The meeting, channel or thread it came from, as plain text, or null.</summary>
+    [MaxLength(MaxSourceNameLength)]
+    public string? SourceName { get; set; }
 
     /// <summary>
     /// The API key this issue belongs to, or null - the same column for the

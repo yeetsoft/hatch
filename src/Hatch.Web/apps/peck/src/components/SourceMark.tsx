@@ -9,6 +9,26 @@ const OTHER = 'From elsewhere';
 /** The words for where an ask came from, the same ones the mark is named for a screen reader with. */
 export const sourceLabel = (kind: string): string => LABELS[kind] ?? OTHER;
 
+/**
+ * The sentence a todo's page draws for where it came from. A name reads as
+ * "From {name}", with Slack and email saying where the name is, so "From
+ * Fernhill weekly" and "From #support on Slack" read the same way a person
+ * would say them. With no name it is {@link sourceLabel}.
+ */
+export function sourceSentence(kind: string, name: string | null): string {
+  const trimmed = name?.trim();
+  if (!trimmed) return sourceLabel(kind);
+
+  switch (kind) {
+    case 'slack':
+      return `From ${trimmed} on Slack`;
+    case 'email':
+      return `From ${trimmed} in email`;
+    default:
+      return `From ${trimmed}`;
+  }
+}
+
 /** The shape for `kind`; unknown or blank reads as `other`, the same as the label does. */
 function shapeFor(kind: string) {
   switch (kind) {

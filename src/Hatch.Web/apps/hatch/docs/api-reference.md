@@ -252,7 +252,7 @@ todo), `tickets` (the board tickets it names, below), `comments`
 (as `GET /issues/{key}/comments` answers them) and `events` (as `GET /issues/{key}/events` answers
 them). `askedByNames` is every name that has ever asked for a todo in the list, not only the window.
 
-`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits }`.
+`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits, place, places }`.
 A todo names a ticket it was filed from (its own `filedFromKey`), a ticket filed from it, or a ticket it
 waits on; one ticket is named once, and `waits` is true where the todo waits on it. `landed` is true where
 the ticket stands in a terminal or a deferred column. The server fixes the order: not landed before landed,
@@ -261,12 +261,17 @@ not hold is left out where it is only a link, as the board leaves it out. Where 
 entry is `{ key: "", title: "", column: "", landed, waits: true }`: the todo still shows that it waits, and
 whether that has landed, and nothing more.
 
+`places` is how many columns the board draws, that is every column that is not deferred, and `place` is the
+1-based position of the ticket's column among them, so a phone can draw how far the ticket has come. A
+terminal column reports `place == places`. A deferred column reports `place: 0` with `places` still set,
+which reads as shelved. A ticket the caller cannot see reports `0` and `0`.
+
 `mark` is also sent as the response's `ETag`. A later call that sends it back as `If-None-Match`
 and finds the answer unchanged gets `304` with no body, the pattern `GET /people/{id}/photo` uses
 for its own "nothing changed". The mark moves whenever the answer would: a todo, a comment, a
 member, the caller's own today line, the order the open todos stand in (a re-rank touches no
 todo's own time), a wait added or removed, a named ticket's column or deletion, a ticket filed from a
-todo, or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for
+todo, a column added, removed, reordered or flagged deferred (it moves a ticket's `place` and `places`), or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for
 `GET /lists/{key}`, and the read
 costs the same fixed number of queries for two hundred todos as for two.
 
@@ -487,7 +492,7 @@ sentence, and nothing is written.
 | Field | Shape | Rules |
 |---|---|---|
 | `askedBy` | `{ name?, personId? }` | `name` is trimmed, otherwise kept as written, and at most 240 characters. `personId` names a live person, who need not be on the list; with no `name`, theirs at the time is taken. Naming a person shows them nothing |
-| `source` | `{ kind, quote?, link? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote or a link. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters |
+| `source` | `{ kind, quote?, link?, name? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote, a link or a name. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters. `name` is the meeting, channel or thread it came from, trimmed and otherwise stored as typed, at most 200 characters |
 
 A field left out is left alone. One sent with nothing in it, `{}` or every member blank, clears it, and
 each object is written whole. An unknown `kind`, a `personId` that names nobody, a link of any other

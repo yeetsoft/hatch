@@ -1903,16 +1903,17 @@ public record AskedByRequest(string? Name = null, Guid? PersonId = null);
 /// Where a todo's ask came from. Sent with nothing in it - <c>{}</c>, or every
 /// member absent or blank - it clears what the todo holds.
 /// </summary>
-/// <param name="Kind"><c>meeting</c>, <c>slack</c>, <c>email</c> or <c>other</c>. Required beside a quote or a link.</param>
+/// <param name="Kind"><c>meeting</c>, <c>slack</c>, <c>email</c> or <c>other</c>. Required beside a quote, a link or a name.</param>
 /// <param name="Quote">What was said, as plain text. Optional.</param>
 /// <param name="Link">An <c>http</c> or <c>https</c> address to go back to. Optional.</param>
-public record SourceRequest(string? Kind = null, string? Quote = null, string? Link = null);
+/// <param name="Name">The meeting, channel or thread it came from, as plain text, at most 200 characters. Optional.</param>
+public record SourceRequest(string? Kind = null, string? Quote = null, string? Link = null, string? Name = null);
 
 /// <summary>Who asked for a todo. <paramref name="PersonId"/> is null where none was picked, or the one picked has since been deleted.</summary>
 public record AskedByDto(string Name, Guid? PersonId);
 
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
-public record SourceDto(string Kind, string? Quote, string? Link);
+public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);
 
 /// <summary>
 /// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.
@@ -1950,8 +1951,14 @@ public record TodoTodayDto(string? TodayAfterKey);
 /// where the ticket stands in a terminal or a deferred column. Where the todo waits on a ticket of a board the
 /// caller cannot see, <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Column"/> are empty
 /// and the other two still say what is true.
+///
+/// <para><paramref name="Places"/> is how many columns the board draws (every column that is not deferred) and
+/// <paramref name="Place"/> is the 1-based position of the ticket's column among them, so a reader can draw how far
+/// the ticket has come. A terminal column reports <c>Place == Places</c>. A deferred column reports
+/// <c>Place == 0</c> with <paramref name="Places"/> still set, which a reader takes as shelved. A ticket the caller
+/// cannot see reports <c>0</c> and <c>0</c>, so there is nothing to draw.</para>
 /// </summary>
-public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits);
+public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0);
 
 /// <summary>
 /// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of

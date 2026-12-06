@@ -500,10 +500,10 @@ public class TodosControllerTests
         var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest(
             "Fix the gate", null, null, null,
             new AskedByRequest("  Sam from next door "),
-            new SourceRequest("slack", "  could you look at the *gate*?\nIt sticks. ", " https://example.test/thread/1 ")), default));
+            new SourceRequest("slack", "  could you look at the *gate*?\nIt sticks. ", " https://example.test/thread/1 ", "  #gate-repairs  ")), default));
 
         var asked = new AskedByDto("Sam from next door", null);
-        var source = new SourceDto("slack", "could you look at the *gate*?\nIt sticks.", "https://example.test/thread/1");
+        var source = new SourceDto("slack", "could you look at the *gate*?\nIt sticks.", "https://example.test/thread/1", "#gate-repairs");
         Assert.Equal(asked, todo.AskedBy);
         Assert.Equal(source, todo.Source);
 
@@ -558,19 +558,20 @@ public class TodosControllerTests
         var set = Value(await joe.Issues.PatchIssue(key, Patch(new AskedByRequest("Sam"), new SourceRequest("meeting")), default));
         Assert.Equal((new AskedByDto("Sam", null), new SourceDto("meeting", null, null)), (set.AskedBy, set.Source));
 
-        var changed = Value(await mary.Issues.PatchIssue(key, Patch(source: new SourceRequest("email", "the gate sticks", "http://example.test/mail/2")), default));
+        var changed = Value(await mary.Issues.PatchIssue(
+            key, Patch(source: new SourceRequest("email", "the gate sticks", "http://example.test/mail/2", " Gate thread ")), default));
         Assert.Equal(new AskedByDto("Sam", null), changed.AskedBy);
-        Assert.Equal(new SourceDto("email", "the gate sticks", "http://example.test/mail/2"), changed.Source);
+        Assert.Equal(new SourceDto("email", "the gate sticks", "http://example.test/mail/2", "Gate thread"), changed.Source);
 
         // A patch of something else leaves both alone.
         var retitled = Value(await mary.Issues.PatchIssue(key, new IssuePatchRequest("Mend the gate", null, null, null, null, null, null, null, null, null), default));
         Assert.Equal((changed.AskedBy, changed.Source), (retitled.AskedBy, retitled.Source));
 
-        var cleared = Value(await mary.Issues.PatchIssue(key, Patch(new AskedByRequest(), new SourceRequest("", " ", "")), default));
+        var cleared = Value(await mary.Issues.PatchIssue(key, Patch(new AskedByRequest(), new SourceRequest("", " ", "", " ")), default));
         Assert.Null(cleared.AskedBy);
         Assert.Null(cleared.Source);
         var row = await w.RowAsync(key);
-        Assert.Equal((null, null, null, null, null), (row.AskedByName, row.AskedByPersonId, row.SourceKind, row.SourceQuote, row.SourceLink));
+        Assert.Equal((null, null, null, null, null, null), (row.AskedByName, row.AskedByPersonId, row.SourceKind, row.SourceQuote, row.SourceLink, row.SourceName));
 
         var events = await w.EventsAsync(key);
         var asked = events.Where(e => e.Kind == EfHatchIssueEvent.AskedByChanged).ToList();
@@ -579,9 +580,9 @@ public class TodosControllerTests
         Assert.Equal(["Joe", "Mary", "Mary"], sources.Select(e => e.Actor));
         Assert.Equal("""{"from":null,"to":{"name":"Sam","personId":null}}""", asked[0].Payload);
         Assert.Equal("""{"from":{"name":"Sam","personId":null},"to":null}""", asked[1].Payload);
-        Assert.Equal("""{"from":null,"to":{"kind":"meeting","quote":null,"link":null}}""", sources[0].Payload);
+        Assert.Equal("""{"from":null,"to":{"kind":"meeting","quote":null,"link":null,"name":null}}""", sources[0].Payload);
         Assert.Equal(
-            """{"from":{"kind":"meeting","quote":null,"link":null},"to":{"kind":"email","quote":"the gate sticks","link":"http://example.test/mail/2"}}""",
+            """{"from":{"kind":"meeting","quote":null,"link":null,"name":null},"to":{"kind":"email","quote":"the gate sticks","link":"http://example.test/mail/2","name":"Gate thread"}}""",
             sources[1].Payload);
     }
 
@@ -619,6 +620,8 @@ public class TodosControllerTests
         { null, new SourceRequest("slack", null, "https://example.test/" + new string('l', EfHatchIssue.MaxSourceLinkLength)), "source.link is at most 500 characters" },
         { null, new SourceRequest("slack", null, "ftp://example.test/file"), "http or https" },
         { null, new SourceRequest("slack", null, "example.test/thread"), "http or https" },
+        { null, new SourceRequest(null, null, null, "Fernhill weekly"), "needs a kind" },
+        { null, new SourceRequest("slack", null, null, new string('n', EfHatchIssue.MaxSourceNameLength + 1)), "source.name is at most 200 characters" },
         // One good field does not carry a bad one in beside it.
         { new AskedByRequest("Sam"), new SourceRequest("phone"), "not \"phone\"" },
     };

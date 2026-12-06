@@ -65,6 +65,7 @@ describe('<UndoBar>', () => {
   it('sits above the comment bar on a todo’s page, by a class of its own, and the list’s stays at the foot', () => {
     expect(renderToStaticMarkup(<UndoBar onPage title={null} onUndo={() => {}} />)).toContain('class="peck-undo-region peck-undo-region--page"');
     expect(renderToStaticMarkup(<UndoBar title={null} onUndo={() => {}} />)).not.toContain('--page');
+    expect(renderToStaticMarkup(<UndoBar withCaptureBar title={null} onUndo={() => {}} />)).toContain('class="peck-undo-region peck-undo-region--capture"');
   });
 
   it('keeps an empty status on the page between offers, with no button', () => {

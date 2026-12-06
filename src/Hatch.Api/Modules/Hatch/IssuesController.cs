@@ -1165,7 +1165,7 @@ public class IssuesController(
 
         if (edit.SetSource)
         {
-            var held = issue.SourceKind is { } kind ? new SourceDto(kind, issue.SourceQuote, issue.SourceLink) : null;
+            var held = issue.SourceKind is { } kind ? new SourceDto(kind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null;
 
             if (edit.Source != held)
             {
@@ -1175,6 +1175,7 @@ public class IssuesController(
                 issue.SourceKind = edit.Source?.Kind;
                 issue.SourceQuote = edit.Source?.Quote;
                 issue.SourceLink = edit.Source?.Link;
+                issue.SourceName = edit.Source?.Name;
             }
         }
 
