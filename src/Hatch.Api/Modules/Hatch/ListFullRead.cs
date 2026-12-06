@@ -23,7 +23,12 @@ public static class ListFullRead
         string? SourceKind, string? SourceQuote, string? SourceLink,
         DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId);
 
-    private sealed record LinkedTicket(TodoLinkedTicketDto Dto, DateTimeOffset UpdatedAt);
+    /// <summary>
+    /// One ticket a todo names, with what the mark and the sort need beside the entry the body carries. A ticket
+    /// of a board the caller cannot see keeps its id, its landed state and its updated time here, and an entry
+    /// with no key, title or column.
+    /// </summary>
+    private sealed record Named(long TodoId, long TicketId, bool Waits, bool Landed, DateTimeOffset UpdatedAt, TodoTicketDto Dto);
 
     public static async Task<ListFullDto> ReadAsync(
         HatchContext db, IActorDirectory actors, EfHatchProject list, DateTimeOffset now, CancellationToken ct)
@@ -85,14 +90,7 @@ public static class ListFullRead
         var every = open.Select(o => (Row: o, State: TodoStates.Open)).Concat(closed.Select(c => (c.Row, c.State))).ToList();
         var allIds = every.Select(e => e.Row.Id).ToList();
 
-        var filedFromIds = every.Select(e => e.Row.FiledFromId).OfType<long>().Distinct().ToList();
-        var linkedTickets = filedFromIds.Count == 0
-            ? new Dictionary<long, LinkedTicket>()
-            : (await db.Issues.AsNoTracking()
-                    .Where(i => filedFromIds.Contains(i.Id))
-                    .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, ColumnName = i.Status!.Name, i.UpdatedAt })
-                    .ToListAsync(ct))
-                .ToDictionary(i => i.Id, i => new LinkedTicket(new TodoLinkedTicketDto(IssueKey.Format(i.ProjectKey, i.Number), i.Title, i.ColumnName), i.UpdatedAt));
+        var namedByTodo = await ReadNamedTicketsAsync(db, every.Select(e => e.Row).ToList(), allIds, ct);
 
         var comments = allIds.Count == 0
             ? []
@@ -127,9 +125,7 @@ public static class ListFullRead
                 askedBy = new AskedByDto(name, person?.Id);
             }
 
-            var linked = row.FiledFromId is { } filedFromId && linkedTickets.TryGetValue(filedFromId, out var ticket)
-                ? ticket.Dto
-                : null;
+            var tickets = namedByTodo.GetValueOrDefault(row.Id, []).Select(n => n.Dto).ToList();
 
             var ownComments = commentsByIssue.GetValueOrDefault(row.Id, []);
             var ownEvents = eventsByIssue.GetValueOrDefault(row.Id, []);
@@ -145,7 +141,7 @@ public static class ListFullRead
                 await IssueProjection.ToAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, ct),
                 row.CreatedAt,
                 row.ClosedAt,
-                linked,
+                tickets,
                 ownComments.Select(c => new CommentDto(
                     c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
                     c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind)).ToList(),
@@ -165,9 +161,89 @@ public static class ListFullRead
                 ? IssueKey.Format(list.Key, found.Number)
                 : null;
 
-        var mark = ComputeMark(members, anchor, every.Select(e => e.Row), linkedTickets, comments.Select(c => c.Id), events.Select(e => e.Id));
+        var mark = ComputeMark(members, anchor, every.Select(e => e.Row), namedByTodo, comments.Select(c => c.Id), events.Select(e => e.Id));
 
         return new ListFullDto(list.Key, list.Name, members, todayAfterKey, openDtos, closedDtos, askedByNames, mark, now);
+    }
+
+    /// <summary>
+    /// The tickets each todo names, by todo id, in the order the body carries them: not landed before landed,
+    /// then a wait before a plain link, then the oldest ticket first. A todo names a ticket it was filed from,
+    /// a ticket filed from it, or a ticket it waits on, once whichever way it is named. Four reads and one
+    /// more only where a wait points at a board the caller cannot see, whatever the list holds.
+    /// </summary>
+    private static async Task<Dictionary<long, List<Named>>> ReadNamedTicketsAsync(
+        HatchContext db, IReadOnlyList<Row> todos, List<long> allIds, CancellationToken ct)
+    {
+        var result = new Dictionary<long, List<Named>>();
+        if (allIds.Count == 0) return result;
+
+        // Todo id to ticket id to whether the todo waits on it.
+        var links = new Dictionary<long, Dictionary<long, bool>>();
+        void Link(long todoId, long ticketId, bool waits)
+        {
+            if (!links.TryGetValue(todoId, out var own)) links[todoId] = own = [];
+            own[ticketId] = own.GetValueOrDefault(ticketId) || waits;
+        }
+
+        foreach (var todo in todos)
+            if (todo.FiledFromId is { } filedFrom) Link(todo.Id, filedFrom, false);
+
+        var filedFromTodo = await db.Issues.AsNoTracking().BoardsOnly()
+            .Where(i => i.FiledFromId != null && allIds.Contains(i.FiledFromId.Value))
+            .Select(i => new { i.Id, TodoId = i.FiledFromId!.Value })
+            .ToListAsync(ct);
+        foreach (var row in filedFromTodo) Link(row.TodoId, row.Id, false);
+
+        var waitedOn = await db.Dependencies.AsNoTracking()
+            .Where(d => allIds.Contains(d.IssueId))
+            .Select(d => new { d.IssueId, d.DependsOnId })
+            .ToListAsync(ct);
+        foreach (var row in waitedOn) Link(row.IssueId, row.DependsOnId, true);
+
+        var ticketIds = links.Values.SelectMany(l => l.Keys).Distinct().ToList();
+        if (ticketIds.Count == 0) return result;
+
+        var visible = (await db.Issues.AsNoTracking().BoardsOnly()
+                .Where(i => ticketIds.Contains(i.Id))
+                .Select(i => new
+                {
+                    i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, ColumnName = i.Status!.Name,
+                    Landed = i.Status.IsTerminal || i.Status.IsDeferred, i.UpdatedAt,
+                })
+                .ToListAsync(ct))
+            .ToDictionary(i => i.Id);
+
+        // A wait on a ticket of a board the caller cannot see still says that the todo waits and whether
+        // it landed. Nothing else is read of it: no key, no title, no column.
+        var hiddenIds = links.Values.SelectMany(l => l.Where(t => t.Value).Select(t => t.Key))
+            .Distinct().Where(id => !visible.ContainsKey(id)).ToList();
+        var hidden = hiddenIds.Count == 0
+            ? new Dictionary<long, (bool Landed, DateTimeOffset UpdatedAt)>()
+            : (await db.Issues.AsNoTracking().IgnoreQueryFilters().BoardsOnly()
+                    .Where(i => hiddenIds.Contains(i.Id))
+                    .Select(i => new { i.Id, Landed = i.Status!.IsTerminal || i.Status.IsDeferred, i.UpdatedAt })
+                    .ToListAsync(ct))
+                .ToDictionary(i => i.Id, i => (i.Landed, i.UpdatedAt));
+
+        foreach (var (todoId, own) in links)
+        {
+            var named = new List<Named>();
+            foreach (var (ticketId, waits) in own)
+            {
+                if (visible.TryGetValue(ticketId, out var ticket))
+                    named.Add(new Named(todoId, ticketId, waits, ticket.Landed, ticket.UpdatedAt,
+                        new TodoTicketDto(IssueKey.Format(ticket.ProjectKey, ticket.Number), ticket.Title, ticket.ColumnName, ticket.Landed, waits)));
+                else if (waits && hidden.TryGetValue(ticketId, out var blank))
+                    named.Add(new Named(todoId, ticketId, true, blank.Landed, blank.UpdatedAt,
+                        new TodoTicketDto("", "", "", blank.Landed, true)));
+            }
+
+            if (named.Count > 0)
+                result[todoId] = named.OrderBy(n => n.Landed).ThenByDescending(n => n.Waits).ThenBy(n => n.TicketId).ToList();
+        }
+
+        return result;
     }
 
     private static IQueryable<Row> Project(IQueryable<EfHatchIssue> query) =>
@@ -179,20 +255,24 @@ public static class ListFullRead
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
     /// the caller's own today-line anchor, every todo in <see cref="ListFullDto.Open"/> or
-    /// <see cref="ListFullDto.Closed"/>, every linked ticket, every comment id and every event id.
+    /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it has landed and when it last
+    /// changed, a wait on a hidden ticket included by its id alone - every comment id and every event id.
     /// Nothing here is read a second time for it, and nothing outside this set can change the
     /// answer: a todo ageing past <see cref="ClosedWindowDays"/> is already gone from
     /// <paramref name="todos"/> by the time this runs, so it moves the mark on its own.
     /// </summary>
     private static string ComputeMark(
         IReadOnlyList<ProjectMemberDto> members, long? anchor, IEnumerable<Row> todos,
-        IReadOnlyDictionary<long, LinkedTicket> linkedTickets, IEnumerable<long> commentIds, IEnumerable<long> eventIds)
+        IReadOnlyDictionary<long, List<Named>> namedByTodo, IEnumerable<long> commentIds, IEnumerable<long> eventIds)
     {
         var text = new StringBuilder();
         text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}"));
         text.Append('\n').Append(anchor?.ToString() ?? "none");
         text.Append('\n').AppendJoin(',', todos.OrderBy(t => t.Id).Select(t => $"{t.Id}|{t.UpdatedAt.UtcTicks}"));
-        text.Append('\n').AppendJoin(',', linkedTickets.OrderBy(t => t.Key).Select(t => $"{t.Key}|{t.Value.UpdatedAt.UtcTicks}"));
+        // Always written, even with nothing named, so a list that names no ticket still reads a new mark once.
+        text.Append('\n').AppendJoin(',', namedByTodo.OrderBy(t => t.Key)
+            .SelectMany(t => t.Value.OrderBy(n => n.TicketId))
+            .Select(n => $"{n.TodoId}>{n.TicketId}|{n.Waits}|{n.Landed}|{n.UpdatedAt.UtcTicks}"));
         text.Append('\n').AppendJoin(',', commentIds.Order());
         text.Append('\n').AppendJoin(',', eventIds.Order());
 
