@@ -1324,6 +1324,13 @@ a.peck-ticket-card-key {
   font-size: 0.75rem;
 }
 
+.peck-row-due {
+  flex: none;
+  color: var(--ink);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+}
+
 .peck-row-comments {
   display: inline-flex;
   flex: none;
@@ -1996,6 +2003,58 @@ a.peck-ticket-card-key {
 .peck-capture-name:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* The marks a line can carry, above the field while it has focus. Mono, small, wrapping. */
+.peck-capture-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  max-width: 40rem;
+  margin: 0 auto 0.5rem;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.peck-capture-legend-item {
+  white-space: nowrap;
+}
+
+.peck-capture-legend b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* What the line sets, one chip each under the field. They wrap; they never scroll. */
+.peck-capture-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  max-width: 40rem;
+  margin: 0.5rem auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-capture-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.peck-capture-mark {
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-weight: 600;
+}
+
+.peck-capture-chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 
 .peck-capture-row {

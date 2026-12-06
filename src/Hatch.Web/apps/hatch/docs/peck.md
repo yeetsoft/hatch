@@ -84,7 +84,8 @@ orange `+` beside it. It is always there once the list is on the phone, and
 it sits above the keyboard when the keyboard is up.
 
 Type a line and press **Enter**, or press the `+`. The line becomes one new
-todo: the line is its title, it lands in the list's inbox, and it is yours.
+todo: the line is its title, it lands in the list's inbox, and it is yours,
+unless a mark in the line says otherwise (below).
 Its where-it-came-from is set to **other**. The inbox banner's count goes
 up at once, from the phone's own copy, so it works with no signal; with
 signal the queue sends it, and the todo takes its key when Hatch answers.
@@ -98,6 +99,43 @@ place of that word, with the line keeping its focus. After `>` and `→` only
 the list's members are offered. A name is remembered from the first use: one
 typed on a todo is offered back from the next line on, even before the phone
 has signal to send it, and nothing asks whether to add it.
+
+#### Marks in a line
+
+Marks in the line set the todo's fields, and come out of the title. A mark
+counts only at the start of a word, so `Send it!`, `#123` and `a@b` stay as
+typed. The spaces close up where a mark was.
+
+| Mark | Example line | What it makes |
+| --- | --- | --- |
+| `@name` | `@dana send the deck` | Titled "send the deck", asked by Dana. Where the name is a member's, their login goes behind it; otherwise it is set as typed. |
+| `>name` or `→name` | `>sam water the beds` | Titled "water the beds", given to Sam. Only a member can do a todo: `>pat` with no member Pat stays in the title and sets nothing. Given to someone else, it is out of your line. |
+| `!` on its own | `call the vet !` | Titled "call the vet", placed in today, at the end of it. `Send it!` keeps its exclamation mark. |
+| `#` on its own | `fix the gate #` | Titled "fix the gate", needing a ticket. `#123` is text. |
+| `^when` | `pay rent ^fri` | Titled "pay rent", due the next Friday, today counted. |
+
+`^when` reads `^today`, `^tomorrow`, a day's name in full or three letters
+(`^fri`, `^friday`), a day and month either way round (`^12 dec`,
+`^dec 12`: the next such date, this year or next), and a date as
+`^2026-12-12`. A `^` it cannot read, such as `^31 feb`, stays in the title as
+typed. If a mark is repeated, the last one wins.
+
+A name after `@`, `>` or `→` is one word, unless the words that follow begin
+a name the list knows, in which case the whole name is taken: `@dana smith`
+takes both words where Dana Smith is known, and only `dana` where she is not.
+A line that is marks alone has no title and makes nothing.
+
+While the field has focus a legend of the marks sits above it, in the mono
+label face: `@ who asked → who does it ! today # ticket ^ due`. As you type,
+each field the line sets shows as a chip under the field: the asker with
+their colour, `→ Sam`, `! today`, `# ticket`, `^ Fri`. The chips wrap
+rather than scroll. The todo's row then shows the same: who asked, `Sam has
+it`, `# ticket` and `^ Fri`.
+
+With `!` the todo is queued as one `make` carrying every field, followed by
+the two changes that place it just under the last todo of today and move
+today's line under it. Without `!` it goes to the inbox. A todo given to
+someone else with `>` is not placed, though the `! today` chip shows.
 
 A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
