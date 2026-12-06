@@ -312,6 +312,8 @@ See [Lists and todos](lists-and-todos#todos).
 | PUT | `/todos/{key}/place` | key | `{ afterKey?, beforeKey? }` places an open todo in its list's rank between the two named todos, or at the top, the bottom or after or before one alone, and answers `200` with the `IssueDto`. A todo in the inbox leaves it (`inboxAt` cleared, one `inbox_changed` event); one already placed is only re-ranked, and nothing is logged. `400` with a sentence for a neighbour that is not a todo of the same list, is closed, is still in the inbox or is the todo itself, and nothing is written. `409` for a closed todo. Any member may. `404` for a todo the caller is not a member of, a board issue's key and every key |
 | PUT | `/todos/{key}/inbox` | key | Sends an open todo back to its list's inbox, keeping its rank, and answers `200` with the `IssueDto` (`inboxAt` set, one `inbox_changed` event). A todo already in the inbox is answered unchanged and nothing is written. `409` for a closed todo. Any member may. `404` as for `PUT /todos/{key}/place` |
 | PUT | `/todos/{key}/state` | key | `{ state, afterKey?, beforeKey? }` sets the todo to `open`, `done` or `dropped` and answers `200` with the `IssueDto`. The server picks the column: open is the leftmost column the board draws that is not terminal, done the leftmost terminal one that is not deferred, dropped the leftmost deferred one that is not terminal. Done sets `closedAt`, dropped leaves it empty, and reopening clears it. A change writes one `status_changed` event, carrying `state` (the state `to` reads as) and `fromState` (likewise for `from`, null where there was none) beside the usual `from`/`to`/`fromId`/`toId`; setting the state the todo already has writes nothing, and the updated time stays. A closed todo goes to the bottom of its column and leaves the inbox; a reopened one to the bottom of the open column and into the inbox, or, where `afterKey` or `beforeKey` names an open, placed todo of the list, between them, placed. A neighbour that no longer qualifies counts as absent. The board's gates never refuse it (a protected column, a full WIP section, a claim), and it announces nothing: no Slack message, no changelog task, no deferral note. `400` for another state or none. `409` with a sentence naming the missing kind where the board has no such column, and nothing changes. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| PUT | `/todos/{key}/waits/{ticketKey}` | key | Makes the todo wait on a board ticket and answers `200` with the todo's `IssueDto`, whose `dependsOnKeys` names it. The wait is a row of the table a board's dependencies are, the todo the one that waits: no table and no kind of link of its own. One `dependency_added` event on the todo, shaped as a board's (`{ from: null, to: "AER-12" }`); the ticket gets no event and its updated time stays. A todo may wait on several tickets. A wait that is already there writes nothing. `400` with `there is no {ticketKey}` where the key names no board issue the caller can see: a ticket outside their scope, a todo of any list and a key that is no key all read this way. `409` where the ticket stands in a terminal or a deferred column (it has already landed), and where the todo is done or dropped. Every refusal writes nothing. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| DELETE | `/todos/{key}/waits/{ticketKey}` | key | Stops the todo waiting on the ticket and answers `200` with the `IssueDto`. One `dependency_removed` event on the todo (`{ from: "AER-12", to: null }`) and none on the ticket. Stopping a wait that is not there writes nothing, whether the ticket is one the todo never waited on or one the caller cannot see. Allowed where the ticket has landed. `409` for a todo that is done or dropped. Any member may. `404` as for `PUT /todos/{key}/waits/{ticketKey}` |
 | POST | `/todos/changes` | key | `{ changes }` applies a [queue of changes](#a-queue-of-changes) in the order sent, each through the route that makes that write on its own and each saved on its own, and answers `200` with `{ results }`: one entry for each change, in the order sent, under the change's id. A change the same sender has sent before under the same id is not written again: it is answered `already_written`, or `clash` again where it held fields back. An `edit` or a `state` that says what a field held (`was`) is checked, and a field that holds something else is held back and answered `clash`: see [Fields that clash](#fields-that-clash). `401` for a caller who is not let in, `400` for a body that cannot be read, a change with no UUID for an `id`, and more than 500 changes, and in each of those nothing is written. A refused change is an entry, never a status. It takes lists as its siblings do: a change about a todo in a list the caller is not a member of is refused in the words of a todo that does not exist, and every key reads every change that way |
 
 `POST /issues` and the bulk edit refuse `type: "todo"` with `400` and a sentence saying a todo is added
@@ -346,15 +348,15 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
-position, `change 3 has no id of its own`). `kind` is one of the ten below.
+position, `change 3 has no id of its own`). `kind` is one of the twelve below.
 
 A change about a todo may also carry `happenedAt`, a time written the way it reads back
 (`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
 form. It is when the change happened, as against when it arrived: every event, comment or made todo the
 change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
 first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
-one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `state` and `place`
-clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those five that
+one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `state`, `place`, `wait` and `unwait`
+clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those seven that
 names a board issue instead is refused `there is no such todo`, the same as one that names a todo that is not
 there; left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
 
@@ -366,6 +368,8 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
 | `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
 | `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
+| `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
+| `unwait` | `todo`, `ticket`. No `was`, for the same reason | `DELETE /todos/{key}/waits/{ticketKey}` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
 | `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it) | `POST /issues`, filed from the todo |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
@@ -1280,6 +1284,13 @@ parent tree (it could never be satisfied), and a blocker that already -
 directly or through a chain - waits on this issue, the cycle the new edge
 would close. Adding an edge that is already there, or deleting one that is
 not, writes nothing and answers the issue unchanged - no error either way.
+
+**A board issue never waits on a todo.** A `dependsOnKey` that names a todo is
+answered `there is no {key}`, whoever asks and whether or not they belong to
+the todo's list, and a todo's own key as the waiting one is a `404`. A todo
+waits on a ticket through [its own route](#lists) instead, and the ticket's
+`dependentKeys` never names the todo: the **Blocks** list of the issue page and
+the `blocks:` line of `hatch show` read as they did before.
 
 ## Search, the plan and assignees
 
