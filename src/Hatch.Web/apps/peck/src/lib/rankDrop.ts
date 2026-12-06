@@ -37,11 +37,13 @@ const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b
  * A row dropped just above the line is the case that needs it: the same rank
  * slot as just below, and only the line's own anchor says which side it is on.
  *
- * Dragging the line itself is HA-3026's, and writes nothing here.
+ * Dragging the line itself leaves the rows' own order unchanged, so the
+ * `place` block below is skipped; the `anchor`/`wanted` comparison that
+ * follows is what writes the `today` change.
  */
 export function rankDrop(input: { list: string; moved: string; before: readonly string[]; after: readonly string[] }): ChangeInput[] {
   const { list, moved, before, after } = input;
-  if (moved === LINE_ID || sameOrder(before, after)) return [];
+  if (sameOrder(before, after)) return [];
 
   const rowsBefore = withoutLine(before);
   const rowsAfter = withoutLine(after);

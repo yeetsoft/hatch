@@ -13,8 +13,8 @@ describe('rankDrop', () => {
     expect(drop(['A', 'B', L, 'C'], ['A', 'B', L, 'C'], 'B')).toEqual([]);
   });
 
-  it('writes nothing for the line itself, which HA-3026 drags', () => {
-    expect(drop(['A', 'B', L, 'C'], ['A', L, 'B', 'C'], L)).toEqual([]);
+  it('writes a today change for the line itself, which HA-3026 drags', () => {
+    expect(drop(['A', 'B', L, 'C'], ['A', L, 'B', 'C'], L)).toEqual([{ kind: 'today', list: 'AAA', after: 'A' }]);
   });
 
   it('names the todos a row now sits between, nearest first, never a number', () => {

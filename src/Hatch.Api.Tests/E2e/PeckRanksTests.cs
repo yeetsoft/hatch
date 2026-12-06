@@ -1,7 +1,13 @@
+using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Hatch;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit.Abstractions;
+using SignedOut = Hatch.Api.Tests.E2e.PeckSignedOutTests;
 
 namespace Hatch.Api.Tests.E2e;
 
@@ -37,6 +43,9 @@ public class PeckRanksTests(ITestOutputHelper output)
     private const string Today = "h1:text-is(\"Today\")";
 
     private const string Row = ".peck-row";
+
+    /// <summary>Matches <c>LINE_ID</c> in <c>lib/rankDrop.ts</c> - the line's own id among the rows.</summary>
+    private const string LineId = "today-line";
 
     /// <summary>Longer than the 300ms lift delay, and then some.</summary>
     private const int HoldMs = 600;
@@ -83,7 +92,7 @@ public class PeckRanksTests(ITestOutputHelper output)
             next: titles(sections[1]),
             clicks: window.__clicks ?? 0,
             scrollY: window.scrollY,
-            lifted: document.querySelectorAll('.peck-row--lifted').length,
+            lifted: document.querySelectorAll('.peck-row--lifted, .peck-today-line--lifted').length,
             lifting: document.documentElement.classList.contains('hatch-lifting'),
             focused: document.activeElement?.dataset?.todo ?? null,
             said: [...document.querySelectorAll('[id^="DndLiveRegion"]')].map((el) => el.textContent).join(' '),
@@ -110,6 +119,18 @@ public class PeckRanksTests(ITestOutputHelper output)
           window.__clicks = 0;
           // On the body, in the bubbling phase: a click the drag's own sensor swallowed never gets this far, as it never reaches a handler of the page's.
           document.body.addEventListener('click', () => { window.__clicks += 1; });
+        }
+        """;
+
+    /// <summary>Runs in the page: the list's own owner adds a second person as a member, answering the status.</summary>
+    private const string AddMemberScript = """
+        async ([key, personId]) => {
+          const response = await fetch(`/api/lists/${key}/members/${personId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: 'member' }),
+          });
+          return response.status;
         }
         """;
 
@@ -166,6 +187,21 @@ public class PeckRanksTests(ITestOutputHelper output)
             await Task.Delay(1500);
             Assert.Equal(before.Open, (await c.HatchAsync()).Open);
             Assert.Equal(0, (await c.ScreenAsync()).Clicks);
+
+            // The line itself drags the same way: the rows keep their own order, and only the line moves.
+            var lineBefore = (await c.ScreenAsync()).Before.Count;
+            var line = await c.LineCentreAsync();
+            var foldAgain = await c.RowCentreAsync("Fold laundry");
+            await c.HoldAsync(line);
+            await c.MoveAsync(line, (foldAgain.X, foldAgain.Y + 4));
+            await c.ReleaseAsync((foldAgain.X, foldAgain.Y + 4));
+            await c.ExpectAsync(
+                "the line dragged down past a row, by finger",
+                ["Feed the cat", "Wash up", "Water plants", "Take out bins", "Fold laundry", "Sweep the porch", "Change bulbs", "Wipe counters", "Mop the hall", "Dust shelves", "Sort recycling", "Rake leaves"],
+                lineBefore + 1,
+                anchor: "Fold laundry");
+            Assert.Equal(0, (await c.ScreenAsync()).Clicks);
+            output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-8-line-touch")}");
 
             // A tap on a row is still a tap.
             var tap = await c.RowCentreAsync("Wipe counters");
@@ -228,6 +264,23 @@ public class PeckRanksTests(ITestOutputHelper output)
                 anchor: "Mop the hall");
             Assert.Equal(0, (await c.ScreenAsync()).Clicks);
 
+            // The line itself drags the same way, by mouse: one row further, the rows' own order unchanged.
+            var fold = await c.RowCentreAsync("Fold laundry");
+            line = await c.LineCentreAsync();
+            await c.Page.Mouse.MoveAsync((float)line.X, (float)line.Y);
+            await c.Page.Mouse.DownAsync();
+            await c.Page.Mouse.MoveAsync((float)line.X, (float)(line.Y + 10), new() { Steps = 4 });
+            await c.Page.Mouse.MoveAsync((float)fold.X, (float)(fold.Y + 4), new() { Steps = 20 });
+            await Task.Delay(400);
+            output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-9-line-light")}");
+            await c.Page.Mouse.UpAsync();
+            await c.ExpectAsync(
+                "the line dragged down by mouse, the rows' own order unchanged",
+                ["Wash up", "Water plants", "Take out bins", "Sweep the porch", "Mop the hall", "Fold laundry", "Feed the cat", "Change bulbs", "Wipe counters", "Dust shelves", "Sort recycling", "Rake leaves"],
+                LineAfter + 2,
+                anchor: "Fold laundry");
+            Assert.Equal(0, (await c.ScreenAsync()).Clicks);
+
             // Dark: the last row to the top.
             await EmulateAsync(c, ColorScheme.Dark);
             var rake = await c.RowCentreAsync("Rake leaves");
@@ -242,8 +295,25 @@ public class PeckRanksTests(ITestOutputHelper output)
             await c.ExpectAsync(
                 "a row dropped at the top, by mouse, in dark",
                 ["Rake leaves", "Wash up", "Water plants", "Take out bins", "Sweep the porch", "Mop the hall", "Fold laundry", "Feed the cat", "Change bulbs", "Wipe counters", "Dust shelves", "Sort recycling"],
-                LineAfter + 2,
-                anchor: "Mop the hall");
+                LineAfter + 3,
+                anchor: "Fold laundry");
+            Assert.Equal(0, (await c.ScreenAsync()).Clicks);
+
+            // The line drags the same way in dark, 390px wide: one row further again.
+            var feedTheCat = await c.RowCentreAsync("Feed the cat");
+            line = await c.LineCentreAsync();
+            await c.Page.Mouse.MoveAsync((float)line.X, (float)line.Y);
+            await c.Page.Mouse.DownAsync();
+            await c.Page.Mouse.MoveAsync((float)line.X, (float)(line.Y + 10), new() { Steps = 4 });
+            await c.Page.Mouse.MoveAsync((float)feedTheCat.X, (float)(feedTheCat.Y + 4), new() { Steps = 20 });
+            await Task.Delay(400);
+            output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-10-line-dark")}");
+            await c.Page.Mouse.UpAsync();
+            await c.ExpectAsync(
+                "the line dragged down by mouse, in dark",
+                ["Rake leaves", "Wash up", "Water plants", "Take out bins", "Sweep the porch", "Mop the hall", "Fold laundry", "Feed the cat", "Change bulbs", "Wipe counters", "Dust shelves", "Sort recycling"],
+                LineAfter + 4,
+                anchor: "Feed the cat");
             Assert.Equal(0, (await c.ScreenAsync()).Clicks);
             await EmulateAsync(c, ColorScheme.Light);
 
@@ -306,6 +376,32 @@ public class PeckRanksTests(ITestOutputHelper output)
             Assert.Contains("Put back Wash up", put.Said);
             Assert.Equal(["Water plants", "Take out bins", "Sweep the porch"], put.Before);
             Assert.Equal(kept.Open, (await c.HatchAsync()).Open);
+
+            // The line itself lifts, moves and drops from the keyboard too, the rows' own order unchanged.
+            await c.Page.Locator(".peck-today-line").FocusAsync();
+            await c.Harness.PressKeyAsync(c.Deadline, "Space");
+            await Task.Delay(200);
+            var lineSaid = (await c.ScreenAsync()).Said;
+            output.WriteLine($"said on lifting the line: {lineSaid}");
+            Assert.Contains("Picked up Today’s line, 3 todos above it", lineSaid);
+
+            await c.Harness.PressKeyAsync(c.Deadline, "ArrowDown");
+            await Task.Delay(250);
+            lineSaid = (await c.ScreenAsync()).Said;
+            output.WriteLine($"said on moving the line: {lineSaid}");
+            Assert.Contains("Today’s line, 4 todos above it", lineSaid);
+            output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-11-line-keyboard")}");
+
+            await c.Harness.PressKeyAsync(c.Deadline, "Space");
+            await Task.Delay(500);
+            var lineDropped = await c.ScreenAsync();
+            await c.ExpectAsync(
+                "the line dragged down by keyboard, the rows' own order unchanged",
+                ["Water plants", "Take out bins", "Sweep the porch", "Fold laundry", "Wash up", "Feed the cat", "Change bulbs", "Wipe counters", "Mop the hall", "Dust shelves", "Sort recycling", "Rake leaves"],
+                4,
+                anchor: "Fold laundry");
+            Assert.Contains("Dropped Today’s line, 4 todos above it", lineDropped.Said);
+            Assert.Equal(LineId, lineDropped.Focused);
         });
     }
 
@@ -330,9 +426,78 @@ public class PeckRanksTests(ITestOutputHelper output)
             Assert.Equal(order.Skip(LineAfter + 1), shown.Next);
             output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-7-no-signal")}");
 
+            // The line itself drags the same way with no signal, and waits in the queue too.
+            var fold = await c.RowCentreAsync("Fold laundry");
+            var line = await c.LineCentreAsync();
+            await c.HoldAsync(line);
+            await c.MoveAsync(line, (fold.X, fold.Y + 4));
+            await c.ReleaseAsync((fold.X, fold.Y + 4));
+            await Task.Delay(800);
+            var lineShown = await c.ScreenAsync();
+            Assert.Equal(order.Take(LineAfter + 2), lineShown.Before);
+            Assert.Equal(order.Skip(LineAfter + 2), lineShown.Next);
+            output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-12-line-offline")}");
+
             await c.Page.Context.SetOfflineAsync(false);
-            await c.ExpectHatchAsync("the queue sent once the signal is back", order, "Sweep the porch");
+            await c.ExpectHatchAsync("the queue sent once the signal is back", order, "Fold laundry");
         });
+    }
+
+    /// <summary>
+    /// HA-3026's clash-free promise: the line is the caller's own, so a key cannot be the second
+    /// caller - every list is a person's. Priya is a second person on a walled host, as
+    /// <see cref="PeckChoosesAClashTests"/> does it, with her own line set by a direct
+    /// <c>PUT /api/lists/{key}/today</c> rather than a second browser. Alex, the owner, drags her
+    /// own line by keyboard; Priya's line is read straight back from Hatch afterwards, unmoved.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task ADragOfOnesOwnLine_NeverMovesASecondPersonsLine()
+    {
+        await RunAsync("PeckRanksSecondPerson", async (c) =>
+        {
+            var priyaAfterKey = await c.KeyOf("Water plants");
+
+            var priya = await SignedOut.AddPersonAsync(c.Harness, c.Deadline, "Priya", PersonRole.User);
+            Assert.Equal(200, await c.Page.EvaluateAsync<int>(AddMemberScript, new object[] { ListKey, priya.Id.ToString() }));
+
+            using var priyaClient = await ConnectPersonAsync(c.Harness, c.Deadline, priya, c.BaseUrl);
+            var put = await priyaClient.PutAsJsonAsync($"/api/lists/{ListKey}/today", new { afterKey = priyaAfterKey });
+            Assert.True(put.IsSuccessStatusCode, $"setting Priya's own line answered {(int)put.StatusCode}");
+
+            // Alex, the owner, drags her own line down one row, by keyboard.
+            await c.Page.Locator(".peck-today-line").FocusAsync();
+            await c.Harness.PressKeyAsync(c.Deadline, "Space");
+            await Task.Delay(200);
+            await c.Harness.PressKeyAsync(c.Deadline, "ArrowDown");
+            await Task.Delay(250);
+            await c.Harness.PressKeyAsync(c.Deadline, "Space");
+            await Task.Delay(500);
+
+            await c.ExpectAsync("Alex's own line dragged down a row, by keyboard", Chores, LineAfter + 1, anchor: "Fold laundry");
+
+            var priyaFull = await priyaClient.GetFromJsonAsync<JsonElement>($"/api/lists/{ListKey}/full");
+            Assert.Equal(priyaAfterKey, priyaFull.GetProperty("todayAfterKey").GetString());
+        }, walled: true);
+    }
+
+    /// <summary>A second person's own HttpClient, holding the cookie of a grant of its own, as a second browser would.</summary>
+    private static async Task<HttpClient> ConnectPersonAsync(E2eHarness harness, Deadline deadline, EfPerson person, string baseUrl)
+    {
+        var token = await deadline.BoundAsync($"redeeming {person.Name}'s grant", async () =>
+        {
+            using var scope = harness.Services.CreateScope();
+            var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+            var invite = await auth.CreateInviteAsync(person.Name, person.Id, isBootstrap: false, CancellationToken.None);
+            var redeemed = await auth.RedeemAsync(invite.Code, person.Name.ToLowerInvariant(), "peck-line-test", null, CancellationToken.None);
+            Assert.True(redeemed.Succeeded, $"redeeming a grant for {person.Name}: {redeemed.Error}");
+            return redeemed.Token!;
+        });
+
+        var cookie = harness.Services.GetRequiredService<IOptions<AuthOptions>>().Value.CookieName;
+        var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        client.DefaultRequestHeaders.Add("Cookie", $"{cookie}={token}");
+        client.DefaultRequestHeaders.Add("Sec-Fetch-Mode", "cors");
+        return client;
     }
 
     /// <summary>What a case holds while it runs: the host, the page on the list, and the touch session.</summary>
@@ -343,6 +508,9 @@ public class PeckRanksTests(ITestOutputHelper output)
         public ICDPSession Cdp { get; } = cdp;
         public IPage Page => Harness.Page!;
         public double ScrollAtStart { get; set; }
+
+        /// <summary>The running host's own address, for a case that needs a second person's own HttpClient.</summary>
+        public string BaseUrl { get; set; } = "";
 
         public async Task<Screen> ScreenAsync() =>
             Read(await Deadline.BoundAsync("reading the screen", () => Page.EvaluateAsync<JsonElement>(ReadScreenScript)));
@@ -378,12 +546,12 @@ public class PeckRanksTests(ITestOutputHelper output)
             return (box.X + box.Width / 2, box.Y + box.Height / 2);
         }
 
-        /// <summary>A finger down on <paramref name="at"/> and held still past the lift.</summary>
+        /// <summary>A finger down on <paramref name="at"/> and held still past the lift - a row's, or the line's own.</summary>
         public async Task HoldAsync((double X, double Y) at)
         {
             await E2eHarness.TouchAsync(Deadline, Cdp, "touchStart", at);
             await Task.Delay(HoldMs);
-            await Deadline.BoundAsync("waiting for the row to lift", () => Page.Locator(".peck-row--lifted").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
+            await Deadline.BoundAsync("waiting for the row to lift", () => Page.Locator(".peck-row--lifted, .peck-today-line--lifted").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
         }
 
         /// <summary>The finger from <paramref name="from"/> to <paramref name="to"/> in small steps, and rested there a moment.</summary>
@@ -447,7 +615,8 @@ public class PeckRanksTests(ITestOutputHelper output)
     private sealed record Hatch(List<string> Open, string Anchor);
 
     /// <param name="tall">The whole list in view at 390px, so nothing is held near an edge that scrolls; the foot case leaves the phone's own height.</param>
-    private async Task RunAsync(string name, Func<Case, Task> body, bool tall = true)
+    /// <param name="walled">A second person needs a wall to be a person distinct from the caller: see <see cref="ADragOfOnesOwnLine_NeverMovesASecondPersonsLine"/>.</param>
+    private async Task RunAsync(string name, Func<Case, Task> body, bool tall = true, bool walled = false)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -461,9 +630,20 @@ public class PeckRanksTests(ITestOutputHelper output)
                 $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
 
             await harness.CreateDatabasesAsync(deadline);
-            var baseUrl = await harness.StartHostAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline, walled: walled);
 
-            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            if (walled)
+            {
+                var me = await SignedOut.AddPersonAsync(harness, deadline, "Alex", PersonRole.User);
+                await harness.OpenAsync(deadline, baseUrl, "/auth/");
+                await SignedOut.SignInAsync(harness, deadline, me, "the phone");
+                await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}");
+            }
+            else
+            {
+                await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            }
+
             await harness.WaitForVisibleAsync(deadline, Today);
 
             var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new object[] { ListKey, Chores, LineAfter });
@@ -477,7 +657,7 @@ public class PeckRanksTests(ITestOutputHelper output)
             if (tall) await harness.SetViewportAsync(deadline, 390, 1250);
 
             var cdp = await harness.NewCdpSessionAsync(deadline);
-            var run = new Case(harness, deadline, cdp, output);
+            var run = new Case(harness, deadline, cdp, output) { BaseUrl = baseUrl };
             run.ScrollAtStart = (await run.ScreenAsync()).ScrollY;
             await body(run);
 

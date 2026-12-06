@@ -74,13 +74,22 @@ function Section({
 
 /**
  * Today's line, one more item in the order a drag works on, so a row can be
- * dropped on either side of it. It does not lift yet (HA-3026 flips that).
+ * dropped on either side of it, and lifted the same way a row is. `above` is
+ * how many todos stand above it, for the line's own aria-label.
  */
-function TodayLine() {
-  const { setNodeRef, transform, transition } = useSortable({ id: LINE_ID, disabled: { draggable: true } });
+function TodayLine({ above }: { above: number }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: LINE_ID });
   return (
-    <p ref={setNodeRef} className="peck-today-line" style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}>
-      Today’s line
+    <p
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      data-todo={LINE_ID}
+      aria-label={`Today’s line · drag it. ${above} ${above === 1 ? 'todo' : 'todos'} above it.`}
+      className={isDragging ? 'peck-today-line peck-today-line--lifted' : 'peck-today-line'}
+      style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
+    >
+      Today’s line · drag it
     </p>
   );
 }
@@ -148,7 +157,7 @@ function Ranked({ shape, now, ownerName, listKey, order, onHold, onDrop, onTick 
     <DndContext sensors={order ? [] : sensors} accessibility={{ announcements }} onDragStart={lift} onDragEnd={letGo} onDragCancel={putBack}>
       <SortableContext items={shown} strategy={verticalListSortingStrategy}>
         <Section label="Before the line" rows={before} now={now} ownerName={ownerName} listKey={listKey} empty="Nothing is before the line yet." onTick={onTick} />
-        <TodayLine />
+        <TodayLine above={before.length} />
         <Section label="Next" rows={next} now={now} ownerName={ownerName} listKey={listKey} empty="Nothing is next." onTick={onTick} />
       </SortableContext>
     </DndContext>
