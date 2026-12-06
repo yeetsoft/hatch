@@ -385,10 +385,11 @@ public class TodoChangesFileTests
         var outsider = await w.OpenAsync(w.Admin);
         var member = await w.OpenAsync(w.Joe);
 
-        // The control: a member of the list sees where the ticket was filed from.
+        // The control: a member of the list is told of the todo in the read's own list of todos, and in no key field.
         var seen = (await member.Issues.GetIssue("AER-2", default)).Value;
         Assert.NotNull(seen);
-        Assert.Equal("TODO-1", seen.FiledFromKey);
+        Assert.Null(seen.FiledFromKey);
+        Assert.Equal("TODO-1", Assert.Single(seen.Todos).Key);
 
         var read = (await outsider.Issues.GetIssue("AER-2", default)).Value;
         Assert.NotNull(read);
