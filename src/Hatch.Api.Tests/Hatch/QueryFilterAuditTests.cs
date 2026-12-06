@@ -211,12 +211,19 @@ public class QueryFilterAuditTests
             + "is not in it, and its foreign key would refuse the delete. Nothing leaves but the count, in a "
             + "sentence that says the list is still named."
             + " List: the read is of a playbook naming the list on purpose, so the delete can be refused before it hits the foreign key; nothing of the list leaves, only a count."),
-        ["ListsController.RemoveWithContentsAsync"] = (5, ListRule.Reads,
+        ["ListsController.RemoveWithContentsAsync"] = (6, ListRule.Reads,
             "The ids of a list's issues, their comments and events, the list's attachments and its members' today lines, past the filters, "
             + "so an admin who is not a member can delete a list that has no live member without reading it. Each "
             + "read selects ids only (a comment also its answer's id, to order the delete): no title, body, "
             + "description or file is read, and nothing leaves - the route answers 204."
             + " List: the read is of the list's own issues, comments, events and attachments on purpose, so an admin who is not a member can delete it; only ids are read, and nothing leaves - the route answers 204. A today line is read as its own id and the todo it sits under, to be removed with the list."),
+        ["ListAgents.ReadAsync"] = (2, ListRule.Reads,
+            "The agent rows of the lists asked about, and the member rows of those lists, past the filters: a key a member "
+            + "let in is read for a request that has not been let through to the list, since a key is let through to none, "
+            + "and this is the one read that decides whether the key reaches. A row counts only while its key is live, "
+            + "still its member's and the member is still in the list. What leaves is a key's id and name, to a caller who "
+            + "holds the list or the key already; no todo and no other member's row is read."
+            + " List: the read is of the lists' own agent and member rows on purpose, since a list's agent is part of who is in it; only ids leave, and a key's name."),
         ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "

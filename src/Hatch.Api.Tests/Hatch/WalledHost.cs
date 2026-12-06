@@ -394,6 +394,36 @@ internal sealed class WalledHost : IAsyncDisposable
         });
     }
 
+    /// <summary>
+    /// Lets <paramref name="key"/> into the list as <paramref name="person"/>'s agent, by writing the row the route writes. The key
+    /// then reaches the list in the sense <see cref="ListAgents"/> means, and still reads nothing.
+    /// </summary>
+    public async Task LetKeyIntoListAsync(WalledKey key, WalledPerson person)
+    {
+        await EnsureStartedAsync();
+        var keyId = (await KeyRowAsync(key)).Id;
+
+        await deadline.BoundAsync($"letting {key.Name} into the list", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            db.ListAgents.Add(new EfHatchListAgent
+            {
+                ProjectId = Seed.List.Project, PersonId = person.Id, ApiKeyId = keyId, CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>A key minted for <paramref name="owner"/> and then let into the list as their agent: still a key, and answered as any other.</summary>
+    public async Task<WalledKey> MintKeyLetIntoListAsync(string name, WalledPerson owner)
+    {
+        var key = await MintKeyAsync(name, owner);
+        await LetKeyIntoListAsync(key, owner);
+        return key;
+    }
+
     /// <summary>A minted key's row as the database holds it now, read without tracking.</summary>
     public async Task<EfApiKey> KeyRowAsync(WalledKey key)
     {

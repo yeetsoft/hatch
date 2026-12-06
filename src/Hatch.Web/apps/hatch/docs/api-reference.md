@@ -229,8 +229,10 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
-| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role }]`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
-| DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. `404` and `403` as for the PUT |
+| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
+| DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. The person's agent row goes with them, and the open todos their agent held are unassigned with their own, each with an `assignee_changed` event. `404` and `403` as for the PUT |
+| PUT | `/lists/{key}/agent` | key | `{ apiKeyId }` lets one of the caller's own keys into the list as their [agent](lists-and-todos#letting-a-key-in); a second key replaces the first, and the open todos the first held go back to the caller, each with an `assignee_changed` event. Any member may, an owner or not, and only a person, for themselves; answers with the list's members as the members PUT does. `400` with a sentence for a missing or unknown `apiKeyId`, and for a key that is revoked, somebody else's or has no owner. `404` before anything else for a list the caller cannot see, and for every key, a key that was let in included |
+| DELETE | `/lists/{key}/agent` | key | Takes the caller's agent out of the list and gives the open todos it held back to the caller; answers with the list's members. Changes nothing when there is no agent. `404` as for the PUT |
 | PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
 | DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
 
@@ -375,7 +377,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
 | `unwait` | `todo`, `ticket`. No `was`, for the same reason | `DELETE /todos/{key}/waits/{ticketKey}` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
-| `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it) | `POST /issues`, filed from the todo |
+| `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
 | `time` | `todo`, `startedAt`, `ranSeconds`, optionally `countedSeconds` | Keeps a stretch of the caller's time. No single route - see [Time on a todo](#time-on-a-todo) |
 
@@ -384,11 +386,19 @@ the events the route writes: a test for each kind sends one write through both d
 may do what is the routes' own, and a key is refused every change as it is refused every todo. `pick` and `time`
 have no route of their own and are described under their own headings.
 
-A `file` files a ticket from a todo, once, when the change arrives. The ticket takes the todo's title and description, is
-filed from the todo, and lands where `POST /issues` puts a ticket. It is refused, and nothing is filed, where the
-project is a list, where the person may not file into it, or where the todo is gone. The todo is left as it was and
-gains no event. A reader outside the todo's list sees the ticket with no filed-from, and nothing of the todo or its
-list anywhere on it.
+A `file` files a ticket from a todo, once, when the change arrives, and makes the todo wait on it. The ticket takes the
+`title` and `description` the change carries, and the todo's own where it carries none: a text that is sent is used, even
+if empty, and one that is absent or `null` is the todo's. The ticket is filed from the todo and lands where
+`POST /issues` puts a ticket, with every rule that route has, so a blank title is refused. The todo then waits on the new
+ticket, as `PUT /todos/{key}/waits/{ticketKey}` makes it wait, except that a ticket just filed is never refused as already
+landed. Last, where the todo's `needsTicket` is set it is cleared, and writes one `needs_ticket_changed` event; where it was
+not set, no event is written. A todo may be filed from more than once: each `file` files a ticket, and the todo waits on each.
+The same change sent again files nothing, adds no wait, and answers the same key.
+
+It is refused, and nothing is written, where the project is a list, where the person may not file into it, where the todo
+is gone, or where the todo is done or dropped: its sentence says to reopen it first. Only the title and the description
+reach the board. A reader outside the todo's list sees the ticket with no filed-from, and no asker, quote, link, list name
+or todo key anywhere on it or its events.
 
 A todo is named by its key (`TODO-3`) or, for a todo made earlier in the same request, by the `id` of the
 change that made it. A key never parses as a UUID, so one field serves for both. An `edit` sends each field
@@ -592,12 +602,12 @@ A patch that changes one writes one event, `asked_by_changed` or `source_changed
 ### Needs a ticket
 
 A todo also carries a yes-or-no flag, `needsTicket`, that says a person wants a ticket filed for it. It is a
-todo's alone, and it files nothing: it is only read, by the screens and by Hatch itself.
+todo's alone, and setting it files nothing: it is only read, by the screens and by Hatch itself.
 
 `GET /lists/{key}/full`, the `IssueDto` of a todo and the add all carry it, `false` until it is set. On any
 issue that is not a todo the `IssueDto` shows it as `null`. The add takes it as `needsTicket`, and
 `PATCH /issues/{key}` sets it to `true` or to `false`; a field left out is left alone, and there is nothing to
-clear. A patch that changes it writes one `needs_ticket_changed` event with payload `{ from, to }`, each side a
+clear. Filing a ticket from the todo through the queue's `file` change sets it to `false`. A patch that changes it writes one `needs_ticket_changed` event with payload `{ from, to }`, each side a
 boolean, and sending the value the todo already holds writes nothing. A patch naming it on an issue that is not a
 todo is `400` with a sentence, before any other check, and nothing is written.
 
