@@ -256,9 +256,9 @@ todo), `tickets` (the board tickets it names, below), `comments`
 them), then `countedSeconds` (every counted second kept on the todo, 0 for none) and `countedByPerson` (each person's share: see
 [Time on a todo](#time-on-a-todo)). `askedByNames` is every name that has ever asked for a todo in the list, not only the window.
 
-`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits, place, places }`.
+`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits, linked, place, places }`.
 A todo names a ticket it was filed from (its own `filedFromKey`), a ticket filed from it, or a ticket it
-waits on; one ticket is named once, and `waits` is true where the todo waits on it. `landed` is true where
+waits on; one ticket is named once, and `waits` is true where the todo waits on it. `linked` is true where the todo was filed from the ticket or the ticket was filed from the todo, and false where the wait is the only link, so a reader can keep a linked ticket after the wait ends. A ticket that is both waited on and filed from reads both true. `landed` is true where
 the ticket stands in a terminal or a deferred column. The server fixes the order: not landed before landed,
 then a wait before a plain link, then the oldest ticket first. A ticket of a board the caller's scope does
 not hold is left out where it is only a link, as the board leaves it out. Where the todo waits on it, the

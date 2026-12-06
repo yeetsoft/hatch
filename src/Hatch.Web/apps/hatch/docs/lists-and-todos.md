@@ -268,7 +268,7 @@ Both answer the todo. Any member may, an owner or not.
   that has landed is allowed.
 - **What the todo reads.** `GET /api/lists/{key}/full` names each ticket a todo waits on, with its
   key, title, column and whether it has landed. A ticket the reader may not see comes with a blank
-  key and no title or column, and the todo still reads as waiting, and as landed or not.
+  key and no title or column, and the todo still reads as waiting, and as landed or not. Each ticket also says whether it is linked apart from the wait (`linked`): true where the todo was filed from it or it was filed from the todo, false where the wait is the only link. A linked ticket still shows after Stop waiting; one that was only waited on does not. A wait on a ticket the reader cannot see reads not linked.
 - **Deleting an end takes the wait.** Deleting the ticket, or the todo, removes it. Moving the ticket
   to another project keeps it.
 - **From a phone.** The queue takes `wait` and `unwait`, with `todo` and `ticket`. Neither clashes:

@@ -48,6 +48,15 @@ describe('trailWords', () => {
     expect(trailWords(event({ kind: 'due_changed', payload: { from: '2026-12-24', to: null } }), ZONE)).toBe('Mary cleared the due date · 09:00');
   });
 
+  it('says the ticket mark was set or cleared', () => {
+    expect(trailWords(event({ kind: 'needs_ticket_changed', payload: { from: false, to: true } }), ZONE)).toBe(
+      'Mary marked it as needing a ticket · 09:00',
+    );
+    expect(trailWords(event({ kind: 'needs_ticket_changed', payload: { from: true, to: false } }), ZONE)).toBe(
+      'Mary cleared the ticket mark · 09:00',
+    );
+  });
+
   it('names who asked, or says it was cleared', () => {
     expect(trailWords(event({ kind: 'asked_by_changed', payload: { from: null, to: { name: 'Theo', personId: null } } }), ZONE)).toBe(
       'Mary said Theo asked · 09:00',
