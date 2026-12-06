@@ -44,4 +44,16 @@ public static class TodayLines
         // many todos, and a change noticed only after it has been put back to the todo it stepped away from.
         db.ChangeTracker.DetectChanges();
     }
+
+    /// <summary>
+    /// Moves every line that sits under <paramref name="first"/> to sit under <paramref name="second"/> instead, so a
+    /// split that lands <paramref name="second"/> right below <paramref name="first"/> leaves a today line where it
+    /// was rather than carrying it above the new todo. Set through the navigation, so the caller's one save needs no
+    /// second trip to learn <paramref name="second"/>'s id. Stages only: no save, no event and no <c>UpdatedAt</c>.
+    /// </summary>
+    public static async Task CarryAsync(HatchContext db, EfHatchIssue first, EfHatchIssue second, CancellationToken ct)
+    {
+        var lines = await db.ListTodayLines.Where(l => l.AfterTodoId == first.Id).ToListAsync(ct);
+        foreach (var line in lines) line.AfterTodo = second;
+    }
 }
