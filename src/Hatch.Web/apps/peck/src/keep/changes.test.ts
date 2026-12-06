@@ -209,6 +209,15 @@ describe('a change as it is kept', () => {
     expect(await keep.readChanges()).toEqual([change]);
   });
 
+  it('keeps the needs-a-ticket flag as `{ to }` with no `was`, since it is never a clash', async () => {
+    const { keep } = await setup();
+
+    const change = await keep.change({ kind: 'edit', todo: 'AAA-1', fields: { needsTicket: { to: true } } });
+
+    expect(change).toMatchObject({ kind: 'edit', fields: { needsTicket: { to: true } } });
+    expect('kind' in change && change.kind === 'edit' && change.fields.needsTicket).toEqual({ to: true });
+  });
+
   it('says nothing of what the notes or the specification held, since the phone does not have them', async () => {
     const { keep } = await setup();
 

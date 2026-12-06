@@ -1261,6 +1261,16 @@ a.peck-ticket-card-key {
   flex: none;
 }
 
+.peck-row-needs-ticket {
+  flex: none;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+}
+
 .peck-row-comments {
   display: inline-flex;
   flex: none;

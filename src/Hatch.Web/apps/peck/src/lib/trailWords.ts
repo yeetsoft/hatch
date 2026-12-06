@@ -53,6 +53,9 @@ function wordsFor(event: TodoEvent, zone?: string): string {
     case 'source_changed':
       return payload.to == null ? `${actor} cleared where it came from` : `${actor} changed where it came from`;
 
+    case 'needs_ticket_changed':
+      return payload.to === true ? `${actor} marked it as needing a ticket` : `${actor} cleared the ticket mark`;
+
     case 'assignee_changed': {
       const to = nameOf(payload.to);
       if (to) return `${actor} gave it to ${to}`;

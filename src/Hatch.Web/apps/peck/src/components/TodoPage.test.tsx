@@ -1,7 +1,9 @@
+import { isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ClashField } from '../keep/changes';
+import { NeedsTicketField } from './NeedsTicketField';
 
 // `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for
 // here, as `apps/hatch`'s own comment tests stand in for `lib/markdown.ts`.
@@ -32,32 +34,32 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   ...overrides,
 });
 
+const bodyProps = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof TodoBody>[0]> = {}): Parameters<typeof TodoBody>[0] => ({
+  todo: todo(overrides),
+  list: 'TODO',
+  listName: 'Chores',
+  members: [
+    { personId: 'p1', name: 'Mary', role: 'owner' },
+    { personId: 'p2', name: 'Theo', role: 'member' },
+  ],
+  askers: ['Theo', 'Ana'],
+  names: ['TODO-3'],
+  needsYou: new Set(),
+  now,
+  actions: [],
+  comment: '',
+  onCommentChange: () => {},
+  onSend: () => {},
+  onEdit: () => {},
+  onAssign: () => {},
+  onTick: () => {},
+  onReopen: () => {},
+  onBack: () => {},
+  ...extra,
+});
+
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof TodoBody>[0]> = {}) =>
-  renderToStaticMarkup(
-    <TodoBody
-      todo={todo(overrides)}
-      list="TODO"
-      listName="Chores"
-      members={[
-        { personId: 'p1', name: 'Mary', role: 'owner' },
-        { personId: 'p2', name: 'Theo', role: 'member' },
-      ]}
-      askers={['Theo', 'Ana']}
-      names={['TODO-3']}
-      needsYou={new Set()}
-      now={now}
-      actions={[]}
-      comment=""
-      onCommentChange={() => {}}
-      onSend={() => {}}
-      onEdit={() => {}}
-      onAssign={() => {}}
-      onTick={() => {}}
-      onReopen={() => {}}
-      onBack={() => {}}
-      {...extra}
-    />,
-  );
+  renderToStaticMarkup(<TodoBody {...bodyProps(overrides, extra)} />);
 
 describe('<TodoBody>', () => {
   it('draws the bar with the list’s name and the todo’s key, and the title', () => {
@@ -343,6 +345,36 @@ describe('<TodoBody> editing', () => {
       expect(markup).toContain(label);
     }
     expect(markup).toContain('aria-label="Due: ');
+  });
+});
+
+describe('Needs a ticket on a todo’s page', () => {
+  it('is a row of its own, reading No until it is set and Yes after', () => {
+    expect(body()).toContain('Needs a ticket');
+    expect(body()).toContain('aria-label="Needs a ticket: no. Change"');
+    expect(body({ needsTicket: true })).toContain('aria-label="Needs a ticket: yes. Change"');
+  });
+
+  it('edits in place: a tap asks for the flipped value as an edit, once', () => {
+    const onEdit = vi.fn();
+    const find = (node: unknown): ReactElement<{ needsTicket: boolean; onSave: (to: boolean) => void }> | null => {
+      if (!isValidElement(node)) return null;
+      if (node.type === NeedsTicketField) return node as never;
+      const children = (node.props as { children?: unknown }).children;
+      for (const child of Array.isArray(children) ? children : [children]) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const tree = TodoBody({ ...bodyProps(), onEdit });
+
+    const field = find(tree);
+
+    expect(field?.props.needsTicket).toBe(false);
+    field?.props.onSave(!field.props.needsTicket);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onEdit).toHaveBeenCalledWith({ needsTicket: { to: true } });
   });
 });
 

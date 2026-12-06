@@ -63,6 +63,8 @@ export type TodoFull = {
   askedBy: { name: string; personId: string | null } | null;
   source: { kind: string; quote: string | null; link: string | null; name: string | null } | null;
   dueAt: string | null;
+  /** A copy kept before this was sent has none: read it as `needsTicket === true`. */
+  needsTicket?: boolean;
   assignee: { kind: string; id: string; name: string } | null;
   createdAt: string;
   closedAt: string | null;

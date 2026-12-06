@@ -58,7 +58,7 @@ const unknownTodo = (key: string) => new Error(`The phone holds no todo ${key}.`
  * notes and the specification are not on the phone to be seen: those say nothing.
  */
 function whatWasSeen(fields: EditInput, todo: ShownTodo): EditFields {
-  const { title, description, specification, dueAt, askedBy, source } = fields;
+  const { title, description, specification, dueAt, askedBy, source, needsTicket } = fields;
   const seen = !todo.madeHere;
   return {
     ...(title && { title: { ...(seen && { was: todo.title }), to: title.to } }),
@@ -67,5 +67,7 @@ function whatWasSeen(fields: EditInput, todo: ShownTodo): EditFields {
     ...(dueAt && { dueAt: { ...(seen && { was: todo.dueAt }), to: dueAt.to } }),
     ...(askedBy && { askedBy: { ...(seen && { was: todo.askedBy }), to: askedBy.to } }),
     ...(source && { source: { ...(seen && { was: todo.source }), to: source.to } }),
+    // A flag is never a clash: Hatch ignores a `was` beside it.
+    ...(needsTicket && { needsTicket: { to: needsTicket.to } }),
   };
 }
