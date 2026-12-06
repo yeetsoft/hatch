@@ -1,4 +1,5 @@
 import { Button, Field, Modal } from '@hatch/ui';
+import { peckTodoHref } from '../lib/linkedTodos';
 import type { PullIn } from '../lib/usePullIn';
 
 /**
@@ -21,7 +22,7 @@ export function PullInDialog({ issueKey, pullIn }: { issueKey: string; pullIn: P
     <Modal open={open} onClose={close} title="Pull in">
       {made ? (
         <p>
-          Added. <a href={`/peck/lists/${encodeURIComponent(made.listKey)}/todos/${encodeURIComponent(made.todoKey)}`}>Open it in Peck</a>.
+          Added. <a href={peckTodoHref(made.listKey, made.todoKey)}>Open it in Peck</a>.
         </p>
       ) : lists && lists.length === 0 ? (
         <p>
