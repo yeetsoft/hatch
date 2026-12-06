@@ -161,7 +161,9 @@ public class IssuesController(
             {
                 var source = await LoadAsync(filedFromKey, ct);
                 if (source is null) return BadRequest($"there is no {filedFromKey}");
-                query = query.Where(i => i.FiledFromId == source.Id);
+                // A todo is filed from a ticket at birth (a person pulled it in), and a list's todos are
+                // the list's: the query filters show a member their own list's, so this says board rows only.
+                query = query.Where(i => i.FiledFromId == source.Id && i.Project!.Kind == ProjectKinds.Board);
             }
         }
 
@@ -447,7 +449,7 @@ public class IssuesController(
 
         // A todo is never named in a request (ResolveFiledFromAsync refuses it); the queue's file change, which has read
         // the todo itself, hands over its id instead.
-        var filedFrom = filedFromTodoId is null ? await ResolveFiledFromAsync(request.FiledFromKey, null, ct) : (null, null);
+        var filedFrom = filedFromTodoId is null ? await ResolveFiledFromAsync(db, request.FiledFromKey, null, ct) : (null, null);
         if (filedFrom.Error is { } filedFromError) return BadRequest(filedFromError);
 
         bool? onePr = null;
@@ -1002,7 +1004,7 @@ public class IssuesController(
         (EfHatchIssue? Issue, string? Error) filedFrom = (null, null);
         if (edit.FiledFromKey is not null)
         {
-            filedFrom = await ResolveFiledFromAsync(edit.FiledFromKey, issue.Id, ct);
+            filedFrom = await ResolveFiledFromAsync(db, edit.FiledFromKey, issue.Id, ct);
             if (filedFrom.Error is { } filedFromError) return (false, filedFromError, null, null, [], null);
         }
 
@@ -1461,8 +1463,8 @@ public class IssuesController(
     /// </summary>
     /// <param name="key">Null for "no opinion", empty for "filed from nothing".</param>
     /// <param name="selfId">The issue being edited, when it already exists.</param>
-    private async Task<(EfHatchIssue? Issue, string? Error)> ResolveFiledFromAsync(
-        string? key, long? selfId, CancellationToken ct)
+    internal static async Task<(EfHatchIssue? Issue, string? Error)> ResolveFiledFromAsync(
+        HatchContext db, string? key, long? selfId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(key)) return (null, null);
         if (!IssueKey.TryParse(key, out var projectKeyPart, out var number))
@@ -1471,7 +1473,8 @@ public class IssuesController(
         var source = await db.Issues.Include(i => i.Project)
             .WithKey(projectKeyPart, number).FirstOrDefaultAsync(ct);
         // A todo is none of the board's: this route takes lists, so it is in view, and reads as absent.
-        if (source is null || source.Type == EfHatchIssue.Todo) return (null, $"there is no {key}");
+        // So is anything that stands in a list.
+        if (source is null || source.Type == EfHatchIssue.Todo || source.Project!.Kind != ProjectKinds.Board) return (null, $"there is no {key}");
         if (source.Id == selfId) return (null, "an issue cannot be filed from itself");
         return (source, null);
     }
