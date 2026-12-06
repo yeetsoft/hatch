@@ -188,6 +188,8 @@ export interface ProjectMember {
   personId: string;
   name: string;
   role: string;
+  /** On a list: the name of the key the member let in as their agent, or null. Boards never carry one. */
+  agent?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */

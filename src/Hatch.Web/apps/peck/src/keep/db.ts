@@ -1,4 +1,5 @@
 import type { Aside, QueuedChange } from './changes';
+import type { Stretch } from './stretch';
 import type { KeptList, Owner, PersistAnswer } from './types';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
@@ -29,7 +30,7 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch };
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {
@@ -82,6 +83,9 @@ export type Resolution = {
   rewrite?: QueuedChange[];
 };
 
+/** What one move of the stretch writes: the stretch it becomes, and the change it ends into, if any. */
+export type StretchMove = { stretch: Stretch | null; add?: NewChange };
+
 export type KeepDb = {
   readLists(): Promise<KeptList[]>;
   readList(key: string): Promise<KeptList | undefined>;
@@ -97,6 +101,15 @@ export type KeepDb = {
    * it in between. What `make` throws is thrown here, and nothing is written.
    */
   addChange(make: (held: Held) => NewChange): Promise<QueuedChange>;
+  /**
+   * Opens, moves or ends the one open stretch, and queues the change it ends
+   * into, in one transaction. `build` is given what is held and the stretch
+   * held now, and answers what the stretch becomes (`null` deletes it) and any
+   * change to add; `undefined` writes nothing. This answers what `build`
+   * answered, so the caller can tell whether a change was queued. What `build`
+   * throws is thrown here, and nothing is written.
+   */
+  changeStretch(build: (held: Held, stretch: Stretch | undefined) => StretchMove | undefined): Promise<StretchMove | undefined>;
   /**
    * Settles a batch Hatch has answered. `build` is given what is held in the
    * same transaction that writes, so a change made while the batch was out is
@@ -157,6 +170,7 @@ function wrap(db: IDBDatabase): KeepDb {
     readChanges: () => read(db, 'changes', (store) => store.getAll()) as Promise<QueuedChange[]>,
     readHeld: () => readHeld(db),
     addChange: (make) => addChange(db, make),
+    changeStretch: (build) => changeStretch(db, build),
     settle: (build) => settle(db, build),
     resolvePick: (build) => resolvePick(db, build),
     close: () => db.close(),
@@ -247,6 +261,36 @@ function addChange(db: IDBDatabase, make: (held: Held) => NewChange): Promise<Qu
       }
     });
     transaction.oncomplete = () => resolve(added);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(refused ?? transaction.error ?? new Error('IndexedDB write was aborted'));
+  });
+}
+
+function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | undefined) => StretchMove | undefined): Promise<StretchMove | undefined> {
+  return new Promise((resolve, reject) => {
+    // `strict`: a stretch ended into the queue is on the phone's disk before anybody is told it is kept.
+    const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
+    let answered: StretchMove | undefined;
+    let refused: unknown;
+    gather(transaction, (held) => {
+      // Nested inside `gather`'s callback, which is legal while the transaction is live.
+      const asked = transaction.objectStore('meta').get('stretch');
+      asked.onsuccess = () => {
+        try {
+          answered = build(held, asked.result as Stretch | undefined);
+          if (!answered) return;
+          const meta = transaction.objectStore('meta');
+          if (answered.stretch) meta.put(answered.stretch, 'stretch');
+          else meta.delete('stretch');
+          if (answered.add) transaction.objectStore('changes').add(answered.add);
+        } catch (error) {
+          answered = undefined;
+          refused = error;
+          transaction.abort();
+        }
+      };
+    });
+    transaction.oncomplete = () => resolve(answered);
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(refused ?? transaction.error ?? new Error('IndexedDB write was aborted'));
   });

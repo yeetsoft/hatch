@@ -40,6 +40,7 @@ describe('<Mark>', () => {
     ['moved', '12:00', 'Moved 12:00'],
     ['commented', '12:01', 'Commented 12:01'],
     ['filed', '12:02', 'Filed 12:02'],
+    ['timed', '12:03', 'Timed 12:03'],
   ] as [What, string, string][])('says beside it what was done and when: %s at %s', (what, time, text) => {
     expect(render(<Mark form="on-this-phone" what={what} at={at(time)} zone="UTC" />)).toBe(`on this phone ${text}`);
   });

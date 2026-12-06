@@ -236,6 +236,87 @@ describe('laying changes over a list', () => {
   });
 });
 
+describe('time', () => {
+  const time = (ranSeconds: number, more: { countedSeconds?: number; todo?: string } = {}): WireChange => ({
+    kind: 'time',
+    todo: more.todo ?? 'AAA-1',
+    startedAt: '2026-12-05T09:00:00.000Z',
+    ranSeconds,
+    ...(more.countedSeconds === undefined ? {} : { countedSeconds: more.countedSeconds }),
+  });
+
+  /** One todo with 150 seconds counted: Zed 100, Mary 50. */
+  function timed(): ListFull {
+    const base = aList();
+    const counted = { ...base.open[1], countedSeconds: 150, countedByPerson: [{ personId: 'p9', name: 'Zed', countedSeconds: 100 }, { personId: 'p1', name: 'Mary', countedSeconds: 50 }] };
+    return { ...base, members: [...base.members, { personId: 'p9', name: 'Zed', role: 'member' }], open: base.open.map((one) => (one.key === 'AAA-1' ? counted : one)) };
+  }
+
+  const shares = (shown: ShownList['full']) => shown.open.find((one) => one.key === 'AAA-1')!;
+  const mary = { kind: 'person', name: 'Mary' };
+
+  it('adds to the total and to the owner’s row, and sorts most seconds first', () => {
+    const one = shares(lay(timed(), queue(time(60)), [], mary));
+
+    expect(one.countedSeconds).toBe(210);
+    expect(one.countedByPerson).toEqual([
+      { personId: 'p1', name: 'Mary', countedSeconds: 110 },
+      { personId: 'p9', name: 'Zed', countedSeconds: 100 },
+    ]);
+  });
+
+  it('keeps most-first where the owner stays behind', () => {
+    const one = shares(lay(timed(), queue(time(20)), [], mary));
+
+    expect(one.countedByPerson!.map((share) => [share.name, share.countedSeconds])).toEqual([['Zed', 100], ['Mary', 70]]);
+  });
+
+  it('adds up every stretch waiting', () => {
+    expect(shares(lay(timed(), queue(time(30), time(40)), [], mary)).countedSeconds).toBe(220);
+  });
+
+  it('counts what it says it counted, where it says', () => {
+    expect(shares(lay(timed(), queue(time(60, { countedSeconds: 75 })), [], mary)).countedSeconds).toBe(225);
+  });
+
+  it('starts the owner’s row from the list member of that name where there is none', () => {
+    const one = shares(lay(aList(), queue(time(60)), [], mary));
+
+    expect(one.countedSeconds).toBe(60);
+    expect(one.countedByPerson).toEqual([{ personId: 'p1', name: 'Mary', countedSeconds: 60 }]);
+  });
+
+  it('moves the total and no row where the owner is unknown or is no member', () => {
+    for (const owner of [undefined, { kind: 'person', name: 'Nobody' }]) {
+      const one = shares(lay(timed(), queue(time(60)), [], owner));
+
+      expect(one.countedSeconds).toBe(210);
+      expect(one.countedByPerson!.map((share) => share.countedSeconds)).toEqual([100, 50]);
+    }
+  });
+
+  it('reads a copy kept before time was counted as none', () => {
+    const base = aList();
+    const bare = { ...base, open: base.open.map(({ countedSeconds: _a, countedByPerson: _b, ...rest }) => rest) as typeof base.open };
+
+    expect(shares(lay(bare, queue(time(60)), [], mary)).countedSeconds).toBe(60);
+  });
+
+  it('does nothing for a todo that is not there, and leaves what it was given as it was', () => {
+    const full = timed();
+    lay(full, queue(time(60), time(5, { todo: 'AAA-404' })), [], mary);
+
+    expect(full.open.find((one) => one.key === 'AAA-1')!.countedSeconds).toBe(150);
+  });
+
+  it('leaves out time that was set aside, since refused time was not kept', () => {
+    const [change] = queue(time(60));
+    const aside: Aside = { id: 'a1', seq: change.seq, change, why: { kind: 'refused', reason: 'gone' }, at: AT };
+
+    expect(shares(lay(timed(), [], [aside], mary)).countedSeconds).toBe(150);
+  });
+});
+
 const MARY = { kind: 'person', name: 'Mary' };
 
 /** The list with Theo in it as well, and the changes laid over it as Mary. */

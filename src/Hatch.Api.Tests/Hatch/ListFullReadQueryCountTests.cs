@@ -64,7 +64,7 @@ public class ListFullReadQueryCountTests
         var list = await db.Projects.AsNoTracking().SingleAsync(p => p.Key == listKey);
         counter.Count = 0;
 
-        var dto = await ListFullRead.ReadAsync(db, session.Actors, list, TodoTestClock.Now, default);
+        var dto = await ListFullRead.ReadAsync(db, session.Actors, new ListAgents(db, new global::Hatch.Api.Tests.Auth.StubAuthService(), session.Time), list, TodoTestClock.Now, default);
 
         // Every todo named a ticket, a wait and a wait on a board the caller cannot see.
         Assert.All(dto.Open, t => Assert.Equal(3, t.Tickets.Count));
