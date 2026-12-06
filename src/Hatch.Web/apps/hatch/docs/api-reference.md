@@ -771,7 +771,7 @@ All eight are a key's. `GET /issues` takes a repeatable `projectId`, `type`, `st
 to write it), `ancestorKey` (anything below at any depth, not the issue
 itself), `text` (a substring of the title, plus an exact key match) and
 `filedFromKey` (the board issues filed from one issue - a todo pulled in from it
-never answers here, the same as `filedKeys` on `GET /issues/{key}` never names one;
+never answers here, the same as `filedKeys` and `filedFromKey` on `GET /issues/{key}` never name one;
 `""` means "filed from nothing"), `pullRequestUrl` (exact match on the pull request an issue holds,
 whether recorded with `hatch pr` or by a contribution record), `originInstance`
 and `originKey` (exact match on a contribution record's origin; a trailing `/`
@@ -783,6 +783,20 @@ from `GET /work/review` carries `branch`, the head branch a contribution
 recorded, null on the board's own rows. `docs/hatch-planning.md` has these filters in
 full, the bulk endpoint's own filters, and the `/plan` reads' arithmetic -
 none of that is re-derived here.
+
+**`todos` on a board issue.** `GET /issues/{key}` for a board issue carries `todos`, one entry for
+each todo tied to it in a list the caller is a member of: `key`, `title`, `state` (`open`, `done` or
+`dropped`), `listKey`, `listName` and `links`. `links` holds each of `pulled-in` (the todo was made
+from this ticket), `filed` (this ticket was filed from the todo) and `waits` (the todo waits on this
+ticket) that applies, in that order, so a hatched todo holds `filed` and `waits`. The entries stand
+open first, then by list key and number. `todos` is empty for every other caller: a person who is not in
+the list, an admin outside it, and every key, a list's owner's key included, since a key is no member.
+Nothing else says one exists, no count and no flag. It is empty, too, while Peck is turned off, on a todo's own
+read, and on every read that is not this one: a card, `GET /board`, the plan, the queue, search, and the
+two dispatch reads (`GET /work/{key}` and `GET /work/next`) carry none. `filedFromKey`, `filedKeys`,
+`dependsOnKeys` and `dependentKeys` never name a todo on a board issue's read, whoever asks: a ticket
+filed from a todo reads `filedFromKey: null`, and its todo is in `todos`. A todo's own read still says
+what it waits on in `dependsOnKeys` and the ticket it was pulled from in `filedFromKey`.
 
 `IssueCreateRequest` is `ProjectId`, `Type`, `Title`, an optional
 `Description`, `ParentKey`, `ReadyAt`, `DueAt`, `OnePr`, `Priority`,

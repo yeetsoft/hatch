@@ -53,6 +53,13 @@ public class HatchContext : DbContext, IModuleContext
     public bool ScopeUnbounded => Unbounded;
 
     /// <summary>
+    /// Whether this request has been let through to at least one list and Peck is on: a request is behind the
+    /// context, Peck is on, and <see cref="RequestScope.AllowedLists"/> is not empty. A read of a ticket names the
+    /// todos tied to it only when this is true. Work with no request behind it serves none.
+    /// </summary>
+    public bool ServesLists => request is { PeckOn: true, AllowedLists.Count: > 0 };
+
+    /// <summary>
     /// Whether this context's own scope reaches a project - the same test the
     /// query filters open with, for a reader that built a row off a house-wide
     /// tree rather than a filtered query and has to apply the scope itself:
