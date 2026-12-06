@@ -31,6 +31,11 @@ describe('<TodoRow>', () => {
     expect(markup).toContain('<span class="peck-row-needs-ticket"># ticket</span>');
   });
 
+  it('shows the due date as a ^ mark, and nothing where there is none', () => {
+    expect(renderToStaticMarkup(<TodoRow todo={todo({ dueAt: '2026-12-11' })} now={now} listKey="FERN" />)).toContain('<span class="peck-row-due">^ Fri</span>');
+    expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />)).not.toContain('peck-row-due');
+  });
+
   it('shows no chip where it does not, or where the copy has no word of it', () => {
     expect(renderToStaticMarkup(<TodoRow todo={todo({ needsTicket: false })} now={now} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
     expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');

@@ -196,6 +196,14 @@ describe('<FocusBody> the way out', () => {
     expect(markup).not.toContain('>Focus</button>');
   });
 
+  it('shows Hand off in the row when the list has somebody else in it, and not otherwise', () => {
+    const withOthers = body({}, { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) });
+
+    expect(withOthers).toContain('>Hand off</button>');
+    expect(withOthers.indexOf('>Copy link<')).toBeLessThan(withOthers.indexOf('>Hand off<'));
+    expect(body()).not.toContain('Hand off');
+  });
+
   it('shows Reopen in Drop’s place for a closed todo, and says it is Dropped', () => {
     const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true });
 

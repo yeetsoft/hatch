@@ -256,7 +256,9 @@ public class TodosController(
 
         todo.UpdatedAt = now;
 
-        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        // Sent through the queue (POST /api/todos/changes) the whole batch is already in one transaction,
+        // and a second cannot be opened on its connection: join it, and let its owner commit.
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await db.SaveChangesAsync(ct);
 
         // The note's comment has an id only after the save above; the giver is
@@ -279,7 +281,8 @@ public class TodosController(
         return column is not null && TodoStates.Of(column) != TodoStates.Open;
     }
 
-    private static string Closed(EfHatchIssue todo, string verb) =>
+    /// <summary>Shared with <see cref="ListsController.AddTodo"/>, which a split's closed first refuses with the same words.</summary>
+    internal static string Closed(EfHatchIssue todo, string verb) =>
         $"{IssueKey.Format(todo.Project!.Key, todo.Number)} is closed - only an open todo is {verb}; reopen it first";
 
     /// <summary>Sets <c>InboxAt</c> and stages the <c>inbox_changed</c> event for the change. Saved by the caller.</summary>

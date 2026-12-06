@@ -1937,9 +1937,17 @@ public record ClaimHeartbeatRequest(
 /// the caller is a person, and it writes nothing on the issue.
 /// </param>
 /// <param name="NeedsTicket">Whether it needs a ticket. Optional; absent is false.</param>
+/// <param name="SplitFromKey">
+/// The open todo of this list that this one is split from. Optional, and made at birth: a todo's own edit refuses
+/// it. The second takes the first's asker, source, due date and holder, so a request naming it sends only a
+/// title - <paramref name="Description"/>, <paramref name="DueAt"/>, <paramref name="Assignee"/>,
+/// <paramref name="AskedBy"/>, <paramref name="Source"/>, <paramref name="NeedsTicket"/> and
+/// <paramref name="FiledFromKey"/> are each refused beside it. A person only - a key is refused.
+/// </param>
 public record TodoCreateRequest(
     string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
-    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null, bool? NeedsTicket = null);
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null, bool? NeedsTicket = null,
+    string? SplitFromKey = null);
 
 /// <summary>
 /// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members
@@ -2025,13 +2033,15 @@ public record TodoTicketDto(string Key, string Title, string Column, bool Landed
 /// <see cref="ListFullDto.Open"/> and <see cref="ListFullDto.Closed"/> - unlike the card
 /// <see cref="IssueCardDto"/> is. <paramref name="InInbox"/> says whether it is still in the
 /// list's inbox; for a closed todo it is always false. <paramref name="ClosedAt"/> is null for
-/// a dropped todo, as it is everywhere else: dropping is not a terminal column.
+/// a dropped todo, as it is everywhere else: dropping is not a terminal column. <paramref name="Description"/> is the
+/// todo's notes, an empty string where it has none; the specification is not part of a whole list.
 /// </summary>
 public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
     IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
-    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false);
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false,
+    string Description = "");
 
 /// <summary>
 /// Hands a todo to another member of its list, with an optional note - <c>POST /api/todos/{key}/handoff</c>.
