@@ -151,7 +151,7 @@ internal sealed class TodoWorld
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
             [
                 new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new AssignTodoChange(),
-                new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), .. extra,
+                new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new WaitTodoChange(), new UnwaitTodoChange(), .. extra,
             ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors, time)
@@ -161,6 +161,8 @@ internal sealed class TodoWorld
             Thread = new IssueThreadController(db, caller, time, outbox, links),
             Assignee = new AssigneeController(db, actors, claims, caller, time),
             Todos = new TodosController(db, ranks, actors, claims, caller, time),
+            Waits = new TodoWaitsController(db, actors, claims, caller, time),
+            Dependencies = new IssueDependenciesController(db, actors, claims, caller, time),
             Attachments = new AttachmentsController(db, time, caller),
             Images = new ImagesController(db),
             Changes = QueueOf([]),
@@ -350,10 +352,12 @@ internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActo
     public required IssueThreadController Thread { get; init; }
     public required AssigneeController Assignee { get; init; }
     public required TodosController Todos { get; init; }
+    public required TodoWaitsController Waits { get; init; }
+    public required IssueDependenciesController Dependencies { get; init; }
     public required AttachmentsController Attachments { get; init; }
     public required ImagesController Images { get; init; }
 
-    /// <summary>The route that takes a queue of changes, with the seven kinds the module registers.</summary>
+    /// <summary>The route that takes a queue of changes, with the kinds the module registers.</summary>
     public required TodoChangesController Changes { get; init; }
 
     /// <summary>The same route with one more kind registered, for a test of what the queue does with a kind that misbehaves.</summary>
