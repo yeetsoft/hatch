@@ -297,6 +297,11 @@ public class QueryFilterAuditTests
             + "a todo sent back by a ticket landing is moved by someone who may not be in its list, and a line left under a todo that has left "
             + "the rank would point at nothing. Only ids are read, and nothing leaves."
             + " List: it reads a list's lines and todos on purpose, only to move each line to the todo above or take it away; nothing of the list leaves."),
+        ["TimeTodoChange.ApplyAsync"] = (2, ListRule.Reads,
+            "The caller's own kept stretches of time, on any todo, so a minute is kept once. A stretch kept on a todo of a list the "
+            + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "
+            + "are narrowed to the caller's own person id and select only a start and a counted length. "
+            + "List: it reads the caller's own stretches in a list's todos for their times and returns none; what leaves is a number of seconds kept."),
     };
 
     private static readonly Regex Call = new(@"\.IgnoreQueryFilters\(", RegexOptions.Compiled);
