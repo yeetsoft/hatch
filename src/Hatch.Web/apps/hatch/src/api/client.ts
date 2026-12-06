@@ -43,7 +43,9 @@ import type {
   ImportRequest,
   ImportResult,
   Issue,
+  List,
   LocalModel,
+  PullInRequest,
   TitleLevel,
   IssueBulkEditRequest,
   IssueBulkResult,
@@ -828,6 +830,14 @@ export const patchDream = (id: number, request: DreamPatchRequest) =>
 export const deleteDream = (id: number) =>
   fetchJson<void>(`/api/dreams/${id}`, { method: 'DELETE' });
 export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/${seg(key)}/dreams`);
+
+// ---- Lists ----
+
+/** The caller's lists, for Pull in's choice of where a todo lands. */
+export const getLists = () => fetchJson<List[]>('/api/lists');
+/** Makes a todo in the named list, filed from a board issue. */
+export const addTodo = (listKey: string, request: PullInRequest) =>
+  fetchJson<Issue>(`/api/lists/${seg(listKey)}/todos`, { method: 'POST', ...asJson(request) });
 /** An ambition's capabilities, each with its state, its newest verdict and the
     epics serving it. 400 off an ambition - see IssueCapabilitiesController. */
 export const getIssueCapabilities = (key: string) => fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities`);

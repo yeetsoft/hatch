@@ -140,6 +140,9 @@ take it out: Hatch says which todos wait.
   landed, and then leaves it for the rank, at the place it holds.
 - A todo that names a ticket and does not wait on it stays in the rank, with
   its chip. A todo still in the inbox stays in the inbox, whatever it waits on.
+  A todo made with [Pull in](issues#pull-in), from a board issue's own page,
+  is one of these: it starts in the inbox, named from the ticket, and never
+  waits on it.
 - A fold row is not dragged, so the rows in the rank are the only ones that
   move. If your line sat under a todo now in the fold, dropping a row so that
   the line follows a different one writes the line under the row you can see,
