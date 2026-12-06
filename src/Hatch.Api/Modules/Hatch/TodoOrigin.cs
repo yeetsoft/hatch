@@ -38,7 +38,7 @@ internal static class TodoOrigin
         return (new AskedByDto(name ?? person.Name, person.Id), null);
     }
 
-    /// <summary>The quote and the link are trimmed; the quote is otherwise stored as typed.</summary>
+    /// <summary>The quote, the link and the name are trimmed; the quote and the name are otherwise stored as typed.</summary>
     internal static bool ReadSource(SourceRequest request, out SourceDto? source, out string? error)
     {
         source = null;
@@ -47,7 +47,8 @@ internal static class TodoOrigin
         var kind = Trimmed(request.Kind);
         var quote = Trimmed(request.Quote);
         var link = Trimmed(request.Link);
-        if (kind is null && quote is null && link is null) return true;
+        var name = Trimmed(request.Name);
+        if (kind is null && quote is null && link is null && name is null) return true;
 
         var kinds = string.Join(", ", EfHatchIssue.SourceKinds);
         if (kind is null)
@@ -60,10 +61,12 @@ internal static class TodoOrigin
             error = $"source.link is at most {EfHatchIssue.MaxSourceLinkLength} characters";
         else if (link is not null && !IssuesController.IsWebAddress(link))
             error = $"\"{link}\" is not a source link - give an absolute http or https address, like https://example.com/thread/12";
+        else if (name is { Length: > EfHatchIssue.MaxSourceNameLength })
+            error = $"source.name is at most {EfHatchIssue.MaxSourceNameLength} characters";
 
         if (error is not null) return false;
 
-        source = new SourceDto(kind!, quote, link);
+        source = new SourceDto(kind!, quote, link, name);
         return true;
     }
 
@@ -73,7 +76,7 @@ internal static class TodoOrigin
 
     /// <summary>One side of a <c>source_changed</c> payload.</summary>
     internal static object? SourcePayload(SourceDto? source) =>
-        source is null ? null : new { kind = source.Kind, quote = source.Quote, link = source.Link };
+        source is null ? null : new { kind = source.Kind, quote = source.Quote, link = source.Link, name = source.Name };
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 }

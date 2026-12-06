@@ -29,8 +29,10 @@ function draw(field: ClashField, value: unknown, zone?: string): string {
     case 'askedBy':
       return text((value as { name?: unknown }).name);
     case 'source': {
-      const { kind, quote } = value as { kind?: unknown; quote?: unknown };
-      return text(quote) || text(kind);
+      const { kind, quote, name } = value as { kind?: unknown; quote?: unknown; name?: unknown };
+      const [q, n] = [text(quote), text(name)];
+      if (q !== '' && n !== '') return `${n}: ${q}`;
+      return q || n || text(kind);
     }
     case 'state': {
       const state = text(value);

@@ -2069,6 +2069,12 @@ a.peck-ticket-card-key {
   border-color: var(--ink);
 }
 
+.peck-source-sentence {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 /* The names and the people in a field's sheet: one tap each. */
 .peck-choices {
   margin: 0 0 1rem;

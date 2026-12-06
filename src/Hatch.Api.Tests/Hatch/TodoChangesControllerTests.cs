@@ -30,7 +30,7 @@ public class TodoChangesControllerTests
             setup: (_, _) => Task.CompletedTask,
             single: async (w, s) => Created(await s.Lists.AddTodo("TODO",
                 new TodoCreateRequest("  Sweep the hall ", "Before the service", "2026-12-24", new AssigneeRequest("person", w.Joe.Id),
-                    new AskedByRequest("Ruth"), new SourceRequest("email", "can you?", "https://example.test/mail/1")), default)),
+                    new AskedByRequest("Ruth"), new SourceRequest("email", "can you?", "https://example.test/mail/1", "Gate thread")), default)),
             queued: async (w, s) => Written(await Send(s, new
             {
                 id = Guid.NewGuid(), kind = "make", list = "TODO",
@@ -38,7 +38,7 @@ public class TodoChangesControllerTests
                 {
                     title = "  Sweep the hall ", description = "Before the service", dueAt = "2026-12-24",
                     assignee = new { kind = "person", id = w.Joe.Id }, askedBy = new { name = "Ruth" },
-                    source = new { kind = "email", quote = "can you?", link = "https://example.test/mail/1" },
+                    source = new { kind = "email", quote = "can you?", link = "https://example.test/mail/1", name = "Gate thread" },
                 },
             }), "TODO-1"),
             memberAdded: w => w.AddMemberAsync(w.Joe));
@@ -50,11 +50,16 @@ public class TodoChangesControllerTests
         await SameThroughBothDoors(
             setup: async (_, s) => Created(await s.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", "old", null, null), default)),
             single: async (_, s) => Value(await s.Issues.PatchIssue("TODO-1",
-                new IssuePatchRequest("Sweep well", "new words", null, null, null, null, "2026-12-30", null, null, null), default)),
+                new IssuePatchRequest("Sweep well", "new words", null, null, null, null, "2026-12-30", null, null, null,
+                    Source: new SourceRequest("meeting", null, null, "Fernhill weekly")), default)),
             queued: async (_, s) => Written(await Send(s, new
             {
                 id = Guid.NewGuid(), kind = "edit", todo = "TODO-1",
-                fields = new { title = new { to = "Sweep well" }, description = new { to = "new words" }, dueAt = new { to = "2026-12-30" } },
+                fields = new
+                {
+                    title = new { to = "Sweep well" }, description = new { to = "new words" }, dueAt = new { to = "2026-12-30" },
+                    source = new { to = new { kind = "meeting", name = "Fernhill weekly" } },
+                },
             }), "TODO-1"));
     }
 
@@ -986,7 +991,7 @@ public class TodoChangesControllerTests
         foreach (var todo in await db.Issues.IgnoreQueryFilters().AsNoTracking().Where(i => i.Type == EfHatchIssue.Todo).OrderBy(i => i.Id).ToListAsync())
         {
             text.AppendLine($"{todo.Number}|{todo.Title}|{todo.Description}|{todo.StatusId}|{todo.Rank}|{todo.InboxAt:O}|{todo.ClosedAt:O}|{todo.DueAt:O}|{todo.DueAtHasTime}"
-                + $"|{todo.AssigneePersonId}|{todo.AskedByName}|{todo.SourceKind}|{todo.SourceQuote}|{todo.SourceLink}|{todo.CreatedBy}|{todo.CreatedAt:O}|{todo.UpdatedAt:O}");
+                + $"|{todo.AssigneePersonId}|{todo.AskedByName}|{todo.SourceKind}|{todo.SourceQuote}|{todo.SourceLink}|{todo.SourceName}|{todo.CreatedBy}|{todo.CreatedAt:O}|{todo.UpdatedAt:O}");
 
             foreach (var e in await db.IssueEvents.IgnoreQueryFilters().Where(e => e.IssueId == todo.Id).OrderBy(e => e.Id).ToListAsync())
                 text.AppendLine($"  event {e.Kind}|{e.Actor}|{e.Payload}|{e.At:O}");

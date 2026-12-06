@@ -173,8 +173,8 @@ function asker(shown: ShownList['full'], value: AskedByValue): TodoFull['askedBy
 }
 
 function origin(value: SourceValue): TodoFull['source'] {
-  const [kind, quote, link] = [trimmed(value.kind), trimmed(value.quote), trimmed(value.link)];
-  return kind === null && quote === null && link === null ? null : { kind: kind ?? '', quote, link };
+  const [kind, quote, link, name] = [trimmed(value.kind), trimmed(value.quote), trimmed(value.link), trimmed(value.name)];
+  return kind === null && quote === null && link === null && name === null ? null : { kind: kind ?? '', quote, link, name };
 }
 
 const iso = (at: number): string => new Date(at).toISOString();

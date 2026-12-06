@@ -334,9 +334,12 @@ sheet or picker shuts.
   names this list has heard from, the most recent first, with a box to type a
   new one. **Nobody** clears it. With nobody, it says so.
 - **Where it came from.** Pick meeting, Slack, email or elsewhere, or **None**;
-  edit the quote and the link, each saved on leaving it. A link that does not
-  start with http:// or https:// is refused with a sentence. A saved link opens
-  in the browser. A quote or a link with no kind is kept as elsewhere.
+  edit the name of the meeting, channel or thread, the quote and the link,
+  each saved on leaving it. A link that does not start with http:// or https://
+  is refused with a sentence. A saved link opens in the browser. A name, a
+  quote or a link with no kind is kept as elsewhere. A todo can say which
+  meeting it came from: with a name, the page reads "From Fernhill weekly" for
+  a meeting or "From #support on Slack" for a channel.
 - **Due.** The date, or **No date**. Tap it for the phone's own date picker;
   **Clear** takes the date off. A date that has passed says **Overdue** in
   words, not by colour alone, unless the todo is done or dropped - closed work
