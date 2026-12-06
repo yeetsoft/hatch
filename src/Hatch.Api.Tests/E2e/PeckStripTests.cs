@@ -1,6 +1,7 @@
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Playwright;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xunit.Abstractions;
 using Peck = Hatch.Api.Tests.E2e.PeckSendsQueueTests;
 
@@ -88,13 +89,19 @@ public class PeckStripTests(ITestOutputHelper output)
             // No signal: the strip appears, says so, and is tall enough to press.
             await deadline.BoundAsync("going offline", () => harness.Page!.Context.SetOfflineAsync(true));
             await harness.WaitForVisibleAsync(deadline, NoSignalStrip);
-            Assert.Equal("No signal", await StripTextAsync(harness, deadline));
+            Assert.Equal("No signal. Everything still works.", await StripTextAsync(harness, deadline));
 
             var box = await deadline.BoundAsync("measuring the strip", () => harness.Page!.Locator(Strip).First.BoundingBoxAsync());
             output.WriteLine($"strip box: {box?.X},{box?.Y} {box?.Width}x{box?.Height}");
             Assert.NotNull(box);
             Assert.True(box!.Height >= 44, $"the strip is {box.Height}px tall, under 44");
             await AssertNoSidewaysScrollAsync(harness, deadline, "with the strip");
+
+            // At 390px, the narrowest phone: still a thumb tall, nothing clipped, no sideways scroll.
+            var phone = harness.Page!.ViewportSize!;
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await AssertStripFitsAsync(harness, deadline, "at 390px with no signal", counted: false);
+            await harness.SetViewportAsync(deadline, phone.Width, phone.Height);
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-strip-no-signal")}");
 
             // A tap opens the sheet: its title, its three points in order, and a way to close it.
@@ -135,9 +142,13 @@ public class PeckStripTests(ITestOutputHelper output)
             // Still offline: the worker serves the page. Its name needs Hatch, so the heading is what it waits for.
             await deadline.BoundAsync("reloading with no signal", () => harness.Page!.ReloadAsync());
             await harness.WaitForVisibleAsync(deadline, Peck.Heading);
-            await WaitForStripTextAsync(harness, deadline, "No signal · 3 saved");
-            Assert.Equal("No signal · 3 saved", await StripTextAsync(harness, deadline));
+            await WaitForStripTextAsync(harness, deadline, "No signal. Everything still works. 3 saved");
+            Assert.Equal("No signal. Everything still works. 3 saved", await StripTextAsync(harness, deadline));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-strip-saved")}");
+
+            // The count sits at the right in IBM Plex Mono, and the row holds at 390px.
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await AssertStripFitsAsync(harness, deadline, "at 390px, light", counted: true);
 
             // Night: cream on ink, and not the page's own ground.
             await deadline.BoundAsync("emulating dark", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
@@ -146,12 +157,14 @@ public class PeckStripTests(ITestOutputHelper output)
             Assert.Equal("rgb(250, 247, 242)", dark.GetProperty("strip").GetString());
             Assert.NotEqual(dark.GetProperty("strip").GetString(), dark.GetProperty("body").GetString());
             Assert.NotEqual(dark.GetProperty("strip").GetString(), dark.GetProperty("html").GetString());
+            await AssertStripFitsAsync(harness, deadline, "at 390px, dark", counted: true);
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-strip-no-signal-dark")}");
 
             await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
             var light = await harness.EvaluateAsync<JsonElement>(deadline, "reading the light colours", StripColourScript);
             output.WriteLine($"light: {light}");
             Assert.Equal("rgb(20, 18, 15)", light.GetProperty("strip").GetString());
+            await harness.SetViewportAsync(deadline, phone.Width, phone.Height);
 
             // Signal returns: Playwright's switch makes the page hear `online` itself, and nothing else tells it.
             await deadline.BoundAsync("coming back online", () => harness.Page!.Context.SetOfflineAsync(false));
@@ -195,7 +208,7 @@ public class PeckStripTests(ITestOutputHelper output)
             {
                 if (await harness.Page!.Locator(Strip).CountAsync() > 0)
                 {
-                    last = await harness.Page!.Locator(Strip).First.InnerTextAsync();
+                    last = Collapse(await harness.Page!.Locator(Strip).First.InnerTextAsync());
                     if (last == wanted) return;
                 }
 
@@ -203,8 +216,42 @@ public class PeckStripTests(ITestOutputHelper output)
             }
         });
 
+    private static string Collapse(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+
+    private const string StripFitScript = """
+        () => {
+          const strip = document.querySelector('.peck-strip');
+          const count = document.querySelector('.peck-strip-count');
+          return {
+            height: strip.getBoundingClientRect().height,
+            scroll: strip.scrollWidth,
+            client: strip.clientWidth,
+            count: count ? getComputedStyle(count).fontFamily : null,
+            page: document.documentElement.scrollWidth,
+            view: window.innerWidth,
+          };
+        }
+        """;
+
+    /// <summary>The strip's height, that nothing in it is wider than it, that the page does not scroll sideways, and, where there is a count, the face it is set in.</summary>
+    private async Task<JsonElement> AssertStripFitsAsync(E2eHarness harness, Deadline deadline, string when, bool counted)
+    {
+        var read = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the strip", StripFitScript);
+        output.WriteLine($"strip {when}: {read}");
+        Assert.True(read.GetProperty("height").GetDouble() >= 44, $"the strip is {read.GetProperty("height").GetDouble()}px tall {when}, under 44");
+        Assert.True(read.GetProperty("scroll").GetInt32() <= read.GetProperty("client").GetInt32(), $"the strip is wider than itself {when}: {read.GetProperty("scroll")}px in {read.GetProperty("client")}px");
+        Assert.True(read.GetProperty("page").GetInt32() <= read.GetProperty("view").GetInt32(), $"the page scrolls sideways {when}: {read.GetProperty("page")}px in a {read.GetProperty("view")}px window");
+        if (counted)
+        {
+            var face = read.GetProperty("count").GetString();
+            Assert.True(face is not null && face.TrimStart('"', '\'').StartsWith("IBM Plex Mono", StringComparison.Ordinal), $"the count is set in {face ?? "(no count)"}, not IBM Plex Mono");
+        }
+
+        return read;
+    }
+
     private static Task<string> StripTextAsync(E2eHarness harness, Deadline deadline) =>
-        deadline.BoundAsync("reading the strip", () => harness.Page!.Locator(Strip).First.InnerTextAsync());
+        deadline.BoundAsync("reading the strip", async () => Collapse(await harness.Page!.Locator(Strip).First.InnerTextAsync()));
 
     private static async Task AssertNoSidewaysScrollAsync(E2eHarness harness, Deadline deadline, string when)
     {

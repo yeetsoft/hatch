@@ -79,19 +79,21 @@ signal, what is waiting, and what needs you. It shows one state at a time, in
 this order, and no strip at all when there is nothing to say:
 
 1. **No signal.** The browser says it is offline, Peck's last look at Hatch
-   found none, or Peck is waiting to try again. It reads "No signal" and, when
-   changes are saved on the phone, how many: "No signal · 6 saved".
-2. **Sending.** Peck is sending what you did offline. It reads "Sending 4 of 6",
-   with a rule under it filled as far as it has sent. It shows only after
+   found none, or Peck is waiting to try again. It reads "No signal. Everything
+   still works." and, when changes are saved on the phone, how many on the
+   right: "6 saved". With none waiting there is no count.
+2. **Sending.** Peck is sending what you did offline. It reads "Back online.
+   Sending." with "4 of 6" on the right, and a rule under it filled as far as
+   it has sent. It shows only after
    Peck has been sending for one second without a break, so a look that finds
    nothing to send never flashes it. While Peck is sending, signal is taken as
    back, so an old failure does not hold the strip on no signal.
 3. **Needs you.** Hatch held back or refused a change, and it waits for you. It
-   reads "One needs you." or "3 need you.", and after a send in this window,
-   "Sent 5 of 6. One needs you." After a reload there is no send to count, so
-   it says only who needs you.
+   reads "One needs you." or "2 need you.", and after a send in this window,
+   "Sent 5 of 6. One needs you." with "5 of 6" on the right. After a reload
+   there is no send to count, so it says only who needs you, with no count.
 
-Only the window that is sending shows "Sending". Another window of Peck shows
+Only the window that is sending shows "Back online. Sending." Another window of Peck shows
 the count of changes waiting. Being signed out, Hatch failing, and the phone's
 own storage failing show no strip here.
 
