@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { keep, type ChangeInput, type ShownTodo } from '../keep';
 import { UNDO_MS } from '../keep/pickTimer';
 import { ageWords } from '../lib/ageWords';
+import { givenWords } from '../lib/givenWords';
 import { myInbox } from '../lib/inbox';
 import { isPlainClick } from '../lib/plainClick';
 import { listPath } from '../lib/route';
@@ -67,6 +68,7 @@ export function OneTodo({
 
   const asker = todo.askedBy?.name;
   const source = todo.source;
+  const given = givenWords(todo);
 
   return (
     <>
@@ -83,6 +85,8 @@ export function OneTodo({
           )}
           <span className="peck-row-age peck-count">{ageWords(todo.createdAt, now)}</span>
         </div>
+        {given && <p className="peck-sort-given">{given.line}</p>}
+        {given?.note && <blockquote className="peck-sort-note">{`“${given.note}”`}</blockquote>}
         {source && (
           <p className="peck-sort-source">
             <SourceMark kind={source.kind} className="peck-row-source" />

@@ -10,12 +10,14 @@ import { renderMarkdown } from '../lib/renderMarkdown';
 import { focusPath, listPath, todoPath } from '../lib/route';
 import { resolveTodo } from '../lib/todoRef';
 import { useClosing } from '../lib/useClosing';
+import { useHandOff } from '../lib/useHandOff';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
 import { goBack, replace } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { Avatar } from './Avatar';
+import { HandOffSheet } from './HandOffSheet';
 import { noticeFor } from './ListScreen';
 import { SourceMark, sourceLabel } from './SourceMark';
 import { SplitSheet } from './SplitSheet';
@@ -140,7 +142,7 @@ export function Ways({ actions }: { actions: readonly TodoAction[] }) {
             className="peck-focus-way"
             disabled={action.disabledWhy !== undefined}
             aria-describedby={action.disabledWhy !== undefined ? `peck-focus-why-${action.id}` : undefined}
-            onClick={action.run}
+            onClick={(event) => action.run(event.currentTarget)}
           >
             {action.label}
           </button>
@@ -383,13 +385,14 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     replace(listPath(list));
   }
 
-  const actions = useTodoActions({ todo, list, closing, onSplit: () => setSplitting(true) });
+  const handOff = useHandOff({ full, todo, ownerName: owner?.name });
+  const actions = useTodoActions({ todo, list, closing, onSplit: () => setSplitting(true), canHandOff: handOff.canHandOff, onHandOff: handOff.start });
   // On the bare address, the first thing done to the top todo holds it where it is.
   const heldActions = actions.map((action) => ({
     ...action,
-    run: () => {
+    run: (opener?: HTMLElement | null) => {
       if (todoRef === undefined && todo) setHeld(todo.key);
-      action.run();
+      action.run(opener);
     },
   }));
 
@@ -433,6 +436,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     );
   }
 
+  const offer = closing.offer ?? handOff.offer;
+
   return root(
     <>
       <FocusBody
@@ -465,7 +470,27 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         menu={menu}
       />
       {splitting && todo.state === 'open' && <SplitSheet todo={todo} list={list} onClose={() => setSplitting(false)} />}
-      <UndoBar what={closing.offer?.what} title={closing.offer?.title ?? null} withFoot onUndo={closing.undo} />
+      <UndoBar
+        what={offer?.what}
+        title={offer?.title ?? null}
+        withFoot
+        onUndo={() => {
+          if (closing.offer) return closing.undo();
+          // Focus had already moved on: go back to the todo that was handed off.
+          const key = handOff.undo();
+          if (key) replace(focusPath(list, key));
+        }}
+      />
+      {handOff.sheet && (
+        <HandOffSheet
+          {...handOff.sheet}
+          onHandOff={(personId, note) => {
+            handOff.sheet?.onHandOff(personId, note);
+            // The todo is no longer the person's, so it goes the way Not now goes.
+            moveOn(next, doneInFocus);
+          }}
+        />
+      )}
     </>,
   );
 }

@@ -106,6 +106,39 @@ describe('todoActions', () => {
     expect(actions.map((action) => action.keepsOpen === true)).toEqual([false, false, true]);
   });
 
+  const handOffActions = (overrides: Partial<ShownTodo> = {}, handOff: (opener?: HTMLElement | null) => void = () => {}) =>
+    todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {}, canHandOff: true, handOff });
+
+  it('lists Hand off last for an open todo in a list with somebody else in it', () => {
+    const actions = handOffActions();
+
+    expect(actions.map((action) => action.id)).toEqual(['drop', 'split', 'copy-link', 'hand-off']);
+    expect(actions[3].label).toBe('Hand off');
+    expect(actions[3].disabledWhy).toBeUndefined();
+  });
+
+  it('leaves Hand off out, not off, with nobody else on the list', () => {
+    expect(ids()).not.toContain('hand-off');
+  });
+
+  it('leaves Hand off out for a done todo and a dropped one, even with others on the list', () => {
+    for (const state of ['done', 'dropped'] as const) {
+      expect(handOffActions({ state }).map((action) => action.id)).toEqual(['reopen', 'copy-link']);
+    }
+  });
+
+  it('gives Hand off the control pressed, so its sheet can give the focus back to it', () => {
+    const opened: unknown[] = [];
+    const button = {} as HTMLElement;
+    handOffActions({}, (opener) => opened.push(opener))[3].run(button);
+
+    expect(opened).toEqual([button]);
+  });
+
+  it('draws Hand off as a choice in the menu sheet', () => {
+    expect(renderToStaticMarkup(<TodoMenuChoices actions={handOffActions()} onChosen={() => {}} />)).toContain('>Hand off</button>');
+  });
+
   it('gives Copy link its reason for a todo made here, and none for one with a key', () => {
     const copy = (overrides: Partial<ShownTodo>) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {} }).find((action) => action.id === 'copy-link')!;
 

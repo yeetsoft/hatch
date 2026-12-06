@@ -17,7 +17,7 @@ export function UndoBar({
   onUndo,
 }: {
   title: string | null;
-  what?: "Done" | "Dropped";
+  what?: string;
   onPage?: boolean;
   withCaptureBar?: boolean;
   withFoot?: boolean;
