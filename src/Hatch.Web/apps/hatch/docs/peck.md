@@ -75,6 +75,24 @@ when the ask was made and moving while the screen stays open. An empty section
 says so in a few words, and a list with no placed, open todo says once that
 the list is clear, in place of the two sections.
 
+### The capture bar
+
+At the foot of every list is the capture bar: one line to type in, with an
+orange `+` beside it. It is always there once the list is on the phone, and
+it sits above the keyboard when the keyboard is up.
+
+Type a line and press **Enter**, or press the `+`. The line becomes one new
+todo: the line is its title, it lands in the list's inbox, and it is yours.
+Its where-it-came-from is set to **other**. The inbox banner's count goes
+up at once, from the phone's own copy, so it works with no signal; with
+signal the queue sends it, and the todo takes its key when Hatch answers.
+The field is cleared and keeps its focus, so the next line can be typed
+straight away with the keyboard still up.
+
+A line of nothing but spaces makes nothing, and the field stays as it was
+typed. A title can be at most 300 characters: a longer line is refused with a
+sentence under the bar and the text stays, for you to shorten.
+
 ### The inbox and Sort
 
 A new ask lands in the **inbox**: nobody has placed it in the rank yet, so
@@ -331,8 +349,16 @@ sheet or picker shuts.
 - **In Hatch.** Drawn only where the todo names a ticket, between **Who does
   it** and **Talk**: one card for each ticket, with its key, a link to the
   ticket on the board that opens in a new tab, its title, and the column it
-  stands in. Nothing on a card changes anything; to move a ticket, open it on
-  the board. A ticket you may not see reads "outside your scope" where its key
+  stands in. Under the title a bar shows how far the ticket has come: one
+  segment for each column the board draws that is not deferred, in the board's
+  order, filled up to the ticket's column. A ticket in a terminal column fills
+  every segment. A ticket in a deferred column fills none and the card says
+  **Shelved**. A screen reader hears the same in words, as in "In Review, 6 of
+  8", so nothing is said by the fill alone. A ticket you may not see has no
+  bar. The bar is as of the phone's last refresh, and an operator who adds,
+  removes or reorders a column changes it at the next one. A row on the list
+  keeps its chip and gets no bar. Nothing on a card changes anything; to move a
+  ticket, open it on the board. A ticket you may not see reads "outside your scope" where its key
   would be, with no link and no title, and "landed" where the column would be
   if it has. With no signal each card adds when Hatch last answered, as in "as
   of 09:14".

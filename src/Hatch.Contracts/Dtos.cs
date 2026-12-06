@@ -1946,8 +1946,14 @@ public record TodoTodayDto(string? TodayAfterKey);
 /// where the ticket stands in a terminal or a deferred column. Where the todo waits on a ticket of a board the
 /// caller cannot see, <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Column"/> are empty
 /// and the other two still say what is true.
+///
+/// <para><paramref name="Places"/> is how many columns the board draws (every column that is not deferred) and
+/// <paramref name="Place"/> is the 1-based position of the ticket's column among them, so a reader can draw how far
+/// the ticket has come. A terminal column reports <c>Place == Places</c>. A deferred column reports
+/// <c>Place == 0</c> with <paramref name="Places"/> still set, which a reader takes as shelved. A ticket the caller
+/// cannot see reports <c>0</c> and <c>0</c>, so there is nothing to draw.</para>
 /// </summary>
-public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits);
+public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0);
 
 /// <summary>
 /// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of
