@@ -907,3 +907,103 @@ describe('the last list used', () => {
     expect(await fresh.lastList()).toBeUndefined();
   });
 });
+
+describe('the names a list has heard from', () => {
+  const names = [
+    { name: 'Theo', personId: null, lastHeardAt: '2026-12-04T09:00:00+00:00', count: 3 },
+    { name: 'Mary', personId: 'p1', lastHeardAt: null, count: 0 },
+  ];
+
+  it('is asked for after a changed list, and kept with it', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.heards.set('AAA', names);
+
+    await keep.refresh();
+
+    expect(hatch.callsTo('/api/lists/AAA/heard')).toEqual([{ path: '/api/lists/AAA/heard', mark: null }]);
+    const kept = await inspect();
+    expect(kept.lists[0].heard).toEqual(names);
+    kept.close();
+  });
+
+  it('is not asked for again while the list has not changed and the copy holds them', async () => {
+    const { hatch, keep, inspect, clock } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.heards.set('AAA', names);
+    await keep.refresh();
+
+    clock.at += 60_000;
+    hatch.calls.length = 0;
+    await keep.refresh();
+
+    expect(hatch.callsTo('/api/lists/AAA/heard')).toEqual([]);
+    const kept = await inspect();
+    expect(kept.lists[0].heard).toEqual(names);
+    expect(kept.lists[0].answeredAt).toBe(AT + 60_000);
+    kept.close();
+  });
+
+  it('is fetched once for a list whose copy has none, though Hatch says the list has not changed', async () => {
+    const { hatch, keep, inspect, clock } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    hatch.state.heards.set('AAA', names);
+
+    clock.at += 60_000;
+    hatch.calls.length = 0;
+    await keep.refresh();
+    await keep.refresh();
+
+    expect(hatch.callsTo('/api/lists/AAA/heard')).toHaveLength(1);
+    const kept = await inspect();
+    expect(kept.lists[0].heard).toEqual(names);
+    expect(kept.lists[0].answeredAt).toBe(AT + 60_000);
+    expect(kept.lists[0].mark).toBe('a1');
+    kept.close();
+  });
+
+  it('keeps the names the copy had where Hatch has none to give', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.heards.set('AAA', names);
+    await keep.refresh();
+
+    hatch.hold('AAA', 'a2', ['First', 'More']);
+    hatch.state.heards.delete('AAA');
+
+    expect(await keep.refresh()).toBeNull();
+
+    const kept = await inspect();
+    expect(kept.lists[0].mark).toBe('a2');
+    expect(kept.lists[0].heard).toEqual(names);
+    kept.close();
+  });
+
+  it('leaves the last copy whole when the call fails, and says why', async () => {
+    const { hatch, keep, inspect } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.heards.set('AAA', names);
+    await keep.refresh();
+    const before = await inspect();
+    before.close();
+
+    hatch.hold('AAA', 'a2', ['First', 'More']);
+    hatch.state.broken.set('/api/lists/AAA/heard', () => Promise.reject(new TypeError('Failed to fetch')));
+
+    expect(await keep.refresh()).toBe('no-signal');
+
+    const after = await inspect();
+    expect(after.lists).toEqual(before.lists);
+    after.close();
+  });
+
+  it('is a failing Hatch where the answer is not a list of names', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.broken.set('/api/lists/AAA/heard', () => hatchSays(200, [{ nope: 1 }]));
+
+    expect(await keep.refresh()).toBe('hatch-failing');
+    expect(await keep.readLists()).toEqual([]);
+  });
+});

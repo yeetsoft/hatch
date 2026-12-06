@@ -51,3 +51,22 @@ describe('a todo made from the bar', () => {
     expect(CAPTURE_SOURCE).toEqual({ kind: 'other' });
   });
 });
+
+describe('the names offered under the bar', () => {
+  const drawWith = (suggestions?: string[]) =>
+    renderToStaticMarkup(<CaptureView text="@" error={null} onType={() => {}} onSubmit={() => {}} suggestions={suggestions} onPick={() => {}} />);
+
+  it('draws each name as a button with its avatar, in the order given, above the line', () => {
+    const markup = drawWith(['Mary Hale', 'Theo']);
+
+    expect(markup.indexOf('Mary Hale')).toBeLessThan(markup.indexOf('Theo'));
+    expect(markup.match(/<button type="button" class="peck-capture-name"/g)).toHaveLength(2);
+    expect(markup.match(/class="peck-avatar peck-avatar--small"/g)).toHaveLength(2);
+    expect(markup).toContain('>M</span>');
+    expect(markup.indexOf('peck-capture-names')).toBeLessThan(markup.indexOf('peck-capture-row'));
+  });
+
+  it.each([undefined, []])('draws nothing without names (%j)', (suggestions) => {
+    expect(drawWith(suggestions)).not.toContain('peck-capture-names');
+  });
+});
