@@ -2,7 +2,7 @@
    light and in dark. The luminance math is restated here, as apps/site's
    contrast test restates it, so this plain-Node test does not load @hatch/ui. */
 import { describe, expect, it } from 'vitest';
-import { dark, light } from './readTokens';
+import { blockAfter, css, dark, light } from './readTokens';
 
 type Rgb = [number, number, number];
 
@@ -55,6 +55,10 @@ const PAIRS: [string, string][] = [
   ['--accent-text', '--accent-wash'],
 ];
 
+const night = blockAfter(css, /\[data-look='night'\]\s*\{/);
+const day = blockAfter(css, /\[data-look='day'\]\s*\{/);
+const orange = blockAfter(css, /\[data-look='orange'\]\s*\{/);
+
 describe('contrast', () => {
   it('composites the dark accent wash over the background, not over black', () => {
     const [r] = painted(dark, '--accent-wash');
@@ -76,6 +80,48 @@ describe('contrast', () => {
       expect(contrast(painted(block, '--ink'), painted(block, '--masthead'))).toBeGreaterThanOrEqual(4.5);
     });
   }
+
+  for (const [look, block] of [
+    ['night', night],
+    ['day', day],
+  ] as const) {
+    for (const [fg, bg] of PAIRS) {
+      it(`${look}: ${fg} on ${bg} is at least 4.5:1`, () => {
+        expect(contrast(painted(block, fg), painted(block, bg))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  // Orange's pairs, as measured on HA-3037: ink on the background 6.00, ink on
+  // the card 5.06, light on the primary 17.50. Muted and accent text are ink there.
+  const ORANGE_PAIRS: [string, string, number][] = [
+    ['--ink', '--background', 6.0],
+    ['--ink', '--card', 5.06],
+    ['--muted', '--background', 6.0],
+    ['--muted', '--card', 5.06],
+    ['--accent-text', '--background', 6.0],
+    ['--accent-text', '--card', 5.06],
+    ['--accent-text', '--accent-wash', 5.06],
+    ['--on-accent', '--accent', 6.0],
+    ['--ink', '--masthead', 6.0],
+    ['--on-primary', '--primary', 17.5],
+  ];
+  for (const [fg, bg, measured] of ORANGE_PAIRS) {
+    it(`orange: ${fg} on ${bg} is at least 4.5:1, and ${measured}:1 as measured`, () => {
+      const ratio = contrast(painted(orange, fg), painted(orange, bg));
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+      expect(Math.round(ratio * 100) / 100).toBe(measured);
+    });
+  }
+
+  it('orange: fails white on the orange, so no text is white there', () => {
+    const white: Rgb = [255, 255, 255];
+    expect(contrast(white, painted(orange, '--background'))).toBeLessThan(4.5);
+    expect(contrast(white, painted(orange, '--card'))).toBeLessThan(4.5);
+    for (const token of ['--ink', '--muted', '--accent-text', '--on-accent', '--on-primary']) {
+      expect(parse(orange[token]).slice(0, 3)).not.toEqual(white);
+    }
+  });
 
   it('keeps white off the accent: ink clears where white would not', () => {
     expect(contrast([255, 255, 255], painted(light, '--accent'))).toBeLessThan(4.5);

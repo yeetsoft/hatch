@@ -468,10 +468,27 @@ Focus stays on the todo until you leave it.
 or the todo's page. Opened at its own address, with nothing of Peck's behind it,
 it goes to the page of that todo, or to the list for the top todo.
 
-Focus is always in Peck's dark colours, whatever the device is set to. It reads
-what the phone keeps and writes through the queue, so it works with no signal,
-and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
+**Pick a look.** The three dots at the top right of Focus open a menu. Under
+**Look** are three choices: **Night**, **Day** and **Orange**. Picking one
+changes Focus at once and leaves the menu open, so you see it. **Night** is the
+look until you pick another: Peck's dark colours. **Day** is Peck's light ones.
+**Orange** puts the orange behind everything, with dark text, a darker orange
+for cards and dark outlines on the buttons. None of them follows the device's
+light or dark setting. A look is for Focus only: the list and a todo's page
+still follow the device.
+
+The look stays on that phone, the same for every list. It goes nowhere else, not
+to Hatch and not to another phone, and signing out of Peck leaves it, since it
+says nothing about a todo. A browser that will not keep it shows Night.
+
+Focus reads what the phone keeps and writes through the queue, so it works with
+no signal, and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
 390 pixels wide, and every control is at least 44 pixels tall.
+
+### What focus counts
+
+The clock counts each minute of a person's once, however many devices ran it, and the first stretch to arrive keeps it. Focus left
+running on a phone while you work on another device counts those minutes one time, and a piece shorter than ten seconds is not counted.
 
 ## Install it
 
@@ -684,6 +701,10 @@ days of using Safari without opening that site. A Peck on the home screen is not
 counted that way. Source: WebKit, ["Full Third-Party Cookie Blocking and
 More"](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/),
 March 2020, checked 2026-12-05.
+
+Beside the database, the phone keeps two small choices in the browser's own
+storage: whether each fold is open, and [the look](#focus-on-one-todo) Focus
+wears, under `peck.focus.look`. Neither is a todo, so signing out leaves them.
 
 The copy is not encrypted. Anyone holding the phone while it is unlocked can
 read it, until somebody signs out of Peck on it.

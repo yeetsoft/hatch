@@ -641,15 +641,16 @@ public class EfHatchListTodayLine
 /// Not an issue event: a stretch writes no event and does not touch the todo's <see cref="EfHatchIssue.UpdatedAt"/>, so nothing built for
 /// the board - the board, the plan, the reports, the changelog, search, a chat room - reads this table. The person is always the caller
 /// who kept it, and is a bare <see cref="Guid"/> for the reason <see cref="EfHatchProjectMember.PersonId"/> is one. The person's own
-/// <see cref="ChangeId"/> is unique with the person, so a resend is one row even where the queue's own record is not there to say so.
+/// <see cref="ChangeId"/> is unique with the person and the start, so a resend is the same rows even where the queue's own record is not there to say so.
+/// A person's stretches never overlap: what a stretch covers of time already kept is cut out where it arrives.
 /// </remarks>
 [Table("TodoTimes")]
 // The todo's page: this todo's stretches, newest first.
 [Index(nameof(IssueId), nameof(StartedAt))]
 // What a person has kept over a period, across todos: the reads that come after this one go by person and time.
 [Index(nameof(PersonId), nameof(StartedAt))]
-// A resend is one row, whatever else holds it back.
-[Index(nameof(PersonId), nameof(ChangeId), IsUnique = true)]
+// A resend is one row per piece: a stretch cut in two is kept as two, and pieces of one change cannot share a start.
+[Index(nameof(PersonId), nameof(ChangeId), nameof(StartedAt), IsUnique = true)]
 public class EfHatchTodoTime
 {
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
@@ -2192,6 +2193,34 @@ public class EfHatchIssue
     /// unassigned, and the <c>assignee_changed</c> event still names who it was.
     /// </summary>
     public Guid? AssigneeApiKeyId { get; set; }
+
+    /// <summary>
+    /// The person who gave this todo to whoever holds it now, or null - see
+    /// <see cref="TodoGiving"/>. Set by every write that gives a todo to a
+    /// person other than the giver, and cleared when a person takes a todo
+    /// for themselves or it is set to nobody's. Mutually exclusive with
+    /// <see cref="GivenByApiKeyId"/>, and null wherever <see cref="AssigneePersonId"/>
+    /// and <see cref="AssigneeApiKeyId"/> are both null: there is nobody to have
+    /// been given it to.
+    /// </summary>
+    public Guid? GivenByPersonId { get; set; }
+
+    /// <summary>
+    /// The same, for a key - mutually exclusive with <see cref="GivenByPersonId"/>.
+    /// Nothing writes this column today: only a person caller is recorded as a
+    /// giver, and a key giving a todo away leaves it cleared instead.
+    /// </summary>
+    public Guid? GivenByApiKeyId { get; set; }
+
+    /// <summary>When it was given, the server's clock - null wherever the giver is.</summary>
+    public DateTimeOffset? GivenAt { get; set; }
+
+    /// <summary>
+    /// The note that came with the hand-off, as a comment's id, or null where
+    /// there was none. Set once, beside <see cref="GivenByPersonId"/> or
+    /// <see cref="GivenByApiKeyId"/>, and never pointed at a later comment.
+    /// </summary>
+    public long? GivenCommentId { get; set; }
 
     /// <summary>
     /// Who filed it, as a name rather than a foreign key. The audit trail wants
