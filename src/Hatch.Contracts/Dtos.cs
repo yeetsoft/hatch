@@ -1937,9 +1937,17 @@ public record ClaimHeartbeatRequest(
 /// the caller is a person, and it writes nothing on the issue.
 /// </param>
 /// <param name="NeedsTicket">Whether it needs a ticket. Optional; absent is false.</param>
+/// <param name="SplitFromKey">
+/// The open todo of this list that this one is split from. Optional, and made at birth: a todo's own edit refuses
+/// it. The second takes the first's asker, source, due date and holder, so a request naming it sends only a
+/// title - <paramref name="Description"/>, <paramref name="DueAt"/>, <paramref name="Assignee"/>,
+/// <paramref name="AskedBy"/>, <paramref name="Source"/>, <paramref name="NeedsTicket"/> and
+/// <paramref name="FiledFromKey"/> are each refused beside it. A person only - a key is refused.
+/// </param>
 public record TodoCreateRequest(
     string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
-    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null, bool? NeedsTicket = null);
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null, bool? NeedsTicket = null,
+    string? SplitFromKey = null);
 
 /// <summary>
 /// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members

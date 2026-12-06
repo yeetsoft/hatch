@@ -51,6 +51,36 @@ describe('<OneTodo>', () => {
     expect(markup).toContain('1h');
   });
 
+  it('says who a todo came from, and the day, for one that was given', () => {
+    const markup = renderToStaticMarkup(<OneTodo {...props({ todo: todo({ given: { by: { kind: 'person', id: 'p2', name: 'Theo' }, at: '2026-12-04T10:00:00Z', commentId: null } }) })} />);
+
+    expect(markup).toContain('<p class="peck-sort-given">From Theo, ');
+    expect(markup).toContain('2026');
+    expect(markup).not.toContain('peck-sort-note');
+  });
+
+  it('sets the note it came with as a quote, as plain text', () => {
+    const markup = renderToStaticMarkup(
+      <OneTodo
+        {...props({
+          todo: todo({
+            given: { by: { kind: 'person', id: 'p2', name: 'Theo' }, at: '2026-12-04T10:00:00Z', commentId: 7 },
+            comments: [{ id: 7, author: 'Theo', body: 'Seed is <b>in</b> the shed', kind: 'comment', createdAt: '2026-12-04T10:00:00Z' }],
+          }),
+        })}
+      />,
+    );
+
+    expect(markup).toContain('<blockquote class="peck-sort-note">“Seed is &lt;b&gt;in&lt;/b&gt; the shed”</blockquote>');
+  });
+
+  it('says nothing of who gave a todo that nobody gave', () => {
+    const markup = renderToStaticMarkup(<OneTodo {...props()} />);
+
+    expect(markup).not.toContain('peck-sort-given');
+    expect(markup).not.toContain('peck-sort-note');
+  });
+
   it('shows who asked, where there is one', () => {
     const markup = renderToStaticMarkup(<OneTodo {...props({ todo: todo({ askedBy: { name: 'Theo', personId: null } }) })} />);
 
