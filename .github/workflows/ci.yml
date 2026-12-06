@@ -217,38 +217,63 @@ jobs:
   #
   # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api job,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
-  # So here it is a job of its own, with the browser installed and the hatch
+  # So here it is a job of its own, with the browser present and the hatch
   # bundle built, and a step after the test that fails the job unless every case
   # that matched actually passed. Its own job, rather than two more steps in
   # api, so the red check names a rendering rather than a unit test and the api
   # job's time stays what it is.
   #
-  # No cache for Playwright's download: `--with-deps` installs apt packages
-  # outside any directory worth caching, so the step runs on a hit as well and
-  # the saving would be the download alone - against a key derived from the
-  # package version and one more thing to go stale. The download has turned
-  # out to dominate the job, twice in one day (HA-1819): not a sustained
-  # outage but the Ubuntu mirror stalling on the ~181 shared-library packages
-  # `--with-deps` pulls, past this job's old 15-minute timeout before a test
-  # ever ran. A bounded retry on the install step is the fix for a slow single
-  # attempt; it is orthogonal to caching, not a substitute for it - caching
-  # still would not touch the apt packages that are the slow part.
+  # The job runs in Playwright's own image, so there is no browser install: the
+  # image carries Chromium, Firefox and WebKit with their shared libraries, the
+  # .NET SDK and git. The tag is the Playwright package's version
+  # (Hatch.Api.csproj), because a Playwright build only drives the browser
+  # builds its own release was made for. PlaywrightImageTagTests fails the api
+  # job when the tag and the package disagree, so a bump touches both. Node is
+  # not in the image, and `npm ci` needs it, so setup-node stays.
+  # `--ipc=host` is Playwright's own advice for Chromium in a container: the
+  # default shared memory is small enough to crash a page.
   #
-  # Off on push and pull_request for now: between the apt mirror stalling the
-  # browser install and a ~10 minute Test step on every run, the job was
-  # costing more CI time and dev time than it caught. It still runs on a
-  # manual dispatch (see `on:` above). A skipped job is neither a failure nor
-  # a cancellation, so the CI gate below passes over it.
+  # Every e2e class is in one xUnit collection (QuartzSchedulerCollection: the
+  # Quartz log provider is static, one per process), so the classes of one
+  # process run one after another. The speed comes from more processes, but
+  # four of them side by side on one standard runner's 4 vCPUs did not clear
+  # the 6 minute bar - measured at 19 minutes, with its test hosts crashing
+  # and hanging under the contention. Two runners of two processes each fixed
+  # the crashes - every process then has room - but was still measured at 14
+  # and 17 minutes: the content, not the CPU, was the limit, since several
+  # classes wait out a budget before failing. So this is four runners
+  # instead, a matrix of four, each running exactly one of the four
+  # `dotnet test` processes, on its own 4 vCPUs and its own memory. The
+  # runners do not meet: the Test step deals the sorted list of classes
+  # round-robin into E2E_SHARDS groups, and each matrix job runs the one
+  # group its own index names. Each process makes its own scratch databases
+  # from its own template, named with its process id (MinimalDatabases), and
+  # binds its own Kestrel port (port 0) - though with one process per runner
+  # now, that is no longer what keeps them apart. The matrix keeps the job id
+  # `e2e`, so `needs: e2e` below still waits for all four, and the merge
+  # train's own build read (Forge.Classify) asks every check run for the
+  # commit, not one by name.
   e2e:
-    if: github.event_name == 'workflow_dispatch'
-    timeout-minutes: 30
+    timeout-minutes: 20
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3]
+    container:
+      image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
+      options: --ipc=host
     env:
       # The same variable, and the same stock image, as the api job. The harness
       # makes its own scratch databases with CREATE DATABASE (MinimalDatabases),
       # which the image's POSTGRES_USER, a superuser, is allowed to; the image
-      # needs nothing from containers/hatch-db.
-      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
+      # needs nothing from containers/hatch-db. A job in a container reaches its
+      # service by the service's label, not by localhost.
+      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
+      # How many `dotnet test` processes the four matrix jobs start between
+      # them - one each - and so the modulus the Test step divides the class
+      # list by.
+      E2E_SHARDS: 4
     services:
       postgres:
         image: postgres:18
@@ -256,8 +281,6 @@ jobs:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
           POSTGRES_DB: hatch_test
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -266,11 +289,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "10.0.x"
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -325,55 +343,68 @@ jobs:
             --no-restore --configuration Release \
             -p:SkipAuthBuild=true -p:SkipChromeBuild=true -p:SkipPeckBuild=true
 
-      # After the build, because the installer is copied beside the test binary
-      # by the Playwright package itself. Chromium and WebKit, as `make
-      # browsers` installs them; --with-deps for the shared libraries a bare
-      # runner lacks. The browser is the one Playwright puts there, not one the
-      # runner image happens to carry.
-      # Retried, bounded to 5 minutes per attempt: a stalled apt mirror (the
-      # ~181 shared-library packages `--with-deps` pulls for webkit) has twice
-      # cost the whole job before a test ran, while a genuinely broken install
-      # still fails every attempt and so still fails the job (HA-1819).
-      - name: Install browsers
-        timeout-minutes: 18
-        run: |
-          for attempt in 1 2 3; do
-            if timeout 5m pwsh src/Hatch.Api.Tests/bin/Release/net10.0/playwright.ps1 install chromium webkit --with-deps; then
-              exit 0
-            fi
-            echo "::warning::Install browsers attempt $attempt did not finish within 5 minutes; retrying"
-            # A timed-out attempt's own apt-get can still be running past the
-            # timeout, holding the dpkg lock, which fails every later attempt
-            # instantly rather than ever reaching the mirror again. Clear it.
-            sudo pkill -9 -f apt-get || true
-            sudo pkill -9 -f dpkg || true
-            sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
-            sudo dpkg --configure -a || true
-          done
-          exit 1
-
-      # Same hang clamp as the api job. The trx is what the next step reads.
+      # Same hang clamp as the api job. The trx file is what the next step
+      # reads.
+      #
+      # The classes come from one listing, sorted, so every shard is cut from the
+      # same list and a new class lands in one of them with no edit here. Each
+      # class in a filter ends in a dot, so a class whose name starts another's
+      # is not run twice. This job's shard is its own matrix group, so the four
+      # matrix jobs between them cover every shard and never run the same one.
       - name: Test
-        timeout-minutes: 22
+        timeout-minutes: 15
+        shell: bash
         run: |
-          dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
+          set -uo pipefail
+          project=src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
+          results="${{ runner.temp }}/test-results"
+          i=${{ matrix.group }}
+
+          # `--list-tests` prints each case indented four spaces, as
+          # Namespace.Class.Method, with theory arguments in parentheses. Drop the
+          # arguments, then the method, and what is left is the class.
+          classes=$(
+            dotnet test "$project" --no-build --configuration Release \
+              --list-tests --filter "FullyQualifiedName~E2e" \
+              | sed -n 's/^    \(Hatch\.Api\.Tests\.E2e\.[^( ]*\).*/\1/p' \
+              | sed 's/\.[^.]*$//' \
+              | sort -u
+          )
+          if [ -z "$classes" ]; then
+            echo "No e2e classes were listed."
+            exit 1
+          fi
+          echo "$(wc -l <<<"$classes") e2e classes in $E2E_SHARDS shards, this job's shard $i"
+
+          filter=$(awk -v n="$E2E_SHARDS" -v i="$i" \
+            '(NR - 1) % n == i { printf "%sFullyQualifiedName~%s.", sep, $0; sep = "|" }' \
+            <<<"$classes")
+
+          dotnet test "$project" \
             --no-build --configuration Release \
-            --filter "FullyQualifiedName~E2e" \
+            --filter "$filter" \
             --blame-hang-timeout 2m \
             --blame-hang-dump-type mini \
-            --logger "trx;LogFileName=e2e.trx" \
-            --results-directory "${{ runner.temp }}/test-results"
+            --logger "trx;LogFileName=e2e-$i.trx" \
+            --results-directory "$results"
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
-      # passed. So read the counters: at least one case passed, and every case
-      # the filter matched is one of them. A red Test step has already failed
-      # the job, so this one only runs after a clean exit.
+      # passed. So read this job's one trx file's counters: at least one case
+      # passed, and every case the filter matched is one of them. A red Test
+      # step has already failed the job, so this one only runs after a clean
+      # exit.
       - name: Check that the cases ran, and passed
+        shell: bash
         run: |
           set -euo pipefail
-          counters=$(grep -m1 -o '<Counters [^>]*>' "${{ runner.temp }}/test-results/e2e.trx")
-          echo "$counters"
+          files=("${{ runner.temp }}/test-results"/e2e-*.trx)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "Expected 1 trx file and found ${#files[@]}."
+            exit 1
+          fi
+          counters=$(grep -m1 -o '<Counters [^>]*>' "${files[0]}")
+          echo "$(basename "${files[0]}"): $counters"
           total=$(grep -o ' total="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
           passed=$(grep -o ' passed="[0-9]*"' <<<"$counters" | grep -o '[0-9]*')
           if [ "$passed" -lt 1 ] || [ "$passed" -ne "$total" ]; then
@@ -383,12 +414,14 @@ jobs:
 
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
-      # green run leaves nothing worth keeping.
+      # green run leaves nothing worth keeping. The matrix group is in the name
+      # since all four run in the same workflow run, and upload-artifact refuses
+      # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-evidence
+          name: e2e-evidence-${{ matrix.group }}
           path: |
             src/Hatch.Api.Tests/TestResults/e2e/
             ${{ runner.temp }}/test-results
@@ -401,7 +434,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: scope-control-screenshots
+          name: scope-control-screenshots-${{ matrix.group }}
           path: src/Hatch.Api.Tests/TestResults/e2e/ScopeControl*/*.png
           if-no-files-found: ignore
 
@@ -414,7 +447,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ambition-page-screenshots
+          name: ambition-page-screenshots-${{ matrix.group }}
           path: src/Hatch.Api.Tests/TestResults/e2e/Ambition*/*.png
           if-no-files-found: ignore
 
