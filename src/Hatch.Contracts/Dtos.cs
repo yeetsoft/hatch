@@ -1882,9 +1882,14 @@ public record ClaimHeartbeatRequest(
 /// </param>
 /// <param name="AskedBy">Who asked for it. Optional.</param>
 /// <param name="Source">Where the ask came from. Optional.</param>
+/// <param name="FiledFromKey">
+/// The board issue the todo is pulled in from. Optional, and made at birth: a todo's own edit refuses it. It must name
+/// an issue on a board the caller can see, never a todo. The todo is then the caller's when no assignee is sent and
+/// the caller is a person, and it writes nothing on the issue.
+/// </param>
 public record TodoCreateRequest(
     string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
-    AskedByRequest? AskedBy = null, SourceRequest? Source = null);
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null);
 
 /// <summary>
 /// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members

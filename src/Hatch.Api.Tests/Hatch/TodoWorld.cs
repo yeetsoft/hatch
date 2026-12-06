@@ -128,7 +128,7 @@ internal sealed class TodoWorld
 
         var caller = key
             ? new StubCallerIdentity { ApiKey = new EfApiKey { Name = me.Name, Hash = [1], Prefix = "hatch_ak_x", CreatedAt = TodoTestClock.Now } }
-            : new StubCallerIdentity { Person = new EfPerson { Name = me.Name, CreatedAt = TodoTestClock.Now, UpdatedAt = TodoTestClock.Now } };
+            : new StubCallerIdentity { Person = new EfPerson { Id = me.Id, Name = me.Name, CreatedAt = TodoTestClock.Now, UpdatedAt = TodoTestClock.Now } };
 
         var time = new FakeTimeProvider(TodoTestClock.Now);
         var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = VisibleProjects.Everything };

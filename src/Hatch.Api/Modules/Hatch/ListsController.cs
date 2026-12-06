@@ -535,6 +535,15 @@ public class ListsController(
         if (request.Source is not null && !TodoOrigin.ReadSource(request.Source, out source, out var sourceRefusal))
             return BadRequest(sourceRefusal);
 
+        // Pulled in from a board issue: the link is made here, at birth, and the issue is only read.
+        var (filedFrom, filedFromRefusal) = await IssuesController.ResolveFiledFromAsync(db, request.FiledFromKey, null, ct);
+        if (filedFromRefusal is not null) return BadRequest(filedFromRefusal);
+
+        // A todo pulled in is the caller's: the dialog cannot name a person, so the route does. A key, or a wall
+        // that is off, has no person, and leaves it unassigned.
+        if (filedFrom is not null && assignee is null && await caller.PersonIdAsync(ct) is { } selfId)
+            assignee = await actors.ResolveAsync(ActorKind.Person, selfId, ct);
+
         // The leftmost column a board draws that a card can stand in.
         var status = await db.Statuses
             .Where(s => !s.IsTerminal && !s.IsDeferred)
@@ -566,6 +575,7 @@ public class ListsController(
                 DueAt = dueAt?.At,
                 DueAtHasTime = dueAt?.HasTime ?? false,
                 AssigneePersonId = assignee?.Id,
+                FiledFromId = filedFrom?.Id,
                 AskedByName = askedBy?.Name,
                 AskedByPersonId = askedBy?.PersonId,
                 SourceKind = source?.Kind,
