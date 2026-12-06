@@ -47,7 +47,7 @@ internal sealed record Judgement(bool NoSuchTodo, IReadOnlySet<string> NotWritte
 /// <summary>
 /// The fields of a todo that a change may say what they held, one row each. A field is as wide as an event: whatever one event
 /// writes is one field, so a clash can say who made the other change. A place in the rank and a today line are never checked, and
-/// the assignee is not yet, since no kind of change carries it.
+/// the assignee is not either: one kind of change carries it (<c>assign</c>), and it is still not checked.
 /// </summary>
 internal static class TodoFields
 {

@@ -313,15 +313,15 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
-position, `change 3 has no id of its own`). `kind` is one of the eight below.
+position, `change 3 has no id of its own`). `kind` is one of the nine below.
 
 A change about a todo may also carry `happenedAt`, a time written the way it reads back
 (`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
 form. It is when the change happened, as against when it arrived: every event, comment or made todo the
 change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
 first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
-one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `state` and `place`
-clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those four that
+one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `state` and `place`
+clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those five that
 names a board issue instead is refused `there is no such todo`, the same as one that names a todo that is not
 there; left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
 
@@ -332,6 +332,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `state` | `todo`, `state` (`open`, `done` or `dropped`), optionally `was` (the state it was in), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
 | `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
+| `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
 | `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it) | `POST /issues`, filed from the todo |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
@@ -426,7 +427,7 @@ made offline can arrive late and carry an old `at`. For a field nobody has chang
 the todo.
 
 A place in the rank and a today line are never checked: two people who place one todo never clash. The assignee is not
-checked, since no kind of change carries it. Values compare the way the write stores them. A title and a specification
+checked either: an `assign` carries it, and it never holds back, so two people who assign one todo never clash. Values compare the way the write stores them. A title and a specification
 ignore the spacing around them; a due date written two ways is one date; `askedBy` and `source` compare trimmed, and an
 empty object is the same as none. The notes are stored as sent, so they compare whole, spacing included. A `was` of `null`
 for the notes or the specification is the same as an empty text. The `was` of a `state` is `open`, `done` or `dropped`,
