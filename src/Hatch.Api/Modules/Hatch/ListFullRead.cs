@@ -19,7 +19,8 @@ public static class ListFullRead
     /// <summary>A todo's own fields, read once for whichever of <see cref="ListFullDto.Open"/> or <see cref="ListFullDto.Closed"/> it lands in.</summary>
     private sealed record Row(
         long Id, int Number, string Title, DateTimeOffset? InboxAt, DateTimeOffset? DueAt, bool DueAtHasTime,
-        Guid? AssigneePersonId, Guid? AssigneeApiKeyId, string? AskedByName, Guid? AskedByPersonId,
+        Guid? AssigneePersonId, Guid? AssigneeApiKeyId, Guid? GivenByPersonId, Guid? GivenByApiKeyId,
+        DateTimeOffset? GivenAt, long? GivenCommentId, string? AskedByName, Guid? AskedByPersonId,
         string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName,
         DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket);
 
@@ -176,6 +177,9 @@ public static class ListFullRead
                     e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList(),
                 ownTime.Sum(t => t.CountedSeconds),
                 TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))),
+                await IssueProjection.ToGivenAsync(
+                    actors, row.AssigneePersonId is not null || row.AssigneeApiKeyId is not null,
+                    row.GivenByPersonId, row.GivenByApiKeyId, row.GivenAt, row.GivenCommentId, ct),
                 row.NeedsTicket);
         }
 
@@ -293,7 +297,8 @@ public static class ListFullRead
     private static IQueryable<Row> Project(IQueryable<EfHatchIssue> query) =>
         query.Select(i => new Row(
             i.Id, i.Number, i.Title, i.InboxAt, i.DueAt, i.DueAtHasTime,
-            i.AssigneePersonId, i.AssigneeApiKeyId, i.AskedByName, i.AskedByPersonId,
+            i.AssigneePersonId, i.AssigneeApiKeyId, i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId,
+            i.AskedByName, i.AskedByPersonId,
             i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket));
 
     /// <summary>

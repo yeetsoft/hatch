@@ -161,6 +161,20 @@ public class AssigneeController(
             issue.AssigneePersonId = personId;
             issue.AssigneeApiKeyId = apiKeyId;
             issue.UpdatedAt = now;
+
+            // A board issue has no giver to record - given sits beside the
+            // assignee only on a todo. The caller is never a program here (the
+            // program check above already refused one), so the giver is always
+            // a person.
+            if (issue.Type == EfHatchIssue.Todo)
+            {
+                var me = await actors.MeAsync(ct);
+                if (actor is not null && me is { Kind: ActorKind.Person } giver && !(giver.Kind == actor.Kind && giver.Id == actor.Id))
+                    TodoGiving.Give(issue, giver, now);
+                else
+                    TodoGiving.Clear(issue);
+            }
+
             await db.SaveChangesAsync(ct);
         }
 
@@ -180,10 +194,10 @@ public class AssigneeController(
     /// would then be a property of a setting somewhere else. Every other event
     /// kind in this module names its fields the same way.
     /// </remarks>
-    private static object? Side(Actor? actor) =>
+    internal static object? Side(Actor? actor) =>
         actor is null ? null : new { kind = actor.Kind, id = actor.Id, name = actor.Name };
 
     /// <summary>The same, for an assignee already rendered by the projection.</summary>
-    private static object? Side(AssigneeDto? assignee) =>
+    internal static object? Side(AssigneeDto? assignee) =>
         assignee is null ? null : new { kind = assignee.Kind, id = assignee.Id, name = assignee.Name };
 }
