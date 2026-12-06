@@ -24,6 +24,7 @@ export function IssueSection({
   defaultOpen = true,
   className,
   highlight = false,
+  domId,
   children,
 }: {
   /** The section's storage key - kebab-case, matching the row in the table
@@ -40,6 +41,9 @@ export function IssueSection({
   /** Draws the section as the highlighted one: Hatch's own text beside a
       person's (the Specification). */
   highlight?: boolean;
+  /** An `id` on the `<details>`, for a page or a test that must find the
+      section in the document. Most sections need none. */
+  domId?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => sectionOpens(readSectionStates(), id, defaultOpen));
@@ -63,6 +67,7 @@ export function IssueSection({
   return (
     <Card>
       <details
+        id={domId}
         className={classes}
         open={open}
         onToggle={(e) => {

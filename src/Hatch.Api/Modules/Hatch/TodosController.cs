@@ -281,7 +281,8 @@ public class TodosController(
         return column is not null && TodoStates.Of(column) != TodoStates.Open;
     }
 
-    private static string Closed(EfHatchIssue todo, string verb) =>
+    /// <summary>Shared with <see cref="ListsController.AddTodo"/>, which a split's closed first refuses with the same words.</summary>
+    internal static string Closed(EfHatchIssue todo, string verb) =>
         $"{IssueKey.Format(todo.Project!.Key, todo.Number)} is closed - only an open todo is {verb}; reopen it first";
 
     /// <summary>Sets <c>InboxAt</c> and stages the <c>inbox_changed</c> event for the change. Saved by the caller.</summary>

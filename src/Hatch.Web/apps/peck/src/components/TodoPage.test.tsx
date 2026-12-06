@@ -244,6 +244,74 @@ describe('<TodoBody> In Hatch', () => {
     expect(body({ tickets: [ticket] }, { asOf, noSignal: false })).not.toContain('as of');
   });
 
+  describe('the buttons', () => {
+    const stop = (markup: string) => markup.includes('Stop waiting<span class="peck-sr-only"> on HA-12</span>');
+    const waitOn = (markup: string) => markup.includes('>Wait on it<');
+
+    it('offers Stop waiting, named for the ticket, on a ticket the todo waits on', () => {
+      const markup = body({ tickets: [ticket] });
+
+      expect(stop(markup)).toBe(true);
+      expect(waitOn(markup)).toBe(false);
+    });
+
+    it('says the todo stays off the list under a ticket it waits on that has not landed', () => {
+      expect(body({ tickets: [ticket] })).toContain('The todo stays off the list until the ticket lands, then comes back to the inbox.');
+      expect(body({ tickets: [{ ...ticket, waits: false }] })).not.toContain('stays off the list');
+      expect(body({ tickets: [{ ...ticket, landed: true }] })).not.toContain('stays off the list');
+    });
+
+    it('offers Wait on it on a linked, unlanded ticket the todo does not wait on', () => {
+      const markup = body({ tickets: [{ ...ticket, waits: false, linked: true }] });
+
+      expect(waitOn(markup)).toBe(true);
+      expect(stop(markup)).toBe(false);
+    });
+
+    it('offers nothing on a ticket that has landed with no wait on it', () => {
+      const markup = body({ tickets: [{ ...ticket, waits: false, landed: true }] });
+
+      expect(waitOn(markup)).toBe(false);
+      expect(stop(markup)).toBe(false);
+    });
+
+    it('offers nothing to a done or dropped todo', () => {
+      for (const state of ['done', 'dropped'] as const) {
+        const markup = body({ state, tickets: [ticket, { ...ticket, key: 'HA-13', waits: false }] });
+
+        expect(markup).not.toContain('peck-ticket-card-action');
+        expect(markup).not.toContain('stays off the list');
+      }
+    });
+
+    it('offers nothing on a ticket the reader may not see', () => {
+      expect(body({ tickets: [{ key: '', title: '', column: '', landed: false, waits: true }] })).not.toContain('peck-ticket-card-action');
+    });
+
+    it('asks the todo’s own handlers, with the ticket pressed', () => {
+      const onWait = vi.fn();
+      const onStopWaiting = vi.fn();
+      const tree = TodoBody(bodyProps({ tickets: [ticket, { ...ticket, key: 'HA-13', waits: false }] }, { onWait, onStopWaiting }));
+      const buttons: ReactElement[] = [];
+      const walk = (node: unknown): void => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (!isValidElement(node)) return;
+        const props = node.props as { className?: string; children?: unknown; onWait?: () => void; onStopWaiting?: () => void };
+        if (props.onWait && props.onStopWaiting) {
+          props.onStopWaiting();
+          props.onWait();
+          buttons.push(node);
+        }
+        walk(props.children);
+      };
+      walk(tree);
+
+      expect(buttons).toHaveLength(2);
+      expect(onStopWaiting).toHaveBeenCalledWith('HA-12');
+      expect(onWait).toHaveBeenCalledWith(expect.objectContaining({ key: 'HA-13' }));
+    });
+  });
+
   describe('the bar', () => {
     const placed = { ...ticket, column: 'In Review', place: 6, places: 8 };
     const segments = (markup: string) => markup.match(/<span class="peck-ticket-bar-segment[^"]*"><\/span>/g) ?? [];

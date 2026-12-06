@@ -36,6 +36,14 @@ public sealed class MakeTodoChange : ITodoChangeKind
             if (!Fields.TryRead(given, out request, out problem)) return TodoChangeOutcome.Refuse(problem!);
         }
 
+        // A queued make may name the first by the id of the change that made it, as any todo is named here.
+        if (!string.IsNullOrEmpty(request!.SplitFromKey))
+        {
+            var named = run.Resolve(request.SplitFromKey);
+            if (named.Key is null) return TodoChangeOutcome.Refuse(named.Refusal!);
+            request = request with { SplitFromKey = named.Key };
+        }
+
         var answer = await run.Controller<ListsController>().AddTodo(list ?? "", request!, ct);
 
         // The key is the one the route gave the new todo.
