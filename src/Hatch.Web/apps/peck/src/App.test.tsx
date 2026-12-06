@@ -32,6 +32,9 @@ vi.mock('./lib/useStranger', () => ({ useStranger: () => controlled.stranger ?? 
 // The avatar's button is its own test too, for the same reason.
 vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: string }) => `the avatar of ${name}` }));
 
+// The new list button holds its own state, which the stand-in for `useState` would answer for.
+vi.mock('./components/NewListButton', () => ({ NewListButton: () => 'the new list button' }));
+
 // The list screen is HA-3022's own, read here only as "App drew it, or didn't".
 vi.mock('./components/ListScreen', () => ({ ListScreen: ({ listKey }: { listKey: string }) => `the list screen for ${listKey}` }));
 
@@ -111,13 +114,17 @@ describe('<App>', () => {
 
     expect(html).toContain('This Hatch has Peck.');
     expect(html).toContain('You&#x27;re not in a list yet.');
+    expect(html).toContain('the new list button');
     expect(html).toContain('the avatar of Mary');
   });
 
   it('does not say the person is in no list before the phone has looked', () => {
     controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: false } };
 
-    expect(markup()).not.toContain('not in a list yet');
+    const html = markup();
+
+    expect(html).not.toContain('not in a list yet');
+    expect(html).not.toContain('the new list button');
   });
 });
 

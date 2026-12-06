@@ -1,4 +1,4 @@
-import { createApi } from './api';
+import { createApi, type SendResult } from './api';
 import { waitingFor, type Aside, type ChangeInput, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb } from './db';
 import { lay } from './overlay';
@@ -13,6 +13,21 @@ import { newId } from './uuid';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
 import type { LingerTimers } from '../lib/linger';
+
+/** How a call made when the person asked, and never queued, ended. */
+export type CallOutcome =
+  | { kind: 'ok' }
+  /** Hatch said no, in its own sentence. `status` is its `400`, `403` or `409`. */
+  | { kind: 'refused'; status: number; sentence: string }
+  /** No signal: nothing was sent, and nothing is kept to send later. */
+  | { kind: 'no-signal' }
+  /** Hatch does not know who is asking. */
+  | { kind: 'signed-out' }
+  /** Hatch answered and it was not an answer to read. */
+  | { kind: 'failed' };
+
+/** One person Hatch lists for an assignee. */
+export type Person = { id: string; name: string };
 
 export type KeepDeps = {
   fetch: typeof globalThis.fetch;
@@ -238,6 +253,49 @@ export function createKeep(deps: KeepDeps) {
     }
     stranger = { owner, now: current, unsent };
     notify();
+  }
+
+  /** What a call that is made when asked, and not queued, came to; the copy is read again after `ok`. */
+  async function asked<T>(go: () => Promise<SendResult<T>>): Promise<CallOutcome> {
+    if (stranger) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'no-signal' };
+    const result = await go();
+    if (result.kind === 'unauthorized') {
+      markRefused(true);
+      return { kind: 'signed-out' };
+    }
+    if (result.kind !== 'ok') return result;
+    await refresh();
+    notify();
+    return { kind: 'ok' };
+  }
+
+  /** Makes a list, with the person as its owner, and remembers it as the one used last. Needs signal and is never queued. */
+  async function makeList(key: string, name: string): Promise<CallOutcome> {
+    const outcome = await asked(() => api.send('POST', '/api/lists', { key, name }));
+    if (outcome.kind !== 'ok') return outcome;
+    // The key is the server's upper-cased one.
+    await (await db()).writeMeta('lastList', key.trim().toUpperCase()).catch(() => undefined);
+    notify();
+    return outcome;
+  }
+
+  /** Adds a person to a list, as a member. An owner's alone, which Hatch says. Needs signal and is never queued. */
+  const addMember = (list: string, personId: string): Promise<CallOutcome> =>
+    asked(() => api.send('PUT', `/api/lists/${encodeURIComponent(list)}/members/${encodeURIComponent(personId)}`, { role: 'member' }));
+
+  /** Takes a person off a list. An owner's alone, and never the last owner. Needs signal and is never queued. */
+  const removeMember = (list: string, personId: string): Promise<CallOutcome> =>
+    asked(() => api.send('DELETE', `/api/lists/${encodeURIComponent(list)}/members/${encodeURIComponent(personId)}`));
+
+  /** Everybody Hatch lists for an assignee who is a person: the ones a list could add. Null with no signal or no answer. */
+  async function readPeople(): Promise<Person[] | null> {
+    if (stranger || !isOnline()) return null;
+    const read = await api.call<{ assignees?: { kind?: unknown; id?: unknown; name?: unknown }[] }>('/api/assignees');
+    if (read.kind !== 'ok' || !Array.isArray(read.body?.assignees)) return null;
+    return read.body.assignees.flatMap((one) =>
+      one.kind === 'person' && typeof one.id === 'string' && typeof one.name === 'string' ? [{ id: one.id, name: one.name }] : [],
+    );
   }
 
   /** Sends what waits, if it is right to, and notes where the sender ended up. */
@@ -471,6 +529,10 @@ export function createKeep(deps: KeepDeps) {
       await (await db()).writeMeta('lastList', key);
     },
     change,
+    makeList,
+    addMember,
+    removeMember,
+    readPeople,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
     /** The changes Hatch held back or refused, for the person to choose over. */

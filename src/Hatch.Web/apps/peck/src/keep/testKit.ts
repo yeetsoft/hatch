@@ -75,6 +75,8 @@ export function createHatch() {
     fulls: new Map<string, ListFull>(),
     me: { kind: 'person', name: 'Mary' } as unknown,
     broken: new Map<string, Answer>(),
+    /** An answer for one call, named `METHOD /path`, as the routes that make a list or change its people are steered. */
+    answers: new Map<string, Answer>(),
   };
   const calls: { path: string; mark: string | null }[] = [];
 
@@ -128,6 +130,9 @@ export function createHatch() {
     const path = String(input);
     const sent = new Headers(init?.headers).get('If-None-Match');
     calls.push({ path, mark: sent === null ? null : sent.replaceAll('"', '') });
+
+    const scripted = state.answers.get(`${init?.method ?? 'GET'} ${path}`);
+    if (scripted) return scripted();
 
     const broken = state.broken.get(path);
     if (broken) return broken();

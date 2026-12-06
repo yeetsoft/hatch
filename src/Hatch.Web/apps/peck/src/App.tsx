@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
 import { ListScreen } from './components/ListScreen';
+import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
@@ -111,6 +112,7 @@ export function App() {
             {shownLists.ready && (
               <section className="peck-card">
                 <p>You're not in a list yet.</p>
+                <NewListButton />
               </section>
             )}
             <a className="peck-button" href="/docs/peck">

@@ -115,12 +115,49 @@ The sheet reads the copy kept on the phone, so every list is there with no
 signal. The last list used is kept on the phone and nowhere else; [signing
 out](#signing-out) clears it with the rest.
 
+### Making a list
+
+**New list** is at the foot of the sheet of your lists. A person in no list sees
+the same button on the screen that says *You're not in a list yet*. Either one
+asks for a **Name** and a **Key**. Peck suggests the key from the name: the
+initials of its words, or the first four characters of a single word, in
+capitals. Type in the key field and the key is yours, and the name stops
+suggesting one. A key is two to six letters or digits and starts with a letter;
+Hatch makes it capitals.
+
+Where Hatch refuses a name or a key, its own sentence shows under the field it is
+about, such as *ABC is already taken*. When it is made, the list opens at once,
+empty, with you as its owner, and it becomes the last list used.
+
+Making a list needs signal, and is never queued: a key has to be unique on Hatch,
+and a list made with no signal could not promise that. With no signal, **Make
+list** is disabled and the sheet says *Making a list needs signal.*
+
 ### The list's people
 
 At the right of the masthead are the people in the list as avatars, your own
 first. Where there are more than three, three show and a count says how many
 more, as `+2`. Your own avatar is still the way to [sign out from
 Peck](#from-peck).
+
+The other people's avatars, and their count, are a separate button. It opens a
+sheet that lists the list's people and says who its owner is. Where you are the
+only one in the list, a dashed **+** stands in their place, so a new list can
+add people.
+
+The owner adds a person by typing part of a name: Peck offers the people Hatch
+already lists for an assignee, never a key, and not anybody already in the list.
+Choose **Add** to add them as a member, and **Remove** beside a person to take
+them off. Your own row has no **Remove**. Where Hatch refuses, as it does when a
+list would be left with no owner, its own sentence shows in the sheet. Somebody
+who is not the owner sees the same sheet and can change nothing on it. Only
+people who have a login on Hatch can be added; a list is seen only by its
+members.
+
+Adding and removing people need signal, and are never queued. With no signal the
+owner's **Add** and **Remove** are disabled and the sheet says *Changing people
+needs signal.* The sheet, like the form above it, works from the keyboard, keeps
+the focus inside while it is open, and gives it back when it is shut.
 
 ## Install it
 

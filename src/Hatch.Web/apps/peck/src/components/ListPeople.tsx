@@ -1,7 +1,10 @@
+import { useRef, useState } from 'react';
 import { avatarColorFor } from '../lib/avatarColor';
 import { initialOf } from '../lib/initialOf';
+import { useFocusBack } from '../lib/useFocusBack';
 import type { ShownList } from '../keep';
 import { AvatarButton } from './AvatarButton';
+import { PeopleSheet } from './PeopleSheet';
 
 /** How many avatars the masthead draws before the rest are a count. */
 export const MOST_SHOWN = 3;
@@ -23,26 +26,66 @@ export function peopleShown(members: readonly Pick<Member, 'name'>[], ownerName:
 
 /**
  * The list's people as overlapping avatars at the right of the masthead. The
- * person's own is the button that opens the sign-out sheet; the others are
- * only drawn. The group is labelled with every name, so a screen reader hears
- * who is in the list whatever the three on show are.
+ * person's own is the button that opens the sign-out sheet. The others, and
+ * their count, are the button that opens the sheet of the list's people; where
+ * the owner is alone, a dashed "+" stands in their place, so an empty list can
+ * still add somebody. The group is labelled with every name, so a screen reader
+ * hears who is in the list whatever the three on show are.
  */
-export function ListPeople({ members, ownerName }: { members: readonly Pick<Member, 'name'>[]; ownerName: string | undefined }) {
+export function ListPeople({
+  listKey,
+  members,
+  ownerName,
+  isOwner,
+}: {
+  listKey: string;
+  members: readonly Member[];
+  ownerName: string | undefined;
+  /** Whether the person is this list's owner: the one who may add and remove. */
+  isOwner: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useFocusBack(open, button);
+
   const { own, others, more } = peopleShown(members, ownerName);
   if (own === undefined && others.length === 0) return null;
   const everyone = [...(own === undefined ? [] : [own]), ...members.map((member) => member.name).filter((name) => name !== own)];
+  const alone = others.length === 0;
+  // Nobody else to see, and nothing to add: no sheet to open.
+  const sheet = !alone || isOwner;
 
   return (
     <div className="peck-list-people" role="group" aria-label={`People in this list: ${everyone.join(', ')}`}>
       {own !== undefined && <AvatarButton name={own} />}
-      {others.map((name, at) => (
-        <span key={`${at}-${name}`} className="peck-avatar peck-list-person" aria-hidden="true" style={{ background: avatarColorFor(name) }}>
-          {initialOf(name)}
-        </span>
-      ))}
-      {more > 0 && (
-        <span className="peck-list-people-more peck-count" aria-hidden="true">{`+${more}`}</span>
+      {sheet && (
+        <button
+          ref={button}
+          type="button"
+          className={alone ? 'peck-list-others peck-list-others--add' : 'peck-list-others'}
+          aria-label={alone ? 'Add people to this list' : isOwner ? 'People in this list, and adding more' : 'People in this list'}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+        >
+          {alone ? (
+            <span className="peck-list-add" aria-hidden="true">
+              +
+            </span>
+          ) : (
+            <>
+              {others.map((name, at) => (
+                <span key={`${at}-${name}`} className="peck-avatar peck-list-person" aria-hidden="true" style={{ background: avatarColorFor(name) }}>
+                  {initialOf(name)}
+                </span>
+              ))}
+              {more > 0 && (
+                <span className="peck-list-people-more peck-count" aria-hidden="true">{`+${more}`}</span>
+              )}
+            </>
+          )}
+        </button>
       )}
+      {open && <PeopleSheet listKey={listKey} members={members} ownName={ownerName} isOwner={isOwner} onClose={() => setOpen(false)} />}
     </div>
   );
 }
