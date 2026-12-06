@@ -279,6 +279,237 @@ public class PeckTodoPageTests(ITestOutputHelper output)
         }
     }
 
+    private const string MarkedTitle = "Order a banner";
+
+    private const string UnmarkedTitle = "Sweep the porch";
+
+    private const string TicketButton = ".peck-todo-field button[aria-pressed]";
+
+    /// <summary>Runs in the page: the list, one todo that needs a ticket and one that does not, both placed. Answers every call's status and the marked todo's key.</summary>
+    private const string SeedTicketScript = """
+        async ([key, markedTitle, unmarkedTitle]) => {
+          const call = async (method, path, body) => {
+            const response = await fetch(path, {
+              method,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body ?? {}),
+            });
+            return { status: response.status, json: await response.json().catch(() => null) };
+          };
+          const list = await call('POST', `/api/lists`, { key, name: 'Chores' });
+          const marked = await call('POST', `/api/lists/${key}/todos`, { title: markedTitle, needsTicket: true });
+          const unmarked = await call('POST', `/api/lists/${key}/todos`, { title: unmarkedTitle });
+          const placeMarked = await call('PUT', `/api/todos/${marked.json?.key}/place`);
+          const placeUnmarked = await call('PUT', `/api/todos/${unmarked.json?.key}/place`);
+          return {
+            statuses: [list, marked, unmarked, placeMarked, placeUnmarked].map((r) => r.status),
+            markedKey: marked.json?.key,
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: each row's title and whether it carries the chip, with the chip's words and font.</summary>
+    private const string ReadChipsScript = """
+        () => [...document.querySelectorAll('.peck-row')].map((row) => {
+          const chip = row.querySelector('.peck-row-needs-ticket');
+          return {
+            title: row.querySelector('.peck-row-title')?.textContent ?? null,
+            chip: chip?.textContent ?? null,
+            font: chip ? getComputedStyle(chip).fontFamily : null,
+          };
+        })
+        """;
+
+    /// <summary>Runs in the page: the Needs a ticket button's words and pressed state, and the trail's sentences.</summary>
+    private const string ReadTicketFieldScript = """
+        () => {
+          const button = [...document.querySelectorAll('.peck-todo-field')]
+            .find((section) => section.querySelector('.peck-label')?.textContent === 'Needs a ticket')
+            ?.querySelector('button');
+          return {
+            words: button?.textContent ?? null,
+            pressed: button?.getAttribute('aria-pressed') ?? null,
+            label: button?.getAttribute('aria-label') ?? null,
+            height: button ? button.getBoundingClientRect().height : 0,
+            trail: [...document.querySelectorAll('.peck-todo-trail-list li')].map((li) => li.textContent.trim()),
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page, so the session cookie goes with it: whether Hatch holds the todo as needing a ticket.</summary>
+    private const string ReadHeldScript = """
+        async ([key, todoKey]) => {
+          const full = await fetch(`/api/lists/${key}/full`).then((r) => r.json());
+          const all = Object.values(full).flat().filter((t) => t && typeof t === 'object');
+          const todo = all.find((t) => t.key === todoKey);
+          return todo?.needsTicket ?? null;
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Peck_NeedsATicket_ShowsOnARowAndEditsInPlace_WithOrWithoutSignal()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckNeedsTicket");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+            Assert.True(
+                File.Exists(E2eHarness.PeckBundleIndex()),
+                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedTicketScript, new[] { ListKey, MarkedTitle, UnmarkedTitle });
+            output.WriteLine($"seeded: {seeded}");
+            Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201, seeded.ToString()));
+            var markedKey = seeded.GetProperty("markedKey").GetString()!;
+
+            await deadline.BoundAsync(
+                "waiting for the worker",
+                () => harness.Page!.EvaluateAsync("() => navigator.serviceWorker.ready.then(() => true)"));
+            await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+
+            // The chip is on the marked row, in IBM Plex Mono, and on no other.
+            await AssertChipsAsync(harness, deadline, markedChip: true);
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await AssertFitsAsync(harness, deadline, "on the list at 390px, light");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-needs-ticket-list-light")}");
+            await deadline.BoundAsync("emulating dark", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            await AssertFitsAsync(harness, deadline, "on the list at 390px, dark");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-needs-ticket-list-dark")}");
+
+            // The page says Yes; a tap flips it to No at once, and the row loses its chip.
+            await OpenTodoAsync(harness, deadline, MarkedTitle, markedKey);
+            await AssertFieldAsync(harness, deadline, "Yes", "true");
+            await ShowFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-needs-ticket-page-yes-dark")}");
+            await harness.ClickAsync(deadline, TicketButton);
+            await AssertFieldAsync(harness, deadline, "No", "false");
+            await AssertFitsAsync(harness, deadline, "on the page at 390px, dark");
+            await deadline.BoundAsync("waiting for Hatch to hold it", () => WaitForHeldAsync(harness, markedKey, false));
+            await WaitForTrailAsync(harness, deadline, "cleared the ticket mark");
+            await ShowFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-needs-ticket-page-no-dark")}");
+
+            await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+            await AssertFitsAsync(harness, deadline, "on the page at 390px, light");
+            await ShowFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-needs-ticket-page-no-light")}");
+
+            await harness.ClickAsync(deadline, ".peck-todo-back");
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+            await AssertChipsAsync(harness, deadline, markedChip: false);
+
+            // With no signal: a tap flips it, the page and the row show it at once, and Hatch has it once signal returns.
+            await OpenTodoAsync(harness, deadline, MarkedTitle, markedKey);
+            await deadline.BoundAsync("going offline", () => harness.Page!.Context.SetOfflineAsync(true));
+            await harness.ClickAsync(deadline, TicketButton);
+            await AssertFieldAsync(harness, deadline, "Yes", "true");
+            await harness.ClickAsync(deadline, ".peck-todo-back");
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+            await AssertChipsAsync(harness, deadline, markedChip: true);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-needs-ticket-list-offline-light")}");
+
+            await deadline.BoundAsync("coming back online", () => harness.Page!.Context.SetOfflineAsync(false));
+            await deadline.BoundAsync("waiting for the offline change to reach Hatch", () => WaitForHeldAsync(harness, markedKey, true));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Scrolls the Needs a ticket row to the middle of the window, clear of the comment bar, so a screenshot shows it.</summary>
+    private static async Task ShowFieldAsync(E2eHarness harness, Deadline deadline) =>
+        await deadline.BoundAsync(
+            "scrolling the field into view",
+            () => harness.Page!.EvaluateAsync(
+                "() => [...document.querySelectorAll('.peck-todo-field')].find((s) => s.querySelector('.peck-label')?.textContent === 'Needs a ticket').scrollIntoView({ block: 'center' })"));
+
+    private async Task OpenTodoAsync(E2eHarness harness, Deadline deadline, string title, string key)
+    {
+        await deadline.BoundAsync(
+            $"tapping {title}'s row",
+            () => harness.Page!.EvaluateAsync(
+                "(title) => [...document.querySelectorAll('.peck-row-title')].find((el) => el.textContent === title).closest('a').click()",
+                title));
+        await deadline.BoundAsync("waiting for the todo's address", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/todos/{key}"));
+        await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+    }
+
+    private async Task AssertChipsAsync(E2eHarness harness, Deadline deadline, bool markedChip)
+    {
+        var rows = await deadline.BoundAsync("reading the rows", () => harness.Page!.EvaluateAsync<JsonElement>(ReadChipsScript));
+        output.WriteLine($"rows: {rows}");
+        Assert.Contains(rows.EnumerateArray(), row => row.GetProperty("title").GetString() == MarkedTitle);
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (row.GetProperty("title").GetString() == MarkedTitle && markedChip)
+            {
+                Assert.Equal("# ticket", row.GetProperty("chip").GetString());
+                Assert.Contains("IBM Plex Mono", row.GetProperty("font").GetString());
+            }
+            else
+            {
+                Assert.Equal(JsonValueKind.Null, row.GetProperty("chip").ValueKind);
+            }
+        }
+    }
+
+    private async Task AssertFieldAsync(E2eHarness harness, Deadline deadline, string words, string pressed) =>
+        await deadline.BoundAsync($"waiting for the field to read {words}", async () =>
+        {
+            while (true)
+            {
+                var read = await harness.Page!.EvaluateAsync<JsonElement>(ReadTicketFieldScript);
+                if (read.GetProperty("words").GetString() == words)
+                {
+                    output.WriteLine($"field: {read}");
+                    Assert.Equal(pressed, read.GetProperty("pressed").GetString());
+                    Assert.Equal($"Needs a ticket: {words.ToLowerInvariant()}. Change", read.GetProperty("label").GetString());
+                    Assert.True(read.GetProperty("height").GetDouble() >= 44, read.ToString());
+                    return;
+                }
+                await Task.Delay(100);
+            }
+        });
+
+    private static async Task WaitForHeldAsync(E2eHarness harness, string todoKey, bool expected)
+    {
+        while (true)
+        {
+            var held = await harness.Page!.EvaluateAsync<JsonElement>(ReadHeldScript, new[] { ListKey, todoKey });
+            if (held.ValueKind is JsonValueKind.True or JsonValueKind.False && held.GetBoolean() == expected) return;
+            await Task.Delay(250);
+        }
+    }
+
+    private async Task WaitForTrailAsync(E2eHarness harness, Deadline deadline, string sentence) =>
+        await deadline.BoundAsync($"waiting for the trail to say {sentence}", async () =>
+        {
+            while (true)
+            {
+                var read = await harness.Page!.EvaluateAsync<JsonElement>(ReadTicketFieldScript);
+                if (read.GetProperty("trail").EnumerateArray().Any(line => line.GetString()!.Contains(sentence))) return;
+                await Task.Delay(250);
+            }
+        });
+
     /// <summary>Nothing in the page is wider than it, at whatever viewport the page stands at now.</summary>
     private async Task AssertFitsAsync(E2eHarness harness, Deadline deadline, string when)
     {

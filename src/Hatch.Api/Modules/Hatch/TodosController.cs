@@ -169,6 +169,110 @@ public class TodosController(
         return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
     }
 
+    /// <summary>
+    /// Hands an open todo to another member of its list, with an optional note. One write: the assignee
+    /// becomes <c>to</c>, the note is added as a plain comment, the todo goes to the inbox (<see cref="SetInboxAsync"/>),
+    /// and the todo records who gave it (<see cref="TodoGiving"/>) - unless it is already <c>to</c>'s, in which case
+    /// only the note is written.
+    /// </summary>
+    /// <remarks>
+    /// The order of the body is the usual guarantee: the recipient is read and judged, the caller checked
+    /// against it and the note's length checked, before the todo is touched. The assignee half shares its
+    /// event payload with <see cref="AssigneeController.PutIssueAssignee"/> so the two routes cannot drift.
+    /// </remarks>
+    [HttpPost("{key}/handoff")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<IssueDto>> PostTodoHandoff(string key, TodoHandoffRequest request, CancellationToken ct)
+    {
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+
+        var todo = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+
+        var kind = request.To?.Kind?.Trim();
+        if (string.IsNullOrEmpty(kind) || request.To?.Id is null)
+            return BadRequest("a hand-off names who it goes to: a kind and an id");
+        if (kind != ActorKind.Person)
+            return BadRequest("a todo is handed off to a person on its list - not to a key");
+
+        var to = await actors.ResolveAsync(ActorKind.Person, request.To.Id, ct);
+        if (to is null) return BadRequest("there is no such person");
+        if (!await db.ProjectMembers.AnyAsync(m => m.ProjectId == todo.ProjectId && m.PersonId == to.Id, ct))
+            return BadRequest("a todo is given to a member of its list - that person is not on it");
+
+        var me = await actors.MeAsync(ct);
+        if (me is { Kind: ActorKind.Person } && me.Id == to.Id)
+            return BadRequest("you cannot hand a todo off to yourself - taking it is the assignee write");
+
+        var note = request.Note?.Trim();
+        if (note is { Length: > 0 } && note.Length > EfHatchComment.MaxBodyLength)
+            return BadRequest($"a note is at most {EfHatchComment.MaxBodyLength} characters");
+
+        if (await IsClosedAsync(todo, ct)) return Conflict(Closed(todo, "handed off"));
+
+        var alreadyTheirs = todo.AssigneePersonId == to.Id;
+        if (alreadyTheirs && string.IsNullOrEmpty(note))
+            return await IssueProjection.ToDtoAsync(db, actors, todo, claims, time.GetUtcNow(), ct);
+
+        var now = time.GetUtcNow();
+        var actorName = await caller.ActorNameAsync(ct);
+
+        if (!alreadyTheirs)
+        {
+            var was = await IssueProjection.ToAssigneeAsync(actors, todo.AssigneePersonId, todo.AssigneeApiKeyId, ct);
+            todo.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actorName,
+                Kind = EfHatchIssueEvent.AssigneeChanged,
+                Payload = System.Text.Json.JsonSerializer.Serialize(new { from = AssigneeController.Side(was), to = AssigneeController.Side(to) }),
+                At = now,
+            });
+            todo.AssigneePersonId = to.Id;
+            todo.AssigneeApiKeyId = null;
+        }
+
+        EfHatchComment? comment = null;
+        if (!string.IsNullOrEmpty(note))
+        {
+            comment = new EfHatchComment
+            {
+                IssueId = todo.Id,
+                Author = actorName,
+                AuthorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person,
+                Body = note,
+                Kind = EfHatchComment.Note,
+                CreatedAt = now,
+            };
+            db.Comments.Add(comment);
+            todo.Events.Add(new EfHatchIssueEvent { Actor = actorName, Kind = EfHatchIssueEvent.Commented, Payload = null, At = now });
+        }
+
+        if (!alreadyTheirs)
+        {
+            await TodayLines.StepUpAsync(db, todo, ct);
+            await SetInboxAsync(todo, now, now, ct);
+        }
+
+        todo.UpdatedAt = now;
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await db.SaveChangesAsync(ct);
+
+        // The note's comment has an id only after the save above; the giver is
+        // recorded with it in the same transaction so the two cannot disagree.
+        if (!alreadyTheirs)
+        {
+            if (me is { Kind: ActorKind.Person }) TodoGiving.Give(todo, me, now, comment?.Id);
+            else TodoGiving.Clear(todo);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
+    }
+
     private async Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct)
     {
         var column = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == todo.StatusId, ct);

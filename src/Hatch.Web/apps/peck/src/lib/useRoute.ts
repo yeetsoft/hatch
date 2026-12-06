@@ -53,6 +53,16 @@ export function go(path: string): void {
 }
 
 /**
+ * Swaps the current address for another, without growing the history, and tells
+ * every reader of `useRoute`. The entry's state is kept as it was, so a back
+ * from here still knows whether it stays inside Peck.
+ */
+export function replace(path: string): void {
+  history.replaceState(history.state, '', path);
+  notify();
+}
+
+/**
  * Back to the list a todo's page is about. The browser's own back where this
  * hook put the todo's own address there itself, so the list's scroll position
  * comes back with it; a push to the list fresh otherwise, since there is
