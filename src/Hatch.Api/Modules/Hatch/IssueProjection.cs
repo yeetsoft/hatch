@@ -235,6 +235,15 @@ public static class IssueProjection
             askedBy[issue.Id] = new AskedByDto(askedByName, person?.Id);
         }
 
+        // Who gave each issue to whoever has it now: null where there is nobody to
+        // have been given it to, or the giver no longer resolves. Resolved from the
+        // assignees already read above, for the same reason the assignee itself is
+        // cached rather than joined.
+        var given = new Dictionary<long, GivenDto?>();
+        foreach (var issue in issues)
+            given[issue.Id] = await ToGivenAsync(
+                actors, assignees[issue.Id] is not null, issue.GivenByPersonId, issue.GivenByApiKeyId, issue.GivenAt, issue.GivenCommentId, ct);
+
         return issues.ToDictionary(issue => issue.Id, issue =>
         {
             var projectKey = issue.Project?.Key ?? projects[issue.ProjectId].Key;
@@ -365,6 +374,7 @@ public static class IssueProjection
                 AskedBy: askedBy.GetValueOrDefault(issue.Id),
                 Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null,
                 InboxAt: issue.InboxAt,
+                Given: given[issue.Id],
                 NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null);
         });
     }
@@ -391,6 +401,21 @@ public static class IssueProjection
                 : null;
 
         return actor is null ? null : new AssigneeDto(actor.Kind, actor.Id, actor.Name);
+    }
+
+    /// <summary>
+    /// How a todo reached whoever has it, or null - see <see cref="GivenDto"/>. Null where
+    /// <paramref name="hasAssignee"/> is false (there is nobody to have been given the todo to) or the
+    /// giver named by <paramref name="byPersonId"/>/<paramref name="byApiKeyId"/> no longer resolves.
+    /// </summary>
+    public static async Task<GivenDto?> ToGivenAsync(
+        IActorDirectory actors, bool hasAssignee, Guid? byPersonId, Guid? byApiKeyId, DateTimeOffset? at, long? commentId,
+        CancellationToken ct)
+    {
+        if (!hasAssignee || (byPersonId is null && byApiKeyId is null)) return null;
+
+        var by = await ToAssigneeAsync(actors, byPersonId, byApiKeyId, ct);
+        return by is null || at is null ? null : new GivenDto(by, at.Value, commentId);
     }
 
     /// <summary>The display key of an issue named by id, or null if it has gone.</summary>
