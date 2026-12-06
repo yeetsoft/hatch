@@ -13,6 +13,7 @@ const WORDS: Record<What, string> = {
   commented: 'Commented on',
   filed: 'Filed',
   assigned: 'Assigned',
+  handedOff: 'Handed off',
 };
 
 /** The title of every todo the phone holds, by its key or, for one made here, the id of its make. */
