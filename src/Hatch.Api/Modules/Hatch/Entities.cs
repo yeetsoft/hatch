@@ -3970,6 +3970,13 @@ public class EfHatchIssueEvent
 
     public const string Imported = "imported";
 
+    /// <summary>
+    /// A todo was split into two. Written on the first with payload <c>{ into }</c>,
+    /// the new todo's display key, and on the second with payload <c>{ from }</c>,
+    /// the first's - see <c>POST /api/lists/{key}/todos</c>'s <c>splitFromKey</c>.
+    /// </summary>
+    public const string Split = "split";
+
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 

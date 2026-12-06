@@ -512,6 +512,20 @@ public class ListsController(
     [TakesLists]
     public async Task<ActionResult<IssueDto>> AddTodo(string key, TodoCreateRequest request, CancellationToken ct)
     {
+        // A split takes its asker, source, due date and holder from the first, so none of them travels with the
+        // request - and it is a person's own, checked ahead of every lookup, the list named in the route included,
+        // so a program caller reads this sentence rather than the 404 a key gets from every list it is no member of.
+        var splitFromKey = request.SplitFromKey?.Trim();
+        if (!string.IsNullOrEmpty(splitFromKey))
+        {
+            if (!string.IsNullOrEmpty(request.Description) || !string.IsNullOrEmpty(request.DueAt)
+                || request.Assignee is not null || request.AskedBy is not null || request.Source is not null
+                || request.NeedsTicket is not null || !string.IsNullOrEmpty(request.FiledFromKey))
+                return BadRequest("a split takes its asker, source, due date and holder from the first - send only a title");
+
+            if (await caller.IsProgramAsync(ct)) return NotAPersonSplitResult();
+        }
+
         var found = await FindAsync(key, tracked: false, ct);
         if (found is null) return NotFound();
 
@@ -577,6 +591,23 @@ public class ListsController(
             var list = await FindAsync(key, tracked: true, ct);
             if (list is null) return NotFound();
 
+            EfHatchIssue? first = null;
+            if (splitFromKey is not null)
+            {
+                var notATodo = BadRequest($"{splitFromKey} is not a todo in {list.Key}");
+                if (!IssueKey.TryParse(splitFromKey, out var firstProjectKey, out var firstNumber)) return notATodo;
+
+                first = await db.Issues.Include(i => i.Project).Include(i => i.Status)
+                    .WithKey(firstProjectKey, firstNumber).FirstOrDefaultAsync(ct);
+                if (first is null || first.Type != EfHatchIssue.Todo || first.ProjectId != list.Id) return notATodo;
+                if (first.Status is { } firstStatus && TodoStates.Of(firstStatus) != TodoStates.Open)
+                    return Conflict(TodosController.Closed(first, "split"));
+            }
+
+            // A split's holder is the first's, carried rather than given; otherwise it is whoever the request named.
+            var holder = first is null ? assignee
+                : first.AssigneePersonId is { } holderId ? await actors.ResolveAsync(ActorKind.Person, holderId, ct) : null;
+
             var todo = new EfHatchIssue
             {
                 ProjectId = list.Id,
@@ -584,20 +615,22 @@ public class ListsController(
                 Type = EfHatchIssue.Todo,
                 Title = title,
                 Description = description,
-                StatusId = status.Id,
-                Rank = await ranks.BottomAsync(status.Id, ct),
-                InboxAt = now,
-                DueAt = dueAt?.At,
-                DueAtHasTime = dueAt?.HasTime ?? false,
-                AssigneePersonId = assignee?.Id,
+                StatusId = first?.StatusId ?? status.Id,
+                Rank = first is not null
+                    ? await ranks.PlaceAsync(first.StatusId, null, first.Id, null, ct)
+                    : await ranks.BottomAsync(status.Id, ct),
+                InboxAt = first is not null ? first.InboxAt : now,
+                DueAt = first?.DueAt ?? dueAt?.At,
+                DueAtHasTime = first?.DueAtHasTime ?? dueAt?.HasTime ?? false,
+                AssigneePersonId = holder?.Id,
                 FiledFromId = filedFrom?.Id,
-                AskedByName = askedBy?.Name,
-                AskedByPersonId = askedBy?.PersonId,
+                AskedByName = first?.AskedByName ?? askedBy?.Name,
+                AskedByPersonId = first?.AskedByPersonId ?? askedBy?.PersonId,
                 NeedsTicket = request.NeedsTicket ?? false,
-                SourceKind = source?.Kind,
-                SourceQuote = source?.Quote,
-                SourceLink = source?.Link,
-                SourceName = source?.Name,
+                SourceKind = first?.SourceKind ?? source?.Kind,
+                SourceQuote = first?.SourceQuote ?? source?.Quote,
+                SourceLink = first?.SourceLink ?? source?.Link,
+                SourceName = first?.SourceName ?? source?.Name,
                 CreatedBy = actor,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -610,19 +643,40 @@ public class ListsController(
                 Actor = actor, Kind = EfHatchIssueEvent.Created,
                 Payload = JsonSerializer.Serialize(new { type = todo.Type, title = todo.Title }), At = now,
             });
-            if (assignee is not null)
+            if (holder is not null)
             {
                 todo.Events.Add(new EfHatchIssueEvent
                 {
                     Actor = actor, Kind = EfHatchIssueEvent.AssigneeChanged,
-                    Payload = JsonSerializer.Serialize(new { from = (object?)null, to = new { kind = assignee.Kind, id = assignee.Id, name = assignee.Name } }),
+                    Payload = JsonSerializer.Serialize(new { from = (object?)null, to = new { kind = holder.Kind, id = holder.Id, name = holder.Name } }),
                     At = now,
                 });
 
                 // Given to somebody else: who filed the todo gave it to them. Given to
-                // itself (a pulled-in todo defaults to the caller) is not a gift.
-                if (await actors.MeAsync(ct) is { Kind: ActorKind.Person } giver && !(giver.Kind == assignee.Kind && giver.Id == assignee.Id))
+                // itself (a pulled-in todo defaults to the caller) is not a gift. A
+                // split's holder is carried, not given: nobody gave it to them just now.
+                if (first is null && await actors.MeAsync(ct) is { Kind: ActorKind.Person } giver && !(giver.Kind == holder.Kind && giver.Id == holder.Id))
                     TodoGiving.Give(todo, giver, now);
+            }
+
+            if (first is not null)
+            {
+                await TodayLines.CarryAsync(db, first, todo, ct);
+
+                var secondKey = IssueKey.Format(list.Key, todo.Number);
+                todo.Events.Add(new EfHatchIssueEvent
+                {
+                    Actor = actor, Kind = EfHatchIssueEvent.Split,
+                    Payload = JsonSerializer.Serialize(new { from = IssueKey.Format(list.Key, first.Number) }),
+                    At = now,
+                });
+                first.Events.Add(new EfHatchIssueEvent
+                {
+                    Actor = actor, Kind = EfHatchIssueEvent.Split,
+                    Payload = JsonSerializer.Serialize(new { into = secondKey }),
+                    At = now,
+                });
+                first.UpdatedAt = now;
             }
 
             db.Issues.Add(todo);
@@ -974,6 +1028,12 @@ public class ListsController(
 
     private static ObjectResult NotAPersonResult() =>
         new("a list is made by a person, who becomes its owner, and not by an agent")
+        {
+            StatusCode = StatusCodes.Status403Forbidden,
+        };
+
+    private static ObjectResult NotAPersonSplitResult() =>
+        new("splitting a todo is a person's own, not an agent's")
         {
             StatusCode = StatusCodes.Status403Forbidden,
         };
