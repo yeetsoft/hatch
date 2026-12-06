@@ -100,7 +100,7 @@ const todo = (key: string): ShownTodo => ({
   assignee: null,
   createdAt: '2026-12-01T09:00:00Z',
   closedAt: null,
-  linkedTicket: null,
+  tickets: [],
   comments: [],
   events: [],
 });

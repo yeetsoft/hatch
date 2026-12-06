@@ -13,7 +13,7 @@ const todo = (key: string, overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   assignee: null,
   createdAt: '2026-12-05T11:00:00Z',
   closedAt: null,
-  linkedTicket: null,
+  tickets: [],
   comments: [],
   events: [],
   ...overrides,

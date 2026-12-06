@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import { avatarColorFor } from '../lib/avatarColor';
-import { DoneRow, TodoRow } from './TodoRow';
+import { DoneRow, TodoRow, WaitingRow } from './TodoRow';
 import { formatTime } from '../lib/formatTime';
 
 const now = new Date('2026-12-05T12:00:00Z');
@@ -18,7 +18,7 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   assignee: null,
   createdAt: '2026-12-05T11:00:00Z',
   closedAt: null,
-  linkedTicket: null,
+  tickets: [],
   comments: [],
   events: [],
   ...overrides,
@@ -117,5 +117,62 @@ describe('<DoneRow>', () => {
     expect(renderToStaticMarkup(<DoneRow todo={ticked({ events: [event('Dana')] })} ownerName="Mary" listKey="FERN" />)).toContain('Dana ticked it');
     expect(renderToStaticMarkup(<DoneRow todo={ticked({ events: [event('Mary')] })} ownerName="Mary" listKey="FERN" />)).not.toContain('ticked it');
     expect(renderToStaticMarkup(<DoneRow todo={ticked({ events: [event('Dana')], closedHere: true })} ownerName="Mary" listKey="FERN" />)).not.toContain('ticked it');
+  });
+});
+
+const ticket = (overrides: Partial<ShownTodo['tickets'][number]> = {}) => ({
+  key: 'HA-12',
+  title: 'Fix the gate',
+  column: 'In Progress',
+  landed: false,
+  waits: true,
+  ...overrides,
+});
+
+describe('<TodoRow> ticket chip', () => {
+  it('draws no chip for a todo with no ticket, nor for a copy kept with no tickets at all', () => {
+    expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />)).not.toContain('peck-chip');
+    const old = { ...todo(), tickets: undefined } as unknown as ShownTodo;
+    expect(renderToStaticMarkup(<TodoRow todo={old} now={now} listKey="FERN" />)).not.toContain('peck-chip');
+  });
+
+  it('draws the first ticket last in the row’s marks, with its key and column', () => {
+    const markup = renderToStaticMarkup(
+      <TodoRow todo={todo({ tickets: [ticket()], comments: [{ id: 1, author: 'Mary', body: 'hi', kind: 'comment', createdAt: now.toISOString() }] })} now={now} listKey="FERN" />,
+    );
+
+    expect(markup).toContain('<span class="peck-count">HA-12</span> · In Progress');
+    expect(markup.indexOf('peck-row-comments')).toBeLessThan(markup.indexOf('peck-chip'));
+  });
+
+  it('adds +N for the tickets after the first', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [ticket(), ticket({ key: 'HA-13' }), ticket({ key: 'HA-14' })] })} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('+2');
+    expect(markup).not.toContain('HA-13');
+  });
+
+  it('says when it was heard with no signal only', () => {
+    const asOf = Date.parse('2026-12-05T09:14:00Z');
+    const quiet = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [ticket()] })} now={now} listKey="FERN" asOf={asOf} noSignal />);
+    const loud = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [ticket()] })} now={now} listKey="FERN" asOf={asOf} noSignal={false} />);
+
+    expect(quiet).toContain('as of');
+    expect(loud).not.toContain('as of');
+  });
+});
+
+describe('<WaitingRow>', () => {
+  const waiting = todo({ askedBy: { name: 'Theo', personId: null }, tickets: [ticket()] });
+
+  it('links to the todo’s page, with the title, who asked and the chip, and no egg', () => {
+    const markup = renderToStaticMarkup(<WaitingRow todo={waiting} listKey="FERN" />);
+
+    expect(markup).toContain('href="/peck/lists/FERN/todos/AAA-1"');
+    expect(markup).toContain('<p class="peck-row-title">Buy seed</p>');
+    expect(markup).toContain('<span class="peck-avatar-name">Theo</span>');
+    expect(markup).toContain('HA-12');
+    expect(markup).not.toContain('role="checkbox"');
+    expect(markup).not.toContain('peck-row-egg');
   });
 });

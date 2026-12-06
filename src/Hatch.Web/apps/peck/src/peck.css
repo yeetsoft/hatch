@@ -601,12 +601,64 @@ body {
   border-radius: 999px;
   font-size: 0.8125rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .peck-chip--filing {
   background: var(--accent-wash);
   color: var(--accent-text);
   border-color: transparent;
+}
+
+/* A ticket a todo is tied to, on the todo's page: bordered like the chip, and
+   as plain. The key is a link, never smaller than 44px to the touch. */
+.peck-ticket-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-ticket-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.25rem 0.875rem 0.625rem;
+  border: 1px solid var(--strong-rule);
+  border-radius: 0.75rem;
+}
+
+.peck-ticket-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  min-height: 2.75rem;
+}
+
+.peck-ticket-card-key {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a.peck-ticket-card-key {
+  text-decoration: underline;
+}
+
+.peck-ticket-card-title {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.peck-ticket-card-asof {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 /* The list screen's own masthead: the list's name above the headline, and the

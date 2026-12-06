@@ -26,7 +26,7 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   assignee: null,
   createdAt: '2026-12-01T09:00:00Z',
   closedAt: null,
-  linkedTicket: null,
+  tickets: [],
   comments: [],
   events: [],
   ...overrides,
@@ -170,6 +170,46 @@ describe('<TodoBody>', () => {
     expect(body({}, { comment: '' })).toContain('<button type="submit" class="peck-comment-send" disabled="">Send</button>');
     expect(body({}, { comment: '  ' })).toContain('disabled=""');
     expect(body({}, { comment: 'on it' })).not.toContain('disabled');
+  });
+});
+
+describe('<TodoBody> In Hatch', () => {
+  const ticket = { key: 'HA-12', title: 'Fix the gate', column: 'In Progress', landed: false, waits: true };
+
+  it('draws no section for a todo with no ticket', () => {
+    expect(body()).not.toContain('In Hatch');
+  });
+
+  it('draws a card for each ticket, between Who does it and Talk', () => {
+    const markup = body({ tickets: [ticket, { ...ticket, key: 'HA-13', title: 'Mend the fence', column: 'To Do' }] });
+
+    expect(markup).toContain('In Hatch');
+    expect(markup.match(/peck-ticket-card"/g)).toHaveLength(2);
+    expect(markup.indexOf('Who does it')).toBeLessThan(markup.indexOf('In Hatch'));
+    expect(markup.indexOf('In Hatch')).toBeLessThan(markup.indexOf('>Talk<'));
+    expect(markup).toContain('Mend the fence');
+  });
+
+  it('links each key to the ticket on the board, in a new tab', () => {
+    const markup = body({ tickets: [ticket] });
+
+    expect(markup).toContain('href="/issues/HA-12"');
+    expect(markup).toContain('target="_blank"');
+  });
+
+  it('gives a ticket the reader may not see no link and no title', () => {
+    const markup = body({ tickets: [{ key: '', title: '', column: '', landed: true, waits: true }] });
+
+    expect(markup).toContain('outside your scope');
+    expect(markup).toContain('landed');
+    expect(markup).not.toContain('href="/issues/');
+  });
+
+  it('says when it was heard with no signal only', () => {
+    const asOf = Date.parse('2026-12-05T09:14:00Z');
+
+    expect(body({ tickets: [ticket] }, { asOf, noSignal: true })).toContain('as of');
+    expect(body({ tickets: [ticket] }, { asOf, noSignal: false })).not.toContain('as of');
   });
 });
 

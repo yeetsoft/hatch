@@ -61,11 +61,40 @@ where it has none. The line drags the same way a row does: see
 A row shows the egg, which is a checkbox (see [Tick a todo off](#tick-a-todo-off)), the title, who asked (an avatar and their name,
 where somebody is named), a mark for where the ask came from - a meeting,
 Slack, email or elsewhere - how old the ask is, how many comments it has
-where it has any, and "{name} has it" where the todo is somebody else's. Age
+where it has any, and "{name} has it" where the todo is somebody else's. A row
+whose todo names a ticket ends with a chip: the first ticket's key, in IBM
+Plex Mono, and the column it stands in, as `HA-12 · In Progress`. A todo with
+more tickets adds `+2` for the rest. A chip that does not fit beside the
+row's other marks wraps to a line of its own. With no signal the column may
+have moved since, so the chip adds when Hatch last answered for the list, as
+in "as of 09:14"; with signal it does not. A ticket you may not see reads
+"outside your scope" where its key would be, with "landed" after it where it
+has, and no column. Age
 is one unit - `now` under a minute, then `12m`, `3h`, `4d`, `6w` - counted from
 when the ask was made and moving while the screen stays open. An empty section
 says so in a few words, and a list with no placed, open todo says once that
 the list is clear, in place of the two sections.
+
+### Waiting on Hatch
+
+A todo that waits on a ticket is not yet yours to do, so it steps out of the
+rank. A placed, open todo that waits on a ticket which has not landed is in
+neither **Before the line** nor **Next**, and sits in a fold of its own,
+**Waiting on Hatch**, above **Done today**. Shut, the fold shows its count.
+Open, each row shows the title, who asked and the chip, with no egg to tick,
+and opens the todo's page. Nothing has to be done to put a todo there or to
+take it out: Hatch says which todos wait.
+
+- The fold is kept as you left it on this phone, shut at first, and is not
+  drawn at all when nothing waits.
+- A todo that waits on several tickets stays in the fold until the last has
+  landed, and then leaves it for the rank, at the place it holds.
+- A todo that names a ticket and does not wait on it stays in the rank, with
+  its chip. A todo still in the inbox stays in the inbox, whatever it waits on.
+- A fold row is not dragged, so the rows in the rank are the only ones that
+  move. If your line sat under a todo now in the fold, dropping a row so that
+  the line follows a different one writes the line under the row you can see,
+  and the todo that waits may come out in **Next**, not **Before the line**.
 
 ### Tick a todo off
 
@@ -247,6 +276,14 @@ sheet or picker shuts.
   is never overdue.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
   a todo nobody has. Tap it for the list's people, and **Nobody**.
+- **In Hatch.** Drawn only where the todo names a ticket, between **Who does
+  it** and **Talk**: one card for each ticket, with its key, a link to the
+  ticket on the board that opens in a new tab, its title, and the column it
+  stands in. Nothing on a card changes anything; to move a ticket, open it on
+  the board. A ticket you may not see reads "outside your scope" where its key
+  would be, with no link and no title, and "landed" where the column would be
+  if it has. With no signal each card adds when Hatch last answered, as in "as
+  of 09:14".
 
 A field that somebody else changed too, while you were away, says **Needs you**
 in words beside its name. Tap it for the question about that field alone; the
@@ -427,10 +464,11 @@ the state in a sentence, with no counts, when it changes.
 
 ### Where one todo stands
 
-Peck also has a small mark for a single todo, and two chips for its ticket. No
-screen shows them yet: the list that places them comes next. A mark that says
-needs you becomes a button, to open the sheet above, wherever a screen gives it a
-way to open.
+Peck also has a small mark for a single todo, and two chips for its ticket. The
+ticket chip is on [the list](#the-list) and on [a todo's
+page](#a-todos-page); the mark has no screen yet. A mark that says needs you
+becomes a button, to open the sheet above, wherever a screen gives it a way to
+open.
 
 The mark says one thing at a time, the first of these that applies:
 
@@ -447,9 +485,9 @@ or "Renamed 14:20". The other words are Edited, Dropped, Reopened, Moved,
 Commented and Filed.
 
 A todo with a ticket asked for and not yet filed has a chip that reads "Ticket
-files when you land". A todo linked to a ticket has a chip with the ticket's key
-and column. While there is no signal it adds when Hatch last answered for the
-list, as in "as of 09:14".
+files when you land". A todo tied to a ticket has a chip with the ticket's key
+and column, and `+N` for the tickets after the first. While there is no signal
+it adds when Hatch last answered for the list, as in "as of 09:14".
 
 ## What Peck keeps on the phone
 
@@ -457,7 +495,7 @@ The first time Peck opens signed in, it keeps every list you are in, not only
 the one on screen, in one database of its own on that browser. For each list it
 holds everything Hatch has for it: the members, your [today
 line](lists-and-todos#the-today-line), every open todo, every todo closed in the
-last four weeks, and each todo's fields, linked ticket, comments and events,
+last four weeks, and each todo's fields, tickets, comments and events,
 with the names of the people who ask. It also keeps your role in the list. This
 is [the whole-list read](api-reference#a-whole-list), one call for each list.
 

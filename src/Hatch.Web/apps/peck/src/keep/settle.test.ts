@@ -203,15 +203,26 @@ describe('a made todo', () => {
 });
 
 describe('a filed ticket', () => {
-  it('sets linkedTicket on the todo, not filing', () => {
+  it('appends the ticket to the todo, not filing, with no column until the next refresh', () => {
     const change = file(1);
     const held = heldWith({ changes: [change] });
 
     const plan = settle(held, [change], [written('id-1', 'HA-42')], 2000);
 
     const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
-    expect(row.linkedTicket).toEqual({ key: 'HA-42', title: 'First', column: '' });
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'First', column: '', landed: false, waits: false });
+    expect(row.tickets.slice(0, -1)).toEqual(held.lists[0].full.open.find((t) => t.key === 'AAA-1')!.tickets);
     expect(row).not.toHaveProperty('filing');
+  });
+
+  it('does not append a ticket the todo already names', () => {
+    const change = file(1);
+    const held = heldWith({ changes: [change] });
+
+    const plan = settle(held, [change], [written('id-1', 'HA-1')], 2000);
+
+    const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
+    expect(row.tickets.filter((ticket) => ticket.key === 'HA-1')).toHaveLength(1);
   });
 });
 
