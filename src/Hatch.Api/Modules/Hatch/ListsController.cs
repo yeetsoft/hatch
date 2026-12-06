@@ -593,6 +593,7 @@ public class ListsController(
                 FiledFromId = filedFrom?.Id,
                 AskedByName = askedBy?.Name,
                 AskedByPersonId = askedBy?.PersonId,
+                NeedsTicket = request.NeedsTicket ?? false,
                 SourceKind = source?.Kind,
                 SourceQuote = source?.Quote,
                 SourceLink = source?.Link,

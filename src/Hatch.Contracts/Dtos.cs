@@ -1194,6 +1194,7 @@ public record IssueClaimDto(
 /// the answer.
 /// </param>
 /// <param name="Source">Where a todo's ask came from, null as <paramref name="AskedBy"/> is.</param>
+/// <param name="NeedsTicket">Whether a todo is marked as needing a ticket: false until set, and null on every issue that is not a todo.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1291,7 +1292,8 @@ public record IssueDto(
     string? State = null,
     AskedByDto? AskedBy = null,
     SourceDto? Source = null,
-    DateTimeOffset? InboxAt = null)
+    DateTimeOffset? InboxAt = null,
+    bool? NeedsTicket = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1887,9 +1889,10 @@ public record ClaimHeartbeatRequest(
 /// an issue on a board the caller can see, never a todo. The todo is then the caller's when no assignee is sent and
 /// the caller is a person, and it writes nothing on the issue.
 /// </param>
+/// <param name="NeedsTicket">Whether it needs a ticket. Optional; absent is false.</param>
 public record TodoCreateRequest(
     string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
-    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null);
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null, bool? NeedsTicket = null);
 
 /// <summary>
 /// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members
@@ -1978,7 +1981,7 @@ public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
     IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
-    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson);
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, bool NeedsTicket = false);
 
 /// <summary>
 /// One person's share of a todo's time, in whole seconds that counted. <paramref name="Name"/> is null where the person is gone.
@@ -2161,6 +2164,10 @@ public record IssueCreateRequest(
 /// <param name="Source">
 /// Where a todo's ask came from, read the same way as <paramref name="AskedBy"/>.
 /// </param>
+/// <param name="NeedsTicket">
+/// Whether a todo needs a ticket. Null leaves it alone; true or false sets it.
+/// Refused for an issue that is not a todo.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -2177,7 +2184,8 @@ public record IssuePatchRequest(
     string? Specification = null,
     bool? OpenedWaitingPullRequest = null,
     AskedByRequest? AskedBy = null,
-    SourceRequest? Source = null);
+    SourceRequest? Source = null,
+    bool? NeedsTicket = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The

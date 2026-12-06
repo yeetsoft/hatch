@@ -1403,7 +1403,7 @@ serve a file or an image), for a member of its list and nobody else: to every ot
 admin and every key included, it is a key nobody minted. Every other issue route - the move,
 the bulk edit, the claim, pre-approval, the playbook, questions, dependencies, human work -
 does not carry the attribute, so a todo's key is `404` there. A patch to a todo may name `title`,
-`description`, `specification`, `dueAt`, `askedBy` and `source` and nothing else: `type`, `parentKey`, `projectId`,
+`description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket` and nothing else: `type`, `parentKey`, `projectId`,
 `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and
 `openedWaitingPullRequest` are each `400` with a sentence, before any other check. A comment on a
 todo is a plain note; a question, an answer or a message is `400`, since those are the loop's. A
@@ -1424,6 +1424,15 @@ it. On the wire they are `askedBy`, `{ name, personId }`, and `source`,
 `{ kind, quote, link, name }`, optional on `IssueDto` and not on the list's cards; a request with
 nothing in either object clears it. A patch naming either on an issue that is not a todo is `400`.
 A change writes `asked_by_changed` or `source_changed`; the add writes neither.
+
+**A todo can be marked as needing a ticket.** `NeedsTicket` is a non-null boolean column on the todo, false
+by default so every existing row reads false, and it is a todo's alone. On the wire it is `needsTicket`: a
+`bool` on `TodoFullDto`, `bool?` on `IssueDto` (null on a board issue) and on the add and the patch, where
+null means not mentioned. A patch that changes it writes one `needs_ticket_changed` event, payload `{ from, to }`
+as booleans, and one that re-sends the held value writes nothing. A patch naming it on an issue that is not a
+todo is `400` before any other check. It files nothing and nothing clears it; filing clears it in a later
+increment. The queue's `edit` and `make` take it with no `TodoFields` row of its own, so a `was` sent beside it is
+ignored and it can never clash.
 
 The six board types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
 validated server-side: the parent must exist, form no
@@ -4357,6 +4366,8 @@ split and as they stand now, written once by the actor `the board` beside the
 `asked_by_changed` (who asked for a [todo](#issue) was set, changed or cleared - payload `{ from, to }`,
 each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
 or cleared - payload `{ from, to }`, each side `{ kind, quote, link, name }` or null),
+`needs_ticket_changed` (a [todo](#issue) was marked as needing a ticket, or the mark taken off - payload `{ from, to }`,
+each side a boolean),
 `pull_request_changed`,
 `no_code_changed` (an issue's [no-code declaration](#finished-with-no-code) was
 set, cleared by hand, or cleared by a move left of review - payload `{ from, to }`,

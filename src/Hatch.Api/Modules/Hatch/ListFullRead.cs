@@ -21,7 +21,7 @@ public static class ListFullRead
         long Id, int Number, string Title, DateTimeOffset? InboxAt, DateTimeOffset? DueAt, bool DueAtHasTime,
         Guid? AssigneePersonId, Guid? AssigneeApiKeyId, string? AskedByName, Guid? AskedByPersonId,
         string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName,
-        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId);
+        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket);
 
     /// <summary>What one person has counted on one todo, and in how many stretches. A stretch writes no event and no <c>UpdatedAt</c>, so the mark is built from these.</summary>
     private sealed record TimeRow(long TodoId, Guid PersonId, long CountedSeconds, int Stretches);
@@ -175,7 +175,8 @@ public static class ListFullRead
                     e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
                     e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList(),
                 ownTime.Sum(t => t.CountedSeconds),
-                TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))));
+                TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))),
+                row.NeedsTicket);
         }
 
         var openDtos = new List<TodoFullDto>(open.Count);
@@ -293,7 +294,7 @@ public static class ListFullRead
         query.Select(i => new Row(
             i.Id, i.Number, i.Title, i.InboxAt, i.DueAt, i.DueAtHasTime,
             i.AssigneePersonId, i.AssigneeApiKeyId, i.AskedByName, i.AskedByPersonId,
-            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId));
+            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket));
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
