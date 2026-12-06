@@ -13,6 +13,7 @@ import { trailWords } from '../lib/trailWords';
 import { goBack } from '../lib/useRoute';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNeedsYou } from '../lib/useNeedsYou';
+import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { AskedByField } from './AskedByField';
@@ -20,9 +21,11 @@ import { Avatar } from './Avatar';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
 import { NeedsYou } from './NeedsYou';
-import { PeckMark } from './PeckMark';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
+import { Tick } from './Tick';
+import { TodoMenu } from './TodoMenu';
+import { UndoBar } from './UndoBar';
 import { WhoDoesItField } from './WhoDoesItField';
 
 /** A ref that names no todo this phone holds, or a list the person is not in. */
@@ -56,10 +59,15 @@ function FieldRow({
   );
 }
 
-/** Which it is, and when - a done todo's own `closedAt`, a dropped one's latest `status_changed` event, since it keeps none. Null while open. */
+/**
+ * Which it is, and when - a done todo's own `closedAt`; a dropped one's too where
+ * it was dropped here, else its latest `status_changed` event, since Hatch's own
+ * dropped todos keep none. Null while open.
+ */
 function closedWords(todo: ShownTodo): string | null {
   if (todo.state === 'open') return null;
   if (todo.state === 'done') return todo.closedAt ? `Done ${formatDate(todo.closedAt)}` : 'Done';
+  if (todo.closedHere && todo.closedAt) return `Dropped ${formatDate(todo.closedAt)}`;
   const latest = [...todo.events].reverse().find((event) => event.kind === 'status_changed');
   return latest ? `Dropped ${formatDate(latest.at)}` : 'Dropped';
 }
@@ -137,6 +145,8 @@ function CommentBar({ comment, onChange, onSend }: { comment: string; onChange: 
 
 export interface TodoBodyProps {
   todo: ShownTodo;
+  /** The list's own key, for the address the menu copies. */
+  list: string;
   listName: string;
   ownerName?: string;
   /** The list's people, for who does it. */
@@ -155,12 +165,18 @@ export interface TodoBodyProps {
   onEdit: (fields: EditInput) => void;
   /** Gives the todo to a person by id, or to nobody. */
   onAssign: (personId: string | null) => void;
+  /** The egg ticked on an open todo. */
+  onTick: () => void;
+  /** Drop, from the menu. */
+  onDrop: () => void;
+  /** The egg unticked on a done todo, or Reopen, from the menu: done or dropped, it is open again. */
+  onReopen: () => void;
   onBack: () => void;
 }
 
 /**
  * Everything known about one todo, and the bar to comment on it: the bar
- * (Back, the list's name and the todo's own key), the egg and title, one row
+ * (Back, the list's name and the todo's own key, and the menu), the egg and title, one row
  * each for who asked, where it came from, the due date and who has it, Talk, and
  * the trail, shut at first. Every field changes where it stands, one change to
  * one field at a time, with no Save button. Pure, given what `TodoPage` has
@@ -169,6 +185,7 @@ export interface TodoBodyProps {
  */
 export function TodoBody({
   todo,
+  list,
   listName,
   ownerName,
   members,
@@ -181,11 +198,15 @@ export function TodoBody({
   onSend,
   onEdit,
   onAssign,
+  onTick,
+  onDrop,
+  onReopen,
   onBack,
 }: TodoBodyProps) {
   const closed = closedWords(todo);
   const overdue = isOverdue(todo.dueAt, todo.state, now);
   const row = { needsYou, names };
+  const dropped = todo.state === 'dropped';
 
   return (
     <>
@@ -197,10 +218,22 @@ export function TodoBody({
           <p className="peck-list-masthead-name">{listName}</p>
           {!todo.madeHere && <p className="peck-count peck-todo-key">{todo.key}</p>}
         </div>
+        <TodoMenu todo={todo} list={list} onDrop={onDrop} onReopen={onReopen} />
       </header>
       <StatusStrip />
       <main className="peck-page peck-todo-page">
-        <PeckMark className="peck-mark peck-todo-egg" size={32} />
+        <div className="peck-todo-egg-row">
+          {/* Dropped, the egg is off: Reopen, in the menu, is the one way back. */}
+          <Tick
+            large
+            title={todo.title}
+            done={todo.state === 'done'}
+            disabled={dropped}
+            label={dropped ? 'Dropped: use Reopen in the menu' : undefined}
+            onToggle={todo.state === 'done' ? onReopen : onTick}
+          />
+          <NeedsYou field="state" needsYou={needsYou} names={names} />
+        </div>
         <div className="peck-todo-title">
           <EditableTitle title={todo.title} onSave={(to) => onEdit({ title: { to } })} />
           <NeedsYou field="title" needsYou={needsYou} names={names} />
@@ -247,6 +280,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
   const [comment, setComment] = useState('');
   useKeyboardInset();
+  // Always the key, never `todoRef`: a todo made here has its make's id for a key until Hatch answers, and a change on it is laid over the copy under that id.
+  const closing = useClosing(state.kind === 'found' ? state.list.full : null);
 
   useEffect(() => {
     let live = true;
@@ -290,26 +325,33 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   const full = state.kind === 'found' ? state.list.full : undefined;
 
   return (
-    <TodoBody
-      todo={todo}
-      listName={full?.name ?? ''}
-      ownerName={ownerName}
-      members={full?.members ?? []}
-      askers={full ? askersOf(full) : []}
-      names={names}
-      needsYou={needsYou}
-      now={now}
-      comment={comment}
-      onCommentChange={setComment}
-      onSend={() => {
-        const trimmed = comment.trim();
-        if (!trimmed) return;
-        void keep.change({ kind: 'comment', todo: todo.key, body: trimmed });
-        setComment('');
-      }}
-      onEdit={(fields) => void keep.change({ kind: 'edit', todo: todo.key, fields })}
-      onAssign={(personId) => void keep.change({ kind: 'assign', todo: todo.key, assignee: personId === null ? null : { kind: 'person', id: personId } })}
-      onBack={() => goBack(listPath(list))}
-    />
+    <>
+      <TodoBody
+        todo={todo}
+        list={list}
+        listName={full?.name ?? ''}
+        ownerName={ownerName}
+        members={full?.members ?? []}
+        askers={full ? askersOf(full) : []}
+        names={names}
+        needsYou={needsYou}
+        now={now}
+        comment={comment}
+        onCommentChange={setComment}
+        onSend={() => {
+          const trimmed = comment.trim();
+          if (!trimmed) return;
+          void keep.change({ kind: 'comment', todo: todo.key, body: trimmed });
+          setComment('');
+        }}
+        onEdit={(fields) => void keep.change({ kind: 'edit', todo: todo.key, fields })}
+        onAssign={(personId) => void keep.change({ kind: 'assign', todo: todo.key, assignee: personId === null ? null : { kind: 'person', id: personId } })}
+        onTick={() => closing.tick(todo.key)}
+        onDrop={() => closing.drop(todo.key)}
+        onReopen={() => closing.reopen(todo.key)}
+        onBack={() => goBack(listPath(list))}
+      />
+      <UndoBar onPage what={closing.offer?.what} title={closing.offer?.title ?? null} onUndo={closing.undo} />
+    </>
   );
 }
