@@ -36,6 +36,12 @@ describe('drawField', () => {
     ['state', 'open', 'Open'],
     ['state', 'done', 'Done'],
     ['state', 'dropped', 'Dropped'],
+    ['assignee', { to: { kind: 'person', id: 'p2', name: ' Theo ' } }, 'To Theo'],
+    ['assignee', { to: { kind: 'person', id: 'p2', name: 'Theo' }, note: ' over to you ' }, 'To Theo\n"over to you"'],
+    ['assignee', { to: { kind: 'person', id: 'p2', name: 'Theo' }, note: '   ' }, 'To Theo'],
+    ['assignee', { kind: 'person', id: 'p3', name: ' Ada ' }, 'Ada'],
+    ['assignee', null, 'Nobody'],
+    ['assignee', { kind: 'person', id: 'p3', name: '' }, 'Nobody'],
   ] as [ClashField, unknown, string][])('draws %s %j as "%s"', (field, value, drawn) => {
     expect(drawField(field, value, 'UTC')).toBe(drawn);
   });

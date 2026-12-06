@@ -170,7 +170,7 @@ describe('an assign', () => {
   });
 
   it('does nothing to a todo that is not there', () => {
-    expect(laid({ kind: 'assign', todo: 'AAA-99', assignee: null })).toEqual(aList());
+    expect(laid({ kind: 'assign', todo: 'AAA-100', assignee: null })).toEqual(aList());
   });
 });
 
@@ -314,5 +314,120 @@ describe('time', () => {
     const aside: Aside = { id: 'a1', seq: change.seq, change, why: { kind: 'refused', reason: 'gone' }, at: AT };
 
     expect(shares(lay(timed(), [], [aside], mary)).countedSeconds).toBe(150);
+  });
+});
+
+const MARY = { kind: 'person', name: 'Mary' };
+
+/** The list with Theo in it as well, and the changes laid over it as Mary. */
+const laidWithTheo = (changes: WireChange[], owner: typeof MARY | null = MARY, aside: Aside[] = []) =>
+  lay({ ...aList(), members: [...aList().members, { personId: 'p2', name: 'Theo', role: 'member' }] }, queue(...changes), aside, owner ?? undefined);
+
+const toTheo = (more: Partial<Extract<WireChange, { kind: 'handoff' }>> = {}): WireChange => ({
+  kind: 'handoff',
+  todo: 'AAA-1',
+  to: { kind: 'person', id: 'p2' },
+  ...more,
+});
+
+describe('a hand-off', () => {
+  it('gives the todo to a person with the name the list knows them by, into their inbox, saying who gave it', () => {
+    const shown = laidWithTheo([toTheo({ note: ' Over to you ' })]);
+
+    expect(shown.open.find((one) => one.key === 'AAA-1')).toMatchObject({
+      assignee: { kind: 'person', id: 'p2', name: 'Theo' },
+      inInbox: true,
+      given: { by: { kind: 'person', id: 'p1', name: 'Mary' }, at: new Date(AT).toISOString(), commentId: -1 },
+    });
+  });
+
+  it('lays the note as a comment under the id of the change, as a comment does', () => {
+    const one = laidWithTheo([toTheo({ note: ' Over to you ' })]).open.find((todo) => todo.key === 'AAA-1')!;
+
+    expect(one.comments.at(-1)).toEqual({ id: -1, author: 'Mary', body: 'Over to you', kind: '', createdAt: new Date(AT).toISOString() });
+  });
+
+  it('carries no comment and no comment id without a note, or with a blank one', () => {
+    for (const note of [undefined, '', '   ']) {
+      const one = laidWithTheo([toTheo(note === undefined ? {} : { note })]).open.find((todo) => todo.key === 'AAA-1')!;
+
+      expect(one.comments).toEqual(todo('AAA-1', 'One').comments);
+      expect(one.given).toMatchObject({ commentId: null });
+    }
+  });
+
+  it('adds only the note where the todo is already theirs', () => {
+    const owned = { ...aList(), members: [...aList().members, { personId: 'p2', name: 'Theo', role: 'member' }] };
+    owned.open[1] = { ...owned.open[1], assignee: { kind: 'person', id: 'p2', name: 'Theo' }, inInbox: false };
+
+    const one = lay(owned, queue(toTheo({ note: 'And again' }) as WireChange), [], MARY).open[1];
+
+    expect(one.inInbox).toBe(false);
+    expect(one.given).toBeUndefined();
+    expect(one.comments.at(-1)).toMatchObject({ id: -1, body: 'And again' });
+  });
+
+  it('does nothing to a todo that is not open', () => {
+    const shown = laidWithTheo([toTheo({ todo: 'AAA-99', note: 'too late' })]);
+
+    expect(shown.closed[0]).toEqual(todo('AAA-99', 'Done long ago', 'done'));
+    expect(shown.open.map((one) => one.assignee)).toEqual([null, null, null, null]);
+  });
+
+  it('says nobody gave it where the phone does not know whose it is', () => {
+    expect(laidWithTheo([toTheo()], null).open.find((one) => one.key === 'AAA-1')).toMatchObject({ assignee: { id: 'p2' }, given: null });
+  });
+
+  describe('that Hatch held back', () => {
+    const row = (why: Aside['why']): Aside => ({
+      id: 'id-1',
+      seq: 1,
+      change: { ...(toTheo() as Extract<QueuedChange, { kind: 'handoff' }>), seq: 1, id: 'id-1', madeAt: AT, list: 'AAA' },
+      why,
+      at: AT,
+    });
+
+    it('shows nothing of a clash until the person picks a side', () => {
+      const shown = laidWithTheo([], MARY, [row({ kind: 'clash', held: [{ field: 'assignee', sent: {}, now: null, by: 'Ada', at: null }] })]);
+
+      expect(shown.open.find((one) => one.key === 'AAA-1')!.assignee).toBeNull();
+    });
+
+    it('keeps a refused one laid, like every other kind', () => {
+      const shown = laidWithTheo([], MARY, [row({ kind: 'refused', reason: 'Not yours to give' })]);
+
+      expect(shown.open.find((one) => one.key === 'AAA-1')!.assignee).toEqual({ kind: 'person', id: 'p2', name: 'Theo' });
+    });
+  });
+});
+
+describe('who gave a todo', () => {
+  const assign = (assignee: { kind: 'person'; id: string } | null): WireChange => ({ kind: 'assign', todo: 'AAA-1', assignee });
+  const given = (changes: WireChange[], owner: typeof MARY | null = MARY) => laidWithTheo(changes, owner).open.find((one) => one.key === 'AAA-1')!.given;
+
+  it('is set by an assign to somebody who is not the owner', () => {
+    expect(given([assign({ kind: 'person', id: 'p2' })])).toEqual({
+      by: { kind: 'person', id: 'p1', name: 'Mary' },
+      at: new Date(AT).toISOString(),
+      commentId: null,
+    });
+  });
+
+  it('is cleared with null where the owner takes it, or it is set to nobody', () => {
+    expect(given([assign({ kind: 'person', id: 'p2' }), assign({ kind: 'person', id: 'p1' })])).toBeNull();
+    expect(given([assign({ kind: 'person', id: 'p2' }), assign(null)])).toBeNull();
+  });
+
+  it('is null where the phone does not know the owner', () => {
+    expect(given([assign({ kind: 'person', id: 'p2' })], null)).toBeNull();
+  });
+
+  it('is set on a todo made here with somebody else to have it, and not for the owner or nobody', () => {
+    const made = (assignee?: { kind: 'person'; id: string }): WireChange => ({ kind: 'make', list: 'AAA', fields: { title: 'New', ...(assignee && { assignee }) } });
+    const last = (change: WireChange) => laidWithTheo([change]).open.at(-1)!;
+
+    expect(last(made({ kind: 'person', id: 'p2' })).given).toEqual({ by: { kind: 'person', id: 'p1', name: 'Mary' }, at: new Date(AT).toISOString(), commentId: null });
+    expect(last(made({ kind: 'person', id: 'p1' })).given).toBeNull();
+    expect(last(made()).given).toBeNull();
   });
 });

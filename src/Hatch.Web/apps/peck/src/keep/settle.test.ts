@@ -258,6 +258,32 @@ describe('a clash', () => {
   });
 });
 
+describe('a hand-off clash', () => {
+  it('is the whole change, and writes nothing of the hand-off', () => {
+    const change: QueuedChange = {
+      seq: 1,
+      id: 'id-1',
+      madeAt: 1000,
+      list: 'AAA',
+      kind: 'handoff',
+      todo: 'AAA-1',
+      to: { kind: 'person', id: 'p2' },
+      note: 'over to you',
+      was: null,
+    };
+    const held = heldWith({ changes: [change] });
+    const heldField = { field: 'assignee', sent: { to: { kind: 'person', id: 'p2' }, note: 'over to you' }, now: { kind: 'person', id: 'p3', name: 'Ada' }, by: 'Ada', at: null };
+
+    const plan = settle(held, [change], [{ id: 'id-1', outcome: 'clash', held: [heldField] }], 2000);
+
+    expect(plan.deleteSeqs).toEqual([1]);
+    expect(plan.lists).toEqual([]);
+    expect(plan.aside).toHaveLength(1);
+    expect(plan.aside[0]).toMatchObject({ id: 'id-1', why: { kind: 'clash', held: [heldField] } });
+    expect(plan.aside[0].change).toEqual(change);
+  });
+});
+
 describe('a second clash on a field', () => {
   const heldTitle = (now: string) => ({ field: 'title', sent: 'Renamed', now, by: 'Theo', at: null });
 

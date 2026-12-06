@@ -50,7 +50,7 @@ export type MakeFields = {
 type State = TodoFull['state'];
 
 /** The fields a clash can hold back, as `api-reference.md#picking-a-side` names them. */
-export const CLASH_FIELDS = ['title', 'description', 'specification', 'dueAt', 'askedBy', 'source', 'state'] as const;
+export const CLASH_FIELDS = ['title', 'description', 'specification', 'dueAt', 'askedBy', 'source', 'state', 'assignee'] as const;
 export type ClashField = (typeof CLASH_FIELDS)[number];
 
 /** What every kind carries but those that say what a field held. */
@@ -68,6 +68,8 @@ type Plain =
    * `countedSeconds`: Hatch counts what it is told, and the phone's own count is a stand-in until it answers.
    */
   | { kind: 'time'; todo: string; startedAt: string; ranSeconds: number; countedSeconds?: number }
+  /** Hands a todo to a person, with a note, and says who had it. Unlike an `assign`, it clashes on `assignee`: `was` is who had it when the person last saw it. */
+  | { kind: 'handoff'; todo: string; to: { kind: 'person'; id: string }; note?: string; was?: { kind: string; id: string } | null }
   /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
   | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' };
 
@@ -158,7 +160,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
 }
 
 /** What the latest change to a todo did, for the mark beside it. */
-export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'timed';
+export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'handedOff' | 'timed';
 
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
@@ -190,6 +192,8 @@ export function whatOf(change: OfATodo): What {
       return 'assigned';
     case 'time':
       return 'timed';
+    case 'handoff':
+      return 'handedOff';
   }
 }
 

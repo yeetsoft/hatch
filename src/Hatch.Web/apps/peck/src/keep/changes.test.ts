@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
-import { dropField, withoutField, type Aside, type ChangeInput, type QueuedChange, type What } from './changes';
+import { dropField, renamed, whatOf, withoutField, type Aside, type ChangeInput, type QueuedChange, type What } from './changes';
 import { createKeep, type Keep, type KeepChannel } from './keep';
 import type { Locks } from './send';
 import { createHatch, fakeSession } from './testKit';
@@ -21,6 +21,26 @@ const NO_LOCKS: Locks = {
 };
 
 /** The line between windows, as `BroadcastChannel` has it: what one posts, every other one hears. */
+/** The clock of the five seconds to undo a hand-off, wound by hand. */
+function manualTimers() {
+  const pending = new Map<number, () => void>();
+  let next = 0;
+  return {
+    setTimeout: (run: () => void) => {
+      pending.set(++next, run);
+      return next;
+    },
+    clearTimeout: (handle: unknown) => void pending.delete(handle as number),
+    /** Runs every timer that is waiting, as the five seconds going by. */
+    fire: () => {
+      const runs = [...pending.values()];
+      pending.clear();
+      runs.forEach((run) => run());
+    },
+    waiting: () => pending.size,
+  };
+}
+
 function aLine() {
   const ends: { listeners: (() => void)[] }[] = [];
   return (): KeepChannel => {
@@ -39,6 +59,7 @@ async function setup() {
   const factory = new IDBFactory();
   const clock = { at: AT };
   const channel = aLine();
+  const timers = manualTimers();
   let made = 0;
   const open = () =>
     createKeep({
@@ -49,13 +70,14 @@ async function setup() {
       newId: () => id(++made),
       channel,
       locks: NO_LOCKS,
+      timers,
     });
   const keep = open();
   hatch.hold('AAA', 'a1', ['First', 'Second']);
   hatch.hold('BBB', 'b1', ['Third']);
   await keep.refresh();
   hatch.calls.length = 0;
-  return { hatch, factory, clock, keep, open };
+  return { hatch, factory, clock, keep, open, timers };
 }
 
 const list = async (keep: Keep, key = 'AAA') => (await keep.shownList(key))!.full;
@@ -505,5 +527,127 @@ describe('an id made on the phone', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('a hand-off', () => {
+  const handoff = (overrides: Partial<Extract<QueuedChange, { kind: 'handoff' }>> = {}): QueuedChange => ({
+    seq: 1,
+    id: 'h1',
+    madeAt: 1,
+    list: 'AAA',
+    kind: 'handoff',
+    todo: 'AAA-1',
+    to: { kind: 'person', id: 'p2' },
+    ...overrides,
+  });
+
+  it('is the todo it is about, handed off', () => {
+    expect(whatOf(handoff() as Extract<QueuedChange, { kind: 'handoff' }>)).toBe('handedOff');
+  });
+
+  it('has a made id rewritten to the key Hatch gave, wherever it names it', () => {
+    expect(renamed(handoff({ todo: id(1) }), id(1), 'AAA-7')).toEqual(handoff({ todo: 'AAA-7' }));
+    expect(renamed(handoff(), id(1), 'AAA-7')).toEqual(handoff());
+  });
+
+  it('is left alone by taking either side of another field of its todo', () => {
+    expect(dropField([handoff()], 'AAA-1', 'title')).toEqual({ changes: [], removedSeqs: [] });
+    expect(dropField([handoff()], 'AAA-1', 'assignee')).toEqual({ changes: [], removedSeqs: [] });
+    const row: Aside = { id: 'h1', seq: 1, change: handoff(), why: { kind: 'clash', held: [{ field: 'assignee', sent: {}, now: null, by: null, at: null }] }, at: 1 };
+    expect(withoutField(row, 'assignee')).toBeNull();
+  });
+
+  describe('as a screen makes one', () => {
+    /** Theo is in list AAA, and Mary has its first todo, as Hatch last said. */
+    async function aTodoMaryHas() {
+      const phone = await setup();
+      const aaa = phone.hatch.state.fulls.get('AAA')!;
+      phone.hatch.state.fulls.set('AAA', {
+        ...aaa,
+        mark: 'a2',
+        members: [...aaa.members, { personId: 'p2', name: 'Theo', role: 'member' }],
+        open: aaa.open.map((one, index) => (index === 0 ? { ...one, assignee: { kind: 'person', id: 'p1', name: 'Mary' } } : one)),
+      });
+      await phone.keep.refresh();
+      phone.hatch.calls.length = 0;
+      return phone;
+    }
+
+    const toTheo = { kind: 'handoff', todo: 'AAA-1', to: { kind: 'person', id: 'p2' }, note: 'over to you' } as const;
+
+    it('shows at once, and queues nothing while it can be undone', async () => {
+      const { keep, hatch } = await aTodoMaryHas();
+      const heard = vi.fn();
+      keep.subscribe(heard);
+
+      await keep.handoff.hold(toTheo);
+
+      expect(await shown(keep, 'AAA-1')).toMatchObject({
+        assignee: { kind: 'person', id: 'p2', name: 'Theo' },
+        inInbox: true,
+        given: { by: { name: 'Mary' }, commentId: expect.any(Number) },
+      });
+      expect((await shown(keep, 'AAA-1')).comments.at(-1)).toMatchObject({ body: 'over to you' });
+      expect(await keep.readChanges()).toEqual([]);
+      expect(await keep.waitingCount()).toBe(0);
+      expect(heard).toHaveBeenCalled();
+      expect(hatch.calls).toEqual([]);
+    });
+
+    it('is taken back by Undo, and nothing is queued, now or when the five seconds would have gone', async () => {
+      const { keep, timers } = await aTodoMaryHas();
+      await keep.handoff.hold(toTheo);
+
+      expect(keep.handoff.undo()).toBe(true);
+      timers.fire();
+
+      expect((await shown(keep, 'AAA-1')).assignee).toEqual({ kind: 'person', id: 'p1', name: 'Mary' });
+      expect(await keep.readChanges()).toEqual([]);
+    });
+
+    it('is queued when the five seconds are up, with who had the todo before it, and shows once', async () => {
+      const { keep, timers } = await aTodoMaryHas();
+      await keep.handoff.hold(toTheo);
+
+      timers.fire();
+      await vi.waitFor(async () => expect(await keep.readChanges()).toHaveLength(1));
+
+      const [queued] = await keep.readChanges();
+      expect(queued).toMatchObject({ kind: 'handoff', todo: 'AAA-1', to: { kind: 'person', id: 'p2' }, note: 'over to you', list: 'AAA' });
+      // Mary had it: the hand-off's own assignee is never what it says was there.
+      expect(queued).toMatchObject({ was: { kind: 'person', id: 'p1' } });
+      expect(keep.handoff.current()).toBeNull();
+      expect((await shown(keep, 'AAA-1')).comments.filter((one) => one.body === 'over to you')).toHaveLength(1);
+      expect(await keep.waitingOn('AAA-1')).toEqual({ count: 1, latest: { what: 'handedOff', at: AT } });
+    });
+
+    it('is queued at once by a second, and by leaving', async () => {
+      const { keep } = await aTodoMaryHas();
+      await keep.handoff.hold(toTheo);
+      await keep.handoff.hold({ ...toTheo, todo: 'AAA-2', note: 'and this' });
+      await vi.waitFor(async () => expect(await keep.readChanges()).toHaveLength(1));
+      expect(keep.handoff.current()).toMatchObject({ todo: 'AAA-2' });
+
+      expect((await keep.leaving()).waiting).toBe(2);
+      expect(keep.handoff.current()).toBeNull();
+    });
+
+    it('is refused for a todo the phone does not hold, and held for nobody else', async () => {
+      const { keep } = await aTodoMaryHas();
+
+      await expect(keep.handoff.hold({ ...toTheo, todo: 'AAA-404' })).rejects.toThrow('The phone holds no todo AAA-404.');
+      expect(keep.handoff.current()).toBeNull();
+    });
+
+    it('shows nothing once its todo is gone, and is not what a later change reads', async () => {
+      const { keep, hatch } = await aTodoMaryHas();
+      await keep.handoff.hold(toTheo);
+      const aaa = hatch.state.fulls.get('AAA')!;
+      hatch.state.fulls.set('AAA', { ...aaa, mark: 'a3', open: aaa.open.slice(1) });
+      await keep.refresh();
+
+      expect(await list(keep)).toMatchObject({ open: [{ key: 'AAA-2' }] });
+    });
   });
 });
