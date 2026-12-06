@@ -1938,8 +1938,15 @@ public record TodoTodayRequest(string? AfterKey = null);
 /// <summary>Where the caller's today line stands: under <paramref name="TodayAfterKey"/>, or at the top where that is null.</summary>
 public record TodoTodayDto(string? TodayAfterKey);
 
-/// <summary>The board ticket a todo is linked to - today a ticket filed from it (<c>filedFromKey</c>).</summary>
-public record TodoLinkedTicketDto(string Key, string Title, string Column);
+/// <summary>
+/// A board ticket a todo names, as <c>GET /lists/{key}/full</c> answers each entry of
+/// <see cref="TodoFullDto.Tickets"/>. A todo names a ticket it was filed from, a ticket filed from it, or a
+/// ticket it waits on; <paramref name="Waits"/> is true where it waits on it. <paramref name="Landed"/> is true
+/// where the ticket stands in a terminal or a deferred column. Where the todo waits on a ticket of a board the
+/// caller cannot see, <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Column"/> are empty
+/// and the other two still say what is true.
+/// </summary>
+public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits);
 
 /// <summary>
 /// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of
@@ -1951,7 +1958,7 @@ public record TodoLinkedTicketDto(string Key, string Title, string Column);
 public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
-    TodoLinkedTicketDto? LinkedTicket, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events);
+    IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events);
 
 /// <summary>
 /// A whole list, as <c>GET /lists/{key}/full</c> answers it: its name and key, its members, the
