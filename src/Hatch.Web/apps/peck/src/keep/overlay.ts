@@ -50,7 +50,8 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
   switch (change.kind) {
     case 'edit': {
       const { title, dueAt, askedBy, source, needsTicket } = change.fields;
-      // The notes and the specification are not in a whole list, so there is nothing to lay them over.
+      // The specification is not in a whole list, so there is nothing to lay it over. The notes are, but nothing on a
+      // phone edits them, so an edit of the notes is not laid over either.
       replace(shown, {
         ...todo,
         // Hatch ignores a blank title.

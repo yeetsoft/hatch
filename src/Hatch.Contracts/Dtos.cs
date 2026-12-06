@@ -2025,13 +2025,15 @@ public record TodoTicketDto(string Key, string Title, string Column, bool Landed
 /// <see cref="ListFullDto.Open"/> and <see cref="ListFullDto.Closed"/> - unlike the card
 /// <see cref="IssueCardDto"/> is. <paramref name="InInbox"/> says whether it is still in the
 /// list's inbox; for a closed todo it is always false. <paramref name="ClosedAt"/> is null for
-/// a dropped todo, as it is everywhere else: dropping is not a terminal column.
+/// a dropped todo, as it is everywhere else: dropping is not a terminal column. <paramref name="Description"/> is the
+/// todo's notes, an empty string where it has none; the specification is not part of a whole list.
 /// </summary>
 public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
     IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
-    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false);
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false,
+    string Description = "");
 
 /// <summary>
 /// Hands a todo to another member of its list, with an optional note - <c>POST /api/todos/{key}/handoff</c>.
