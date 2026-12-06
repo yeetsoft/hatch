@@ -98,6 +98,13 @@ export type KeptList = {
   answeredAt: number;
   list: ListSummary;
   full: ListFull;
+  /**
+   * The real key a todo made on this phone was answered under, by the id of
+   * the `make` that made it, for as long as something still waiting - or a
+   * todo's own address - names it by that id (HA-3028). Pruned to ids whose
+   * key is still open or closed on each refresh.
+   */
+  madeKeys?: Record<string, string>;
 };
 
 /** Whose database this is, as `GET /api/me` answered it. */

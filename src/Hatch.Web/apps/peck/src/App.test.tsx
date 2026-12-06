@@ -36,6 +36,14 @@ vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: s
 // The list screen is HA-3022's own, read here only as "App drew it, or didn't".
 vi.mock('./components/ListScreen', () => ({ ListScreen: ({ listKey }: { listKey: string }) => `the list screen for ${listKey}` }));
 
+// The todo page is HA-3028's own, read the same way; this hook has no `useState`/`useSyncExternalStore` stand-in
+// above, so it is mocked whole, computing the real route fresh from `location` each time it is asked.
+vi.mock('./components/TodoPage', () => ({ TodoPage: ({ list, todoRef }: { list: string; todoRef: string }) => `the todo page for ${list}/${todoRef}` }));
+vi.mock('./lib/useRoute', async () => {
+  const { routeOf } = await import('./lib/route');
+  return { useRoute: () => routeOf(location.pathname) };
+});
+
 const location = { pathname: '/peck/', search: '', replace: vi.fn() };
 vi.stubGlobal('location', location);
 
@@ -156,5 +164,39 @@ describe('<App> on a list route', () => {
     location.pathname = '/peck/';
 
     expect(markup()).toContain('This Hatch has Peck.');
+  });
+});
+
+describe('<App> on a todo route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the todo page, whatever `me` is, where there is no marker and no stranger', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/lists/FERN/todos/TODO-3';
+
+    expect(markup()).toBe('the todo page for FERN/TODO-3');
+  });
+
+  it('keeps the plain signed-out page on a todo route once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/lists/FERN/todos/TODO-3';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the todo page');
+  });
+
+  it('keeps the stranger block on a todo route', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/lists/FERN/todos/TODO-3';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the todo page');
   });
 });

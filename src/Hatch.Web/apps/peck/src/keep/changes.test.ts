@@ -169,6 +169,16 @@ describe('each kind of change', () => {
 
     expect((await keep.readList('AAA'))!.full.open[0].title).toBe('First');
   });
+
+  it('takes a comment on a todo made here, by the id of its make, and queues it against that id', async () => {
+    const { keep } = await setup();
+    await keep.change({ kind: 'make', list: 'AAA', fields: { title: 'New' } });
+
+    await keep.change({ kind: 'comment', todo: id(1), body: 'on the new one' });
+
+    expect((await shown(keep, id(1))).comments.at(-1)).toMatchObject({ body: 'on the new one' });
+    expect(await keep.waitingOn(id(1))).toEqual({ count: 2, latest: { what: 'commented', at: AT } });
+  });
 });
 
 describe('a change as it is kept', () => {

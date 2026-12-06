@@ -70,6 +70,55 @@ shows neither the sentence nor a list. The screen draws the same with no
 signal, from whatever is kept: see [what Peck keeps on the
 phone](#what-peck-keeps-on-the-phone).
 
+The masthead's name is a plain line for now; HA-3023 turns it into a switcher
+between every list you are in. The masthead also carries **Focus**, which
+opens the page of the top todo above your line - until HA-2997 points it at
+focus itself. With nothing above the line, **Focus** is disabled and a screen
+reader is told why.
+
+## A todo's page
+
+Tapping a row, or **Focus**, opens that todo's own page, at
+`/peck/lists/{list key}/todos/{todo key}`. **Back** returns to the list,
+scrolled to where you left it.
+
+A todo made on the phone with no signal has no key yet, so its page opens at
+the id Peck gave it instead, and shows no key in the bar. Once the key
+arrives, the page shows it and the address changes to match, without losing
+your place.
+
+Under the bar - **Back**, the list's name and the todo's key, in IBM Plex
+Mono - are the egg and the title, then one row for each field:
+
+- **Asked by.** The avatar and name, where the ask came from (a meeting,
+  Slack, email or elsewhere), and the day it was asked. Where there is a
+  quote, it sits beneath, set as a quote; where there is a link, it opens in
+  the browser. With neither who asked nor where from, it says so.
+- **Due.** The date, or **No date**. A date that has passed says **Overdue**
+  in words, not by colour alone, unless the todo is done or dropped - closed
+  work is never overdue.
+- **Who does it.** **You** for you, a name for anyone else, **Nobody yet**
+  for a todo nobody has.
+
+**Talk** lists every comment, oldest first, each with who wrote it, when, and
+its text as markdown, sanitized the same way a comment on the board is.
+**What happened** is a fold, shut at first, of the todo's trail in plain
+words - who made it, who changed what, who ticked it - newest first. Where a
+change was made at one time and reached Hatch at another, the trail gives
+both.
+
+A comment bar sits fixed at the foot of the page, above the on-screen
+keyboard. Sending a comment adds it to Talk at once, and through [the queue
+of changes](#what-peck-keeps-of-your-changes) like any other; an empty
+comment is never sent.
+
+A todo that is done or dropped says which, and when. All of it - the fields,
+Talk and the trail - is read from what the phone keeps, so the page is whole
+with no signal, the same as [the list](#the-list) is.
+
+An address naming a todo that does not exist, or that is on a list you are
+not in, says so in a sentence and links back to your lists.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

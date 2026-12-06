@@ -6,6 +6,9 @@ const LABELS: Record<string, string> = {
 
 const OTHER = 'From elsewhere';
 
+/** The words for where an ask came from, the same ones the mark is named for a screen reader with. */
+export const sourceLabel = (kind: string): string => LABELS[kind] ?? OTHER;
+
 /** The shape for `kind`; unknown or blank reads as `other`, the same as the label does. */
 function shapeFor(kind: string) {
   switch (kind) {
@@ -28,7 +31,7 @@ function shapeFor(kind: string) {
  * a sibling.
  */
 export function SourceMark({ kind, className }: { kind: string; className?: string }) {
-  const label = LABELS[kind] ?? OTHER;
+  const label = sourceLabel(kind);
 
   return (
     <svg className={className} width={16} height={16} viewBox="0 0 16 16" role="img" aria-label={label} focusable="false">

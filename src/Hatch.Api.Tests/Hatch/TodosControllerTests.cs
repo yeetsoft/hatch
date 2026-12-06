@@ -826,6 +826,22 @@ public class TodosControllerTests
     }
 
     [Fact]
+    public async Task AChange_NamesTheStateEachColumnReads_BesideTheColumns()
+    {
+        var (w, mary, todo) = await OneTodoAsync();
+
+        Value(await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest("done"), default));
+        var events = await w.EventsAsync(todo.Key);
+        var toDone = JsonDocument.Parse(events.Single(e => e.Kind == EfHatchIssueEvent.StatusChanged).Payload!).RootElement;
+        Assert.Equal(("open", "done"), (toDone.GetProperty("fromState").GetString(), toDone.GetProperty("state").GetString()));
+
+        Value(await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest("open"), default));
+        var reopened = await w.EventsAsync(todo.Key);
+        var toOpen = JsonDocument.Parse(reopened.Where(e => e.Kind == EfHatchIssueEvent.StatusChanged).Last().Payload!).RootElement;
+        Assert.Equal(("done", "open"), (toOpen.GetProperty("fromState").GetString(), toOpen.GetProperty("state").GetString()));
+    }
+
+    [Fact]
     public async Task APlainMember_MayCloseAndReopen()
     {
         var (w, _, todo) = await OneTodoAsync();

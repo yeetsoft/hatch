@@ -1,8 +1,12 @@
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's
 // component styles with it.
 import { PECK_MARK_EGG, PECK_MARK_VIEWBOX } from '@hatch/ui/peckMark';
+import type { MouseEvent } from 'react';
 import type { ShownTodo } from '../keep';
 import { ageWords } from '../lib/ageWords';
+import { isPlainClick } from '../lib/plainClick';
+import { todoPath } from '../lib/route';
+import { go, rememberScroll } from '../lib/useRoute';
 import { Avatar } from './Avatar';
 import { SourceMark } from './SourceMark';
 
@@ -28,16 +32,28 @@ function CommentsMark() {
  * One placed todo in the list, in the order `components/ListScreen.tsx` reads
  * them: the empty egg, the title, who asked, where it came from, how old it
  * is, how many comments it has, and whose it is when it is not the owner's.
+ * The whole row is a link to the todo's own page (HA-3028); a modified click
+ * is left to the browser, so the row can still be opened in a new tab or copied.
  */
-export function TodoRow({ todo, now, ownerName }: { todo: ShownTodo; now: Date; ownerName?: string }) {
+export function TodoRow({ todo, now, ownerName, listKey }: { todo: ShownTodo; now: Date; ownerName?: string; listKey: string }) {
   const asker = todo.askedBy?.name;
   const holder = todo.assignee?.name;
   const hasIt = holder && holder !== ownerName;
+  const href = todoPath(listKey, todo.key);
 
   return (
     <li className="peck-row">
       <EmptyEgg />
-      <div className="peck-row-body">
+      <a
+        className="peck-row-body peck-row-link"
+        href={href}
+        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          if (!isPlainClick(event)) return;
+          event.preventDefault();
+          rememberScroll(window.scrollY);
+          go(href);
+        }}
+      >
         <p className="peck-row-title">{todo.title}</p>
         <div className="peck-row-meta">
           {asker && (
@@ -55,7 +71,7 @@ export function TodoRow({ todo, now, ownerName }: { todo: ShownTodo; now: Date; 
           )}
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
-      </div>
+      </a>
     </li>
   );
 }

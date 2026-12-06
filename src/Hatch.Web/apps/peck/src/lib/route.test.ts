@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeOf } from './route';
+import { listPath, routeOf, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -23,8 +23,25 @@ describe('routeOf', () => {
     expect(routeOf('/peck')).toEqual({ kind: 'home' });
   });
 
-  it('is home for a path deeper than a list, for now', () => {
-    expect(routeOf('/peck/lists/FERN/todos/1')).toEqual({ kind: 'home' });
+  it('is a todo route for /peck/lists/{key}/todos/{ref}', () => {
+    expect(routeOf('/peck/lists/FERN/todos/TODO-3')).toEqual({ kind: 'todo', list: 'FERN', ref: 'TODO-3' });
+  });
+
+  it('takes a trailing slash on a todo route too', () => {
+    expect(routeOf('/peck/lists/FERN/todos/TODO-3/')).toEqual({ kind: 'todo', list: 'FERN', ref: 'TODO-3' });
+  });
+
+  it('decodes both parts of a todo route', () => {
+    expect(routeOf('/peck/lists/F%20E/todos/a%20id')).toEqual({ kind: 'todo', list: 'F E', ref: 'a id' });
+  });
+
+  it('is home for a todo route with either part empty', () => {
+    expect(routeOf('/peck/lists//todos/TODO-3')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/lists/FERN/todos/')).toEqual({ kind: 'home' });
+  });
+
+  it('is home for a path deeper than a todo', () => {
+    expect(routeOf('/peck/lists/FERN/todos/TODO-3/comments')).toEqual({ kind: 'home' });
   });
 
   it('is home for an empty key', () => {
@@ -33,5 +50,17 @@ describe('routeOf', () => {
 
   it('is home for a path outside Peck', () => {
     expect(routeOf('/other/lists/FERN')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('todoPath', () => {
+  it('names the list and the ref, each encoded', () => {
+    expect(todoPath('F E', 'a id')).toBe('/peck/lists/F%20E/todos/a%20id');
+  });
+});
+
+describe('listPath', () => {
+  it('names the list, encoded', () => {
+    expect(listPath('F E')).toBe('/peck/lists/F%20E');
   });
 });
