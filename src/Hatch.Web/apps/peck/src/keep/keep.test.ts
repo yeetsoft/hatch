@@ -873,3 +873,37 @@ describe('what Hatch held back', () => {
     expect(aside.change).toMatchObject({ kind: 'comment', todo: 'AAA-1' });
   });
 });
+
+describe('the last list used', () => {
+  it('is none until one is set', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    expect(await keep.lastList()).toBeUndefined();
+  });
+
+  it('is kept across a reopen of the phone’s database', async () => {
+    const { hatch, keep, factory, clock } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    await keep.setLastList('AAA');
+
+    const later = createKeep({ fetch: hatch.fetch, indexedDB: factory, session: fakeSession(), now: () => new Date(clock.at) });
+
+    expect(await later.lastList()).toBe('AAA');
+  });
+
+  it('is gone after signing out', async () => {
+    const { hatch, keep, factory } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    await keep.setLastList('AAA');
+
+    await keep.signOut();
+
+    expect(await factory.databases()).toEqual([]);
+    const fresh = createKeep({ fetch: hatch.fetch, indexedDB: factory, session: fakeSession(), now: () => new Date(AT) });
+    expect(await fresh.lastList()).toBeUndefined();
+  });
+});

@@ -139,9 +139,9 @@ public class PeckStripTests(ITestOutputHelper output)
             var held = await harness.EvaluateAsync<int>(deadline, "leaving three changes in the queue", Peck.QueueScript, rows);
             Assert.Equal(3, held);
 
-            // Still offline: the worker serves the page. Its name needs Hatch, so the heading is what it waits for.
+            // Still offline: the worker serves the page, and it opens the list from the kept copy.
             await deadline.BoundAsync("reloading with no signal", () => harness.Page!.ReloadAsync());
-            await harness.WaitForVisibleAsync(deadline, Peck.Heading);
+            await harness.WaitForVisibleAsync(deadline, Peck.ListHeading);
             await WaitForStripTextAsync(harness, deadline, "No signal. Everything still works. 3 saved");
             Assert.Equal("No signal. Everything still works. 3 saved", await StripTextAsync(harness, deadline));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-strip-saved")}");

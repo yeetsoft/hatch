@@ -156,7 +156,7 @@ public class PeckChoosesAClashTests(ITestOutputHelper output)
 
             // Peck opens from its kept files with the rename still waiting.
             await deadline.BoundAsync("reloading with no signal", () => harness.Page!.ReloadAsync());
-            await harness.WaitForVisibleAsync(deadline, Peck.Heading);
+            await harness.WaitForVisibleAsync(deadline, Peck.ListHeading);
             await WaitForStripAsync(harness, deadline, "No signal. Everything still works. 1 saved", exact: true);
 
             // Signal returns: the rename is sent, clashes, and is set aside.

@@ -29,7 +29,7 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string };
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {

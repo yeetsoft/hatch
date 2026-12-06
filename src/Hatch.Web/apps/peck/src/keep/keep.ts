@@ -460,6 +460,16 @@ export function createKeep(deps: KeepDeps) {
      * would read as the same person; nothing here tells them apart.
      */
     owner: async (): Promise<Owner | undefined> => (stranger ? undefined : (await db()).readMeta('owner')),
+    /**
+     * The key of the list this phone opened last, or undefined where none has been. It lives in the
+     * phone's database with the rest of the copy, so signing out clears it. A stranger has none.
+     */
+    lastList: async (): Promise<string | undefined> => (stranger ? undefined : (await db()).readMeta('lastList')),
+    /** Remembers the list now open, for `/peck/` to open next time. Does nothing for a stranger. */
+    setLastList: async (key: string): Promise<void> => {
+      if (stranger) return;
+      await (await db()).writeMeta('lastList', key);
+    },
     change,
     /** The changes waiting to be sent, in the order made. */
     readChanges,

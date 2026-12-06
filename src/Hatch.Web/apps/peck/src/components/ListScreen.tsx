@@ -3,6 +3,9 @@ import { keep } from '../keep';
 import { shapeList, type ListShape } from '../lib/listShape';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
+import { useShownLists } from '../lib/useShownLists';
+import { ListPeople } from './ListPeople';
+import { ListSwitcher } from './ListSwitcher';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
 import { TodoRow } from './TodoRow';
@@ -48,13 +51,14 @@ export function ListBody({ shape, now, ownerName }: { shape: ListShape; now: Dat
 }
 
 /**
- * `/peck/lists/{key}`: the egg mark, the list's name, "Today", how today
- * stands, and every placed open todo in rank order, split at the person's own
- * line. Drawn the same with no signal, from whatever `keep` has kept; the
+ * `/peck/lists/{key}`: the egg mark, the list's name as the switcher between
+ * lists, the list's people, "Today", how today stands, and every placed open
+ * todo in rank order, split at the person's own line. Drawn the same with no signal, from whatever `keep` has kept; the
  * strip from `StatusStrip` sits under the masthead whichever it is.
  */
 export function ListScreen({ listKey }: { listKey: string }) {
   const state = useShownList(listKey);
+  const all = useShownLists();
   const now = useNow();
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
 
@@ -68,6 +72,13 @@ export function ListScreen({ listKey }: { listKey: string }) {
     };
   }, []);
 
+  const foundKey = state.kind === 'found' ? state.list.key : null;
+
+  // The list opened last is the list `/peck/` opens next, whether it was reached by the switcher or a link.
+  useEffect(() => {
+    if (foundKey !== null) void keep.setLastList(foundKey).catch(() => undefined);
+  }, [foundKey]);
+
   const shape = state.kind === 'found' ? shapeList(state.list.full, now) : null;
 
   return (
@@ -75,10 +86,20 @@ export function ListScreen({ listKey }: { listKey: string }) {
       <header className="peck-masthead peck-list-masthead">
         <PeckMark className="peck-mark" size={28} />
         <div className="peck-list-masthead-text">
-          <p className="peck-list-masthead-name">{state.kind === 'found' ? state.list.full.name : ''}</p>
+          {state.kind === 'loading' ? (
+            <p className="peck-list-masthead-name" />
+          ) : (
+            <ListSwitcher
+              name={state.kind === 'found' ? state.list.full.name : 'Lists'}
+              currentKey={listKey}
+              lists={all.ready ? all.lists : []}
+              now={now}
+            />
+          )}
           <h1>Today</h1>
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
         </div>
+        {state.kind === 'found' && <ListPeople members={state.list.full.members} ownerName={ownerName} />}
       </header>
       <StatusStrip />
       <main className="peck-page peck-list-page">

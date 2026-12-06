@@ -26,6 +26,9 @@ public class PeckSendsQueueTests(ITestOutputHelper output)
 
     internal const string Heading = "h1:text-is(\"Peck\")";
 
+    /// <summary>The list screen's headline: <c>/peck/</c> opens a list once the phone holds one (HA-3023), so this stands where <see cref="Heading"/> did.</summary>
+    internal const string ListHeading = "h1:text-is(\"Today\")";
+
     internal static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
 
     internal const string ListKey = "PECK";
