@@ -116,7 +116,7 @@ public class PeckSignedOutTests(ITestOutputHelper output)
             // No signal, and Peck opens from its kept files.
             await deadline.BoundAsync("going offline", () => harness.Page!.Context.SetOfflineAsync(true));
             await deadline.BoundAsync("reloading with no signal", () => harness.Page!.ReloadAsync());
-            await harness.WaitForVisibleAsync(deadline, Peck.Heading);
+            await harness.WaitForVisibleAsync(deadline, Peck.ListHeading);
             await WaitForStripTextAsync(harness, deadline, "No signal. Everything still works. 1 saved");
 
             // Signal returns: the first call is refused, and Peck says the sign-in ran out.
@@ -162,7 +162,7 @@ public class PeckSignedOutTests(ITestOutputHelper output)
             // The person signs in again, and is back where they were: the queue goes up.
             await SignInAsync(harness, deadline, mary, "the phone, again");
             await harness.GoToAsync(deadline, "/peck/");
-            await harness.WaitForVisibleAsync(deadline, Peck.Heading);
+            await harness.WaitForVisibleAsync(deadline, Peck.ListHeading);
 
             await deadline.BoundAsync("waiting for the queue to be sent", async () =>
             {

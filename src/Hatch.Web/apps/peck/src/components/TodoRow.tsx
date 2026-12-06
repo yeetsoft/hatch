@@ -5,15 +5,32 @@ import { CSS } from '@dnd-kit/utilities';
 import { PECK_MARK_EGG, PECK_MARK_VIEWBOX } from '@hatch/ui/peckMark';
 import type { ShownTodo } from '../keep';
 import { ageWords } from '../lib/ageWords';
+import { formatTime } from '../lib/formatTime';
+import { closedBy } from '../lib/tick';
 import { Avatar } from './Avatar';
+import { PeckMark } from './PeckMark';
 import { SourceMark } from './SourceMark';
 
-/** The egg with nothing ticked on it yet: the row's own bullet. A drawing, not yet a control (HA-3024). */
+/** The egg with nothing ticked on it yet: the row's own bullet, inside the checkbox. */
 function EmptyEgg() {
   return (
     <svg className="peck-row-egg" viewBox={PECK_MARK_VIEWBOX} width={12} height={14.4} aria-hidden="true" focusable="false">
       <path d={PECK_MARK_EGG} fill="none" stroke="currentColor" strokeWidth={1.6} />
     </svg>
+  );
+}
+
+/**
+ * A todo's egg as a checkbox: empty to tick it off, the filled egg of Peck's
+ * own mark where it is done. The button is the tap area, never smaller than
+ * 44px square; the egg sits in its middle. Done is said by the checkbox and by
+ * the struck-through title beside it, never by colour alone.
+ */
+function Tick({ title, done, onToggle }: { title: string; done: boolean; onToggle?: () => void }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={done} aria-label={`Done: ${title}`} className="peck-tick" onClick={onToggle}>
+      {done ? <PeckMark className="peck-row-egg peck-row-egg--done" size={14.4} /> : <EmptyEgg />}
+    </button>
   );
 }
 
@@ -28,14 +45,15 @@ function CommentsMark() {
 
 /**
  * One placed todo in the list, in the order `components/ListScreen.tsx` reads
- * them: the empty egg, the title, who asked, where it came from, how old it
- * is, how many comments it has, and whose it is when it is not the owner's.
+ * them: the egg to tick it off, the title, who asked, where it came from, how
+ * old it is, how many comments it has, and whose it is when it is not the
+ * owner's. `onTick` is asked for with the todo's key.
  *
  * The row is the handle: a press-and-hold, or a mouse moved a few pixels, lifts
  * it, and Space does from the keyboard. It moves up and down only, so `x` is
  * zeroed. The `role` dnd-kit offers is left off, since a list item is one.
  */
-export function TodoRow({ todo, now, ownerName }: { todo: ShownTodo; now: Date; ownerName?: string }) {
+export function TodoRow({ todo, now, ownerName, onTick }: { todo: ShownTodo; now: Date; ownerName?: string; onTick?: (key: string) => void }) {
   const asker = todo.askedBy?.name;
   const holder = todo.assignee?.name;
   const hasIt = holder && holder !== ownerName;
@@ -52,7 +70,7 @@ export function TodoRow({ todo, now, ownerName }: { todo: ShownTodo; now: Date; 
       className={isDragging ? 'peck-row peck-row--lifted' : 'peck-row'}
       style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
     >
-      <EmptyEgg />
+      <Tick title={todo.title} done={false} onToggle={onTick && (() => onTick(todo.key))} />
       <div className="peck-row-body">
         <p className="peck-row-title">{todo.title}</p>
         <div className="peck-row-meta">
@@ -71,6 +89,35 @@ export function TodoRow({ todo, now, ownerName }: { todo: ShownTodo; now: Date; 
           )}
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * One todo done today: the filled egg, which takes the tick back, the title
+ * struck through, who asked, the time it was done, and who ticked it where it
+ * was somebody other than the owner. `onReopen` is asked for with the key.
+ */
+export function DoneRow({ todo, ownerName, onReopen }: { todo: ShownTodo; ownerName?: string; onReopen?: (key: string) => void }) {
+  const asker = todo.askedBy?.name;
+  const ticker = closedBy(todo, ownerName);
+  const at = todo.closedAt === null ? null : Date.parse(todo.closedAt);
+
+  return (
+    <li className="peck-row peck-row--done">
+      <Tick title={todo.title} done onToggle={onReopen && (() => onReopen(todo.key))} />
+      <div className="peck-row-body">
+        <p className="peck-row-title peck-row-title--done">{todo.title}</p>
+        <div className="peck-row-meta">
+          {asker && (
+            <span className="peck-row-asker">
+              <Avatar name={asker} showName small />
+            </span>
+          )}
+          {at !== null && !Number.isNaN(at) && <span className="peck-row-age peck-count">{formatTime(at)}</span>}
+        </div>
+        {ticker && <p className="peck-row-has-it">{ticker} ticked it</p>}
       </div>
     </li>
   );

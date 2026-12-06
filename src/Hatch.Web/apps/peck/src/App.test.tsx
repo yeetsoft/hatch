@@ -1,25 +1,23 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Marker, PeckMe, ShownList, Stranger } from './keep';
+import type { ShownListsState } from './lib/useShownLists';
 
 /**
  * There is no DOM here to render into, and no second window either. `useState`
  * and `useSyncExternalStore` are stood in for with a value a test sets first,
  * since they would otherwise read the real `keep`; `useEffect` is dropped,
  * since the redirect it drives is `afterSignedOut`'s own test, not this one.
- * `useState` is asked for `me` and for `lists`, told apart by the shape of
- * what each starts from.
+ * `useState` is asked for `me` alone; the phone's lists are `useShownLists`,
+ * stood in for below.
  */
-let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; lists?: ShownList[] } = { me: { kind: 'loading' }, marker: 'none' };
+let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState } = { me: { kind: 'loading' }, marker: 'none' };
 
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
   return {
     ...actual,
-    useState: (initial: unknown) => {
-      const value = typeof initial === 'function' ? (initial as () => unknown)() : initial;
-      return Array.isArray(value) ? [controlled.lists ?? [], vi.fn()] : [controlled.me, vi.fn()];
-    },
+    useState: () => [controlled.me, vi.fn()],
     useEffect: () => {},
     useSyncExternalStore: () => controlled.marker,
   };
@@ -28,10 +26,14 @@ vi.mock('react', async () => {
 // The strip is its own test, and would read these stand-ins as its own state.
 vi.mock('./components/StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('./components/StrangerBlock', () => ({ StrangerBlock: () => 'the stranger block' }));
+vi.mock('./lib/useShownLists', () => ({ useShownLists: () => controlled.shown ?? { ready: false } }));
 vi.mock('./lib/useStranger', () => ({ useStranger: () => controlled.stranger ?? null }));
 
 // The avatar's button is its own test too, for the same reason.
 vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: string }) => `the avatar of ${name}` }));
+
+// The new list button holds its own state, which the stand-in for `useState` would answer for.
+vi.mock('./components/NewListButton', () => ({ NewListButton: () => 'the new list button' }));
 
 // The list screen is HA-3022's own, read here only as "App drew it, or didn't".
 vi.mock('./components/ListScreen', () => ({ ListScreen: ({ listKey }: { listKey: string }) => `the list screen for ${listKey}` }));
@@ -105,14 +107,69 @@ describe('<App>', () => {
     expect(html).not.toContain('Signed out');
   });
 
-  it('links to every kept list instead of saying nothing is here', () => {
-    const lists = [{ key: 'FERN', full: { name: 'Chores' } }] as unknown as ShownList[];
-    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', lists };
+  it('says the person is in no list, once the phone has looked and holds none', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists: [], last: undefined } };
 
     const html = markup();
 
-    expect(html).toContain('<a href="/peck/lists/FERN">Chores</a>');
-    expect(html).not.toContain('Nothing is here yet.');
+    expect(html).toContain('This Hatch has Peck.');
+    expect(html).toContain('You&#x27;re not in a list yet.');
+    expect(html).toContain('the new list button');
+    expect(html).toContain('the avatar of Mary');
+  });
+
+  it('does not say the person is in no list before the phone has looked', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: false } };
+
+    const html = markup();
+
+    expect(html).not.toContain('not in a list yet');
+    expect(html).not.toContain('the new list button');
+  });
+});
+
+describe('<App> at /peck/ with lists on the phone', () => {
+  const held = (key: string, name: string) => ({ key, full: { name } }) as unknown as ShownList;
+  const lists = [held('B', 'Zebra'), held('A', 'Apple')];
+
+  it('opens the first list by name where none was used', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists, last: undefined } };
+
+    expect(markup()).toBe('the list screen for A');
+  });
+
+  it('opens the last list used', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists, last: 'B' } };
+
+    expect(markup()).toBe('the list screen for B');
+  });
+
+  it('ignores a last list the phone no longer holds', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists, last: 'GONE' } };
+
+    expect(markup()).toBe('the list screen for A');
+  });
+
+  it('opens it with no signal and nothing known of the person, since it waits on the phone alone', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none', shown: { ready: true, lists, last: 'B' } };
+
+    expect(markup()).toBe('the list screen for B');
+  });
+
+  it('draws no list before the phone has answered', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: false } };
+
+    expect(markup()).not.toContain('the list screen');
+  });
+
+  it('keeps the signed-out page and the stranger block over a list', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed', shown: { ready: true, lists, last: 'B' } };
+    expect(markup()).toContain('Signed out');
+
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger, shown: { ready: true, lists, last: 'B' } };
+    expect(markup()).toContain('the stranger block');
+    expect(markup()).not.toContain('the list screen');
   });
 });
 

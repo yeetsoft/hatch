@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import { avatarColorFor } from '../lib/avatarColor';
-import { TodoRow } from './TodoRow';
+import { DoneRow, TodoRow } from './TodoRow';
+import { formatTime } from '../lib/formatTime';
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -66,5 +67,41 @@ describe('<TodoRow>', () => {
     expect(renderToStaticMarkup(<TodoRow todo={someone} now={now} ownerName="Mary" />)).toContain('<p class="peck-row-has-it">Theo has it</p>');
     expect(renderToStaticMarkup(<TodoRow todo={someone} now={now} ownerName="Theo" />)).not.toContain('has it');
     expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} ownerName="Mary" />)).not.toContain('has it');
+  });
+
+  it('makes the egg a checkbox that says Done and the title, unchecked', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo()} now={now} />);
+
+    expect(markup).toContain('<button type="button" role="checkbox" aria-checked="false" aria-label="Done: Buy seed" class="peck-tick">');
+  });
+});
+
+describe('<DoneRow>', () => {
+  const closedAt = '2026-12-05T10:20:00Z';
+  const ticked = (overrides: Partial<ShownTodo> = {}) => todo({ state: 'done', closedAt, ...overrides });
+
+  it('shows a checked checkbox that says Done and the title, drawn with the mark’s own filled egg', () => {
+    const markup = renderToStaticMarkup(<DoneRow todo={ticked()} />);
+
+    expect(markup).toContain('role="checkbox" aria-checked="true" aria-label="Done: Buy seed"');
+    // PeckMark is the only drawing with the tick cut out of the egg.
+    expect(markup).toContain('<mask');
+    expect(markup).toContain('peck-row-egg--done');
+  });
+
+  it('strikes the title through, and shows who asked and the time it was done on the phone’s own clock', () => {
+    const markup = renderToStaticMarkup(<DoneRow todo={ticked({ askedBy: { name: 'Theo', personId: null } })} />);
+
+    expect(markup).toContain('<p class="peck-row-title peck-row-title--done">Buy seed</p>');
+    expect(markup).toContain('<span class="peck-avatar-name">Theo</span>');
+    expect(markup).toContain(formatTime(Date.parse(closedAt)));
+  });
+
+  it('says who ticked it where it was not the owner, and nothing where it was', () => {
+    const event = (actor: string) => ({ id: 1, actor, kind: 'status_changed', payload: null, at: closedAt });
+
+    expect(renderToStaticMarkup(<DoneRow todo={ticked({ events: [event('Dana')] })} ownerName="Mary" />)).toContain('Dana ticked it');
+    expect(renderToStaticMarkup(<DoneRow todo={ticked({ events: [event('Mary')] })} ownerName="Mary" />)).not.toContain('ticked it');
+    expect(renderToStaticMarkup(<DoneRow todo={ticked({ events: [event('Dana')], closedHere: true })} ownerName="Mary" />)).not.toContain('ticked it');
   });
 });
