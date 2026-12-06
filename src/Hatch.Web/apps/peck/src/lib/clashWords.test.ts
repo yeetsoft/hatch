@@ -11,6 +11,7 @@ describe('the line over a clash', () => {
     ['askedBy', 'You and Theo both changed who asked'],
     ['source', 'You and Theo both changed where it came from'],
     ['state', 'You and Theo both changed its state'],
+    ['assignee', 'You and Theo both changed who has it'],
   ] as const)('says %s as "%s"', (field, heading) => {
     expect(clashHeading(field, 'Theo')).toBe(heading);
   });

@@ -9,6 +9,7 @@ export const CLASH_VERBS: Record<ClashField, string> = {
   askedBy: 'changed who asked',
   source: 'changed where it came from',
   state: 'changed its state',
+  assignee: 'changed who has it',
 };
 
 /** A field by name, for a line that is not about a clash. */
@@ -20,6 +21,7 @@ export const FIELD_NAMES: Record<ClashField, string> = {
   askedBy: 'who asked',
   source: 'where it came from',
   state: 'its state',
+  assignee: 'who has it',
 };
 
 /** "You and Theo both renamed". `byName` is null where Hatch did not say who. */
