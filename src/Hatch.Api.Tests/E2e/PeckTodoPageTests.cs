@@ -99,7 +99,10 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             due: fieldText('Due'),
             who: fieldText('Who does it'),
             askedBy: fieldText('Asked by'),
-            quote: document.querySelector('.peck-todo-quote')?.textContent ?? null,
+            source: [...document.querySelectorAll('.peck-todo-field')]
+              .find((section) => section.querySelector('.peck-label')?.textContent === 'Where it came from')
+              ?.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null,
+            quote: document.querySelector('.peck-quote-input')?.value ?? null,
             link: document.querySelector('.peck-todo-field a[target="_blank"]')?.href ?? null,
             comments: [...document.querySelectorAll('.peck-todo-comment')].map((el) => el.textContent.trim()),
             trailCount: document.querySelectorAll('.peck-todo-trail-list li').length,
@@ -183,7 +186,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             Assert.Contains("Overdue", read.GetProperty("due").GetString());
             Assert.Contains("Nobody yet", read.GetProperty("who").GetString());
             Assert.Contains("Theo", read.GetProperty("askedBy").GetString());
-            Assert.Contains("Slack", read.GetProperty("askedBy").GetString());
+            Assert.Equal("From Slack", read.GetProperty("source").GetString());
             Assert.Equal("could you plant these?", read.GetProperty("quote").GetString());
             Assert.Equal("https://example.test/thread/1", read.GetProperty("link").GetString());
             Assert.Contains("Seeds are in the shed.", Assert.Single(read.GetProperty("comments").EnumerateArray().Select(c => c.GetString())));

@@ -120,6 +120,35 @@ describe('an edit', () => {
   });
 });
 
+describe('an assign', () => {
+  it('gives the todo to a member, with the name the list knows them by', () => {
+    const shown = laid({ kind: 'assign', todo: 'AAA-1', assignee: { kind: 'person', id: 'p1' } });
+
+    expect(shown.open[1].assignee).toEqual({ kind: 'person', id: 'p1', name: 'Mary' });
+  });
+
+  it('gives it to somebody the list does not know with no name', () => {
+    expect(laid({ kind: 'assign', todo: 'AAA-1', assignee: { kind: 'person', id: 'gone' } }).open[1].assignee).toEqual({
+      kind: 'person',
+      id: 'gone',
+      name: '',
+    });
+  });
+
+  it('takes it off anybody with null, the last one made standing', () => {
+    const shown = laid(
+      { kind: 'assign', todo: 'AAA-1', assignee: { kind: 'person', id: 'p1' } },
+      { kind: 'assign', todo: 'AAA-1', assignee: null },
+    );
+
+    expect(shown.open[1].assignee).toBeNull();
+  });
+
+  it('does nothing to a todo that is not there', () => {
+    expect(laid({ kind: 'assign', todo: 'AAA-99', assignee: null })).toEqual(aList());
+  });
+});
+
 describe('the today line', () => {
   it.each(['AAA-4', 'AAA-99'])('stays where it was rather than go under %s, which is not open and placed', (after) => {
     expect(laid({ kind: 'today', list: 'AAA', after }).todayAfterKey).toBe('AAA-2');

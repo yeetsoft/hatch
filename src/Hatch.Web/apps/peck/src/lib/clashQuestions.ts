@@ -14,6 +14,8 @@ export type Question =
       field: ClashField;
       /** The todo it is about, for the line under the heading; null where its title is not known. */
       todo: string | null;
+      /** The todo as the change names it (its key, or the id of its make), for narrowing to one todo; null where the change names none. */
+      todoKey: string | null;
       sent: unknown;
       now: unknown;
       /** Who changed it meanwhile; null where Hatch did not say. */
@@ -55,6 +57,7 @@ export function questionsFrom(aside: readonly Aside[], titles: Titles, zone?: st
       asideId: row.id,
       field: (row.change.kind === 'pick' ? row.change.field : held.field) as ClashField,
       todo: titles.get(todoOf(row.change) ?? '') ?? null,
+      todoKey: todoOf(row.change),
       sent: held.sent,
       now: held.now,
       by: held.by,
