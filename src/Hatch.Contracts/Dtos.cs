@@ -1210,6 +1210,10 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="Source">Where a todo's ask came from, null as <paramref name="AskedBy"/> is.</param>
 /// <param name="NeedsTicket">Whether a todo is marked as needing a ticket: false until set, and null on every issue that is not a todo.</param>
+/// <param name="Todos">
+/// The todos tied to this ticket, one for each in a list the reader is a member of: empty for every other reader, for a todo's own read, with Peck off, and on
+/// every read that is not the single issue read. Last and defaulted, null read as empty, for the reason <paramref name="FiledKeys"/> is. See <see cref="LinkedTodoDto"/>.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1309,7 +1313,8 @@ public record IssueDto(
     SourceDto? Source = null,
     DateTimeOffset? InboxAt = null,
     GivenDto? Given = null,
-    bool? NeedsTicket = null)
+    bool? NeedsTicket = null,
+    IReadOnlyList<LinkedTodoDto> Todos = null!)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1321,7 +1326,33 @@ public record IssueDto(
     public IReadOnlyList<RunnerOmissionDto> OmittedRunners { get; init; } = OmittedRunners ?? [];
     public IReadOnlyList<string> FromBeyondScope { get; init; } = FromBeyondScope ?? [];
     public IReadOnlyList<string> FiledKeys { get; init; } = FiledKeys ?? [];
+    public IReadOnlyList<LinkedTodoDto> Todos { get; init; } = Todos ?? [];
 }
+
+/// <summary>The names of the ways a todo is tied to a ticket, as <see cref="LinkedTodoDto.Links"/> carries them.</summary>
+public static class TodoLinkNames
+{
+    /// <summary>The todo was made from this ticket.</summary>
+    public const string PulledIn = "pulled-in";
+
+    /// <summary>This ticket was filed from the todo.</summary>
+    public const string Filed = "filed";
+
+    /// <summary>The todo waits on this ticket.</summary>
+    public const string Waits = "waits";
+
+    /// <summary>Every link name, in the order <see cref="LinkedTodoDto.Links"/> holds those that apply.</summary>
+    public static readonly IReadOnlyList<string> All = [PulledIn, Filed, Waits];
+}
+
+/// <summary>A todo tied to the ticket being read, and how.</summary>
+/// <param name="Key">The todo's key.</param>
+/// <param name="Title">The todo's title.</param>
+/// <param name="State"><c>open</c>, <c>done</c> or <c>dropped</c>, as a todo's own read says it.</param>
+/// <param name="ListKey">The key of the list the todo is in.</param>
+/// <param name="ListName">The name of that list.</param>
+/// <param name="Links">Each of <see cref="TodoLinkNames"/> that applies, in that order: a todo that was hatched into this ticket holds <c>filed</c> and <c>waits</c>.</param>
+public record LinkedTodoDto(string Key, string Title, string State, string ListKey, string ListName, IReadOnlyList<string> Links);
 
 /// <summary>Taking the lease: who is asking is the credential's to say, so the body names only where from.</summary>
 /// <param name="Runner">The checkout holding it - <c>host:/path/to/checkout</c>, as the runner names itself.</param>

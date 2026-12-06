@@ -1,6 +1,7 @@
 import { createApi, type SendResult } from './api';
 import { waitingFor, type Aside, type ChangeInput, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb } from './db';
+import { createHandoffHold, type HandoffHold } from './handoffHold';
 import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
@@ -128,11 +129,29 @@ export function createKeep(deps: KeepDeps) {
 
   const shown = (row: KeptList, held: Held): ShownList => ({ ...row, full: lay(row.full, held.changes, held.aside, held.owner) });
 
+  /**
+   * Every list as a screen reads it: the copy with the queue laid over it, and a
+   * hand-off still inside its five seconds laid on top of the queue. `change` never
+   * reads these, but the lists laid without the hold: its `was` is who had the todo
+   * before the hand-off, and the hand-off's own assignee would never clash.
+   */
   async function shownLists(): Promise<ShownList[]> {
     // Another person's lists are not shown to this one.
     if (stranger) return [];
+    // Read before the queue, so a frame can double what is held and queued but never lack both.
+    const hold = handoffHold.current();
     const held = await (await db()).readHeld();
-    return held.lists.map((row) => shown(row, held));
+    const without = held.lists.map((row) => shown(row, held));
+    if (!hold) return without;
+
+    let prepared: QueuedChange;
+    try {
+      prepared = { ...prepare(hold, without), id: '', seq: Number.MAX_SAFE_INTEGER, madeAt: now().getTime() } as QueuedChange;
+    } catch {
+      // The todo is gone: nothing of the hold shows.
+      return without;
+    }
+    return held.lists.map((row) => ({ ...row, full: lay(row.full, [...held.changes, prepared], held.aside, held.owner) }));
   }
 
   async function shownList(key: string): Promise<ShownList | undefined> {
@@ -190,6 +209,21 @@ export function createKeep(deps: KeepDeps) {
     clearTimeout: (handle) => globalThis.clearTimeout(handle as number),
   };
   const pickTimer = createPickTimer({ commit: resolveNow, timers });
+  const handoffHold = createHandoffHold({ commit: change, timers });
+  handoffHold.subscribe(notify);
+  /** A hand-off held for five seconds to undo, and queued when they are up. A stranger holds none, and a todo the phone does not hold is refused, as `change` does. */
+  const handoff: HandoffHold = {
+    ...handoffHold,
+    hold: async (input) => {
+      if (stranger) throw new Error('Peck holds another person’s lists on this phone');
+      const held = await (await db()).readHeld();
+      prepare(
+        input,
+        held.lists.map((row) => shown(row, held)),
+      );
+      await handoffHold.hold(input);
+    },
+  };
 
   /** Resolves a set-aside row with `build`, then tells screens, here and in the other windows. */
   async function resolveAside(build: (held: Held) => ReturnType<typeof resend>, kick: boolean): Promise<void> {
@@ -313,6 +347,8 @@ export function createKeep(deps: KeepDeps) {
    * asked to send first, it would only go on waiting.
    */
   async function leaving(): Promise<Leaving> {
+    // A hand-off still inside its five seconds is waiting, and is counted as one.
+    await handoffHold.flush();
     const held = await (await db()).readHeld();
     const signal = isOnline() && status.failure !== 'no-signal' && send.state().state !== 'waiting';
     return { waiting: held.changes.length, aside: held.aside.length, signal };
@@ -371,6 +407,8 @@ export function createKeep(deps: KeepDeps) {
    * answers.
    */
   async function signOut(): Promise<'signed-out' | 'owed'> {
+    // A hand-off still inside its five seconds is queued first, so clearing the phone does not lose it unsent.
+    await handoffHold.flush().catch(() => undefined);
     // The marker goes first: it shuts `db()` before anything already running
     // gets its turn, so nothing reopens the database while it is being cleared.
     writeMarker(deps.session, 'owed');
@@ -484,8 +522,11 @@ export function createKeep(deps: KeepDeps) {
     const seen = () => {
       if (page.document.visibilityState === 'visible') look();
     };
+    const leave = () => void handoffHold.flush();
     // Coming to the front is when another window of this browser may have signed in as somebody else.
     const front = () => {
+      // Best effort: the browser may stop before the save finishes.
+      if (page.document.visibilityState === 'hidden') void handoffHold.flush();
       if (page.document.visibilityState === 'visible') verified = false;
       seen();
     };
@@ -493,12 +534,14 @@ export function createKeep(deps: KeepDeps) {
     look();
     page.document.addEventListener('visibilitychange', front);
     page.addEventListener('online', online);
+    page.addEventListener('pagehide', leave);
     const timer = setInterval(seen, REFRESH_EVERY_MS);
 
     return () => {
       clearInterval(timer);
       page.document.removeEventListener('visibilitychange', front);
       page.removeEventListener('online', online);
+      page.removeEventListener('pagehide', leave);
     };
   }
 
@@ -571,6 +614,8 @@ export function createKeep(deps: KeepDeps) {
     /** The choice inside its five seconds, or null; the snapshot of `useSyncExternalStore`. */
     decided: (): Decision | null => pickTimer.current(),
     subscribeDecision: (listener: () => void): (() => void) => pickTimer.subscribe(listener),
+    /** Hands a todo to a person, held for five seconds to undo. Anything held before is queued at once. */
+    handoff,
     /** Sends a refused change again, as it was made. */
     resendAside: (id: string): Promise<void> => resolveAside((held) => resend(held, id), true),
     /** Lets a refused change go. */

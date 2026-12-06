@@ -32,8 +32,8 @@ export type Offer = {
 };
 
 export type Closing = {
-  /** Marks the open todo done, and offers Undo. */
-  tick: (key: string) => void;
+  /** Marks the open todo done, and offers Undo. `then` runs once the done is kept, and not if it is refused. */
+  tick: (key: string, then?: () => void) => void;
   /** Drops the open todo, and offers Undo. */
   drop: (key: string) => void;
   /** Opens a done or dropped todo again, at the top of Before the line. Offers nothing. */
@@ -76,26 +76,28 @@ export function useClosing(
     key: string,
     what: Offer["what"],
     work: (list: ShownList["full"], key: string) => Tick | null,
+    then?: () => void,
   ) {
     if (!full || making.current.has(key)) return;
     const todo = full.open.find((one) => one.key === key);
     const closed = todo && work(full, key);
     // Already closed in the copy: nothing to close.
     if (!todo || !closed) return;
-    void make(key, [closed.done], () =>
+    void make(key, [closed.done], () => {
       setOffer({
         id: ++offers.current,
         key,
         title: todo.title,
         what,
         undo: closed.undo,
-      }),
-    );
+      });
+      then?.();
+    });
   }
 
   return {
     offer,
-    tick: (key) => close(key, "Done", tickChanges),
+    tick: (key, then) => close(key, "Done", tickChanges, then),
     drop: (key) => close(key, "Dropped", dropChanges),
     undo() {
       if (offer === null || making.current.has(offer.key)) return;

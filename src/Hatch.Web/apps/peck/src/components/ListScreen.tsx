@@ -14,6 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { keep } from '../keep';
+import { clearOutcome, outcomeWords, peekOutcome } from '../lib/focusOutcome';
 import { topTodo } from '../lib/focusTodo';
 import { myInbox } from '../lib/inbox';
 import { shapeList, type ListShape } from '../lib/listShape';
@@ -260,6 +261,15 @@ export function ListBody(props: ListBodyProps) {
  * each time it is drawn. Disabled, and saying why to a screen reader, where
  * there is none.
  */
+/** The one line Focus leaves behind on closing, at the top of the page where it has the full width: how many were done in it, and how many are left above the line. */
+export function FocusLine({ done, left }: { done: number; left: number }) {
+  return (
+    <p className="peck-list-focus-line peck-count" role="status">
+      {outcomeWords(done, left)}
+    </p>
+  );
+}
+
 export function FocusButton({ shape, listKey, ownerName }: { shape: ListShape; listKey: string; ownerName?: string }) {
   const top = topTodo(shape, ownerName);
 
@@ -310,6 +320,11 @@ export function ListScreen({ listKey }: { listKey: string }) {
   /* The order a drop made, drawn at once from the list it was made on, until the read that has it in arrives. */
   const [dropped, setDropped] = useState<{ from: typeof state; order: string[] } | null>(null);
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
+  // What Focus left on closing to this list, read once on arriving and then forgotten.
+  const [focused] = useState(() => peekOutcome(listKey));
+  useEffect(() => {
+    clearOutcome();
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -387,6 +402,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
             {noticeFor(listKey)}
           </p>
         )}
+        {shape && focused && focused.list === listKey && <FocusLine done={focused.done} left={shape.toGo} />}
         {found && <InboxBanner listKey={found.key} count={myInbox(found, ownerName).length} />}
         {shape && found && (
           <ListBody

@@ -91,6 +91,10 @@ public class TodoWaitsHostTests
         foreach (var (name, client) in callers)
             foreach (var path in Reads)
             {
+                // The one read that is meant to change: the member's own read of the ticket now names the todo that waits
+                // on it, in its list of todos. That, and what every other reader is told of it, is held in LinkedTodosHostTests.
+                if (name == "the member" && path == "/api/issues/AAA-1") continue;
+
                 var after = await BodyAsync(client, path, deadline);
                 if (after != before[(name, path)]) failures.Add($"{name} reads {path} differently once a todo waits on the ticket: {Difference(before[(name, path)], after)}");
                 if (after.Contains(WalledHost.ListMarker, StringComparison.Ordinal))

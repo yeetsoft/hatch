@@ -29,6 +29,8 @@ export function prepare(input: ChangeInput, shown: ShownList[]): WireChange & { 
       return { ...input, list, fields: whatWasSeen(input.fields, todo) };
     case 'state':
       return { ...input, list, ...(todo.madeHere ? {} : { was: todo.state }) };
+    case 'handoff':
+      return { ...input, list, ...(todo.madeHere ? {} : { was: todo.assignee ? { kind: todo.assignee.kind, id: todo.assignee.id } : null }) };
     case 'place':
       return { ...input, list, above: input.above.slice(0, MOST_NEIGHBOURS), below: input.below.slice(0, MOST_NEIGHBOURS) };
     default:
