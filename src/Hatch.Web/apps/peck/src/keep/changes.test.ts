@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
-import type { ChangeInput, What } from './changes';
+import { dropField, withoutField, type Aside, type ChangeInput, type QueuedChange, type What } from './changes';
 import { createKeep, type Keep, type KeepChannel } from './keep';
 import type { Locks } from './send';
 import { createHatch, fakeSession } from './testKit';
@@ -401,6 +401,66 @@ describe('two windows on one phone', () => {
     await alone.change({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
 
     expect(await alone.waitingCount()).toBe(1);
+  });
+});
+
+describe('dropField', () => {
+  const base = { madeAt: 1, list: 'AAA' };
+  const edit = (seq: number, todo: string, fields: object): QueuedChange => ({ ...base, seq, id: `e${seq}`, kind: 'edit', todo, fields }) as QueuedChange;
+  const state = (seq: number, todo: string): QueuedChange => ({ ...base, seq, id: `s${seq}`, kind: 'state', todo, state: 'done' });
+
+  it('takes the field out of an edit, and the edit whole where it was the only one', () => {
+    const queue = [edit(1, 'AAA-1', { title: { to: 'a' } }), edit(2, 'AAA-1', { title: { to: 'b' }, dueAt: { to: '2026-12-24' } })];
+
+    const dropped = dropField(queue, 'AAA-1', 'title');
+
+    expect(dropped.removedSeqs).toEqual([1]);
+    expect(dropped.changes).toEqual([edit(2, 'AAA-1', { dueAt: { to: '2026-12-24' } })]);
+  });
+
+  it('takes a state out only for the state field', () => {
+    const queue = [state(1, 'AAA-1'), edit(2, 'AAA-1', { title: { to: 'a' } })];
+
+    expect(dropField(queue, 'AAA-1', 'state')).toEqual({ changes: [], removedSeqs: [1] });
+    expect(dropField(queue, 'AAA-1', 'dueAt')).toEqual({ changes: [], removedSeqs: [] });
+  });
+
+  it('leaves another todo, a comment and a pick alone', () => {
+    const queue: QueuedChange[] = [
+      edit(1, 'AAA-2', { title: { to: 'a' } }),
+      { ...base, seq: 2, id: 'c', kind: 'comment', todo: 'AAA-1', body: 'hi' },
+      { ...base, seq: 3, id: 'p', kind: 'pick', change: 'x', field: 'title', keep: 'mine' },
+    ];
+
+    expect(dropField(queue, 'AAA-1', 'title')).toEqual({ changes: [], removedSeqs: [] });
+  });
+});
+
+describe('withoutField', () => {
+  const edit = { seq: 1, id: 'c1', madeAt: 1, list: 'AAA', kind: 'edit', todo: 'AAA-1', fields: { title: { to: 'a' }, dueAt: { to: 'b' } } } as QueuedChange;
+  const held = (field: string) => ({ field, sent: 'a', now: 'b', by: null, at: null });
+  const row = (change: QueuedChange, ...fields: string[]): Aside => ({ id: 'c1', seq: 1, change, why: { kind: 'clash', held: fields.map(held) }, at: 1 });
+
+  it('takes the field out of what was held and out of the change', () => {
+    const left = withoutField(row(edit, 'title', 'dueAt'), 'title')!;
+
+    expect(left.why).toEqual({ kind: 'clash', held: [held('dueAt')] });
+    expect(left.change).toMatchObject({ fields: { dueAt: { to: 'b' } } });
+    expect(left.change).not.toHaveProperty('fields.title');
+  });
+
+  it('is null where no held field is left', () => {
+    expect(withoutField(row(edit, 'title'), 'title')).toBeNull();
+  });
+
+  it('is null for a state, which holds nothing else', () => {
+    const state: QueuedChange = { seq: 1, id: 'c1', madeAt: 1, list: 'AAA', kind: 'state', todo: 'AAA-1', state: 'done' };
+
+    expect(withoutField(row(state, 'state', 'title'), 'state')).toBeNull();
+  });
+
+  it('is null for a refused row', () => {
+    expect(withoutField({ id: 'c1', seq: 1, change: edit, why: { kind: 'refused', reason: 'no' }, at: 1 }, 'title')).toBeNull();
   });
 });
 

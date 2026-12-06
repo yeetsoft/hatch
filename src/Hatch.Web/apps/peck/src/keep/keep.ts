@@ -2,14 +2,17 @@ import { createApi } from './api';
 import { waitingFor, type Aside, type ChangeInput, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb } from './db';
 import { lay } from './overlay';
+import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
+import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
 import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
 import type { Failure, KeptList, Owner, ShownList, Status, Stranger } from './types';
 import { newId } from './uuid';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
+import type { LingerTimers } from '../lib/linger';
 
 export type KeepDeps = {
   fetch: typeof globalThis.fetch;
@@ -29,6 +32,8 @@ export type KeepDeps = {
   wait?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** `navigator.onLine`; defaults to always online where a test injects none. */
   onLine?: () => boolean;
+  /** The clock of the five seconds to undo a choice; defaults to `globalThis` and is injected by a test. */
+  timers?: LingerTimers;
 };
 
 /** What `keep/` needs of a `BroadcastChannel`: what one window posts, every other one hears. */
@@ -136,6 +141,48 @@ export function createKeep(deps: KeepDeps) {
     void kickSend();
     otherWindows()?.postMessage('changed');
     return added;
+  }
+
+  /** What a choice becomes once its five seconds are up: a pick, queued and sent like any change. */
+  function resolveNow(decision: Decision) {
+    void (async () => {
+      try {
+        const wrote = await (
+          await db()
+        ).resolvePick((held) =>
+          resolveClash(held, decision.asideId, decision.field, decision.keep, {
+            id: (deps.newId ?? newId)(),
+            madeAt: now().getTime(),
+            list: '',
+            kind: 'pick',
+            change: decision.asideId,
+            field: decision.field,
+            keep: decision.keep,
+          }),
+        );
+        notify();
+        if (!wrote) return;
+        void kickSend();
+        otherWindows()?.postMessage('changed');
+      } catch {
+        // The phone's own storage failing is HA-3061's to tell; the question is still there to ask again.
+      }
+    })();
+  }
+
+  const timers: LingerTimers = deps.timers ?? {
+    setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+    clearTimeout: (handle) => globalThis.clearTimeout(handle as number),
+  };
+  const pickTimer = createPickTimer({ commit: resolveNow, timers });
+
+  /** Resolves a set-aside row with `build`, then tells screens, here and in the other windows. */
+  async function resolveAside(build: (held: Held) => ReturnType<typeof resend>, kick: boolean): Promise<void> {
+    const wrote = await (await db()).resolvePick(build);
+    notify();
+    if (!wrote) return;
+    if (kick) void kickSend();
+    otherWindows()?.postMessage('changed');
   }
 
   const readChanges = async (): Promise<QueuedChange[]> => (stranger ? [] : (await db()).readChanges());
@@ -421,6 +468,22 @@ export function createKeep(deps: KeepDeps) {
       clearSessionMarker(deps.session);
       notify();
     },
+    /**
+     * The person chose a side of one field of a clash. It is held for five
+     * seconds, to be undone, and then queued as a `pick`.
+     */
+    decide: (asideId: string, field: Decision['field'], keepSide: Decision['keep']): void => pickTimer.decide({ asideId, field, keep: keepSide }),
+    /** Takes back the choice still inside its five seconds. */
+    undoDecision: (): void => pickTimer.cancel(),
+    /** Lets a choice go uncommitted, as closing the sheet does: the question is asked again. */
+    forgetDecision: (): void => pickTimer.cancel(),
+    /** The choice inside its five seconds, or null; the snapshot of `useSyncExternalStore`. */
+    decided: (): Decision | null => pickTimer.current(),
+    subscribeDecision: (listener: () => void): (() => void) => pickTimer.subscribe(listener),
+    /** Sends a refused change again, as it was made. */
+    resendAside: (id: string): Promise<void> => resolveAside((held) => resend(held, id), true),
+    /** Lets a refused change go. */
+    discardAside: (id: string): Promise<void> => resolveAside((held) => discard(held, id), false),
     /** Whether Hatch refused a call and has not named anybody since: the queue and copy wait for a sign-in. */
     signedOut: (): boolean => refused || send.state().state === 'signed-out',
     /** Set where the person signed in is not the one this phone's lists belong to; null otherwise. */

@@ -228,6 +228,95 @@ describe('a clash', () => {
   });
 });
 
+describe('a second clash on a field', () => {
+  const heldTitle = (now: string) => ({ field: 'title', sent: 'Renamed', now, by: 'Theo', at: null });
+
+  /** An earlier clash on AAA-1's title, set aside and waiting for the person. */
+  const earlier = (overrides: Partial<Aside> = {}, fields: Record<string, { was?: string | null; to: string }> = { title: { was: 'First', to: 'Mine' } }): Aside => ({
+    id: 'old',
+    seq: 1,
+    change: edit(1, { id: 'old', fields: fields as never }),
+    why: { kind: 'clash', held: Object.keys(fields).map((field) => ({ field, sent: fields[field].to, now: 'Theirs', by: 'Theo', at: null })) },
+    at: 500,
+    ...overrides,
+  });
+
+  it('answers the first on that field: its row is deleted, and only the new one is left', () => {
+    const change = edit(2, { fields: { title: { was: 'First', to: 'Mine again' } } });
+    const held = heldWith({ changes: [change], aside: [earlier()] });
+
+    const plan = settle(held, [change], [{ id: 'id-2', outcome: 'clash', held: [heldTitle('Theirs again')] }], 2000);
+
+    expect(plan.deleteAsideIds).toEqual(['old']);
+    expect(plan.aside.map((row) => row.id)).toEqual(['id-2']);
+  });
+
+  it('leaves a clash on another field alone', () => {
+    const change = edit(2, { fields: { title: { was: 'First', to: 'Mine again' } } });
+    const held = heldWith({ changes: [change], aside: [earlier({}, { dueAt: { was: null, to: '2026-12-24' } })] });
+
+    const plan = settle(held, [change], [{ id: 'id-2', outcome: 'clash', held: [heldTitle('Theirs again')] }], 2000);
+
+    expect(plan.deleteAsideIds).toEqual([]);
+    expect(plan.aside.map((row) => row.id)).toEqual(['id-2']);
+  });
+
+  it('leaves a clash about another todo alone', () => {
+    const change = edit(2, { fields: { title: { was: 'First', to: 'Mine again' } } });
+    const other = earlier({ change: edit(1, { id: 'old', todo: 'AAA-2', fields: { title: { was: 'Second', to: 'Mine' } } }) });
+    const held = heldWith({ changes: [change], aside: [other] });
+
+    const plan = settle(held, [change], [{ id: 'id-2', outcome: 'clash', held: [heldTitle('Theirs again')] }], 2000);
+
+    expect(plan.deleteAsideIds).toEqual([]);
+  });
+
+  it('keeps the other field of a two-field row, put back without the one answered', () => {
+    const change = edit(2, { fields: { title: { was: 'First', to: 'Mine again' } } });
+    const held = heldWith({
+      changes: [change],
+      aside: [earlier({}, { title: { was: 'First', to: 'Mine' }, dueAt: { was: null, to: '2026-12-24' } })],
+    });
+
+    const plan = settle(held, [change], [{ id: 'id-2', outcome: 'clash', held: [heldTitle('Theirs again')] }], 2000);
+
+    expect(plan.deleteAsideIds).toEqual([]);
+    const old = plan.aside.find((row) => row.id === 'old')!;
+    expect(old.why).toMatchObject({ kind: 'clash', held: [{ field: 'dueAt' }] });
+    expect(Object.keys((old.change as Extract<QueuedChange, { kind: 'edit' }>).fields)).toEqual(['dueAt']);
+  });
+
+  it('folds a clash staged earlier in the same batch', () => {
+    const first = edit(1, { fields: { title: { was: 'First', to: 'One' } } });
+    const second = edit(2, { fields: { title: { was: 'First', to: 'Two' } } });
+    const held = heldWith({ changes: [first, second] });
+
+    const plan = settle(
+      held,
+      [first, second],
+      [
+        { id: 'id-1', outcome: 'clash', held: [heldTitle('Theirs')] },
+        { id: 'id-2', outcome: 'clash', held: [heldTitle('Theirs')] },
+      ],
+      2000,
+    );
+
+    expect(plan.aside.map((row) => row.id)).toEqual(['id-2']);
+    expect(plan.deleteAsideIds).toEqual(['id-1']);
+  });
+
+  it('is never folded into by a pick answered clash, which is about no todo', () => {
+    const pick: QueuedChange = { seq: 2, id: 'pick-1', madeAt: 1500, list: '', kind: 'pick', change: 'old', field: 'title', keep: 'mine' };
+    const held = heldWith({ changes: [pick], aside: [earlier()] });
+
+    const plan = settle(held, [pick], [{ id: 'pick-1', outcome: 'clash', held: [heldTitle('Newer')] }], 2000);
+
+    expect(plan.deleteAsideIds).toEqual([]);
+    expect(plan.aside).toEqual([expect.objectContaining({ id: 'pick-1', change: pick })]);
+    expect(plan.lists).toEqual([]);
+  });
+});
+
 describe('a refused change', () => {
   it('leaves the queue and is aside with the reason', () => {
     const change = comment(1);

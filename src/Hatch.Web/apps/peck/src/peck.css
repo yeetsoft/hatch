@@ -441,6 +441,125 @@ body {
   outline-offset: 2px;
 }
 
+/* A question in the needs-you sheet: two cards, one per side, each a button that
+   keeps it. Values wrap, and a long one scrolls inside its card rather than push
+   the sheet past the screen. */
+.peck-clash h3 {
+  margin: 0 0 0.25rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.peck-clash-left {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-sheet p.peck-clash-todo,
+.peck-sheet p.peck-clash-reason {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.peck-clash-todo {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-clash-cards {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.peck-clash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.peck-clash-card:focus-visible,
+.peck-clash-button:focus-visible,
+.peck-todo-mark-open:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-clash-whose {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-clash-value {
+  max-height: 10rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-weight: 600;
+}
+
+.peck-clash-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.peck-sheet .peck-clash-kept p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.peck-clash-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.peck-clash-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* A mark that can be tapped: the button is only a frame round it. */
+.peck-todo-mark-open {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 /* Where one todo stands: a pill that says it in words, and beside it what was
    done and when. It wraps rather than push a narrow row wider than the screen. */
 .peck-todo-mark {
