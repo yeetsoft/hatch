@@ -205,11 +205,25 @@ public static class ListFullRead
         var ticketIds = links.Values.SelectMany(l => l.Keys).Distinct().ToList();
         if (ticketIds.Count == 0) return result;
 
+        // The board as it is drawn now: every column that is not deferred, in the order the board shows them.
+        var statuses = await db.Statuses.AsNoTracking()
+            .OrderBy(s => s.SortOrder)
+            .ThenBy(s => s.Id)
+            .ToListAsync(ct);
+        var board = Columns.Board(statuses);
+        var places = board.Count;
+        int PlaceOf(long statusId)
+        {
+            var at = board.FindIndex(s => s.Id == statusId);
+            if (at < 0) return 0; // a deferred column: shelved
+            return board[at].IsTerminal ? places : at + 1;
+        }
+
         var visible = (await db.Issues.AsNoTracking().BoardsOnly()
                 .Where(i => ticketIds.Contains(i.Id))
                 .Select(i => new
                 {
-                    i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, ColumnName = i.Status!.Name,
+                    i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, ColumnName = i.Status!.Name, i.StatusId,
                     Landed = i.Status.IsTerminal || i.Status.IsDeferred, i.UpdatedAt,
                 })
                 .ToListAsync(ct))
@@ -234,7 +248,8 @@ public static class ListFullRead
             {
                 if (visible.TryGetValue(ticketId, out var ticket))
                     named.Add(new Named(todoId, ticketId, waits, ticket.Landed, ticket.UpdatedAt,
-                        new TodoTicketDto(IssueKey.Format(ticket.ProjectKey, ticket.Number), ticket.Title, ticket.ColumnName, ticket.Landed, waits)));
+                        new TodoTicketDto(IssueKey.Format(ticket.ProjectKey, ticket.Number), ticket.Title, ticket.ColumnName, ticket.Landed, waits,
+                            PlaceOf(ticket.StatusId), places)));
                 else if (waits && hidden.TryGetValue(ticketId, out var blank))
                     named.Add(new Named(todoId, ticketId, true, blank.Landed, blank.UpdatedAt,
                         new TodoTicketDto("", "", "", blank.Landed, true)));
@@ -257,7 +272,7 @@ public static class ListFullRead
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
     /// the caller's own today-line anchor, the order the open todos stand in, every todo in <see cref="ListFullDto.Open"/> or
     /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it has landed and when it last
-    /// changed, a wait on a hidden ticket included by its id alone - every comment id and every event id.
+    /// changed, and where its column stands on the board and how many columns the board draws, a wait on a hidden ticket included by its id alone - every comment id and every event id.
     /// Nothing here is read a second time for it, and nothing outside this set can change the
     /// answer: a todo ageing past <see cref="ClosedWindowDays"/> is already gone from
     /// <paramref name="todos"/> by the time this runs, so it moves the mark on its own.
@@ -273,10 +288,12 @@ public static class ListFullRead
         // dragged todo would be answered 304 and the phone would keep the order from before the drag.
         text.Append('\n').AppendJoin(',', openOrder);
         text.Append('\n').AppendJoin(',', todos.OrderBy(t => t.Id).Select(t => $"{t.Id}|{t.UpdatedAt.UtcTicks}"));
-        // Always written, even with nothing named, so a list that names no ticket still reads a new mark once.
+        // Always written, even with nothing named, so a list that names no ticket still reads a new mark once. The place
+        // is on each line because adding, removing or reordering a column touches no ticket's UpdatedAt: without it a
+        // phone would be answered 304 and keep the old bar.
         text.Append('\n').AppendJoin(',', namedByTodo.OrderBy(t => t.Key)
             .SelectMany(t => t.Value.OrderBy(n => n.TicketId))
-            .Select(n => $"{n.TodoId}>{n.TicketId}|{n.Waits}|{n.Landed}|{n.UpdatedAt.UtcTicks}"));
+            .Select(n => $"{n.TodoId}>{n.TicketId}|{n.Waits}|{n.Landed}|{n.UpdatedAt.UtcTicks}|{n.Dto.Place}/{n.Dto.Places}"));
         text.Append('\n').AppendJoin(',', commentIds.Order());
         text.Append('\n').AppendJoin(',', eventIds.Order());
 

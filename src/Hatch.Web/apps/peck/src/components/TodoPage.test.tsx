@@ -211,6 +211,50 @@ describe('<TodoBody> In Hatch', () => {
     expect(body({ tickets: [ticket] }, { asOf, noSignal: true })).toContain('as of');
     expect(body({ tickets: [ticket] }, { asOf, noSignal: false })).not.toContain('as of');
   });
+
+  describe('the bar', () => {
+    const placed = { ...ticket, column: 'In Review', place: 6, places: 8 };
+    const segments = (markup: string) => markup.match(/<span class="peck-ticket-bar-segment[^"]*"><\/span>/g) ?? [];
+
+    it('draws one segment for each column, filled up to the ticket’s, with the place in words', () => {
+      const markup = body({ tickets: [placed] });
+      const all = segments(markup);
+
+      expect(all).toHaveLength(8);
+      expect(all.filter((s) => s.includes('--filled'))).toHaveLength(6);
+      expect(all.slice(0, 6).every((s) => s.includes('--filled'))).toBe(true);
+      expect(markup).toContain('role="img" aria-label="In Review, 6 of 8"');
+      expect(markup.indexOf('Fix the gate')).toBeLessThan(markup.indexOf('peck-ticket-bar'));
+    });
+
+    it('fills every segment for a ticket in a terminal column', () => {
+      const markup = body({ tickets: [{ ...placed, column: 'Done', landed: true, place: 8 }] });
+
+      expect(segments(markup).filter((s) => s.includes('--filled'))).toHaveLength(8);
+      expect(markup).toContain('aria-label="Done, 8 of 8"');
+    });
+
+    it('fills none and says shelved for a ticket in a deferred column', () => {
+      const markup = body({ tickets: [{ ...placed, column: 'Parked', landed: true, place: 0 }] });
+
+      expect(segments(markup)).toHaveLength(8);
+      expect(markup).not.toContain('--filled');
+      expect(markup).toContain('aria-label="Parked, shelved"');
+      expect(markup).toContain('Shelved');
+    });
+
+    it('draws no bar for a ticket the reader may not see, nor for a copy kept without the count', () => {
+      expect(body({ tickets: [{ key: '', title: '', column: '', landed: true, waits: true, place: 0, places: 0 }] })).not.toContain('peck-ticket-bar');
+      expect(body({ tickets: [ticket] })).not.toContain('peck-ticket-bar');
+    });
+
+    it('still says as of with no signal, beside the bar', () => {
+      const markup = body({ tickets: [placed] }, { asOf: Date.parse('2026-12-05T09:14:00Z'), noSignal: true });
+
+      expect(markup).toContain('peck-ticket-bar');
+      expect(markup).toContain('as of');
+    });
+  });
 });
 
 describe('<TodoBody> closing', () => {
