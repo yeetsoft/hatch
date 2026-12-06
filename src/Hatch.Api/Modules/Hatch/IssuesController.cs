@@ -614,6 +614,8 @@ public class IssuesController(
         if (issue.Type == EfHatchIssue.Todo && TodoPatchRefusal(request) is { } todoRefusal) return BadRequest(todoRefusal);
         if (issue.Type != EfHatchIssue.Todo && (request.AskedBy is not null || request.Source is not null))
             return BadRequest(TodoOrigin.OnlyATodo);
+        if (issue.Type != EfHatchIssue.Todo && request.NeedsTicket is not null)
+            return BadRequest(TodoOrigin.OnlyATodoNeedsATicket);
 
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
@@ -637,6 +639,9 @@ public class IssuesController(
             if (!TodoOrigin.ReadSource(request.Source, out var source, out var refusal)) return BadRequest(refusal);
             edit = edit with { SetSource = true, Source = source };
         }
+
+        if (request.NeedsTicket is { } needsTicket)
+            edit = edit with { SetNeedsTicket = true, NeedsTicket = needsTicket };
 
         var actor = await caller.ActorNameAsync(ct);
         var who = await SetterAuthority.CallerAsync(actors, ct);
@@ -1175,6 +1180,12 @@ public class IssuesController(
                 issue.SourceLink = edit.Source?.Link;
                 issue.SourceName = edit.Source?.Name;
             }
+        }
+
+        if (edit.SetNeedsTicket && edit.NeedsTicket != issue.NeedsTicket)
+        {
+            events.Add(Event(actor, EfHatchIssueEvent.NeedsTicketChanged, new { from = issue.NeedsTicket, to = edit.NeedsTicket }, now));
+            issue.NeedsTicket = edit.NeedsTicket;
         }
 
         // Present-but-empty clears, the same as the dates. The event is what
@@ -1912,6 +1923,7 @@ public class IssuesController(
     /// <param name="SetPullRequest">The same flag for <c>pullRequestUrl</c>, read the same way.</param>
     /// <param name="SetAskedBy">The same flag for <c>askedBy</c>: true with a null <paramref name="AskedBy"/> clears it.</param>
     /// <param name="SetSource">The same flag for <c>source</c>.</param>
+    /// <param name="SetNeedsTicket">The same flag for <c>needsTicket</c>, which has no clear: a boolean is set to true or to false.</param>
     private sealed record IssueEdit(
         string? Title,
         string? Description,
@@ -1932,13 +1944,15 @@ public class IssuesController(
         bool SetAskedBy = false,
         AskedByDto? AskedBy = null,
         bool SetSource = false,
-        SourceDto? Source = null)
+        SourceDto? Source = null,
+        bool SetNeedsTicket = false,
+        bool NeedsTicket = false)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
             && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
-            && !SetAskedBy && !SetSource;
+            && !SetAskedBy && !SetSource && !SetNeedsTicket;
     }
 
     /// <summary>

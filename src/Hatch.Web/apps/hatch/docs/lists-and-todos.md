@@ -273,10 +273,17 @@ member blank. Each object is written whole, so a patch that changes the quote se
 `GET /api/issues/{key}` answers both, as do the add, the patch and the state write. The cards of the
 list's todos do not.
 
+**`needsTicket` says a todo wants a ticket filed for it.** It is a yes-or-no flag, `false` until somebody sets
+it, and it files nothing: it is a mark for the people and the screens that read it. Send it when the todo is
+added, or later with `PATCH /api/issues/{key}` as `true` or `false`. A change is noted in the todo's history
+as `needs_ticket_changed`; sending the value the todo already holds is not a change. `GET /api/issues/{key}`
+and `GET /api/lists/{key}/full` answer it, and a board issue answers `null`. A queued `make` or `edit` takes it
+like any other field, and since a flag is last write wins, a `was` sent beside it is ignored.
+
 ### What a member does with one
 
 - **Read and edit it.** `GET`, `PATCH` and `DELETE /api/issues/{key}` take a todo. A patch may change
-  its `title`, `description`, `specification`, `dueAt`, `askedBy` and `source`.
+  its `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`.
 - **Comment on it.** A comment on a todo is a plain note. A question, an answer or a message is refused
   with `400`: those belong to the loop's work on a board issue, and a question is announced to a Slack
   room.

@@ -853,6 +853,8 @@ export interface Issue {
   askedBy?: AskedBy | null;
   /** The same, for where the ask came from. */
   source?: TodoSource | null;
+  /** A todo's alone: whether it is marked as needing a ticket. Null on a board issue, and absent from a server older than the field. */
+  needsTicket?: boolean | null;
   projectId: number;
   projectKey: string;
   type: IssueType;
@@ -1524,6 +1526,7 @@ export type IssueEventKind =
   | 'due_changed'
   | 'asked_by_changed'
   | 'source_changed'
+  | 'needs_ticket_changed'
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'
