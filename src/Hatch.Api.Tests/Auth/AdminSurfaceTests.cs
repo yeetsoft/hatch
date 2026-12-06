@@ -122,6 +122,7 @@ public class AdminSurfaceTests
         "IssueThreadController.GetComments",
         "IssueThreadController.AddComment",
         "IssueThreadController.GetEvents",
+        "IssueTimeController.GetTime",
 
         // The look-back answer that files its rework: whoever may answer may
         // overturn, so it takes a key as AddComment does.
@@ -1137,6 +1138,7 @@ public class AdminSurfaceTests
         "IssueThreadController.AddComment",
         "IssueThreadController.GetComments",
         "IssueThreadController.GetEvents",
+        "IssueTimeController.GetTime",
         "IssueWorkLogController.GetWorkLog",
         "IssueWorkLogController.PostEntry",
         "IssuesController.BulkEdit",
