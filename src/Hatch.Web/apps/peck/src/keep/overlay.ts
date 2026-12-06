@@ -12,13 +12,15 @@ import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoGiven, TodoTi
  * `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made.
  * A refused wait or stop is the exception: Hatch said no, so the copy stands as it left it.
  * A hand-off Hatch held back for a clash is left out: nothing of it shows until the person picks a side.
- * Refused time is left out too: it was not kept, so it is not counted.
+ * Refused time is left out too: it was not kept, so it is not counted. A refused filing is left out the same way:
+ * no ticket was filed, so the todo is back where it stood and needs a ticket again.
  */
 export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], owner: Owner | undefined): ShownList['full'] {
   const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
   const asideShown = aside.filter(
     (row) =>
       row.change.kind !== 'time' &&
+      row.change.kind !== 'file' &&
       !(row.change.kind === 'handoff' && row.why.kind === 'clash') &&
       !(row.why.kind === 'refused' && (row.change.kind === 'wait' || row.change.kind === 'unwait')),
   );
@@ -98,7 +100,16 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     }
 
     case 'file':
-      replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
+      replace(shown, {
+        ...todo,
+        needsTicket: false,
+        filing: {
+          project: change.project,
+          type: change.type,
+          ...(change.title !== undefined && { title: change.title }),
+          ...(change.description !== undefined && { description: change.description }),
+        },
+      });
       return;
 
     case 'wait': {

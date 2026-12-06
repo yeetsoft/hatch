@@ -65,7 +65,8 @@ type Plain =
   | { kind: 'comment'; todo: string; body: string }
   /** `after` empty puts the line at the top, so nothing is today. */
   | { kind: 'today'; list: string; after: string }
-  | { kind: 'file'; todo: string; project: string; type: string }
+  /** `title` is always sent; `description` only where the phone knows the todo's notes or the person wrote one, so Hatch otherwise uses the todo's own. */
+  | { kind: 'file'; todo: string; project: string; type: string; title?: string; description?: string }
   /** Gives a todo to a person, or to nobody. Not a clashing field: the last write stands, so it says nothing of what it replaced. */
   | { kind: 'assign'; todo: string; assignee: { kind: 'person'; id: string } | null }
   /** Makes a todo wait on a ticket. `shown` is for the screen only - the ticket's title and column, for the row laid before Hatch sends one - and is never sent. */

@@ -1,6 +1,6 @@
 import type { Api } from './api';
 import type { Commit, KeepDb } from './db';
-import type { Failure, HeardName, KeptList, ListFull, ListSummary } from './types';
+import type { Failure, HeardName, KeptList, KeptProject, ListFull, ListSummary } from './types';
 
 export type Outcome = { kind: 'committed' } | { kind: 'failed'; reason: Failure };
 
@@ -37,11 +37,12 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
     const summaries = listed.body as ListSummary[];
 
     // In list order, so that when several calls fail the reason is the same one every time.
-    const answers = await Promise.all(
-      summaries.map((summary) =>
+    const [projected, ...answers] = await Promise.all([
+      api.call<unknown>('/api/projects'),
+      ...summaries.map((summary) =>
         api.call<unknown>(`/api/lists/${encodeURIComponent(summary.key)}/full`, held.get(summary.key)?.mark),
       ),
-    );
+    ]);
 
     // The names each list has heard from, for every list whose whole copy is new, or whose copy never had them.
     // Asked in parallel with no mark: the route has none to compare against.
@@ -98,6 +99,11 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
       });
     }
 
+    // The projects a ticket may be filed into, key and name only. A read that failed, or answered anything
+    // else, leaves the last list as it was and costs the refresh nothing.
+    const projects = projectsFrom(projected);
+    if (projects) changes.projects = projects;
+
     // Only what Hatch's own list says takes a list off the phone.
     const named = new Set(summaries.map((summary) => summary.key));
     changes.remove = [...held.keys()].filter((key) => !named.has(key));
@@ -130,6 +136,16 @@ function prunedMadeKeys(madeKeys: Record<string, string> | undefined, full: List
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** `key` and `name` of every board in an answer from `GET /api/projects`, or undefined where it is not that. A list is never kept. */
+function projectsFrom(answer: { kind: string; body?: unknown }): KeptProject[] | undefined {
+  if (answer.kind !== 'ok' || !Array.isArray(answer.body)) return undefined;
+  const items: unknown[] = answer.body;
+  if (!items.every((item) => isObject(item) && typeof item.key === 'string' && typeof item.name === 'string')) return undefined;
+  return (items as Record<string, unknown>[])
+    .filter((item) => item.kind !== 'list')
+    .map((item) => ({ key: item.key as string, name: item.name as string }));
+}
 
 const isHeard = (value: unknown): value is HeardName[] =>
   Array.isArray(value) && value.every((one) => isObject(one) && typeof one.name === 'string');
