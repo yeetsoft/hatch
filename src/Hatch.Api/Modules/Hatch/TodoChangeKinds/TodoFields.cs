@@ -283,7 +283,7 @@ internal static class TodoFields
             {
                 i.Id, i.Title, i.Description, i.Specification, i.DueAt, i.DueAtHasTime,
                 i.AskedByName, i.AskedByPersonId, i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.StatusId,
-                i.AssigneePersonId, i.AssigneeApiKeyId,
+                i.AssigneePersonId, i.AssigneeApiKeyId, i.ProjectId,
             })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
@@ -293,7 +293,9 @@ internal static class TodoFields
         // A person since deleted is no part of what the todo reads as holding - the route compares it the same way.
         var person = (await actors.ResolveAsync(ActorKind.Person, row.AskedByPersonId, ct))?.Id;
 
-        var assignee = await IssueProjection.ToAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, ct);
+        // A key that no longer reaches the list holds nothing, so a change that checks for it reads nobody.
+        var assignee = (await IssueProjection.AssigneesOfAsync(db, actors,
+            [new IssueProjection.AssigneeRow(row.Id, row.ProjectId, true, row.AssigneePersonId, row.AssigneeApiKeyId)], ct))[row.Id];
 
         return new TodoSnapshot(
             row.Id, row.Title, row.Description, row.Specification, row.DueAt, row.DueAtHasTime,

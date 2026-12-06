@@ -217,7 +217,7 @@ public class QueryFilterAuditTests
             + "read selects ids only (a comment also its answer's id, to order the delete): no title, body, "
             + "description or file is read, and nothing leaves - the route answers 204."
             + " List: the read is of the list's own issues, comments, events and attachments on purpose, so an admin who is not a member can delete it; only ids are read, and nothing leaves - the route answers 204. A today line is read as its own id and the todo it sits under, to be removed with the list."),
-        ["ListAgents.ReadAsync"] = (2, ListRule.Reads,
+        ["ListAgents.ReadRowsAsync"] = (2, ListRule.Reads,
             "The agent rows of the lists asked about, and the member rows of those lists, past the filters: a key a member "
             + "let in is read for a request that has not been let through to the list, since a key is let through to none, "
             + "and this is the one read that decides whether the key reaches. A row counts only while its key is live, "

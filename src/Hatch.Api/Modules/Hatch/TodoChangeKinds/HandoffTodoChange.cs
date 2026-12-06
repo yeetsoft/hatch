@@ -6,8 +6,9 @@ using Hatch.Contracts;
 namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
 
 /// <summary>
-/// <c>handoff</c>: hands a todo to another member, through <see cref="TodosController.PostTodoHandoff"/>. It
-/// carries <c>todo</c>, <c>to</c> (<c>{ "kind": "person", "id": … }</c>), an optional <c>note</c>, and may add
+/// <c>handoff</c>: hands a todo to another member, or to the sender's own agent in the todo's list, through
+/// <see cref="TodosController.PostTodoHandoff"/>. It carries <c>todo</c>, <c>to</c> (<c>{ "kind": "person", "id": … }</c>,
+/// or <c>"kind": "key"</c> with the id of the sender's agent - any other key is refused), an optional <c>note</c>, and may add
 /// <c>"was"</c>: who the sender last saw holding it (<c>{ "kind", "id" }</c>, or <c>null</c> for nobody). No
 /// <c>was</c> means the hand-off is not checked against a clash at all.
 /// </summary>

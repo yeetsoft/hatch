@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
 import { formatDate } from '../lib/formatDate';
+import { clockWords, readClock, stretchOn, type Clock } from '../lib/focusClock';
 import { formatTime } from '../lib/formatTime';
 import { setOutcome } from '../lib/focusOutcome';
 import { readLook, writeLook, type Look } from '../lib/focusLook';
@@ -9,13 +10,18 @@ import { shapeList } from '../lib/listShape';
 import { renderMarkdown } from '../lib/renderMarkdown';
 import { focusPath, listPath, todoPath } from '../lib/route';
 import { resolveTodo } from '../lib/todoRef';
+import { timeWords } from '../lib/timeWords';
 import { useClosing } from '../lib/useClosing';
+import { useHandOff } from '../lib/useHandOff';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
+import { useSecond } from '../lib/useSecond';
+import { useStretch } from '../lib/useStretch';
 import { goBack, replace } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { Avatar } from './Avatar';
+import { HandOffSheet } from './HandOffSheet';
 import { noticeFor } from './ListScreen';
 import { SourceMark, sourceLabel } from './SourceMark';
 import { StatusStrip } from './StatusStrip';
@@ -60,7 +66,7 @@ function Asked({ todo }: { todo: ShownTodo }) {
  * is not today. Every kind is here: a note logged in Focus is a comment like the
  * rest, so none is filtered out.
  */
-function Progress({ todo, now }: { todo: ShownTodo; now: Date }) {
+const Progress = memo(function Progress({ todo, now }: { todo: ShownTodo; now: Date }) {
   const today = formatDate(now.toISOString());
   const oldestFirst = [...todo.comments].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 
@@ -88,6 +94,34 @@ function Progress({ todo, now }: { todo: ShownTodo; now: Date }) {
             );
           })}
         </ul>
+      )}
+    </section>
+  );
+});
+
+/**
+ * The clock: this sitting in large type, the time on the todo in all under it, and at the right the
+ * button that pauses it, or, while it is paused, resumes it. The time is not announced each second.
+ */
+function ClockCard({ clock, paused, onPause, onResume }: { clock: Clock; paused: boolean; onPause: () => void; onResume: () => void }) {
+  return (
+    <section className="peck-focus-clock" aria-label="Time on this todo" data-paused={paused ? 'true' : undefined}>
+      <div className="peck-focus-clock-read">
+        <p className="peck-focus-clock-time peck-count" aria-live="off">
+          {clockWords(clock.sitting)}
+        </p>
+        <p className="peck-focus-clock-total">{`this sitting · ${timeWords(clock.total)} on it in all`}</p>
+      </div>
+      {paused ? (
+        <button type="button" className="peck-focus-clock-button peck-focus-clock-resume" onClick={onResume}>
+          Resume
+        </button>
+      ) : (
+        <button type="button" className="peck-focus-clock-button" aria-label="Pause" onClick={onPause}>
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path d="M6 3.5v13M14 3.5v13" fill="none" stroke="currentColor" strokeWidth="3.25" strokeLinecap="round" />
+          </svg>
+        </button>
       )}
     </section>
   );
@@ -139,7 +173,7 @@ export function Ways({ actions }: { actions: readonly TodoAction[] }) {
             className="peck-focus-way"
             disabled={action.disabledWhy !== undefined}
             aria-describedby={action.disabledWhy !== undefined ? `peck-focus-why-${action.id}` : undefined}
-            onClick={action.run}
+            onClick={(event) => action.run(event.currentTarget)}
           >
             {action.label}
           </button>
@@ -232,6 +266,12 @@ export interface FocusBodyProps {
   onNext: () => void;
   /** The menu at the bar's right: `FocusScreen` passes its own. Nothing is drawn there without one. */
   menu?: ReactNode;
+  /** What the clock card reads; null where the clock is not known or the todo is closed, and no card is drawn. */
+  clock?: Clock | null;
+  /** Whether the clock is paused, so the card offers Resume in place of Pause. */
+  paused?: boolean;
+  onPause?: () => void;
+  onResume?: () => void;
 }
 
 /**
@@ -240,7 +280,7 @@ export interface FocusBodyProps {
  * the box to say what moved now, the row of ways out, and at the foot Done and Not now. Pure, given what
  * `FocusScreen` has resolved, so it draws the same with no signal.
  */
-export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClose, position, next, closedWhy, onDone, onNotNow, onNext, menu }: FocusBodyProps) {
+export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClose, position, next, closedWhy, onDone, onNotNow, onNext, menu, clock = null, paused = false, onPause = () => {}, onResume = () => {} }: FocusBodyProps) {
   const closed = closedWords(todo);
   const quote = todo.source?.quote ?? null;
 
@@ -262,6 +302,7 @@ export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClo
           </p>
         )}
         {quote && <blockquote className="peck-focus-quote">{`“${quote}”`}</blockquote>}
+        {clock && <ClockCard clock={clock} paused={paused} onPause={onPause} onResume={onResume} />}
         <Progress todo={todo} now={now} />
         <NoteBar note={note} onChange={onNoteChange} onLog={onLog} />
         <Ways actions={actions} />
@@ -380,15 +421,68 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     replace(listPath(list));
   }
 
-  const actions = useTodoActions({ todo, list, closing });
+  const handOff = useHandOff({ full, todo, ownerName: owner?.name });
+  const actions = useTodoActions({ todo, list, closing, canHandOff: handOff.canHandOff, onHandOff: handOff.start });
   // On the bare address, the first thing done to the top todo holds it where it is.
   const heldActions = actions.map((action) => ({
     ...action,
-    run: () => {
+    run: (opener?: HTMLElement | null) => {
       if (todoRef === undefined && todo) setHeld(todo.key);
-      action.run();
+      action.run(opener);
     },
   }));
+
+  // The clock. Paused is this screen's own state, and counts only for the todo it was set on, so Next to another todo is never paused.
+  // It also ends the moment a stretch runs on the todo again: Resume leaves it set until the stretch is read back, so the card never blinks out.
+  const open = useStretch();
+  const [paused, setPaused] = useState<{ todo: string; banked: number } | null>(null);
+  const shownList = state.kind === 'found' ? state.list : undefined;
+  const mine = todo ? stretchOn(open, shownList, todo.key) : undefined;
+  const pausedHere = todo !== undefined && paused?.todo === todo.key && !mine ? paused : null;
+  // What the effect below reads when it runs: not what it depends on, since a Resume opens the stretch itself with what it banked.
+  const latest = useRef({ paused: pausedHere !== null, list: shownList });
+  latest.current = { paused: pausedHere !== null, list: shownList };
+  const at = useSecond(todo?.state === 'open' && mine !== undefined);
+  const clock: Clock | null =
+    todo && todo.state === 'open' && (mine || pausedHere)
+      ? readClock({ stretch: mine, banked: mine ? mine.banked : (pausedHere?.banked ?? 0), counted: todo.countedSeconds ?? 0, at })
+      : null;
+
+  // Focus open on an open todo starts a stretch of time; on a todo that is not open it ends the one on it, at the time it closed. A todo
+  // this phone does not hold, or the phone holding another person's lists, throws: no clock is drawn and the screen still works.
+  useEffect(() => {
+    if (!todo) return;
+    if (todo.state === 'open') {
+      if (!latest.current.paused) void keep.openStretch(list, todo.key, 0).catch(() => {});
+      return;
+    }
+    void (async () => {
+      // Only a stretch on this todo: one left on another is ended when focus opens on an open todo.
+      if (!stretchOn(await keep.stretch(), latest.current.list, todo.key)) return;
+      await keep.endStretch({ closedAt: todo.closedAt });
+    })().catch(() => {});
+    // Only the key and state matter: `todo` is a fresh object, and the rest is read through `latest`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, todo?.key, todo?.state]);
+
+  /** Ends the stretch where focus is left or moved on from. Leaving the app does not: only the ways out do. */
+  const endStretch = () => void keep.endStretch().catch(() => {});
+
+  async function pause() {
+    if (!todo) return;
+    const key = todo.key;
+    try {
+      setPaused({ todo: key, banked: await keep.pauseStretch() });
+    } catch {
+      // Nothing was ended, so nothing is paused.
+    }
+  }
+
+  function resume() {
+    if (!todo || !pausedHere) return;
+    const { banked } = pausedHere;
+    void keep.openStretch(list, todo.key, banked).catch(() => {});
+  }
 
   // The key arriving changes the address alone: this screen keeps reading `todoRef`, which still resolves it.
   useEffect(() => {
@@ -430,6 +524,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     );
   }
 
+  const offer = closing.offer ?? handOff.offer;
+
   return root(
     <>
       <FocusBody
@@ -444,24 +540,56 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
           void keep.change({ kind: 'comment', todo: todo.key, body });
           setNote('');
         }}
-        onClose={() => goBack(todoRef !== undefined ? todoPath(list, todo.key) : listPath(list))}
+        onClose={() => {
+          endStretch();
+          goBack(todoRef !== undefined ? todoPath(list, todo.key) : listPath(list));
+        }}
         position={position}
         next={next?.title ?? null}
         closedWhy={owner ? closedSentence(todo, owner.name) : null}
         onDone={() =>
           closing.tick(todo.key, () => {
+            endStretch();
             setDoneInFocus((count) => count + 1);
             moveOn(next, doneInFocus + 1);
           })
         }
         onNotNow={() => {
           setPassed((set) => new Set(set).add(todo.key));
+          endStretch();
           moveOn(next, doneInFocus);
         }}
-        onNext={() => moveOn(next, doneInFocus)}
+        onNext={() => {
+          endStretch();
+          moveOn(next, doneInFocus);
+        }}
         menu={menu}
+        clock={clock}
+        paused={pausedHere !== null}
+        onPause={() => void pause()}
+        onResume={resume}
       />
-      <UndoBar what={closing.offer?.what} title={closing.offer?.title ?? null} withFoot onUndo={closing.undo} />
+      <UndoBar
+        what={offer?.what}
+        title={offer?.title ?? null}
+        withFoot
+        onUndo={() => {
+          if (closing.offer) return closing.undo();
+          // Focus had already moved on: go back to the todo that was handed off.
+          const key = handOff.undo();
+          if (key) replace(focusPath(list, key));
+        }}
+      />
+      {handOff.sheet && (
+        <HandOffSheet
+          {...handOff.sheet}
+          onHandOff={(personId, note) => {
+            handOff.sheet?.onHandOff(personId, note);
+            // The todo is no longer the person's, so it goes the way Not now goes.
+            moveOn(next, doneInFocus);
+          }}
+        />
+      )}
     </>,
   );
 }

@@ -22,7 +22,7 @@ public static class ListFullRead
         Guid? AssigneePersonId, Guid? AssigneeApiKeyId, Guid? GivenByPersonId, Guid? GivenByApiKeyId,
         DateTimeOffset? GivenAt, long? GivenCommentId, string? AskedByName, Guid? AskedByPersonId,
         string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName,
-        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket);
+        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket, string Description);
 
     /// <summary>What one person has counted on one todo, and in how many stretches. A stretch writes no event and no <c>UpdatedAt</c>, so the mark is built from these.</summary>
     private sealed record TimeRow(long TodoId, Guid PersonId, long CountedSeconds, int Stretches);
@@ -36,10 +36,11 @@ public static class ListFullRead
 
     /// <summary>The list's members whose person still exists, as the body and <see cref="ListHeard"/> both read them.</summary>
     internal static async Task<List<ProjectMemberDto>> ReadMembersAsync(
-        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, CancellationToken ct)
+        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, CancellationToken ct,
+        IReadOnlyDictionary<Guid, ListAgent>? agentsRead = null)
     {
         var memberRows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == list.Id).ToListAsync(ct);
-        var agentOf = await agents.AgentsOfAsync(list.Id, ct);
+        var agentOf = agentsRead ?? await agents.AgentsOfAsync(list.Id, ct);
         var members = new List<ProjectMemberDto>(memberRows.Count);
         foreach (var row in memberRows)
         {
@@ -53,7 +54,11 @@ public static class ListFullRead
     public static async Task<ListFullDto> ReadAsync(
         HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, DateTimeOffset now, CancellationToken ct)
     {
-        var members = await ReadMembersAsync(db, actors, agents, list, ct);
+        // The list's agents, read once: the members read prints their names, and a todo held by a key reads
+        // as nobody's unless the key is one of them.
+        var agentsRead = await agents.AgentsOfAsync(list.Id, ct);
+        var reachingKeys = agentsRead.Values.Select(a => a.KeyId).ToHashSet();
+        var members = await ReadMembersAsync(db, actors, agents, list, ct, agentsRead);
 
         var me = await actors.MeAsync(ct);
         long? anchor = me is { Kind: ActorKind.Person }
@@ -153,6 +158,7 @@ public static class ListFullRead
             }
 
             var tickets = namedByTodo.GetValueOrDefault(row.Id, []).Select(n => n.Dto).ToList();
+            var assignee = await IssueProjection.ToTodoAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, reachingKeys, ct);
 
             var ownComments = commentsByIssue.GetValueOrDefault(row.Id, []);
             var ownEvents = eventsByIssue.GetValueOrDefault(row.Id, []);
@@ -166,7 +172,7 @@ public static class ListFullRead
                 askedBy,
                 row.SourceKind is { } sourceKind ? new SourceDto(sourceKind, row.SourceQuote, row.SourceLink, row.SourceName) : null,
                 IssueMoment.Format(row.DueAt, row.DueAtHasTime),
-                await IssueProjection.ToAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, ct),
+                assignee,
                 row.CreatedAt,
                 row.ClosedAt,
                 tickets,
@@ -179,9 +185,10 @@ public static class ListFullRead
                 ownTime.Sum(t => t.CountedSeconds),
                 TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))),
                 await IssueProjection.ToGivenAsync(
-                    actors, row.AssigneePersonId is not null || row.AssigneeApiKeyId is not null,
+                    actors, assignee is not null,
                     row.GivenByPersonId, row.GivenByApiKeyId, row.GivenAt, row.GivenCommentId, ct),
-                row.NeedsTicket);
+                row.NeedsTicket,
+                row.Description);
         }
 
         var openDtos = new List<TodoFullDto>(open.Count);
@@ -302,7 +309,7 @@ public static class ListFullRead
             i.Id, i.Number, i.Title, i.InboxAt, i.DueAt, i.DueAtHasTime,
             i.AssigneePersonId, i.AssigneeApiKeyId, i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId,
             i.AskedByName, i.AskedByPersonId,
-            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket));
+            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket, i.Description));
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
@@ -336,6 +343,9 @@ public static class ListFullRead
         // A stretch writes no event and does not touch a todo's UpdatedAt, so without its own line a new total would be answered 304
         // and the phone would keep the one from before. Seconds and count both: a stretch only ever adds to either.
         text.Append('\n').AppendJoin(',', time.OrderBy(t => t.TodoId).ThenBy(t => t.PersonId).Select(t => $"{t.TodoId}|{t.PersonId}|{t.CountedSeconds}|{t.Stretches}"));
+        // Always written: a todo's notes are in the body now, so a phone that held the list before they were sent reads a new mark
+        // once and fetches them. A later edit of the notes moves the todo's UpdatedAt, which is already above.
+        text.Append("\ndescription");
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
