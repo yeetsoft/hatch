@@ -3,6 +3,8 @@ import { keep, type ShownTodo } from '../keep';
 import type { ClashField, EditInput } from '../keep/changes';
 import type { ListMember, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
+import { givenWords } from '../lib/givenWords';
+import { useHandOff } from '../lib/useHandOff';
 import { isOverdue } from '../lib/overdue';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
@@ -24,6 +26,7 @@ import { useStanding } from '../lib/useStanding';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
+import { HandOffSheet } from './HandOffSheet';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
 import { NeedsTicketField } from './NeedsTicketField';
@@ -260,6 +263,7 @@ export function TodoBody({
   const closed = closedWords(todo);
   const overdue = isOverdue(todo.dueAt, todo.state, now);
   const row = { needsYou, names };
+  const given = givenWords(todo);
   const dropped = todo.state === 'dropped';
 
   return (
@@ -312,8 +316,9 @@ export function TodoBody({
         <FieldRow label="Needs a ticket" {...row}>
           <NeedsTicketField needsTicket={todo.needsTicket === true} onSave={(to) => onEdit({ needsTicket: { to } })} />
         </FieldRow>
-        <FieldRow label="Who does it" {...row}>
+        <FieldRow label="Who does it" field="assignee" {...row}>
           <WhoDoesItField assignee={todo.assignee} members={members} ownerName={ownerName} onSave={onAssign} />
+          {given && <p className="peck-todo-given">{given.line}</p>}
         </FieldRow>
         {timeOf(todo).total > 0 && (
           <FieldRow label="Time" {...row}>
@@ -363,7 +368,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   const [waitOpen, setWaitOpen] = useState(false);
   useKeyboardInset();
   // Always the key, never `todoRef`: a todo made here has its make's id for a key until Hatch answers, and a change on it is laid over the copy under that id.
-  const closing = useClosing(state.kind === 'found' ? state.list.full : null);
+  const full = state.kind === 'found' ? state.list.full : undefined;
+  const closing = useClosing(full);
 
   useEffect(() => {
     let live = true;
@@ -376,7 +382,15 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   }, []);
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
-  const actions = useTodoActions({ todo, list, closing, waitOnIt: () => setWaitOpen(true) });
+  const handOff = useHandOff({ full, todo, ownerName });
+  const actions = useTodoActions({
+    todo,
+    list,
+    closing,
+    waitOnIt: () => setWaitOpen(true),
+    canHandOff: handOff.canHandOff,
+    onHandOff: handOff.start,
+  });
 
   // A change made before the key arrived names the id of the make, so a clash over it may name either.
   const names = todo ? [...new Set([todo.key, todoRef])] : [];
@@ -405,7 +419,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   if (!todo) return null; // Still loading: ListScreen draws the same way while it waits.
 
-  const full = state.kind === 'found' ? state.list.full : undefined;
+  const offer = closing.offer ?? handOff.offer;
 
   return (
     <>
@@ -448,7 +462,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
           }}
         />
       )}
-      <UndoBar onPage what={closing.offer?.what} title={closing.offer?.title ?? null} onUndo={closing.undo} />
+      <UndoBar onPage what={offer?.what} title={offer?.title ?? null} onUndo={closing.offer ? closing.undo : handOff.undo} />
+      {handOff.sheet && <HandOffSheet {...handOff.sheet} />}
     </>
   );
 }

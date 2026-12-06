@@ -84,7 +84,8 @@ orange `+` beside it. It is always there once the list is on the phone, and
 it sits above the keyboard when the keyboard is up.
 
 Type a line and press **Enter**, or press the `+`. The line becomes one new
-todo: the line is its title, it lands in the list's inbox, and it is yours.
+todo: the line is its title, it lands in the list's inbox, and it is yours,
+unless a mark in the line says otherwise (below).
 Its where-it-came-from is set to **other**. The inbox banner's count goes
 up at once, from the phone's own copy, so it works with no signal; with
 signal the queue sends it, and the todo takes its key when Hatch answers.
@@ -98,6 +99,43 @@ place of that word, with the line keeping its focus. After `>` and `→` only
 the list's members are offered. A name is remembered from the first use: one
 typed on a todo is offered back from the next line on, even before the phone
 has signal to send it, and nothing asks whether to add it.
+
+#### Marks in a line
+
+Marks in the line set the todo's fields, and come out of the title. A mark
+counts only at the start of a word, so `Send it!`, `#123` and `a@b` stay as
+typed. The spaces close up where a mark was.
+
+| Mark | Example line | What it makes |
+| --- | --- | --- |
+| `@name` | `@dana send the deck` | Titled "send the deck", asked by Dana. Where the name is a member's, their login goes behind it; otherwise it is set as typed. |
+| `>name` or `→name` | `>sam water the beds` | Titled "water the beds", given to Sam. Only a member can do a todo: `>pat` with no member Pat stays in the title and sets nothing. Given to someone else, it is out of your line. |
+| `!` on its own | `call the vet !` | Titled "call the vet", placed in today, at the end of it. `Send it!` keeps its exclamation mark. |
+| `#` on its own | `fix the gate #` | Titled "fix the gate", needing a ticket. `#123` is text. |
+| `^when` | `pay rent ^fri` | Titled "pay rent", due the next Friday, today counted. |
+
+`^when` reads `^today`, `^tomorrow`, a day's name in full or three letters
+(`^fri`, `^friday`), a day and month either way round (`^12 dec`,
+`^dec 12`: the next such date, this year or next), and a date as
+`^2026-12-12`. A `^` it cannot read, such as `^31 feb`, stays in the title as
+typed. If a mark is repeated, the last one wins.
+
+A name after `@`, `>` or `→` is one word, unless the words that follow begin
+a name the list knows, in which case the whole name is taken: `@dana smith`
+takes both words where Dana Smith is known, and only `dana` where she is not.
+A line that is marks alone has no title and makes nothing.
+
+While the field has focus a legend of the marks sits above it, in the mono
+label face: `@ who asked → who does it ! today # ticket ^ due`. As you type,
+each field the line sets shows as a chip under the field: the asker with
+their colour, `→ Sam`, `! today`, `# ticket`, `^ Fri`. The chips wrap
+rather than scroll. The todo's row then shows the same: who asked, `Sam has
+it`, `# ticket` and `^ Fri`.
+
+With `!` the todo is queued as one `make` carrying every field, followed by
+the two changes that place it just under the last todo of today and move
+today's line under it. Without `!` it goes to the inbox. A todo given to
+someone else with `>` is not placed, though the `! today` chip shows.
 
 A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
@@ -130,6 +168,12 @@ and reachable by keyboard:
   becomes theirs, stays unplaced, and leaves your inbox for theirs. Not
   offered in a list with nobody else in it.
 - **Drop** marks it dropped, no question asked.
+
+A todo somebody gave you says so under its age: **From {name}**, and the day.
+Where they sent a note with it, the note is set under that as a quote, in plain
+text. A todo given from Sort, or handed over at capture, says who it came from
+the same way, with no note. The todo is not placed: it waits in your inbox for
+you to say where it goes.
 
 Each choice is sent through the same queue as any other change in Peck, so
 Sort works the same with no signal. It waits a few seconds before it is
@@ -436,6 +480,8 @@ keyboard.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
+- **Hand off**, for an open todo in a list with somebody else in it. See
+  [Hand off](#hand-off) below.
 
 A dropped todo's egg is off, and a screen reader says "Dropped: use Reopen in
 the menu": Reopen is the one way back. Choosing something in the sheet shuts
@@ -482,6 +528,47 @@ not in, says so in a sentence and links back to your lists.
 
 **Focus**, beside the egg, opens [Focus on that todo](#focus-on-one-todo).
 
+### Hand off
+
+**Hand off** gives an open todo to somebody else on the list. It is in **More**
+on the todo's page, after **Copy link**, and in the row of ways out in
+[Focus](#focus-on-one-todo). It opens a sheet titled **Hand off**.
+
+- **Who it can go to.** Under **Hand off to** are the list's other people, each
+  with an avatar and a name, as radio buttons. Never a key, and never nobody:
+  to give a todo to nobody, use **Who does it** on the page. In a list with
+  nobody else in it, **Hand off** is not offered at all, and nor is it for a
+  todo that is done or dropped.
+- **The note.** A box called **Note**, which you can leave empty. A note is a
+  comment on the todo, so it shows in Talk, and the person it goes to reads it in
+  Sort. Spaces round it are cut off, and a note of nothing is not sent.
+- **Hand off** is off until somebody is picked.
+
+Pressing it shuts the sheet and the todo shows at once as theirs, from what the
+phone keeps. For five seconds a bar says "Handed to " and the person's name, and
+the title, with **Undo**. The hand-off waits on the phone that long, so **Undo**
+sends nothing and the todo stays as it was. Leaving the page, or the page going
+into the background, sends it at once.
+
+From a todo's page you stay on the page. **Who does it** now names the person,
+and under it says **From** your name and the day. The note is in Talk. From
+[Focus](#focus-on-one-todo), the next todo above the line opens, as it does after
+**Not now**; **Undo** goes back to the one you handed off.
+
+The todo lands in the other person's inbox, unplaced, for them to place. Sort
+shows it with **From {name}**, the day, and your note as a quote.
+
+It works with no signal: the hand-off waits in the queue of changes, and the
+[strip](#the-strip-under-the-masthead) counts it. Where somebody else changed who
+has the todo in the meantime, **Who does it** says **Needs you** and the question
+asks which to keep; until you pick, nothing of the hand-off shows as sent. Keeping
+yours sends the note as well.
+
+The sheet works by keyboard, keeps the focus inside while it is open, and gives it
+back to the button you pressed when it shuts. Every control is at least 44 pixels
+tall and has a name a screen reader says. It holds at 390 pixels wide, in light
+and in dark, and in Focus's three looks.
+
 ## Focus on one todo
 
 Focus is one todo on a screen of its own, for when you are working on it. It has
@@ -515,8 +602,9 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, **Wait on it** for an open todo, and **Copy link**.
-A way out added to the list shows in both. The row takes no room where the
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Wait on it** for
+an open todo, **Copy link**, and **Hand off** where the list has somebody else in
+it. A way out added to the list shows in both. The row takes no room where the
 list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
 Focus stays on that todo, with a **Next** button, until you press it or leave.
 
@@ -534,6 +622,11 @@ address for the next todo's, so the history does not grow and **Close** still
 returns to where you came from. With no next, Focus closes to the list, and the
 list says in one line, at the top of the page, how many todos were done in Focus and how
 many are left above the line.
+
+**Hand off** opens the [hand-off sheet](#hand-off). Once you press its button the
+todo is the other person's, so Focus moves on to the next one, the same as after
+**Not now**, and with no next it closes to the list. A bar offers **Undo** for
+five seconds; it brings you back to the todo you handed off.
 
 On the right of the top is which one this is among today's, as **2 of 4 today**:
 the todos done today and the open ones above your line down to this one, over the
