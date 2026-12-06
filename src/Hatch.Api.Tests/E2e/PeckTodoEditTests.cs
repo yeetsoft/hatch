@@ -15,6 +15,12 @@ namespace Hatch.Api.Tests.E2e;
 /// Seeded through the API, as <see cref="PeckTodoPageTests"/> does. Chromium
 /// on the <see cref="DeviceProfile.IPhone14ProChromium"/> profile; the wall is
 /// off, so the person is the one at the machine.
+/// <para>
+/// HA-3128's acceptance is the second case: the same page ticks, drops and
+/// reopens the todo. The parent story asks for one case that does fields and
+/// closing together; two cases in the one class cover the same ground and keep
+/// each under its own time budget, so the summary of the second says so.
+/// </para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTodoEditTests(ITestOutputHelper output)
@@ -23,6 +29,11 @@ public class PeckTodoEditTests(ITestOutputHelper output)
 
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    /// <summary>The closing case makes a dozen round trips to Hatch and measures four layouts, so it gets a longer budget than the fields case.</summary>
+    private const int CloseCaseBudgetSeconds = 270;
+
+    private const int CloseCaseTimeoutMs = (CloseCaseBudgetSeconds + 10) * 1000;
 
     private const string ListKey = "PECK";
 
@@ -99,6 +110,25 @@ public class PeckTodoEditTests(ITestOutputHelper output)
           const dialog = document.querySelector('dialog[open]');
           const box = dialog?.getBoundingClientRect();
           return { scroll: root.scrollWidth, client: root.clientWidth, dialogRight: box ? box.right : null };
+        }
+        """;
+
+    /// <summary>Runs in the page: where the Undo bar and the comment bar stand, and whether anything is wider than the window.</summary>
+    private const string UndoFitScript = """
+        () => {
+          const undo = document.querySelector('.peck-undo')?.getBoundingClientRect();
+          const bar = document.querySelector('.peck-comment-bar')?.getBoundingClientRect();
+          const root = document.scrollingElement;
+          return {
+            undoTop: undo ? undo.top : null,
+            undoBottom: undo ? undo.bottom : null,
+            undoRight: undo ? undo.right : null,
+            barTop: bar ? bar.top : null,
+            barHeight: bar ? bar.height : null,
+            height: window.innerHeight,
+            scroll: root.scrollWidth,
+            client: root.clientWidth,
+          };
         }
         """;
 
@@ -264,6 +294,151 @@ public class PeckTodoEditTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    private const string Egg = "button[role=\"checkbox\"].peck-tick--large";
+
+    private const string UndoText = ".peck-undo-region .peck-undo-text";
+
+    [SkippableFact(Timeout = CloseCaseTimeoutMs)]
+    public async Task Peck_TicksDropsAndReopensATodoOnItsPage_AndTheUndoBarClearsTheCommentBar()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckTodoClose");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CloseCaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+            Assert.True(
+                File.Exists(E2eHarness.PeckBundleIndex()),
+                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new[] { ListKey, Title });
+            output.WriteLine($"seeded: {seeded}");
+            Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201, seeded.ToString()));
+            var key = seeded.GetProperty("key").GetString()!;
+
+            await deadline.BoundAsync(
+                "waiting for the worker",
+                () => harness.Page!.EvaluateAsync("() => navigator.serviceWorker.ready.then(() => true)"));
+            await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+            await deadline.BoundAsync("opening the todo", () => harness.Page!.GotoAsync($"/peck/lists/{ListKey}/todos/{key}"));
+            await harness.WaitForVisibleAsync(deadline, ".peck-title-button");
+
+            var page = harness.Page!;
+
+            // Every control on the page has a name, and a tap area at least 44px tall.
+            Assert.Equal("Done: " + Title, await page.Locator(Egg).GetAttributeAsync("aria-label"));
+            Assert.Equal("false", await page.Locator(Egg).GetAttributeAsync("aria-checked"));
+            foreach (var selector in new[] { Egg, ".peck-todo-more", ".peck-todo-back" })
+            {
+                var box = await deadline.BoundAsync($"measuring {selector}", () => page.Locator(selector).BoundingBoxAsync());
+                Assert.True(box is { Height: >= 44, Width: >= 44 }, $"{selector} is {box?.Width}x{box?.Height}, under 44px");
+            }
+
+            // The egg ticks it done: the page says so, the bar offers Undo, and Hatch has it.
+            await harness.ClickAsync(deadline, Egg);
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-closed:has-text(\"Done\")");
+            await harness.WaitForVisibleAsync(deadline, $"{UndoText}:text-is(\"Done: {Title}\")");
+            await WaitForHatchAsync(harness, deadline, key, "the tick", issue => issue.GetProperty("state").GetString() == "done");
+            Assert.Equal("true", await page.Locator(Egg).GetAttributeAsync("aria-checked"));
+
+            // Unticked, it is open again.
+            await harness.ClickAsync(deadline, Egg);
+            await harness.WaitForHiddenAsync(deadline, ".peck-todo-closed");
+            await WaitForHatchAsync(harness, deadline, key, "the untick", issue => issue.GetProperty("state").GetString() == "open");
+
+            // Drop, from the menu: nothing is asked, the page says Dropped at once, and Undo is offered.
+            await DropFromMenuAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-closed:has-text(\"Dropped\")");
+            await harness.WaitForVisibleAsync(deadline, $"{UndoText}:text-is(\"Dropped: {Title}\")");
+            Assert.Equal("More", await deadline.BoundAsync("reading where the focus went", () => page.EvaluateAsync<string>(FocusedLabelScript)));
+            await WaitForHatchAsync(harness, deadline, key, "the drop", issue => issue.GetProperty("state").GetString() == "dropped");
+
+            // A dropped todo's egg is off, and says what to use.
+            Assert.True(await page.Locator(Egg).IsDisabledAsync());
+            Assert.Equal("Dropped: use Reopen in the menu", await page.Locator(Egg).GetAttributeAsync("aria-label"));
+
+            // Undo puts it back.
+            await harness.ClickAsync(deadline, ".peck-undo-button");
+            await harness.WaitForHiddenAsync(deadline, ".peck-todo-closed");
+            await WaitForHatchAsync(harness, deadline, key, "the undo", issue => issue.GetProperty("state").GetString() == "open");
+
+            // Dropped again, then reopened from the menu, which offers Reopen and no Drop for it.
+            await DropFromMenuAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-closed:has-text(\"Dropped\")");
+            await WaitForHatchAsync(harness, deadline, key, "the second drop", issue => issue.GetProperty("state").GetString() == "dropped");
+            await harness.ClickAsync(deadline, ".peck-todo-more");
+            await harness.WaitForVisibleAsync(deadline, "dialog[open] .peck-sheet-choice:text-is(\"Reopen\")");
+            Assert.Equal(0, await page.Locator("dialog[open] .peck-sheet-choice:text-is(\"Drop\")").CountAsync());
+            await harness.ClickAsync(deadline, "dialog[open] .peck-sheet-choice:text-is(\"Reopen\")");
+            await harness.WaitForHiddenAsync(deadline, "dialog[open]");
+            await harness.WaitForHiddenAsync(deadline, ".peck-todo-closed");
+            Assert.Equal("More", await deadline.BoundAsync("reading where the focus went", () => page.EvaluateAsync<string>(FocusedLabelScript)));
+            await WaitForHatchAsync(harness, deadline, key, "the reopen", issue => issue.GetProperty("state").GetString() == "open");
+
+            // At 390px, light and dark, with the viewport cut down as a keyboard cuts it and a three-line comment typed,
+            // the Undo bar stands clear of the comment bar and nothing scrolls sideways.
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await deadline.BoundAsync("typing a three-line draft", () => page.GetByLabel("Comment", new() { Exact = true }).FillAsync("one\ntwo\nthree"));
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                await deadline.BoundAsync($"emulating {scheme}", () => page.EmulateMediaAsync(new() { ColorScheme = scheme }));
+                foreach (var height in new[] { 844, 420 })
+                {
+                    await harness.SetViewportAsync(deadline, 390, height);
+                    await harness.ClickAsync(deadline, Egg);
+                    await harness.WaitForVisibleAsync(deadline, ".peck-undo-button");
+                    var read = await deadline.BoundAsync("measuring the Undo bar", () => page.EvaluateAsync<JsonElement>(UndoFitScript));
+                    var when = $"{scheme}, 390x{height}";
+                    output.WriteLine($"undo {when}: {read}");
+                    Assert.True(read.GetProperty("undoBottom").GetDouble() <= read.GetProperty("barTop").GetDouble() + 0.5, $"the Undo bar is under the comment bar, {when}: {read}");
+                    Assert.True(read.GetProperty("undoTop").GetDouble() >= 0, $"the Undo bar is off the top, {when}: {read}");
+                    Assert.True(read.GetProperty("undoRight").GetDouble() <= read.GetProperty("client").GetInt32() + 0.5, $"the Undo bar is wider than the window, {when}: {read}");
+                    Assert.True(read.GetProperty("scroll").GetInt32() <= read.GetProperty("client").GetInt32(), $"the page scrolls sideways, {when}: {read}");
+                    output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-todo-close-{scheme.ToString().ToLowerInvariant()}-{height}")}");
+                    await harness.ClickAsync(deadline, ".peck-undo-button");
+                    await harness.WaitForHiddenAsync(deadline, ".peck-todo-closed");
+                }
+            }
+            await deadline.BoundAsync("emulating light", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+            await WaitForHatchAsync(harness, deadline, key, "every tick and undo made at 390px", issue => issue.GetProperty("state").GetString() == "open");
+
+            // With no signal all of it works, and waits for the signal.
+            await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+            await DropFromMenuAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-closed:has-text(\"Dropped\")");
+            await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+            await WaitForHatchAsync(harness, deadline, key, "the drop made offline", issue => issue.GetProperty("state").GetString() == "dropped");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Opens the menu, chooses Drop, and waits for the sheet to shut.</summary>
+    private static async Task DropFromMenuAsync(E2eHarness harness, Deadline deadline)
+    {
+        await harness.ClickAsync(deadline, ".peck-todo-more");
+        await harness.WaitForVisibleAsync(deadline, "dialog[open] .peck-sheet-choice:text-is(\"Drop\")");
+        await harness.ClickAsync(deadline, "dialog[open] .peck-sheet-choice:text-is(\"Drop\")");
+        await harness.WaitForHiddenAsync(deadline, "dialog[open]");
     }
 
     /// <summary>Waits for Hatch's own reading of <paramref name="key"/> to satisfy <paramref name="ready"/>.</summary>

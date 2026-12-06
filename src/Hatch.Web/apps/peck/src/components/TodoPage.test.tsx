@@ -36,6 +36,7 @@ const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<type
   renderToStaticMarkup(
     <TodoBody
       todo={todo(overrides)}
+      list="TODO"
       listName="Chores"
       members={[
         { personId: 'p1', name: 'Mary', role: 'owner' },
@@ -50,6 +51,9 @@ const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<type
       onSend={() => {}}
       onEdit={() => {}}
       onAssign={() => {}}
+      onTick={() => {}}
+      onDrop={() => {}}
+      onReopen={() => {}}
       onBack={() => {}}
       {...extra}
     />,
@@ -206,6 +210,50 @@ describe('<TodoBody> In Hatch', () => {
 
     expect(body({ tickets: [ticket] }, { asOf, noSignal: true })).toContain('as of');
     expect(body({ tickets: [ticket] }, { asOf, noSignal: false })).not.toContain('as of');
+  });
+});
+
+describe('<TodoBody> closing', () => {
+  const egg = (markup: string) => markup.match(/<button[^>]*role="checkbox"[^>]*>/)?.[0] ?? '';
+
+  it('draws the egg as the row’s checkbox, large, empty for an open todo', () => {
+    expect(egg(body())).toContain('aria-checked="false"');
+    expect(egg(body())).toContain('aria-label="Done: Buy seed"');
+    expect(egg(body())).toContain('peck-tick--large');
+    expect(egg(body())).not.toContain('disabled');
+  });
+
+  it('draws it ticked for a done todo, still on, to untick', () => {
+    const done = body({ state: 'done', closedAt: '2026-12-05T10:00:00Z' });
+
+    expect(egg(done)).toContain('aria-checked="true"');
+    expect(egg(done)).not.toContain('disabled');
+  });
+
+  it('turns the egg off for a dropped todo and says what to use instead', () => {
+    const dropped = egg(body({ state: 'dropped' }));
+
+    expect(dropped).toContain('disabled=""');
+    expect(dropped).toContain('aria-label="Dropped: use Reopen in the menu"');
+    expect(dropped).toContain('aria-checked="false"');
+  });
+
+  it('gives the top bar a More button that opens a dialog', () => {
+    expect(body()).toMatch(/<button[^>]*class="peck-todo-more"[^>]*aria-label="More"[^>]*aria-haspopup="dialog"[^>]*aria-expanded="false"/);
+  });
+
+  it('says it is dropped at once, for a todo dropped here, from the time it was dropped', () => {
+    const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true });
+
+    expect(markup).toContain('Dropped 5 Dec 2026');
+  });
+
+  it('says Needs you beside the egg for a clash over its state, after the egg and before the title', () => {
+    const markup = body({}, { needsYou: new Set<ClashField>(['state']) });
+
+    expect(markup).toContain('Needs you: its state. Open');
+    expect(markup.indexOf('Needs you: its state')).toBeLessThan(markup.indexOf('peck-todo-title'));
+    expect(markup.indexOf('role="checkbox"')).toBeLessThan(markup.indexOf('Needs you: its state'));
   });
 });
 

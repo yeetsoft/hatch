@@ -12,6 +12,12 @@ describe('standing', () => {
     expect(standing(order, 'C')).toBe('3 of 4, before the line');
     expect(standing(order, 'D')).toBe('4 of 4, after the line');
   });
+
+  it('counts the rows above the line itself, for the line', () => {
+    expect(standing(order, LINE_ID)).toBe('3 todos above it');
+    expect(standing(['A', LINE_ID, 'B'], LINE_ID)).toBe('1 todo above it');
+    expect(standing([LINE_ID, 'A', 'B'], LINE_ID)).toBe('0 todos above it');
+  });
 });
 
 describe('movedTo', () => {
@@ -32,5 +38,13 @@ describe('announcementsFor', () => {
     expect(say.onDragOver!(event('C', 'D'))).toBe('Moved Wash up, 4 of 4, after the line.');
     expect(say.onDragEnd!(event('C', 'A'))).toBe('Dropped Wash up, 1 of 4, before the line.');
     expect(say.onDragCancel!(event('C', 'D'))).toBe('Put back Wash up, 3 of 4, before the line.');
+  });
+
+  it('names the line itself, never falling through to its id', () => {
+    expect(say.onDragStart!(event(LINE_ID))).toBe('Picked up Today’s line, 3 todos above it.');
+    expect(say.onDragOver!(event(LINE_ID, LINE_ID))).toBeUndefined();
+    expect(say.onDragOver!(event(LINE_ID, 'D'))).toBe('Moved Today’s line, 4 todos above it.');
+    expect(say.onDragEnd!(event(LINE_ID, 'A'))).toBe('Dropped Today’s line, 0 todos above it.');
+    expect(say.onDragCancel!(event(LINE_ID))).toBe('Put back Today’s line, 3 todos above it.');
   });
 });

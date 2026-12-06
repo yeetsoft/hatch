@@ -1,8 +1,5 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-// The subpath, never the `@hatch/ui` barrel: that one brings the board's
-// component styles with it.
-import { PECK_MARK_EGG, PECK_MARK_VIEWBOX } from '@hatch/ui/peckMark';
 import type { MouseEvent, ReactNode } from 'react';
 import type { ShownTodo } from '../keep';
 import { ageWords } from '../lib/ageWords';
@@ -13,32 +10,9 @@ import { ticketsOf } from '../lib/ticketLinks';
 import { closedBy } from '../lib/tick';
 import { go, rememberScroll } from '../lib/useRoute';
 import { Avatar } from './Avatar';
-import { PeckMark } from './PeckMark';
 import { SourceMark } from './SourceMark';
 import { TicketChip } from './TicketChips';
-
-/** The egg with nothing ticked on it yet: the row's own bullet, inside the checkbox. */
-function EmptyEgg() {
-  return (
-    <svg className="peck-row-egg" viewBox={PECK_MARK_VIEWBOX} width={12} height={14.4} aria-hidden="true" focusable="false">
-      <path d={PECK_MARK_EGG} fill="none" stroke="currentColor" strokeWidth={1.6} />
-    </svg>
-  );
-}
-
-/**
- * A todo's egg as a checkbox: empty to tick it off, the filled egg of Peck's
- * own mark where it is done. The button is the tap area, never smaller than
- * 44px square; the egg sits in its middle. Done is said by the checkbox and by
- * the struck-through title beside it, never by colour alone.
- */
-function Tick({ title, done, onToggle }: { title: string; done: boolean; onToggle?: () => void }) {
-  return (
-    <button type="button" role="checkbox" aria-checked={done} aria-label={`Done: ${title}`} className="peck-tick" onClick={onToggle}>
-      {done ? <PeckMark className="peck-row-egg peck-row-egg--done" size={14.4} /> : <EmptyEgg />}
-    </button>
-  );
-}
+import { Tick } from './Tick';
 
 /** Never the Slack mark's hash: a speech bubble, so the two are told apart. Decoration beside the count it sits next to. */
 function CommentsMark() {

@@ -32,13 +32,8 @@ export type Tick = {
   undo: ChangeInput[];
 };
 
-/**
- * The tick for the placed, open todo `key`, and the changes that undo it. The
- * neighbours and the line are read here, before the tick: closing a todo steps
- * a line under it up, and Undo puts the line back. Null for a todo that is not
- * open, or is not in the list.
- */
-export function tickChanges(full: Full, key: string): Tick | null {
+/** Closing the open todo `key` as `state`, and the changes that undo it: what `tickChanges` and `dropChanges` share. */
+function closing(full: Full, key: string, state: 'done' | 'dropped'): Tick | null {
   const placed = placedOpen(full);
   const at = placed.findIndex((todo) => todo.key === key);
   const todo = full.open.find((one) => one.key === key);
@@ -54,17 +49,29 @@ export function tickChanges(full: Full, key: string): Tick | null {
   if (at >= 0 && above === undefined && below === undefined) undo.push({ kind: 'place', todo: key, above: [], below: [] });
   if (full.todayAfterKey === key) undo.push({ kind: 'today', list: full.key, after: key });
 
-  return { done: { kind: 'state', todo: key, state: 'done' }, undo };
+  return { done: { kind: 'state', todo: key, state }, undo };
 }
 
 /**
- * The changes that take a tick back later, for the done todo `key`: it is open
- * again at the top of Before the line, since a todo reopened is one that was
- * not finished, so it is today's. Null for a todo that is not done.
+ * The tick for the placed, open todo `key`, and the changes that undo it. The
+ * neighbours and the line are read here, before the tick: closing a todo steps
+ * a line under it up, and Undo puts the line back. Null for a todo that is not
+ * open, or is not in the list.
+ */
+export const tickChanges = (full: Full, key: string): Tick | null => closing(full, key, 'done');
+
+/** The same for dropping the open todo `key`: `done` is the drop, and `undo` puts it back where it stood, line and all. */
+export const dropChanges = (full: Full, key: string): Tick | null => closing(full, key, 'dropped');
+
+/**
+ * The changes that take a tick or a drop back later, for the done or dropped
+ * todo `key`: it is open again at the top of Before the line, since a todo
+ * reopened is one that was not finished, so it is today's. Null for a todo
+ * that is open, or not in the list.
  */
 export function reopenChanges(full: Full, key: string): ChangeInput[] | null {
   const todo = full.closed.find((one) => one.key === key);
-  if (!todo || todo.state !== 'done') return null;
+  if (!todo || todo.state === 'open') return null;
 
   const first = placedOpen(full)[0];
   const changes: ChangeInput[] = [{ kind: 'state', todo: key, state: 'open', ...(first ? { beforeKey: first.key } : {}) }];

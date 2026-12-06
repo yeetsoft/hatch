@@ -55,8 +55,8 @@ sections, **Before the line** and **Next**, each labelled with its count. A
 todo in the inbox, one done and one dropped are never rows: only a placed,
 open todo is. Between the sections is a dashed rule in the accent colour,
 reading **Today's line** - under the todo your line sits under, or at the top
-where it has none. Rows drag, the line does not yet (HA-3026): see
-[Rank a todo](#rank-a-todo).
+where it has none. The line drags the same way a row does: see
+[Drag the line](#drag-the-line).
 
 A row shows the egg, which is a checkbox (see [Tick a todo off](#tick-a-todo-off)), the title, who asked (an avatar and their name,
 where somebody is named), a mark for where the ask came from - a meeting,
@@ -111,6 +111,9 @@ bar.
 A tick is a change like any other: it is kept on the phone and sent when there
 is signal, so it works with none. The done time Hatch records is the moment you
 ticked, not the moment the tick arrived.
+
+The egg on [a todo's own page](#a-todos-page) is the same checkbox, and ticks
+and offers Undo the same way.
 
 Done todos go to a fold at the foot of the list, **Done today**. Shut, it shows
 how many. Open, it lists the todos done since midnight on your phone's own
@@ -219,6 +222,17 @@ changes](#what-peck-keeps-of-your-changes)). A move is said by the todos the
 row now sits between, never by a number, so it lands where you put it among the
 todos still there, and never clashes with somebody else's.
 
+### Drag the line
+
+Today's line drags by the same finger, mouse and keyboard gestures as a row
+(see above). A drop writes only the line - never a todo - through the same
+queue as everything else, and it can stand above every row, so nothing is
+today, or below every row, so everything is.
+
+It never clashes: the line is yours alone, so dragging it never asks you
+anything, even where you moved it from another phone a moment before. The
+last move, from whichever phone, is the one Hatch keeps.
+
 ### Focus
 
 The masthead also carries **Focus**, which opens the page of the top todo above
@@ -237,7 +251,7 @@ arrives, the page shows it and the address changes to match, without losing
 your place.
 
 Under the bar - **Back**, the list's name and the todo's key, in IBM Plex
-Mono - are the egg and the title, then one row for each field. Every field
+Mono, and the **More** button - are the egg and the title, then one row for each field. Every field
 changes where it stands: tap it, change it, and the change shows at once.
 There is no **Save** button and no edit mode, and each save is one change to
 one field, kept on the phone and sent as the others are, so it works the same
@@ -287,6 +301,30 @@ A comment bar sits fixed at the foot of the page, above the on-screen
 keyboard. Sending a comment adds it to Talk at once, and through [the queue
 of changes](#what-peck-keeps-of-your-changes) like any other; an empty
 comment is never sent.
+
+The egg is the checkbox of a row, larger. Tap it to mark an open todo done, and
+tap a done todo's egg to open it again. For five seconds after a tick a bar says
+"Done: " and the title, with **Undo**, above the comment bar and the on-screen
+keyboard.
+
+**More** opens a sheet titled **This todo**. It holds:
+
+- **Drop**, for an open todo. Peck asks nothing first. The page says
+  **Dropped** and the day at once, and for five seconds a bar says "Dropped: "
+  and the title, with **Undo**, which puts the todo back where it stood.
+- **Reopen**, in place of Drop, for a todo that is done or dropped. It puts the
+  todo back at the top of Before the line, as unticking a todo in **Done today**
+  does.
+- **Copy link**, which copies the todo's address and says **Copied** for a
+  moment. A todo made on the phone and not yet sent has no key, so no address:
+  the button is off, and says "Not sent yet, so it has no link".
+
+A dropped todo's egg is off, and a screen reader says "Dropped: use Reopen in
+the menu": Reopen is the one way back. Choosing something in the sheet shuts
+it, and the focus goes back to **More**. A change to a todo's state is kept and
+sent like any other, so ticking, dropping and reopening all work with no
+signal. A todo whose state somebody else changed too says **Needs you** beside
+the egg; tap it for the question.
 
 A todo that is done or dropped says which, and when. All of it - the fields,
 Talk and the trail - is read from what the phone keeps, so the page is whole
