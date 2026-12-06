@@ -108,7 +108,7 @@ export function TodoRow({
             </span>
           )}
           {todo.needsTicket === true && <span className="peck-row-needs-ticket"># ticket</span>}
-          <TicketChip tickets={ticketsOf(todo)} asOf={asOf} noSignal={noSignal} />
+          <TicketChip tickets={ticketsOf(todo)} filing={todo.filing} asOf={asOf} noSignal={noSignal} />
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
       </RowLink>
@@ -184,7 +184,7 @@ export function WaitingRow({
               <Avatar name={asker} showName small />
             </span>
           )}
-          <TicketChip tickets={ticketsOf(todo)} asOf={asOf} noSignal={noSignal} />
+          <TicketChip tickets={ticketsOf(todo)} filing={todo.filing} asOf={asOf} noSignal={noSignal} />
         </div>
       </RowLink>
     </li>

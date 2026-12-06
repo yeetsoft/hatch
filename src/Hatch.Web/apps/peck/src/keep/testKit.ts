@@ -78,6 +78,8 @@ export function createHatch() {
     /** What `/heard` answers for a list; a list with none answers `404`, as an older Hatch does. */
     heards: new Map<string, HeardName[]>(),
     me: { kind: 'person', name: 'Mary' } as unknown,
+    /** What `/api/projects` answers; undefined answers `404`, as a Hatch with no such route does. */
+    projects: undefined as unknown,
     broken: new Map<string, Answer>(),
     /** An answer for one call, named `METHOD /path`, as the routes that make a list or change its people are steered. */
     answers: new Map<string, Answer>(),
@@ -145,6 +147,7 @@ export function createHatch() {
     if (path === '/api/auth/sign-out' && init?.method === 'POST') return hatchSays(204);
 
     if (path === '/api/me') return hatchSays(200, state.me);
+    if (path === '/api/projects') return state.projects === undefined ? hatchSays(404) : hatchSays(200, state.projects);
     if (path === '/api/lists') return hatchSays(200, state.lists);
 
     const heardOf = /^\/api\/lists\/([^/]+)\/heard$/.exec(path);

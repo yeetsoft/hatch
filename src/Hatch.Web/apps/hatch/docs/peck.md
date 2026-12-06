@@ -155,7 +155,7 @@ dark, the same as the list does.
 ### Waiting on Hatch
 
 A todo that waits on a ticket is not yet yours to do, so it steps out of the
-rank. A placed, open todo that waits on a ticket which has not landed is in
+rank. An open todo that waits on a ticket which has not landed is in
 neither **Before the line** nor **Next**, and sits in a fold of its own,
 **Waiting on Hatch**, above **Done today**. Shut, the fold shows its count.
 Open, each row shows the title, who asked and the chip, with no egg to tick,
@@ -167,10 +167,19 @@ take it out: Hatch says which todos wait.
 - A todo that waits on several tickets stays in the fold until the last has
   landed, and then leaves it for the rank, at the place it holds.
 - A todo that names a ticket and does not wait on it stays in the rank, with
-  its chip. A todo still in the inbox stays in the inbox, whatever it waits on.
-  A todo made with [Pull in](issues#pull-in), from a board issue's own page,
-  is one of these: it starts in the inbox, named from the ticket, and never
-  waits on it.
+  its chip. A todo made with [Pull in](issues#pull-in), from a board issue's
+  own page, is one of these: it starts in the inbox, named from the ticket, and
+  never waits on it.
+- A todo in the inbox that waits is in the fold too, and out of the inbox: it is
+  not in the inbox's count, and [Sort](#the-inbox-and-sort) does not offer it.
+- A todo whose ticket is still to be filed waits the same way, from the moment
+  the change is queued on the phone. Its row says **Ticket files when you
+  land** where a ticket's key would be, beside the key of any ticket it already
+  has, and it no longer says it needs a ticket. When Hatch answers, the row
+  shows the new ticket's key and its title and goes on waiting on it; the
+  column shows once a refresh has told the phone, and one follows the answer.
+  If Hatch refuses the change, the todo is back where it stood and says it
+  needs a ticket again.
 - A fold row is not dragged, so the rows in the rank are the only ones that
   move. If your line sat under a todo now in the fold, dropping a row so that
   the line follows a different one writes the line under the row you can see,
@@ -364,8 +373,8 @@ sheet or picker shuts.
   has no row. It lists no stretches: the time endpoint has those. A stretch
   still waiting on the phone to be sent is not counted yet. It is read from
   the phone's copy, so it shows with no signal.
-- **In Hatch.** Drawn only where the todo names a ticket, between **Who does
-  it** and **Talk**: one card for each ticket, with its key, a link to the
+- **In Hatch.** Drawn only where the todo names a ticket, or its ticket is still
+  to be filed, between **Who does it** and **Talk**: one card for each ticket, with its key, a link to the
   ticket on the board that opens in a new tab, its title, and the column it
   stands in. Under the title a bar shows how far the ticket has come: one
   segment for each column the board draws that is not deferred, in the board's
@@ -376,7 +385,8 @@ sheet or picker shuts.
   bar. The bar is as of the phone's last refresh, and an operator who adds,
   removes or reorders a column changes it at the next one. A row on the list
   keeps its chip and gets no bar. Nothing on a card changes anything; to move a
-  ticket, open it on the board. A ticket you may not see reads "outside your scope" where its key
+  ticket, open it on the board. A todo whose ticket is still to be filed has one more
+  card, reading **Ticket files when you land**, with no link and no bar. A ticket you may not see reads "outside your scope" where its key
   would be, with no link and no title, and "landed" where the column would be
   if it has. With no signal each card adds when Hatch last answered, as in "as
   of 09:14".
@@ -731,9 +741,17 @@ counted that way. Source: WebKit, ["Full Third-Party Cookie Blocking and
 More"](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/),
 March 2020, checked 2026-12-05.
 
-Beside the database, the phone keeps two small choices in the browser's own
-storage: whether each fold is open, and [the look](#focus-on-one-todo) Focus
-wears, under `peck.focus.look`. Neither is a todo, so signing out leaves them.
+Beside the database, the phone keeps small choices in the browser's own
+storage: whether each fold is open, [the look](#focus-on-one-todo) Focus
+wears, under `peck.focus.look`, and, for each list, the project and type a
+ticket was last filed into, under `peck.hatchit.` and the list's key (the type
+starts on `epic`, and a project Hatch no longer offers reads as none chosen).
+None is a todo, so signing out leaves them.
+
+The database also holds the board projects you may file a ticket into, each as
+its key and name and nothing else. Every refresh reads them again; a read that
+fails leaves the last list and does not fail the refresh. Signing out clears
+them with the rest of the copy.
 
 The copy is not encrypted. Anyone holding the phone while it is unlocked can
 read it, until somebody signs out of Peck on it.

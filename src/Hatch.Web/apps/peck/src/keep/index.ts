@@ -7,7 +7,7 @@ export type { AskedByValue, Aside, AsideWhy, ChangeInput, EditInput, FieldValues
 export type { SendState } from './send';
 export type { Stretch } from './stretch';
 export { decideSignOut, type Leaving, type Marker, type SignOutChoice } from './signOut';
-export type { Failure, KeptList, Owner, Status, Stranger, ListFull, ListSummary, ShownList, ShownTodo, TodoFull } from './types';
+export type { Failure, KeptList, KeptProject, Owner, Status, Stranger, ListFull, ListSummary, ShownList, ShownTodo, TodoFull } from './types';
 
 /** Peck's one copy of the person's lists and queue of changes, on this browser's real database and clock. */
 export const keep = createKeep({

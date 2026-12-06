@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isWaiting } from '../lib/ticketLinks';
 import type { Aside, ChangeResult, QueuedChange } from './changes';
 import type { Held } from './db';
 import { NEVER_MADE, settle } from './settle';
@@ -203,16 +204,41 @@ describe('a made todo', () => {
 });
 
 describe('a filed ticket', () => {
-  it('appends the ticket to the todo, not filing, with no column until the next refresh', () => {
+  it('appends the ticket to the todo, still waiting on it, not filing, with no column until the next refresh', () => {
     const change = file(1);
     const held = heldWith({ changes: [change] });
 
     const plan = settle(held, [change], [written('id-1', 'HA-42')], 2000);
 
     const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
-    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'First', column: '', landed: false, waits: false });
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'First', column: '', landed: false, waits: true });
     expect(row.tickets.slice(0, -1)).toEqual(held.lists[0].full.open.find((t) => t.key === 'AAA-1')!.tickets);
     expect(row).not.toHaveProperty('filing');
+    expect(row.needsTicket).toBe(false);
+  });
+
+  it.each([
+    ['written', { id: 'id-1', outcome: 'written', key: 'HA-42' }],
+    ['already_written', { id: 'id-1', outcome: 'already_written', key: 'HA-42' }],
+  ])('shows the ticket under the title it was filed with where the answer is %s', (_, result) => {
+    const change = file(1, { title: 'Mend the gate' });
+    const plan = settle(heldWith({ changes: [change] }), [change], [result], 2000);
+
+    const row = plan.lists[0].full.open.find((t) => t.key === 'AAA-1')!;
+    expect(row.tickets.at(-1)).toEqual({ key: 'HA-42', title: 'Mend the gate', column: '', landed: false, waits: true });
+    expect(row).not.toHaveProperty('filing');
+    expect(isWaiting(row)).toBe(true);
+  });
+
+  it('leaves the todo as it was where Hatch refuses the change', () => {
+    const change = file(1, { title: 'Mend the gate' });
+    const held = heldWith({ changes: [change] });
+
+    const plan = settle(held, [change], [refused('id-1', 'No such project.')], 2000);
+
+    expect(plan.deleteSeqs).toEqual([1]);
+    expect(plan.lists).toEqual([]);
+    expect(plan.aside[0]).toMatchObject({ why: { kind: 'refused', reason: 'No such project.' } });
   });
 
   it('does not append a ticket the todo already names', () => {

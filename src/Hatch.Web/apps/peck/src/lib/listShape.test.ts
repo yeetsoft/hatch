@@ -107,13 +107,33 @@ describe('shapeList', () => {
       expect(shape.next).toEqual([landed]);
     });
 
-    it('leaves a todo in the inbox where it is', () => {
+    it('takes a todo in the inbox that waits into the fold, and out of the rank', () => {
       const inbox = todo('A', { inInbox: true, tickets: waits });
       const shape = shapeList(list([inbox], [], null), now);
 
-      expect(shape.waiting).toEqual([]);
+      expect(shape.waiting).toEqual([inbox]);
       expect(shape.before).toEqual([]);
       expect(shape.next).toEqual([]);
+    });
+
+    it('takes a todo whose ticket is filing into the fold, out of the counts', () => {
+      const filing = { project: 'HA', type: 'story' };
+      const [a, b, c] = [todo('A'), todo('B', { filing }), todo('C', { inInbox: true, filing })];
+      const shape = shapeList(list([a, b, c], [], 'B'), now);
+
+      expect(shape.waiting).toEqual([b, c]);
+      expect(shape.before).toEqual([a]);
+      expect(shape.toGo).toBe(1);
+      expect(shape.next).toEqual([]);
+    });
+
+    it('still splits the rest at a line under a todo that is waiting', () => {
+      const [a, b, c, d] = [todo('A'), todo('B', { filing: { project: 'HA', type: 'story' } }), todo('C'), todo('D')];
+      const shape = shapeList(list([a, b, c, d], [], 'B'), now);
+
+      expect(shape.before).toEqual([a]);
+      expect(shape.next).toEqual([c, d]);
+      expect(shape.waiting).toEqual([b]);
     });
   });
 
