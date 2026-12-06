@@ -8,12 +8,13 @@ import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
+import { TodoPage } from './components/TodoPage';
 import { readMe, keep, type PeckMe } from './keep';
 import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
 import { leaveIfNothingKept } from './lib/leaveIfNothingKept';
 import { listToOpen } from './lib/opening';
-import { routeOf } from './lib/route';
 import { settleSignedOut } from './lib/settleSignedOut';
+import { useRoute } from './lib/useRoute';
 import { useSession } from './lib/useSession';
 import { useShownLists } from './lib/useShownLists';
 import { useStranger } from './lib/useStranger';
@@ -23,7 +24,7 @@ export function App() {
   const shownLists = useShownLists();
   const marker = useSession();
   const stranger = useStranger();
-  const route = routeOf(location.pathname);
+  const route = useRoute();
 
   useEffect(() => {
     let live = true;
@@ -55,8 +56,12 @@ export function App() {
     };
   }, [marker]);
 
-  // The list screen draws whatever `me` is, offline included: a key kept on the phone needs no sign-in to read.
-  // Signing out and another person's lists still take the plain page and the stranger block, whichever route this is.
+  // The list screen and the todo's page draw whatever `me` is, offline included: a key kept on the phone needs no
+  // sign-in to read. Signing out and another person's lists still take the plain page and the stranger block,
+  // whichever route this is.
+  if (route.kind === 'todo' && marker === 'none' && !stranger) {
+    return <TodoPage list={route.list} todoRef={route.ref} />;
+  }
   if (route.kind === 'list' && marker === 'none' && !stranger) {
     return <ListScreen listKey={route.key} />;
   }

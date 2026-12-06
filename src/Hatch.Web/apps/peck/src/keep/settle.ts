@@ -41,6 +41,13 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
     return lists.get(key)!.full;
   }
 
+  /** The key a `make` was answered under, kept beside the list so a todo's address can follow it once its `key` is rewritten (HA-3028). */
+  function recordMade(listKey: string, id: string, realKey: string) {
+    const row = lists.get(listKey);
+    if (!row) return;
+    lists.set(listKey, { ...row, madeKeys: { ...row.madeKeys, [id]: realKey } });
+  }
+
   function rewrite(from: string, to: string) {
     for (const [seq, change] of queue) {
       const next = renamed(change, from, to);
@@ -113,7 +120,7 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
 
     if (result.outcome === 'written' || result.outcome === 'already_written') {
       settled();
-      write(listFor, current, result, held.owner);
+      write(listFor, recordMade, current, result, held.owner);
       if (current.kind === 'make' && result.key) rewrite(current.id, result.key);
       continue;
     }
@@ -121,7 +128,7 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
     if (result.outcome === 'clash') {
       settled();
       const [applied, trimmed] = split(current, result.held ?? []);
-      if (applied) write(listFor, applied, result, held.owner);
+      if (applied) write(listFor, recordMade, applied, result, held.owner);
       const todo = todoOf(current);
       if (todo !== null) foldEarlierClashes(todo, (result.held ?? []).map((one) => one.field as ClashField));
       const row: Aside = { id: current.id, seq: current.seq, change: trimmed, why: { kind: 'clash', held: result.held ?? [] }, at: now };
@@ -149,6 +156,7 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
 /** Lays a written or already-written change on the stored list, then fixes up what the overlay only guesses at before it is sent. */
 function write(
   listFor: (key: string) => ListFull | undefined,
+  recordMade: (listKey: string, id: string, realKey: string) => void,
   change: QueuedChange,
   result: ChangeResult,
   owner: Owner | undefined,
@@ -157,7 +165,10 @@ function write(
   if (!full) return; // The copy lacks this list: the change still leaves the queue.
 
   apply(full, change, owner);
-  if (change.kind === 'make' && result.key) madeKey(full, change.id, result.key);
+  if (change.kind === 'make' && result.key) {
+    madeKey(full, change.id, result.key);
+    recordMade(change.list, change.id, result.key);
+  }
   if (change.kind === 'file' && result.key) filed(full, change.todo, result.key);
 }
 

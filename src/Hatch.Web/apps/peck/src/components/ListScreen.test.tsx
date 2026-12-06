@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ListShape } from '../lib/listShape';
-import { ListBody, ListScreen, noticeFor } from './ListScreen';
+import { FocusButton, ListBody, ListScreen, noticeFor } from './ListScreen';
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -50,6 +50,12 @@ describe('<ListBody>', () => {
     expect(markup.indexOf('Nothing is next.')).toBeLessThan(markup.indexOf('Done today'));
   });
 
+  it('links each row in the fold to its todo’s page, under the list’s own key', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1, done: [doneTodo('D')], doneToday: 1 })} now={now} listKey="AAA" />);
+
+    expect(markup).toContain('href="/peck/lists/AAA/todos/D"');
+  });
+
   it('draws no fold with nothing done today', () => {
     expect(renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />)).not.toContain('peck-fold');
     expect(renderToStaticMarkup(<ListBody shape={shape()} now={now} listKey="AAA" />)).not.toContain('peck-fold');
@@ -79,6 +85,22 @@ describe('<ListBody>', () => {
 
     expect(markup).toContain('Nothing is next.');
     expect(markup).not.toContain('Nothing is before the line yet.');
+  });
+});
+
+describe('<FocusButton>', () => {
+  it('links to the top todo above the line', () => {
+    const markup = renderToStaticMarkup(<FocusButton shape={shape({ before: [todo('A'), todo('B')], toGo: 2 })} listKey="FERN" />);
+
+    expect(markup).toContain('href="/peck/lists/FERN/todos/A"');
+    expect(markup).not.toContain('disabled');
+  });
+
+  it('is disabled and says why, with nothing above the line', () => {
+    const markup = renderToStaticMarkup(<FocusButton shape={shape()} listKey="FERN" />);
+
+    expect(markup).toContain('<button type="button" class="peck-focus-button" disabled="">Focus');
+    expect(markup).toContain('nothing is above the line');
   });
 });
 

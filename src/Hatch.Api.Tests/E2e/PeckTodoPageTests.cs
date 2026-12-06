@@ -1,0 +1,288 @@
+using Hatch.Api.Tests.Hatch;
+using Microsoft.Playwright;
+using System.Text.Json;
+using Xunit.Abstractions;
+
+namespace Hatch.Api.Tests.E2e;
+
+/// <summary>
+/// HA-3028's acceptance, in a real browser: a tap on a row opens the todo's
+/// own page, whole - the fields, Talk and the trail - with a comment bar
+/// fixed to its foot, and Back returns to the list, scrolled where it was.
+/// The focus button opens the top todo above the line. A comment made with
+/// no signal reaches Hatch once it returns. Seeded through the API, as
+/// <see cref="PeckListTests"/> does. Chromium on the
+/// <see cref="DeviceProfile.IPhone14ProChromium"/> profile; the wall is off,
+/// so the person is the one at the machine.
+/// </summary>
+[Collection(Jobs.QuartzSchedulerCollection.Name)]
+public class PeckTodoPageTests(ITestOutputHelper output)
+{
+    private const int CaseBudgetSeconds = 120;
+
+    /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    private const string ListKey = "PECK";
+
+    private const string Today = "h1:text-is(\"Today\")";
+
+    private const string RichTitle = "Plant the seed";
+
+    private const string PlainTitle = "Water plants";
+
+    private const string QueuedComment = "looks good from me";
+
+    private const string OfflineComment = "planted it, all good";
+
+    /// <summary>
+    /// Runs in the page: a deferred column (a fresh install has none), the
+    /// list, a richly-filled todo (asked by, where from with a quote and a
+    /// link, an overdue due date) and seven plain ones, all placed above the
+    /// line so the page has enough rows to scroll. Answers every call's
+    /// status and both todos' keys.
+    /// </summary>
+    private const string SeedScript = """
+        async ([key, richTitle, plainTitle]) => {
+          const call = async (method, path, body) => {
+            const response = await fetch(path, {
+              method,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body ?? {}),
+            });
+            const json = await response.json().catch(() => null);
+            return { status: response.status, json };
+          };
+          const post = (path, body) => call('POST', path, body);
+          const put = (path, body) => call('PUT', path, body);
+
+          const deferred = await post('/api/statuses', { name: 'dropped', isDeferred: true });
+          const list = await post('/api/lists', { key, name: 'Chores' });
+          const rich = await post(`/api/lists/${key}/todos`, {
+            title: richTitle,
+            dueAt: '2020-01-01',
+            askedBy: { name: 'Theo' },
+            source: { kind: 'slack', quote: 'could you plant these?', link: 'https://example.test/thread/1' },
+          });
+          const richKey = rich.json?.key;
+          const comment = await post(`/api/issues/${richKey}/comments`, { body: 'Seeds are in the shed.' });
+          const placeRich = await put(`/api/todos/${richKey}/place`);
+
+          const plainKeys = [];
+          const plainResults = [];
+          for (let i = 0; i < 7; i++) {
+            const made = await post(`/api/lists/${key}/todos`, { title: `${plainTitle} ${i}` });
+            plainKeys.push(made.json?.key);
+            plainResults.push(made);
+            plainResults.push(await put(`/api/todos/${made.json?.key}/place`));
+          }
+
+          const line = await put(`/api/lists/${key}/today`, { afterKey: plainKeys[plainKeys.length - 1] });
+
+          return {
+            statuses: [deferred, list, rich, comment, placeRich, line, ...plainResults].map((r) => r.status),
+            richKey,
+            plainKeys,
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: everything a todo's page shows, read from the DOM.</summary>
+    private const string ReadPageScript = """
+        () => {
+          const fieldText = (label) => [...document.querySelectorAll('.peck-todo-field')]
+            .find((section) => section.querySelector('.peck-label')?.textContent === label)?.textContent ?? null;
+          return {
+            key: document.querySelector('.peck-todo-key')?.textContent ?? null,
+            title: document.querySelector('.peck-headline')?.textContent ?? null,
+            closed: document.querySelector('.peck-todo-closed')?.textContent ?? null,
+            due: fieldText('Due'),
+            who: fieldText('Who does it'),
+            askedBy: fieldText('Asked by'),
+            quote: document.querySelector('.peck-todo-quote')?.textContent ?? null,
+            link: document.querySelector('.peck-todo-field a[target="_blank"]')?.href ?? null,
+            comments: [...document.querySelectorAll('.peck-todo-comment')].map((el) => el.textContent.trim()),
+            trailCount: document.querySelectorAll('.peck-todo-trail-list li').length,
+          };
+        }
+        """;
+
+    private const string FitScript = """
+        () => {
+          const root = document.scrollingElement;
+          return { scroll: root.scrollWidth, client: root.clientWidth };
+        }
+        """;
+
+    /// <summary>Runs in the page, so the session cookie goes with it: the comments Hatch now has for one issue.</summary>
+    private const string ReadCommentsScript = """
+        (key) => fetch(`/api/issues/${key}/comments`).then((r) => r.json())
+        """;
+
+    /// <summary>Runs in the page: whether the comment bar sits fixed, and the distance from its top to the viewport's foot.</summary>
+    private const string BarScript = """
+        () => {
+          const bar = document.querySelector('.peck-comment-bar');
+          const rect = bar.getBoundingClientRect();
+          return { position: getComputedStyle(bar).position, bottomGap: window.innerHeight - rect.bottom };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Peck_OpensATodosPageFromARow_WholeAndCommentable()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckTodoPage");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+            Assert.True(
+                File.Exists(E2eHarness.PeckBundleIndex()),
+                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new[] { ListKey, RichTitle, PlainTitle });
+            output.WriteLine($"seeded: {seeded}");
+            Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201, seeded.ToString()));
+            var richKey = seeded.GetProperty("richKey").GetString()!;
+
+            await deadline.BoundAsync(
+                "waiting for the worker",
+                () => harness.Page!.EvaluateAsync("() => navigator.serviceWorker.ready.then(() => true)"));
+            await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+
+            // A tap on the rich todo's row opens its page. Clicked through the page's own script, not
+            // Playwright's pointer, since a real tap would scroll the target into view first and so
+            // never reads the scroll position this case means to put back afterwards.
+            await deadline.BoundAsync("scrolling the list down first", () => harness.Page!.EvaluateAsync("() => window.scrollTo(0, 240)"));
+            var scrolledTo = await deadline.BoundAsync("reading the scroll", () => harness.Page!.EvaluateAsync<int>("() => window.scrollY"));
+            await deadline.BoundAsync(
+                "tapping the rich todo's row",
+                () => harness.Page!.EvaluateAsync(
+                    "(title) => [...document.querySelectorAll('.peck-row-title')].find((el) => el.textContent === title).closest('a').click()",
+                    RichTitle));
+
+            await deadline.BoundAsync(
+                "waiting for the todo's address",
+                () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/todos/{richKey}"));
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+
+            var read = await deadline.BoundAsync("reading the todo's page", () => harness.Page!.EvaluateAsync<JsonElement>(ReadPageScript));
+            output.WriteLine($"page: {read}");
+            Assert.Equal(richKey, read.GetProperty("key").GetString());
+            Assert.Contains(RichTitle, read.GetProperty("title").GetString());
+            Assert.Equal(JsonValueKind.Null, read.GetProperty("closed").ValueKind);
+            Assert.Contains("Overdue", read.GetProperty("due").GetString());
+            Assert.Contains("Nobody yet", read.GetProperty("who").GetString());
+            Assert.Contains("Theo", read.GetProperty("askedBy").GetString());
+            Assert.Contains("Slack", read.GetProperty("askedBy").GetString());
+            Assert.Equal("could you plant these?", read.GetProperty("quote").GetString());
+            Assert.Equal("https://example.test/thread/1", read.GetProperty("link").GetString());
+            Assert.Contains("Seeds are in the shed.", Assert.Single(read.GetProperty("comments").EnumerateArray().Select(c => c.GetString())));
+            Assert.True(read.GetProperty("trailCount").GetInt32() > 0, "the trail is empty");
+
+            // The bar is fixed, and sits above the viewport's own foot (never past it, since there is no keyboard here).
+            var bar = await deadline.BoundAsync("reading the comment bar", () => harness.Page!.EvaluateAsync<JsonElement>(BarScript));
+            Assert.Equal("fixed", bar.GetProperty("position").GetString());
+            Assert.True(bar.GetProperty("bottomGap").GetDouble() >= 0, bar.ToString());
+
+            // Sending a comment shows it at once, and reaches Hatch.
+            await deadline.BoundAsync("typing a comment", () => harness.Page!.GetByLabel("Comment").FillAsync(QueuedComment));
+            await harness.ClickAsync(deadline, ".peck-comment-send");
+            await harness.WaitForVisibleAsync(deadline, $".peck-markdown:has-text(\"{QueuedComment}\")");
+            Assert.Equal(string.Empty, await deadline.BoundAsync("reading the cleared textarea", () => harness.Page!.GetByLabel("Comment").InputValueAsync()));
+
+            await deadline.BoundAsync("waiting for the comment to reach Hatch", async () =>
+            {
+                while (true)
+                {
+                    var comments = await harness.Page!.EvaluateAsync<JsonElement>(ReadCommentsScript, richKey);
+                    if (comments.EnumerateArray().Any(c => c.GetProperty("body").GetString() == QueuedComment)) return;
+                    await Task.Delay(250);
+                }
+            });
+
+            // Back returns to the list, scrolled where it was.
+            await harness.ClickAsync(deadline, ".peck-todo-back");
+            await deadline.BoundAsync("waiting for the list's address", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}"));
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+            var backScrollY = await deadline.BoundAsync("reading the scroll back on the list", async () =>
+            {
+                var at = 0;
+                for (var i = 0; i < 20; i++)
+                {
+                    at = await harness.Page!.EvaluateAsync<int>("() => window.scrollY");
+                    if (at > 0) break;
+                    await Task.Delay(100);
+                }
+                return at;
+            });
+            Assert.True(backScrollY > 0, $"the list did not come back scrolled; was {scrolledTo}, is {backScrollY}");
+
+            // Focus opens the top todo above the line - the rich one, placed first.
+            await harness.ClickAsync(deadline, ".peck-focus-button");
+            await deadline.BoundAsync(
+                "waiting for Focus's address",
+                () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/todos/{richKey}"));
+
+            // Fits at 390px, light and dark.
+            var phone = harness.Page!.ViewportSize!;
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await AssertFitsAsync(harness, deadline, "at 390px, light");
+            await deadline.BoundAsync("emulating dark", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            await AssertFitsAsync(harness, deadline, "at 390px, dark");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-todo-dark")}");
+            await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-todo-light")}");
+            await harness.SetViewportAsync(deadline, phone.Width, phone.Height);
+
+            // A comment made with no signal queues, shows at once, and reaches Hatch once signal returns.
+            await deadline.BoundAsync("going offline", () => harness.Page!.Context.SetOfflineAsync(true));
+            await deadline.BoundAsync("reloading with no signal", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+            await deadline.BoundAsync("typing a comment offline", () => harness.Page!.GetByLabel("Comment").FillAsync(OfflineComment));
+            await harness.ClickAsync(deadline, ".peck-comment-send");
+            await harness.WaitForVisibleAsync(deadline, $".peck-markdown:has-text(\"{OfflineComment}\")");
+
+            await deadline.BoundAsync("coming back online", () => harness.Page!.Context.SetOfflineAsync(false));
+            await deadline.BoundAsync("waiting for the offline comment to reach Hatch", async () =>
+            {
+                while (true)
+                {
+                    var comments = await harness.Page!.EvaluateAsync<JsonElement>(ReadCommentsScript, richKey);
+                    if (comments.EnumerateArray().Any(c => c.GetProperty("body").GetString() == OfflineComment)) return;
+                    await Task.Delay(250);
+                }
+            });
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Nothing in the page is wider than it, at whatever viewport the page stands at now.</summary>
+    private async Task AssertFitsAsync(E2eHarness harness, Deadline deadline, string when)
+    {
+        var read = await deadline.BoundAsync($"measuring the page {when}", () => harness.Page!.EvaluateAsync<JsonElement>(FitScript));
+        output.WriteLine($"fit {when}: {read}");
+        Assert.True(
+            read.GetProperty("scroll").GetInt32() <= read.GetProperty("client").GetInt32(),
+            $"the page scrolls sideways {when}: {read.GetProperty("scroll")}px in a {read.GetProperty("client")}px window");
+    }
+}
