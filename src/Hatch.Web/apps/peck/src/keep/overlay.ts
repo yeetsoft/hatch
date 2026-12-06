@@ -114,7 +114,7 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
     assignee: assignee ? { ...assignee, name: member?.name ?? '' } : null,
     createdAt: iso(change.madeAt),
     closedAt: null,
-    linkedTicket: null,
+    tickets: [],
     comments: [],
     events: [],
     madeHere: true,

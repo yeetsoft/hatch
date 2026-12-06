@@ -24,13 +24,14 @@ import { reopenChanges, tickChanges } from '../lib/tick';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { useShownLists } from '../lib/useShownLists';
+import { useStanding } from '../lib/useStanding';
 import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
 import { Fold } from './Fold';
 import { ListPeople } from './ListPeople';
 import { ListSwitcher } from './ListSwitcher';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
-import { DoneRow, TodoRow } from './TodoRow';
+import { DoneRow, TodoRow, WaitingRow } from './TodoRow';
 import { UndoBar } from './UndoBar';
 
 /** A key that is no list on this phone, or one the person is not in. */
@@ -43,6 +44,8 @@ function Section({
   ownerName,
   empty,
   listKey,
+  asOf,
+  noSignal,
   onTick,
 }: {
   label: string;
@@ -51,6 +54,8 @@ function Section({
   ownerName?: string;
   empty: string;
   listKey: string;
+  asOf?: number;
+  noSignal?: boolean;
   onTick?: (key: string) => void;
 }) {
   return (
@@ -64,7 +69,7 @@ function Section({
       ) : (
         <ul className="peck-rows">
           {rows.map((todo) => (
-            <TodoRow key={todo.key} todo={todo} now={now} ownerName={ownerName} listKey={listKey} onTick={onTick} />
+            <TodoRow key={todo.key} todo={todo} now={now} ownerName={ownerName} listKey={listKey} asOf={asOf} noSignal={noSignal} onTick={onTick} />
           ))}
         </ul>
       )}
@@ -93,7 +98,7 @@ function TodayLine() {
  * write; `onDrop` says what was dropped where, and the screen lets go after.
  * A tick on a row asks `onTick`, with the todo's key.
  */
-function Ranked({ shape, now, ownerName, listKey, order, onHold, onDrop, onTick }: ListBodyProps) {
+function Ranked({ shape, now, ownerName, listKey, asOf, noSignal, order, onHold, onDrop, onTick }: ListBodyProps) {
   const natural = useMemo(() => [...shape.before.map((todo) => todo.key), LINE_ID, ...shape.next.map((todo) => todo.key)], [shape]);
   const shown = order ?? natural;
   const todos = useMemo(() => new Map([...shape.before, ...shape.next].map((todo) => [todo.key, todo])), [shape]);
@@ -147,9 +152,19 @@ function Ranked({ shape, now, ownerName, listKey, order, onHold, onDrop, onTick 
   return (
     <DndContext sensors={order ? [] : sensors} accessibility={{ announcements }} onDragStart={lift} onDragEnd={letGo} onDragCancel={putBack}>
       <SortableContext items={shown} strategy={verticalListSortingStrategy}>
-        <Section label="Before the line" rows={before} now={now} ownerName={ownerName} listKey={listKey} empty="Nothing is before the line yet." onTick={onTick} />
+        <Section
+          label="Before the line"
+          rows={before}
+          now={now}
+          ownerName={ownerName}
+          listKey={listKey}
+          asOf={asOf}
+          noSignal={noSignal}
+          empty="Nothing is before the line yet."
+          onTick={onTick}
+        />
         <TodayLine />
-        <Section label="Next" rows={next} now={now} ownerName={ownerName} listKey={listKey} empty="Nothing is next." onTick={onTick} />
+        <Section label="Next" rows={next} now={now} ownerName={ownerName} listKey={listKey} asOf={asOf} noSignal={noSignal} empty="Nothing is next." onTick={onTick} />
       </SortableContext>
     </DndContext>
   );
@@ -164,6 +179,9 @@ type ListBodyProps = {
   ownerName?: string;
   /** The list's own key, which the fold keeps whether it is open under. */
   listKey: string;
+  /** When Hatch last answered for the list (ms since the epoch), for a ticket chip with no signal. */
+  asOf?: number;
+  noSignal?: boolean;
   order?: string[];
   onHold?: (held: boolean) => void;
   onDrop?: (drop: Drop) => void;
@@ -174,14 +192,25 @@ type ListBodyProps = {
 /**
  * The two sections and the line between them, or the one sentence that
  * stands in for both where the list has no placed, open todo, and after them
- * the fold of what was done today, where something was. `shape` is
+ * the fold of what waits on Hatch and the fold of what was done today, where
+ * there is something for each. `shape` is
  * `listShape.ts`'s own split, already made for the masthead's counts. A tick
  * on a row asks `onTick`, and one on a filled egg in the fold asks `onReopen`,
  * each with the todo's key.
  */
 export function ListBody(props: ListBodyProps) {
-  const { shape, listKey, ownerName, onReopen } = props;
+  const { shape, listKey, ownerName, asOf, noSignal, onReopen } = props;
 
+  // Not drawn at all with nothing waiting. Kept as the person left it, shut at first.
+  const waiting = shape.waiting.length > 0 && (
+    <Fold key={listKey} list={listKey} name="waiting-on-hatch" label="Waiting on Hatch" count={shape.waiting.length}>
+      <ul className="peck-rows">
+        {shape.waiting.map((todo) => (
+          <WaitingRow key={todo.key} todo={todo} listKey={listKey} asOf={asOf} noSignal={noSignal} />
+        ))}
+      </ul>
+    </Fold>
+  );
 
   // Not drawn at all with nothing done today.
   const doneToday = shape.done.length > 0 && (
@@ -198,6 +227,7 @@ export function ListBody(props: ListBodyProps) {
     return (
       <>
         <p className="peck-list-clear">The list is clear.</p>
+        {waiting}
         {doneToday}
       </>
     );
@@ -206,6 +236,7 @@ export function ListBody(props: ListBodyProps) {
   return (
     <>
       <Ranked {...props} />
+      {waiting}
       {doneToday}
     </>
   );
@@ -263,6 +294,8 @@ export function ListScreen({ listKey }: { listKey: string }) {
   const state = useShownList(listKey, held);
   const all = useShownLists();
   const now = useNow();
+  const noSignal = useStanding().kind === 'no-signal';
+  const asOf = state.kind === 'found' ? state.list.answeredAt : 0;
   /* The order a drop made, drawn at once from the list it was made on, until the read that has it in arrives. */
   const [dropped, setDropped] = useState<{ from: typeof state; order: string[] } | null>(null);
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
@@ -394,6 +427,8 @@ export function ListScreen({ listKey }: { listKey: string }) {
             now={now}
             ownerName={ownerName}
             listKey={found.key}
+            asOf={asOf}
+            noSignal={noSignal}
             order={dropped?.from === state ? dropped.order : undefined}
             onHold={setHeld}
             onDrop={drop}

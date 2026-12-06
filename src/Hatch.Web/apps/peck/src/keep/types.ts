@@ -33,6 +33,13 @@ export type TodoEvent = {
   arrivedAt?: string | null;
 };
 
+/**
+ * A ticket a todo is tied to, as the whole-list read gives it. One the reader may
+ * not see has a blank `key`, `title` and `column`; `landed` and `waits` still hold.
+ * `waits` is whether the todo waits on it; `landed` is whether it has.
+ */
+export type TodoTicket = { key: string; title: string; column: string; landed: boolean; waits: boolean };
+
 /** One todo, every field it has, as `GET /api/lists/{key}/full` answers it. */
 export type TodoFull = {
   key: string;
@@ -45,7 +52,8 @@ export type TodoFull = {
   assignee: { kind: string; id: string; name: string } | null;
   createdAt: string;
   closedAt: string | null;
-  linkedTicket: { key: string; title: string; column: string } | null;
+  /** A copy kept before this was sent has none: read it through `lib/ticketLinks.ts`. */
+  tickets: TodoTicket[];
   comments: TodoComment[];
   events: TodoEvent[];
 };

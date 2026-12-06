@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { What } from '../keep/changes';
 import type { MarkForm } from '../lib/todoMark';
-import { FilingChip, LinkedTicketChip } from './TicketChips';
+import { FilingChip, LinkedTicketChip, TicketCard, TicketChip } from './TicketChips';
 import { Mark, TodoMark } from './TodoMark';
 
 /** The words in some markup, with no tags. */
@@ -80,7 +80,7 @@ describe('<TodoMark>', () => {
 });
 
 describe('the ticket chips', () => {
-  const ticket = { key: 'AAA-12', title: 'Fix the gate', column: 'In Progress' };
+  const ticket = { key: 'AAA-12', title: 'Fix the gate', column: 'In Progress', landed: false, waits: true };
 
   it('says a ticket not yet filed files when you land', () => {
     expect(render(<FilingChip />)).toBe('Ticket files when you land');
@@ -96,5 +96,59 @@ describe('the ticket chips', () => {
     expect(render(chip)).toBe('AAA-12 · In Progress · as of 09:14');
     expect(renderToStaticMarkup(chip)).toContain('<span class="peck-count">09:14</span>');
     expect(renderToStaticMarkup(chip)).toContain('<span class="peck-count">AAA-12</span>');
+  });
+
+  it('says how many more tickets there are, and says so to a screen reader', () => {
+    const markup = renderToStaticMarkup(<LinkedTicketChip ticket={ticket} more={2} asOf={0} noSignal={false} />);
+
+    expect(markup).toContain('<span class="peck-count" aria-hidden="true">+2</span>');
+    expect(markup).toContain('<span class="peck-sr-only"> and 2 more</span>');
+  });
+
+  it('says nothing more for a todo with one ticket', () => {
+    expect(renderToStaticMarkup(<LinkedTicketChip ticket={ticket} asOf={0} noSignal={false} />)).not.toContain('+');
+  });
+
+  it('reads "outside your scope" for a key the reader may not see, with the column dropped, and landed where it has', () => {
+    const hidden = { key: '', title: '', column: '', landed: false, waits: true };
+
+    expect(render(<LinkedTicketChip ticket={hidden} asOf={0} noSignal={false} />)).toBe('outside your scope');
+    expect(render(<LinkedTicketChip ticket={{ ...hidden, landed: true }} asOf={0} noSignal={false} />)).toBe('outside your scope · landed');
+  });
+
+  it('draws no column word for a ticket just filed, which has none until the next refresh', () => {
+    expect(render(<LinkedTicketChip ticket={{ ...ticket, column: '' }} asOf={0} noSignal={false} />)).toBe('AAA-12');
+  });
+
+  it('draws nothing for a todo with no ticket', () => {
+    expect(renderToStaticMarkup(<TicketChip tickets={[]} asOf={0} noSignal={false} />)).toBe('');
+  });
+});
+
+describe('<TicketCard>', () => {
+  /** The card's words, a space where a tag was, since its parts sit in separate blocks. */
+  const said = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const ticket = { key: 'AAA-12', title: 'Fix the gate', column: 'In Progress', landed: false, waits: true };
+  const card = (t: typeof ticket, noSignal = false) => renderToStaticMarkup(<TicketCard ticket={t} asOf={at('09:14')} noSignal={noSignal} zone="UTC" />);
+
+  it('links the key to the ticket on the board, in a new tab, with the title and the column', () => {
+    const markup = card(ticket);
+
+    expect(markup).toContain('href="/issues/AAA-12"');
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain('rel="noopener noreferrer"');
+    expect(said(markup)).toBe('AAA-12 In Progress Fix the gate');
+  });
+
+  it('has no link and no title for a ticket the reader may not see, and says landed where the column would be', () => {
+    const markup = card({ key: '', title: '', column: '', landed: true, waits: true });
+
+    expect(markup).not.toContain('<a ');
+    expect(said(markup)).toBe('outside your scope landed');
+  });
+
+  it('says when it was heard with no signal, and not with signal', () => {
+    expect(said(card(ticket, true))).toContain('as of 09:14');
+    expect(said(card(ticket))).not.toContain('as of');
   });
 });

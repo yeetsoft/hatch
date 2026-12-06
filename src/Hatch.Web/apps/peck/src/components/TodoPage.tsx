@@ -15,6 +15,8 @@ import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNeedsYou } from '../lib/useNeedsYou';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
+import { ticketsOf } from '../lib/ticketLinks';
+import { useStanding } from '../lib/useStanding';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { DueField } from './DueField';
@@ -23,6 +25,7 @@ import { NeedsYou } from './NeedsYou';
 import { PeckMark } from './PeckMark';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
+import { TicketCard } from './TicketChips';
 import { WhoDoesItField } from './WhoDoesItField';
 
 /** A ref that names no todo this phone holds, or a list the person is not in. */
@@ -148,6 +151,9 @@ export interface TodoBodyProps {
   /** The fields with a clash waiting for the person. */
   needsYou: ReadonlySet<ClashField>;
   now: Date;
+  /** When Hatch last answered for the list (ms since the epoch); a ticket card says so with no signal. */
+  asOf?: number;
+  noSignal?: boolean;
   comment: string;
   onCommentChange: (text: string) => void;
   onSend: () => void;
@@ -161,8 +167,9 @@ export interface TodoBodyProps {
 /**
  * Everything known about one todo, and the bar to comment on it: the bar
  * (Back, the list's name and the todo's own key), the egg and title, one row
- * each for who asked, where it came from, the due date and who has it, Talk, and
- * the trail, shut at first. Every field changes where it stands, one change to
+ * each for who asked, where it came from, the due date and who has it, a card
+ * for each ticket it is tied to where it names any, Talk, and the trail, shut
+ * at first. Every field changes where it stands, one change to
  * one field at a time, with no Save button. Pure, given what `TodoPage` has
  * resolved - rendered the same with no signal, since all of it is already on
  * the phone.
@@ -176,6 +183,8 @@ export function TodoBody({
   names,
   needsYou,
   now,
+  asOf = 0,
+  noSignal = false,
   comment,
   onCommentChange,
   onSend,
@@ -183,6 +192,7 @@ export function TodoBody({
   onAssign,
   onBack,
 }: TodoBodyProps) {
+  const tickets = ticketsOf(todo);
   const closed = closedWords(todo);
   const overdue = isOverdue(todo.dueAt, todo.state, now);
   const row = { needsYou, names };
@@ -224,6 +234,15 @@ export function TodoBody({
         <FieldRow label="Who does it" {...row}>
           <WhoDoesItField assignee={todo.assignee} members={members} ownerName={ownerName} onSave={onAssign} />
         </FieldRow>
+        {tickets.length > 0 && (
+          <FieldRow label="In Hatch" {...row}>
+            <ul className="peck-ticket-cards">
+              {tickets.map((ticket, index) => (
+                <TicketCard key={ticket.key || `hidden-${index}`} ticket={ticket} asOf={asOf} noSignal={noSignal} />
+              ))}
+            </ul>
+          </FieldRow>
+        )}
 
         <Talk todo={todo} />
         <Trail todo={todo} />
@@ -244,6 +263,7 @@ export function TodoBody({
 export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   const state = useShownList(list);
   const now = useNow();
+  const noSignal = useStanding().kind === 'no-signal';
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
   const [comment, setComment] = useState('');
   useKeyboardInset();
@@ -299,6 +319,8 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
       names={names}
       needsYou={needsYou}
       now={now}
+      asOf={state.kind === 'found' ? state.list.answeredAt : 0}
+      noSignal={noSignal}
       comment={comment}
       onCommentChange={setComment}
       onSend={() => {

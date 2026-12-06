@@ -9,11 +9,13 @@ import { ageWords } from '../lib/ageWords';
 import { formatTime } from '../lib/formatTime';
 import { isPlainClick } from '../lib/plainClick';
 import { todoPath } from '../lib/route';
+import { ticketsOf } from '../lib/ticketLinks';
 import { closedBy } from '../lib/tick';
 import { go, rememberScroll } from '../lib/useRoute';
 import { Avatar } from './Avatar';
 import { PeckMark } from './PeckMark';
 import { SourceMark } from './SourceMark';
+import { TicketChip } from './TicketChips';
 
 /** The egg with nothing ticked on it yet: the row's own bullet, inside the checkbox. */
 function EmptyEgg() {
@@ -69,7 +71,9 @@ function RowLink({ href, children }: { href: string; children: ReactNode }) {
  * One placed todo in the list, in the order `components/ListScreen.tsx` reads
  * them: the egg to tick it off, the title, who asked, where it came from, how
  * old it is, how many comments it has, and whose it is when it is not the
- * owner's. `onTick` is asked for with the todo's key. The rest of the row is a
+ * owner's, and last the first ticket it is tied to, with `+N` for the rest
+ * (`asOf` and `noSignal` say when it was last heard, as the chip does).
+ * `onTick` is asked for with the todo's key. The rest of the row is a
  * link to the todo's own page (HA-3028); a modified click is left to the
  * browser, so the row can still be opened in a new tab or copied.
  *
@@ -82,12 +86,17 @@ export function TodoRow({
   now,
   ownerName,
   listKey,
+  asOf = 0,
+  noSignal = false,
   onTick,
 }: {
   todo: ShownTodo;
   now: Date;
   ownerName?: string;
   listKey: string;
+  /** When Hatch last answered for the list (ms since the epoch); read only with no signal. */
+  asOf?: number;
+  noSignal?: boolean;
   onTick?: (key: string) => void;
 }) {
   const asker = todo.askedBy?.name;
@@ -124,6 +133,7 @@ export function TodoRow({
               {todo.comments.length}
             </span>
           )}
+          <TicketChip tickets={ticketsOf(todo)} asOf={asOf} noSignal={noSignal} />
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
       </RowLink>
@@ -166,6 +176,41 @@ export function DoneRow({
           {at !== null && !Number.isNaN(at) && <span className="peck-row-age peck-count">{formatTime(at)}</span>}
         </div>
         {ticker && <p className="peck-row-has-it">{ticker} ticked it</p>}
+      </RowLink>
+    </li>
+  );
+}
+
+/**
+ * One todo waiting on Hatch: a `DoneRow` with no egg to tick, since it cannot
+ * be done until its ticket lands. The title, who asked, and the ticket chip, in
+ * a link to the todo's page.
+ */
+export function WaitingRow({
+  todo,
+  listKey,
+  asOf = 0,
+  noSignal = false,
+}: {
+  todo: ShownTodo;
+  listKey: string;
+  asOf?: number;
+  noSignal?: boolean;
+}) {
+  const asker = todo.askedBy?.name;
+
+  return (
+    <li className="peck-row peck-row--waiting" data-waiting={todo.key}>
+      <RowLink href={todoPath(listKey, todo.key)}>
+        <p className="peck-row-title">{todo.title}</p>
+        <div className="peck-row-meta">
+          {asker && (
+            <span className="peck-row-asker">
+              <Avatar name={asker} showName small />
+            </span>
+          )}
+          <TicketChip tickets={ticketsOf(todo)} asOf={asOf} noSignal={noSignal} />
+        </div>
       </RowLink>
     </li>
   );

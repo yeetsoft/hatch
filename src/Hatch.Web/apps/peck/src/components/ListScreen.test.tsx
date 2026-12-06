@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
+import type { TodoTicket } from '../keep/types';
 import type { ListShape } from '../lib/listShape';
 import { LINE_ID } from '../lib/rankDrop';
 import { FocusButton, ListBody, ListScreen, noticeFor } from './ListScreen';
@@ -18,14 +19,25 @@ const todo = (key: string): ShownTodo => ({
   assignee: null,
   createdAt: '2026-12-05T11:00:00Z',
   closedAt: null,
-  linkedTicket: null,
+  tickets: [],
   comments: [],
   events: [],
 });
 
+const ticket = (overrides: Partial<TodoTicket> = {}): TodoTicket => ({
+  key: 'HA-12',
+  title: 'Fix the gate',
+  column: 'In Progress',
+  landed: false,
+  waits: true,
+  ...overrides,
+});
+
+const waitingTodo = (key: string): ShownTodo => ({ ...todo(key), askedBy: { name: 'Theo', personId: null }, tickets: [ticket()] });
+
 const doneTodo = (key: string): ShownTodo => ({ ...todo(key), state: 'done', closedAt: '2026-12-05T10:00:00Z' });
 
-const shape = (overrides: Partial<ListShape> = {}): ListShape => ({ before: [], next: [], toGo: 0, done: [], doneToday: 0, ...overrides });
+const shape = (overrides: Partial<ListShape> = {}): ListShape => ({ before: [], next: [], waiting: [], toGo: 0, done: [], doneToday: 0, ...overrides });
 
 describe('<ListBody>', () => {
   it('says the list is clear, once, in place of the two sections, where nothing is placed and open', () => {
@@ -86,6 +98,54 @@ describe('<ListBody>', () => {
 
     expect(markup).toContain('Nothing is next.');
     expect(markup).not.toContain('Nothing is before the line yet.');
+  });
+});
+
+describe('<ListBody> waiting on Hatch', () => {
+  it('draws a fold named Waiting on Hatch, shut, with its count, after Next and above Done today', () => {
+    const markup = renderToStaticMarkup(
+      <ListBody shape={shape({ before: [todo('A')], toGo: 1, waiting: [waitingTodo('W'), waitingTodo('V')], done: [doneTodo('D')], doneToday: 1 })} now={now} listKey="AAA" />,
+    );
+
+    expect(markup).toContain('<span class="peck-fold-label">Waiting on Hatch</span><span class="peck-count">2</span>');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup.indexOf('Nothing is next.')).toBeLessThan(markup.indexOf('Waiting on Hatch'));
+    expect(markup.indexOf('Waiting on Hatch')).toBeLessThan(markup.indexOf('Done today'));
+  });
+
+  it('shows each row with its title, who asked, and the chip, with no egg to tick', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1, waiting: [waitingTodo('W')] })} now={now} listKey="AAA" />);
+    const row = markup.slice(markup.indexOf('data-waiting="W"'));
+
+    expect(row).toContain('href="/peck/lists/AAA/todos/W"');
+    expect(row).toContain('Theo');
+    expect(row).toContain('HA-12');
+    expect(row).toContain('In Progress');
+    expect(row).not.toContain('role="checkbox"');
+  });
+
+  it('is not drawn with nothing waiting', () => {
+    expect(renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />)).not.toContain('Waiting on Hatch');
+  });
+
+  it('is drawn under the clear list, where every placed todo waits', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ waiting: [waitingTodo('W')] })} now={now} listKey="AAA" />);
+
+    expect(markup).toContain('The list is clear.');
+    expect(markup).toContain('Waiting on Hatch');
+    expect(markup.indexOf('The list is clear.')).toBeLessThan(markup.indexOf('Waiting on Hatch'));
+  });
+
+  it('puts the chip on a ranked row and says when it was heard, with no signal', () => {
+    const rowTodo = { ...todo('A'), tickets: [ticket(), ticket({ key: 'HA-13' })] };
+    const asOf = new Date('2026-12-05T09:14:00Z').getTime();
+    const signal = renderToStaticMarkup(<ListBody shape={shape({ before: [rowTodo], toGo: 1 })} now={now} listKey="AAA" asOf={asOf} noSignal={false} />);
+    const none = renderToStaticMarkup(<ListBody shape={shape({ before: [rowTodo], toGo: 1 })} now={now} listKey="AAA" asOf={asOf} noSignal />);
+
+    expect(signal).toContain('HA-12');
+    expect(signal).toContain('+1');
+    expect(signal).not.toContain('as of');
+    expect(none).toContain('as of');
   });
 });
 

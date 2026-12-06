@@ -13,7 +13,7 @@ const todo = (key: string, overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   assignee: null,
   createdAt: '2026-12-01T09:00:00Z',
   closedAt: null,
-  linkedTicket: null,
+  tickets: [],
   comments: [],
   events: [],
   ...overrides,
@@ -66,6 +66,55 @@ describe('shapeList', () => {
 
     expect(shape.before).toEqual([a]);
     expect(shape.next).toEqual([]);
+  });
+
+  describe('waiting on Hatch', () => {
+    const waits = [{ key: 'HA-1', title: 'T', column: 'To Do', landed: false, waits: true }];
+
+    it('takes a todo that waits out of both halves, into its own list in rank order', () => {
+      const [a, b, c, d] = [todo('A'), todo('B', { tickets: waits }), todo('C'), todo('D', { tickets: waits })];
+      const shape = shapeList(list([a, b, c, d], [], 'C'), now);
+
+      expect(shape.before).toEqual([a, c]);
+      expect(shape.next).toEqual([]);
+      expect(shape.waiting).toEqual([b, d]);
+      expect(shape.toGo).toBe(2);
+    });
+
+    it('still splits the rest at a line that sits under a todo now waiting', () => {
+      const [a, b, c] = [todo('A'), todo('B', { tickets: waits }), todo('C')];
+      const shape = shapeList(list([a, b, c], [], 'B'), now);
+
+      expect(shape.before).toEqual([a]);
+      expect(shape.next).toEqual([c]);
+      expect(shape.waiting).toEqual([b]);
+    });
+
+    it('keeps a todo that names a ticket and does not wait in the rank', () => {
+      const plain = todo('A', { tickets: [{ ...waits[0], waits: false }] });
+      const shape = shapeList(list([plain], [], null), now);
+
+      expect(shape.next).toEqual([plain]);
+      expect(shape.waiting).toEqual([]);
+    });
+
+    it('keeps a todo waiting until the last ticket has landed', () => {
+      const two = todo('A', { tickets: [{ ...waits[0], landed: true }, { ...waits[0], key: 'HA-2' }] });
+      const landed = todo('B', { tickets: [{ ...waits[0], landed: true }, { ...waits[0], key: 'HA-2', landed: true }] });
+      const shape = shapeList(list([two, landed], [], null), now);
+
+      expect(shape.waiting).toEqual([two]);
+      expect(shape.next).toEqual([landed]);
+    });
+
+    it('leaves a todo in the inbox where it is', () => {
+      const inbox = todo('A', { inInbox: true, tickets: waits });
+      const shape = shapeList(list([inbox], [], null), now);
+
+      expect(shape.waiting).toEqual([]);
+      expect(shape.before).toEqual([]);
+      expect(shape.next).toEqual([]);
+    });
   });
 
   it('counts a todo done since local midnight, whoever ticked it, and leaves a dropped one out', () => {

@@ -188,7 +188,9 @@ function filed(full: ListFull, todo: string, ticketKey: string) {
     if (row.key !== todo) return row;
     const { filing, ...rest } = row as ShownTodo;
     void filing;
-    return { ...rest, linkedTicket: { key: ticketKey, title: row.title, column: '' } };
+    const have = rest.tickets ?? [];
+    if (have.some((ticket) => ticket.key === ticketKey)) return { ...rest, tickets: have };
+    return { ...rest, tickets: [...have, { key: ticketKey, title: row.title, column: '', landed: false, waits: false }] };
   };
   full.open = full.open.map(patch);
   full.closed = full.closed.map(patch);
