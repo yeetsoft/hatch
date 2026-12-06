@@ -1,6 +1,16 @@
 import { useEffect } from 'react';
 
-/** The class the document wears while a card is lifted; App.css hangs the
+/** How long a touch has to hold still before it lifts a card or a row. A deliberate
+ *  press-and-hold, long enough that the first frames of a real scroll exceed
+ *  TOUCH_LIFT_TOLERANCE_PX and cancel it. */
+export const TOUCH_LIFT_DELAY_MS = 300;
+
+/** How far a touch may wander while holding still and still count as the
+ *  hold. Loose enough for a finger's natural wobble, tight enough that a
+ *  scroll gesture clears it almost immediately. */
+export const TOUCH_LIFT_TOLERANCE_PX = 8;
+
+/** The class the document wears while a card is lifted; liftGuard.css hangs the
     overscroll, text-selection and link-callout rules on it. */
 export const LIFTING_CLASS = 'hatch-lifting';
 

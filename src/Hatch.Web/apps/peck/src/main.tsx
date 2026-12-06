@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@hatch/ui/liftGuard.css';
 import './peck.css';
 import { App } from './App';
 import { keep } from './keep';

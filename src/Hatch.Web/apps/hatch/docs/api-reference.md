@@ -255,7 +255,8 @@ them). `askedByNames` is every name that has ever asked for a todo in the list, 
 `mark` is also sent as the response's `ETag`. A later call that sends it back as `If-None-Match`
 and finds the answer unchanged gets `304` with no body, the pattern `GET /people/{id}/photo` uses
 for its own "nothing changed". The mark moves whenever the answer would: a todo, a comment, a
-member, the caller's own today line, a linked ticket's column, or a closed todo passing out of the
+member, the caller's own today line, the order the open todos stand in (a re-rank touches no
+todo's own time), a linked ticket's column, or a closed todo passing out of the
 28 days. `asOf` is when the server made the read. `404` as for `GET /lists/{key}`, and the read
 costs the same fixed number of queries for two hundred todos as for two.
 

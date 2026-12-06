@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider, applySharedSeed } from '@hatch/ui';
+import '@hatch/ui/liftGuard.css';
 import './theme.css';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';

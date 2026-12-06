@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ListShape } from '../lib/listShape';
+import { LINE_ID } from '../lib/rankDrop';
 import { FocusButton, ListBody, ListScreen, noticeFor } from './ListScreen';
 
 const now = new Date('2026-12-05T12:00:00Z');
@@ -85,6 +86,37 @@ describe('<ListBody>', () => {
 
     expect(markup).toContain('Nothing is next.');
     expect(markup).not.toContain('Nothing is before the line yet.');
+  });
+});
+
+describe('<ListBody> in rank order', () => {
+  const rows = (markup: string) => [...markup.matchAll(/data-todo="([^"]+)"/g)].map((one) => one[1]);
+
+  it('draws the line among the rows as an item of the same order, in the order the shape gives', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A'), todo('B')], next: [todo('C')], toGo: 2 })} now={now} listKey="AAA" />);
+
+    expect(rows(markup)).toEqual(['A', 'B', 'C']);
+    expect(markup.indexOf('data-todo="B"')).toBeLessThan(markup.indexOf('Today’s line'));
+  });
+
+  it('draws a given order instead, a row across the line standing in the other section', () => {
+    const markup = renderToStaticMarkup(
+      <ListBody shape={shape({ before: [todo('A'), todo('B')], next: [todo('C')], toGo: 2 })} now={now} listKey="AAA" order={['B', LINE_ID, 'A', 'C']} />,
+    );
+
+    expect(rows(markup)).toEqual(['B', 'A', 'C']);
+    expect(markup.indexOf('data-todo="B"')).toBeLessThan(markup.indexOf('Today’s line'));
+    expect(markup.indexOf('Today’s line')).toBeLessThan(markup.indexOf('data-todo="A"'));
+    expect(markup).toContain('<span>Before the line</span><span class="peck-count">1</span>');
+    expect(markup).toContain('<span>Next</span><span class="peck-count">2</span>');
+  });
+
+  it('lets a row be reached and lifted from the keyboard, as a list item still', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />);
+
+    expect(markup).toContain('tabindex="0"');
+    expect(markup).toContain('aria-roledescription="sortable"');
+    expect(markup).not.toContain('role="button"');
   });
 });
 
