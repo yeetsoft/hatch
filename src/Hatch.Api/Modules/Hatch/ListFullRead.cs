@@ -21,7 +21,7 @@ public static class ListFullRead
         long Id, int Number, string Title, DateTimeOffset? InboxAt, DateTimeOffset? DueAt, bool DueAtHasTime,
         Guid? AssigneePersonId, Guid? AssigneeApiKeyId, string? AskedByName, Guid? AskedByPersonId,
         string? SourceKind, string? SourceQuote, string? SourceLink,
-        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId);
+        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket);
 
     /// <summary>
     /// One ticket a todo names, with what the mark and the sort need beside the entry the body carries. A ticket
@@ -147,7 +147,8 @@ public static class ListFullRead
                     c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind)).ToList(),
                 ownEvents.Select(e => new IssueEventDto(
                     e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
-                    e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList());
+                    e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList(),
+                row.NeedsTicket);
         }
 
         var openDtos = new List<TodoFullDto>(open.Count);
@@ -250,7 +251,7 @@ public static class ListFullRead
         query.Select(i => new Row(
             i.Id, i.Number, i.Title, i.InboxAt, i.DueAt, i.DueAtHasTime,
             i.AssigneePersonId, i.AssigneeApiKeyId, i.AskedByName, i.AskedByPersonId,
-            i.SourceKind, i.SourceQuote, i.SourceLink, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId));
+            i.SourceKind, i.SourceQuote, i.SourceLink, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket));
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,

@@ -1194,6 +1194,7 @@ public record IssueClaimDto(
 /// the answer.
 /// </param>
 /// <param name="Source">Where a todo's ask came from, null as <paramref name="AskedBy"/> is.</param>
+/// <param name="NeedsTicket">Whether a todo is marked as needing a ticket: false until set, and null on every issue that is not a todo.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1291,7 +1292,8 @@ public record IssueDto(
     string? State = null,
     AskedByDto? AskedBy = null,
     SourceDto? Source = null,
-    DateTimeOffset? InboxAt = null)
+    DateTimeOffset? InboxAt = null,
+    bool? NeedsTicket = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1882,9 +1884,10 @@ public record ClaimHeartbeatRequest(
 /// </param>
 /// <param name="AskedBy">Who asked for it. Optional.</param>
 /// <param name="Source">Where the ask came from. Optional.</param>
+/// <param name="NeedsTicket">Whether it needs a ticket. Optional; absent is false.</param>
 public record TodoCreateRequest(
     string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
-    AskedByRequest? AskedBy = null, SourceRequest? Source = null);
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null, bool? NeedsTicket = null);
 
 /// <summary>
 /// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members
@@ -1958,7 +1961,8 @@ public record TodoTicketDto(string Key, string Title, string Column, bool Landed
 public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
-    IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events);
+    IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
+    bool NeedsTicket = false);
 
 /// <summary>
 /// A whole list, as <c>GET /lists/{key}/full</c> answers it: its name and key, its members, the
@@ -2124,6 +2128,10 @@ public record IssueCreateRequest(
 /// <param name="Source">
 /// Where a todo's ask came from, read the same way as <paramref name="AskedBy"/>.
 /// </param>
+/// <param name="NeedsTicket">
+/// Whether a todo needs a ticket. Null leaves it alone; true or false sets it.
+/// Refused for an issue that is not a todo.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -2140,7 +2148,8 @@ public record IssuePatchRequest(
     string? Specification = null,
     bool? OpenedWaitingPullRequest = null,
     AskedByRequest? AskedBy = null,
-    SourceRequest? Source = null);
+    SourceRequest? Source = null,
+    bool? NeedsTicket = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The

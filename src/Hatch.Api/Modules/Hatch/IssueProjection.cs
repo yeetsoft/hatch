@@ -354,7 +354,8 @@ public static class IssueProjection
                     ? TodoStates.Of(column) : null,
                 AskedBy: askedBy.GetValueOrDefault(issue.Id),
                 Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink) : null,
-                InboxAt: issue.InboxAt);
+                InboxAt: issue.InboxAt,
+                NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null);
         });
     }
 

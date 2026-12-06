@@ -112,6 +112,7 @@ internal static class ScanCandidates
         AssigneeApiKeyId = i.AssigneeApiKeyId,
         AskedByName = i.AskedByName,
         AskedByPersonId = i.AskedByPersonId,
+        NeedsTicket = i.NeedsTicket,
         SourceKind = i.SourceKind,
         SourceQuote = i.SourceQuote,
         SourceLink = i.SourceLink,
