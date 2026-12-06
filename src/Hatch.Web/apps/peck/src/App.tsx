@@ -6,6 +6,7 @@ import { AvatarButton } from './components/AvatarButton';
 import { ListScreen } from './components/ListScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
+import { SortScreen } from './components/SortScreen';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
 import { TodoPage } from './components/TodoPage';
@@ -64,6 +65,9 @@ export function App() {
   }
   if (route.kind === 'list' && marker === 'none' && !stranger) {
     return <ListScreen listKey={route.key} />;
+  }
+  if (route.kind === 'sort' && marker === 'none' && !stranger) {
+    return <SortScreen listKey={route.key} />;
   }
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,

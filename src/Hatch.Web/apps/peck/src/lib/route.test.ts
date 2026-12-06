@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listPath, routeOf, todoPath } from './route';
+import { listPath, routeOf, sortPath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -51,6 +51,22 @@ describe('routeOf', () => {
   it('is home for a path outside Peck', () => {
     expect(routeOf('/other/lists/FERN')).toEqual({ kind: 'home' });
   });
+
+  it('is a sort route for /peck/lists/{key}/sort', () => {
+    expect(routeOf('/peck/lists/FERN/sort')).toEqual({ kind: 'sort', key: 'FERN' });
+  });
+
+  it('takes a trailing slash on a sort route too', () => {
+    expect(routeOf('/peck/lists/FERN/sort/')).toEqual({ kind: 'sort', key: 'FERN' });
+  });
+
+  it('decodes the key of a sort route', () => {
+    expect(routeOf('/peck/lists/F%20E/sort')).toEqual({ kind: 'sort', key: 'F E' });
+  });
+
+  it('is home for a sort route with an empty key', () => {
+    expect(routeOf('/peck/lists//sort')).toEqual({ kind: 'home' });
+  });
 });
 
 describe('todoPath', () => {
@@ -62,5 +78,11 @@ describe('todoPath', () => {
 describe('listPath', () => {
   it('names the list, encoded', () => {
     expect(listPath('F E')).toBe('/peck/lists/F%20E');
+  });
+});
+
+describe('sortPath', () => {
+  it('names the list, encoded', () => {
+    expect(sortPath('F E')).toBe('/peck/lists/F%20E/sort');
   });
 });

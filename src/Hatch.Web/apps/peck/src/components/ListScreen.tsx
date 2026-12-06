@@ -14,6 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { keep } from '../keep';
+import { myInbox } from '../lib/inbox';
 import { shapeList, type ListShape } from '../lib/listShape';
 import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
@@ -26,6 +27,7 @@ import { useShownLists } from '../lib/useShownLists';
 import { useStanding } from '../lib/useStanding';
 import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
 import { Fold } from './Fold';
+import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
 import { ListSwitcher } from './ListSwitcher';
 import { PeckMark } from './PeckMark';
@@ -381,6 +383,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
             {noticeFor(listKey)}
           </p>
         )}
+        {found && <InboxBanner listKey={found.key} count={myInbox(found, ownerName).length} />}
         {shape && found && (
           <ListBody
             shape={shape}

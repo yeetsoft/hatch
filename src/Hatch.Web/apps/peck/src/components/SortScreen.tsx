@@ -1,0 +1,281 @@
+import { useEffect, useRef, useState } from 'react';
+import { keep, type ChangeInput, type ShownTodo } from '../keep';
+import { UNDO_MS } from '../keep/pickTimer';
+import { ageWords } from '../lib/ageWords';
+import { myInbox } from '../lib/inbox';
+import { isPlainClick } from '../lib/plainClick';
+import { listPath } from '../lib/route';
+import { sortPlace } from '../lib/sortPlace';
+import { sortWalk } from '../lib/sortWalk';
+import { go } from '../lib/useRoute';
+import { useNow } from '../lib/useNow';
+import { useShownList } from '../lib/useShownList';
+import { makeInOrder } from '../lib/useClosing';
+import { Avatar } from './Avatar';
+import { ChoiceList } from './FieldSheet';
+import { PeckMark } from './PeckMark';
+import { Sheet } from './Sheet';
+import { sourceLabel, SourceMark } from './SourceMark';
+import { StatusStrip } from './StatusStrip';
+
+/** A key that is no list on this phone, or one the person is not in. */
+export const noticeFor = (key: string): string => `${key} isn’t a list on this phone, or you’re not on it.`;
+
+type Choice = 'today' | 'later' | 'drop';
+
+/** What each choice is called, for the undo bar and the screen reader. */
+const LABEL: Record<Choice, string> = { today: 'Today', later: 'Later', drop: 'Dropped' };
+
+/** One choice waiting out its undo window before it is sent. */
+type Pending = {
+  key: string;
+  title: string;
+  what: string;
+  changes: ChangeInput[];
+  /** What `laterAnchor` held before this choice, to put back on Undo. */
+  previousLaterAnchor: string | null;
+};
+
+export function OneTodo({
+  todo,
+  now,
+  position,
+  total,
+  canGive,
+  onToday,
+  onLater,
+  onGive,
+  onDrop,
+  onSkip,
+}: {
+  todo: ShownTodo;
+  now: Date;
+  position: number;
+  total: number;
+  canGive: boolean;
+  onToday: () => void;
+  onLater: () => void;
+  onGive: () => void;
+  onDrop: () => void;
+  onSkip: () => void;
+}) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [todo.key]);
+
+  const asker = todo.askedBy?.name;
+  const source = todo.source;
+
+  return (
+    <>
+      <p className="peck-sort-progress peck-count" role="status">{`${position} of ${total}`}</p>
+      <div className="peck-card peck-sort-card">
+        <h2 className="peck-sort-title" ref={titleRef} tabIndex={-1}>
+          {todo.title}
+        </h2>
+        <div className="peck-sort-meta">
+          {asker && (
+            <span className="peck-row-asker">
+              <Avatar name={asker} showName small />
+            </span>
+          )}
+          <span className="peck-row-age peck-count">{ageWords(todo.createdAt, now)}</span>
+        </div>
+        {source && (
+          <p className="peck-sort-source">
+            <SourceMark kind={source.kind} className="peck-row-source" />
+            {sourceLabel(source.kind)}
+            {source.quote && <span className="peck-sort-quote">“{source.quote}”</span>}
+          </p>
+        )}
+      </div>
+      <div className="peck-sort-choices">
+        <button type="button" className="peck-button peck-sort-choice" onClick={onToday}>
+          Today
+        </button>
+        <button type="button" className="peck-button peck-sort-choice" onClick={onLater}>
+          Later
+        </button>
+        {canGive && (
+          <button type="button" className="peck-button peck-button--quiet peck-sort-choice" onClick={onGive}>
+            Give to someone
+          </button>
+        )}
+        <button type="button" className="peck-button peck-button--quiet peck-sort-choice" onClick={onDrop}>
+          Drop
+        </button>
+      </div>
+      <button type="button" className="peck-sort-skip" onClick={onSkip}>
+        Skip
+      </button>
+    </>
+  );
+}
+
+/**
+ * `/peck/lists/{list key}/sort`: one inbox todo at a time, oldest first, with
+ * Today, Later, Give to someone and Drop under it. Each choice places the
+ * todo through the queue (`lib/sortPlace.ts`), then the next todo shows. A
+ * choice waits out its undo window before it is sent - HA-3027's
+ * "defer-commit" - so Undo never has to send the reverse of one Hatch may
+ * already have settled; a second choice, or leaving the screen, sends the one
+ * before it at once. Skip leaves a todo in the inbox and moves it to the end
+ * of this walk, so it comes back once everybody else is through.
+ */
+export function SortScreen({ listKey }: { listKey: string }) {
+  const state = useShownList(listKey);
+  const now = useNow();
+  const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [laterAnchor, setLaterAnchor] = useState<string | null>(null);
+  const [processed, setProcessed] = useState(0);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [giving, setGiving] = useState(false);
+  const making = useRef(new Set<string>());
+  const pendingRef = useRef<Pending | null>(null);
+  pendingRef.current = pending;
+
+  useEffect(() => {
+    let live = true;
+    void keep.owner().then((owner) => {
+      if (live) setOwnerName(owner?.name);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const send = (change: ChangeInput) => keep.change(change);
+
+  // Already being sent - by the timer below, or by this same call a moment ago - is never sent twice.
+  const flush = (held: Pending): Promise<void> => (making.current.has(held.key) ? Promise.resolve() : makeInOrder(making.current, held.key, held.changes, send));
+
+  // A choice nobody took back sends itself once its window is up, so a walk left on this screen still reaches the queue.
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => {
+      setPending((held) => {
+        if (held) void flush(held);
+        return null;
+      });
+    }, UNDO_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending?.key]);
+
+  // Leaving the screen - a route change or a reload - sends whatever is still waiting out its window.
+  useEffect(
+    () => () => {
+      if (pendingRef.current) void flush(pendingRef.current);
+    },
+    [],
+  );
+
+  const full = state.kind === 'found' ? state.list.full : null;
+  const inbox = full ? myInbox(full, ownerName).filter((todo) => todo.key !== pending?.key) : [];
+  const walk = sortWalk(inbox, skipped);
+  const current = walk[0];
+  const total = processed + walk.length;
+
+  async function choose(todo: ShownTodo, choice: Choice | 'give', assigneeId?: string) {
+    const held = pending;
+    if (held) await flush(held);
+
+    const fresh = (await keep.shownList(listKey))?.full ?? full;
+    if (!fresh) return;
+
+    const changes: ChangeInput[] =
+      choice === 'give'
+        ? [{ kind: 'assign', todo: todo.key, assignee: { kind: 'person', id: assigneeId ?? '' } }]
+        : choice === 'drop'
+          ? [{ kind: 'state', todo: todo.key, state: 'dropped' }]
+          : sortPlace(fresh, todo.key, choice, laterAnchor);
+
+    const member = choice === 'give' ? fresh.members.find((one) => one.personId === assigneeId) : undefined;
+    const what = choice === 'give' ? `Given to ${member?.name ?? 'somebody'}` : LABEL[choice];
+
+    setSkipped((rows) => rows.filter((key) => key !== todo.key));
+    setPending({ key: todo.key, title: todo.title, what, changes, previousLaterAnchor: laterAnchor });
+    setProcessed((count) => count + 1);
+    if (choice === 'later') setLaterAnchor(todo.key);
+  }
+
+  function undo() {
+    if (!pending || making.current.has(pending.key)) return;
+    setProcessed((count) => count - 1);
+    setLaterAnchor(pending.previousLaterAnchor);
+    setPending(null);
+  }
+
+  const otherMembers = full ? full.members.filter((member) => member.name !== ownerName) : [];
+
+  return (
+    <>
+      <header className="peck-masthead peck-sort-masthead">
+        <PeckMark className="peck-mark" size={28} />
+        <h1>Sort</h1>
+      </header>
+      <StatusStrip />
+      <main className="peck-page peck-sort-page">
+        {state.kind === 'none' && (
+          <p role="alert" className="peck-list-notice">
+            {noticeFor(listKey)}
+          </p>
+        )}
+        {full &&
+          (current ? (
+            <OneTodo
+              todo={current}
+              now={now}
+              position={processed + 1}
+              total={total}
+              canGive={otherMembers.length > 0}
+              onToday={() => void choose(current, 'today')}
+              onLater={() => void choose(current, 'later')}
+              onGive={() => setGiving(true)}
+              onDrop={() => void choose(current, 'drop')}
+              onSkip={() => setSkipped((rows) => [...rows, current.key])}
+            />
+          ) : (
+            <>
+              <p className="peck-list-clear">The inbox is clear.</p>
+              <a
+                className="peck-button"
+                href={listPath(listKey)}
+                onClick={(event) => {
+                  if (!isPlainClick(event)) return;
+                  event.preventDefault();
+                  void (pending ? flush(pending) : Promise.resolve()).then(() => go(listPath(listKey)));
+                }}
+              >
+                Back to the list
+              </a>
+            </>
+          ))}
+        {giving && current && (
+          <Sheet title="Give to someone" onClose={() => setGiving(false)}>
+            <ChoiceList
+              choices={otherMembers.map((member) => ({ id: member.personId, label: member.name, current: false }))}
+              onChoose={(id) => {
+                setGiving(false);
+                void choose(current, 'give', id);
+              }}
+            />
+          </Sheet>
+        )}
+      </main>
+      <div className="peck-undo-region" role="status">
+        {pending && (
+          <div className="peck-undo">
+            <span className="peck-undo-text">{`${pending.what}: ${pending.title}`}</span>
+            <button type="button" className="peck-undo-button" onClick={undo}>
+              Undo
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
