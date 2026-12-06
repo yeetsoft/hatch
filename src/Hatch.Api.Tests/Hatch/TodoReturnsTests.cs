@@ -63,8 +63,14 @@ public class TodoReturnsTests
         // The wait is kept: the todo still names the ticket.
         await using (var db = new HatchContext(w.Options))
             Assert.Equal(1, (await TodoReturnsFixture.ReadAsync(db, await IdAsync(w, todo))).Waits);
-        var json = JsonSerializer.Serialize(answer.Value);
-        Assert.DoesNotContain(todo, json);
+        // The answer says nothing of the return. The single-issue read lists the todos tied to a ticket to a member of
+        // the list, whatever moves it; that list is the same before and after, and holds no inbox time or reason.
+        var linked = Assert.Single(answer.Value!.Todos);
+        Assert.Equal(todo, linked.Key);
+        Assert.Equal(TodoStates.Open, linked.State);
+        Assert.Equal([TodoLinkNames.Waits], linked.Links);
+        var json = JsonSerializer.Serialize(linked);
+        Assert.DoesNotContain("shelved", json, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
