@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShownList, ShownTodo } from '../keep';
-import { closedBy, doneToday, midnightOf, reopenChanges, tickChanges } from './tick';
+import { closedBy, doneToday, dropChanges, midnightOf, reopenChanges, tickChanges } from './tick';
 
 const todo = (key: string, overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   key,
@@ -163,11 +163,56 @@ describe('reopenChanges', () => {
     ]);
   });
 
-  it('is nothing for a todo that is not done', () => {
-    const full = list([todo('A')], [todo('X', { state: 'dropped' })]);
+  it('opens a dropped todo the same way as a done one', () => {
+    const full = list([todo('A'), todo('B')], [todo('X', { state: 'dropped' })], 'A');
 
-    expect(reopenChanges(full, 'X')).toBeNull();
+    expect(reopenChanges(full, 'X')).toEqual([{ kind: 'state', todo: 'X', state: 'open', beforeKey: 'A' }]);
+  });
+
+  it('is nothing for an open todo, or one the list does not hold', () => {
+    const full = list([todo('A'), todo('I', { inInbox: true })], [todo('X', { state: 'dropped' })]);
+
     expect(reopenChanges(full, 'A')).toBeNull();
+    expect(reopenChanges(full, 'I')).toBeNull();
+    expect(reopenChanges(full, 'Z')).toBeNull();
+  });
+});
+
+describe('dropChanges', () => {
+  it('drops the todo, naming nothing else', () => {
+    expect(dropChanges(list([todo('A'), todo('B')]), 'A')?.done).toEqual({ kind: 'state', todo: 'A', state: 'dropped' });
+  });
+
+  it('puts a placed todo back between the neighbours it stood between, as a tick does', () => {
+    const full = list([todo('A'), todo('B'), todo('C')]);
+
+    expect(dropChanges(full, 'B')?.undo).toEqual(tickChanges(full, 'B')?.undo);
+    expect(dropChanges(full, 'B')?.undo).toEqual([{ kind: 'state', todo: 'B', state: 'open', afterKey: 'A', beforeKey: 'C' }]);
+  });
+
+  it('puts the only placed todo back at the top of the rank, and the line back under a todo that had it', () => {
+    expect(dropChanges(list([todo('A')]), 'A')?.undo).toEqual([
+      { kind: 'state', todo: 'A', state: 'open' },
+      { kind: 'place', todo: 'A', above: [], below: [] },
+    ]);
+    expect(dropChanges(list([todo('A'), todo('B')], [], 'B'), 'B')?.undo).toEqual([
+      { kind: 'state', todo: 'B', state: 'open', afterKey: 'A' },
+      { kind: 'today', list: 'AAA', after: 'B' },
+    ]);
+  });
+
+  it('drops a todo in the inbox with no place to put back, so it returns to the inbox', () => {
+    const full = list([todo('I', { inInbox: true }), todo('A')]);
+
+    expect(dropChanges(full, 'I')?.undo).toEqual([{ kind: 'state', todo: 'I', state: 'open' }]);
+  });
+
+  it('is nothing for a done or a dropped todo, or one the list does not hold', () => {
+    const full = list([todo('A')], [done('D', at(9)), todo('X', { state: 'dropped' })]);
+
+    expect(dropChanges(full, 'D')).toBeNull();
+    expect(dropChanges(full, 'X')).toBeNull();
+    expect(dropChanges(full, 'Z')).toBeNull();
   });
 });
 

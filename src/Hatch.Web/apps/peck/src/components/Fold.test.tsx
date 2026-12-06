@@ -55,6 +55,18 @@ describe('<UndoBar>', () => {
     expect(markup).toContain('>Undo</button>');
   });
 
+  it('says Dropped, not Done, for a todo that was dropped', () => {
+    const markup = renderToStaticMarkup(<UndoBar what="Dropped" title="Buy seed" onUndo={() => {}} />);
+
+    expect(markup).toContain('Dropped: Buy seed');
+    expect(markup).not.toContain('Done:');
+  });
+
+  it('sits above the comment bar on a todo’s page, by a class of its own, and the list’s stays at the foot', () => {
+    expect(renderToStaticMarkup(<UndoBar onPage title={null} onUndo={() => {}} />)).toContain('class="peck-undo-region peck-undo-region--page"');
+    expect(renderToStaticMarkup(<UndoBar title={null} onUndo={() => {}} />)).not.toContain('--page');
+  });
+
   it('keeps an empty status on the page between offers, with no button', () => {
     const markup = renderToStaticMarkup(<UndoBar title={null} onUndo={() => {}} />);
 

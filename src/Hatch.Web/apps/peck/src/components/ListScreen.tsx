@@ -13,14 +13,13 @@ import { CSS } from '@dnd-kit/utilities';
 // Subpaths, never the `@hatch/ui` barrel: that one brings the board's component styles with it.
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { keep, type ChangeInput } from '../keep';
-import { UNDO_MS } from '../keep/pickTimer';
+import { keep } from '../keep';
 import { shapeList, type ListShape } from '../lib/listShape';
 import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
 import { LINE_ID, rankDrop } from '../lib/rankDrop';
 import { todoPath } from '../lib/route';
-import { reopenChanges, tickChanges } from '../lib/tick';
+import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { useShownLists } from '../lib/useShownLists';
@@ -245,9 +244,6 @@ export function FocusButton({ shape, listKey }: { shape: ListShape; listKey: str
   );
 }
 
-/** The offer of Undo that follows a tick: which todo, what it was called, and the changes that put it back. */
-type Offer = { id: number; key: string; title: string; undo: ChangeInput[] };
-
 /**
  * `/peck/lists/{key}`: the egg mark, the list’s name as the switcher between
  * lists, the list’s people, "Today", how today stands, and every placed open
@@ -266,10 +262,6 @@ export function ListScreen({ listKey }: { listKey: string }) {
   /* The order a drop made, drawn at once from the list it was made on, until the read that has it in arrives. */
   const [dropped, setDropped] = useState<{ from: typeof state; order: string[] } | null>(null);
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
-  const [offer, setOffer] = useState<Offer | null>(null);
-  // Todos with a tick or a take-back being made, so a second tap meanwhile does not make it twice.
-  const making = useRef(new Set<string>());
-  const offers = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -283,53 +275,12 @@ export function ListScreen({ listKey }: { listKey: string }) {
 
   const found = state.kind === 'found' ? state.list.full : null;
   const foundKey = found ? found.key : null;
+  const { tick, reopen, undo, offer } = useClosing(found);
 
   // The list opened last is the list `/peck/` opens next, whether it was reached by the switcher or a link.
   useEffect(() => {
     if (foundKey !== null) void keep.setLastList(foundKey).catch(() => undefined);
   }, [foundKey]);
-
-  // The offer lasts a few seconds, and the next tick starts them again.
-  useEffect(() => {
-    if (offer === null) return;
-    const timer = setTimeout(() => setOffer((held) => (held?.id === offer.id ? null : held)), UNDO_MS);
-    return () => clearTimeout(timer);
-  }, [offer]);
-
-  /** The changes, one after another: each is laid over the copy before the next is checked against it. */
-  async function make(key: string, changes: ChangeInput[], then?: () => void) {
-    making.current.add(key);
-    try {
-      for (const change of changes) await keep.change(change);
-      then?.();
-    } catch {
-      // The phone refused, or could not save it: nothing changed, and the row stays as it was.
-    } finally {
-      making.current.delete(key);
-    }
-  }
-
-  function tick(key: string) {
-    if (!found || making.current.has(key)) return;
-    const todo = found.open.find((one) => one.key === key);
-    const ticked = todo && tickChanges(found, key);
-    // Already closed in the copy: nothing to tick.
-    if (!todo || !ticked) return;
-    void make(key, [ticked.done], () => setOffer({ id: ++offers.current, key, title: todo.title, undo: ticked.undo }));
-  }
-
-  function undo() {
-    if (offer === null || making.current.has(offer.key)) return;
-    const { key, undo: changes } = offer;
-    setOffer(null);
-    void make(key, changes);
-  }
-
-  function reopen(key: string) {
-    if (!found || making.current.has(key)) return;
-    const changes = reopenChanges(found, key);
-    if (changes) void make(key, changes);
-  }
 
   const shape = useMemo(() => (found ? shapeList(found, now) : null), [found, now]);
 
@@ -402,7 +353,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
           />
         )}
       </main>
-      <UndoBar title={offer?.title ?? null} onUndo={undo} />
+      <UndoBar what={offer?.what} title={offer?.title ?? null} onUndo={undo} />
     </>
   );
 }
