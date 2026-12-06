@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 import { openKeepDb, STEPS, VERSION, type Step } from './db';
 import { createKeep, REFRESH_EVERY_MS, type KeepChannel, type KeepPage } from './keep';
+import { LOOK_KEY, readLook } from '../lib/focusLook';
 import { readMarker, writeMarker } from './signOut';
 import { aSignInPage, createHatch, fakeSession, full, hatchSays, summary, todo } from './testKit';
 import type { Failure } from './types';
@@ -123,6 +124,43 @@ describe('the first fill', () => {
     await keep.refresh();
 
     expect(await keep.owner()).toEqual({ kind: 'person', name: 'Mary' });
+  });
+});
+
+describe('the time counted on a todo', () => {
+  const withTime = (mark: string, seconds: number) => {
+    const list = full('AAA', mark);
+    list.open[0] = {
+      ...list.open[0],
+      countedSeconds: seconds,
+      countedByPerson: [
+        { personId: 'p2', name: 'Theo', countedSeconds: seconds - 60 },
+        { personId: 'p1', name: 'Mary', countedSeconds: 60 },
+      ],
+    };
+    return list;
+  };
+
+  it('is kept in all and for each person, and a changed total reaches the copy with a new mark', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.fulls.set('AAA', withTime('a1', 600));
+    await keep.refresh();
+
+    const [first] = await keep.readLists();
+    expect(first.full.open[0].countedSeconds).toBe(600);
+    expect(first.full.open[0].countedByPerson).toEqual([
+      { personId: 'p2', name: 'Theo', countedSeconds: 540 },
+      { personId: 'p1', name: 'Mary', countedSeconds: 60 },
+    ]);
+
+    hatch.state.fulls.set('AAA', withTime('a2', 900));
+    await keep.refresh();
+
+    const [second] = await keep.readLists();
+    expect(second.mark).toBe('a2');
+    expect(second.full.open[0].countedSeconds).toBe(900);
+    expect(second.full.open[0].countedByPerson?.[0].countedSeconds).toBe(840);
   });
 });
 
@@ -672,6 +710,25 @@ describe('signing out', () => {
     expect(readMarker(session)).toBe('done');
     expect(await factory.databases()).toEqual([]);
     expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+  });
+
+  it('leaves the look Focus is worn in alone: it says nothing about a todo', async () => {
+    const kept = new Map([[LOOK_KEY, 'orange']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+      clear: () => kept.clear(),
+    });
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+
+    expect(await keep.signOut()).toBe('signed-out');
+
+    expect(readLook()).toBe('orange');
+    expect(kept.get(LOOK_KEY)).toBe('orange');
+    vi.unstubAllGlobals();
   });
 
   it('leaves the marker owed where the call cannot be read', async () => {

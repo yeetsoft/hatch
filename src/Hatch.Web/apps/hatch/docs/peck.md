@@ -351,6 +351,14 @@ sheet or picker shuts.
   is never overdue.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
   a todo nobody has. Tap it for the list's people, and **Nobody**.
+- **Time.** The time counted on the todo, in all, between **Who does it** and
+  **In Hatch**. It counts only seconds that were counted, never the time a
+  clock ran. It reads as "41 min" or "2 h 05 min", and "under a minute" for
+  less than one. Where more than one person has time, the row opens to show
+  each person's share, most first, with **You** for you. A todo with no time
+  has no row. It lists no stretches: the time endpoint has those. A stretch
+  still waiting on the phone to be sent is not counted yet. It is read from
+  the phone's copy, so it shows with no signal.
 - **In Hatch.** Drawn only where the todo names a ticket, between **Who does
   it** and **Talk**: one card for each ticket, with its key, a link to the
   ticket on the board that opens in a new tab, its title, and the column it
@@ -460,9 +468,21 @@ Focus stays on the todo until you leave it.
 or the todo's page. Opened at its own address, with nothing of Peck's behind it,
 it goes to the page of that todo, or to the list for the top todo.
 
-Focus is always in Peck's dark colours, whatever the device is set to. It reads
-what the phone keeps and writes through the queue, so it works with no signal,
-and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
+**Pick a look.** The three dots at the top right of Focus open a menu. Under
+**Look** are three choices: **Night**, **Day** and **Orange**. Picking one
+changes Focus at once and leaves the menu open, so you see it. **Night** is the
+look until you pick another: Peck's dark colours. **Day** is Peck's light ones.
+**Orange** puts the orange behind everything, with dark text, a darker orange
+for cards and dark outlines on the buttons. None of them follows the device's
+light or dark setting. A look is for Focus only: the list and a todo's page
+still follow the device.
+
+The look stays on that phone, the same for every list. It goes nowhere else, not
+to Hatch and not to another phone, and signing out of Peck leaves it, since it
+says nothing about a todo. A browser that will not keep it shows Night.
+
+Focus reads what the phone keeps and writes through the queue, so it works with
+no signal, and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
 390 pixels wide, and every control is at least 44 pixels tall.
 
 ### What focus counts
@@ -632,7 +652,8 @@ The first time Peck opens signed in, it keeps every list you are in, not only
 the one on screen, in one database of its own on that browser. For each list it
 holds everything Hatch has for it: the members, your [today
 line](lists-and-todos#the-today-line), every open todo, every todo closed in the
-last four weeks, and each todo's fields, tickets, comments and events,
+last four weeks, and each todo's fields, tickets, the time counted on it, in
+all and for each person, comments and events,
 with the names of the people who ask. It also keeps your role in the list. This
 is [the whole-list read](api-reference#a-whole-list), one call for each list.
 
@@ -680,6 +701,10 @@ days of using Safari without opening that site. A Peck on the home screen is not
 counted that way. Source: WebKit, ["Full Third-Party Cookie Blocking and
 More"](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/),
 March 2020, checked 2026-12-05.
+
+Beside the database, the phone keeps two small choices in the browser's own
+storage: whether each fold is open, and [the look](#focus-on-one-todo) Focus
+wears, under `peck.focus.look`. Neither is a todo, so signing out leaves them.
 
 The copy is not encrypted. Anyone holding the phone while it is unlocked can
 read it, until somebody signs out of Peck on it.
