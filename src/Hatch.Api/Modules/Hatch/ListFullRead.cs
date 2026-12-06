@@ -23,6 +23,9 @@ public static class ListFullRead
         string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName,
         DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId);
 
+    /// <summary>What one person has counted on one todo, and in how many stretches. A stretch writes no event and no <c>UpdatedAt</c>, so the mark is built from these.</summary>
+    private sealed record TimeRow(long TodoId, Guid PersonId, long CountedSeconds, int Stretches);
+
     /// <summary>
     /// One ticket a todo names, with what the mark and the sort need beside the entry the body carries. A ticket
     /// of a board the caller cannot see keeps its id, its landed state and its updated time here, and an entry
@@ -108,6 +111,19 @@ public static class ListFullRead
                 .ToListAsync(ct);
         var eventsByIssue = events.GroupBy(e => e.IssueId).ToDictionary(g => g.Key, g => g.ToList());
 
+        // One grouped read for the whole list: what each person has counted on each todo, and in how many stretches.
+        var timeRows = allIds.Count == 0
+            ? []
+            : await db.TodoTimes.AsNoTracking()
+                .Where(t => allIds.Contains(t.IssueId))
+                .GroupBy(t => new { t.IssueId, t.PersonId })
+                .Select(g => new TimeRow(g.Key.IssueId, g.Key.PersonId, g.Sum(t => t.CountedSeconds), g.Count()))
+                .ToListAsync(ct);
+        var timeNames = new Dictionary<Guid, string?>();
+        foreach (var person in timeRows.Select(t => t.PersonId).Distinct())
+            timeNames[person] = (await actors.ResolveAsync(ActorKind.Person, person, ct))?.Name;
+        var timeByTodo = timeRows.GroupBy(t => t.TodoId).ToDictionary(g => g.Key, g => g.ToList());
+
         // Every asker the list has ever held a todo for, not only the window.
         var askedByNames = await db.Issues.AsNoTracking()
             .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo && i.AskedByName != null)
@@ -129,6 +145,7 @@ public static class ListFullRead
 
             var ownComments = commentsByIssue.GetValueOrDefault(row.Id, []);
             var ownEvents = eventsByIssue.GetValueOrDefault(row.Id, []);
+            var ownTime = timeByTodo.GetValueOrDefault(row.Id, []);
 
             return new TodoFullDto(
                 IssueKey.Format(list.Key, row.Number),
@@ -147,7 +164,9 @@ public static class ListFullRead
                     c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind)).ToList(),
                 ownEvents.Select(e => new IssueEventDto(
                     e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
-                    e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList());
+                    e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList(),
+                ownTime.Sum(t => t.CountedSeconds),
+                TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))));
         }
 
         var openDtos = new List<TodoFullDto>(open.Count);
@@ -161,7 +180,7 @@ public static class ListFullRead
                 ? IssueKey.Format(list.Key, found.Number)
                 : null;
 
-        var mark = ComputeMark(members, anchor, open.Select(o => o.Id), every.Select(e => e.Row), namedByTodo, comments.Select(c => c.Id), events.Select(e => e.Id));
+        var mark = ComputeMark(members, anchor, open.Select(o => o.Id), every.Select(e => e.Row), namedByTodo, comments.Select(c => c.Id), events.Select(e => e.Id), timeRows);
 
         return new ListFullDto(list.Key, list.Name, members, todayAfterKey, openDtos, closedDtos, askedByNames, mark, now);
     }
@@ -271,14 +290,15 @@ public static class ListFullRead
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
     /// the caller's own today-line anchor, the order the open todos stand in, every todo in <see cref="ListFullDto.Open"/> or
     /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it has landed and when it last
-    /// changed, and where its column stands on the board and how many columns the board draws, a wait on a hidden ticket included by its id alone - every comment id and every event id.
+    /// changed, and where its column stands on the board and how many columns the board draws, a wait on a hidden ticket included by its id alone - every comment id, every event id and what each person has counted on each todo.
     /// Nothing here is read a second time for it, and nothing outside this set can change the
     /// answer: a todo ageing past <see cref="ClosedWindowDays"/> is already gone from
     /// <paramref name="todos"/> by the time this runs, so it moves the mark on its own.
     /// </summary>
     private static string ComputeMark(
         IReadOnlyList<ProjectMemberDto> members, long? anchor, IEnumerable<long> openOrder, IEnumerable<Row> todos,
-        IReadOnlyDictionary<long, List<Named>> namedByTodo, IEnumerable<long> commentIds, IEnumerable<long> eventIds)
+        IReadOnlyDictionary<long, List<Named>> namedByTodo, IEnumerable<long> commentIds, IEnumerable<long> eventIds,
+        IEnumerable<TimeRow> time)
     {
         var text = new StringBuilder();
         text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}"));
@@ -295,6 +315,9 @@ public static class ListFullRead
             .Select(n => $"{n.TodoId}>{n.TicketId}|{n.Waits}|{n.Landed}|{n.UpdatedAt.UtcTicks}|{n.Dto.Place}/{n.Dto.Places}"));
         text.Append('\n').AppendJoin(',', commentIds.Order());
         text.Append('\n').AppendJoin(',', eventIds.Order());
+        // A stretch writes no event and does not touch a todo's UpdatedAt, so without its own line a new total would be answered 304
+        // and the phone would keep the one from before. Seconds and count both: a stretch only ever adds to either.
+        text.Append('\n').AppendJoin(',', time.OrderBy(t => t.TodoId).ThenBy(t => t.PersonId).Select(t => $"{t.TodoId}|{t.PersonId}|{t.CountedSeconds}|{t.Stretches}"));
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }

@@ -1965,7 +1965,25 @@ public record TodoTicketDto(string Key, string Title, string Column, bool Landed
 public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
-    IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events);
+    IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson);
+
+/// <summary>
+/// One person's share of a todo's time, in whole seconds that counted. <paramref name="Name"/> is null where the person is gone.
+/// </summary>
+public record TodoTimePersonDto(Guid PersonId, string? Name, long CountedSeconds);
+
+/// <summary>
+/// One stretch of a person's time on a todo. <paramref name="RanSeconds"/> is how long the clock ran and
+/// <paramref name="CountedSeconds"/> how much of it counted, never more. <paramref name="Name"/> is null where the person is gone.
+/// </summary>
+public record TodoTimeStretchDto(Guid PersonId, string? Name, DateTimeOffset StartedAt, long RanSeconds, long CountedSeconds);
+
+/// <summary>
+/// A todo's time, as <c>GET /issues/{key}/time</c> answers it: the counted seconds in all, the counted seconds for each person - the
+/// most first, then by name - and every stretch, newest first.
+/// </summary>
+public record TodoTimeDto(long CountedSeconds, IReadOnlyList<TodoTimePersonDto> People, IReadOnlyList<TodoTimeStretchDto> Stretches);
 
 /// <summary>
 /// A whole list, as <c>GET /lists/{key}/full</c> answers it: its name and key, its members, the
