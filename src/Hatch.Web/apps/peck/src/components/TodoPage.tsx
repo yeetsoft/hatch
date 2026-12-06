@@ -32,7 +32,7 @@ import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
-import { TicketCard } from './TicketChips';
+import { FilingCard, TicketCard } from './TicketChips';
 import { TimeField } from './TimeField';
 import { Tick } from './Tick';
 import { TodoMenu } from './TodoMenu';
@@ -323,7 +323,7 @@ export function TodoBody({
             <TimeField todo={todo} ownerName={ownerName} />
           </FieldRow>
         )}
-        {tickets.length > 0 && (
+        {(tickets.length > 0 || todo.filing !== undefined) && (
           <FieldRow label="In Hatch" {...row}>
             <ul className="peck-ticket-cards">
               {tickets.map((ticket, index) => (
@@ -337,6 +337,7 @@ export function TodoBody({
                   onStopWaiting={() => onStopWaiting?.(ticket.key)}
                 />
               ))}
+              {todo.filing !== undefined && <FilingCard />}
             </ul>
           </FieldRow>
         )}

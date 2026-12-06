@@ -342,6 +342,53 @@ public class ListAgentsTests
         Assert.Empty(await AgentsAsync(w, db).ListsReachedByAsync(Guid.NewGuid(), default));
     }
 
+    // ---- The same rule from a directory alone ----
+
+    [Fact]
+    public async Task TheStaticForm_AgreesWithTheInstance_InEachOfTheFourWaysAndWhileItReaches()
+    {
+        var (w, key) = await WorldAsync();
+        await (await w.OpenAsync(w.Mary)).Lists.PutAgent("TODO", Let(key), default);
+        var joesKey = AddKey(w, "joe-agent", w.Joe.Id);
+        await (await w.OpenAsync(w.Joe)).Lists.PutAgent("TODO", Let(joesKey), default);
+        var list = await w.ProjectAsync("TODO");
+        var directory = (await w.OpenAsync(w.Mary)).Actors;
+
+        async Task AssertAgreeAsync()
+        {
+            await using var db = new HatchContext(w.Options);
+            var instance = await AgentsAsync(w, db).AgentsOfAsync(list.Id, default);
+            var reaching = await ListAgents.ReachingAsync(db, directory, [list.Id], default);
+
+            Assert.Equal(
+                instance.OrderBy(a => a.Key).Select(a => (a.Key, a.Value.KeyId, a.Value.Name)),
+                reaching.OrderBy(r => r.PersonId).Select(r => (r.PersonId, r.KeyId, r.KeyName)));
+        }
+
+        await AssertAgreeAsync();
+        await using (var db = new HatchContext(w.Options))
+            Assert.Equal(2, (await ListAgents.ReachingAsync(db, directory, [list.Id], default)).Count);
+
+        key.RevokedAt = Now.AddMinutes(-1);
+        await AssertAgreeAsync();
+
+        joesKey.OwnerPersonId = w.Mary.Id;
+        await AssertAgreeAsync();
+        await using (var db = new HatchContext(w.Options))
+            Assert.Empty(await ListAgents.ReachingAsync(db, directory, [list.Id], default));
+
+        joesKey.OwnerPersonId = w.Joe.Id;
+        await using (var raw = new HatchContext(w.Options))
+        {
+            raw.ProjectMembers.Remove(await raw.ProjectMembers.IgnoreQueryFilters().SingleAsync(m => m.ProjectId == list.Id && m.PersonId == w.Joe.Id));
+            await raw.SaveChangesAsync();
+        }
+
+        await AssertAgreeAsync();
+        await using (var db = new HatchContext(w.Options))
+            Assert.Empty(await ListAgents.ReachingAsync(db, directory, [list.Id], default));
+    }
+
     // ---- The todos it held ----
 
     [Fact]

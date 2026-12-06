@@ -63,6 +63,18 @@ describe('myInbox', () => {
     expect(myInbox(full, 'Mary')).toEqual([]);
   });
 
+  it('leaves out a todo waiting on Hatch, filing or not yet landed', () => {
+    const waits = [{ key: 'HA-1', title: 'T', column: 'To Do', landed: false, waits: true }];
+    const full = list([
+      todo('A', { filing: { project: 'HA', type: 'story' } }),
+      todo('B', { tickets: waits }),
+      todo('C', { tickets: [{ ...waits[0], landed: true }] }),
+      todo('D'),
+    ]);
+
+    expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['C', 'D']);
+  });
+
   it('is oldest first', () => {
     const full = list([
       todo('A', { createdAt: '2026-12-01T09:00:00Z' }),

@@ -11,7 +11,7 @@ import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
 import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
 import { begin, cut, elapsed, endAt, MIN_SECONDS, type Stretch } from './stretch';
-import type { Failure, KeptList, Owner, ShownList, ShownTodo, Status, Stranger } from './types';
+import type { Failure, KeptList, KeptProject, Owner, ShownList, ShownTodo, Status, Stranger } from './types';
 import { newId } from './uuid';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
@@ -720,6 +720,12 @@ export function createKeep(deps: KeepDeps) {
      * phone's database with the rest of the copy, so signing out clears it. A stranger has none.
      */
     lastList: async (): Promise<string | undefined> => (stranger ? undefined : (await db()).readMeta('lastList')),
+    /**
+     * The board projects the person may file into, as of the last refresh that read them: key and name, in the
+     * order Hatch gave them. Undefined before a refresh has, and for a stranger. It lives in the phone's database
+     * with the rest of the copy, so signing out clears it.
+     */
+    projects: async (): Promise<KeptProject[] | undefined> => (stranger ? undefined : (await db()).readMeta('projects')),
     /** Remembers the list now open, for `/peck/` to open next time. Does nothing for a stranger. */
     setLastList: async (key: string): Promise<void> => {
       if (stranger) return;
