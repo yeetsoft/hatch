@@ -56,6 +56,7 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
         continue;
       }
       if (!isFull(answer.body)) return fail('hatch-failing');
+      const madeKeys = prunedMadeKeys(held.get(summary.key)?.madeKeys, answer.body);
       changes.put.push({
         key: summary.key,
         myRole: summary.myRole,
@@ -63,6 +64,7 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
         answeredAt: at,
         list: summary,
         full: answer.body,
+        ...(madeKeys && { madeKeys }),
       });
     }
 
@@ -88,6 +90,14 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
 }
 
 const fail = (reason: Failure): Outcome => ({ kind: 'failed', reason });
+
+/** `madeKeys` kept across a refresh, with an id whose key Hatch no longer shows (gone from both `open` and `closed`) dropped. */
+function prunedMadeKeys(madeKeys: Record<string, string> | undefined, full: ListFull): Record<string, string> | undefined {
+  if (!madeKeys) return undefined;
+  const present = new Set([...full.open, ...full.closed].map((todo) => todo.key));
+  const kept = Object.fromEntries(Object.entries(madeKeys).filter(([, key]) => present.has(key)));
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 

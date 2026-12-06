@@ -82,7 +82,8 @@ public class TodosController(
         {
             Actor = await caller.ActorNameAsync(ct),
             Kind = EfHatchIssueEvent.StatusChanged,
-            Payload = System.Text.Json.JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, to)),
+            Payload = System.Text.Json.JsonSerializer.Serialize(
+                IssueEventPayload.StatusChanged(from, to, ("state", TodoStates.Of(to)), ("fromState", from is null ? null : TodoStates.Of(from)))),
             At = now,
         });
         todo.StatusId = to.Id;

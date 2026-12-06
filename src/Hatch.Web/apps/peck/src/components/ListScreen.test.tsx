@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ListShape } from '../lib/listShape';
 import { LINE_ID } from '../lib/rankDrop';
-import { ListBody, ListScreen, noticeFor } from './ListScreen';
+import { FocusButton, ListBody, ListScreen, noticeFor } from './ListScreen';
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -49,6 +49,12 @@ describe('<ListBody>', () => {
     expect(markup).toContain('aria-expanded="false"');
     expect(markup).toContain('<span class="peck-fold-label">Done today</span><span class="peck-count">2</span>');
     expect(markup.indexOf('Nothing is next.')).toBeLessThan(markup.indexOf('Done today'));
+  });
+
+  it('links each row in the fold to its todo’s page, under the list’s own key', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1, done: [doneTodo('D')], doneToday: 1 })} now={now} listKey="AAA" />);
+
+    expect(markup).toContain('href="/peck/lists/AAA/todos/D"');
   });
 
   it('draws no fold with nothing done today', () => {
@@ -111,6 +117,22 @@ describe('<ListBody> in rank order', () => {
     expect(markup).toContain('tabindex="0"');
     expect(markup).toContain('aria-roledescription="sortable"');
     expect(markup).not.toContain('role="button"');
+  });
+});
+
+describe('<FocusButton>', () => {
+  it('links to the top todo above the line', () => {
+    const markup = renderToStaticMarkup(<FocusButton shape={shape({ before: [todo('A'), todo('B')], toGo: 2 })} listKey="FERN" />);
+
+    expect(markup).toContain('href="/peck/lists/FERN/todos/A"');
+    expect(markup).not.toContain('disabled');
+  });
+
+  it('is disabled and says why, with nothing above the line', () => {
+    const markup = renderToStaticMarkup(<FocusButton shape={shape()} listKey="FERN" />);
+
+    expect(markup).toContain('<button type="button" class="peck-focus-button" disabled="">Focus');
+    expect(markup).toContain('nothing is above the line');
   });
 });
 

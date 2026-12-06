@@ -1229,3 +1229,280 @@ body {
 .peck-people-add {
   margin-top: 1.25rem;
 }
+
+/* The row itself is the link now (HA-3028): the body keeps its own layout, and
+   carries no underline or colour of its own - the row still reads as a row. */
+.peck-row-link {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.peck-row-link:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* The list masthead's own button, pushed to the far end: opens the top todo
+   above the line, until HA-2997 gives Focus a page of its own. */
+.peck-focus-button {
+  flex: none;
+  margin-inline-start: auto;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.peck-focus-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.peck-focus-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A todo's page (HA-3028): its own masthead - Back, the list's name and the
+   todo's key - then the egg, the title, one row per field, Talk and the trail,
+   with the comment bar fixed to the foot. */
+.peck-todo-masthead {
+  align-items: center;
+}
+
+.peck-todo-back {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-end: 0.25rem;
+  padding: 0 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-todo-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-todo-masthead-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.peck-todo-key {
+  margin: 0;
+}
+
+/* The comment bar is fixed, so the page needs room at its foot the bar never covers. */
+.peck-todo-page {
+  padding-bottom: 6rem;
+}
+
+.peck-todo-egg {
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+}
+
+.peck-todo-closed {
+  display: inline-block;
+  margin: -0.5rem 0 1.25rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.peck-todo-field {
+  margin: 0 0 1.25rem;
+}
+
+.peck-todo-field p {
+  margin: 0;
+}
+
+.peck-todo-asked-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-todo-quote {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 0.875rem;
+  border-inline-start: 3px solid var(--strong-rule);
+  color: var(--muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* A date that has passed says so in words (just above); this is the colour on top of that, never instead of it. */
+.peck-todo-overdue {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.peck-todo-talk {
+  margin: 0 0 1.25rem;
+}
+
+.peck-todo-talk-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.peck-todo-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-todo-comment {
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-todo-comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0.375rem;
+  color: var(--muted);
+}
+
+.peck-markdown {
+  overflow-wrap: anywhere;
+}
+
+.peck-markdown > :first-child {
+  margin-top: 0;
+}
+
+.peck-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.peck-markdown pre {
+  overflow-x: auto;
+}
+
+.peck-markdown img {
+  max-width: 100%;
+  height: auto;
+}
+
+.peck-todo-trail {
+  margin: 0 0 1.25rem;
+}
+
+.peck-todo-trail summary {
+  cursor: pointer;
+}
+
+.peck-todo-trail-list {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-todo-trail-list li {
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-todo-trail-list li:last-child {
+  border-bottom: 0;
+}
+
+/* Fixed to the foot, above the on-screen keyboard: `--peck-keyboard` is
+   `useKeyboardInset.ts`'s, 0 where the browser never sets it. */
+.peck-comment-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--peck-keyboard, 0px);
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  background: var(--card);
+  border-top: 2px solid var(--ink);
+}
+
+.peck-comment-input {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  max-height: 6rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: none;
+}
+
+.peck-comment-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-comment-send {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-comment-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.peck-comment-send:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* After the list's people, the button sits beside them rather than taking half of the free space. */
+.peck-list-people + .peck-focus-button {
+  margin-inline-start: 0.75rem;
+}

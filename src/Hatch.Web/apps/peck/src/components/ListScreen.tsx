@@ -12,16 +12,19 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from '@dnd-kit/utilities';
 // Subpaths, never the `@hatch/ui` barrel: that one brings the board's component styles with it.
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { keep, type ChangeInput } from '../keep';
 import { UNDO_MS } from '../keep/pickTimer';
 import { shapeList, type ListShape } from '../lib/listShape';
+import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
 import { LINE_ID, rankDrop } from '../lib/rankDrop';
+import { todoPath } from '../lib/route';
 import { reopenChanges, tickChanges } from '../lib/tick';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { useShownLists } from '../lib/useShownLists';
+import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
 import { Fold } from './Fold';
 import { ListPeople } from './ListPeople';
 import { ListSwitcher } from './ListSwitcher';
@@ -39,6 +42,7 @@ function Section({
   now,
   ownerName,
   empty,
+  listKey,
   onTick,
 }: {
   label: string;
@@ -46,6 +50,7 @@ function Section({
   now: Date;
   ownerName?: string;
   empty: string;
+  listKey: string;
   onTick?: (key: string) => void;
 }) {
   return (
@@ -59,7 +64,7 @@ function Section({
       ) : (
         <ul className="peck-rows">
           {rows.map((todo) => (
-            <TodoRow key={todo.key} todo={todo} now={now} ownerName={ownerName} onTick={onTick} />
+            <TodoRow key={todo.key} todo={todo} now={now} ownerName={ownerName} listKey={listKey} onTick={onTick} />
           ))}
         </ul>
       )}
@@ -88,7 +93,7 @@ function TodayLine() {
  * write; `onDrop` says what was dropped where, and the screen lets go after.
  * A tick on a row asks `onTick`, with the todo's key.
  */
-function Ranked({ shape, now, ownerName, order, onHold, onDrop, onTick }: ListBodyProps) {
+function Ranked({ shape, now, ownerName, listKey, order, onHold, onDrop, onTick }: ListBodyProps) {
   const natural = useMemo(() => [...shape.before.map((todo) => todo.key), LINE_ID, ...shape.next.map((todo) => todo.key)], [shape]);
   const shown = order ?? natural;
   const todos = useMemo(() => new Map([...shape.before, ...shape.next].map((todo) => [todo.key, todo])), [shape]);
@@ -142,9 +147,9 @@ function Ranked({ shape, now, ownerName, order, onHold, onDrop, onTick }: ListBo
   return (
     <DndContext sensors={order ? [] : sensors} accessibility={{ announcements }} onDragStart={lift} onDragEnd={letGo} onDragCancel={putBack}>
       <SortableContext items={shown} strategy={verticalListSortingStrategy}>
-        <Section label="Before the line" rows={before} now={now} ownerName={ownerName} empty="Nothing is before the line yet." onTick={onTick} />
+        <Section label="Before the line" rows={before} now={now} ownerName={ownerName} listKey={listKey} empty="Nothing is before the line yet." onTick={onTick} />
         <TodayLine />
-        <Section label="Next" rows={next} now={now} ownerName={ownerName} empty="Nothing is next." onTick={onTick} />
+        <Section label="Next" rows={next} now={now} ownerName={ownerName} listKey={listKey} empty="Nothing is next." onTick={onTick} />
       </SortableContext>
     </DndContext>
   );
@@ -177,12 +182,13 @@ type ListBodyProps = {
 export function ListBody(props: ListBodyProps) {
   const { shape, listKey, ownerName, onReopen } = props;
 
+
   // Not drawn at all with nothing done today.
   const doneToday = shape.done.length > 0 && (
     <Fold key={listKey} list={listKey} name="done-today" label="Done today" count={shape.done.length}>
       <ul className="peck-rows">
         {shape.done.map((todo) => (
-          <DoneRow key={todo.key} todo={todo} ownerName={ownerName} onReopen={onReopen} />
+          <DoneRow key={todo.key} todo={todo} ownerName={ownerName} listKey={listKey} onReopen={onReopen} />
         ))}
       </ul>
     </Fold>
@@ -202,6 +208,40 @@ export function ListBody(props: ListBodyProps) {
       <Ranked {...props} />
       {doneToday}
     </>
+  );
+}
+
+/**
+ * Opens the top todo above the person's line - what Focus does until HA-2997
+ * gives it a page of its own. Disabled, and saying why to a screen reader,
+ * where nothing stands above the line.
+ */
+export function FocusButton({ shape, listKey }: { shape: ListShape; listKey: string }) {
+  const top = shape.before[0];
+
+  if (!top) {
+    return (
+      <button type="button" className="peck-focus-button" disabled>
+        Focus
+        <span className="peck-sr-only"> — nothing is above the line.</span>
+      </button>
+    );
+  }
+
+  const href = todoPath(listKey, top.key);
+  return (
+    <a
+      className="peck-focus-button"
+      href={href}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (!isPlainClick(event)) return;
+        event.preventDefault();
+        rememberScroll(window.scrollY);
+        go(href);
+      }}
+    >
+      Focus
+    </a>
   );
 }
 
@@ -307,6 +347,17 @@ export function ListScreen({ listKey }: { listKey: string }) {
     [listKey, state],
   );
 
+  // Once, the first time the rows this list made are there to scroll among - restores where a todo's page was opened from (HA-3028).
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !shape) return;
+    restored.current = true;
+    const y = scrollToRestore();
+    if (y !== undefined) window.scrollTo(0, y);
+    // `restored` guards this to once; `shape` is read only to know the rows have drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.kind]);
+
   return (
     <>
       <header className="peck-masthead peck-list-masthead">
@@ -328,6 +379,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
         {state.kind === 'found' && (
           <ListPeople listKey={state.list.full.key} members={state.list.full.members} ownerName={ownerName} isOwner={state.list.myRole === 'owner'} />
         )}
+        {shape && <FocusButton shape={shape} listKey={listKey} />}
       </header>
       <StatusStrip />
       <main className="peck-page peck-list-page">

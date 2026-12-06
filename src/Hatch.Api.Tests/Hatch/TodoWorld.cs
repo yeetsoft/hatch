@@ -150,7 +150,7 @@ internal sealed class TodoWorld
 
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
             [
-                new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(),
+                new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new AssignTodoChange(),
                 new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), .. extra,
             ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };

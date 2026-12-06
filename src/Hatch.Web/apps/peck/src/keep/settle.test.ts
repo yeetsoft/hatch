@@ -154,6 +154,25 @@ describe('a made todo', () => {
     expect(plan.lists[0].full.open.some((t) => t.key === 'local-1')).toBe(false);
   });
 
+  it('keeps the key a make was answered under, by its id, beside the list', () => {
+    const made = make(1, { id: 'local-1' });
+    const held = heldWith({ changes: [made] });
+
+    const plan = settle(held, [made], [written('local-1', 'AAA-9')], 2000);
+
+    expect(plan.lists[0].madeKeys).toEqual({ 'local-1': 'AAA-9' });
+  });
+
+  it('adds beside whatever the list already held, rather than replace it', () => {
+    const made = make(2, { id: 'local-2' });
+    const held = heldWith({ changes: [made] });
+    held.lists[0].madeKeys = { 'local-1': 'AAA-8' };
+
+    const plan = settle(held, [made], [written('local-2', 'AAA-9')], 2000);
+
+    expect(plan.lists[0].madeKeys).toEqual({ 'local-1': 'AAA-8', 'local-2': 'AAA-9' });
+  });
+
   it('rewrites every waiting and aside change that named its id, in every field that can name one', () => {
     const made = make(1, { id: 'local-1' });
     const waitingEdit = edit(2, { todo: 'local-1' });

@@ -1,0 +1,166 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { ShownTodo } from '../keep';
+
+// `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for
+// here, as `apps/hatch`'s own comment tests stand in for `lib/markdown.ts`.
+// A script tag is stripped, the one piece of its real job worth asserting on
+// without one.
+vi.mock('../lib/renderMarkdown', () => ({
+  renderMarkdown: (source: string) => source.replace(/<script[^>]*>.*?<\/script>/gi, ''),
+}));
+
+const { TodoBody, todoNoticeFor } = await import('./TodoPage');
+
+const now = new Date('2026-12-05T12:00:00Z');
+
+const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
+  key: 'TODO-3',
+  title: 'Buy seed',
+  state: 'open',
+  inInbox: false,
+  askedBy: null,
+  source: null,
+  dueAt: null,
+  assignee: null,
+  createdAt: '2026-12-01T09:00:00Z',
+  closedAt: null,
+  linkedTicket: null,
+  comments: [],
+  events: [],
+  ...overrides,
+});
+
+const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof TodoBody>[0]> = {}) =>
+  renderToStaticMarkup(
+    <TodoBody
+      todo={todo(overrides)}
+      listName="Chores"
+      now={now}
+      comment=""
+      onCommentChange={() => {}}
+      onSend={() => {}}
+      onBack={() => {}}
+      {...extra}
+    />,
+  );
+
+describe('<TodoBody>', () => {
+  it('draws the bar with the list’s name and the todo’s key, and the title', () => {
+    const markup = body();
+
+    expect(markup).toContain('<p class="peck-list-masthead-name">Chores</p>');
+    expect(markup).toContain('<p class="peck-count peck-todo-key">TODO-3</p>');
+    expect(markup).toContain('Buy seed');
+  });
+
+  it('shows no key for a todo made here, not yet sent', () => {
+    const markup = body({ key: 'local-1', madeHere: true });
+
+    expect(markup).not.toContain('peck-todo-key');
+  });
+
+  it('says there is no date, where there is none', () => {
+    expect(body()).toContain('No date');
+  });
+
+  it('says a passed due date in words, not just by a class', () => {
+    const markup = body({ dueAt: '2026-12-01' });
+
+    expect(markup).toContain('Overdue');
+  });
+
+  it('is not overdue once it is closed, however old the date', () => {
+    const markup = body({ dueAt: '2020-01-01', state: 'done', closedAt: '2026-12-05T10:00:00Z' });
+
+    expect(markup).not.toContain('Overdue');
+  });
+
+  it('is not overdue for a date still ahead', () => {
+    expect(body({ dueAt: '2026-12-31' })).not.toContain('Overdue');
+  });
+
+  it('says "You" for the owner, a name for anyone else, and "Nobody yet" for nobody', () => {
+    expect(body({ assignee: { kind: 'person', id: 'p1', name: 'Mary' } }, { ownerName: 'Mary' })).toContain('<p>You</p>');
+    expect(body({ assignee: { kind: 'person', id: 'p1', name: 'Theo' } }, { ownerName: 'Mary' })).toContain('<p>Theo</p>');
+    expect(body()).toContain('<p>Nobody yet</p>');
+  });
+
+  it('says who asked, where from, and the day, with the quote set beneath', () => {
+    const markup = body({
+      askedBy: { name: 'Theo', personId: null },
+      source: { kind: 'slack', quote: 'could you look at this?', link: null },
+    });
+
+    expect(markup).toContain('Theo');
+    expect(markup).toContain('From Slack');
+    expect(markup).toContain('1 Dec 2026');
+    expect(markup).toContain('<blockquote class="peck-todo-quote">could you look at this?</blockquote>');
+  });
+
+  it('links a web source so it opens in the browser, and never a link that is not http or https', () => {
+    const web = body({ source: { kind: 'email', quote: null, link: 'https://example.test/mail/1' } });
+    expect(web).toContain('<a href="https://example.test/mail/1" target="_blank" rel="noopener noreferrer">');
+
+    const other = body({ source: { kind: 'other', quote: null, link: 'javascript:alert(1)' } });
+    expect(other).not.toContain('javascript:alert');
+  });
+
+  it('says nobody said, with neither who asked nor where from', () => {
+    expect(body()).toContain('Nobody said');
+  });
+
+  it('says which it is, and when, for a done or a dropped todo; nothing for an open one', () => {
+    expect(body()).not.toContain('peck-todo-closed');
+
+    const done = body({ state: 'done', closedAt: '2026-12-05T10:00:00Z' });
+    expect(done).toContain('Done 5 Dec 2026');
+
+    const dropped = body({
+      state: 'dropped',
+      closedAt: null,
+      events: [{ id: 1, actor: 'Mary', kind: 'status_changed', payload: { state: 'dropped' }, at: '2026-12-04T09:00:00Z' }],
+    });
+    expect(dropped).toContain('Dropped 4 Dec 2026');
+  });
+
+  it('lists comments oldest first, each rendered through the sanitizer, never raw', () => {
+    const markup = body({
+      comments: [
+        { id: 1, author: 'Mary', body: 'first', kind: '', createdAt: '2026-12-01T09:00:00Z' },
+        { id: 2, author: 'Theo', body: 'hi<script>alert(1)</script>there', kind: '', createdAt: '2026-12-02T09:00:00Z' },
+      ],
+    });
+
+    expect(markup.indexOf('first')).toBeLessThan(markup.indexOf('hithere'));
+    expect(markup).not.toContain('<script');
+  });
+
+  it('says nothing was said yet, with no comments', () => {
+    expect(body()).toContain('Nothing said yet.');
+  });
+
+  it('shows the trail newest first, shut inside a details', () => {
+    const markup = body({
+      events: [
+        { id: 1, actor: 'Mary', kind: 'created', payload: null, at: '2026-12-01T09:00:00Z' },
+        { id: 2, actor: 'Mary', kind: 'retitled', payload: { from: 'a', to: 'Buy seed' }, at: '2026-12-02T09:00:00Z' },
+      ],
+    });
+
+    expect(markup).toContain('<details class="peck-todo-trail">');
+    expect(markup.indexOf('renamed')).toBeLessThan(markup.indexOf('added it'));
+  });
+
+  it('disables Send with nothing typed, and not once there is', () => {
+    expect(body({}, { comment: '' })).toContain('<button type="submit" class="peck-comment-send" disabled="">Send</button>');
+    expect(body({}, { comment: '  ' })).toContain('disabled=""');
+    expect(body({}, { comment: 'on it' })).not.toContain('disabled');
+  });
+});
+
+describe('todoNoticeFor', () => {
+  it('names the ref in a plain sentence', () => {
+    expect(todoNoticeFor('TODO-404')).toContain('TODO-404');
+  });
+});
