@@ -128,6 +128,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchProjectMember> ProjectMembers => Set<EfHatchProjectMember>();
     public DbSet<EfHatchListTodayLine> ListTodayLines => Set<EfHatchListTodayLine>();
     public DbSet<EfHatchTodoChange> TodoChanges => Set<EfHatchTodoChange>();
+    public DbSet<EfHatchTodoTime> TodoTimes => Set<EfHatchTodoTime>();
     public DbSet<EfHatchPersonScope> PersonScopes => Set<EfHatchPersonScope>();
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
@@ -582,6 +583,13 @@ public class HatchContext : DbContext, IModuleContext
 
         // jsonb for the reason EfHatchWorkLogEntry.ModelUsage below is.
         modelBuilder.Entity<EfHatchRunner>().Property(r => r.Usage).HasColumnType("jsonb");
+
+        // Cascade with the issue, as the work log does: a stretch against a todo nobody kept is a row about nothing.
+        modelBuilder.Entity<EfHatchTodoTime>()
+            .HasOne(t => t.Issue)
+            .WithMany()
+            .HasForeignKey(t => t.IssueId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // Cascade with the issue, the way comments and events do and for the
         // same reason: a meter reading for a ticket nobody kept is a row about
@@ -1204,6 +1212,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchWorkLogEntry>().HasQueryFilter(e =>
+            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchTodoTime>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchMergeCheck>().HasQueryFilter(e =>

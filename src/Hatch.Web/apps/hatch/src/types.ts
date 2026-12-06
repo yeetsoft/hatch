@@ -2116,6 +2116,23 @@ export interface Dream {
   remandedFrom: string[];
 }
 
+// ---- Lists ----
+
+/** One of the caller's lists, as `GET /api/lists` answers it. Mirrors ListDto. */
+export interface List {
+  key: string;
+  name: string;
+  createdAt: string;
+  members: ProjectMember[];
+  myRole: string;
+}
+
+/** `POST /api/lists/{key}/todos`, the fields Pull in sends. */
+export interface PullInRequest {
+  title: string;
+  filedFromKey: string;
+}
+
 // ---- Capabilities ----
 
 /** Whether a capability holds, as of a sha. Mirrors CapabilityVerdictDto. */

@@ -190,6 +190,21 @@ public class ListsController(
     }
 
     /// <summary>
+    /// The names the list has heard from, with who is behind each and when it last asked: see
+    /// <see cref="ListHeard"/>. A member's alone, as every other route of this list's.
+    /// </summary>
+    [HttpGet("{key}/heard")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<List<HeardNameDto>>> GetHeard(string key, CancellationToken ct)
+    {
+        var list = await FindAsync(key, tracked: false, ct);
+        if (list is null) return NotFound();
+
+        return Ok(await ListHeard.ReadAsync(db, actors, list, ct));
+    }
+
+    /// <summary>
     /// Makes a list and makes the caller its owner. A person's alone: the owner row
     /// names whoever asked, and a program has nobody to name.
     /// </summary>
@@ -535,6 +550,15 @@ public class ListsController(
         if (request.Source is not null && !TodoOrigin.ReadSource(request.Source, out source, out var sourceRefusal))
             return BadRequest(sourceRefusal);
 
+        // Pulled in from a board issue: the link is made here, at birth, and the issue is only read.
+        var (filedFrom, filedFromRefusal) = await IssuesController.ResolveFiledFromAsync(db, request.FiledFromKey, null, ct);
+        if (filedFromRefusal is not null) return BadRequest(filedFromRefusal);
+
+        // A todo pulled in is the caller's: the dialog cannot name a person, so the route does. A key, or a wall
+        // that is off, has no person, and leaves it unassigned.
+        if (filedFrom is not null && assignee is null && await caller.PersonIdAsync(ct) is { } selfId)
+            assignee = await actors.ResolveAsync(ActorKind.Person, selfId, ct);
+
         // The leftmost column a board draws that a card can stand in.
         var status = await db.Statuses
             .Where(s => !s.IsTerminal && !s.IsDeferred)
@@ -566,6 +590,7 @@ public class ListsController(
                 DueAt = dueAt?.At,
                 DueAtHasTime = dueAt?.HasTime ?? false,
                 AssigneePersonId = assignee?.Id,
+                FiledFromId = filedFrom?.Id,
                 AskedByName = askedBy?.Name,
                 AskedByPersonId = askedBy?.PersonId,
                 SourceKind = source?.Kind,

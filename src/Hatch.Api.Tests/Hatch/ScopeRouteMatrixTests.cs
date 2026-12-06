@@ -133,6 +133,7 @@ public class ScopeRouteMatrixTests
         ("ListsController.DeleteMember", ListsAreNoScopes),
         ("ListsController.GetList", ListsAreNoScopes),
         ("ListsController.GetListFull", ListsAreNoScopes),
+        ("ListsController.GetHeard", ListsAreNoScopes),
         ("ListsController.GetAllLists", ListsAreNoScopes),
         ("ListsController.HandListOver", ListsAreNoScopes),
         ("ListsController.DeleteListForAdmin", ListsAreNoScopes),
@@ -381,6 +382,9 @@ public class ScopeRouteMatrixTests
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
         ("IssueThreadController.AddComment", Lookup(t => Post($"/api/issues/{t.Key}/comments", new { body = "a comment" }))),
         ("IssueThreadController.GetEvents", Lookup(t => Get($"/api/issues/{t.Key}/events"))),
+        // Time is kept against a todo, and this matrix's issue is a board issue: it is a 404 for every caller, the visible one too, so it has no twin
+        // to differ from. What it shows is that a board issue of a hidden project answers as one nothing has. The list matrix proves the route reaches a todo.
+        ("IssueTimeController.GetTime", Lookup(t => Get($"/api/issues/{t.Key}/time")) with { NoTwin = true }),
         ("QuestionOverturnController.Overturn", Lookup(t => Post($"/api/issues/{t.Key}/questions/1/overturn", new { answer = "no" }))),
         ("QuestionsController.GetIssueQuestions", Lookup(t => Get($"/api/issues/{t.Key}/questions?open=false"))),
         ("PlanController.GetIssuePlan", Lookup(t => Get($"/api/plan/{t.Key}"))),

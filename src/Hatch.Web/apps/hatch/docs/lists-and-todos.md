@@ -273,6 +273,24 @@ member blank. Each object is written whole, so a patch that changes the quote se
 `GET /api/issues/{key}` answers both, as do the add, the patch and the state write. The cards of the
 list's todos do not.
 
+### Pulled in from a board issue
+
+A board issue's own page offers **Pull in** - [see the issue page](issues#pull-in) - which makes a todo
+from it: `POST /api/lists/{key}/todos` with `filedFromKey`, naming the issue. The link is made at
+birth, the same `filedFromKey` an issue files with, and it names a board issue the caller can see,
+never a todo or another list's. Given it with no `assignee`, and the caller is a person, the todo is
+theirs; a key, or a caller with no person, leaves it unassigned.
+
+The todo starts in the inbox, like any other. It does not wait on the issue - pulling it in is not
+asking it to be ready, only naming it - so nothing folds it away, and it stands in the rank with its
+chip once placed. Nothing is written on the issue itself: no event, and its updated time does not move.
+Pulling the same issue in twice makes two todos, and a closed or deferred issue pulls in the same as any
+other.
+
+A todo's own patch still refuses `filedFromKey`, with a sentence and nothing written: the link is made
+once, at birth, the same as every other field a todo's patch refuses - see
+[`PATCH /issues/{key}`](api-reference#todos).
+
 ### What a member does with one
 
 - **Read and edit it.** `GET`, `PATCH` and `DELETE /api/issues/{key}` take a todo. A patch may change
