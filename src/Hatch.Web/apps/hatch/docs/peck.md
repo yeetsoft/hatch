@@ -48,6 +48,9 @@ Sign in if asked.
 **Desktop, Chrome or Edge.** Open the same address and use the install icon at
 the right of the address bar.
 
+An installed Peck is the one a browser keeps storage for: see [what Peck keeps
+on the phone](#what-peck-keeps-on-the-phone).
+
 ## Working with no signal
 
 Once you have opened Peck with signal, it opens without it, at `/peck/` and at
@@ -225,9 +228,22 @@ failed, for the strip that will tell you:
 
 The database records whose it is, as `GET /api/me` names
 them, and has a version number: a later shape of it is reached by a step that
-keeps what is there. Peck asks the browser once to keep its storage, so it is
-not cleared when the phone is short of room, and remembers the answer. The
-browser may say no.
+keeps what is there. Peck asks the browser once to keep its storage, and
+remembers the answer. The browser may say no.
+
+A browser may clear a site's storage on its own, when the phone is short of
+room, and with it any changes not yet sent. It is less likely to for an
+installed site. Installing Peck is what makes a browser keep its storage:
+[install it](#install-it).
+
+Safari clears the storage of a site that is not on the home screen after seven
+days of using Safari without opening that site. A Peck on the home screen is not
+counted that way. Source: WebKit, ["Full Third-Party Cookie Blocking and
+More"](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/),
+March 2020, checked 2026-12-05.
+
+The copy is not encrypted. Anyone holding the phone while it is unlocked can
+read it, until somebody signs out of Peck on it.
 
 ## What Peck keeps of your changes
 
@@ -321,8 +337,12 @@ has been told, if somebody has signed in again on this browser since, Peck
 starts over as theirs; otherwise it sends the browser to sign in.
 
 A lost phone keeps its copy until somebody signs out on it. Revoking its
-sign-in instead stops it reading or sending the next time it tries, but
-leaves what it holds on the phone until it is itself signed out.
+sign-in stops it reading and sending the next time it tries, but leaves the
+copy on the phone.
+
+Hatch cannot clear the copy from afar. A revoked sign-in and a lapsed one get
+the same answer, so Peck cannot tell a lost phone from one that was only away.
+Anyone who loses a phone should revoke its sign-in at once.
 
 Peck's own worker and the files it has cached are left alone by all of this.
 They hold nothing of the person who signed out, only the shell Peck draws
