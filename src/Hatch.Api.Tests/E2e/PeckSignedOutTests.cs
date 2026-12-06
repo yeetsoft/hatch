@@ -43,7 +43,7 @@ public class PeckSignedOutTests(ITestOutputHelper output)
     private static readonly string Name = $".peck-name:text-is(\"{PersonName}\")";
 
     /// <summary>Runs in the page: turns an invite code into a session, as the sign-in page does.</summary>
-    private const string RedeemScript = """
+    internal const string RedeemScript = """
         async ([code, label]) => {
           const response = await fetch('/api/auth/redeem', {
             method: 'POST',
@@ -200,7 +200,7 @@ public class PeckSignedOutTests(ITestOutputHelper output)
     }
 
     /// <summary>A person made straight in the database with no scope row, which reads as everything.</summary>
-    private static Task<EfPerson> AddPersonAsync(E2eHarness harness, Deadline deadline, string name, PersonRole role) =>
+    internal static Task<EfPerson> AddPersonAsync(E2eHarness harness, Deadline deadline, string name, PersonRole role) =>
         deadline.BoundAsync($"adding {name}", async () =>
         {
             using var scope = harness.Services.CreateScope();
@@ -213,14 +213,14 @@ public class PeckSignedOutTests(ITestOutputHelper output)
         });
 
     /// <summary>An invite for the person, redeemed from the page the browser is on, which sets the cookie.</summary>
-    private static async Task SignInAsync(E2eHarness harness, Deadline deadline, EfPerson person, string label)
+    internal static async Task SignInAsync(E2eHarness harness, Deadline deadline, EfPerson person, string label)
     {
         var code = await InviteAsync(harness, deadline, person);
         var status = await harness.EvaluateAsync<int>(deadline, $"signing {person.Name} in", RedeemScript, new[] { code, label });
         Assert.Equal(200, status);
     }
 
-    private static Task<string> InviteAsync(E2eHarness harness, Deadline deadline, EfPerson person) =>
+    internal static Task<string> InviteAsync(E2eHarness harness, Deadline deadline, EfPerson person) =>
         deadline.BoundAsync($"inviting {person.Name}", async () =>
         {
             using var scope = harness.Services.CreateScope();
