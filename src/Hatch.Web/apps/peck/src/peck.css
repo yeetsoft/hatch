@@ -2620,6 +2620,62 @@ a.peck-ticket-card-key {
   line-height: 1.45;
 }
 
+/* The clock (HA-3147): this sitting in large type, the time on the todo in all under it, and the
+   pause button at the right. It sits on the look's own card colour, so night, day and orange all read. */
+.peck-focus-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--card);
+  border-radius: 1.25rem;
+}
+
+.peck-focus-clock-read {
+  min-width: 0;
+}
+
+.peck-focus-clock-time {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(2.5rem, 14vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  /* The digits keep their width, so the time does not shiver as it runs. */
+  font-variant-numeric: tabular-nums;
+}
+
+.peck-focus-clock-total {
+  margin: 0.375rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.peck-focus-clock-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 1rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-focus-clock-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .peck-focus-progress {
   margin: 0 0 1rem;
 }
