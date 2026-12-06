@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
-import { isMine, topTodo } from './focusTodo';
+import { closedSentence, focusPosition, isMine, nextTodo, topTodo } from './focusTodo';
 import { shapeList } from './listShape';
 
 const todo = (key: string, overrides: Partial<ShownTodo> = {}): ShownTodo => ({
@@ -66,5 +66,84 @@ describe('topTodo', () => {
 
     expect(shape.waiting.map((one) => one.key)).toEqual(['A']);
     expect(topTodo(shape, 'Mary')?.key).toBe('B');
+  });
+});
+
+describe('nextTodo', () => {
+  const A = todo('A');
+  const B = todo('B');
+  const C = todo('C');
+  const D = todo('D');
+  const order = ['A', 'B', 'C', 'D'];
+  const none = new Set<string>();
+
+  it('is the next one below this one, in the middle of the line', () => {
+    expect(nextTodo({ order, before: [A, B, C, D], from: 'B', ownerName: 'Mary', passed: none })?.key).toBe('C');
+  });
+
+  it('goes round to the top from the last one', () => {
+    expect(nextTodo({ order, before: [A, B, C, D], from: 'D', ownerName: 'Mary', passed: none })?.key).toBe('A');
+  });
+
+  it('skips a todo somebody else has', () => {
+    const C2 = todo('C', { assignee: theo });
+    expect(nextTodo({ order, before: [A, B, C2, D], from: 'B', ownerName: 'Mary', passed: none })?.key).toBe('D');
+  });
+
+  it('skips the ones passed over, and is undefined when every other one was', () => {
+    expect(nextTodo({ order, before: [A, B, C, D], from: 'B', ownerName: 'Mary', passed: new Set(['C']) })?.key).toBe('D');
+    expect(nextTodo({ order, before: [A, B, C, D], from: 'B', ownerName: 'Mary', passed: new Set(['A', 'C', 'D']) })).toBeUndefined();
+  });
+
+  it('is undefined for a line of one, whose only todo is this one', () => {
+    expect(nextTodo({ order: ['A'], before: [A], from: 'A', ownerName: 'Mary', passed: none })).toBeUndefined();
+  });
+
+  it('starts at the top for a todo opened from below the line', () => {
+    expect(nextTodo({ order, before: [A, B, C, D], from: 'Z', ownerName: 'Mary', passed: none })?.key).toBe('A');
+  });
+
+  it('finds the next from a stale order once the todo has closed and left the line', () => {
+    expect(nextTodo({ order, before: [A, C, D], from: 'B', ownerName: 'Mary', passed: none })?.key).toBe('C');
+    expect(nextTodo({ order, before: [A, B, C], from: 'D', ownerName: 'Mary', passed: none })?.key).toBe('A');
+  });
+
+  it('skips one that left the line since, and takes one that joined it last', () => {
+    const E = todo('E');
+    expect(nextTodo({ order, before: [A, B, D], from: 'B', ownerName: 'Mary', passed: none })?.key).toBe('D');
+    expect(nextTodo({ order: ['A', 'B'], before: [A, B, E], from: 'B', ownerName: 'Mary', passed: new Set(['A']) })?.key).toBe('E');
+  });
+});
+
+describe('focusPosition', () => {
+  const shape = { before: [todo('A'), todo('B'), todo('C')], doneToday: 1 };
+
+  it('counts the todos done today and those above the line down to this one', () => {
+    expect(focusPosition(shape, 'A')).toEqual({ n: 2, of: 4 });
+    expect(focusPosition(shape, 'C')).toEqual({ n: 4, of: 4 });
+  });
+
+  it('is null for a todo that is not above the line', () => {
+    expect(focusPosition(shape, 'Z')).toBeNull();
+    expect(focusPosition({ before: [], doneToday: 2 }, 'A')).toBeNull();
+  });
+});
+
+describe('closedSentence', () => {
+  const event = (actor: string) => ({ id: 1, kind: 'status_changed', actor, at: '2026-12-05T10:00:00Z' }) as ShownTodo['events'][number];
+
+  it('is null for an open todo, and for one closed here', () => {
+    expect(closedSentence(todo('A'), 'Mary')).toBeNull();
+    expect(closedSentence(todo('A', { state: 'dropped', closedHere: true }), 'Mary')).toBeNull();
+  });
+
+  it('names who marked it done or dropped it', () => {
+    expect(closedSentence(todo('A', { state: 'done', events: [event('Theo')] }), 'Mary')).toBe('Theo marked this done.');
+    expect(closedSentence(todo('A', { state: 'dropped', events: [event('Theo')] }), 'Mary')).toBe('Theo dropped this.');
+  });
+
+  it('says another device where the owner did it, or nobody is named', () => {
+    expect(closedSentence(todo('A', { state: 'done', events: [event('Mary')] }), 'Mary')).toBe('Closed on another device.');
+    expect(closedSentence(todo('A', { state: 'done' }), 'Mary')).toBe('Closed on another device.');
   });
 });

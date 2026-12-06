@@ -69,6 +69,13 @@ public sealed class RequestScope(IHttpContextAccessor? accessor = null)
     /// </summary>
     public IReadOnlySet<int> AllowedLists { get; set; } = new HashSet<int>();
 
+    /// <summary>
+    /// Whether Peck is on for this request: <see cref="ScopeResolutionFilter"/> reads it from the site settings on
+    /// a route that takes lists. True where nothing has said otherwise, so a request that never asked for lists
+    /// is not told Peck is off. What a read of a ticket asks before it names a todo - see <see cref="HatchContext.ServesLists"/>.
+    /// </summary>
+    public bool PeckOn { get; set; } = true;
+
     public VisibleProjects Effective()
     {
         if (Resolving) return VisibleProjects.Everything;
