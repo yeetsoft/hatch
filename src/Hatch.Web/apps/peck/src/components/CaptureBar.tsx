@@ -1,11 +1,24 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { keep } from '../keep';
-import { CAPTURE_SOURCE, captureOutcome } from '../lib/captureLine';
+import { captureOutcome, type CaptureOutcome } from '../lib/captureLine';
 import { heardNames, namesStartingWith } from '../lib/heardNames';
 import { markWord, replaceWord } from '../lib/markWord';
+import { readLine, type Reading } from '../lib/readLine';
+import { sortPlace } from '../lib/sortPlace';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
+import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { Avatar } from './Avatar';
+import { CaptureChips } from './CaptureChips';
+
+/** What the legend says each mark does, in the order it is drawn. */
+export const LEGEND = [
+  ['@', 'who asked'],
+  ['→', 'who does it'],
+  ['!', 'today'],
+  ['#', 'ticket'],
+  ['^', 'due'],
+] as const;
 
 export interface CaptureViewProps {
   text: string;
@@ -19,10 +32,18 @@ export interface CaptureViewProps {
   /** Names to offer for the word under the caret, in order. None draws nothing. */
   suggestions?: readonly string[];
   onPick?: (name: string) => void;
+  /** What the line sets, drawn as chips under the field. */
+  read?: Reading;
+  /** The moment a due date is said against. */
+  now?: Date;
+  /** The field has focus: the legend of the marks is drawn above it. */
+  focused?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
 }
 
 /** The bar as drawn: one line, a `+`, and under them the sentence a refused line is told. Pure, given what `CaptureBar` holds. */
-export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, suggestions = [], onPick }: CaptureViewProps) {
+export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, suggestions = [], onPick, read, now = new Date(), focused = false, onFocus, onBlur }: CaptureViewProps) {
   const errorId = useId();
   return (
     <form
@@ -48,6 +69,18 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
           ))}
         </div>
       )}
+      {focused && (
+        <p className="peck-capture-legend">
+          {LEGEND.map(([mark, words], index) => (
+            <Fragment key={mark}>
+              {index > 0 && ' '}
+              <span className="peck-capture-legend-item">
+                <b>{mark}</b> {words}
+              </span>
+            </Fragment>
+          ))}
+        </p>
+      )}
       <div className="peck-capture-row">
         <input
           ref={inputRef}
@@ -55,6 +88,8 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
           className="peck-capture-input"
           value={text}
           onChange={(event) => onType(event.target.value, event.target.selectionStart ?? event.target.value.length)}
+          onFocus={onFocus}
+          onBlur={onBlur}
           onSelect={(event) => onCaret?.(event.currentTarget.selectionStart ?? event.currentTarget.value.length)}
           placeholder="Add a todo"
           aria-label="Add a todo"
@@ -63,10 +98,17 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
           enterKeyHint="send"
           autoComplete="off"
         />
-        <button type="submit" className="peck-capture-button" aria-label="Add">
+        <button
+          type="submit"
+          className="peck-capture-button"
+          aria-label="Add"
+          // The input keeps its focus, so the keyboard stays up and the legend stays while a line is sent.
+          onPointerDown={(event) => event.preventDefault()}
+        >
           <span aria-hidden="true">+</span>
         </button>
       </div>
+      {read && <CaptureChips read={read} now={now} />}
       {error && (
         <p id={errorId} role="alert" className="peck-capture-error">
           {error}
@@ -76,17 +118,46 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
   );
 }
 
+type Make = Extract<CaptureOutcome, { kind: 'make' }>;
+
+/**
+ * Queues the todo `made` describes: one `make` carrying every field the line
+ * set. With `!`, the `place` and `today` that `sortPlace` builds follow it, in
+ * order, putting the todo just under the last of today; the route has no
+ * placement on a `make`. A follow-up that fails leaves the todo made, in the
+ * inbox, which is where it would have gone without `!`.
+ */
+export async function queueCapture(
+  queue: Pick<typeof keep, 'change' | 'shownList'>,
+  listKey: string,
+  made: Pick<Make, 'fields' | 'placeToday'>,
+): Promise<void> {
+  const queued = await queue.change({ kind: 'make', list: listKey, fields: made.fields });
+  if (!made.placeToday) return;
+  try {
+    const list = await queue.shownList(listKey);
+    if (!list) return;
+    for (const next of sortPlace(list.full, queued.id, 'today', null)) await queue.change(next);
+  } catch {
+    // The todo is kept; it stays in the inbox.
+  }
+}
+
 /**
  * The capture bar, fixed to the foot of a list above the keyboard: a line and
- * Enter (or the `+`) make one todo in the list's inbox, through the queue, so
- * it shows at once from the phone's own copy with no signal. The field is
- * cleared and keeps its focus for the next line. A blank line makes nothing;
- * one over the limit is refused with a sentence and left as typed.
+ * Enter (or the `+`) make one todo, through the queue, so it shows at once
+ * from the phone's own copy with no signal. The marks in the line set its
+ * fields (`readLine`) and show as chips as they are typed; `!` places the todo
+ * at the end of today, and without it the todo goes to the inbox. The field is
+ * cleared and keeps its focus for the next line. A line with no title makes
+ * nothing; one over the limit is refused with a sentence and left as typed.
  */
 export function CaptureBar({ listKey }: { listKey: string }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [caret, setCaret] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const now = useNow();
   const input = useRef<HTMLInputElement>(null);
   const placeCaret = useRef<number | null>(null);
   useKeyboardInset();
@@ -99,14 +170,13 @@ export function CaptureBar({ listKey }: { listKey: string }) {
     placeCaret.current = null;
   }, [text]);
 
+  const namesFor = (mark: Parameters<typeof heardNames>[3]) =>
+    state.kind === 'found' ? heardNames(state.list.heard, [...state.list.full.open, ...state.list.full.closed], state.list.full.members, mark) : [];
+  const readAt = (line: string, at: Date) => readLine(line, namesFor('@'), state.kind === 'found' ? state.list.full.members : [], at);
+
   const word = markWord(text, caret);
-  const suggestions =
-    word && state.kind === 'found'
-      ? namesStartingWith(
-          heardNames(state.list.heard, [...state.list.full.open, ...state.list.full.closed], state.list.full.members, word.mark),
-          word.typed,
-        )
-      : [];
+  const suggestions = word ? namesStartingWith(namesFor(word.mark), word.typed) : [];
+  const read = readAt(text, now);
 
   const pick = (name: string) => {
     if (!word) return;
@@ -119,7 +189,8 @@ export function CaptureBar({ listKey }: { listKey: string }) {
   };
 
   const submit = () => {
-    const outcome = captureOutcome(text);
+    const typed = text;
+    const outcome = captureOutcome(typed, readAt(typed, new Date()));
     if (outcome.kind === 'nothing') return;
     if (outcome.kind === 'refused') {
       setError(outcome.sentence);
@@ -130,9 +201,9 @@ export function CaptureBar({ listKey }: { listKey: string }) {
     setCaret(0);
     setError(null);
     input.current?.focus();
-    void keep.change({ kind: 'make', list: listKey, fields: { title: outcome.title, source: CAPTURE_SOURCE } }).catch(() => {
-      // Nothing of it was kept: the line goes back, for the person to send again.
-      setText((now) => (now === '' ? outcome.title : now));
+    void queueCapture(keep, listKey, outcome).catch(() => {
+      // Nothing of it was kept: the line goes back, marks and all, for the person to send again.
+      setText((current) => (current === '' ? typed : current));
     });
   };
 
@@ -150,6 +221,11 @@ export function CaptureBar({ listKey }: { listKey: string }) {
       onPick={pick}
       onSubmit={submit}
       inputRef={input}
+      read={read}
+      now={now}
+      focused={focused}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     />
   );
 }

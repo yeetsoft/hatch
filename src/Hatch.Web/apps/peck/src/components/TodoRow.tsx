@@ -3,6 +3,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { MouseEvent, ReactNode } from 'react';
 import type { ShownTodo } from '../keep';
 import { ageWords } from '../lib/ageWords';
+import { dueWords } from '../lib/dueWords';
 import { formatTime } from '../lib/formatTime';
 import { isPlainClick } from '../lib/plainClick';
 import { todoPath } from '../lib/route';
@@ -108,6 +109,7 @@ export function TodoRow({
             </span>
           )}
           {todo.needsTicket === true && <span className="peck-row-needs-ticket"># ticket</span>}
+          {todo.dueAt && <span className="peck-row-due">^ {dueWords(todo.dueAt, now)}</span>}
           <TicketChip tickets={ticketsOf(todo)} asOf={asOf} noSignal={noSignal} />
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
