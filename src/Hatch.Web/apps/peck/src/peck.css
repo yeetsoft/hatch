@@ -710,6 +710,42 @@ body {
   border-bottom: 1px solid var(--rule);
 }
 
+/* A row is dragged by a press-and-hold (components/ListScreen.tsx), so a swipe
+   along it must still scroll the page: touch-action stays pan-y, never none.
+   A held finger on iOS would otherwise open a link menu and start selecting
+   text, taking the touch from the drag; a mouse keeps selecting. */
+.peck-row {
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  .peck-row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+}
+
+.peck-row:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+/* The row under the finger: lifted off the list on the card colour, with a
+   shadow, so it reads as picked up. Where it was is the gap it leaves. */
+.peck-row--lifted {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  border-bottom-color: transparent;
+  padding-inline: 0.5rem;
+  margin-inline: -0.5rem;
+  box-shadow: 0 0.5rem 1.25rem -0.25rem color-mix(in srgb, var(--ink) 35%, transparent);
+  cursor: grabbing;
+}
+
 .peck-row-egg {
   flex: none;
   margin-top: 0.2rem;

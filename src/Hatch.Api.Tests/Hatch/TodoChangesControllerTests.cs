@@ -104,6 +104,52 @@ public class TodoChangesControllerTests
     }
 
     [Fact]
+    public async Task Place_OfTheTodoTheLineSitsUnder_StepsTheLineUp_AsTheSingleRouteDoes()
+    {
+        await SameThroughBothDoors(
+            setup: async (_, s) =>
+            {
+                await ThreePlacedAsync(s);
+                Value(await s.Lists.PutToday("TODO", new TodoTodayRequest("TODO-2"), default));
+            },
+            single: async (_, s) => Value(await s.Todos.PutTodoPlace("TODO-2", new TodoPlaceRequest("TODO-3", null), default)),
+            queued: async (_, s) => Written(await Send(s, new { id = Guid.NewGuid(), kind = "place", todo = "TODO-2", above = new[] { "TODO-3" }, below = Array.Empty<string>() }), "TODO-2"));
+    }
+
+    [Fact]
+    public async Task Place_OfTheTodoTheLineSitsUnder_LeavesTheLineUnderTheTodoAboveIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await ThreePlacedAsync(mary);
+        Value(await mary.Lists.PutToday("TODO", new TodoTodayRequest("TODO-2"), default));
+
+        Written(await Send(mary, new { id = Guid.NewGuid(), kind = "place", todo = "TODO-2", above = new[] { "TODO-3" }, below = Array.Empty<string>() }), "TODO-2");
+
+        var full = Assert.IsType<ListFullDto>(Assert.IsType<OkObjectResult>(await mary.Lists.GetListFull("TODO", default)).Value);
+        Assert.Equal(["TODO-1", "TODO-3", "TODO-2"], full.Open.Select(t => t.Key));
+        Assert.Equal("TODO-1", full.TodayAfterKey);
+    }
+
+    [Fact]
+    public async Task Place_OfTheTodoTheLineSitsUnder_StepsTheLineUp_EvenWhenTheColumnIsRenumberedByIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        for (var i = 1; i <= 8; i++) Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest($"T{i}", null, null, null), default));
+        Value(await mary.Todos.PutTodoPlace("TODO-1", new TodoPlaceRequest(), default));
+        for (var i = 2; i <= 8; i++) Value(await mary.Todos.PutTodoPlace($"TODO-{i}", new TodoPlaceRequest($"TODO-{i - 1}", null), default));
+        Value(await mary.Lists.PutToday("TODO", new TodoTodayRequest("TODO-4"), default));
+
+        Written(await Send(mary, new { id = Guid.NewGuid(), kind = "place", todo = "TODO-6", above = Array.Empty<string>(), below = new[] { "TODO-1", "TODO-2", "TODO-3", "TODO-4", "TODO-5" } }), "TODO-6");
+        Written(await Send(mary, new { id = Guid.NewGuid(), kind = "place", todo = "TODO-4", above = new[] { "TODO-5", "TODO-3", "TODO-2", "TODO-1", "TODO-6" }, below = new[] { "TODO-7", "TODO-8" } }), "TODO-4");
+
+        var full = Assert.IsType<ListFullDto>(Assert.IsType<OkObjectResult>(await mary.Lists.GetListFull("TODO", default)).Value);
+        Assert.Equal(["TODO-6", "TODO-1", "TODO-2", "TODO-3", "TODO-5", "TODO-4", "TODO-7", "TODO-8"], full.Open.Select(t => t.Key));
+        Assert.Equal("TODO-3", full.TodayAfterKey);
+    }
+
+    [Fact]
     public async Task Comment_WritesWhatTheSingleRouteWrites_EventsIncluded()
     {
         await SameThroughBothDoors(

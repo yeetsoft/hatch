@@ -52,8 +52,8 @@ sections, **Before the line** and **Next**, each labelled with its count. A
 todo in the inbox, one done and one dropped are never rows: only a placed,
 open todo is. Between the sections is a dashed rule in the accent colour,
 reading **Today's line** - under the todo your line sits under, or at the top
-where it has none. Neither the line nor the rows move yet; dragging one is
-HA-3025 and HA-3026.
+where it has none. Rows drag, the line does not yet (HA-3026): see
+[Rank a todo](#rank-a-todo).
 
 A row shows the empty egg, the title, who asked (an avatar and their name,
 where somebody is named), a mark for where the ask came from - a meeting,
@@ -69,6 +69,37 @@ shows no todo, once the phone has had its first look at Hatch; before that it
 shows neither the sentence nor a list. The screen draws the same with no
 signal, from whatever is kept: see [what Peck keeps on the
 phone](#what-peck-keeps-on-the-phone).
+
+## Rank a todo
+
+Drag a row up or down the list to say what comes first. The row is the whole
+handle; there is no grip to aim at.
+
+- **By finger:** hold a finger on a row for about a third of a second without
+  moving it. The row lifts and follows your finger, and drops where you let
+  go. A swipe that starts on a row still scrolls the page: only a held finger
+  lifts. While a row is lifted the page keeps still, and the list scrolls by
+  itself when the row nears the top or the foot of the screen.
+- **By mouse:** press on a row and move a few pixels.
+- **By keyboard:** tab to a row, press **Space** to lift it, **Up** and
+  **Down** to move it, and **Space** to drop it. **Escape** puts it back where
+  it was. A screen reader says where the row stands as it moves, as in
+  "Wash up, 3 of 9, before the line".
+
+Drop a row on the far side of today's line and it lands on that side: above
+the line it is today, below it it is next. Every other row stays on the side it
+was on. A drop shows the new order at once. A drop where the row started
+changes nothing, and neither does a tap: a tap on a row never counts as a drag,
+and a drag never counts as a tap.
+
+A new order made by somebody else shows in the list, but never moves a row from
+under your finger: it waits until you drop.
+
+With no signal a drag works the same, and the new order waits on the phone like
+any other change (see [what Peck keeps of your
+changes](#what-peck-keeps-of-your-changes)). A move is said by the todos the
+row now sits between, never by a number, so it lands where you put it among the
+todos still there, and never clashes with somebody else's.
 
 ## Install it
 
