@@ -62,6 +62,8 @@ A row shows the egg, which is a checkbox (see [Tick a todo off](#tick-a-todo-off
 where somebody is named), a mark for where the ask came from - a meeting,
 Slack, email or elsewhere - how old the ask is, how many comments it has
 where it has any, and "{name} has it" where the todo is somebody else's. A row
+whose todo needs a ticket shows `# ticket`, in IBM Plex Mono, among those marks;
+it says only what the todo's **Needs a ticket** field holds and files nothing. A row
 whose todo names a ticket ends with a chip: the first ticket's key, in IBM
 Plex Mono, and the column it stands in, as `HA-12 · In Progress`. A todo with
 more tickets adds `+2` for the rest. A chip that does not fit beside the
@@ -349,6 +351,9 @@ sheet or picker shuts.
   **Clear** takes the date off. A date that has passed says **Overdue** in
   words, not by colour alone, unless the todo is done or dropped - closed work
   is never overdue.
+- **Needs a ticket.** **Yes** or **No**; a tap flips it, and it is saved as it is
+  tapped, with no signal too. It is the source of a row's `# ticket` chip. It is
+  only a mark: setting it files no ticket in Hatch.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
   a todo nobody has. Tap it for the list's people, and **Nobody**.
 - **Time.** The time counted on the todo, in all, between **Who does it** and
@@ -508,6 +513,11 @@ says nothing about a todo. A browser that will not keep it shows Night.
 Focus reads what the phone keeps and writes through the queue, so it works with
 no signal, and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
 390 pixels wide, and every control is at least 44 pixels tall.
+
+### What focus counts
+
+The clock counts each minute of a person's once, however many devices ran it, and the first stretch to arrive keeps it. Focus left
+running on a phone while you work on another device counts those minutes one time, and a piece shorter than ten seconds is not counted.
 
 ## Install it
 

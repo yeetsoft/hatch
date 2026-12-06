@@ -95,6 +95,9 @@ public class ScopeListMatrixTests
         ("TodosController.PutTodoInbox", Lookup(t => Put($"/api/todos/{t.Key}/inbox", new { }))),
         ("TodosController.PutTodoPlace", Lookup(t => Put($"/api/todos/{t.Key}/place", new { }))),
         ("TodosController.PutTodoState", Lookup(t => Put($"/api/todos/{t.Key}/state", new { state = "open" }))),
+        // A body naming a person nobody is: a member reads 400 (not 404 or 403, so isMember's check passes), and
+        // everybody else reads the todo as one nothing has, same as every other Lookup.
+        ("TodosController.PostTodoHandoff", Lookup(t => Post($"/api/todos/{t.Key}/handoff", new { to = new { kind = "person", id = Guid.NewGuid() } }))),
         // A wait names a board ticket of the seed. To a member it answers the todo, a refusal or a 409 and never a 404; to everybody else the todo is one nothing has.
         ("TodoWaitsController.PutWait", Lookup(t => Put($"/api/todos/{t.Key}/waits/BBB-1", new { }))),
         ("TodoWaitsController.DeleteWait", Lookup(t => Delete($"/api/todos/{t.Key}/waits/BBB-1"))),

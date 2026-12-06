@@ -254,9 +254,9 @@ todo), `tickets` (the board tickets it names, below), `comments`
 them), then `countedSeconds` (every counted second kept on the todo, 0 for none) and `countedByPerson` (each person's share: see
 [Time on a todo](#time-on-a-todo)). `askedByNames` is every name that has ever asked for a todo in the list, not only the window.
 
-`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits, place, places }`.
+`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits, linked, place, places }`.
 A todo names a ticket it was filed from (its own `filedFromKey`), a ticket filed from it, or a ticket it
-waits on; one ticket is named once, and `waits` is true where the todo waits on it. `landed` is true where
+waits on; one ticket is named once, and `waits` is true where the todo waits on it. `linked` is true where the todo was filed from the ticket or the ticket was filed from the todo, and false where the wait is the only link, so a reader can keep a linked ticket after the wait ends. A ticket that is both waited on and filed from reads both true. `landed` is true where
 the ticket stands in a terminal or a deferred column. The server fixes the order: not landed before landed,
 then a wait before a plain link, then the oldest ticket first. A ticket of a board the caller's scope does
 not hold is left out where it is only a link, as the board leaves it out. Where the todo waits on it, the
@@ -312,6 +312,7 @@ See [Lists and todos](lists-and-todos#todos).
 | PUT | `/todos/{key}/place` | key | `{ afterKey?, beforeKey? }` places an open todo in its list's rank between the two named todos, or at the top, the bottom or after or before one alone, and answers `200` with the `IssueDto`. A todo in the inbox leaves it (`inboxAt` cleared, one `inbox_changed` event); one already placed is only re-ranked, and nothing is logged. `400` with a sentence for a neighbour that is not a todo of the same list, is closed, is still in the inbox or is the todo itself, and nothing is written. `409` for a closed todo. Any member may. `404` for a todo the caller is not a member of, a board issue's key and every key |
 | PUT | `/todos/{key}/inbox` | key | Sends an open todo back to its list's inbox, keeping its rank, and answers `200` with the `IssueDto` (`inboxAt` set, one `inbox_changed` event). A todo already in the inbox is answered unchanged and nothing is written. `409` for a closed todo. Any member may. `404` as for `PUT /todos/{key}/place` |
 | PUT | `/todos/{key}/state` | key | `{ state, afterKey?, beforeKey? }` sets the todo to `open`, `done` or `dropped` and answers `200` with the `IssueDto`. The server picks the column: open is the leftmost column the board draws that is not terminal, done the leftmost terminal one that is not deferred, dropped the leftmost deferred one that is not terminal. Done sets `closedAt`, dropped leaves it empty, and reopening clears it. A change writes one `status_changed` event, carrying `state` (the state `to` reads as) and `fromState` (likewise for `from`, null where there was none) beside the usual `from`/`to`/`fromId`/`toId`; setting the state the todo already has writes nothing, and the updated time stays. A closed todo goes to the bottom of its column and leaves the inbox; a reopened one to the bottom of the open column and into the inbox, or, where `afterKey` or `beforeKey` names an open, placed todo of the list, between them, placed. A neighbour that no longer qualifies counts as absent. The board's gates never refuse it (a protected column, a full WIP section, a claim), and it announces nothing: no Slack message, no changelog task, no deferral note. `400` for another state or none. `409` with a sentence naming the missing kind where the board has no such column, and nothing changes. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| POST | `/todos/{key}/handoff` | key | `{ to, note? }` hands an open todo to another member and answers `200` with the `IssueDto`. `to` is `{ kind: "person", id }` of a member of the list, never the caller and never a key. One save: the assignee becomes `to` (its own `assignee_changed` event, sharing `PUT /issues/{key}/assignee`'s payload shape), `note`, where sent, is added as a plain comment (`commented` event), the todo goes to its list's inbox (`inbox_changed`, `inboxAt` set to now even if it was already there, so it lands newest first), and the todo's `given` records who gave it and, where there was a note, the comment's id. Where the todo is already `to`'s, only the note is written - no `assignee_changed`, no move to the inbox, and `given` is left as it was. `400` with a sentence for a `to` that is not `{ kind, id }`, that names a key, a person who does not exist, one not on the list, or the caller; and for a note over a comment's own character limit. `409` for a closed todo. Any member may hand one off. `404` for a todo the caller is not a member of, a board issue's key and every key |
 | PUT | `/todos/{key}/waits/{ticketKey}` | key | Makes the todo wait on a board ticket and answers `200` with the todo's `IssueDto`, whose `dependsOnKeys` names it. The wait is a row of the table a board's dependencies are, the todo the one that waits: no table and no kind of link of its own. One `dependency_added` event on the todo, shaped as a board's (`{ from: null, to: "AER-12" }`); the ticket gets no event and its updated time stays. A todo may wait on several tickets. A wait that is already there writes nothing. `400` with `there is no {ticketKey}` where the key names no board issue the caller can see: a ticket outside their scope, a todo of any list and a key that is no key all read this way. `409` where the ticket stands in a terminal or a deferred column (it has already landed), and where the todo is done or dropped. Every refusal writes nothing. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
 | DELETE | `/todos/{key}/waits/{ticketKey}` | key | Stops the todo waiting on the ticket and answers `200` with the `IssueDto`. One `dependency_removed` event on the todo (`{ from: "AER-12", to: null }`) and none on the ticket. Stopping a wait that is not there writes nothing, whether the ticket is one the todo never waited on or one the caller cannot see. Allowed where the ticket has landed. `409` for a todo that is done or dropped. Any member may. `404` as for `PUT /todos/{key}/waits/{ticketKey}` |
 | POST | `/todos/changes` | key | `{ changes }` applies a [queue of changes](#a-queue-of-changes) in the order sent, each through the route that makes that write on its own and each saved on its own, and answers `200` with `{ results }`: one entry for each change, in the order sent, under the change's id. A change the same sender has sent before under the same id is not written again: it is answered `already_written`, or `clash` again where it held fields back. An `edit` or a `state` that says what a field held (`was`) is checked, and a field that holds something else is held back and answered `clash`: see [Fields that clash](#fields-that-clash). `401` for a caller who is not let in, `400` for a body that cannot be read, a change with no UUID for an `id`, and more than 500 changes, and in each of those nothing is written. A refused change is an entry, never a status. It takes lists as its siblings do: a change about a todo in a list the caller is not a member of is refused in the words of a todo that does not exist, and every key reads every change that way |
@@ -321,6 +322,8 @@ to a list, and a list's id is no `projectId` to file on: it answers `404`, the s
 nobody has. `GET /issues` and the other searches take no `todo` for `type`.
 
 Every read of a todo carries a `state` (`open`, `done` or `dropped`), which its column's flags decide: a deferred column is `dropped`, a terminal one that is not deferred is `done`, any other is `open`. A board issue's `state` is null, and `IssueDto` and `IssueCardDto` both end with it, followed by `inboxAt`: when a todo entered its list's inbox, null once it is placed and always null on a board issue.
+
+Every read also carries `given`: how the todo reached whoever has it now, `{ by, at, commentId }` where `by` is an assignee (`{ kind, id, name }`), `at` when, and `commentId` the note's comment, or null where there was none. It is null where the todo has no live assignee, or the giver no longer resolves. It is set by every write that gives a todo to a person other than the giver - a hand-off, `PUT /issues/{key}/assignee`, the `assign` change in the queue, and the assignee named at birth (`POST /lists/{key}/todos`) - and cleared when a person takes a todo for themselves or it is set to nobody's.
 
 A todo answers these issue routes, for a member of its list and nobody else:
 
@@ -348,15 +351,15 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
-position, `change 3 has no id of its own`). `kind` is one of the twelve below.
+position, `change 3 has no id of its own`). `kind` is one of the thirteen below.
 
 A change about a todo may also carry `happenedAt`, a time written the way it reads back
 (`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
 form. It is when the change happened, as against when it arrived: every event, comment or made todo the
 change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
 first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
-one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `state`, `place`, `wait` and `unwait`
-clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those seven that
+one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `handoff`, `state`,
+`place`, `wait` and `unwait` clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those eight that
 names a board issue instead is refused `there is no such todo`, the same as one that names a todo that is not
 there; left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
 
@@ -368,6 +371,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
 | `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
 | `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
+| `handoff` | `todo`, `to` (`{ "kind": "person", "id" }`), `note`, optionally `was` (who had it: `{ "kind", "id" }`, or `null` for nobody) | `POST /todos/{key}/handoff` |
 | `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
 | `unwait` | `todo`, `ticket`. No `was`, for the same reason | `DELETE /todos/{key}/waits/{ticketKey}` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
@@ -397,12 +401,12 @@ nearest one above that is still an open, placed todo of the list as `afterKey`, 
 either side the todo goes to the top of the list's rank. Naming more than five on a side is refused. The rank is
 never compared, so two people who place the same todo never clash: the change that arrives last stands.
 
-The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"?, "held"? } ] }`, one entry for each change, in the order sent.
+The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"?, "held"?, "keptSeconds"? } ] }`, one entry for each change, in the order sent.
 
 | `outcome` | Carries | Meaning |
 |---|---|---|
-| `written` | `key` | The change was written. `key` is the todo's, the new todo's for a `make`, the list's for a `today`, and the new ticket's for a `file` |
-| `already_written` | `key` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`, the ticket's for a `file`. A client treats it as it treats `written` |
+| `written` | `key`, `keptSeconds` for a `time` | The change was written. `key` is the todo's, the new todo's for a `make`, the list's for a `today`, and the new ticket's for a `file` |
+| `already_written` | `key`, `keptSeconds` for a `time` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`, the ticket's for a `file`. A client treats it as it treats `written`. A `time` change answers with the `keptSeconds` its first answer carried |
 | `clash` | `key`, `held` | Some fields of the change were held back because they held something other than what the sender saw, and the rest were written. `held` lists the fields held, each with the value sent, the value there now, who put it there and when. A client treats it as `written` for the fields that are not in `held`. See [Fields that clash](#fields-that-clash) |
 | `refused` | `reason` | Nothing was written for this change, and nothing is left behind, so sent again it is judged again. `reason` is a sentence |
 
@@ -456,7 +460,7 @@ The other fields of the same change are written, each with its event. A change w
 
 | Member of a held field | Meaning |
 |---|---|
-| `field` | `title`, `description` (the notes), `specification`, `dueAt`, `askedBy`, `source` or `state` |
+| `field` | `title`, `description` (the notes), `specification`, `dueAt`, `askedBy`, `source`, `state` or `assignee` |
 | `sent` | The value the change would have written, as it was sent. Present when `null` |
 | `now` | What the field holds, in the form the todo reads it. Present when `null`, which says it holds nothing |
 | `by`, `at` | Who made the change that put `now` there, and when it happened |
@@ -465,8 +469,10 @@ The other fields of the same change are written, each with its event. A change w
 made offline can arrive late and carry an old `at`. For a field nobody has changed they are those of the change that made
 the todo.
 
-A place in the rank and a today line are never checked: two people who place one todo never clash. The assignee is not
-checked either: an `assign` carries it, and it never holds back, so two people who assign one todo never clash. Values compare the way the write stores them. A title and a specification
+A place in the rank and a today line are never checked: two people who place one todo never clash. An `assign` carries
+the assignee too, and it never holds back, so two people who assign one todo never clash. A `handoff`'s own `was` is the one place the assignee is checked: a clash there holds back the whole hand-off, not
+just the field, since a note with no todo to go with it, or a todo moved to the inbox with no note, would be worse than
+neither. Values compare the way the write stores them. A title and a specification
 ignore the spacing around them; a due date written two ways is one date; `askedBy` and `source` compare trimmed, and an
 empty object is the same as none. The notes are stored as sent, so they compare whole, spacing included. A `was` of `null`
 for the notes or the specification is the same as an empty text. The `was` of a `state` is `open`, `done` or `dropped`,
@@ -487,15 +493,19 @@ direct edit and a queued one can still cross.
 A person asked about a `clash` answers it with `pick`: `{ "id", "kind": "pick", "change", "field", "keep": "mine" | "theirs" }`.
 `change` is the `id` of the change that was held, exactly as it clashed - no `todo` is sent, since the held change's own
 record names it. `field` is one of the fields it held - `title`, `description`, `specification`, `dueAt`, `askedBy`,
-`source` or `state` - and `keep` is `"mine"`, the sender's own value, or `"theirs"`, the one there now. Only the sender of
-the held-back change may pick it, and a `change` or `field` that names no held change of that sender's is refused in one
-sentence, the same for both, so a pick cannot be used to learn whose change it was.
+`source`, `state` or `assignee` - and `keep` is `"mine"`, the sender's own value, or `"theirs"`, the one there now. Only
+the sender of the held-back change may pick it, and a `change` or `field` that names no held change of that sender's is
+refused in one sentence, the same for both, so a pick cannot be used to learn whose change it was.
 
 Keeping `"theirs"` leaves the field alone. Keeping `"mine"` writes the sender's value, the same way the clash's own kind
 would have, as long as the field still holds what the clash named as there; where it has changed again since, nothing is
 written and the pick is answered `clash` itself, with a fresh `held` naming the value there now - which can in turn be
 picked, by this pick's own `id`. Where the field already holds the value being kept, nothing is written, but the pick still
-counts as answered.
+counts as answered - except `assignee`, where the todo already being the sender's recipient still posts the hand-off
+again, so its note still arrives.
+
+Keeping `"mine"` on `assignee` posts the whole hand-off again - the `to` and the `note` the original `handoff` change
+carried - through `POST /todos/{key}/handoff`, so the note that clashed alongside it still arrives.
 
 Either way, once a side is kept, Hatch adds a comment on the todo naming the value not kept, whose it was and when it was
 made: `Mary's title, set 5 Dec 2026 at 12:00 UTC, was not kept:`, a blank line, then the value. A value with nothing in it
@@ -524,7 +534,11 @@ phone keeps the clock and sends each stretch as a `time` change in [the queue](#
 | `countedSeconds` | How many of those seconds count. A whole number, at least 1 and never more than `ranSeconds`. Left out, it is `ranSeconds` |
 
 The answer is `written`, or `already_written` for a change sent again under the same `id`: a stretch is written once.
-Time never clashes, so it is never `clash`. The change has no field for a person: the time is always the caller's. It
+Time never clashes, so it is never `clash`. Each of a person's minutes is kept once: a stretch covers the time from its
+`startedAt` for as long as it counted, and where that is time already kept for the same person, on any todo in any list, that part is cut out and
+only the rest is kept, so the first stretch to arrive keeps the minutes and one that arrives later never changes it. The answer, and the answer to
+its resend, carries `keptSeconds`: how many seconds were kept, 0 where the stretch lay wholly inside kept time. A piece under ten seconds is
+not kept, and two people's time is never cut against each other. The change has no field for a person: the time is always the caller's. It
 is refused, with its sentence in `reason` and nothing written, and the rest of the queue goes through, where:
 
 - the caller is a key, or a runner with no key that names itself: `keeping time is a person's own, not an agent's`;

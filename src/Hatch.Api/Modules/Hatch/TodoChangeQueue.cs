@@ -159,6 +159,7 @@ public sealed class TodoChangeQueue(
 
             if (kind.MakesATodo) run.Made(change.Id, outcome.Key);
             if (outcome.Again) return new TodoChangeResult(change.Id, AlreadyWritten, Key: outcome.Key);
+            if (outcome.KeptSeconds is { } kept) return new TodoChangeResult(change.Id, Written, Key: outcome.Key, KeptSeconds: kept);
             return outcome.Held is { Count: > 0 } clashed
                 ? new TodoChangeResult(change.Id, Clash, Key: outcome.Key, Held: clashed)
                 : new TodoChangeResult(change.Id, Written, Key: outcome.Key);
@@ -222,6 +223,13 @@ public sealed class TodoChangeQueue(
             && JsonSerializer.Deserialize<List<HeldField>>(answer, Answers) is { Count: > 0 } held)
         {
             return new TodoChangeResult(change.Id, Clash, Key: earlier.Key, Held: held);
+        }
+
+        if (earlier.Kind == TimeTodoChange.Name && earlier.Answer is { Length: > 0 } kept && kept[0] == '{'
+            && JsonSerializer.Deserialize<JsonElement>(kept) is { ValueKind: JsonValueKind.Object } note
+            && note.TryGetProperty("keptSeconds", out var seconds) && seconds.TryGetInt64(out var keptSeconds))
+        {
+            return new TodoChangeResult(change.Id, AlreadyWritten, Key: earlier.Key, KeptSeconds: keptSeconds);
         }
 
         return new TodoChangeResult(change.Id, AlreadyWritten, Key: earlier.Key);

@@ -288,6 +288,12 @@ public class HatchContext : DbContext, IModuleContext
             "CK_Issues_OneAssignee",
             "num_nonnulls(\"AssigneePersonId\", \"AssigneeApiKeyId\") <= 1"));
 
+        // Who gave the todo away: the same split as the assignee above, and the
+        // same backstop - TodoGiving is what is under test.
+        issue.ToTable(t => t.HasCheckConstraint(
+            "CK_Issues_OneGiver",
+            "num_nonnulls(\"GivenByPersonId\", \"GivenByApiKeyId\") <= 1"));
+
         issue.HasOne(i => i.Parent)
             .WithMany(i => i.Children)
             .HasForeignKey(i => i.ParentId)

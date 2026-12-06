@@ -145,6 +145,7 @@ public class ScopeRouteMatrixTests
         ("TodosController.PutTodoInbox", ListsAreNoScopes),
         ("TodosController.PutTodoPlace", ListsAreNoScopes),
         ("TodosController.PutTodoState", ListsAreNoScopes),
+        ("TodosController.PostTodoHandoff", ListsAreNoScopes),
         ("TodoWaitsController.DeleteWait", ListsAreNoScopes),
         ("TodoWaitsController.PutWait", ListsAreNoScopes),
         ("TodoChangesController.PostChanges", ListsAreNoScopes),
