@@ -88,6 +88,8 @@ describe('markWords', () => {
     ['moved', 'Moved'],
     ['commented', 'Commented'],
     ['filed', 'Filed'],
+    ['assigned', 'Assigned'],
+    ['timed', 'Timed'],
   ] as [What, string][])('says %s as "%s"', (what, words) => {
     expect(markWords(what)).toBe(words);
   });

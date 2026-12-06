@@ -152,6 +152,14 @@ describe('each kind of change', () => {
       async (keep) => (await shown(keep, 'AAA-1')).filing,
       { project: 'HA', type: 'story' },
     ],
+    [
+      'a stretch of time',
+      { kind: 'time', todo: 'AAA-1', startedAt: '2026-12-05T09:00:00.000Z', ranSeconds: 600 },
+      'AAA-1',
+      'timed',
+      async (keep) => (await shown(keep, 'AAA-1')).countedSeconds,
+      600,
+    ],
   ];
 
   it.each(kinds)('shows %s at once, and says it waits', async (_, input, todo, what, look, expected) => {

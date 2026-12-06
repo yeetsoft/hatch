@@ -846,7 +846,7 @@ read these four for a repository only a list binds. No route can bind one:
 **What carries a filter.**
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
-  `ProjectMembers`, `ProjectLogos`, `ProjectReportNotes`,
+  `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -922,13 +922,26 @@ say so:
   list), rank placement
   (a list's todo holds a rank in its column, so a rank placed without it could
   collide), the two key-taken checks (a list's key is taken for a board too),
-  the caller's own list ids, the scope and member rows read once per tree, the
+  the caller's own list ids, the keys let into lists (`ListAgents`: a key's id
+  and name, to a caller who holds the list or the key), the scope and member rows read once per tree, the
   trunk-build, playbook-file and dependency-file puts (an id only), and the two
   on the Statuses page. Deleting a column counts a list's issues so a column
   that holds one answers `409` with the count and no key, never a foreign-key
   `500`. Ticking a column terminal sets `ClosedAt` on a list's issue in it, and
   unticking clears it; the issue is left out of the announcement and the
   changelog task a board's issue gets.
+
+**Which keys reach a list.** A member lets one of their own keys into a list,
+and the row (`ListAgents` table) is only their say-so. `ListAgents`, the scoped
+service beside `ListMemberships`, is the one predicate that says whether it
+still counts: the row exists, the key is live, the key's owner is still the
+person who let it in, and that person is still a member. Revoking the key,
+handing it to another person, taking the member off the list or deleting the
+row each end the reach with no other write. It reads the rows past the filters
+and returns a key's id and name to a caller who holds the list or the key.
+Reaching a list is not reading it: `ListMemberships` still answers nothing for
+a key, so a key let in still meets a `404` on every list route until a later
+change puts `ListsReachedByAsync` there.
 
 **The reader tree.** A projection reads that same whole tree - a level that came
 from a hidden ancestor still applies, since the loop acts on it - and lays the

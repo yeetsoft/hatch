@@ -2,8 +2,9 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
 import { openKeepDb, STEPS, VERSION, type Step } from './db';
-import { createKeep, REFRESH_EVERY_MS, type KeepChannel, type KeepPage } from './keep';
+import { createKeep, REFRESH_EVERY_MS, type Keep, type KeepChannel, type KeepPage } from './keep';
 import { LOOK_KEY, readLook } from '../lib/focusLook';
+import type { Locks } from './send';
 import { readMarker, writeMarker } from './signOut';
 import { aSignInPage, createHatch, fakeSession, full, hatchSays, summary, todo } from './testKit';
 import type { Failure } from './types';
@@ -28,6 +29,7 @@ function setup(
     onLine?: () => boolean;
     wait?: (ms: number, signal: AbortSignal) => Promise<void>;
     newId?: () => string;
+    locks?: Locks;
   } = {},
 ) {
   const hatch = createHatch();
@@ -44,6 +46,7 @@ function setup(
     wait: options.wait,
     now: () => new Date(clock.at),
     newId: options.newId,
+    locks: options.locks,
   });
   /** A second look at the same database, as another tab or a later session has. */
   const inspect = async () => {
@@ -1062,5 +1065,261 @@ describe('the names a list has heard from', () => {
 
     expect(await keep.refresh()).toBe('hatch-failing');
     expect(await keep.readLists()).toEqual([]);
+  });
+});
+
+describe('the stretch kept on the phone', () => {
+  /** A sender that never gets the lock, so what is queued stays queued. */
+  const NO_LOCKS: Locks = {
+    request: (async (_name: string, _options: unknown, callback: (lock: null) => unknown) => callback(null)) as Locks['request'],
+  };
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const seconds = (n: number) => n * 1000;
+
+  async function aPhone(held = true) {
+    let made = 0;
+    const phone = setup({ newId: () => id(++made), locks: held ? NO_LOCKS : undefined });
+    phone.hatch.hold('AAA', 'a1', ['One', 'Two']);
+    await phone.keep.refresh();
+    return phone;
+  }
+
+  /** Another window of the same browser: its own `keep` over the same database. */
+  const another = (phone: Awaited<ReturnType<typeof aPhone>>, withLocks = true) =>
+    createKeep({
+      fetch: phone.hatch.fetch,
+      indexedDB: phone.factory,
+      session: phone.session,
+      now: () => new Date(phone.clock.at),
+      locks: withLocks ? NO_LOCKS : undefined,
+    });
+
+  const queued = (keep: Keep) => keep.readChanges();
+
+  const shownTodo = async (keep: Keep, key: string) => {
+    const every = (await keep.shownLists()).flatMap((row) => [...row.full.open, ...row.full.closed]);
+    return every.find((todo) => todo.key === key)!;
+  };
+
+  it('ends the open stretch into the queue when another todo is opened, and opens the new one at now', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+
+    clock.at += seconds(65);
+    await keep.openStretch('AAA', 'AAA-2');
+
+    expect(await queued(keep)).toEqual([
+      {
+        seq: 1,
+        id: id(1),
+        list: 'AAA',
+        kind: 'time',
+        todo: 'AAA-1',
+        startedAt: new Date(AT).toISOString(),
+        ranSeconds: 65,
+        madeAt: AT + seconds(65),
+      },
+    ]);
+    expect(await keep.stretch()).toEqual({ list: 'AAA', todo: 'AAA-2', startedAt: AT + seconds(65), banked: 0 });
+  });
+
+  it('changes nothing when the open todo is opened again, as a reload does', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(30);
+
+    await keep.openStretch('AAA', 'AAA-1');
+
+    expect(await queued(keep)).toEqual([]);
+    expect((await keep.stretch())?.startedAt).toBe(AT);
+  });
+
+  it('drops a stretch of nine seconds and keeps one of exactly ten', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(9) + 999;
+    await keep.endStretch();
+
+    expect(await queued(keep)).toEqual([]);
+    expect(await keep.stretch()).toBeUndefined();
+
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(10);
+    await keep.endStretch();
+
+    expect((await queued(keep)).map((change) => change.kind === 'time' && change.ranSeconds)).toEqual([10]);
+  });
+
+  it('counts whole seconds, and sends no counted seconds of its own', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(42) + 900;
+    await keep.endStretch();
+
+    const [change] = await queued(keep);
+    expect(change).toMatchObject({ kind: 'time', ranSeconds: 42 });
+    expect(change).not.toHaveProperty('countedSeconds');
+  });
+
+  it('answers the seconds queued on a pause, and nothing where none is open', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(20);
+
+    expect(await keep.pauseStretch()).toBe(20);
+    expect(await keep.stretch()).toBeUndefined();
+    expect(await queued(keep)).toHaveLength(1);
+    expect(await keep.pauseStretch()).toBe(0);
+  });
+
+  it('ends at the moment named for a todo closed elsewhere, but never after now', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(120);
+    await keep.endStretch({ closedAt: new Date(AT + seconds(40)).toISOString() });
+
+    expect(await queued(keep)).toMatchObject([{ kind: 'time', ranSeconds: 40, madeAt: AT + seconds(40) }]);
+
+    await keep.openStretch('AAA', 'AAA-2');
+    clock.at += seconds(30);
+    await keep.endStretch({ closedAt: new Date(clock.at + seconds(500)).toISOString() });
+
+    expect((await queued(keep))[1]).toMatchObject({ ranSeconds: 30, madeAt: clock.at });
+  });
+
+  it('finds the open stretch again after the database is opened afresh', async () => {
+    const phone = await aPhone();
+    await phone.keep.openStretch('AAA', 'AAA-1');
+
+    expect(await another(phone).stretch()).toEqual({ list: 'AAA', todo: 'AAA-1', startedAt: AT, banked: 0 });
+  });
+
+  it('makes one change of two ends, as two tabs make', async () => {
+    const phone = await aPhone();
+    await phone.keep.openStretch('AAA', 'AAA-1');
+    phone.clock.at += seconds(30);
+
+    await Promise.all([phone.keep.endStretch(), another(phone).endStretch()]);
+
+    expect(await queued(phone.keep)).toHaveLength(1);
+  });
+
+  it('resolves a todo made here, by the id of its make', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.change({ kind: 'make', list: 'AAA', fields: { title: 'New' } });
+    const made = (await queued(keep))[0].id;
+
+    await keep.openStretch('AAA', made);
+    clock.at += seconds(30);
+    await keep.endStretch();
+
+    expect((await queued(keep))[1]).toMatchObject({ kind: 'time', todo: made, list: 'AAA', ranSeconds: 30 });
+  });
+
+  it('clears the stretch and queues nothing where no list holds the todo any more', async () => {
+    const { keep, hatch, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    hatch.drop('AAA');
+    await keep.refresh();
+    clock.at += seconds(30);
+
+    await expect(keep.endStretch()).resolves.toBeUndefined();
+
+    expect(await keep.stretch()).toBeUndefined();
+    expect(await queued(keep)).toEqual([]);
+  });
+
+  it('refuses to open on a todo the phone does not hold, and leaves the open stretch alone', async () => {
+    const { keep } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+
+    await expect(keep.openStretch('AAA', 'NOPE-1')).rejects.toThrow('NOPE-1');
+
+    expect((await keep.stretch())?.todo).toBe('AAA-1');
+  });
+
+  it('counts at once: the todo’s total, the waiting changes, and a mark of “timed”', async () => {
+    const { keep, clock } = await aPhone();
+    const before = keep.version();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(90);
+    await keep.endStretch();
+
+    expect(keep.version()).toBeGreaterThan(before);
+    expect((await shownTodo(keep, 'AAA-1')).countedSeconds).toBe(90);
+    expect(await keep.waitingCount()).toBe(1);
+    expect(await keep.waitingOn('AAA-1')).toEqual({ count: 1, latest: { what: 'timed', at: clock.at } });
+  });
+
+  it('is replaced by Hatch’s own sum on the next refresh', async () => {
+    const { keep, hatch, clock } = await aPhone(false);
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(90);
+    await keep.endStretch();
+    await keep.sendFirst();
+    expect(await keep.waitingCount()).toBe(0);
+
+    const answer = hatch.state.fulls.get('AAA')!;
+    hatch.state.fulls.set('AAA', { ...answer, mark: 'a2', open: answer.open.map((one) => (one.key === 'AAA-1' ? { ...one, countedSeconds: 700 } : one)) });
+    await keep.refresh();
+
+    expect((await shownTodo(keep, 'AAA-1')).countedSeconds).toBe(700);
+  });
+
+  it('counts an open stretch of ten seconds or more as one change waiting, and does not end it', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(9);
+
+    expect((await keep.leaving()).waiting).toBe(0);
+
+    clock.at += seconds(1);
+    expect((await keep.leaving()).waiting).toBe(1);
+    expect(await keep.stretch()).toBeDefined();
+    expect(await queued(keep)).toEqual([]);
+
+    await keep.change({ kind: 'comment', todo: 'AAA-2', body: 'one' });
+    expect((await keep.leaving()).waiting).toBe(2);
+  });
+
+  it('is ended and posted by sending first', async () => {
+    const { keep, hatch, clock } = await aPhone(false);
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(30);
+
+    expect(await keep.sendFirst()).toEqual({ waiting: 0, aside: 0 });
+
+    const sent = hatch.changes.posts.flat();
+    expect(sent).toEqual([
+      expect.objectContaining({ kind: 'time', todo: 'AAA-1', startedAt: new Date(AT).toISOString(), ranSeconds: 30, happenedAt: new Date(clock.at).toISOString() }),
+    ]);
+    expect(sent[0]).not.toHaveProperty('list');
+    expect(sent[0]).not.toHaveProperty('countedSeconds');
+    expect(await keep.stretch()).toBeUndefined();
+  });
+
+  it('is ended before signing out, and the sign-out goes on', async () => {
+    const { keep, hatch, clock, session } = await aPhone(false);
+    await keep.openStretch('AAA', 'AAA-1');
+    clock.at += seconds(30);
+
+    await expect(keep.signOut()).resolves.toBe('signed-out');
+
+    expect(readMarker(session)).toBe('done');
+    expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+  });
+
+  it('holds no stretch for another person', async () => {
+    const phone = await aPhone();
+    await phone.keep.openStretch('AAA', 'AAA-1');
+    phone.hatch.state.me = { kind: 'person', name: 'Susan' };
+    const stranger = createKeep({ fetch: phone.hatch.fetch, indexedDB: phone.factory, session: fakeSession(), now: () => new Date(phone.clock.at), wait: () => new Promise(() => {}) });
+    const stop = stranger.start(aPage().page);
+    await vi.waitFor(() => expect(stranger.stranger()).not.toBeNull());
+
+    expect(await stranger.stretch()).toBeUndefined();
+    await expect(stranger.openStretch('AAA', 'AAA-2')).rejects.toThrow();
+    await expect(stranger.endStretch()).rejects.toThrow();
+    stop();
   });
 });
