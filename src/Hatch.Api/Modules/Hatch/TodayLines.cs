@@ -20,15 +20,26 @@ public static class TodayLines
     /// to the inbox or re-placed - and before anything about it changes, since closing gives it a new rank in another
     /// column. Stages only: no save, no event and no <c>UpdatedAt</c>, so the caller's one save carries it.
     /// </summary>
-    public static async Task StepUpAsync(HatchContext db, EfHatchIssue todo, CancellationToken ct)
+    /// <param name="ignoreFilters">
+    /// Reads past the query filters, which hide a list's lines and todos from a caller outside it. For a todo sent back by
+    /// a ticket landing, whose mover need not be in the list; nothing read leaves.
+    /// </param>
+    /// <param name="alsoLeaving">
+    /// Todos of the same save that leave the rank too. The database still holds them as placed, so one of them must not
+    /// be taken as the todo above.
+    /// </param>
+    public static async Task StepUpAsync(
+        HatchContext db, EfHatchIssue todo, CancellationToken ct, bool ignoreFilters = false, IReadOnlySet<long>? alsoLeaving = null)
     {
-        var lines = await db.ListTodayLines.Where(l => l.AfterTodoId == todo.Id).ToListAsync(ct);
+        var lineRows = ignoreFilters ? db.ListTodayLines.IgnoreQueryFilters() : db.ListTodayLines;
+        var lines = await lineRows.Where(l => l.AfterTodoId == todo.Id).ToListAsync(ct);
         if (lines.Count == 0) return;
 
-        var above = await db.Issues.AsNoTracking()
+        var issueRows = ignoreFilters ? db.Issues.IgnoreQueryFilters() : db.Issues;
+        var above = await issueRows.AsNoTracking()
             .Where(i => i.ProjectId == todo.ProjectId && i.Type == EfHatchIssue.Todo
                 && i.InboxAt == null && !i.Status!.IsTerminal && !i.Status.IsDeferred
-                && i.Id != todo.Id
+                && i.Id != todo.Id && (alsoLeaving == null || !alsoLeaving.Contains(i.Id))
                 && (i.Rank < todo.Rank || (i.Rank == todo.Rank && i.Id < todo.Id)))
             .OrderByDescending(i => i.Rank).ThenByDescending(i => i.Id)
             .Select(i => (long?)i.Id)

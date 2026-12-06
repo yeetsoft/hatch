@@ -208,7 +208,8 @@ board issue never has one.
   (none named, or one that is closed, in the inbox or gone since) puts it in the inbox; reopening
   it between one or two usable neighbours places it.
 - **The trail.** Entering or leaving the inbox writes one `inbox_changed` event on the todo, with
-  `{ from, to }`, each a time or null. Re-ranking a placed todo writes none.
+  `{ from, to }`, each a time or null. Re-ranking a placed todo writes none. A todo sent back because
+  the ticket it [waited on](#waiting-on-a-ticket) landed carries a `reason` as well.
 
 Both routes answer the `IssueDto`, and are a member's alone, as the state route is.
 
@@ -228,6 +229,19 @@ Both answer the todo. Any member may, an owner or not.
 - **The board does not know.** A ticket with a todo waiting on it is dispatched, counted and moved
   exactly as one without. Shelving it leaves no note on the todo. No board issue ever waits on a
   todo, and a ticket's `dependentKeys` never names one.
+- **It comes back when the ticket lands.** A ticket has landed when it stands in a terminal or a
+  deferred column. When a board issue moves into one - by any route that moves it, in the same save as
+  the move - each open todo that waits on it goes back to its list's inbox, with `inboxAt` set to the
+  time of the move, so the person who was asked hears about it. A todo that waits on several tickets
+  comes back when the last of them lands, once, however many land in one save. Each todo sent back gets
+  one `inbox_changed` event, `{ from, to, reason }`, where `reason` is `landed` for a terminal column
+  and `shelved` for a deferred one. It holds no title and no ticket key. A todo already in the inbox is
+  left as it is, with no event and the same `inboxAt`; a todo that is done or dropped, or does not wait
+  on the ticket, is left alone. The wait is kept, and the todo still reads the ticket as landed. A
+  ticket that leaves its column writes nothing on the todo, which reads as waiting again, and comes back
+  again the next time the ticket lands. Whoever moves the ticket need not be in the list, the move
+  answers what it always did and says nothing of any todo, and nothing goes to a room, no changelog
+  task is filed and no runner is woken. It happens while Peck is off.
 - **What it refuses.** A key that names no board issue the caller can see is `400`, `there is no
   AER-12`: a ticket outside their scope and a todo of any list read the same. A ticket in a terminal or
   a deferred column has landed, and is `409`. So is a todo that is done or dropped. Nothing is written.

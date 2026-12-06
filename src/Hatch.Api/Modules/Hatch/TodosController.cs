@@ -94,9 +94,9 @@ public class TodosController(
         // Closing takes a todo out of the inbox; reopening it with no neighbour that still qualifies puts it back in,
         // since nothing says where it goes. With one or both it is placed, and leaves the inbox alone.
         if (state != TodoStates.Open && todo.InboxAt is not null)
-            await SetInboxAsync(todo, null, now, ct);
+            TodoInbox.Set(todo, null, await caller.ActorNameAsync(ct), now);
         else if (state == TodoStates.Open && after is null && before is null && todo.InboxAt is null)
-            await SetInboxAsync(todo, now, now, ct);
+            TodoInbox.Set(todo, now, await caller.ActorNameAsync(ct), now);
 
         // Placed after the column is set, and saved in one call with it, so a renumbered column and the todo that
         // caused it never land separately.
@@ -134,7 +134,7 @@ public class TodosController(
         todo.Rank = await ranks.PlaceAsync(todo.StatusId, todo.Id, after.Id, before.Id, ct);
         if (todo.InboxAt is not null)
         {
-            await SetInboxAsync(todo, null, now, ct);
+            TodoInbox.Set(todo, null, await caller.ActorNameAsync(ct), now);
             todo.UpdatedAt = now;
         }
 
@@ -161,7 +161,7 @@ public class TodosController(
         if (todo.InboxAt is null)
         {
             await TodayLines.StepUpAsync(db, todo, ct);
-            await SetInboxAsync(todo, now, now, ct);
+            TodoInbox.Set(todo, now, await caller.ActorNameAsync(ct), now);
             todo.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
         }
@@ -177,17 +177,4 @@ public class TodosController(
 
     private static string Closed(EfHatchIssue todo, string verb) =>
         $"{IssueKey.Format(todo.Project!.Key, todo.Number)} is closed - only an open todo is {verb}; reopen it first";
-
-    /// <summary>Sets <c>InboxAt</c> and stages the <c>inbox_changed</c> event for the change. Saved by the caller.</summary>
-    private async Task SetInboxAsync(EfHatchIssue todo, DateTimeOffset? to, DateTimeOffset now, CancellationToken ct)
-    {
-        todo.Events.Add(new EfHatchIssueEvent
-        {
-            Actor = await caller.ActorNameAsync(ct),
-            Kind = EfHatchIssueEvent.InboxChanged,
-            Payload = System.Text.Json.JsonSerializer.Serialize(new { from = todo.InboxAt, to }),
-            At = now,
-        });
-        todo.InboxAt = to;
-    }
 }

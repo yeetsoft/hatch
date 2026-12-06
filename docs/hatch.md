@@ -928,7 +928,14 @@ say so:
   that holds one answers `409` with the count and no key, never a foreign-key
   `500`. Ticking a column terminal sets `ClosedAt` on a list's issue in it, and
   unticking clears it; the issue is left out of the announcement and the
-  changelog task a board's issue gets.
+  changelog task a board's issue gets. A ticket landing sends back the open
+  todos that wait on it (`TodoReturns`, with `TodayLines.StepUpAsync` moving
+  a today line off each): the mover need not be in the list, so both read the
+  list's dependency edges, todos and lines past the filters. They set the
+  todo's own inbox time and write its own `inbox_changed` event, which names
+  no title and no ticket key; nothing of the list leaves, and the route answers
+  what it did before. `TodoReturnsAuditTests` fails a method that lands an
+  issue without the call.
 
 **The reader tree.** A projection reads that same whole tree - a level that came
 from a hidden ancestor still applies, since the loop acts on it - and lays the

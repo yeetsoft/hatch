@@ -18282,6 +18282,117 @@ public class WorkControllerTests
             Assert.Equal("OTH-1 is in progress, but the person who started it has no say in AER, so a person moves it", entry.Blocked);
     }
 
+    // ---- The todos that waited on a ticket come back as it lands (HA-3064) ----
+
+    [Fact]
+    public async Task HopWork_ClosingAnIssue_SendsBackTheTodoThatWaitedOnIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "needed no change", h.Review);
+        var other = await h.FileAsync("task", "still going", h.InProgress);
+        await h.PreApprovedAsync(issue);
+        await h.DeclareNoCodeAsync(issue, "the setting was already right");
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id]);
+        var onBoth = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id, other.Id]);
+
+        Value(await h.Work.HopWork(Key(issue), null, null, null, default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onBoth);
+    }
+
+    [Fact]
+    public async Task HopWork_AMoveThatDoesNotLand_LeavesTheTodoWhereItWas()
+    {
+        var (h, draft, _) = await DraftAsync(x => x.Inbox);
+        await h.PreApprovedAsync(draft);
+        await h.TickExpressSkipsAsync(h.Inbox);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [draft.Id]);
+
+        Assert.Equal(h.Todo, Value(await h.Work.HopWork(Key(draft), null, null, null, default)).StatusId);
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, todo);
+    }
+
+    [Fact]
+    public async Task MergedWork_SendsBackTheTodoThatWaitedOnTheIssue()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id]);
+
+        Value(await h.Work.MergedWork(Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+    }
+
+    [Fact]
+    public async Task MergedWork_OfAStory_SendsBackTodosWaitingOnItsTasksToo_OnceEach()
+    {
+        var h = await NewAsync();
+        var (story, waiting) = await OnePrParentAsync(h, "story");
+        story.StatusId = h.Review;
+        await h.SetPullRequestAsync(story, StoryPr);
+        var elsewhere = await h.FileAsync("task", "not under the story", h.InProgress);
+        var onTask = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [waiting.Id]);
+        var onStoryAndTask = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [story.Id, waiting.Id]);
+        var onElsewhere = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [elsewhere.Id]);
+
+        Value(await h.Work.MergedWork(Key(story), new PullRequestMergedRequest(StoryPr, "somewhere:/checkouts/one"), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onTask, Now);
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onStoryAndTask, Now);
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onElsewhere);
+    }
+
+    [Fact]
+    public async Task LandedWork_SendsBackTheTodoThatWaitedOnTheIssue()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        var issue = await h.FileAsync("story", "direct", h.Review);
+        await h.LandingAsync(issue, Landed, containedBy: Landed);
+        await h.TrunkBuildAsync("main", Landed, BuildVerdicts.Passed);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id]);
+
+        Value(await h.Work.LandedWork(Key(issue), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+    }
+
+    [Fact]
+    public async Task VerdictWork_APassThatCarriesTheIssueIntoADoneColumn_SendsBackTheTodo_AndAFailDoesNot()
+    {
+        var h = await NewAsync();
+
+        // A check column the dispatcher reads as straight before Done: protected, so it is not the review column.
+        var review = await h.Db.Statuses.SingleAsync(s => s.Id == h.Review);
+        review.IsProtected = true;
+        var playbook = Playbook(h.Review, h.Done, "", "sonnet", isCheck: true);
+        h.Db.Playbooks.Add(playbook);
+        await h.Db.SaveChangesAsync();
+
+        var passing = await h.FileAsync("task", "being checked", h.Review);
+        var token = await h.ClaimAsync(passing, playbookId: playbook.Id);
+        await h.RecordVerdictAsync(passing, playbook.Id, token, CheckVerdicts.Pass, findings: "looks right");
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [passing.Id]);
+
+        var moved = Value(await h.Work.VerdictWork(Key(passing), token, ct: default));
+
+        Assert.Equal(h.Done, moved.StatusId);
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+
+        var failing = await h.FileAsync("task", "failing its check", h.Review);
+        var failToken = await h.ClaimAsync(failing, playbookId: playbook.Id);
+        await h.RecordVerdictAsync(failing, playbook.Id, failToken, CheckVerdicts.Fail, findings: "not right");
+        var waitingOnFail = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [failing.Id]);
+
+        Value(await h.Work.VerdictWork(Key(failing), failToken, ct: default));
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, waitingOnFail);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);

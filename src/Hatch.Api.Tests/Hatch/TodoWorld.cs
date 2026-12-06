@@ -120,6 +120,9 @@ internal sealed class TodoWorld
         return session;
     }
 
+    /// <summary>A key that has not been let through to any list: it moves a ticket, and cannot see the list a todo is in.</summary>
+    public TodoSession OpenKeyBlind() => Build(AKey, key: true);
+
     private TodoSession Build(Actor me, bool key)
     {
         var actors = new StubActorDirectory { Me = me, Principal = key ? Mary : me };
