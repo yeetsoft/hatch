@@ -168,6 +168,10 @@ export function createKeep(deps: KeepDeps) {
    * answers.
    */
   async function signOut(): Promise<'signed-out' | 'owed'> {
+    // The marker goes first: it shuts `db()` before anything already running
+    // gets its turn, so nothing reopens the database while it is being cleared.
+    writeMarker(deps.session, 'owed');
+    notify();
     send.halt();
     if (opening) {
       try {
@@ -182,8 +186,6 @@ export function createKeep(deps: KeepDeps) {
     } catch {
       // Nothing more can be done about a database that will not delete.
     }
-    writeMarker(deps.session, 'owed');
-    notify();
     otherWindows()?.postMessage('signed-out');
 
     const read = await api.signOut();

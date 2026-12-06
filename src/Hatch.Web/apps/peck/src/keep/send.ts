@@ -159,6 +159,11 @@ export function createSend(deps: SendDeps) {
       }
       again = false;
       const held = await keepDb.readHeld();
+      // A halt may land while the queue is being read: what was read is not posted.
+      if (halted) {
+        state = idleState;
+        return false;
+      }
       state = { ...state, waitingAtStart: gone + held.changes.length, gone };
 
       if (held.changes.length === 0) {

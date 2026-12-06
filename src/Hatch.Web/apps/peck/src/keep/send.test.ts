@@ -426,6 +426,26 @@ describe('halt', () => {
     expect(db).not.toHaveBeenCalled();
     expect(await keepDb.readChanges()).toHaveLength(1);
   });
+
+  it('posts nothing where it lands while the queue is being read', async () => {
+    const { hatch, keepDb } = await setup();
+    await withList(keepDb);
+    await queue(keepDb, { kind: 'comment', todo: 'AAA-1', body: 'one' });
+    const realHeld = await keepDb.readHeld();
+    let release!: (held: typeof realHeld) => void;
+    const reading = new Promise<typeof realHeld>((resolve) => (release = resolve));
+    const readHeld = vi.fn(() => reading);
+    const send = createSend({ api: createApi(hatch.fetch), db: () => Promise.resolve({ ...keepDb, readHeld }), now: () => new Date(AT), refresh: vi.fn() });
+
+    const went = send.kick();
+    await vi.waitFor(() => expect(readHeld).toHaveBeenCalled());
+    send.halt();
+    release(realHeld);
+
+    expect(await went).toBe(false);
+    expect(send.state().state).toBe('idle');
+    expect(hatch.changes.posts).toEqual([]);
+  });
 });
 
 describe('posting to the other windows', () => {
