@@ -46,13 +46,13 @@ const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<type
       names={['TODO-3']}
       needsYou={new Set()}
       now={now}
+      actions={[]}
       comment=""
       onCommentChange={() => {}}
       onSend={() => {}}
       onEdit={() => {}}
       onAssign={() => {}}
       onTick={() => {}}
-      onDrop={() => {}}
       onReopen={() => {}}
       onBack={() => {}}
       {...extra}
@@ -297,5 +297,21 @@ describe('<TodoBody> editing', () => {
 describe('todoNoticeFor', () => {
   it('names the ref in a plain sentence', () => {
     expect(todoNoticeFor('TODO-404')).toContain('TODO-404');
+  });
+});
+
+describe('<TodoBody> Focus', () => {
+  it('links an open todo to Focus on it', () => {
+    expect(body()).toMatch(/<a class="peck-focus-button" href="\/peck\/lists\/TODO\/focus\/TODO-3">Focus<\/a>/);
+  });
+
+  it('turns Focus off for a done or a dropped todo, and says why', () => {
+    for (const state of ['done', 'dropped'] as const) {
+      const markup = body({ state });
+
+      expect(markup).toContain('<button type="button" class="peck-focus-button" disabled="">Focus');
+      expect(markup).toContain('only an open todo can be focused on');
+      expect(markup).not.toContain('/focus/');
+    }
   });
 });

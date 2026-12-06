@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listPath, routeOf, sortPath, todoPath } from './route';
+import { focusPath, listPath, routeOf, sortPath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -84,5 +84,33 @@ describe('listPath', () => {
 describe('sortPath', () => {
   it('names the list, encoded', () => {
     expect(sortPath('F E')).toBe('/peck/lists/F%20E/sort');
+  });
+});
+
+describe('routeOf for focus', () => {
+  it('is the top todo for /peck/lists/{key}/focus, with no ref', () => {
+    expect(routeOf('/peck/lists/FERN/focus')).toEqual({ kind: 'focus', list: 'FERN' });
+    expect(routeOf('/peck/lists/FERN/focus/')).toEqual({ kind: 'focus', list: 'FERN' });
+  });
+
+  it('is that todo for /peck/lists/{key}/focus/{ref}, both decoded', () => {
+    expect(routeOf('/peck/lists/FERN/focus/TODO-3')).toEqual({ kind: 'focus', list: 'FERN', ref: 'TODO-3' });
+    expect(routeOf('/peck/lists/FERN/focus/TODO-3/')).toEqual({ kind: 'focus', list: 'FERN', ref: 'TODO-3' });
+    expect(routeOf('/peck/lists/F%20E/focus/a%20id')).toEqual({ kind: 'focus', list: 'F E', ref: 'a id' });
+  });
+
+  it('is home for an empty key, and for a path deeper than a todo', () => {
+    expect(routeOf('/peck/lists//focus')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/lists/FERN/focus/TODO-3/more')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('focusPath', () => {
+  it('names the list alone, encoded', () => {
+    expect(focusPath('F E')).toBe('/peck/lists/F%20E/focus');
+  });
+
+  it('names the list and the ref, each encoded', () => {
+    expect(focusPath('F E', 'a id')).toBe('/peck/lists/F%20E/focus/a%20id');
   });
 });

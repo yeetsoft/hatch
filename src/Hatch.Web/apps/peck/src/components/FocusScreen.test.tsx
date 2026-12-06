@@ -1,0 +1,161 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { ShownTodo } from '../keep';
+import { formatDate } from '../lib/formatDate';
+import { formatTime } from '../lib/formatTime';
+import { todoActions } from '../lib/useTodoActions';
+
+// `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for, as the todo page's test does.
+vi.mock('../lib/renderMarkdown', () => ({
+  renderMarkdown: (source: string) => source.replace(/<script[^>]*>.*?<\/script>/gi, ''),
+}));
+
+const { FocusBody, Ways } = await import('./FocusScreen');
+
+const now = new Date('2026-12-05T12:00:00Z');
+
+const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
+  key: 'TODO-3',
+  title: 'Draft the scope note',
+  state: 'open',
+  inInbox: false,
+  askedBy: null,
+  source: null,
+  dueAt: null,
+  assignee: null,
+  createdAt: '2026-12-02T09:00:00Z',
+  closedAt: null,
+  tickets: [],
+  comments: [],
+  events: [],
+  ...overrides,
+});
+
+const comment = (id: number, createdAt: string, body: string, kind = 'comment') => ({ id, author: 'Mary', body, kind, createdAt });
+
+const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} });
+
+const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof FocusBody>[0]> = {}) =>
+  renderToStaticMarkup(
+    <FocusBody todo={todo(overrides)} now={now} actions={actionsOf(overrides)} note="" onNoteChange={() => {}} onLog={() => {}} onClose={() => {}} {...extra} />,
+  );
+
+describe('<FocusBody>', () => {
+  it('opens with a close button and the word Focus, before anything else', () => {
+    const markup = body();
+
+    expect(markup).toMatch(/<button[^>]*class="peck-focus-close"[^>]*aria-label="Close"/);
+    expect(markup).toContain('<p class="peck-focus-word">Focus</p>');
+    expect(markup.indexOf('peck-focus-close')).toBeLessThan(markup.indexOf('peck-focus-title'));
+  });
+
+  it('draws the title as the page’s one h1', () => {
+    expect(body()).toContain('<h1 class="peck-focus-title">Draft the scope note</h1>');
+  });
+
+  it('says who asked, where it came from and the day', () => {
+    const markup = body({ askedBy: { name: 'Dana', personId: null }, source: { kind: 'meeting', quote: null, link: null } });
+
+    expect(markup).toContain('Dana');
+    expect(markup).toContain(`asked, from a meeting, ${formatDate('2026-12-02T09:00:00Z')}`);
+  });
+
+  it('says only what there is: the source alone, the asker alone, or the day alone', () => {
+    const day = formatDate('2026-12-02T09:00:00Z');
+
+    expect(body({ source: { kind: 'email', quote: null, link: null } })).toContain(`From email, ${day}`);
+    expect(body({ askedBy: { name: 'Dana', personId: null } })).toContain(`asked, ${day}`);
+    expect(body()).toContain(`Added ${day}`);
+  });
+
+  it('draws the quote where there is one, and no quote where there is none', () => {
+    expect(body({ source: { kind: 'slack', quote: 'One page I can forward', link: null } })).toContain('<blockquote class="peck-focus-quote">“One page I can forward”</blockquote>');
+    expect(body({ source: { kind: 'slack', quote: null, link: null } })).not.toContain('blockquote');
+    expect(body()).not.toContain('blockquote');
+  });
+
+  it('keeps the strip under the bar', () => {
+    const markup = body();
+
+    expect(markup.indexOf('peck-focus-bar')).toBeLessThan(markup.indexOf('peck-sr-only'));
+  });
+});
+
+describe('<FocusBody> Progress', () => {
+  it('lists the comments oldest first, with the time of each', () => {
+    const markup = body({
+      comments: [comment(2, '2026-12-05T10:52:00Z', 'second'), comment(1, '2026-12-05T10:40:00Z', 'first')],
+    });
+
+    expect(markup).toContain('>Progress</h2>');
+    expect(markup.indexOf('first')).toBeLessThan(markup.indexOf('second'));
+    expect(markup).toContain(formatTime(Date.parse('2026-12-05T10:40:00Z')));
+    expect(markup).toContain(formatTime(Date.parse('2026-12-05T10:52:00Z')));
+  });
+
+  it('names the day of a comment that is not from today, and not that of one from today', () => {
+    const markup = body({ comments: [comment(1, '2026-12-03T10:40:00Z', 'old'), comment(2, '2026-12-05T11:50:00Z', 'new')] });
+
+    expect(markup.match(/peck-focus-note-day/g)?.length).toBe(formatDate('2026-12-05T11:50:00Z') === formatDate(now.toISOString()) ? 1 : 2);
+    expect(markup).toContain(`<span class="peck-focus-note-day">${formatDate('2026-12-03T10:40:00Z')}</span>`);
+  });
+
+  it('does not filter comments by kind', () => {
+    const markup = body({ comments: [comment(1, '2026-12-05T10:40:00Z', 'from hatch', 'agent'), comment(2, '2026-12-05T10:41:00Z', 'from a person')] });
+
+    expect(markup).toContain('from hatch');
+    expect(markup).toContain('from a person');
+  });
+
+  it('keeps the heading with no comments, and draws no list', () => {
+    const markup = body();
+
+    expect(markup).toContain('>Progress</h2>');
+    expect(markup).not.toContain('<ul class="peck-focus-notes"');
+  });
+});
+
+describe('<FocusBody> the note', () => {
+  it('asks What moved? and has a Log button, off while the note is blank', () => {
+    const blank = body();
+
+    expect(blank).toContain('placeholder="What moved?"');
+    expect(blank).toMatch(/<button type="submit" class="peck-focus-log-button" disabled="">Log<\/button>/);
+    expect(body({}, { note: '   ' })).toMatch(/class="peck-focus-log-button" disabled=""/);
+  });
+
+  it('turns Log on once there is something to say', () => {
+    expect(body({}, { note: 'Called Omar' })).not.toMatch(/class="peck-focus-log-button" disabled=""/);
+  });
+});
+
+describe('<FocusBody> the way out', () => {
+  it('shows every action of the one list as a button, in its order', () => {
+    const markup = body();
+
+    expect(markup).toContain('>Drop</button>');
+    expect(markup).toContain('>Copy link</button>');
+    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Copy link<'));
+    expect(markup).not.toContain('>Focus</button>');
+  });
+
+  it('shows Reopen in Drop’s place for a closed todo, and says it is Dropped', () => {
+    const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true });
+
+    expect(markup).toContain('>Reopen</button>');
+    expect(markup).not.toContain('>Drop</button>');
+    expect(markup).toContain('Dropped');
+  });
+
+  it('turns Copy link off for a todo made here, with its reason beside it', () => {
+    const markup = body({ madeHere: true, key: 'local-1' });
+
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="peck-focus-why-copy-link"[^>]*>Copy link<\/button>/);
+    expect(markup).toContain('Not sent yet, so it has no link');
+  });
+
+  it('draws no row at all where the list is empty', () => {
+    expect(renderToStaticMarkup(<Ways actions={[]} />)).toBe('');
+    expect(body({}, { actions: [] })).not.toContain('peck-focus-ways');
+  });
+});
