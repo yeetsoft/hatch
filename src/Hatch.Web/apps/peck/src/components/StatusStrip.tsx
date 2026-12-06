@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+// The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
+import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
 import { describeChange, type Titles } from '../lib/describeChange';
 import { formatTime } from '../lib/formatTime';
-import type { Standing } from '../lib/standing';
+import { takeOpening } from '../lib/opensOnStart';
+import { CLEAR, type Standing } from '../lib/standing';
 import { NO_DETAIL, sheetTitle, stateSentence, stripWords, type StripDetail } from '../lib/stripWords';
 import { useStanding } from '../lib/useStanding';
 import { ClashSheet } from './ClashSheet';
@@ -62,6 +65,24 @@ export function NoSignalBody({ copyTime }: { copyTime: string | null }) {
   );
 }
 
+/** The sign-in ran out: nothing is lost, and signing in is what sends it. */
+export function SignedOutBody({ waiting, onLater }: { waiting: number; onLater?: () => void }) {
+  return (
+    <>
+      <p>Your Hatch sign-in ran out while you were away.</p>
+      <p>{waiting > 0 ? 'Nothing is lost. The changes stay on this phone until you sign in.' : 'Nothing is lost. Sign in to catch up on what others changed.'}</p>
+      <div className="peck-sheet-actions">
+        <a className="peck-button" href={signInHref()}>
+          Sign in
+        </a>
+        <button type="button" className="peck-button peck-button--quiet" onClick={onLater}>
+          Later
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function SendingBody({ standing, detail }: { standing: Extract<Standing, { kind: 'sending' }>; detail: StripDetail }) {
   return (
     <>
@@ -83,12 +104,14 @@ export function SendingBody({ standing, detail }: { standing: Extract<Standing, 
   );
 }
 
-export function SheetBody({ standing, detail }: { standing: Standing; detail: StripDetail }) {
+export function SheetBody({ standing, detail, onLater }: { standing: Standing; detail: StripDetail; onLater?: () => void }) {
   switch (standing.kind) {
     case 'clear':
       return null;
     case 'no-signal':
       return <NoSignalBody copyTime={detail.copyTime} />;
+    case 'signed-out':
+      return <SignedOutBody waiting={standing.waiting} onLater={onLater} />;
     case 'sending':
       return <SendingBody standing={standing} detail={detail} />;
     case 'needs-you':
@@ -138,6 +161,13 @@ export function StatusStrip() {
   const [open, setOpen] = useState(false);
   const clear = standing.kind === 'clear';
 
+  // The sheet opens by itself when the signed-out state begins, once in a launch; after that, on a tap.
+  const before = useRef<Standing>(CLEAR);
+  useEffect(() => {
+    if (takeOpening(before.current, standing)) setOpen(true);
+    before.current = standing;
+  }, [standing]);
+
   // A sheet that was open when the strip went does not come back when the strip does.
   if (clear && open) setOpen(false);
 
@@ -159,7 +189,7 @@ export function StatusStrip() {
             setOpen(false);
           }}
         >
-          <SheetBody standing={standing} detail={detail} />
+          <SheetBody standing={standing} detail={detail} onLater={() => setOpen(false)} />
         </Sheet>
       )}
     </>

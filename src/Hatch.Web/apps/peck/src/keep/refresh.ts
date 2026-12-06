@@ -1,6 +1,6 @@
-import type { Api, CallFailure } from './api';
+import type { Api } from './api';
 import type { Commit, KeepDb } from './db';
-import type { Failure, KeptList, ListFull, ListSummary, Owner } from './types';
+import type { Failure, KeptList, ListFull, ListSummary } from './types';
 
 export type Outcome = { kind: 'committed' } | { kind: 'failed'; reason: Failure };
 
@@ -71,7 +71,7 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
     changes.remove = [...held.keys()].filter((key) => !named.has(key));
 
     if (!hasOwner) {
-      const owner = await readOwner(api);
+      const owner = await api.readOwner();
       if (owner.kind === 'failed') return fail(owner.reason);
       changes.owner = owner.owner;
     }
@@ -88,17 +88,6 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
 }
 
 const fail = (reason: Failure): Outcome => ({ kind: 'failed', reason });
-
-async function readOwner(api: Api): Promise<{ kind: 'ok'; owner: Owner } | { kind: 'failed'; reason: CallFailure }> {
-  const me = await api.call<{ kind?: unknown; name?: unknown } | null>('/api/me');
-  if (me.kind === 'failed') return me;
-  // A 204, or a kind of none, is a browser Hatch cannot name.
-  if (me.kind !== 'ok' || me.body === null || me.body.kind === 'none') return { kind: 'failed', reason: 'signed-out' };
-  if (typeof me.body.kind !== 'string' || typeof me.body.name !== 'string' || me.body.name === '') {
-    return { kind: 'failed', reason: 'hatch-failing' };
-  }
-  return { kind: 'ok', owner: { kind: me.body.kind, name: me.body.name } };
-}
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
