@@ -608,3 +608,175 @@ body {
   color: var(--accent-text);
   border-color: transparent;
 }
+
+/* One link per kept list, until HA-3023 gives the home its own switcher. */
+.peck-home-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The list screen's own masthead: the list's name above the headline, and the
+   counts below it. Text sits on the same orange as the plain masthead's. */
+.peck-list-masthead {
+  align-items: flex-start;
+}
+
+.peck-list-masthead-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.peck-list-masthead-name {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.peck-list-count {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.peck-list-page {
+  padding-top: 1rem;
+}
+
+.peck-list-notice {
+  margin: 0 0 1rem;
+}
+
+.peck-list-clear {
+  margin: 1.5rem 0;
+  font-weight: 800;
+  font-size: 1.25rem;
+}
+
+.peck-list-section {
+  margin: 0 0 1.5rem;
+}
+
+.peck-list-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.peck-list-section-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Between the two sections: a dashed rule in the accent colour, reading what it is. */
+.peck-today-line {
+  margin: 0 0 1rem;
+  padding-top: 0.5rem;
+  border-top: 2px dashed var(--accent);
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.peck-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A todo in rank order: the empty egg, the title and what sits under it. The
+   whole row wraps rather than scroll sideways at the narrowest phone. */
+.peck-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-row-egg {
+  flex: none;
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+.peck-row-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.peck-row-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.peck-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-row-asker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.peck-avatar--small {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+}
+
+.peck-avatar-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.peck-row-source,
+.peck-row-comments-mark {
+  flex: none;
+  color: var(--muted);
+}
+
+.peck-row-age {
+  flex: none;
+}
+
+.peck-row-comments {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.peck-row-has-it {
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 600;
+  font-size: 0.8125rem;
+}

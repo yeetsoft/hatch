@@ -113,6 +113,17 @@ describe('the first fill', () => {
     expect((await keep.readList('AAA'))?.mark).toBe('a1');
     expect(await keep.readList('ZZZ')).toBeUndefined();
   });
+
+  it('answers the owner once the first refresh has written one, and nothing before', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+
+    expect(await keep.owner()).toBeUndefined();
+
+    await keep.refresh();
+
+    expect(await keep.owner()).toEqual({ kind: 'person', name: 'Mary' });
+  });
 });
 
 describe('a later refresh', () => {

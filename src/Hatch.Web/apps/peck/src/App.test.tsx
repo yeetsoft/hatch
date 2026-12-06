@@ -1,20 +1,25 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
-import type { Marker, PeckMe, Stranger } from './keep';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Marker, PeckMe, ShownList, Stranger } from './keep';
 
 /**
  * There is no DOM here to render into, and no second window either. `useState`
  * and `useSyncExternalStore` are stood in for with a value a test sets first,
  * since they would otherwise read the real `keep`; `useEffect` is dropped,
  * since the redirect it drives is `afterSignedOut`'s own test, not this one.
+ * `useState` is asked for `me` and for `lists`, told apart by the shape of
+ * what each starts from.
  */
-let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null } = { me: { kind: 'loading' }, marker: 'none' };
+let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; lists?: ShownList[] } = { me: { kind: 'loading' }, marker: 'none' };
 
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');
   return {
     ...actual,
-    useState: () => [controlled.me, vi.fn()],
+    useState: (initial: unknown) => {
+      const value = typeof initial === 'function' ? (initial as () => unknown)() : initial;
+      return Array.isArray(value) ? [controlled.lists ?? [], vi.fn()] : [controlled.me, vi.fn()];
+    },
     useEffect: () => {},
     useSyncExternalStore: () => controlled.marker,
   };
@@ -28,7 +33,11 @@ vi.mock('./lib/useStranger', () => ({ useStranger: () => controlled.stranger ?? 
 // The avatar's button is its own test too, for the same reason.
 vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: string }) => `the avatar of ${name}` }));
 
-vi.stubGlobal('location', { pathname: '/peck/', search: '', replace: vi.fn() });
+// The list screen is HA-3022's own, read here only as "App drew it, or didn't".
+vi.mock('./components/ListScreen', () => ({ ListScreen: ({ listKey }: { listKey: string }) => `the list screen for ${listKey}` }));
+
+const location = { pathname: '/peck/', search: '', replace: vi.fn() };
+vi.stubGlobal('location', location);
 
 const { App } = await import('./App');
 
@@ -94,5 +103,58 @@ describe('<App>', () => {
 
     expect(html).toContain('href="/auth/');
     expect(html).not.toContain('Signed out');
+  });
+
+  it('links to every kept list instead of saying nothing is here', () => {
+    const lists = [{ key: 'FERN', full: { name: 'Chores' } }] as unknown as ShownList[];
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', lists };
+
+    const html = markup();
+
+    expect(html).toContain('<a href="/peck/lists/FERN">Chores</a>');
+    expect(html).not.toContain('Nothing is here yet.');
+  });
+});
+
+describe('<App> on a list route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the list screen, whatever `me` is, where there is no marker and no stranger', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/lists/FERN';
+
+    const html = markup();
+
+    expect(html).toBe('the list screen for FERN');
+  });
+
+  it('keeps the plain signed-out page on a list route once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/lists/FERN';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the list screen');
+  });
+
+  it('keeps the stranger block on a list route', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/lists/FERN';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the list screen');
+  });
+
+  it('draws the home page for a route that is not a list, as before', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none' };
+    location.pathname = '/peck/';
+
+    expect(markup()).toContain('This Hatch has Peck.');
   });
 });

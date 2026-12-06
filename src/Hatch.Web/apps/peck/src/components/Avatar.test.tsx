@@ -37,4 +37,15 @@ describe('<Avatar>', () => {
   it('still reads the full name to anybody who cannot see the circle', () => {
     expect(markup).toContain('<span class="peck-name">ada lovelace</span>');
   });
+
+  it('shows the name beside the circle when asked', () => {
+    const shown = renderToStaticMarkup(<Avatar name="ada lovelace" showName />);
+
+    expect(shown).toContain('<span class="peck-avatar-name">ada lovelace</span>');
+    expect(shown).not.toContain('peck-name');
+  });
+
+  it('draws a smaller circle when asked', () => {
+    expect(renderToStaticMarkup(<Avatar name="ada lovelace" small />)).toMatch(/<span class="peck-avatar peck-avatar--small"/);
+  });
 });

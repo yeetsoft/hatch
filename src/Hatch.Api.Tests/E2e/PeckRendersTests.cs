@@ -10,10 +10,12 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-3013's acceptance, rendered: <c>/peck/</c> draws Peck's own page, saying
-/// its name and the person's, and a deep link under it still does after a hard
-/// refresh. The wall is off, so the person is the one at the machine. Run at
-/// the desktop viewport in Chromium and at the <c>iPhone 14 Pro</c> profile in
-/// WebKit.
+/// its name and the person's, and a deep link to a list under it still draws
+/// that screen (HA-3022) after a hard refresh - the worker serves the one
+/// page for any path under <c>/peck/</c>, and the route inside it reads the
+/// one Peck was reloaded at. The wall is off, so the person is the one at the
+/// machine. Run at the desktop viewport in Chromium and at the <c>iPhone 14
+/// Pro</c> profile in WebKit.
 ///
 /// <para>HA-3017's: the first screen wears Peck's own look, and is shot in the device's light and dark settings.</para>
 ///
@@ -39,6 +41,12 @@ public class PeckRendersTests(ITestOutputHelper output)
     private const string AccentButton = "a.peck-button:text-is(\"See what's next for Peck\")";
 
     private static readonly string Name = $".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
+
+    /// <summary>HA-3022: the list route's own masthead, with no name on it.</summary>
+    private const string TodayHeading = "h1:text-is(\"Today\")";
+
+    /// <summary>A key that is no list on the phone.</summary>
+    private const string NoSuchList = ".peck-list-notice";
 
     /// <summary>
     /// Runs in the page: fetches what the page's own head links, and every icon
@@ -211,8 +219,8 @@ public class PeckRendersTests(ITestOutputHelper output)
 
             await harness.GoToAsync(deadline, "/peck/lists/FERN");
             await deadline.BoundAsync("reloading the deep link", () => harness.Page!.ReloadAsync());
-            await harness.WaitForVisibleAsync(deadline, Heading);
-            await harness.WaitForVisibleAsync(deadline, Name);
+            await harness.WaitForVisibleAsync(deadline, TodayHeading);
+            await harness.WaitForVisibleAsync(deadline, NoSuchList);
             Assert.EndsWith("/peck/lists/FERN", harness.Page!.Url);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-{profileName}-deep-link")}");
 

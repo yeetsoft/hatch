@@ -16,9 +16,9 @@ tell who is at the browser.
 
 Peck has a look of its own: cream, ink and orange, in its own two typefaces. It
 follows your device's light or dark setting, and has no switch of its own. The
-first screen says this Hatch has Peck and that nothing is in it yet, with your
-initial beside the name in the top bar. Its one button, **See what's next for
-Peck**, opens this page.
+first screen says this Hatch has Peck, with your initial beside the name in the
+top bar, and links to every list you are in; with none yet it says nothing is
+here. Its one button, **See what's next for Peck**, opens this page.
 
 ## Open it from the board
 
@@ -32,6 +32,43 @@ on, there is no link either, and nothing else on the board changes.
 
 An installed Hatch stays in its own window when you follow the link, because
 its scope covers `/peck/`.
+
+## The list
+
+`/peck/lists/{list key}` shows one list: how today stands, and every open todo
+you placed, in rank order. It is reached for now from the link on the first
+screen - see [Open it from the board](#open-it-from-the-board) for the page
+itself, and HA-3023 for a switcher between lists.
+
+The masthead carries the list's name, the headline **Today**, and one line in
+the label face: how many are still to go above your line, and how many are
+done today, as `4 to go · 3 done today`. **To go** counts the open todos
+placed above your line. **Done today** counts the list's todos done since
+midnight on your phone's own clock, whoever ticked them; a dropped todo does
+not count.
+
+Below the masthead and the [strip](#the-strip-under-the-masthead) are two
+sections, **Before the line** and **Next**, each labelled with its count. A
+todo in the inbox, one done and one dropped are never rows: only a placed,
+open todo is. Between the sections is a dashed rule in the accent colour,
+reading **Today's line** - under the todo your line sits under, or at the top
+where it has none. Neither the line nor the rows move yet; dragging one is
+HA-3025 and HA-3026.
+
+A row shows the empty egg, the title, who asked (an avatar and their name,
+where somebody is named), a mark for where the ask came from - a meeting,
+Slack, email or elsewhere - how old the ask is, how many comments it has
+where it has any, and "{name} has it" where the todo is somebody else's. Age
+is one unit - `now` under a minute, then `12m`, `3h`, `4d`, `6w` - counted from
+when the ask was made and moving while the screen stays open. An empty section
+says so in a few words, and a list with no placed, open todo says once that
+the list is clear, in place of the two sections.
+
+A list key that is nobody's, or one you are not in, says so in a sentence and
+shows no todo, once the phone has had its first look at Hatch; before that it
+shows neither the sentence nor a list. The screen draws the same with no
+signal, from whatever is kept: see [what Peck keeps on the
+phone](#what-peck-keeps-on-the-phone).
 
 ## Install it
 
@@ -55,10 +92,11 @@ on the phone](#what-peck-keeps-on-the-phone).
 
 Once you have opened Peck with signal, it opens without it, at `/peck/` and at
 any address under it, and every list you are in is still there to read: see
-[what Peck keeps on the phone](#what-peck-keeps-on-the-phone). No screen shows
-them yet, so the page still says **Couldn't reach Hatch.** until one does. The
-browser keeps Peck's files only where Hatch is served over HTTPS, or from the
-machine you are at.
+[what Peck keeps on the phone](#what-peck-keeps-on-the-phone). [The
+list](#the-list) draws from this kept copy, signal or none. The plain `/peck/`
+page still says **Couldn't reach Hatch.** with no signal, until you follow a
+link to a list. The browser keeps Peck's files only where Hatch is served over
+HTTPS, or from the machine you are at.
 
 With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
 A new version of Peck never replaces the one you are using. Peck looks for one

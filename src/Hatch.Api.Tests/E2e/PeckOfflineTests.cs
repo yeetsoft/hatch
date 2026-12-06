@@ -48,6 +48,12 @@ public class PeckOfflineTests(ITestOutputHelper output)
 
     private const string Switch = "Peck is on";
 
+    /// <summary>HA-3022: the list route's own masthead, with no name on it.</summary>
+    private const string TodayHeading = "h1:text-is(\"Today\")";
+
+    /// <summary>A key that is no list on the phone.</summary>
+    private const string NoSuchList = ".peck-list-notice";
+
     /// <summary>What Playwright's WebKit answers a navigation made with the context offline.</summary>
     private const string WebKitCannotGoOffline = "WebKit encountered an internal error";
 
@@ -288,7 +294,8 @@ public class PeckOfflineTests(ITestOutputHelper output)
                     .ToArray());
 
             await harness.GoToAsync(deadline, "/peck/lists/FERN");
-            await harness.WaitForVisibleAsync(deadline, Heading);
+            await harness.WaitForVisibleAsync(deadline, TodayHeading);
+            await harness.WaitForVisibleAsync(deadline, NoSuchList);
             Assert.EndsWith("/peck/lists/FERN", harness.Page!.Url);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-offline-{profileName}-deep-link")}");
 
