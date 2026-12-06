@@ -2187,6 +2187,34 @@ public class EfHatchIssue
     public Guid? AssigneeApiKeyId { get; set; }
 
     /// <summary>
+    /// The person who gave this todo to whoever holds it now, or null - see
+    /// <see cref="TodoGiving"/>. Set by every write that gives a todo to a
+    /// person other than the giver, and cleared when a person takes a todo
+    /// for themselves or it is set to nobody's. Mutually exclusive with
+    /// <see cref="GivenByApiKeyId"/>, and null wherever <see cref="AssigneePersonId"/>
+    /// and <see cref="AssigneeApiKeyId"/> are both null: there is nobody to have
+    /// been given it to.
+    /// </summary>
+    public Guid? GivenByPersonId { get; set; }
+
+    /// <summary>
+    /// The same, for a key - mutually exclusive with <see cref="GivenByPersonId"/>.
+    /// Nothing writes this column today: only a person caller is recorded as a
+    /// giver, and a key giving a todo away leaves it cleared instead.
+    /// </summary>
+    public Guid? GivenByApiKeyId { get; set; }
+
+    /// <summary>When it was given, the server's clock - null wherever the giver is.</summary>
+    public DateTimeOffset? GivenAt { get; set; }
+
+    /// <summary>
+    /// The note that came with the hand-off, as a comment's id, or null where
+    /// there was none. Set once, beside <see cref="GivenByPersonId"/> or
+    /// <see cref="GivenByApiKeyId"/>, and never pointed at a later comment.
+    /// </summary>
+    public long? GivenCommentId { get; set; }
+
+    /// <summary>
     /// Who filed it, as a name rather than a foreign key. The audit trail wants
     /// to read the same after a person row is deleted, and Phase 6 puts API key
     /// names in this column beside human ones - neither of which a

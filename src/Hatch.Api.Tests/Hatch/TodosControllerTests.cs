@@ -773,7 +773,7 @@ public class TodosControllerTests
         Assert.Equal(["AddComment", "GetComments", "GetEvents"], Taking(typeof(IssueThreadController)));
         Assert.Equal(["PostIssueAttachment"], Taking(typeof(IssueAttachmentsController)));
         Assert.Equal(["PutIssueAssignee"], Taking(typeof(AssigneeController)));
-        Assert.Equal(["PutTodoInbox", "PutTodoPlace", "PutTodoState"], Taking(typeof(TodosController)));
+        Assert.Equal(["PostTodoHandoff", "PutTodoInbox", "PutTodoPlace", "PutTodoState"], Taking(typeof(TodosController)));
         Assert.Equal(["GetAttachment"], Taking(typeof(AttachmentsController)));
         Assert.Equal(["GetImage"], Taking(typeof(ImagesController)));
     }

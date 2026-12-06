@@ -25,7 +25,8 @@ internal readonly record struct Reading(FieldValue? Value, string? Refusal = nul
 /// <summary>What a todo holds of each field that can clash, read in one go.</summary>
 internal sealed record TodoSnapshot(
     long Id, string Title, string Description, string Specification, DateTimeOffset? DueAt, bool DueAtHasTime,
-    string? AskedByName, Guid? AskedByPersonId, string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName, string State);
+    string? AskedByName, Guid? AskedByPersonId, string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName, string State,
+    string? AssigneeKind, Guid? AssigneeId, string? AssigneeName);
 
 /// <summary>
 /// One field of a todo that a change can check: its wire name, the kinds of event that write it, what the todo holds of it and how
@@ -101,6 +102,16 @@ internal static class TodoFields
             : Reading.Refuse($"was is the state the todo held when the sender last saw it - \"{TodoStates.Open}\", \"{TodoStates.Done}\" or \"{TodoStates.Dropped}\", and never null"),
         (to, _, _) => Task.FromResult(to.ValueKind == JsonValueKind.String ? Reading.Of(Text(to.GetString()!.Trim())) : Reading.Of(default)));
 
+    /// <summary>
+    /// Who has the todo. Its kind of event is <c>assignee_changed</c>; never checked by an <c>edit</c>, only by a
+    /// <c>handoff</c> and a <c>pick</c> of one it held - see <see cref="TodoChangeKinds.HandoffTodoChange"/>.
+    /// </summary>
+    public static readonly TodoField Assignee = new(
+        "assignee", [EfHatchIssueEvent.AssigneeChanged],
+        todo => todo.AssigneeId is { } id ? Actor(todo.AssigneeKind!, id, todo.AssigneeName) : default,
+        was => ReadAssigneeWas(was),
+        ReadAssigneeToAsync);
+
     /// <summary>The fields an <c>edit</c> change can check.</summary>
     public static readonly IReadOnlyList<TodoField> Editable = [Title, Notes, Specification, DueAt, AskedBy, Source];
 
@@ -138,6 +149,59 @@ internal static class TodoFields
     {
         var shown = new JsonObject { ["kind"] = kind, ["quote"] = quote, ["link"] = link, ["name"] = name };
         return new(shown.ToJsonString(), shown);
+    }
+
+    /// <summary>Who has a todo, as <see cref="Assignee"/> compares it: the kind and id are the canon, the name rides along to show.</summary>
+    private static FieldValue Actor(string kind, Guid id, string? name)
+    {
+        var shown = new JsonObject { ["kind"] = kind, ["id"] = id.ToString(), ["name"] = name };
+        return new($"{kind}:{id}", shown);
+    }
+
+    /// <summary><c>{ "kind", "id" }</c>, as a sender's own <c>was</c> names who they last saw holding a todo - or null for nobody.</summary>
+    private static Reading ReadAssigneeWas(JsonElement was)
+    {
+        if (was.ValueKind == JsonValueKind.Null) return Reading.Of(default);
+
+        AssigneeRequest? request;
+        try
+        {
+            request = was.ValueKind == JsonValueKind.Object ? was.Deserialize<AssigneeRequest>(Web) : null;
+        }
+        catch (JsonException)
+        {
+            request = null;
+        }
+
+        if (request is null) return Reading.Refuse("was is sent as { \"kind\", \"id\" }, or null for nobody");
+
+        var kind = request.Kind?.Trim();
+        if (string.IsNullOrEmpty(kind) && request.Id is null) return Reading.Of(default);
+        if (string.IsNullOrEmpty(kind) || request.Id is null) return Reading.Refuse("was needs a kind and an id, or neither");
+
+        return Reading.Of(new FieldValue($"{kind}:{request.Id}", null));
+    }
+
+    /// <summary>
+    /// The person a hand-off's <c>to</c> names, resolved the way the route resolves it. One that does not resolve
+    /// has no value to compare: nothing equals it, and it is the route that refuses it if it is ever written.
+    /// </summary>
+    private static async Task<Reading> ReadAssigneeToAsync(JsonElement to, IActorDirectory actors, CancellationToken ct)
+    {
+        AssigneeRequest? request;
+        try
+        {
+            request = to.ValueKind == JsonValueKind.Object ? to.Deserialize<AssigneeRequest>(Web) : null;
+        }
+        catch (JsonException)
+        {
+            request = null;
+        }
+
+        if (request is null) return Reading.Refuse("to is sent as { \"kind\", \"id\" }");
+
+        var actor = await actors.ResolveAsync(request.Kind, request.Id, ct);
+        return Reading.Of(actor is null ? default : Actor(actor.Kind, actor.Id, actor.Name));
     }
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -219,6 +283,7 @@ internal static class TodoFields
             {
                 i.Id, i.Title, i.Description, i.Specification, i.DueAt, i.DueAtHasTime,
                 i.AskedByName, i.AskedByPersonId, i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.StatusId,
+                i.AssigneePersonId, i.AssigneeApiKeyId,
             })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
@@ -228,10 +293,13 @@ internal static class TodoFields
         // A person since deleted is no part of what the todo reads as holding - the route compares it the same way.
         var person = (await actors.ResolveAsync(ActorKind.Person, row.AskedByPersonId, ct))?.Id;
 
+        var assignee = await IssueProjection.ToAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, ct);
+
         return new TodoSnapshot(
             row.Id, row.Title, row.Description, row.Specification, row.DueAt, row.DueAtHasTime,
             row.AskedByName, person, row.SourceKind, row.SourceQuote, row.SourceLink, row.SourceName,
-            column is null ? TodoStates.Open : TodoStates.Of(column));
+            column is null ? TodoStates.Open : TodoStates.Of(column),
+            assignee?.Kind, assignee?.Id, assignee?.Name);
     }
 
     /// <summary>

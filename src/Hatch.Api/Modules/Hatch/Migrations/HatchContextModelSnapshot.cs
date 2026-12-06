@@ -1477,6 +1477,18 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long?>("FiledFromId")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTimeOffset?>("GivenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("GivenByApiKeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("GivenByPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("GivenCommentId")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("Held")
                         .HasColumnType("boolean");
 
@@ -1730,6 +1742,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("Issues", "hatch", t =>
                         {
                             t.HasCheckConstraint("CK_Issues_OneAssignee", "num_nonnulls(\"AssigneePersonId\", \"AssigneeApiKeyId\") <= 1");
+
+                            t.HasCheckConstraint("CK_Issues_OneGiver", "num_nonnulls(\"GivenByPersonId\", \"GivenByApiKeyId\") <= 1");
                         });
                 });
 

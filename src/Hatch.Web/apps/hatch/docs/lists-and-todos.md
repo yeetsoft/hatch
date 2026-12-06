@@ -302,6 +302,13 @@ once, at birth, the same as every other field a todo's patch refuses - see
   person, and a key, is refused with `400` and a sentence. Taking a person off the list clears
   the assignee from every open todo they held, each with its own `assignee_changed` event, in the same
   save. A todo that is done or dropped keeps its name.
+- **Hand it off, with a note.** `POST /api/todos/{key}/handoff` takes `{ to, note? }` and gives an open
+  todo to another member in one save: the assignee becomes `to`, the note (where there is one) is added
+  as a plain comment, and the todo goes to `to`'s inbox, leaving its rank, so they decide where it lands
+  rather than finding it already placed. Handing it to yourself, or to anyone not on the list, is `400`.
+  Where the todo is already `to`'s, only the note is written. Every read of a todo says `given` - who
+  gave it to whoever has it, and when - set by a hand-off and by every other way a todo changes hands.
+  See [the route](api-reference#todos).
 - **Attach a file or a picture.** An upload onto a todo, and the reads that serve it, work for a
   member and for nobody else.
 - **Send a queue of changes.** A phone that has been holding changes sends them in one request,

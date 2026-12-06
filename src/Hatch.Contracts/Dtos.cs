@@ -574,6 +574,16 @@ public record StatusRunnerTagsWriteRequest(IReadOnlyList<string> Tags);
 public record AssigneeDto(string Kind, Guid Id, string Name);
 
 /// <summary>
+/// How a todo reached whoever has it: who gave it, when, and the comment that
+/// carried the note, if any. Null wherever nobody gave it - there is no
+/// assignee to have been given it to, or the giver no longer resolves.
+/// </summary>
+/// <param name="By">The giver, in the shape an assignee is - see <see cref="AssigneeDto"/>.</param>
+/// <param name="At">When it was given.</param>
+/// <param name="CommentId">The note's own comment, or null where there was none.</param>
+public record GivenDto(AssigneeDto By, DateTimeOffset At, long? CommentId);
+
+/// <summary>
 /// One contributor to an issue's effective runner tags - the project's own,
 /// or one ancestor's own - see <see cref="RunnerTagSourceKinds"/>.
 /// </summary>
@@ -837,7 +847,8 @@ public record IssueCardDto(
     bool Aged = false,
     string? State = null,
     DateTimeOffset? InboxAt = null,
-    bool Today = false)
+    bool Today = false,
+    GivenDto? Given = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1291,7 +1302,8 @@ public record IssueDto(
     string? State = null,
     AskedByDto? AskedBy = null,
     SourceDto? Source = null,
-    DateTimeOffset? InboxAt = null)
+    DateTimeOffset? InboxAt = null,
+    GivenDto? Given = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1978,7 +1990,15 @@ public record TodoFullDto(
     string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
     IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
-    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson);
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null);
+
+/// <summary>
+/// Hands a todo to another member of its list, with an optional note - <c>POST /api/todos/{key}/handoff</c>.
+/// <paramref name="To"/> is a person on the list, never the caller and never a key. The note, where
+/// there is one, is added as a plain comment. Where the todo is already <paramref name="To"/>'s, only
+/// the note is written.
+/// </summary>
+public record TodoHandoffRequest(AssigneeRequest? To, string? Note);
 
 /// <summary>
 /// One person's share of a todo's time, in whole seconds that counted. <paramref name="Name"/> is null where the person is gone.

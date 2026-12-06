@@ -240,6 +240,10 @@ public class IssuesController(
                 i.DueAtHasTime,
                 i.AssigneePersonId,
                 i.AssigneeApiKeyId,
+                i.GivenByPersonId,
+                i.GivenByApiKeyId,
+                i.GivenAt,
+                i.GivenCommentId,
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
@@ -300,6 +304,9 @@ public class IssuesController(
                 // and another on the board is the divergence IssueCardDto's own
                 // docstring exists to prevent.
                 Assignee: await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct),
+                Given: await IssueProjection.ToGivenAsync(
+                    actors, i.AssigneePersonId is not null || i.AssigneeApiKeyId is not null,
+                    i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId, ct),
                 Claim: claims.Project(i.Claim, now),
                 Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,

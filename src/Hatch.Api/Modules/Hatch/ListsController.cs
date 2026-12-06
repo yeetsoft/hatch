@@ -610,12 +610,20 @@ public class ListsController(
                 Payload = JsonSerializer.Serialize(new { type = todo.Type, title = todo.Title }), At = now,
             });
             if (assignee is not null)
+            {
                 todo.Events.Add(new EfHatchIssueEvent
                 {
                     Actor = actor, Kind = EfHatchIssueEvent.AssigneeChanged,
                     Payload = JsonSerializer.Serialize(new { from = (object?)null, to = new { kind = assignee.Kind, id = assignee.Id, name = assignee.Name } }),
                     At = now,
                 });
+
+                // Given to somebody else: who filed the todo gave it to them. Given to
+                // itself (a pulled-in todo defaults to the caller) is not a gift.
+                if (await actors.MeAsync(ct) is { Kind: ActorKind.Person } giver && !(giver.Kind == assignee.Kind && giver.Id == assignee.Id))
+                    TodoGiving.Give(todo, giver, now);
+            }
+
             db.Issues.Add(todo);
 
             try
@@ -699,6 +707,7 @@ public class ListsController(
             });
             todo.AssigneePersonId = null;
             todo.UpdatedAt = now;
+            TodoGiving.Clear(todo);
         }
     }
 

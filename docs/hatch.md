@@ -1324,6 +1324,8 @@ through the gate that was supposed to stop it.
 `WaitingPrTitle`/`WaitingPrBody`/`WaitingPrBranch`/`WaitingPrSha`/`WaitingPrRemote`/`WaitingPrRunner`/`WaitingPrWhy`/`WaitingPrAt`
 (one [waiting pull request](#a-pull-request-waiting-to-be-opened), flat nullable columns, all set or all null),
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
+`GivenByPersonId`/`GivenByApiKeyId`/`GivenAt`/`GivenCommentId` (who gave a todo to
+whoever has it, beside the assignee, set and cleared by `TodoGiving`),
 `CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`,
 `LeftWholeReason`, `LeftWholeName`, `AskedByName`/`AskedByPersonId`,
 `SourceKind`/`SourceQuote`/`SourceLink`/`SourceName` (a todo's alone, all nullable:
@@ -4502,14 +4504,16 @@ another sender is another change. A sender is the person, or the key where a key
 - **A held field is part of the answer.** An `edit` or a `state` may carry `was` beside `to`, and `FieldCheck.Judge(seen, there,
   wanted)` says what each such field comes to: `Same` (there already is the new value, tested first: nothing written, no
   event, no clash), `Write` (there is what was seen) or `Clash` (anything else: the field is held and nothing is written to
-  it). `TodoFields` has one row for each field - `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and
-  the state - with the kinds of event that write it, a reader of what the todo holds and a normaliser for `was` and `to`, so
-  values compare the way the write stores them. A clash is as wide as an event. A change with a held field is answered
-  `clash` with `held: [ { field, sent, now, by, at } ]`, `by` and `at` read from the newest event of the field's kinds by
-  event id, not time, with the `created` event as the fallback. The held list is kept as JSON in `Answer`, null where nothing
-  was held, so a repeat is answered `clash` again and is not judged a second time. A held field is not validated for its
-  value; one the route refuses that is written refuses the whole change and no row is kept. A place in the rank and a
-  today line are never checked, and the assignee is not yet.
+  it). `TodoFields` has one row for each field - `title`, `description`, `specification`, `dueAt`, `askedBy`, `source`,
+  the state and the assignee - with the kinds of event that write it, a reader of what the todo holds and a normaliser for
+  `was` and `to`, so values compare the way the write stores them. A clash is as wide as an event. A change with a held
+  field is answered `clash` with `held: [ { field, sent, now, by, at } ]`, `by` and `at` read from the newest event of the
+  field's kinds by event id, not time, with the `created` event as the fallback. The held list is kept as JSON in `Answer`,
+  null where nothing was held, so a repeat is answered `clash` again and is not judged a second time. A held field is not
+  validated for its value; one the route refuses that is written refuses the whole change and no row is kept. A place in
+  the rank and a today line are never checked. The assignee is checked only by `handoff`'s own `was`, not by `edit`
+  (`Assignee` is left out of `TodoFields.Editable`) - and a clash there holds back the whole hand-off, not the field alone,
+  since `Candidate.Sent` is the hand-off's `{ to, note }` together.
 - **One transaction.** `TodoChangeQueue` wraps the kind and the row in one explicit transaction. A refused change, and
   one that throws, roll back and leave no row, and anything the route had half-written goes with it, so sent again it is
   judged again. A written change commits the row with the write.
