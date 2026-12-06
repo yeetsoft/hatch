@@ -12,6 +12,18 @@ export const TAKE_OVER = 'peck:take-over';
  */
 export const OPEN_WAIT_MS = 3000;
 
+/**
+ * How long the first ask to a waiting version holds off, counted out of
+ * OPEN_WAIT_MS rather than on top of it. Asked the instant the opening
+ * navigation starts, Chromium never finishes activating the waiting worker -
+ * no retry and no amount of waiting afterwards recovers it - so the first ask
+ * has to land after the navigation has had room to settle, not before.
+ */
+export const OPEN_SETTLE_MS = 500;
+
+/** A real wait, used unless a test says otherwise. */
+const realWait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** The part of a worker this needs, so a test can stand in for it. */
 export type VersionWorker = Pick<ServiceWorker, 'state' | 'postMessage' | 'addEventListener'>;
 
@@ -121,6 +133,8 @@ export interface OpenPage {
   reload: () => void;
   /** Resolves after `ms`. */
   wait?: (ms: number) => Promise<void>;
+  /** Resolves after `ms`, before the first ask to a waiting version. */
+  settle?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -129,17 +143,22 @@ export interface OpenPage {
  * nothing, since the page is about to be loaded again. Anything else, 'draw':
  * no version waiting, no worker, a worker that does not answer within
  * OPEN_WAIT_MS (an old one has no listener for this), or a failure of any kind.
+ * The first ask itself waits out OPEN_SETTLE_MS, so it never lands at the very
+ * start of the navigation that is opening Peck (see OPEN_SETTLE_MS).
  */
 export async function takeOverAtOpen({
   production,
   base,
   workers,
   reload,
-  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  wait = realWait,
+  settle = realWait,
 }: OpenPage): Promise<'draw' | 'reloading'> {
   if (!production || !workers) return 'draw';
 
   const attempt = async (): Promise<'draw' | 'reloading'> => {
+    await settle(OPEN_SETTLE_MS);
+
     const registration = await workers.getRegistration(base);
     const waiting = registration?.waiting;
     if (!waiting || !mayTakeOver({ moment: 'open', busy: false })) return 'draw';

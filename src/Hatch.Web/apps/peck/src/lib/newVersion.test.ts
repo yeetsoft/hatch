@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  OPEN_SETTLE_MS,
   OPEN_WAIT_MS,
   TAKE_OVER,
   takeOverAtOpen,
@@ -295,7 +296,15 @@ describe('taking over at open', () => {
     return {
       reload,
       getRegistration,
-      page: { production: true, base: '/peck/', workers: { getRegistration }, reload, wait: never, ...extra },
+      page: {
+        production: true,
+        base: '/peck/',
+        workers: { getRegistration },
+        reload,
+        wait: never,
+        settle: () => Promise.resolve(),
+        ...extra,
+      },
     };
   };
 
@@ -317,6 +326,24 @@ describe('taking over at open', () => {
 
     expect(reload).toHaveBeenCalledTimes(1);
     expect(result).toBe('reloading');
+  });
+
+  it('never asks before the opening navigation has had room to settle', async () => {
+    vi.useFakeTimers();
+    try {
+      const waiting = worker();
+      const { page, getRegistration } = opened(waiting, { settle: undefined });
+
+      void takeOverAtOpen(page);
+      await vi.advanceTimersByTimeAsync(OPEN_SETTLE_MS - 1);
+      expect(getRegistration).not.toHaveBeenCalled();
+      expect(waiting.sent).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(waiting.sent).toEqual([{ type: TAKE_OVER }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('draws at once where nothing is waiting', async () => {
