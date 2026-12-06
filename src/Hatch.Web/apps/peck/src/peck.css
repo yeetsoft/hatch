@@ -195,8 +195,10 @@ body {
 .peck-strip {
   position: relative;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   width: 100%;
   min-height: 2.75rem;
   margin: 0;
@@ -237,6 +239,17 @@ body {
   font-family: var(--mono-label);
   font-weight: 500;
   letter-spacing: 0.02em;
+}
+
+/* The message wraps rather than push the row; the count never breaks. */
+.peck-strip-message {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-strip-count {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* Under the sending strip: ink on the accent, filled as far as it has sent. */

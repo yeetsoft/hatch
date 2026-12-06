@@ -3,7 +3,7 @@ import { keep } from '../keep';
 import { describeAside, describeChange, type Titles } from '../lib/describeChange';
 import { formatTime } from '../lib/formatTime';
 import type { Standing } from '../lib/standing';
-import { NO_DETAIL, sheetTitle, stateSentence, stripText, type StripDetail } from '../lib/stripWords';
+import { NO_DETAIL, sheetTitle, stateSentence, stripWords, type StripDetail } from '../lib/stripWords';
 import { useStanding } from '../lib/useStanding';
 import { Sheet } from './Sheet';
 
@@ -24,11 +24,13 @@ function counted(text: string): ReactNode {
 export function Strip({ standing, onOpen }: { standing: Standing; onOpen?: () => void }) {
   if (standing.kind === 'clear') return null;
 
+  const { message, count } = stripWords(standing);
   const filled = standing.kind === 'sending' && standing.of > 0 ? Math.min(100, Math.round((standing.sent / standing.of) * 100)) : 0;
 
   return (
     <button type="button" className={`peck-strip peck-strip--${standing.kind}`} aria-haspopup="dialog" onClick={onOpen}>
-      <span className="peck-strip-text">{counted(stripText(standing))}</span>
+      <span className="peck-strip-message">{message}</span>
+      {count !== null && <span className="peck-strip-count peck-count">{count}</span>}
       {standing.kind === 'sending' && (
         <span className="peck-strip-rule" aria-hidden="true">
           <span className="peck-strip-fill" style={{ width: `${filled}%` }} />
