@@ -677,6 +677,26 @@ describe('signing out', () => {
     expect(await factory.databases()).toEqual([]);
   });
 
+  it('leaves no database behind a look that was waiting on a send to retry', async () => {
+    const { hatch, keep, factory } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    hatch.state.broken.set('/api/todos/changes', () => Promise.reject(new TypeError('network error')));
+    await keep.change({ kind: 'comment', todo: 'AAA-1', body: 'one' });
+    const { page } = aPage();
+    const stop = keep.start(page);
+    await vi.waitFor(() => expect(keep.sendState().state).toBe('waiting'));
+    const before = hatch.callsTo('/api/lists').length;
+
+    await keep.signOut();
+    // The look's own refresh runs on behind `signOut`; give it the time to do its worst.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(hatch.callsTo('/api/lists')).toHaveLength(before);
+    expect(await factory.databases()).toEqual([]);
+    stop();
+  });
+
   it('refuses to read or write once a marker is set', async () => {
     const { hatch, keep } = setup();
     hatch.hold('AAA', 'a1');
