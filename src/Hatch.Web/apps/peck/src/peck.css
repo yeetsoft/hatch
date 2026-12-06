@@ -802,8 +802,8 @@ a.peck-ticket-card-key {
 
 .peck-list-page {
   padding-top: 1rem;
-  /* Room for the Undo bar under the last row. */
-  padding-bottom: 6rem;
+  /* Room under the last row for the capture bar and the Undo offer above it. */
+  padding-bottom: 10rem;
 }
 
 .peck-list-notice {
@@ -1098,6 +1098,13 @@ a.peck-ticket-card-key {
    draft typed. */
 .peck-undo-region--page {
   bottom: calc(var(--peck-keyboard, 0px) + 4.375rem);
+}
+
+/* On a list the capture bar is fixed to the foot: its 2px top border, its 2 x 10px
+   padding and a one-row field 44px tall, 66px, and the bar's own foot padding where a
+   phone has a home indicator. The offer sits above that. */
+.peck-undo-region--capture {
+  bottom: calc(var(--peck-keyboard, 0px) + 4.125rem + env(safe-area-inset-bottom, 0px));
 }
 
 .peck-undo {
@@ -1768,6 +1775,72 @@ a.peck-ticket-card-key {
 .peck-comment-send:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* The capture bar at the foot of a list, above the keyboard like the comment
+   bar (`--peck-keyboard`). The field's border itself turns orange while it has
+   focus. */
+.peck-capture-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--peck-keyboard, 0px);
+  z-index: 11;
+  padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom, 0px));
+  background: var(--card);
+  border-top: 2px solid var(--ink);
+}
+
+.peck-capture-row {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.peck-capture-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+}
+
+.peck-capture-input:focus-visible {
+  border-color: var(--accent-text);
+  outline: 2px solid var(--accent-text);
+  outline-offset: 0;
+}
+
+.peck-capture-button {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 50%;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.peck-capture-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-capture-error {
+  max-width: 40rem;
+  margin: 0.5rem auto 0;
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 /* After the list's people, the button sits beside them rather than taking half of the free space. */
