@@ -96,15 +96,18 @@ describe('<SourceView>', () => {
   const view = (over: Partial<Parameters<typeof SourceView>[0]> = {}) =>
     renderToStaticMarkup(
       <SourceView
-        source={{ kind: 'slack', quote: 'Can you?', link: 'https://x.test/1' }}
+        source={{ kind: 'slack', quote: 'Can you?', link: 'https://x.test/1', name: null }}
         quote="Can you?"
         link="https://x.test/1"
+        name=""
         error={null}
         onKind={noop}
         onQuote={noop}
         onQuoteBlur={noop}
         onLink={noop}
         onLinkCommit={noop}
+        onName={noop}
+        onNameBlur={noop}
         {...over}
       />,
     );
@@ -123,7 +126,7 @@ describe('<SourceView>', () => {
   });
 
   it('draws a kind Hatch does not know as elsewhere', () => {
-    expect(view({ source: { kind: 'pigeon', quote: null, link: null } })).toMatch(/aria-checked="true"[^>]*>From elsewhere</);
+    expect(view({ source: { kind: 'pigeon', quote: null, link: null, name: null } })).toMatch(/aria-checked="true"[^>]*>From elsewhere</);
   });
 
   it('has a labelled quote and a labelled link of type url', () => {
@@ -143,7 +146,16 @@ describe('<SourceView>', () => {
 
   it('links only a saved web link', () => {
     expect(view()).toContain('href="https://x.test/1"');
-    expect(view({ source: { kind: 'slack', quote: null, link: 'javascript:alert(1)' } })).not.toContain('href="javascript:');
+    expect(view({ source: { kind: 'slack', quote: null, link: 'javascript:alert(1)', name: null } })).not.toContain('href="javascript:');
+  });
+
+  it('has a labelled name field', () => {
+    expect(view()).toContain('Name of the meeting, channel or thread');
+  });
+
+  it('draws the sentence for a held name, and none for no name', () => {
+    expect(view({ source: { kind: 'slack', quote: 'Can you?', link: null, name: '#support' } })).toContain('From #support on Slack');
+    expect(view()).not.toContain('peck-source-sentence');
   });
 });
 

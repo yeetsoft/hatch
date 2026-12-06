@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { SourceMark } from './SourceMark';
+import { SourceMark, sourceSentence } from './SourceMark';
 
 describe('<SourceMark>', () => {
   it.each([
@@ -27,5 +27,21 @@ describe('<SourceMark>', () => {
 
   it('carries the class it is given', () => {
     expect(renderToStaticMarkup(<SourceMark kind="email" className="peck-row-source" />)).toContain('class="peck-row-source"');
+  });
+});
+
+describe('sourceSentence', () => {
+  it.each([
+    ['meeting', 'Fernhill weekly', 'From Fernhill weekly'],
+    ['slack', '#support', 'From #support on Slack'],
+    ['email', 'ops@example.com', 'From ops@example.com in email'],
+    ['other', 'the hallway', 'From the hallway'],
+  ])('reads %s with a name "%s" as "%s"', (kind, name, sentence) => {
+    expect(sourceSentence(kind, name)).toBe(sentence);
+  });
+
+  it('falls back to the label with no name', () => {
+    expect(sourceSentence('meeting', null)).toBe('From a meeting');
+    expect(sourceSentence('slack', '   ')).toBe('From Slack');
   });
 });

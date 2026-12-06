@@ -174,7 +174,7 @@ public sealed class PickTodoChange : ITodoChangeKind
                 var name = Text(v, "name");
                 return name ?? "nothing";
             case "source":
-                var parts = new[] { Text(v, "kind"), Quoted(v), Text(v, "link") }.OfType<string>().ToList();
+                var parts = new[] { Text(v, "kind"), Text(v, "name"), Quoted(v), Text(v, "link") }.OfType<string>().ToList();
                 return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
             default:
                 if (v.ValueKind != JsonValueKind.String) return v.GetRawText();

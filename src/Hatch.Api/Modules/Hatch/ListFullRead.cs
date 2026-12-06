@@ -20,7 +20,7 @@ public static class ListFullRead
     private sealed record Row(
         long Id, int Number, string Title, DateTimeOffset? InboxAt, DateTimeOffset? DueAt, bool DueAtHasTime,
         Guid? AssigneePersonId, Guid? AssigneeApiKeyId, string? AskedByName, Guid? AskedByPersonId,
-        string? SourceKind, string? SourceQuote, string? SourceLink,
+        string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName,
         DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId);
 
     /// <summary>
@@ -136,7 +136,7 @@ public static class ListFullRead
                 state,
                 row.InboxAt is not null,
                 askedBy,
-                row.SourceKind is { } sourceKind ? new SourceDto(sourceKind, row.SourceQuote, row.SourceLink) : null,
+                row.SourceKind is { } sourceKind ? new SourceDto(sourceKind, row.SourceQuote, row.SourceLink, row.SourceName) : null,
                 IssueMoment.Format(row.DueAt, row.DueAtHasTime),
                 await IssueProjection.ToAssigneeAsync(actors, row.AssigneePersonId, row.AssigneeApiKeyId, ct),
                 row.CreatedAt,
@@ -265,7 +265,7 @@ public static class ListFullRead
         query.Select(i => new Row(
             i.Id, i.Number, i.Title, i.InboxAt, i.DueAt, i.DueAtHasTime,
             i.AssigneePersonId, i.AssigneeApiKeyId, i.AskedByName, i.AskedByPersonId,
-            i.SourceKind, i.SourceQuote, i.SourceLink, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId));
+            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId));
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,

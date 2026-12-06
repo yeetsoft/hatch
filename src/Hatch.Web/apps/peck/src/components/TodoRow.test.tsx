@@ -54,7 +54,7 @@ describe('<TodoRow>', () => {
     expect(none).not.toContain('peck-row-source');
 
     const withSource = renderToStaticMarkup(
-      <TodoRow todo={todo({ source: { kind: 'slack', quote: null, link: null } })} now={now} listKey="FERN" />,
+      <TodoRow todo={todo({ source: { kind: 'slack', quote: null, link: null, name: null } })} now={now} listKey="FERN" />,
     );
     expect(withSource).toContain('role="img" aria-label="From Slack"');
   });

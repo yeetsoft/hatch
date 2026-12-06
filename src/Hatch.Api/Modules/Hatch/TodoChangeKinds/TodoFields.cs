@@ -25,7 +25,7 @@ internal readonly record struct Reading(FieldValue? Value, string? Refusal = nul
 /// <summary>What a todo holds of each field that can clash, read in one go.</summary>
 internal sealed record TodoSnapshot(
     long Id, string Title, string Description, string Specification, DateTimeOffset? DueAt, bool DueAtHasTime,
-    string? AskedByName, Guid? AskedByPersonId, string? SourceKind, string? SourceQuote, string? SourceLink, string State);
+    string? AskedByName, Guid? AskedByPersonId, string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName, string State);
 
 /// <summary>
 /// One field of a todo that a change can check: its wire name, the kinds of event that write it, what the todo holds of it and how
@@ -88,7 +88,7 @@ internal static class TodoFields
 
     public static readonly TodoField Source = new(
         "source", [EfHatchIssueEvent.SourceChanged],
-        todo => todo.SourceKind is { } kind ? Origin(kind, todo.SourceQuote, todo.SourceLink) : default,
+        todo => todo.SourceKind is { } kind ? Origin(kind, todo.SourceQuote, todo.SourceLink, todo.SourceName) : default,
         was => ReadSourceWas(was),
         (to, _, _) => Task.FromResult(ReadSourceTo(to)));
 
@@ -134,9 +134,9 @@ internal static class TodoFields
         return new(shown.ToJsonString(), shown);
     }
 
-    private static FieldValue Origin(string? kind, string? quote, string? link)
+    private static FieldValue Origin(string? kind, string? quote, string? link, string? name)
     {
-        var shown = new JsonObject { ["kind"] = kind, ["quote"] = quote, ["link"] = link };
+        var shown = new JsonObject { ["kind"] = kind, ["quote"] = quote, ["link"] = link, ["name"] = name };
         return new(shown.ToJsonString(), shown);
     }
 
@@ -190,10 +190,10 @@ internal static class TodoFields
             request = null;
         }
 
-        if (request is null) return Reading.Refuse("source is sent as { \"kind\", \"quote\", \"link\" }, or null where it held nothing");
+        if (request is null) return Reading.Refuse("source is sent as { \"kind\", \"quote\", \"link\", \"name\" }, or null where it held nothing");
 
-        var (kind, quote, link) = (Trimmed(request.Kind), Trimmed(request.Quote), Trimmed(request.Link));
-        return kind is null && quote is null && link is null ? Reading.Of(default) : Reading.Of(Origin(kind, quote, link));
+        var (kind, quote, link, name) = (Trimmed(request.Kind), Trimmed(request.Quote), Trimmed(request.Link), Trimmed(request.Name));
+        return kind is null && quote is null && link is null && name is null ? Reading.Of(default) : Reading.Of(Origin(kind, quote, link, name));
     }
 
     private static Reading ReadSourceTo(JsonElement to)
@@ -201,7 +201,7 @@ internal static class TodoFields
         var request = to.Deserialize<SourceRequest>(Web) ?? new SourceRequest();
         if (!TodoOrigin.ReadSource(request, out var source, out var problem)) return Reading.Refuse(problem!);
 
-        return Reading.Of(source is null ? default : Origin(source.Kind, source.Quote, source.Link));
+        return Reading.Of(source is null ? default : Origin(source.Kind, source.Quote, source.Link, source.Name));
     }
 
     // ---- Reading what is there ----
@@ -218,7 +218,7 @@ internal static class TodoFields
             .Select(i => new
             {
                 i.Id, i.Title, i.Description, i.Specification, i.DueAt, i.DueAtHasTime,
-                i.AskedByName, i.AskedByPersonId, i.SourceKind, i.SourceQuote, i.SourceLink, i.StatusId,
+                i.AskedByName, i.AskedByPersonId, i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.StatusId,
             })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
@@ -230,7 +230,7 @@ internal static class TodoFields
 
         return new TodoSnapshot(
             row.Id, row.Title, row.Description, row.Specification, row.DueAt, row.DueAtHasTime,
-            row.AskedByName, person, row.SourceKind, row.SourceQuote, row.SourceLink,
+            row.AskedByName, person, row.SourceKind, row.SourceQuote, row.SourceLink, row.SourceName,
             column is null ? TodoStates.Open : TodoStates.Of(column));
     }
 
