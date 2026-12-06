@@ -4,7 +4,7 @@ import type { ShownTodo } from '../keep';
 import type { TodoTicket } from '../keep/types';
 import type { ListShape } from '../lib/listShape';
 import { LINE_ID } from '../lib/rankDrop';
-import { FocusButton, ListBody, ListScreen, noticeFor } from './ListScreen';
+import { FocusButton, FocusLine, ListBody, ListScreen, noticeFor } from './ListScreen';
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -203,6 +203,19 @@ describe('<FocusButton>', () => {
 
     expect(markup).toContain('<button type="button" class="peck-focus-button" disabled="">Focus');
     expect(markup).toContain('nothing above the line is yours to do');
+  });
+});
+
+describe('<FocusLine>', () => {
+  it('says in one line how many were done in focus and how many are left above the line, as a status', () => {
+    const markup = renderToStaticMarkup(<FocusLine done={3} left={2} />);
+
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain('3 done in focus · 2 left above the line');
+  });
+
+  it('is not drawn by a list nothing was left for', () => {
+    expect(renderToStaticMarkup(<ListScreen listKey="FERN" />)).not.toContain('done in focus');
   });
 });
 

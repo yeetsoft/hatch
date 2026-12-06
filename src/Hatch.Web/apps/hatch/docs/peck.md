@@ -505,7 +505,31 @@ Above the foot is a row of ways out. It holds every action in the one list that
 **More** on the todo's page draws too: **Drop** or **Reopen**, and **Copy link**.
 A way out added to the list shows in both. The row takes no room where the
 list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
-Focus stays on the todo until you leave it.
+Focus stays on that todo, with a **Next** button, until you press it or leave.
+
+At the foot are **Done** and **Not now**. **Done** is the wide button in the
+accent colour. It marks the todo done, the same change the egg on the list makes,
+through the queue, and opens the next todo. **Not now** sits beside it and
+changes nothing: it writes nothing to the todo, which stays where it was in the
+rank, and opens the next. A line above them says **Next:** and the next todo's
+title, or **Last one.** where there is none.
+
+The next todo is the next open one above your line, in rank order after this one,
+and after the last it goes round to the top. It skips a todo somebody else has,
+and any you said **Not now** to since you opened Focus. Moving on swaps the
+address for the next todo's, so the history does not grow and **Close** still
+returns to where you came from. With no next, Focus closes to the list, and the
+list says in one line, at the top of the page, how many todos were done in Focus and how
+many are left above the line.
+
+On the right of the top is which one this is among today's, as **2 of 4 today**:
+the todos done today and the open ones above your line down to this one, over the
+todos done today and every one above the line, a todo somebody else has
+included. A todo that is not above the line shows no count.
+
+If the todo is closed from somewhere else while Focus is on it - another device,
+or another member of the list - Focus keeps it on screen, says who marked it done
+or dropped it, and offers **Next** in place of **Done** and **Not now**.
 
 **Close** returns to where you came from: the list, scrolled where you left it,
 or the todo's page. Opened at its own address, with nothing of Peck's behind it,
@@ -762,7 +786,8 @@ The changes are the ones [Hatch takes as a
 queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
 specification, due date, asker or source; done, dropped and open again; a
 comment; a place in the rank; a move of your today line; filing a ticket
-from a todo; and giving a todo to somebody, or to nobody. Peck keeps them in the same database as the lists, in the order
+from a todo; giving a todo to somebody, or to nobody; and handing a todo to
+somebody with a note. Peck keeps them in the same database as the lists, in the order
 you made them. Each has an id and a time made on the phone, and says what each
 field it changes held when you last saw it.
 
@@ -776,6 +801,10 @@ change to a todo that Hatch no longer sends is kept, and shows nothing.
 - A ticket filed from a todo is not filed until the change is sent.
 - A todo is given to somebody, or to nobody, by a change of its own. It
   does not say what it replaced, so it never clashes: the last one made stands.
+- A hand-off says who had the todo when you made it, so it can clash, unlike a
+  plain give. If somebody else changed who has it first, Peck sets the hand-off
+  aside and asks you, and writes nothing of it until you pick. A hand-off
+  waits five seconds for Undo before it is queued.
 - The kept lists hold no notes and no specification. A change to either is kept
   but not shown, and says nothing of what the field held, so Hatch will not
   see that somebody else changed it first.

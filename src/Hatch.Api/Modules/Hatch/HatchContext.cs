@@ -53,6 +53,13 @@ public class HatchContext : DbContext, IModuleContext
     public bool ScopeUnbounded => Unbounded;
 
     /// <summary>
+    /// Whether this request has been let through to at least one list and Peck is on: a request is behind the
+    /// context, Peck is on, and <see cref="RequestScope.AllowedLists"/> is not empty. A read of a ticket names the
+    /// todos tied to it only when this is true. Work with no request behind it serves none.
+    /// </summary>
+    public bool ServesLists => request is { PeckOn: true, AllowedLists.Count: > 0 };
+
+    /// <summary>
     /// Whether this context's own scope reaches a project - the same test the
     /// query filters open with, for a reader that built a row off a house-wide
     /// tree rather than a filtered query and has to apply the scope itself:
@@ -126,6 +133,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchProject> Projects => Set<EfHatchProject>();
     public DbSet<EfHatchProjectRepository> ProjectRepositories => Set<EfHatchProjectRepository>();
     public DbSet<EfHatchProjectMember> ProjectMembers => Set<EfHatchProjectMember>();
+    public DbSet<EfHatchListAgent> ListAgents => Set<EfHatchListAgent>();
     public DbSet<EfHatchListTodayLine> ListTodayLines => Set<EfHatchListTodayLine>();
     public DbSet<EfHatchTodoChange> TodoChanges => Set<EfHatchTodoChange>();
     public DbSet<EfHatchTodoTime> TodoTimes => Set<EfHatchTodoTime>();
@@ -733,6 +741,13 @@ public class HatchContext : DbContext, IModuleContext
             .HasForeignKey(m => m.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // The key a member let into a list goes with the list. No inverse navigation, as ProjectMembers has none.
+        modelBuilder.Entity<EfHatchListAgent>()
+            .HasOne(a => a.Project)
+            .WithMany()
+            .HasForeignKey(a => a.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         // A member's today line goes with the list, and with the todo it sits under: the line steps up before a todo
         // leaves the rank (TodayLines), so the cascade off the todo only ever catches a todo deleted outright.
         modelBuilder.Entity<EfHatchListTodayLine>()
@@ -1169,6 +1184,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectMember>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchListAgent>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchListTodayLine>().HasQueryFilter(e =>

@@ -229,8 +229,10 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
-| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role }]`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
-| DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. `404` and `403` as for the PUT |
+| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
+| DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. The person's agent row goes with them, and the open todos their agent held are unassigned with their own, each with an `assignee_changed` event. `404` and `403` as for the PUT |
+| PUT | `/lists/{key}/agent` | key | `{ apiKeyId }` lets one of the caller's own keys into the list as their [agent](lists-and-todos#letting-a-key-in); a second key replaces the first, and the open todos the first held go back to the caller, each with an `assignee_changed` event. Any member may, an owner or not, and only a person, for themselves; answers with the list's members as the members PUT does. `400` with a sentence for a missing or unknown `apiKeyId`, and for a key that is revoked, somebody else's or has no owner. `404` before anything else for a list the caller cannot see, and for every key, a key that was let in included |
+| DELETE | `/lists/{key}/agent` | key | Takes the caller's agent out of the list and gives the open todos it held back to the caller; answers with the list's members. Changes nothing when there is no agent. `404` as for the PUT |
 | PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
 | DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
 
@@ -785,7 +787,7 @@ All eight are a key's. `GET /issues` takes a repeatable `projectId`, `type`, `st
 to write it), `ancestorKey` (anything below at any depth, not the issue
 itself), `text` (a substring of the title, plus an exact key match) and
 `filedFromKey` (the board issues filed from one issue - a todo pulled in from it
-never answers here, the same as `filedKeys` on `GET /issues/{key}` never names one;
+never answers here, the same as `filedKeys` and `filedFromKey` on `GET /issues/{key}` never name one;
 `""` means "filed from nothing"), `pullRequestUrl` (exact match on the pull request an issue holds,
 whether recorded with `hatch pr` or by a contribution record), `originInstance`
 and `originKey` (exact match on a contribution record's origin; a trailing `/`
@@ -797,6 +799,20 @@ from `GET /work/review` carries `branch`, the head branch a contribution
 recorded, null on the board's own rows. `docs/hatch-planning.md` has these filters in
 full, the bulk endpoint's own filters, and the `/plan` reads' arithmetic -
 none of that is re-derived here.
+
+**`todos` on a board issue.** `GET /issues/{key}` for a board issue carries `todos`, one entry for
+each todo tied to it in a list the caller is a member of: `key`, `title`, `state` (`open`, `done` or
+`dropped`), `listKey`, `listName` and `links`. `links` holds each of `pulled-in` (the todo was made
+from this ticket), `filed` (this ticket was filed from the todo) and `waits` (the todo waits on this
+ticket) that applies, in that order, so a hatched todo holds `filed` and `waits`. The entries stand
+open first, then by list key and number. `todos` is empty for every other caller: a person who is not in
+the list, an admin outside it, and every key, a list's owner's key included, since a key is no member.
+Nothing else says one exists, no count and no flag. It is empty, too, while Peck is turned off, on a todo's own
+read, and on every read that is not this one: a card, `GET /board`, the plan, the queue, search, and the
+two dispatch reads (`GET /work/{key}` and `GET /work/next`) carry none. `filedFromKey`, `filedKeys`,
+`dependsOnKeys` and `dependentKeys` never name a todo on a board issue's read, whoever asks: a ticket
+filed from a todo reads `filedFromKey: null`, and its todo is in `todos`. A todo's own read still says
+what it waits on in `dependsOnKeys` and the ticket it was pulled from in `filedFromKey`.
 
 `IssueCreateRequest` is `ProjectId`, `Type`, `Title`, an optional
 `Description`, `ParentKey`, `ReadyAt`, `DueAt`, `OnePr`, `Priority`,

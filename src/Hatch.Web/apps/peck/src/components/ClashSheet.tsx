@@ -3,7 +3,7 @@ import { keep } from '../keep';
 import type { KeptList, ShownList, TodoFull } from '../keep';
 import type { ClashField } from '../keep/changes';
 import type { Decision } from '../keep/pickTimer';
-import { questionsFrom, type Question } from '../lib/clashQuestions';
+import { questionsFrom, type People, type Question } from '../lib/clashQuestions';
 import { clashHeading } from '../lib/clashWords';
 import type { Titles } from '../lib/describeChange';
 import { drawField } from '../lib/fieldValue';
@@ -137,6 +137,11 @@ function titlesOf(shown: readonly ShownList[], kept: readonly KeptList[]): Title
   return new Map([...of(shown), ...of(kept)]);
 }
 
+/** Every member's name by their person id, for a hand-off Hatch names by id alone. */
+function peopleOf(shown: readonly ShownList[], kept: readonly KeptList[]): People {
+  return new Map([...shown, ...kept].flatMap((list) => list.full.members.map((member) => [member.personId, member.name] as const)));
+}
+
 const actions: ClashActions = {
   decide: (asideId, field, side) => keep.decide(asideId, field, side),
   undo: () => keep.undoDecision(),
@@ -162,7 +167,7 @@ export function ClashSheet({ todo, field }: { todo?: readonly string[]; field?: 
     void (async () => {
       try {
         const [aside, shown, kept] = await Promise.all([keep.readAside(), keep.shownLists(), keep.readLists()]);
-        const all = questionsFrom(aside, titlesOf(shown, kept));
+        const all = questionsFrom(aside, titlesOf(shown, kept), undefined, peopleOf(shown, kept));
         if (live) setQuestions(names === undefined ? all : narrowTo(all, names.split('\n'), field));
       } catch {
         // The phone's own storage failing is HA-3061's to tell.

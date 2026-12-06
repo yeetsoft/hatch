@@ -502,6 +502,7 @@ public class AdminSurfaceTests
         // that says the list is there. POST refuses it in the action. See ListsController.
         "ListsController.AddTodo",
         "ListsController.CreateList",
+        "ListsController.DeleteAgent",
         "ListsController.DeleteList",
         "ListsController.DeleteMember",
         "ListsController.GetHeard",
@@ -510,6 +511,7 @@ public class AdminSurfaceTests
         "ListsController.GetLists",
         "ListsController.GetTodos",
         "ListsController.PatchList",
+        "ListsController.PutAgent",
         "ListsController.PutMember",
         "ListsController.PutToday",
         // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
@@ -1157,6 +1159,7 @@ public class AdminSurfaceTests
         // that says the list is there. POST refuses it in the action. See ListsController.
         "ListsController.AddTodo",
         "ListsController.CreateList",
+        "ListsController.DeleteAgent",
         "ListsController.DeleteList",
         "ListsController.DeleteMember",
         "ListsController.GetHeard",
@@ -1165,6 +1168,7 @@ public class AdminSurfaceTests
         "ListsController.GetLists",
         "ListsController.GetTodos",
         "ListsController.PatchList",
+        "ListsController.PutAgent",
         "ListsController.PutMember",
         "ListsController.PutToday",
         // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
