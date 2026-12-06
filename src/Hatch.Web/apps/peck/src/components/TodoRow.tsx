@@ -107,6 +107,7 @@ export function TodoRow({
               {todo.comments.length}
             </span>
           )}
+          {todo.needsTicket === true && <span className="peck-row-needs-ticket"># ticket</span>}
           <TicketChip tickets={ticketsOf(todo)} asOf={asOf} noSignal={noSignal} />
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}

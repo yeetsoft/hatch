@@ -25,6 +25,24 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 });
 
 describe('<TodoRow>', () => {
+  it('shows a # ticket chip where the todo needs a ticket', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ needsTicket: true })} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('<span class="peck-row-needs-ticket"># ticket</span>');
+  });
+
+  it('shows no chip where it does not, or where the copy has no word of it', () => {
+    expect(renderToStaticMarkup(<TodoRow todo={todo({ needsTicket: false })} now={now} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
+    expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
+  });
+
+  it('shows no chip on a done row or a waiting one', () => {
+    const marked = todo({ needsTicket: true, state: 'done', closedAt: '2026-12-05T11:30:00Z' });
+
+    expect(renderToStaticMarkup(<DoneRow todo={marked} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
+    expect(renderToStaticMarkup(<WaitingRow todo={marked} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
+  });
+
   it('shows the title and its age', () => {
     const markup = renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />);
 

@@ -5,6 +5,7 @@ import { AskedByField } from './AskedByField';
 import { ChoiceList } from './FieldSheet';
 import { DueField } from './DueField';
 import { openPicker } from '../lib/openPicker';
+import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceView } from './SourceEditor';
 import { TitleView } from './EditableTitle';
@@ -233,5 +234,37 @@ describe('<NeedsYou>', () => {
 
   it('says nothing for a field with none, though another has', () => {
     expect(draw('title', ['dueAt'])).toBe('');
+  });
+});
+
+describe('<NeedsTicketField>', () => {
+  const draw = (needsTicket: boolean) => renderToStaticMarkup(<NeedsTicketField needsTicket={needsTicket} onSave={noop} />);
+
+  it('says No, unpressed, and offers to change it', () => {
+    const markup = draw(false);
+
+    expect(markup).toContain('aria-pressed="false"');
+    expect(markup).toContain('aria-label="Needs a ticket: no. Change"');
+    expect(markup).toContain('>No<');
+  });
+
+  it('says Yes, pressed, where the todo needs one', () => {
+    const markup = draw(true);
+
+    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain('aria-label="Needs a ticket: yes. Change"');
+    expect(markup).toContain('>Yes<');
+  });
+
+  it('sends the opposite of what is shown, once per tap, never the value already held', () => {
+    for (const shown of [false, true]) {
+      const onSave = vi.fn();
+      const button = NeedsTicketField({ needsTicket: shown, onSave });
+
+      button.props.onClick();
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave).toHaveBeenCalledWith(!shown);
+    }
   });
 });
