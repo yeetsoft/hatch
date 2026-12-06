@@ -132,6 +132,9 @@ internal sealed class TodoWorld
         foreach (var person in new[] { Mary, Joe, Admin }.Where(p => !Deleted.Contains(p.Id))) actors.Live.Add(person);
         actors.Live.Add(AKey);
 
+        // The keys the auth service lists, as the directory would hand them out: live ones only, with their owner.
+        actors.Dynamic = () => Keys.Keys.Where(k => k.IsLive(TodoTestClock.Now)).Select(k => new Actor(ActorKind.Key, k.Id, k.Name, k.OwnerPersonId));
+
         var caller = key
             ? new StubCallerIdentity { ApiKey = new EfApiKey { Name = me.Name, Hash = [1], Prefix = "hatch_ak_x", CreatedAt = TodoTestClock.Now } }
             : new StubCallerIdentity { Person = new EfPerson { Id = me.Id, Name = me.Name, CreatedAt = TodoTestClock.Now, UpdatedAt = TodoTestClock.Now } };

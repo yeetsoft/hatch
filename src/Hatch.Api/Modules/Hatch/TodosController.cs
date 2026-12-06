@@ -170,10 +170,11 @@ public class TodosController(
     }
 
     /// <summary>
-    /// Hands an open todo to another member of its list, with an optional note. One write: the assignee
-    /// becomes <c>to</c>, the note is added as a plain comment, the todo goes to the inbox (<see cref="TodoInbox.Set"/>),
-    /// and the todo records who gave it (<see cref="TodoGiving"/>) - unless it is already <c>to</c>'s, in which case
-    /// only the note is written.
+    /// Hands an open todo to another member of its list, or to the caller's own agent in it, with an optional note.
+    /// One write: the assignee becomes <c>to</c>, the note is added as a plain comment, the todo goes to the inbox
+    /// (<see cref="TodoInbox.Set"/>), and the todo records who gave it (<see cref="TodoGiving"/>) - unless it is
+    /// already <c>to</c>'s, in which case only the note is written. Given to an agent, the todo is not sent to the
+    /// inbox and keeps the place it had. Any other key is refused.
     /// </summary>
     /// <remarks>
     /// The order of the body is the usual guarantee: the recipient is read and judged, the caller checked
@@ -193,17 +194,30 @@ public class TodosController(
         var kind = request.To?.Kind?.Trim();
         if (string.IsNullOrEmpty(kind) || request.To?.Id is null)
             return BadRequest("a hand-off names who it goes to: a kind and an id");
-        if (kind != ActorKind.Person)
-            return BadRequest("a todo is handed off to a person on its list - not to a key");
-
-        var to = await actors.ResolveAsync(ActorKind.Person, request.To.Id, ct);
-        if (to is null) return BadRequest("there is no such person");
-        if (!await db.ProjectMembers.AnyAsync(m => m.ProjectId == todo.ProjectId && m.PersonId == to.Id, ct))
-            return BadRequest("a todo is given to a member of its list - that person is not on it");
 
         var me = await actors.MeAsync(ct);
-        if (me is { Kind: ActorKind.Person } && me.Id == to.Id)
-            return BadRequest("you cannot hand a todo off to yourself - taking it is the assignee write");
+
+        // A person on its list, or the caller's own agent in it. Nothing else is a todo's holder.
+        Actor? to;
+        if (kind == ActorKind.Key)
+        {
+            if (await AgentRefusalAsync(todo.ProjectId, me, request.To.Id.Value, ct) is { } refusal) return BadRequest(refusal);
+            to = await actors.ResolveAsync(ActorKind.Key, request.To.Id, ct);
+            if (to is null) return BadRequest("there is no such key");
+        }
+        else
+        {
+            if (kind != ActorKind.Person)
+                return BadRequest("a todo is given to a person on its list - not to a key");
+
+            to = await actors.ResolveAsync(ActorKind.Person, request.To.Id, ct);
+            if (to is null) return BadRequest("there is no such person");
+            if (!await db.ProjectMembers.AnyAsync(m => m.ProjectId == todo.ProjectId && m.PersonId == to.Id, ct))
+                return BadRequest("a todo is given to a member of its list - that person is not on it");
+
+            if (me is { Kind: ActorKind.Person } && me.Id == to.Id)
+                return BadRequest("you cannot hand a todo off to yourself - taking it is the assignee write");
+        }
 
         var note = request.Note?.Trim();
         if (note is { Length: > 0 } && note.Length > EfHatchComment.MaxBodyLength)
@@ -211,7 +225,7 @@ public class TodosController(
 
         if (await IsClosedAsync(todo, ct)) return Conflict(Closed(todo, "handed off"));
 
-        var alreadyTheirs = todo.AssigneePersonId == to.Id;
+        var alreadyTheirs = to.Kind == ActorKind.Key ? todo.AssigneeApiKeyId == to.Id : todo.AssigneePersonId == to.Id;
         if (alreadyTheirs && string.IsNullOrEmpty(note))
             return await IssueProjection.ToDtoAsync(db, actors, todo, claims, time.GetUtcNow(), ct);
 
@@ -220,6 +234,7 @@ public class TodosController(
 
         if (!alreadyTheirs)
         {
+            // The real holder, reaching or not, so the trail names who held it.
             var was = await IssueProjection.ToAssigneeAsync(actors, todo.AssigneePersonId, todo.AssigneeApiKeyId, ct);
             todo.Events.Add(new EfHatchIssueEvent
             {
@@ -228,8 +243,8 @@ public class TodosController(
                 Payload = System.Text.Json.JsonSerializer.Serialize(new { from = AssigneeController.Side(was), to = AssigneeController.Side(to) }),
                 At = now,
             });
-            todo.AssigneePersonId = to.Id;
-            todo.AssigneeApiKeyId = null;
+            todo.AssigneePersonId = to.Kind == ActorKind.Person ? to.Id : null;
+            todo.AssigneeApiKeyId = to.Kind == ActorKind.Key ? to.Id : null;
         }
 
         EfHatchComment? comment = null;
@@ -248,7 +263,8 @@ public class TodosController(
             todo.Events.Add(new EfHatchIssueEvent { Actor = actorName, Kind = EfHatchIssueEvent.Commented, Payload = null, At = now });
         }
 
-        if (!alreadyTheirs)
+        // The agent is not somebody who looks at the inbox: giving it a todo leaves the todo where it was.
+        if (!alreadyTheirs && to.Kind == ActorKind.Person)
         {
             await TodayLines.StepUpAsync(db, todo, ct);
             TodoInbox.Set(todo, now, actorName, now);
@@ -273,6 +289,21 @@ public class TodosController(
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
+    }
+
+    /// <summary>
+    /// Why this caller may not give a todo to this key, or null where the key is the caller's own agent in the
+    /// todo's list. Another member's agent gets its own sentence, since the key is real and only its member
+    /// gives it a todo; any other key is the plain refusal.
+    /// </summary>
+    private async Task<string?> AgentRefusalAsync(int listId, Actor? me, Guid keyId, CancellationToken ct)
+    {
+        var reach = await ListAgents.ReachingAsync(db, actors, [listId], ct);
+        if (me is { Kind: ActorKind.Person } && reach.Any(r => r.PersonId == me.Id && r.KeyId == keyId)) return null;
+
+        return reach.Any(r => r.KeyId == keyId)
+            ? "that key is another member's agent on this list - only its member gives it a todo"
+            : "a todo is given to a person on its list - not to a key";
     }
 
     private async Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct)

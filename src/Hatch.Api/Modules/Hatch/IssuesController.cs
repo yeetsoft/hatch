@@ -226,6 +226,7 @@ public class IssuesController(
             .Select(i => new
             {
                 i.Id,
+                i.ProjectId,
                 ProjectKey = i.Project!.Key,
                 i.Number,
                 i.Type,
@@ -275,6 +276,10 @@ public class IssuesController(
             ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
             : new Dictionary<int, EfHatchStatus>();
 
+        // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
+        var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
+            rows.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
+
         var cards = new List<IssueCardDto>(rows.Count);
         foreach (var i in rows)
         {
@@ -303,9 +308,9 @@ public class IssuesController(
                 // A search result is a card, and a card that read one way here
                 // and another on the board is the divergence IssueCardDto's own
                 // docstring exists to prevent.
-                Assignee: await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct),
+                Assignee: assignees[i.Id],
                 Given: await IssueProjection.ToGivenAsync(
-                    actors, i.AssigneePersonId is not null || i.AssigneeApiKeyId is not null,
+                    actors, assignees[i.Id] is not null,
                     i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId, ct),
                 Claim: claims.Project(i.Claim, now),
                 Expedited: effective >= PriorityLevels.Expedited,
