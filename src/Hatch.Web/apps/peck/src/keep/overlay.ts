@@ -123,7 +123,7 @@ function replace(shown: ShownList['full'], todo: ShownTodo) {
 function close(shown: ShownList['full'], todo: ShownTodo, state: 'done' | 'dropped', at: number) {
   stepUp(shown, todo.key);
   shown.open = shown.open.filter((other) => other.key !== todo.key);
-  const closed: ShownTodo = { ...todo, state, inInbox: false, closedAt: state === 'done' ? iso(at) : null };
+  const closed: ShownTodo = { ...todo, state, inInbox: false, closedAt: state === 'done' ? iso(at) : null, closedHere: true };
   // Newest first.
   shown.closed = [closed, ...shown.closed.filter((other) => other.key !== todo.key)];
 }
@@ -132,7 +132,8 @@ function close(shown: ShownList['full'], todo: ShownTodo, state: 'done' | 'dropp
 function reopen(shown: ShownList['full'], todo: ShownTodo, afterKey?: string, beforeKey?: string) {
   shown.closed = shown.closed.filter((other) => other.key !== todo.key);
   const at = between(shown.open, afterKey ? [afterKey] : [], beforeKey ? [beforeKey] : []);
-  shown.open.splice(at ?? 0, 0, { ...todo, state: 'open', inInbox: at === null, closedAt: null });
+  const { closedHere: _closedHere, ...rest } = todo;
+  shown.open.splice(at ?? 0, 0, { ...rest, state: 'open', inInbox: at === null, closedAt: null });
 }
 
 /**

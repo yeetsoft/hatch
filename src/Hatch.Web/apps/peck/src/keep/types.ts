@@ -67,6 +67,8 @@ export type ListFull = {
 export type ShownTodo = TodoFull & {
   /** Made on this phone and not yet sent: its `key` is the id of the change that made it. */
   madeHere?: true;
+  /** Marked done by a change still waiting on this phone: the time it shows is this phone's own tick, and nobody else's. */
+  closedHere?: true;
   /** A ticket files from it when the change is sent. */
   filing?: { project: string; type: string };
 };

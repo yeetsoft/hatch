@@ -22,23 +22,43 @@ const todo = (key: string): ShownTodo => ({
   events: [],
 });
 
-const shape = (overrides: Partial<ListShape> = {}): ListShape => ({ before: [], next: [], toGo: 0, doneToday: 0, ...overrides });
+const doneTodo = (key: string): ShownTodo => ({ ...todo(key), state: 'done', closedAt: '2026-12-05T10:00:00Z' });
+
+const shape = (overrides: Partial<ListShape> = {}): ListShape => ({ before: [], next: [], toGo: 0, done: [], doneToday: 0, ...overrides });
 
 describe('<ListBody>', () => {
   it('says the list is clear, once, in place of the two sections, where nothing is placed and open', () => {
-    const markup = renderToStaticMarkup(<ListBody shape={shape()} now={now} />);
+    const markup = renderToStaticMarkup(<ListBody shape={shape()} now={now} listKey="AAA" />);
 
     expect(markup).toBe('<p class="peck-list-clear">The list is clear.</p>');
   });
 
-  it('still says the list is clear with something done today, since done is not placed and open', () => {
-    expect(renderToStaticMarkup(<ListBody shape={shape({ doneToday: 3 })} now={now} />)).toContain('The list is clear.');
+  it('still says the list is clear with something done today, since done is not placed and open, and folds what was done after it', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ done: [doneTodo('D')], doneToday: 1 })} now={now} listKey="AAA" />);
+
+    expect(markup).toContain('The list is clear.');
+    expect(markup).toContain('Done today');
+    expect(markup.indexOf('The list is clear.')).toBeLessThan(markup.indexOf('Done today'));
+  });
+
+  it('closes the list with a fold named Done today, shut, showing its count, after Next', () => {
+    const done = [doneTodo('D'), doneTodo('E')];
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1, done, doneToday: 2 })} now={now} listKey="AAA" />);
+
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('<span class="peck-fold-label">Done today</span><span class="peck-count">2</span>');
+    expect(markup.indexOf('Nothing is next.')).toBeLessThan(markup.indexOf('Done today'));
+  });
+
+  it('draws no fold with nothing done today', () => {
+    expect(renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />)).not.toContain('peck-fold');
+    expect(renderToStaticMarkup(<ListBody shape={shape()} now={now} listKey="AAA" />)).not.toContain('peck-fold');
   });
 
   it('shows both sections, each labelled with its count, and the line between them', () => {
     const before = [todo('A'), todo('B')];
     const next = [todo('C')];
-    const markup = renderToStaticMarkup(<ListBody shape={shape({ before, next, toGo: 2 })} now={now} />);
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before, next, toGo: 2 })} now={now} listKey="AAA" />);
 
     expect(markup).toContain('<span>Before the line</span><span class="peck-count">2</span>');
     expect(markup).toContain('<span>Next</span><span class="peck-count">1</span>');
@@ -48,14 +68,14 @@ describe('<ListBody>', () => {
   });
 
   it('says a section is empty in a few words, rather than draw nothing', () => {
-    const markup = renderToStaticMarkup(<ListBody shape={shape({ next: [todo('C')] })} now={now} />);
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ next: [todo('C')] })} now={now} listKey="AAA" />);
 
     expect(markup).toContain('Nothing is before the line yet.');
     expect(markup).not.toContain('Nothing is next.');
   });
 
   it('says the other section is empty when the line sits at the bottom', () => {
-    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} />);
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />);
 
     expect(markup).toContain('Nothing is next.');
     expect(markup).not.toContain('Nothing is before the line yet.');
