@@ -6,12 +6,16 @@
  */
 
 import type { AskedByValue, Aside, QueuedChange, SourceValue } from './changes';
-import type { ListFull, Owner, ShownList, ShownTodo, TodoFull } from './types';
+import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoTimeShare } from './types';
 
-/** `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made. */
+/**
+ * `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made.
+ * Refused time is left out of the merge: it was not kept, so it is not counted.
+ */
 export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], owner: Owner | undefined): ShownList['full'] {
   const shown: ShownList['full'] = { ...full, open: [...full.open], closed: [...full.closed] };
-  const merged = [...changes, ...aside.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
+  const kept = aside.map((row) => row.change).filter((change) => change.kind !== 'time');
+  const merged = [...changes, ...kept].sort((a, b) => a.seq - b.seq);
   for (const change of merged) {
     if (change.list === shown.key) apply(shown, change, owner);
   }
@@ -91,6 +95,12 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
       replace(shown, { ...todo, filing: { project: change.project, type: change.type } });
       return;
 
+    case 'time': {
+      const added = change.countedSeconds ?? change.ranSeconds;
+      replace(shown, { ...todo, countedSeconds: (todo.countedSeconds ?? 0) + added, countedByPerson: withTime(shown, todo, owner, added) });
+      return;
+    }
+
     case 'assign': {
       const { assignee } = change;
       const member = assignee && shown.members.find((one) => one.personId === assignee.id);
@@ -99,6 +109,24 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     }
   }
 }
+
+/**
+ * The todo's shares with `seconds` added to the owner's, most seconds first. A share is matched by name, as the
+ * rest of `keep` matches the owner; where there is none, the list member of that name gives the person. Where
+ * the owner is unknown or no member is called that, the shares are as they were.
+ */
+function withTime(shown: ShownList['full'], todo: ShownTodo, owner: Owner | undefined, seconds: number): TodoTimeShare[] {
+  const shares = todo.countedByPerson ?? [];
+  if (!owner) return shares;
+
+  const own = shares.find((share) => share.name === owner.name);
+  if (own) return sortedByTime(shares.map((share) => (share === own ? { ...share, countedSeconds: share.countedSeconds + seconds } : share)));
+
+  const member = shown.members.find((one) => one.name === owner.name);
+  return member ? sortedByTime([...shares, { personId: member.personId, name: member.name, countedSeconds: seconds }]) : shares;
+}
+
+const sortedByTime = (shares: TodoTimeShare[]): TodoTimeShare[] => [...shares].sort((a, b) => b.countedSeconds - a.countedSeconds);
 
 /** A todo made on this phone: at the bottom, in the inbox, under the id of the change until Hatch gives it a key. */
 function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'make' }>): ShownTodo {

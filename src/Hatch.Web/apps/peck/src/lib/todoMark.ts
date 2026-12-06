@@ -60,6 +60,7 @@ const WORDS: Record<What, string> = {
   commented: 'Commented',
   filed: 'Filed',
   assigned: 'Assigned',
+  timed: 'Timed',
 };
 
 /** What was done, as the mark says it, with nothing to follow it but the time. */
