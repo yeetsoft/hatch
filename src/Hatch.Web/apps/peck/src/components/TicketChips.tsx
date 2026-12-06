@@ -1,5 +1,6 @@
 import type { TodoTicket } from '../keep/types';
 import { formatTime } from '../lib/formatTime';
+import { progressOf } from '../lib/ticketProgress';
 
 /** For a todo with a ticket asked for and not yet filed. */
 export function FilingChip() {
@@ -74,6 +75,31 @@ export function TicketChip({ tickets, asOf, noSignal, zone }: { tickets: readonl
 export const ticketHref = (key: string): string => `/issues/${encodeURIComponent(key)}`;
 
 /**
+ * How far a ticket has come: one segment for each column the board draws that is
+ * not deferred, filled up to the ticket's column. The words are what a screen
+ * reader hears - nothing is said by the fill alone - and a ticket on the shelf
+ * shows an empty bar and says so. Nothing for a ticket the reader may not see.
+ */
+export function TicketBar({ ticket }: { ticket: TodoTicket }) {
+  const progress = progressOf(ticket);
+  if (progress === null) return null;
+  return (
+    <div className="peck-ticket-bar-row">
+      <div className="peck-ticket-bar" role="img" aria-label={progress.words}>
+        {Array.from({ length: progress.total }, (_, index) => (
+          <span key={index} className={index < progress.filled ? 'peck-ticket-bar-segment peck-ticket-bar-segment--filled' : 'peck-ticket-bar-segment'} />
+        ))}
+      </div>
+      {progress.shelved && (
+        <span className="peck-ticket-bar-shelved" aria-hidden="true">
+          Shelved
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
  * One ticket a todo is tied to, on the todo's page: the key as a link to the
  * ticket on the board (a new tab), the column, and the title. Nothing on it
  * changes anything. A ticket the reader may not see has no link and no title,
@@ -96,6 +122,7 @@ export function TicketCard({ ticket, asOf, noSignal, zone }: { ticket: TodoTicke
         {words !== '' && <span className="peck-pill">{words}</span>}
       </p>
       {!hidden && ticket.title !== '' && <p className="peck-ticket-card-title">{ticket.title}</p>}
+      <TicketBar ticket={ticket} />
       {noSignal && (
         <p className="peck-ticket-card-asof">
           as of <span className="peck-count">{formatTime(asOf, zone)}</span>
