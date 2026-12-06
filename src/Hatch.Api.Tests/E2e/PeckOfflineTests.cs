@@ -21,7 +21,9 @@ namespace Hatch.Api.Tests.E2e;
 /// is the browser context's own switch, and whether it reaches the worker's own
 /// fetch as well as the page's is not something to take on trust: the host
 /// counts the requests it receives under <c>/peck/</c>, and none may arrive
-/// once the case is offline. That count is also what decides WebKit. If its
+/// once the case is offline, bar the browser's own check of the worker script
+/// for a new version, which the offline switch does not stop (see
+/// <c>PeckRequestCounter</c>). That count is also what decides WebKit. If its
 /// offline emulation lets the worker through, the case is skipped, and says so
 /// with the number it saw. Playwright's WebKit has so far not got that far: it
 /// raises an internal error on the first offline navigation, and the case is
@@ -333,6 +335,13 @@ public class PeckOfflineTests(ITestOutputHelper output)
     /// <summary>
     /// Counts the requests whose path is under <c>/peck</c>, ahead of everything
     /// else in the host's pipeline, so nothing can answer one without it being counted.
+    ///
+    /// <para>One kind of request is left out: the browser's own check of the worker script for a
+    /// new version, which carries <c>Service-Worker: script</c>. Peck asks for it with
+    /// <c>registration.update()</c> (<c>apps/peck/src/lib/newVersion.ts</c>), and Chromium's offline
+    /// switch does not stop it. It is not Peck's code reaching the network, and the files, fonts and
+    /// icons are still served from the kept copy. Page code cannot set that header, so no other
+    /// path can hide behind it.</para>
     /// </summary>
     private sealed class PeckRequestCounter : IStartupFilter
     {
@@ -344,7 +353,8 @@ public class PeckOfflineTests(ITestOutputHelper output)
         {
             app.Use((context, pass) =>
             {
-                if (context.Request.Path.StartsWithSegments("/peck", StringComparison.OrdinalIgnoreCase)) Interlocked.Increment(ref count);
+                var workerScriptCheck = string.Equals(context.Request.Headers["Service-Worker"], "script", StringComparison.OrdinalIgnoreCase);
+                if (!workerScriptCheck && context.Request.Path.StartsWithSegments("/peck", StringComparison.OrdinalIgnoreCase)) Interlocked.Increment(ref count);
                 return pass(context);
             });
             next(app);
