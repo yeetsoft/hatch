@@ -133,7 +133,8 @@ public record ProjectRepositoryDto(string Remote, string Canonical, string? Base
 public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, bool Changelog = false);
 
 /// <summary>One person's role on a project, as every client reads it back.</summary>
-public record ProjectMemberDto(Guid PersonId, string Name, string Role);
+/// <param name="Agent">On a list: the name of the key this member has let in as their agent and that still reaches the list, or null. A board's members never carry one.</param>
+public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null);
 
 /// <summary>
 /// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
@@ -167,6 +168,9 @@ public record ListPatchRequest(string? Name = null, string? Key = null);
 
 /// <summary>A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else.</summary>
 public record ProjectMemberWriteRequest(string Role);
+
+/// <summary>The key a member lets into a list as their agent: one of their own, by id.</summary>
+public record ListAgentWriteRequest(Guid? ApiKeyId);
 
 /// <summary>
 /// What one person may see of the projects: <c>none</c>, <c>all</c>, or <c>some</c>, with the

@@ -86,6 +86,9 @@ public class ScopeListMatrixTests
         // For the owner these are a no-op 200 and a 409 on the only owner, so neither takes a row away.
         ("ListsController.PutMember", Lookup(t => Put($"/api/lists/{t.ProjectKey}/members/{t.PersonId}", new { role = "owner" }))),
         ("ListsController.DeleteMember", Lookup(t => Delete($"/api/lists/{t.ProjectKey}/members/{t.PersonId}"))),
+        // A member lets a key of their own in. The probe names a key nobody owns: a member reads a 400 that says why, never a 404 or a 403, and everybody else reads the list as one nothing has.
+        ("ListsController.PutAgent", Lookup(t => Put($"/api/lists/{t.ProjectKey}/agent", new { apiKeyId = Guid.NewGuid() }))),
+        ("ListsController.DeleteAgent", Lookup(t => Delete($"/api/lists/{t.ProjectKey}/agent"))),
         // A todo is the one thing a list holds, and these are the routes that reach it: to a member they answer,
         // and to everybody else - an admin, a removed person, every key - the todo is a key nothing has. The
         // matrix's own issue probes name LLL-1, the list's seeded todo.
@@ -458,7 +461,7 @@ public class ScopeListMatrixTests
         var isKey = caller == "member key";
         var owner = caller == "admin person" ? admin : member;
         using var client = isKey
-            ? await host.AsKeyAsync(await host.MintKeyAsync("list-matrix", member))
+            ? await host.AsKeyAsync(await host.MintKeyLetIntoListAsync("list-matrix", member))
             : await host.AsPersonAsync(owner);
 
         var acceptsKey = HatchActions();
@@ -627,7 +630,7 @@ public class ScopeListMatrixTests
         }
 
         using var client = isKey
-            ? await host.AsKeyAsync(await host.MintKeyAsync("list-takes", member))
+            ? await host.AsKeyAsync(await host.MintKeyLetIntoListAsync("list-takes", member))
             : await host.AsPersonAsync(person);
 
         var onList = ListTarget(host, person);
