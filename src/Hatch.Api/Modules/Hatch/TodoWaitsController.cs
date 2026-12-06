@@ -51,28 +51,36 @@ public class TodoWaitsController(
         if (column is not null && (column.IsTerminal || column.IsDeferred))
             return Conflict($"{Format(ticket)} has already landed - a todo cannot wait on it");
 
-        var already = await db.Dependencies.AnyAsync(d => d.IssueId == todo.Id && d.DependsOnId == ticket.Id, ct);
         var now = time.GetUtcNow();
-
-        if (!already)
-        {
-            var actor = await caller.ActorNameAsync(ct);
-
-            db.Dependencies.Add(new EfHatchIssueDependency
-            {
-                IssueId = todo.Id,
-                DependsOnId = ticket.Id,
-                CreatedBy = actor,
-                CreatedAt = now,
-            });
-
-            // On the todo alone, in the shape the board's own dependency event has, so the page's event line reads it as it does there.
-            todo.Events.Add(Event(actor, EfHatchIssueEvent.DependencyAdded, new { from = (string?)null, to = Format(ticket) }, now));
-            todo.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
-        }
+        await AddWaitAsync(todo, ticket, ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);
+    }
+
+    /// <summary>
+    /// Writes the wait of a todo on a ticket, with the one event on the todo, and nothing where the wait is already there. It judges
+    /// nothing: the caller has checked the todo is open and the ticket is one the todo may wait on. The file change calls it for a
+    /// ticket it has just filed, which has not landed whatever column it was born in.
+    /// </summary>
+    internal async Task AddWaitAsync(EfHatchIssue todo, EfHatchIssue ticket, CancellationToken ct)
+    {
+        if (await db.Dependencies.AnyAsync(d => d.IssueId == todo.Id && d.DependsOnId == ticket.Id, ct)) return;
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        db.Dependencies.Add(new EfHatchIssueDependency
+        {
+            IssueId = todo.Id,
+            DependsOnId = ticket.Id,
+            CreatedBy = actor,
+            CreatedAt = now,
+        });
+
+        // On the todo alone, in the shape the board's own dependency event has, so the page's event line reads it as it does there.
+        todo.Events.Add(Event(actor, EfHatchIssueEvent.DependencyAdded, new { from = (string?)null, to = Format(ticket) }, now));
+        todo.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
@@ -123,7 +131,7 @@ public class TodoWaitsController(
         return await db.Issues.Include(i => i.Project).BoardsOnly().WithKey(projectKey, number).FirstOrDefaultAsync(ct);
     }
 
-    private async Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct)
+    internal async Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct)
     {
         var column = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == todo.StatusId, ct);
         return column is not null && TodoStates.Of(column) != TodoStates.Open;
