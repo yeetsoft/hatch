@@ -682,6 +682,42 @@ a.peck-ticket-card-key {
   overflow-wrap: anywhere;
 }
 
+/* How far a ticket has come: one segment for each column, filled up to its own.
+   The segments share the card's width, so a board of many columns makes them
+   thinner rather than the card wider. The words are the label; the fill says
+   nothing a screen reader would miss. */
+.peck-ticket-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.peck-ticket-bar {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+
+.peck-ticket-bar-segment {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
+  background: var(--strong-rule);
+}
+
+.peck-ticket-bar-segment--filled {
+  background: var(--accent);
+}
+
+.peck-ticket-bar-shelved {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .peck-ticket-card-asof {
   color: var(--muted);
   font-size: 0.8125rem;
