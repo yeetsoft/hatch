@@ -126,6 +126,43 @@ describe('the first fill', () => {
   });
 });
 
+describe('the time counted on a todo', () => {
+  const withTime = (mark: string, seconds: number) => {
+    const list = full('AAA', mark);
+    list.open[0] = {
+      ...list.open[0],
+      countedSeconds: seconds,
+      countedByPerson: [
+        { personId: 'p2', name: 'Theo', countedSeconds: seconds - 60 },
+        { personId: 'p1', name: 'Mary', countedSeconds: 60 },
+      ],
+    };
+    return list;
+  };
+
+  it('is kept in all and for each person, and a changed total reaches the copy with a new mark', async () => {
+    const { hatch, keep } = setup();
+    hatch.hold('AAA', 'a1');
+    hatch.state.fulls.set('AAA', withTime('a1', 600));
+    await keep.refresh();
+
+    const [first] = await keep.readLists();
+    expect(first.full.open[0].countedSeconds).toBe(600);
+    expect(first.full.open[0].countedByPerson).toEqual([
+      { personId: 'p2', name: 'Theo', countedSeconds: 540 },
+      { personId: 'p1', name: 'Mary', countedSeconds: 60 },
+    ]);
+
+    hatch.state.fulls.set('AAA', withTime('a2', 900));
+    await keep.refresh();
+
+    const [second] = await keep.readLists();
+    expect(second.mark).toBe('a2');
+    expect(second.full.open[0].countedSeconds).toBe(900);
+    expect(second.full.open[0].countedByPerson?.[0].countedSeconds).toBe(840);
+  });
+});
+
 describe('a later refresh', () => {
   it('sends each list’s mark, and an unchanged list moves only when Hatch last answered', async () => {
     const { hatch, keep, inspect, clock } = setup();

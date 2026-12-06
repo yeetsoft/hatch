@@ -351,6 +351,14 @@ sheet or picker shuts.
   is never overdue.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
   a todo nobody has. Tap it for the list's people, and **Nobody**.
+- **Time.** The time counted on the todo, in all, between **Who does it** and
+  **In Hatch**. It counts only seconds that were counted, never the time a
+  clock ran. It reads as "41 min" or "2 h 05 min", and "under a minute" for
+  less than one. Where more than one person has time, the row opens to show
+  each person's share, most first, with **You** for you. A todo with no time
+  has no row. It lists no stretches: the time endpoint has those. A stretch
+  still waiting on the phone to be sent is not counted yet. It is read from
+  the phone's copy, so it shows with no signal.
 - **In Hatch.** Drawn only where the todo names a ticket, between **Who does
   it** and **Talk**: one card for each ticket, with its key, a link to the
   ticket on the board that opens in a new tab, its title, and the column it
@@ -627,7 +635,8 @@ The first time Peck opens signed in, it keeps every list you are in, not only
 the one on screen, in one database of its own on that browser. For each list it
 holds everything Hatch has for it: the members, your [today
 line](lists-and-todos#the-today-line), every open todo, every todo closed in the
-last four weeks, and each todo's fields, tickets, comments and events,
+last four weeks, and each todo's fields, tickets, the time counted on it, in
+all and for each person, comments and events,
 with the names of the people who ask. It also keeps your role in the list. This
 is [the whole-list read](api-reference#a-whole-list), one call for each list.
 
