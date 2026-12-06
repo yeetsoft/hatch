@@ -81,6 +81,9 @@ public class PeckFocusTests(ITestOutputHelper output)
             ways: [...document.querySelectorAll('.peck-focus-way')].map((el) => el.textContent),
             background: getComputedStyle(document.querySelector('.peck-focus')).backgroundColor,
             look: document.querySelector('.peck-focus')?.getAttribute('data-look') ?? null,
+            pageLook: document.documentElement.getAttribute('data-look'),
+            pageBackground: getComputedStyle(document.body).backgroundColor,
+            stored: localStorage.getItem('peck.focus.look'),
             scroll: root.scrollWidth,
             client: root.clientWidth,
             shortestSide: Math.min(...controls.map((b) => b.height)),
@@ -350,6 +353,100 @@ public class PeckFocusTests(ITestOutputHelper output)
             }
 
             Assert.True(held, "Hatch never held the second and third as done with the first still open");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// HA-3037's acceptance: the three dots open a menu offering Night, Day and Orange;
+    /// each look is painted on Focus's root and the page's, whatever the device says (it is
+    /// light here, so Night proves Focus does not follow it); the choice is kept on the
+    /// phone and holds after a reload; and leaving Focus gives the page back to the device.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheFocusMenu_PicksNightDayOrOrange_AndTheChoiceHoldsAfterAReload_AtPhoneWidth()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var (harness, deadline, _) = await StartAsync("PeckFocusLooks");
+        try
+        {
+            var page = harness.Page!;
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+
+            // Night is the look until the person picks one, though the device is light.
+            var first = await ReadFocusAsync(harness, deadline);
+            Assert.Equal("night", first.GetProperty("look").GetString());
+            Assert.Equal("night", first.GetProperty("pageLook").GetString());
+            Assert.Equal("rgb(20, 18, 15)", first.GetProperty("background").GetString());
+            Assert.Equal(JsonValueKind.Null, first.GetProperty("stored").ValueKind);
+
+            async Task<JsonElement> PickAsync(string name, string slug)
+            {
+                await deadline.BoundAsync("opening the menu", () => page.GetByRole(AriaRole.Button, new() { Name = "Focus menu", Exact = true }).ClickAsync());
+                var sheet = page.Locator("dialog.peck-sheet");
+                await deadline.BoundAsync("reading the menu", () => Assertions.Expect(sheet).ToBeVisibleAsync());
+                var names = await deadline.BoundAsync("reading the looks", () => sheet.Locator("input[type=radio]").EvaluateAllAsync<string[]>("els => els.map((el) => el.parentElement.textContent.trim())"));
+                Assert.Equal(new[] { "Night", "Day", "Orange" }, names);
+                await deadline.BoundAsync($"picking {name}", () => sheet.GetByRole(AriaRole.Radio, new() { Name = name, Exact = true }).CheckAsync());
+
+                // It applies at once, with the sheet still open over it.
+                await deadline.BoundAsync($"reading {name} applied", () => Assertions.Expect(page.Locator(".peck-focus")).ToHaveAttributeAsync("data-look", slug));
+                await deadline.BoundAsync("reading the menu still open", () => Assertions.Expect(sheet).ToBeVisibleAsync());
+                output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-looks-{slug}-menu")}");
+                await deadline.BoundAsync("closing the menu", () => sheet.Locator(".peck-sheet-close").ClickAsync());
+                await deadline.BoundAsync("reading the menu shut", () => Assertions.Expect(sheet).ToHaveCountAsync(0));
+
+                var read = await ReadFocusAsync(harness, deadline);
+                output.WriteLine($"focus in {slug}: {read}");
+                output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-focus-looks-{slug}")}");
+                Assert.Equal(slug, read.GetProperty("look").GetString());
+                Assert.Equal(slug, read.GetProperty("pageLook").GetString());
+                Assert.Equal(slug, read.GetProperty("stored").GetString());
+                Assert.True(read.GetProperty("scroll").GetInt32() <= read.GetProperty("client").GetInt32(), $"Focus scrolls sideways at 390px: {read}");
+                return read;
+            }
+
+            var day = await PickAsync("Day", "day");
+            Assert.Equal("rgb(250, 247, 242)", day.GetProperty("background").GetString());
+            Assert.Equal("rgb(250, 247, 242)", day.GetProperty("pageBackground").GetString());
+
+            var orange = await PickAsync("Orange", "orange");
+            Assert.Equal("rgb(255, 90, 31)", orange.GetProperty("background").GetString());
+            Assert.Equal("rgb(255, 90, 31)", orange.GetProperty("pageBackground").GetString());
+
+            // The choice holds after a reload.
+            await deadline.BoundAsync("reloading", () => page.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            var reloaded = await ReadFocusAsync(harness, deadline);
+            Assert.Equal("orange", reloaded.GetProperty("look").GetString());
+            Assert.Equal("rgb(255, 90, 31)", reloaded.GetProperty("background").GetString());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-focus-looks-orange-after-reload")}");
+
+            // Leaving Focus gives the page back to the device (light here): the choice is Focus's alone.
+            await deadline.BoundAsync("closing", () => page.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, Today);
+            Assert.Null(await deadline.BoundAsync("reading the page's look", () => page.EvaluateAsync<string?>("() => document.documentElement.getAttribute('data-look')")));
+            Assert.Equal("rgb(250, 247, 242)", await deadline.BoundAsync("reading the list's paint", () => page.EvaluateAsync<string>("() => getComputedStyle(document.body).backgroundColor")));
+
+            // Back in Focus it is still orange; Night is picked again, and the light device does not win.
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, FocusTitle);
+            Assert.Equal("orange", (await ReadFocusAsync(harness, deadline)).GetProperty("look").GetString());
+            var night = await PickAsync("Night", "night");
+            Assert.Equal("rgb(20, 18, 15)", night.GetProperty("background").GetString());
+            Assert.Equal("rgb(20, 18, 15)", night.GetProperty("pageBackground").GetString());
 
             harness.AssertNoPageErrors();
         }
