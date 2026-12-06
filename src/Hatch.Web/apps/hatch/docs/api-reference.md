@@ -393,12 +393,12 @@ nearest one above that is still an open, placed todo of the list as `afterKey`, 
 either side the todo goes to the top of the list's rank. Naming more than five on a side is refused. The rank is
 never compared, so two people who place the same todo never clash: the change that arrives last stands.
 
-The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"?, "held"? } ] }`, one entry for each change, in the order sent.
+The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"?, "held"?, "keptSeconds"? } ] }`, one entry for each change, in the order sent.
 
 | `outcome` | Carries | Meaning |
 |---|---|---|
-| `written` | `key` | The change was written. `key` is the todo's, the new todo's for a `make`, the list's for a `today`, and the new ticket's for a `file` |
-| `already_written` | `key` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`, the ticket's for a `file`. A client treats it as it treats `written` |
+| `written` | `key`, `keptSeconds` for a `time` | The change was written. `key` is the todo's, the new todo's for a `make`, the list's for a `today`, and the new ticket's for a `file` |
+| `already_written` | `key`, `keptSeconds` for a `time` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`, the ticket's for a `file`. A client treats it as it treats `written`. A `time` change answers with the `keptSeconds` its first answer carried |
 | `clash` | `key`, `held` | Some fields of the change were held back because they held something other than what the sender saw, and the rest were written. `held` lists the fields held, each with the value sent, the value there now, who put it there and when. A client treats it as `written` for the fields that are not in `held`. See [Fields that clash](#fields-that-clash) |
 | `refused` | `reason` | Nothing was written for this change, and nothing is left behind, so sent again it is judged again. `reason` is a sentence |
 
@@ -520,7 +520,11 @@ phone keeps the clock and sends each stretch as a `time` change in [the queue](#
 | `countedSeconds` | How many of those seconds count. A whole number, at least 1 and never more than `ranSeconds`. Left out, it is `ranSeconds` |
 
 The answer is `written`, or `already_written` for a change sent again under the same `id`: a stretch is written once.
-Time never clashes, so it is never `clash`. The change has no field for a person: the time is always the caller's. It
+Time never clashes, so it is never `clash`. Each of a person's minutes is kept once: a stretch covers the time from its
+`startedAt` for as long as it counted, and where that is time already kept for the same person, on any todo in any list, that part is cut out and
+only the rest is kept, so the first stretch to arrive keeps the minutes and one that arrives later never changes it. The answer, and the answer to
+its resend, carries `keptSeconds`: how many seconds were kept, 0 where the stretch lay wholly inside kept time. A piece under ten seconds is
+not kept, and two people's time is never cut against each other. The change has no field for a person: the time is always the caller's. It
 is refused, with its sentence in `reason` and nothing written, and the rest of the queue goes through, where:
 
 - the caller is a key, or a runner with no key that names itself: `keeping time is a person's own, not an agent's`;
