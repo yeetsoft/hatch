@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
+import { readLook, writeLook, type Look } from '../lib/focusLook';
 import { topTodo } from '../lib/focusTodo';
 import { shapeList } from '../lib/listShape';
 import { renderMarkdown } from '../lib/renderMarkdown';
@@ -17,6 +18,7 @@ import { Avatar } from './Avatar';
 import { noticeFor } from './ListScreen';
 import { SourceMark, sourceLabel } from './SourceMark';
 import { StatusStrip } from './StatusStrip';
+import { FocusMenu } from './FocusMenu';
 import { closedWords, todoNoticeFor } from './TodoPage';
 import { UndoBar } from './UndoBar';
 
@@ -154,16 +156,17 @@ export function Ways({ actions }: { actions: readonly TodoAction[] }) {
   );
 }
 
-/** The top of the screen: the close button, and the word Focus. */
-function FocusBar({ onClose }: { onClose: () => void }) {
+/** The top of the screen: the close button, the word Focus, and the menu at the right. */
+function FocusBar({ onClose, menu }: { onClose: () => void; menu?: ReactNode }) {
   return (
     <header className="peck-focus-bar">
       <button type="button" className="peck-focus-close" aria-label="Close" onClick={onClose}>
-          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-            <path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
-          </svg>
-        </button>
-        <p className="peck-focus-word">Focus</p>
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" />
+        </svg>
+      </button>
+      <p className="peck-focus-word">Focus</p>
+      {menu}
     </header>
   );
 }
@@ -178,6 +181,8 @@ export interface FocusBodyProps {
   /** Logs the note as a comment. Never called for a blank one. */
   onLog: () => void;
   onClose: () => void;
+  /** The menu at the bar's right: `FocusScreen` passes its own. Nothing is drawn there without one. */
+  menu?: ReactNode;
 }
 
 /**
@@ -186,13 +191,13 @@ export interface FocusBodyProps {
  * the box to say what moved now, with the row of ways out last. Pure, given what
  * `FocusScreen` has resolved, so it draws the same with no signal.
  */
-export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClose }: FocusBodyProps) {
+export function FocusBody({ todo, now, actions, note, onNoteChange, onLog, onClose, menu }: FocusBodyProps) {
   const closed = closedWords(todo);
   const quote = todo.source?.quote ?? null;
 
   return (
     <>
-      <FocusBar onClose={onClose} />
+      <FocusBar onClose={onClose} menu={menu} />
       <StatusStrip />
       <main className="peck-focus-page">
         <Asked todo={todo} />
@@ -249,6 +254,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   const [owner, setOwner] = useState<{ name: string | undefined } | null>(null);
   const [note, setNote] = useState('');
   const [held, setHeld] = useState<string | null>(null);
+  // The look the person chose, kept on this phone: not per list, and never sent anywhere.
+  const [look, setLook] = useState<Look>(readLook);
   useKeyboardInset();
   const full = state.kind === 'found' ? state.list.full : null;
   const closing = useClosing(full);
@@ -263,11 +270,21 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     };
   }, []);
 
-  // The whole screen is in Peck's dark tokens whatever the device says. The root carries the look; so does the page, so the body behind it, the overscroll and the notch are not light.
+  // The whole screen wears the chosen look whatever the device says. The root carries it; so does the page, so the body behind it, the overscroll and the notch match. Leaving takes it off the page, which keeps the rest of Peck on the device.
   useEffect(() => {
-    document.documentElement.setAttribute('data-look', 'night');
+    document.documentElement.setAttribute('data-look', look);
     return () => document.documentElement.removeAttribute('data-look');
-  }, []);
+  }, [look]);
+
+  const menu = (
+    <FocusMenu
+      look={look}
+      onPick={(chosen) => {
+        setLook(chosen);
+        writeLook(chosen);
+      }}
+    />
+  );
 
   const shape = useMemo(() => (full ? shapeList(full, now) : null), [full, now]);
 
@@ -297,7 +314,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   }, [todo?.key, todoRef, list]);
 
   const root = (children: ReactNode) => (
-    <div className="peck-focus" data-look="night">
+    <div className="peck-focus" data-look={look}>
       {children}
     </div>
   );
@@ -321,7 +338,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   if (!todo) {
     return root(
       <>
-        <FocusBar onClose={() => goBack(listPath(list))} />
+        <FocusBar onClose={() => goBack(listPath(list))} menu={menu} />
         <StatusStrip />
         <FocusNothing list={list}>{NOTHING_TO_FOCUS_ON}</FocusNothing>
       </>,
@@ -343,6 +360,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
           setNote('');
         }}
         onClose={() => goBack(todoRef !== undefined ? todoPath(list, todo.key) : listPath(list))}
+        menu={menu}
       />
       <UndoBar what={closing.offer?.what} title={closing.offer?.title ?? null} onUndo={closing.undo} />
     </>,
