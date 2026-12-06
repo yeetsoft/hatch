@@ -16,9 +16,12 @@ tell who is at the browser.
 
 Peck has a look of its own: cream, ink and orange, in its own two typefaces. It
 follows your device's light or dark setting, and has no switch of its own. The
+first screen is [your list](#the-list): the one you used last, or, on a phone
+that has used none, the first of your lists by name. A last list you can no
+longer see is ignored, and Peck opens another. Where you are in no list, the
 first screen says this Hatch has Peck, with your initial beside the name in the
-top bar, and links to every list you are in; with none yet it says nothing is
-here. Its one button, **See what's next for Peck**, opens this page.
+top bar, and says **You're not in a list yet.** Its one button, **See what's
+next for Peck**, opens this page.
 
 ## Open it from the board
 
@@ -36,11 +39,11 @@ its scope covers `/peck/`.
 ## The list
 
 `/peck/lists/{list key}` shows one list: how today stands, and every open todo
-you placed, in rank order. It is reached for now from the link on the first
-screen - see [Open it from the board](#open-it-from-the-board) for the page
-itself, and HA-3023 for a switcher between lists.
+you placed, in rank order. `/peck/` opens it: see [Open it from the
+board](#open-it-from-the-board) for the page itself, and [Changing
+lists](#changing-lists) for which list it is.
 
-The masthead carries the list's name, the headline **Today**, and one line in
+The masthead carries the list's name with a chevron, the headline **Today**, and one line in
 the label face: how many are still to go above your line, and how many are
 done today, as `4 to go · 3 done today`. **To go** counts the open todos
 placed above your line. **Done today** counts the list's todos done since
@@ -55,7 +58,7 @@ reading **Today's line** - under the todo your line sits under, or at the top
 where it has none. Neither the line nor the rows move yet; dragging one is
 HA-3025 and HA-3026.
 
-A row shows the empty egg, the title, who asked (an avatar and their name,
+A row shows the egg, which is a checkbox (see [Tick a todo off](#tick-a-todo-off)), the title, who asked (an avatar and their name,
 where somebody is named), a mark for where the ask came from - a meeting,
 Slack, email or elsewhere - how old the ask is, how many comments it has
 where it has any, and "{name} has it" where the todo is somebody else's. Age
@@ -64,21 +67,107 @@ when the ask was made and moving while the screen stays open. An empty section
 says so in a few words, and a list with no placed, open todo says once that
 the list is clear, in place of the two sections.
 
+### Tick a todo off
+
+The egg at the left of a row is a checkbox. Tap it to mark the todo done. A
+screen reader says "Done: " and the todo's title, and the tap area is at
+least 44 pixels square, wider than the egg. Peck asks nothing first. The row
+leaves the list at once, and the counts in the masthead follow.
+
+For five seconds a bar at the foot of the screen says "Done: " and the title,
+with **Undo**. Undo puts the todo back exactly where it stood, between the same
+neighbours and with your line where it was. Ticking another todo replaces the
+bar.
+
+A tick is a change like any other: it is kept on the phone and sent when there
+is signal, so it works with none. The done time Hatch records is the moment you
+ticked, not the moment the tick arrived.
+
+Done todos go to a fold at the foot of the list, **Done today**. Shut, it shows
+how many. Open, it lists the todos done since midnight on your phone's own
+clock, newest first, whoever ticked them. Each shows the filled egg, the title
+struck through, who asked, and the time it was done, and "{name} ticked it"
+where somebody else did. The fold is a button that says whether it is open, and
+Peck keeps it open or shut on this phone, as you left it. With nothing done
+today it is not drawn.
+
+To take a tick back later, tap the filled egg in the fold. The todo is open
+again, at the top of **Before the line**: a todo you reopen is one that was not
+finished, so it is today's. For a person who has asked their device for less
+motion, a row that arrives does not fade in.
+
 A list key that is nobody's, or one you are not in, says so in a sentence and
 shows no todo, once the phone has had its first look at Hatch; before that it
 shows neither the sentence nor a list. The screen draws the same with no
 signal, from whatever is kept: see [what Peck keeps on the
 phone](#what-peck-keeps-on-the-phone).
 
-The masthead's name is a plain line for now; HA-3023 turns it into a switcher
-between every list you are in. The masthead also carries **Focus**, which
-opens the page of the top todo above your line - until HA-2997 points it at
-focus itself. With nothing above the line, **Focus** is disabled and a screen
-reader is told why.
+### Changing lists
+
+The list's name in the masthead is a button. Press it and a sheet lists every
+list you are in, by name, each with how many todos are above your line there,
+as `4 to go`. The list that is open has a tick. Choose a list to open it; Peck
+remembers it, and `/peck/` opens it next time. Escape, **Close** or a tap
+outside shuts the sheet without changing list. It works from the keyboard, and
+tells a screen reader whether it is open or shut.
+
+The sheet reads the copy kept on the phone, so every list is there with no
+signal. The last list used is kept on the phone and nowhere else; [signing
+out](#signing-out) clears it with the rest.
+
+### Making a list
+
+**New list** is at the foot of the sheet of your lists. A person in no list sees
+the same button on the screen that says *You're not in a list yet*. Either one
+asks for a **Name** and a **Key**. Peck suggests the key from the name: the
+initials of its words, or the first four characters of a single word, in
+capitals. Type in the key field and the key is yours, and the name stops
+suggesting one. A key is two to six letters or digits and starts with a letter;
+Hatch makes it capitals.
+
+Where Hatch refuses a name or a key, its own sentence shows under the field it is
+about, such as *ABC is already taken*. When it is made, the list opens at once,
+empty, with you as its owner, and it becomes the last list used.
+
+Making a list needs signal, and is never queued: a key has to be unique on Hatch,
+and a list made with no signal could not promise that. With no signal, **Make
+list** is disabled and the sheet says *Making a list needs signal.*
+
+### The list's people
+
+At the right of the masthead are the people in the list as avatars, your own
+first. Where there are more than three, three show and a count says how many
+more, as `+2`. Your own avatar is still the way to [sign out from
+Peck](#from-peck).
+
+The other people's avatars, and their count, are a separate button. It opens a
+sheet that lists the list's people and says who its owner is. Where you are the
+only one in the list, a dashed **+** stands in their place, so a new list can
+add people.
+
+The owner adds a person by typing part of a name: Peck offers the people Hatch
+already lists for an assignee, never a key, and not anybody already in the list.
+Choose **Add** to add them as a member, and **Remove** beside a person to take
+them off. Your own row has no **Remove**. Where Hatch refuses, as it does when a
+list would be left with no owner, its own sentence shows in the sheet. Somebody
+who is not the owner sees the same sheet and can change nothing on it. Only
+people who have a login on Hatch can be added; a list is seen only by its
+members.
+
+Adding and removing people need signal, and are never queued. With no signal the
+owner's **Add** and **Remove** are disabled and the sheet says *Changing people
+needs signal.* The sheet, like the form above it, works from the keyboard, keeps
+the focus inside while it is open, and gives it back when it is shut.
+
+### Focus
+
+The masthead also carries **Focus**, which opens the page of the top todo above
+your line - until HA-2997 points it at focus itself. With nothing above the
+line, **Focus** is disabled and a screen reader is told why.
 
 ## A todo's page
 
-Tapping a row, or **Focus**, opens that todo's own page, at
+Tapping a row, whether in the list or in **Done today**, or **Focus**, opens that todo's own page, at
 `/peck/lists/{list key}/todos/{todo key}`. **Back** returns to the list,
 scrolled to where you left it.
 
@@ -142,9 +231,9 @@ on the phone](#what-peck-keeps-on-the-phone).
 Once you have opened Peck with signal, it opens without it, at `/peck/` and at
 any address under it, and every list you are in is still there to read: see
 [what Peck keeps on the phone](#what-peck-keeps-on-the-phone). [The
-list](#the-list) draws from this kept copy, signal or none. The plain `/peck/`
-page still says **Couldn't reach Hatch.** with no signal, until you follow a
-link to a list. The browser keeps Peck's files only where Hatch is served over
+list](#the-list) draws from this kept copy, signal or none, and so does plain
+`/peck/`: it opens the list you used last. Only a phone that holds no list yet
+still says **Couldn't reach Hatch.** with no signal. The browser keeps Peck's files only where Hatch is served over
 HTTPS, or from the machine you are at.
 
 With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
@@ -374,8 +463,8 @@ safe, since a change is never written twice either way.
 ## Signing out
 
 Signing out of the board clears Peck's database from this phone: the lists it
-kept, the queue of changes it was holding, any of them Hatch had set aside, and
-who the phone belonged to. Nothing of you is left behind for the next person to
+kept, the queue of changes it was holding, any of them Hatch had set aside,
+who the phone belonged to, and which list you had open last. Nothing of you is left behind for the next person to
 pick the phone up.
 
 When Peck holds changes that have not been sent to Hatch, the board asks first

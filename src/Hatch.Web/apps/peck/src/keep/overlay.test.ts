@@ -65,6 +65,17 @@ describe('closing and reopening', () => {
     expect(shown.closed.map((one) => one.title)).toEqual(['Three', 'One', 'Done long ago']);
   });
 
+  it('marks a todo closed on this phone as closed here, at the time of the change, and clears it when the todo reopens', () => {
+    const closed = laid(state('AAA-1', 'done'));
+
+    expect(closed.closed[0]).toMatchObject({ key: 'AAA-1', closedHere: true, closedAt: new Date(AT).toISOString() });
+    // One that was closed long ago is nobody's tick on this phone.
+    expect(closed.closed[1]).not.toHaveProperty('closedHere');
+
+    const reopened = laid(state('AAA-1', 'done'), state('AAA-1', 'open', { beforeKey: 'AAA-2' }));
+    expect(reopened.open.find((one) => one.key === 'AAA-1')).not.toHaveProperty('closedHere');
+  });
+
   it('steps the today line up past a todo that closes, and off the top where nothing is above', () => {
     expect(laid(state('AAA-2', 'done')).todayAfterKey).toBe('AAA-1');
     expect(laid(state('AAA-2', 'done'), state('AAA-1', 'done')).todayAfterKey).toBeNull();

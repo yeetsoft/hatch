@@ -1,4 +1,5 @@
 import type { ShownList, ShownTodo } from '../keep';
+import { doneToday } from './tick';
 
 /** A list split at the person's own line, for the screen that draws it in rank order. */
 export type ListShape = {
@@ -8,7 +9,9 @@ export type ListShape = {
   next: ShownTodo[];
   /** The open, placed todos above the line - `before.length`. */
   toGo: number;
-  /** The list's todos done since local midnight, whoever ticked them. A dropped todo does not count. */
+  /** The list's todos done since local midnight, whoever ticked them, newest first. A dropped todo is not among them. */
+  done: ShownTodo[];
+  /** `done.length`, for the masthead. */
   doneToday: number;
 };
 
@@ -25,8 +28,7 @@ export function shapeList(full: ShownList['full'], now: Date): ListShape {
   const before = at < 0 ? [] : placed.slice(0, at + 1);
   const next = at < 0 ? placed : placed.slice(at + 1);
 
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const doneToday = full.closed.filter((todo) => todo.state === 'done' && todo.closedAt !== null && Date.parse(todo.closedAt) >= midnight).length;
+  const done = doneToday(full, now);
 
-  return { before, next, toGo: before.length, doneToday };
+  return { before, next, toGo: before.length, done, doneToday: done.length };
 }

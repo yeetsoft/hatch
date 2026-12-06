@@ -609,16 +609,6 @@ body {
   border-color: transparent;
 }
 
-/* One link per kept list, until HA-3023 gives the home its own switcher. */
-.peck-home-lists {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 /* The list screen's own masthead: the list's name above the headline, and the
    counts below it. Text sits on the same orange as the plain masthead's. */
 .peck-list-masthead {
@@ -635,12 +625,122 @@ body {
 
 .peck-list-masthead-name {
   margin: 0;
-  overflow-wrap: anywhere;
   font-family: var(--mono-label);
   font-weight: 500;
   font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+/* The name is the button that opens the switcher. It shortens with an ellipsis
+   before anything wraps or spills past the people at its right. */
+.peck-list-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.peck-list-switcher:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.peck-list-switcher-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peck-list-switcher-chevron {
+  flex: none;
+}
+
+/* The list's people: the person's own first, the rest overlapping it. */
+.peck-list-people {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.peck-list-people .peck-avatar-button {
+  margin-inline: 0 -0.625rem;
+}
+
+.peck-list-person {
+  flex: none;
+}
+
+.peck-list-person + .peck-list-person {
+  margin-inline-start: -0.5rem;
+}
+
+.peck-list-people-more {
+  flex: none;
+  margin-inline-start: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.peck-switcher-lists {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.peck-switcher-row:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-switcher-row[aria-current='page'] {
+  font-weight: 700;
+}
+
+.peck-switcher-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-switcher-row-count {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.peck-switcher-row-tick {
+  flex: none;
+  width: 1rem;
+  text-align: center;
 }
 
 .peck-list-count {
@@ -650,6 +750,8 @@ body {
 
 .peck-list-page {
   padding-top: 1rem;
+  /* Room for the Undo bar under the last row. */
+  padding-bottom: 6rem;
 }
 
 .peck-list-notice {
@@ -710,10 +812,162 @@ body {
   border-bottom: 1px solid var(--rule);
 }
 
+/* The egg as a checkbox: the button is the tap area, 44px square, with the egg
+   in its middle. The margins give back all but the egg's own 12px, so the row
+   is no taller or wider than when the egg was only a drawing; the rest of the
+   area hangs over the page's own margin and the air between rows. */
+.peck-tick {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.75rem -1rem;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.peck-tick:focus-visible,
+.peck-fold-button:focus-visible,
+.peck-undo-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .peck-row-egg {
   flex: none;
-  margin-top: 0.2rem;
   color: var(--muted);
+}
+
+/* Done is said by the filled egg, and by the title struck through as well: never by this colour alone. */
+.peck-row-egg--done {
+  color: var(--accent-text);
+}
+
+.peck-row-title--done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* A row that arrives fades in. Nothing here moves for a person who asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .peck-row {
+    animation: peck-row-in 150ms ease-out;
+  }
+}
+
+@keyframes peck-row-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A heading that is a button, closing the list: shut, it shows its count. */
+.peck-fold {
+  margin: 0 0 1.5rem;
+}
+
+.peck-fold-head {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.peck-fold-button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-align: start;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.peck-fold-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-fold-body {
+  padding-top: 1rem;
+}
+
+.peck-fold-body[hidden] {
+  display: none;
+}
+
+/* What follows a tick for a few seconds, fixed at the foot above the safe area.
+   Empty between offers, so it takes no room and catches no tap. */
+.peck-undo-region {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+.peck-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 40rem;
+  margin-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.375rem 0.375rem 0.375rem 1rem;
+  background: var(--ink);
+  color: var(--background);
+  border-radius: 0.875rem;
+  pointer-events: auto;
+}
+
+.peck-undo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.peck-undo-button {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-radius: 0.625rem;
+  box-shadow: inset 0 0 0 2px currentColor;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-undo-button:focus-visible {
+  outline-color: var(--accent);
 }
 
 .peck-row-body {
@@ -779,6 +1033,165 @@ body {
   color: var(--accent-text);
   font-weight: 600;
   font-size: 0.8125rem;
+}
+
+/* A button under the card's sentence, as in the screen of a person in no list. */
+.peck-card .peck-button {
+  margin-top: 0.75rem;
+  min-height: 2.75rem;
+}
+
+/* The list's other people: a thumb-sized button around their avatars, or around a dashed "+" where the owner is alone.
+   It touches the person's own avatar as the avatars did, and opens the sheet of who is in the list. */
+.peck-list-others {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-block: -0.375rem;
+  padding: 0 0.5rem 0 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 1rem;
+  cursor: pointer;
+}
+
+.peck-list-others:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 0;
+}
+
+.peck-list-others--add {
+  justify-content: center;
+  padding: 0;
+}
+
+.peck-list-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px dashed var(--ink);
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+/* A form in a sheet: a label over its field, what Hatch said under the field it is about. */
+.peck-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.peck-field {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.peck-field-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: inherit;
+  /* Sixteen pixels, so a phone's browser does not zoom the page in to type. */
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.peck-input::placeholder {
+  color: var(--muted);
+}
+
+.peck-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-input[aria-invalid='true'] {
+  border-color: var(--accent-text);
+}
+
+.peck-input--key {
+  font-family: var(--mono-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-sheet .peck-field-error,
+.peck-sheet .peck-field-note {
+  margin: -0.5rem 0 1rem;
+}
+
+.peck-sheet .peck-field-error {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.peck-sheet .peck-field-note {
+  color: var(--muted);
+}
+
+/* The list's people: a row each, with the owner marked and, for the owner, a Remove on the others. */
+.peck-people-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-people-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-people-row .peck-avatar-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-people-role {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.peck-sheet .peck-people-button {
+  flex: none;
+  padding: 0.25rem 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.peck-sheet .peck-people-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.peck-people-add {
+  margin-top: 1.25rem;
 }
 
 /* The row itself is the link now (HA-3028): the body keeps its own layout, and
@@ -1051,4 +1464,9 @@ body {
 .peck-comment-send:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* After the list's people, the button sits beside them rather than taking half of the free space. */
+.peck-list-people + .peck-focus-button {
+  margin-inline-start: 0.75rem;
 }

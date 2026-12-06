@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useBusy } from '../lib/useBusy';
+import { focusablesIn, wrapTab } from '../lib/wrapTab';
 
 export interface SheetProps {
   title: string;
@@ -10,7 +11,7 @@ export interface SheetProps {
 
 /**
  * A sheet that rises over the screen to say more. A native `<dialog>`, so the
- * page behind is inert, focus stays inside and Escape closes it. An open sheet
+ * page behind is inert, focus stays inside (Tab wraps at both ends) and Escape closes it. An open sheet
  * counts as in use, so a new version of Peck waits (HA-3054).
  */
 export function Sheet({ title, onClose, children }: SheetProps) {
@@ -42,6 +43,16 @@ export function Sheet({ title, onClose, children }: SheetProps) {
       ref={dialogRef}
       className="peck-sheet"
       aria-labelledby={titleId}
+      // The page behind is inert, but the last control still hands the focus to the browser: wrap it.
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || event.defaultPrevented) return;
+        const dialog = event.currentTarget;
+        const to = wrapTab(focusablesIn(dialog), document.activeElement, event.shiftKey);
+        if (to) {
+          event.preventDefault();
+          (to as HTMLElement).focus();
+        }
+      }}
       // The padding is on what is inside, so a tap on the dialog itself is a tap on the backdrop.
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();

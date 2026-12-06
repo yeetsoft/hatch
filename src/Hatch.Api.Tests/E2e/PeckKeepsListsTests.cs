@@ -3,6 +3,7 @@ using Hatch.Api.Tests.Hatch;
 using Microsoft.Playwright;
 using System.Text.Json;
 using Xunit.Abstractions;
+using Peck = Hatch.Api.Tests.E2e.PeckSendsQueueTests;
 
 namespace Hatch.Api.Tests.E2e;
 
@@ -139,7 +140,7 @@ public class PeckKeepsListsTests(ITestOutputHelper output)
             // No signal at all: Peck is closed and opened again, and still has every list.
             await deadline.BoundAsync("going offline", () => harness.Page!.Context.SetOfflineAsync(true));
             await deadline.BoundAsync("reloading with no signal", () => harness.Page!.ReloadAsync());
-            await harness.WaitForVisibleAsync(deadline, Heading);
+            await harness.WaitForVisibleAsync(deadline, Peck.ListHeading);
 
             var offline = await harness.EvaluateAsync<JsonElement>(deadline, "reading what is kept, offline", ReadKeptScript);
             output.WriteLine($"kept offline: {offline}");

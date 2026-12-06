@@ -1,21 +1,38 @@
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's
 // component styles with it.
 import { PECK_MARK_EGG, PECK_MARK_VIEWBOX } from '@hatch/ui/peckMark';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { ShownTodo } from '../keep';
 import { ageWords } from '../lib/ageWords';
+import { formatTime } from '../lib/formatTime';
 import { isPlainClick } from '../lib/plainClick';
 import { todoPath } from '../lib/route';
+import { closedBy } from '../lib/tick';
 import { go, rememberScroll } from '../lib/useRoute';
 import { Avatar } from './Avatar';
+import { PeckMark } from './PeckMark';
 import { SourceMark } from './SourceMark';
 
-/** The egg with nothing ticked on it yet: the row's own bullet. A drawing, not yet a control (HA-3024). */
+/** The egg with nothing ticked on it yet: the row's own bullet, inside the checkbox. */
 function EmptyEgg() {
   return (
     <svg className="peck-row-egg" viewBox={PECK_MARK_VIEWBOX} width={12} height={14.4} aria-hidden="true" focusable="false">
       <path d={PECK_MARK_EGG} fill="none" stroke="currentColor" strokeWidth={1.6} />
     </svg>
+  );
+}
+
+/**
+ * A todo's egg as a checkbox: empty to tick it off, the filled egg of Peck's
+ * own mark where it is done. The button is the tap area, never smaller than
+ * 44px square; the egg sits in its middle. Done is said by the checkbox and by
+ * the struck-through title beside it, never by colour alone.
+ */
+function Tick({ title, done, onToggle }: { title: string; done: boolean; onToggle?: () => void }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={done} aria-label={`Done: ${title}`} className="peck-tick" onClick={onToggle}>
+      {done ? <PeckMark className="peck-row-egg peck-row-egg--done" size={14.4} /> : <EmptyEgg />}
+    </button>
   );
 }
 
@@ -28,14 +45,45 @@ function CommentsMark() {
   );
 }
 
+/** The body of a row: a link to the todo's page, which a plain click opens without a page load and a modified one leaves to the browser. */
+function RowLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      className="peck-row-body peck-row-link"
+      href={href}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (!isPlainClick(event)) return;
+        event.preventDefault();
+        rememberScroll(window.scrollY);
+        go(href);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 /**
  * One placed todo in the list, in the order `components/ListScreen.tsx` reads
- * them: the empty egg, the title, who asked, where it came from, how old it
- * is, how many comments it has, and whose it is when it is not the owner's.
- * The whole row is a link to the todo's own page (HA-3028); a modified click
- * is left to the browser, so the row can still be opened in a new tab or copied.
+ * them: the egg to tick it off, the title, who asked, where it came from, how
+ * old it is, how many comments it has, and whose it is when it is not the
+ * owner's. `onTick` is asked for with the todo's key. The rest of the row is a
+ * link to the todo's own page (HA-3028); a modified click is left to the
+ * browser, so the row can still be opened in a new tab or copied.
  */
-export function TodoRow({ todo, now, ownerName, listKey }: { todo: ShownTodo; now: Date; ownerName?: string; listKey: string }) {
+export function TodoRow({
+  todo,
+  now,
+  ownerName,
+  listKey,
+  onTick,
+}: {
+  todo: ShownTodo;
+  now: Date;
+  ownerName?: string;
+  listKey: string;
+  onTick?: (key: string) => void;
+}) {
   const asker = todo.askedBy?.name;
   const holder = todo.assignee?.name;
   const hasIt = holder && holder !== ownerName;
@@ -43,17 +91,8 @@ export function TodoRow({ todo, now, ownerName, listKey }: { todo: ShownTodo; no
 
   return (
     <li className="peck-row">
-      <EmptyEgg />
-      <a
-        className="peck-row-body peck-row-link"
-        href={href}
-        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-          if (!isPlainClick(event)) return;
-          event.preventDefault();
-          rememberScroll(window.scrollY);
-          go(href);
-        }}
-      >
+      <Tick title={todo.title} done={false} onToggle={onTick && (() => onTick(todo.key))} />
+      <RowLink href={href}>
         <p className="peck-row-title">{todo.title}</p>
         <div className="peck-row-meta">
           {asker && (
@@ -71,7 +110,47 @@ export function TodoRow({ todo, now, ownerName, listKey }: { todo: ShownTodo; no
           )}
         </div>
         {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
-      </a>
+      </RowLink>
+    </li>
+  );
+}
+
+/**
+ * One todo done today: the filled egg, which takes the tick back, the title
+ * struck through, who asked, the time it was done, and who ticked it where it
+ * was somebody other than the owner. `onReopen` is asked for with the key. The
+ * rest of the row is a link to the todo's page, as a `TodoRow`'s is.
+ */
+export function DoneRow({
+  todo,
+  ownerName,
+  listKey,
+  onReopen,
+}: {
+  todo: ShownTodo;
+  ownerName?: string;
+  listKey: string;
+  onReopen?: (key: string) => void;
+}) {
+  const asker = todo.askedBy?.name;
+  const ticker = closedBy(todo, ownerName);
+  const at = todo.closedAt === null ? null : Date.parse(todo.closedAt);
+
+  return (
+    <li className="peck-row peck-row--done">
+      <Tick title={todo.title} done onToggle={onReopen && (() => onReopen(todo.key))} />
+      <RowLink href={todoPath(listKey, todo.key)}>
+        <p className="peck-row-title peck-row-title--done">{todo.title}</p>
+        <div className="peck-row-meta">
+          {asker && (
+            <span className="peck-row-asker">
+              <Avatar name={asker} showName small />
+            </span>
+          )}
+          {at !== null && !Number.isNaN(at) && <span className="peck-row-age peck-count">{formatTime(at)}</span>}
+        </div>
+        {ticker && <p className="peck-row-has-it">{ticker} ticked it</p>}
+      </RowLink>
     </li>
   );
 }
