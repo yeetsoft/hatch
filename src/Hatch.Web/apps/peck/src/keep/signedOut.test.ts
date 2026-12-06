@@ -255,6 +255,7 @@ describe('somebody else signed in', () => {
     const db = await openKeepDb(world.factory);
     await db.settle(() => ({
       deleteSeqs: [],
+      deleteAsideIds: [],
       lists: [],
       changes: [],
       aside: [

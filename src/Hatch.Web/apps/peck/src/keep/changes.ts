@@ -1,8 +1,8 @@
 /**
  * Every kind of change Peck can make, with the shape of each. They are the ones
  * `POST /api/todos/changes` takes, as `api-reference.md#a-queue-of-changes`
- * describes them: Peck has no words of its own for a change. `pick`, the answer
- * to a clash, comes with sending.
+ * describes them: Peck has no words of its own for a change. `pick` is the
+ * answer to a clash, and names the held change by its id, never a todo.
  *
  * A todo is named by its key, or, for one made on this phone, by the id of the
  * `make` that made it. A key never parses as a UUID, so one field serves.
@@ -47,6 +47,10 @@ export type MakeFields = {
 
 type State = TodoFull['state'];
 
+/** The fields a clash can hold back, as `api-reference.md#picking-a-side` names them. */
+export const CLASH_FIELDS = ['title', 'description', 'specification', 'dueAt', 'askedBy', 'source', 'state'] as const;
+export type ClashField = (typeof CLASH_FIELDS)[number];
+
 /** What every kind carries but those that say what a field held. */
 type Plain =
   | { kind: 'make'; list: string; fields: MakeFields }
@@ -54,7 +58,9 @@ type Plain =
   | { kind: 'comment'; todo: string; body: string }
   /** `after` empty puts the line at the top, so nothing is today. */
   | { kind: 'today'; list: string; after: string }
-  | { kind: 'file'; todo: string; project: string; type: string };
+  | { kind: 'file'; todo: string; project: string; type: string }
+  /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
+  | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' };
 
 /** What a caller hands to `keep.change`. Peck fills in what each field held. */
 export type ChangeInput =
@@ -106,12 +112,12 @@ function neighboursOf(change: QueuedChange): string[] {
 /** Whether `change` names `id` as the todo it is about, or, for a `today`, as the line it follows. Never as a neighbour. */
 export function namesAsOwn(change: QueuedChange, id: string): boolean {
   if (change.kind === 'today') return change.after === id;
-  return change.kind !== 'make' && change.todo === id;
+  return change.kind !== 'make' && change.kind !== 'pick' && change.todo === id;
 }
 
 /** Every id `change` names, as the todo it is about or as a neighbour, for rewriting a made id to its key. */
 export function idsNamed(change: QueuedChange): string[] {
-  const own = change.kind === 'make' ? [] : change.kind === 'today' ? [change.after] : [change.todo];
+  const own = change.kind === 'make' || change.kind === 'pick' ? [] : change.kind === 'today' ? [change.after] : [change.todo];
   return [...own.filter((id): id is string => id !== undefined && id !== ''), ...neighboursOf(change)];
 }
 
@@ -135,6 +141,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
         beforeKey: change.beforeKey === from ? to : change.beforeKey,
       };
     case 'make':
+    case 'pick':
       return change;
     default:
       return { ...change, todo: change.todo === from ? to : change.todo };
@@ -147,13 +154,16 @@ export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopen
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
 
-/** The todo a change is about; null for a `today`, which is about a list's line. */
+/** The todo a change is about; null for a `today`, which is about a list's line, and for a `pick`, which is about a held change. */
 export function todoOf(change: QueuedChange): string | null {
   if (change.kind === 'make') return change.id;
-  return change.kind === 'today' ? null : change.todo;
+  return change.kind === 'today' || change.kind === 'pick' ? null : change.todo;
 }
 
-export function whatOf(change: Exclude<QueuedChange, { kind: 'today' }>): What {
+/** A change that is about a todo: every kind but `today` and `pick`. */
+type OfATodo = Exclude<QueuedChange, { kind: 'today' | 'pick' }>;
+
+export function whatOf(change: OfATodo): What {
   switch (change.kind) {
     case 'make':
       return 'added';
@@ -171,7 +181,53 @@ export function whatOf(change: Exclude<QueuedChange, { kind: 'today' }>): What {
 }
 
 export function waitingFor(todo: string, changes: QueuedChange[]): Waiting {
-  const own = changes.filter((change) => todoOf(change) === todo) as Exclude<QueuedChange, { kind: 'today' }>[];
+  const own = changes.filter((change) => todoOf(change) === todo) as OfATodo[];
   const last = own.at(-1);
   return { count: own.length, latest: last ? { what: whatOf(last), at: last.madeAt } : null };
+}
+
+/** `fields` without `field`. */
+function withoutKey(fields: EditFields, field: ClashField): EditFields {
+  return Object.fromEntries(Object.entries(fields).filter(([name]) => name !== field)) as EditFields;
+}
+
+/**
+ * What choosing `theirs` for `field` of `todo` does to the queue: the person's
+ * own waiting changes to that field are no longer wanted. An `edit` loses the
+ * field, and goes whole where none is left; a `state` goes where the field is
+ * `state`. Nothing else moves. `changes` are the edits as rewritten, `removedSeqs`
+ * the ones that go.
+ */
+export function dropField(changes: readonly QueuedChange[], todo: string, field: ClashField): { changes: QueuedChange[]; removedSeqs: number[] } {
+  const rewritten: QueuedChange[] = [];
+  const removedSeqs: number[] = [];
+
+  for (const change of changes) {
+    if (!namesAsOwn(change, todo)) continue;
+
+    if (change.kind === 'state' && field === 'state') {
+      removedSeqs.push(change.seq);
+    } else if (change.kind === 'edit' && field in change.fields) {
+      const rest = withoutKey(change.fields, field);
+      if (Object.keys(rest).length === 0) removedSeqs.push(change.seq);
+      else rewritten.push({ ...change, fields: rest });
+    }
+  }
+
+  return { changes: rewritten, removedSeqs };
+}
+
+/**
+ * A set-aside clash with `field` taken out, once it has been answered: out of
+ * what Hatch held and out of the change. Null where nothing is left to answer,
+ * or for a `state`, which holds nothing else.
+ */
+export function withoutField(row: Aside, field: ClashField): Aside | null {
+  if (row.why.kind !== 'clash' || row.change.kind === 'state') return null;
+
+  const held = row.why.held.filter((one) => one.field !== field);
+  if (held.length === 0) return null;
+
+  const change: QueuedChange = row.change.kind === 'edit' ? { ...row.change, fields: withoutKey(row.change.fields, field) } : row.change;
+  return { ...row, change, why: { kind: 'clash', held } };
 }

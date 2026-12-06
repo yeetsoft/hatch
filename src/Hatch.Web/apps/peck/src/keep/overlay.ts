@@ -36,6 +36,9 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     return;
   }
 
+  // A pick writes what a held change held back: it is Hatch's to lay, and shows on the next look.
+  if (change.kind === 'pick') return;
+
   const todo = findTodo(shown, change.todo);
   if (!todo) return;
 

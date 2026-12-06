@@ -59,12 +59,27 @@ export type NewChange = QueuedChange extends infer C ? (C extends QueuedChange ?
  * leave the queue by their `seq`; `aside` is put whole, new or rewritten;
  * `lists` are the stored rows a written change touched, whole, with their
  * `mark` cleared; `changes` are waiting ones rewritten in place, by `seq`.
+ * `deleteAsideIds` are set-aside rows an answer has folded into a newer one.
  */
 export type Plan = {
   deleteSeqs: number[];
+  deleteAsideIds: string[];
   aside: Aside[];
   lists: KeptList[];
   changes: QueuedChange[];
+};
+
+/**
+ * What answering a set-aside row does, all in one transaction: the row goes, or
+ * is put back with some of its fields gone; `add` joins the end of the queue;
+ * waiting changes go by `seq` or are rewritten in place.
+ */
+export type Resolution = {
+  deleteAsideId?: string;
+  putAside?: Aside;
+  add?: NewChange;
+  deleteSeqs?: number[];
+  rewrite?: QueuedChange[];
 };
 
 export type KeepDb = {
@@ -89,6 +104,13 @@ export type KeepDb = {
    * nothing.
    */
   settle(build: (held: Held) => Plan): Promise<void>;
+  /**
+   * Answers a set-aside row. `build` is given what is held in the same
+   * transaction that writes, and answers `undefined` where the row is gone,
+   * another window having answered it: then nothing is written and this
+   * answers false.
+   */
+  resolvePick(build: (held: Held) => Resolution | undefined): Promise<boolean>;
   close(): void;
 };
 
@@ -136,6 +158,7 @@ function wrap(db: IDBDatabase): KeepDb {
     readHeld: () => readHeld(db),
     addChange: (make) => addChange(db, make),
     settle: (build) => settle(db, build),
+    resolvePick: (build) => resolvePick(db, build),
     close: () => db.close(),
   };
 }
@@ -239,11 +262,35 @@ function settle(db: IDBDatabase, build: (held: Held) => Plan): Promise<void> {
       const aside = transaction.objectStore('aside');
       const lists = transaction.objectStore('lists');
       for (const seq of plan.deleteSeqs) changes.delete(seq);
+      for (const id of plan.deleteAsideIds) aside.delete(id);
       for (const row of plan.aside) aside.put(row);
       for (const row of plan.lists) lists.put(row);
       for (const change of plan.changes) changes.put(change);
     });
     transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write was aborted'));
+  });
+}
+
+function resolvePick(db: IDBDatabase, build: (held: Held) => Resolution | undefined): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    // `strict`: a pick is on the phone's disk before the screen says it was kept.
+    const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
+    let wrote = false;
+    gather(transaction, (held) => {
+      const resolution = build(held);
+      if (!resolution) return;
+      wrote = true;
+      const changes = transaction.objectStore('changes');
+      const aside = transaction.objectStore('aside');
+      if (resolution.deleteAsideId !== undefined) aside.delete(resolution.deleteAsideId);
+      if (resolution.putAside) aside.put(resolution.putAside);
+      for (const seq of resolution.deleteSeqs ?? []) changes.delete(seq);
+      for (const change of resolution.rewrite ?? []) changes.put(change);
+      if (resolution.add) changes.add(resolution.add);
+    });
+    transaction.oncomplete = () => resolve(wrote);
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write was aborted'));
   });

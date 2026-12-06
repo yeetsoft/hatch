@@ -2,12 +2,13 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
-import { describeAside, describeChange, type Titles } from '../lib/describeChange';
+import { describeChange, type Titles } from '../lib/describeChange';
 import { formatTime } from '../lib/formatTime';
 import { takeOpening } from '../lib/opensOnStart';
 import { CLEAR, type Standing } from '../lib/standing';
 import { NO_DETAIL, sheetTitle, stateSentence, stripWords, type StripDetail } from '../lib/stripWords';
 import { useStanding } from '../lib/useStanding';
+import { ClashSheet } from './ClashSheet';
 import { Sheet } from './Sheet';
 
 /** Counts and times in the label face; everything else in the page's own. */
@@ -103,17 +104,6 @@ export function SendingBody({ standing, detail }: { standing: Extract<Standing, 
   );
 }
 
-/** A plain list of what Hatch held back; HA-3060 replaces it with the choosing. */
-export function NeedsYouBody({ detail }: { detail: StripDetail }) {
-  return (
-    <ul className="peck-sheet-lines">
-      {detail.aside.map((line, at) => (
-        <li key={at}>{counted(line)}</li>
-      ))}
-    </ul>
-  );
-}
-
 export function SheetBody({ standing, detail, onLater }: { standing: Standing; detail: StripDetail; onLater?: () => void }) {
   switch (standing.kind) {
     case 'clear':
@@ -125,13 +115,13 @@ export function SheetBody({ standing, detail, onLater }: { standing: Standing; d
     case 'sending':
       return <SendingBody standing={standing} detail={detail} />;
     case 'needs-you':
-      return <NeedsYouBody detail={detail} />;
+      return <ClashSheet />;
   }
 }
 
 /**
- * Reads what the open sheet says: the queue, the changes held back, the tickets
- * filed and when the copy is from. Read when the sheet opens and again when the
+ * Reads what the open sheet says: the queue, the tickets filed and when the copy
+ * is from. What needs the person is the clash sheet's own to read. Read when the sheet opens and again when the
  * standing moves under it; nothing is read while it is shut.
  */
 function useStripDetail(open: boolean, standing: Standing): StripDetail {
@@ -143,13 +133,12 @@ function useStripDetail(open: boolean, standing: Standing): StripDetail {
     let live = true;
     void (async () => {
       try {
-        const [changes, held, lists] = await Promise.all([keep.readChanges(), keep.readAside(), keep.shownLists()]);
+        const [changes, lists] = await Promise.all([keep.readChanges(), keep.shownLists()]);
         const titles: Titles = new Map(lists.flatMap((list) => [...list.full.open, ...list.full.closed].map((todo) => [todo.key, todo.title] as const)));
         const answered = lists.map((list) => list.answeredAt);
         if (!live) return;
         setDetail({
           queue: changes.map((change) => describeChange(change, titles)),
-          aside: held.map((one) => describeAside(one, titles)),
           filed: keep.sendState().filed,
           // The oldest, since a copy is only as new as its oldest list.
           copyTime: answered.length > 0 ? formatTime(Math.min(...answered)) : null,
@@ -192,7 +181,14 @@ export function StatusStrip() {
       </p>
       <Strip standing={standing} onOpen={() => setOpen(true)} />
       {showing && (
-        <Sheet title={sheetTitle(standing)} onClose={() => setOpen(false)}>
+        <Sheet
+          title={sheetTitle(standing)}
+          onClose={() => {
+            // A choice still inside its five seconds is not made: closing asks again.
+            keep.forgetDecision();
+            setOpen(false);
+          }}
+        >
           <SheetBody standing={standing} detail={detail} onLater={() => setOpen(false)} />
         </Sheet>
       )}

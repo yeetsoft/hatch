@@ -4,7 +4,7 @@
  * so `db.ts` can run it inside the transaction that writes its answer.
  */
 
-import { namesAsOwn, renamed, type Aside, type ChangeResult, type HeldField, type QueuedChange } from './changes';
+import { namesAsOwn, renamed, todoOf, withoutField, type Aside, type ChangeResult, type ClashField, type HeldField, type QueuedChange } from './changes';
 import type { Held, Plan } from './db';
 import { apply } from './overlay';
 import type { ListFull, Owner, ShownTodo, TodoFull } from './types';
@@ -27,6 +27,7 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
 
   const deleteSeqs = new Set<number>();
   const asidePuts = new Map<string, Aside>();
+  const deleteAsideIds = new Set<string>();
   const touchedLists = new Set<string>();
   const touchedQueue = new Set<number>();
 
@@ -70,6 +71,32 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
     }
   }
 
+  /**
+   * A newer clash on a field answers an older one on the same todo: the older
+   * question is no longer the person's to answer (HA-3060). Fields the older
+   * row holds that the newer does not stay as they were.
+   */
+  function foldEarlierClashes(todo: string, fields: ClashField[]) {
+    for (const [id, row] of [...aside]) {
+      if (row.why.kind !== 'clash' || todoOf(row.change) !== todo) continue;
+
+      let next: Aside | null = row;
+      for (const field of fields) {
+        if (next && next.why.kind === 'clash' && next.why.held.some((one) => one.field === field)) next = withoutField(next, field);
+      }
+      if (next === row) continue;
+
+      if (next) {
+        aside.set(id, next);
+        asidePuts.set(id, next);
+      } else {
+        aside.delete(id);
+        asidePuts.delete(id);
+        deleteAsideIds.add(id);
+      }
+    }
+  }
+
   for (const original of batch) {
     const current = queue.get(original.seq);
     // Already resolved, by a cascade from an earlier change in this walk refusing the make it named.
@@ -95,7 +122,10 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
       settled();
       const [applied, trimmed] = split(current, result.held ?? []);
       if (applied) write(listFor, applied, result, held.owner);
+      const todo = todoOf(current);
+      if (todo !== null) foldEarlierClashes(todo, (result.held ?? []).map((one) => one.field as ClashField));
       const row: Aside = { id: current.id, seq: current.seq, change: trimmed, why: { kind: 'clash', held: result.held ?? [] }, at: now };
+      aside.set(row.id, row);
       asidePuts.set(row.id, row);
       continue;
     }
@@ -109,6 +139,7 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
 
   return {
     deleteSeqs: [...deleteSeqs],
+    deleteAsideIds: [...deleteAsideIds],
     aside: [...asidePuts.values()],
     lists: [...touchedLists].map((key) => lists.get(key)!),
     changes: [...touchedQueue].map((seq) => queue.get(seq)!),
