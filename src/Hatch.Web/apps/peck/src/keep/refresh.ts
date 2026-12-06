@@ -1,6 +1,6 @@
 import type { Api } from './api';
 import type { Commit, KeepDb } from './db';
-import type { Failure, KeptList, ListFull, ListSummary } from './types';
+import type { Failure, HeardName, KeptList, ListFull, ListSummary } from './types';
 
 export type Outcome = { kind: 'committed' } | { kind: 'failed'; reason: Failure };
 
@@ -43,20 +43,49 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
       ),
     );
 
+    // The names each list has heard from, for every list whose whole copy is new, or whose copy never had them.
+    // Asked in parallel with no mark: the route has none to compare against.
+    const heards = await Promise.all(
+      answers.map((answer, index) => {
+        const summary = summaries[index];
+        const needed = answer.kind === 'ok' || (answer.kind === 'unchanged' && held.get(summary.key)?.heard === undefined);
+        return needed ? api.call<unknown>(`/api/lists/${encodeURIComponent(summary.key)}/heard`) : null;
+      }),
+    );
+
     const at = now().getTime();
     const changes: Commit = { put: [], touch: [], remove: [] };
 
     for (const [index, answer] of answers.entries()) {
       const summary = summaries[index];
+      const before = held.get(summary.key);
       if (answer.kind === 'failed') return fail(answer.reason);
       // Gone from this person since /lists was read: the next /lists settles it.
       if (answer.kind === 'missing') continue;
+
+      let heard: HeardName[] | undefined = before?.heard;
+      const asked = heards[index];
+      if (asked) {
+        if (asked.kind === 'failed') return fail(asked.reason);
+        if (asked.kind === 'ok') {
+          if (!isHeard(asked.body)) return fail('hatch-failing');
+          heard = asked.body;
+        } else if (asked.kind !== 'missing') return fail('hatch-failing');
+        // A 404 keeps the names the copy had.
+      }
+
       if (answer.kind === 'unchanged') {
-        if (held.has(summary.key)) changes.touch.push({ list: summary, answeredAt: at });
+        if (!before) continue;
+        if (asked && heard !== undefined) {
+          // `touch` cannot carry the names, so a copy that gains them is put whole.
+          changes.put.push({ ...before, myRole: summary.myRole, list: summary, answeredAt: at, heard });
+        } else {
+          changes.touch.push({ list: summary, answeredAt: at });
+        }
         continue;
       }
       if (!isFull(answer.body)) return fail('hatch-failing');
-      const madeKeys = prunedMadeKeys(held.get(summary.key)?.madeKeys, answer.body);
+      const madeKeys = prunedMadeKeys(before?.madeKeys, answer.body);
       changes.put.push({
         key: summary.key,
         myRole: summary.myRole,
@@ -65,6 +94,7 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
         list: summary,
         full: answer.body,
         ...(madeKeys && { madeKeys }),
+        ...(heard && { heard }),
       });
     }
 
@@ -100,6 +130,9 @@ function prunedMadeKeys(madeKeys: Record<string, string> | undefined, full: List
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+const isHeard = (value: unknown): value is HeardName[] =>
+  Array.isArray(value) && value.every((one) => isObject(one) && typeof one.name === 'string');
 
 const isSummary = (value: unknown): value is ListSummary =>
   isObject(value) && typeof value.key === 'string' && typeof value.myRole === 'string' && Array.isArray(value.members);

@@ -89,6 +89,14 @@ signal the queue sends it, and the todo takes its key when Hatch answers.
 The field is cleared and keeps its focus, so the next line can be typed
 straight away with the keyboard still up.
 
+Type `@`, `>` or `→` and the names the list has heard from sit above the
+line, most recent first, each with its colour. Letters after the mark narrow
+them, ignoring capitals and accents. Tap one and the whole name takes the
+place of that word, with the line keeping its focus. After `>` and `→` only
+the list's members are offered. A name is remembered from the first use: one
+typed on a todo is offered back from the next line on, even before the phone
+has signal to send it, and nothing asks whether to add it.
+
 A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
 sentence under the bar and the text stays, for you to shorten.

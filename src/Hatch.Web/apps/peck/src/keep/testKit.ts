@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { ChangeResult, HeldField } from './changes';
 import type { Session } from './signOut';
-import type { ListFull, ListSummary, TodoFull } from './types';
+import type { HeardName, ListFull, ListSummary, TodoFull } from './types';
 
 /** What the tests of `keep/` share: a Hatch that answers the way its routes do. Never bundled. */
 
@@ -75,6 +75,8 @@ export function createHatch() {
   const state = {
     lists: [] as ListSummary[],
     fulls: new Map<string, ListFull>(),
+    /** What `/heard` answers for a list; a list with none answers `404`, as an older Hatch does. */
+    heards: new Map<string, HeardName[]>(),
     me: { kind: 'person', name: 'Mary' } as unknown,
     broken: new Map<string, Answer>(),
     /** An answer for one call, named `METHOD /path`, as the routes that make a list or change its people are steered. */
@@ -144,6 +146,12 @@ export function createHatch() {
 
     if (path === '/api/me') return hatchSays(200, state.me);
     if (path === '/api/lists') return hatchSays(200, state.lists);
+
+    const heardOf = /^\/api\/lists\/([^/]+)\/heard$/.exec(path);
+    if (heardOf) {
+      const names = state.heards.get(heardOf[1]);
+      return names ? hatchSays(200, names) : hatchSays(404);
+    }
 
     const match = /^\/api\/lists\/([^/]+)\/full$/.exec(path);
     const held = match && state.fulls.get(match[1]);
