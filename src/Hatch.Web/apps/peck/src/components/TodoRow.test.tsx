@@ -145,6 +145,13 @@ describe('<TodoRow> ticket chip', () => {
     expect(markup.indexOf('peck-row-comments')).toBeLessThan(markup.indexOf('peck-chip'));
   });
 
+  it('draws no bar on a row, whatever the ticket carries: the chip is all it keeps', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [ticket({ place: 6, places: 8 })] })} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('peck-chip');
+    expect(markup).not.toContain('peck-ticket-bar');
+  });
+
   it('adds +N for the tickets after the first', () => {
     const markup = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [ticket(), ticket({ key: 'HA-13' }), ticket({ key: 'HA-14' })] })} now={now} listKey="FERN" />);
 

@@ -77,7 +77,7 @@ public class ListFullReadTests
         Assert.Equal(("Theo", (Guid?)null), (placedFull.AskedBy!.Name, placedFull.AskedBy.PersonId));
         Assert.Equal((ActorKind.Person, w.Joe.Id), (placedFull.Assignee!.Kind, placedFull.Assignee.Id));
         Assert.Equal("a note", Assert.Single(placedFull.Comments).Body);
-        Assert.Equal(new TodoTicketDto(filed.Key, filed.Title, "Doing", false, false), Assert.Single(placedFull.Tickets));
+        Assert.Equal(new TodoTicketDto(filed.Key, filed.Title, "Doing", false, false, 2, 3), Assert.Single(placedFull.Tickets));
 
         Assert.Equal([closedDropped.Key, closedDone.Key], dto.Closed.Select(c => c.Key).ToList());
 
@@ -230,9 +230,9 @@ public class ListFullReadTests
 
         var dto = Ok(await mary.Lists.GetListFull("TODO", default));
 
-        Assert.Equal([new TodoTicketDto(fromTicket.Key, "Filed into", "Doing", false, false)], Of(dto, one));
-        Assert.Equal([new TodoTicketDto(fromTodo.Key, "Filed from", "Doing", false, false)], Of(dto, two));
-        Assert.Equal([new TodoTicketDto(waited.Key, "Waited on", "Doing", false, true)], Of(dto, three));
+        Assert.Equal([new TodoTicketDto(fromTicket.Key, "Filed into", "Doing", false, false, 2, 3)], Of(dto, one));
+        Assert.Equal([new TodoTicketDto(fromTodo.Key, "Filed from", "Doing", false, false, 2, 3)], Of(dto, two));
+        Assert.Equal([new TodoTicketDto(waited.Key, "Waited on", "Doing", false, true, 2, 3)], Of(dto, three));
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public class ListFullReadTests
 
         var dto = Ok(await mary.Lists.GetListFull("TODO", default));
 
-        Assert.Equal([new TodoTicketDto(ticket.Key, "Both", "Doing", false, true)], Of(dto, todo));
+        Assert.Equal([new TodoTicketDto(ticket.Key, "Both", "Doing", false, true, 2, 3)], Of(dto, todo));
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public class ListFullReadTests
         var dto = Ok(await mary.Lists.GetListFull("TODO", default));
 
         Assert.Equal(
-            [new TodoTicketDto(visible.Key, "In sight", "Doing", false, true), new TodoTicketDto("", "", "", true, true)],
+            [new TodoTicketDto(visible.Key, "In sight", "Doing", false, true, 2, 3), new TodoTicketDto("", "", "", true, true)],
             Of(dto, todo));
 
         var body = System.Text.Json.JsonSerializer.Serialize(dto);
@@ -337,8 +337,108 @@ public class ListFullReadTests
         var closed = Assert.Single(Ok(await mary.Lists.GetListFull("TODO", default)).Closed);
 
         Assert.Equal(
-            [new TodoTicketDto(ticket.Key, "Follow up", "Doing", false, false), new TodoTicketDto(waited.Key, "Waited on", "Done", true, true)],
+            [new TodoTicketDto(ticket.Key, "Follow up", "Doing", false, false, 2, 3), new TodoTicketDto(waited.Key, "Waited on", "Done", true, true, 3, 3)],
             closed.Tickets);
+    }
+
+    [Fact]
+    public async Task ATicketsPlace_IsItsColumnAmongTheColumnsTheBoardDraws()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var first = await TicketAsync(w, mary, "First column", w.Inbox);
+        var middle = await TicketAsync(w, mary, "Middle column", w.Doing);
+        var finished = await TicketAsync(w, mary, "Terminal column", w.Done);
+        var shelved = await TicketAsync(w, mary, "Shelved", w.Parked);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        foreach (var ticket in new[] { first, middle, finished, shelved }) await WaitAsync(w, todo, ticket.Key);
+
+        var tickets = Of(Ok(await mary.Lists.GetListFull("TODO", default)), todo).ToDictionary(t => t.Key);
+
+        // The board draws Inbox, Doing and Done: the deferred column is not a step.
+        Assert.Equal((1, 3), (tickets[first.Key].Place, tickets[first.Key].Places));
+        Assert.Equal((2, 3), (tickets[middle.Key].Place, tickets[middle.Key].Places));
+        Assert.Equal((3, 3), (tickets[finished.Key].Place, tickets[finished.Key].Places));
+        Assert.Equal((0, 3), (tickets[shelved.Key].Place, tickets[shelved.Key].Places));
+    }
+
+    [Fact]
+    public async Task ATerminalColumnBeforeTheEndOfTheBoard_StillFillsEverySegment()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await w.AddStatusAsync("Archive", 40);
+
+        var finished = await TicketAsync(w, mary, "Shipped", w.Done);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        await WaitAsync(w, todo, finished.Key);
+
+        var ticket = Assert.Single(Of(Ok(await mary.Lists.GetListFull("TODO", default)), todo));
+        Assert.Equal((4, 4), (ticket.Place, ticket.Places));
+    }
+
+    [Fact]
+    public async Task ATicketOfABoardTheCallerCannotSee_HasNoPlace()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        var hidden = await AddHiddenTicketAsync(w, 1, "Secret wait", w.Doing);
+        await WaitAsync(w, todo, hidden.Key);
+        mary.Scope.Current = OnlyTheBoard(w);
+
+        var ticket = Assert.Single(Of(Ok(await mary.Lists.GetListFull("TODO", default)), todo));
+        Assert.Equal((0, 0), (ticket.Place, ticket.Places));
+    }
+
+    [Fact]
+    public async Task ChangingTheColumns_MovesTheMark_WithNoTicketEdited()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var ticket = await TicketAsync(w, mary, "Follow up", w.Doing);
+        var todo = await PlacedTodoAsync(mary, "Sweep");
+        await WaitAsync(w, todo, ticket.Key);
+
+        async Task<(string Mark, TodoTicketDto Ticket)> ReadAsync()
+        {
+            var dto = Ok(await mary.Lists.GetListFull("TODO", default));
+            return (dto.Mark, Assert.Single(Of(dto, todo)));
+        }
+
+        var start = await ReadAsync();
+        Assert.Equal((2, 3), (start.Ticket.Place, start.Ticket.Places));
+
+        // Reorder: Doing now comes before Inbox.
+        await w.EditStatusAsync(w.Doing.Id, s => s.SortOrder = 5);
+        await w.EditStatusAsync(w.Inbox.Id, s => s.SortOrder = 15);
+        var reordered = await ReadAsync();
+        Assert.Equal((1, 3), (reordered.Ticket.Place, reordered.Ticket.Places));
+        Assert.NotEqual(start.Mark, reordered.Mark);
+
+        // Add a column in front of it.
+        await w.AddStatusAsync("Triage", 1);
+        var added = await ReadAsync();
+        Assert.Equal((2, 4), (added.Ticket.Place, added.Ticket.Places));
+        Assert.NotEqual(reordered.Mark, added.Mark);
+
+        // Flag a column deferred.
+        await w.EditStatusAsync(w.Inbox.Id, s => s.IsDeferred = true);
+        var deferred = await ReadAsync();
+        Assert.Equal((2, 3), (deferred.Ticket.Place, deferred.Ticket.Places));
+        Assert.NotEqual(added.Mark, deferred.Mark);
+
+        // Remove one.
+        await w.RemoveStatusAsync(w.Parked.Id);
+        var removedParked = await ReadAsync();
+        Assert.Equal(deferred.Mark, removedParked.Mark);
+        await w.RemoveStatusAsync(w.Done.Id);
+        var removed = await ReadAsync();
+        Assert.Equal((2, 2), (removed.Ticket.Place, removed.Ticket.Places));
+        Assert.NotEqual(deferred.Mark, removed.Mark);
     }
 
     [Fact]

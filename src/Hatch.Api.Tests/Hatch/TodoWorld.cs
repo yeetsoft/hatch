@@ -295,6 +295,16 @@ internal sealed class TodoWorld
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Adds a column at <paramref name="sortOrder"/>, as an operator does on the Statuses page.</summary>
+    public async Task<EfHatchStatus> AddStatusAsync(string name, int sortOrder, bool deferred = false)
+    {
+        await using var db = new HatchContext(Options);
+        var status = new EfHatchStatus { Name = name, SortOrder = sortOrder, IsDeferred = deferred };
+        db.Statuses.Add(status);
+        await db.SaveChangesAsync();
+        return status;
+    }
+
     public async Task RemoveStatusAsync(int id)
     {
         await using var db = new HatchContext(Options);
