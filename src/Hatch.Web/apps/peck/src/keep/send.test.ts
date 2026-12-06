@@ -122,6 +122,17 @@ describe('a plain send', () => {
     expect(await keepDb.readChanges()).toEqual([]);
   });
 
+  it('sends a wait as the todo and the ticket, without what the screen showed', async () => {
+    const { hatch, send, keepDb } = await setup();
+    await withList(keepDb);
+    const change = await queue(keepDb, { kind: 'wait', todo: 'AAA-1', ticket: 'HA-9', shown: { title: 'Mend the gate', column: 'To Do' } });
+
+    await send.kick();
+
+    expect(hatch.changes.posts).toEqual([[{ id: change.id, kind: 'wait', todo: 'AAA-1', ticket: 'HA-9', happenedAt: new Date(AT).toISOString() }]]);
+    expect(JSON.stringify(hatch.changes.posts)).not.toContain('shown');
+  });
+
   it('is nothing to send on an empty queue, and does not refresh', async () => {
     const { send, refresh } = await setup();
 

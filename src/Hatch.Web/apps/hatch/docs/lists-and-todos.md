@@ -257,6 +257,10 @@ board issue never has one.
   it between one or two usable neighbours places it.
 - **The trail.** Entering or leaving the inbox writes one `inbox_changed` event on the todo, with
   `{ from, to }`, each a time or null. Re-ranking a placed todo writes none.
+- **Splitting a todo mirrors it.** `POST /api/lists/{key}/todos`'s `splitFromKey` ([splitting a
+  todo](api-reference#splitting-a-todo)) puts the second todo right after the first in the rank -
+  placed if the first is placed, in the inbox if the first is - and writes no `inbox_changed` event
+  of its own.
 
 Both routes answer the `IssueDto`, and are a member's alone, as the state route is.
 
