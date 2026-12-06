@@ -256,7 +256,9 @@ public class TodosController(
 
         todo.UpdatedAt = now;
 
-        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        // Sent through the queue (POST /api/todos/changes) the whole batch is already in one transaction,
+        // and a second cannot be opened on its connection: join it, and let its owner commit.
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await db.SaveChangesAsync(ct);
 
         // The note's comment has an id only after the save above; the giver is
