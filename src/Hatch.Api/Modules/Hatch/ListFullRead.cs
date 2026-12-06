@@ -165,7 +165,7 @@ public static class ListFullRead
                 ? IssueKey.Format(list.Key, found.Number)
                 : null;
 
-        var mark = ComputeMark(members, anchor, every.Select(e => e.Row), linkedTickets, comments.Select(c => c.Id), events.Select(e => e.Id));
+        var mark = ComputeMark(members, anchor, open.Select(o => o.Id), every.Select(e => e.Row), linkedTickets, comments.Select(c => c.Id), events.Select(e => e.Id));
 
         return new ListFullDto(list.Key, list.Name, members, todayAfterKey, openDtos, closedDtos, askedByNames, mark, now);
     }
@@ -178,19 +178,22 @@ public static class ListFullRead
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
-    /// the caller's own today-line anchor, every todo in <see cref="ListFullDto.Open"/> or
+    /// the caller's own today-line anchor, the order the open todos stand in, every todo in <see cref="ListFullDto.Open"/> or
     /// <see cref="ListFullDto.Closed"/>, every linked ticket, every comment id and every event id.
     /// Nothing here is read a second time for it, and nothing outside this set can change the
     /// answer: a todo ageing past <see cref="ClosedWindowDays"/> is already gone from
     /// <paramref name="todos"/> by the time this runs, so it moves the mark on its own.
     /// </summary>
     private static string ComputeMark(
-        IReadOnlyList<ProjectMemberDto> members, long? anchor, IEnumerable<Row> todos,
+        IReadOnlyList<ProjectMemberDto> members, long? anchor, IEnumerable<long> openOrder, IEnumerable<Row> todos,
         IReadOnlyDictionary<long, LinkedTicket> linkedTickets, IEnumerable<long> commentIds, IEnumerable<long> eventIds)
     {
         var text = new StringBuilder();
         text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}"));
         text.Append('\n').Append(anchor?.ToString() ?? "none");
+        // A re-rank touches no todo's UpdatedAt, so the order the open todos stand in is part of the mark: without it a
+        // dragged todo would be answered 304 and the phone would keep the order from before the drag.
+        text.Append('\n').AppendJoin(',', openOrder);
         text.Append('\n').AppendJoin(',', todos.OrderBy(t => t.Id).Select(t => $"{t.Id}|{t.UpdatedAt.UtcTicks}"));
         text.Append('\n').AppendJoin(',', linkedTickets.OrderBy(t => t.Key).Select(t => $"{t.Key}|{t.Value.UpdatedAt.UtcTicks}"));
         text.Append('\n').AppendJoin(',', commentIds.Order());

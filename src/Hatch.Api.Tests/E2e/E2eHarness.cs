@@ -382,6 +382,21 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         deadline.BoundAsync("opening a CDP session", () => context!.NewCDPSessionAsync(page!));
 
     /// <summary>
+    /// One touch event on a <see cref="NewCdpSessionAsync"/> session: <c>touchStart</c>,
+    /// <c>touchMove</c> or <c>touchEnd</c> at a point of the page, for the one finger
+    /// (id 1). Playwright's mouse cannot press and hold, so a case that lifts
+    /// something by a long press sends these.
+    /// </summary>
+    public static Task TouchAsync(Deadline deadline, ICDPSession cdp, string type, (double X, double Y) at) =>
+        deadline.BoundAsync($"sending {type}", () => cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = type,
+            ["touchPoints"] = type == "touchEnd"
+                ? Array.Empty<object>()
+                : new object[] { new Dictionary<string, object> { ["x"] = at.X, ["y"] = at.Y, ["id"] = 1 } },
+        }));
+
+    /// <summary>
     /// Runs <paramref name="script"/> in the page against the first element matching
     /// <paramref name="selector"/> - found by Playwright's own selector engine, which
     /// knows <c>:has()</c> and <c>:text-is()</c> where a page script's own

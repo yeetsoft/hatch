@@ -59,7 +59,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             Assert.True(destination.Y < viewport, $"the anchor card's centre ({destination.Y}) is below the {viewport}px screen: the case needs it in view.");
             var scrollBefore = await ScrollAsync(page);
 
-            await TouchAsync(deadline, cdp, "touchStart", from);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             await Task.Delay(HoldMs);
 
             var preview = page.Locator(".hatch-card-preview");
@@ -79,7 +79,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             for (var i = 1; i <= steps; i++)
             {
                 var finger = (X: from.X + (destination.X - from.X) * i / steps, Y: from.Y + (destination.Y - from.Y) * i / steps);
-                await TouchAsync(deadline, cdp, "touchMove", finger);
+                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", finger);
                 await Task.Delay(40);
                 var now = Centre((await preview.BoundingBoxAsync())!);
                 Assert.InRange(Math.Abs(now.X - lifted.X - (finger.X - from.X)), 0, FollowTolerancePx);
@@ -89,7 +89,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             // dnd-kit names what is under the finger a frame after it arrives; a person's finger rests longer than a driver's.
             await Task.Delay(400);
             await harness.ScreenshotAsync(deadline, "2-over-column");
-            await TouchAsync(deadline, cdp, "touchEnd", destination);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", destination);
             await Task.Delay(1500);
             await harness.ScreenshotAsync(deadline, "3-dropped");
 
@@ -111,21 +111,21 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             var scrollBefore = await ScrollAsync(page);
             var height = await page.EvaluateAsync<double>("() => window.innerHeight");
 
-            await TouchAsync(deadline, cdp, "touchStart", from);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             await Task.Delay(HoldMs);
             await deadline.BoundAsync("waiting for the card to lift", () => page.Locator(".hatch-card-preview").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
 
             var edge = (X: from.X, Y: height - 12);
             for (var i = 1; i <= 6; i++)
             {
-                await TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y + (edge.Y - from.Y) * i / 6));
+                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y + (edge.Y - from.Y) * i / 6));
                 await Task.Delay(40);
             }
 
             await Task.Delay(1500);
             var scrolled = await ScrollAsync(page);
             await harness.ScreenshotAsync(deadline, "4-at-the-edge");
-            await TouchAsync(deadline, cdp, "touchEnd", edge);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", edge);
 
             Assert.True(scrolled > scrollBefore, $"the board did not scroll under a card held at the bottom edge ({scrollBefore} -> {scrolled}).");
         });
@@ -139,24 +139,24 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             // A swipe across the cards: the browser takes it, and nothing lifts.
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
             var from = Centre((await card.BoundingBoxAsync())!);
-            await TouchAsync(deadline, cdp, "touchStart", from);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             for (var i = 1; i <= 5; i++)
             {
-                await TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 8 * i));
+                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 8 * i));
                 await Task.Delay(20);
             }
 
             await Task.Delay(HoldMs);
             Assert.Equal(0, await page.Locator(".hatch-card-preview").CountAsync());
-            await TouchAsync(deadline, cdp, "touchEnd", (from.X, from.Y - 40));
+            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", (from.X, from.Y - 40));
             await Task.Delay(300);
             Assert.DoesNotContain("/issues/", page.Url);
 
             // A quick tap opens the issue.
             from = Centre((await card.BoundingBoxAsync())!);
-            await TouchAsync(deadline, cdp, "touchStart", from);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             await Task.Delay(50);
-            await TouchAsync(deadline, cdp, "touchEnd", from);
+            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", from);
             await deadline.BoundAsync("waiting for the issue page", () => page.WaitForURLAsync("**/issues/**"));
             await harness.ScreenshotAsync(deadline, "5-tapped");
         });
@@ -211,15 +211,6 @@ public class BoardTouchDragTests(ITestOutputHelper output)
     private static Task<double> ScrollAsync(IPage page) =>
         page.EvaluateAsync<double>(
             "() => window.scrollY + [...document.querySelectorAll('*')].reduce((n, el) => n + (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY) ? el.scrollTop : 0), 0)");
-
-    private static Task TouchAsync(Deadline deadline, ICDPSession cdp, string type, (double X, double Y) at) =>
-        deadline.BoundAsync($"sending {type}", () => cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
-        {
-            ["type"] = type,
-            ["touchPoints"] = type == "touchEnd"
-                ? Array.Empty<object>()
-                : new object[] { new Dictionary<string, object> { ["x"] = at.X, ["y"] = at.Y, ["id"] = 1 } },
-        }));
 
     private static async Task<BoardDto> BoardAsync(HttpClient http) =>
         (await http.GetFromJsonAsync<BoardDto>("/api/board", Web))!;
