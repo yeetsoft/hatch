@@ -125,6 +125,8 @@ export function createSend(deps: SendDeps) {
 
     const results: ChangeResult[] = [];
     for (const change of batch) {
+      // A halt may land between two resends: the rest are not posted.
+      if (halted) return { kind: 'failed' };
       const sub = await sendBatch([change]);
       if (sub.kind !== 'results') return sub;
       results.push(...sub.results);
