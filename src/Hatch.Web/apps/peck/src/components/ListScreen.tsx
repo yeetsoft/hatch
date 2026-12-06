@@ -5,7 +5,10 @@ import { shapeList, type ListShape } from '../lib/listShape';
 import { reopenChanges, tickChanges } from '../lib/tick';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
+import { useShownLists } from '../lib/useShownLists';
 import { Fold } from './Fold';
+import { ListPeople } from './ListPeople';
+import { ListSwitcher } from './ListSwitcher';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
 import { DoneRow, TodoRow } from './TodoRow';
@@ -106,15 +109,17 @@ export function ListBody({
 type Offer = { id: number; key: string; title: string; undo: ChangeInput[] };
 
 /**
- * `/peck/lists/{key}`: the egg mark, the list's name, "Today", how today
- * stands, and every placed open todo in rank order, split at the person's own
- * line, with what was done today folded under them. Ticking a todo's egg marks
- * it done and offers Undo for a few seconds; a filled egg in the fold takes a
- * tick back. Drawn the same with no signal, from whatever `keep` has kept; the
+ * `/peck/lists/{key}`: the egg mark, the list’s name as the switcher between
+ * lists, the list’s people, "Today", how today stands, and every placed open
+ * todo in rank order, split at the person’s own line, with what was done today
+ * folded under them. Ticking a todo’s egg marks it done and offers Undo for a
+ * few seconds; a filled egg in the fold takes a tick back. Drawn the same with
+ * no signal, from whatever `keep` has kept; the
  * strip from `StatusStrip` sits under the masthead whichever it is.
  */
 export function ListScreen({ listKey }: { listKey: string }) {
   const state = useShownList(listKey);
+  const all = useShownLists();
   const now = useNow();
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -131,6 +136,14 @@ export function ListScreen({ listKey }: { listKey: string }) {
       live = false;
     };
   }, []);
+
+  const found = state.kind === 'found' ? state.list.full : null;
+  const foundKey = found ? found.key : null;
+
+  // The list opened last is the list `/peck/` opens next, whether it was reached by the switcher or a link.
+  useEffect(() => {
+    if (foundKey !== null) void keep.setLastList(foundKey).catch(() => undefined);
+  }, [foundKey]);
 
   // The offer lasts a few seconds, and the next tick starts them again.
   useEffect(() => {
@@ -151,8 +164,6 @@ export function ListScreen({ listKey }: { listKey: string }) {
       making.current.delete(key);
     }
   }
-
-  const found = state.kind === 'found' ? state.list.full : null;
 
   function tick(key: string) {
     if (!found || making.current.has(key)) return;
@@ -183,10 +194,20 @@ export function ListScreen({ listKey }: { listKey: string }) {
       <header className="peck-masthead peck-list-masthead">
         <PeckMark className="peck-mark" size={28} />
         <div className="peck-list-masthead-text">
-          <p className="peck-list-masthead-name">{found ? found.name : ''}</p>
+          {state.kind === 'loading' ? (
+            <p className="peck-list-masthead-name" />
+          ) : (
+            <ListSwitcher
+              name={state.kind === 'found' ? state.list.full.name : 'Lists'}
+              currentKey={listKey}
+              lists={all.ready ? all.lists : []}
+              now={now}
+            />
+          )}
           <h1>Today</h1>
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
         </div>
+        {state.kind === 'found' && <ListPeople members={state.list.full.members} ownerName={ownerName} />}
       </header>
       <StatusStrip />
       <main className="peck-page peck-list-page">
