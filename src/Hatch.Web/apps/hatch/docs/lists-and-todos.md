@@ -149,8 +149,23 @@ held in that list back to the member, each with an `assignee_changed` event from
 member, in one save. They keep their column and their place. A done or dropped todo keeps its name.
 Taking the member off the list (`DELETE /api/lists/{key}/members/{personId}`) takes the agent row
 with them and unassigns the open todos the agent held, with the member's own. A key revoked or handed
-on stops reaching at once, and keeps the todos it holds until the member replaces or takes out the
-agent.
+on stops reaching at once, and its todos read as nobody's from then on, as below, until the member
+replaces or takes out the agent.
+
+**Giving a todo to your agent.** A member gives a todo in the list to their own agent with
+`POST /api/todos/{key}/handoff` (`to: { "kind": "key", "id": … }`) or `PUT /api/issues/{key}/assignee`,
+and the queue's `handoff` and `assign` changes do the same. The agent is the caller's own, in that
+list, and reaching it now. Any other key is `400` ("a todo is given to a person on its list - not to
+a key"), and another member's agent is `400` with a sentence saying only its member gives it a todo.
+The hand-off writes the assignee change and the note as a plain comment, and the todo's `given` names
+the member. It does **not** send the todo to the inbox: the agent does not look at one, so the todo
+stays in the rank or the inbox, where it was. A hand-off to an agent that already has the todo writes
+only the note.
+
+**When the key stops reaching, the todo reads as nobody's.** A todo held by a key whose reach has
+ended - any of the four above - reads `assignee: null` and `given: null` on every read, open or done.
+Nothing is written when that happens, so the key holds the todo again if it reaches again, and the
+history still names who held it.
 
 ## What a list stays out of
 

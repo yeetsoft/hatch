@@ -112,10 +112,18 @@ public class AssigneeController(
         Actor? actor = null;
         if (!wantsNobody)
         {
-            // A todo is given to a member of its list and to nobody else - not to a key,
-            // which belongs to no list.
+            // A todo is given to a member of its list, or to that member's own agent in it - the caller
+            // is a person here, the program check above having refused every key. Any other key is refused,
+            // and so is one that does not exist, with the same sentence.
             if (issue.Type == EfHatchIssue.Todo && kind == ActorKind.Key)
-                return BadRequest("a todo is given to a person on its list - not to a key");
+            {
+                var asking = await actors.MeAsync(ct);
+                var reach = await ListAgents.ReachingAsync(db, actors, [issue.ProjectId], ct);
+                if (!(asking is { Kind: ActorKind.Person } && reach.Any(r => r.PersonId == asking.Id && r.KeyId == request.Id)))
+                    return BadRequest(reach.Any(r => r.KeyId == request.Id)
+                        ? "that key is another member's agent on this list - only its member gives it a todo"
+                        : "a todo is given to a person on its list - not to a key");
+            }
 
             if (!ActorKind.IsKnown(kind))
                 return BadRequest($"an assignee is a \"{ActorKind.Person}\" or a \"{ActorKind.Key}\"");
@@ -128,7 +136,7 @@ public class AssigneeController(
             if (actor is null)
                 return BadRequest(kind == ActorKind.Person ? "there is no such person" : "there is no such key");
 
-            if (issue.Type == EfHatchIssue.Todo &&
+            if (issue.Type == EfHatchIssue.Todo && actor.Kind == ActorKind.Person &&
                 !await db.ProjectMembers.AnyAsync(m => m.ProjectId == issue.ProjectId && m.PersonId == actor.Id, ct))
                 return BadRequest("a todo is given to a member of its list - that person is not on it");
         }

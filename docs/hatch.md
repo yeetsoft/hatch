@@ -943,6 +943,17 @@ Reaching a list is not reading it: `ListMemberships` still answers nothing for
 a key, so a key let in still meets a `404` on every list route until a later
 change puts `ListsReachedByAsync` there.
 
+The predicate is asked in two shapes over one function (`ListAgents.Reaching`,
+which holds the four conditions): the instance, for the routes that hold a
+`ListAgents`, and the static `ListAgents.ReachingAsync(db, actors, listIds)`,
+which needs only a context and the actor directory (`Actor.OwnerId` carries a
+key's owner for it). The second is for `IssueProjection`, which is static with
+too many callers to be handed a new argument. `IssueProjection.AssigneesOfAsync`
+uses it, once for the lists in a batch: a todo held by a key reads
+`assignee: null` and `given: null` unless the key still reaches the todo's list,
+open or done, with no write. A member gives a todo to their own agent through
+the hand-off and the assignee route, by the same test.
+
 **The reader tree.** A projection reads that same whole tree - a level that came
 from a hidden ancestor still applies, since the loop acts on it - and lays the
 reader's scope over it: `PriorityTree.ForReaderAsync` reads the ids the context
