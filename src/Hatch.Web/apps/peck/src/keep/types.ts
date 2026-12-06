@@ -54,6 +54,9 @@ export type TodoTicket = {
   places?: number;
 };
 
+/** One person's share of the time counted on a todo; `name` is null where the person is gone. */
+export type TodoTimeShare = { personId: string; name: string | null; countedSeconds: number };
+
 /** One todo, every field it has, as `GET /api/lists/{key}/full` answers it. */
 export type TodoFull = {
   key: string;
@@ -70,6 +73,10 @@ export type TodoFull = {
   closedAt: string | null;
   /** A copy kept before this was sent has none: read it through `lib/ticketLinks.ts`. */
   tickets: TodoTicket[];
+  /** The time counted on it, in all. A copy kept before this was sent has none: read it through `lib/timeShares.ts`. */
+  countedSeconds?: number;
+  /** The same time for each person, most seconds first. A copy kept before this was sent has none: read it through `lib/timeShares.ts`. */
+  countedByPerson?: TodoTimeShare[];
   comments: TodoComment[];
   events: TodoEvent[];
 };

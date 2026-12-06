@@ -399,3 +399,46 @@ describe('<TodoBody> Focus', () => {
     }
   });
 });
+
+describe('<TodoBody> Time', () => {
+  const mary = { personId: 'p1', name: 'Mary', countedSeconds: 2460 };
+  const theo = { personId: 'p2', name: 'Theo', countedSeconds: 300 };
+
+  it('shows no row for a todo with no time, or for a copy kept before time was sent', () => {
+    expect(body()).not.toContain('>Time<');
+    expect(body({ countedSeconds: 0, countedByPerson: [] })).not.toContain('>Time<');
+    expect(body({ countedSeconds: undefined, countedByPerson: undefined })).not.toContain('peck-todo-time');
+  });
+
+  it('shows the total alone, with no list, where one person has the time', () => {
+    const markup = body({ countedSeconds: 2460, countedByPerson: [mary] });
+
+    expect(markup).toContain('>Time<');
+    expect(markup).toContain('<p class="peck-count peck-todo-time">41 min</p>');
+    expect(markup).not.toContain('peck-todo-time-shares');
+  });
+
+  it('shows the total and each share, shut at first, where two people have time', () => {
+    const markup = body({ countedSeconds: 2760, countedByPerson: [mary, theo] }, { ownerName: 'Mary' });
+
+    expect(markup).toContain('<details class="peck-todo-time-shares"><summary class="peck-count">46 min</summary>');
+    expect(markup).not.toContain('<details open');
+    expect(markup).toContain('<span>You</span><span class="peck-count">41 min</span>');
+    expect(markup).toContain('<span>Theo</span><span class="peck-count">5 min</span>');
+    expect(markup.indexOf('>You<')).toBeLessThan(markup.indexOf('>Theo<'));
+  });
+
+  it('calls a person who is gone by a plain phrase', () => {
+    const markup = body({ countedSeconds: 2760, countedByPerson: [mary, { ...theo, name: null }] });
+
+    expect(markup).toContain('Someone who has left');
+  });
+
+  it('sits between Who does it and In Hatch, with no Needs you of its own', () => {
+    const markup = body({ countedSeconds: 60, countedByPerson: [], tickets: [{ key: 'HA-1', title: 'T', column: 'To Do', landed: false, waits: false }] }, { needsYou: new Set<ClashField>(['dueAt']) });
+
+    expect(markup.indexOf('Who does it')).toBeLessThan(markup.indexOf('>Time<'));
+    expect(markup.indexOf('>Time<')).toBeLessThan(markup.indexOf('In Hatch'));
+    expect(markup.match(/Needs you/g)).toHaveLength(1);
+  });
+});

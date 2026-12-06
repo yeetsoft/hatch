@@ -1793,6 +1793,54 @@ a.peck-ticket-card-key {
   border-bottom: 0;
 }
 
+/* The time counted on a todo: the total alone, or a summary opening to each
+   person's share. 44px tall like the other controls; the number never breaks. */
+.peck-todo-time {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
+
+/* A list item, not a flex box, so the disclosure marker stays. */
+.peck-todo-time-shares summary {
+  display: list-item;
+  line-height: 2.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.peck-todo-time-shares ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-todo-time-shares li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-todo-time-shares li:last-child {
+  border-bottom: 0;
+}
+
+.peck-todo-time-shares li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-todo-time-shares li .peck-count {
+  flex: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
 /* Fixed to the foot, above the on-screen keyboard: `--peck-keyboard` is
    `useKeyboardInset.ts`'s, 0 where the browser never sets it. */
 .peck-comment-bar {

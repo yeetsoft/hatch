@@ -18,6 +18,7 @@ import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { ticketsOf } from '../lib/ticketLinks';
+import { timeOf } from '../lib/timeShares';
 import { useStanding } from '../lib/useStanding';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AskedByField } from './AskedByField';
@@ -29,6 +30,7 @@ import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
 import { StatusStrip } from './StatusStrip';
 import { TicketCard } from './TicketChips';
+import { TimeField } from './TimeField';
 import { Tick } from './Tick';
 import { TodoMenu } from './TodoMenu';
 import { UndoBar } from './UndoBar';
@@ -305,6 +307,11 @@ export function TodoBody({
         <FieldRow label="Who does it" {...row}>
           <WhoDoesItField assignee={todo.assignee} members={members} ownerName={ownerName} onSave={onAssign} />
         </FieldRow>
+        {timeOf(todo).total > 0 && (
+          <FieldRow label="Time" {...row}>
+            <TimeField todo={todo} ownerName={ownerName} />
+          </FieldRow>
+        )}
         {tickets.length > 0 && (
           <FieldRow label="In Hatch" {...row}>
             <ul className="peck-ticket-cards">
