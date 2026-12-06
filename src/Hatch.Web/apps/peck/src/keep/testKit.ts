@@ -35,6 +35,8 @@ export const todo = (key: string, title: string, state: TodoFull['state'] = 'ope
   createdAt: '2026-12-01T09:00:00+00:00',
   closedAt: null,
   tickets: [{ key: 'HA-1', title: 'A ticket', column: 'To Do', landed: false, waits: false, place: 2, places: 8 }],
+  countedSeconds: 0,
+  countedByPerson: [],
   comments: [{ id: 1, author: 'Mary', body: 'a comment', kind: 'comment', createdAt: '2026-12-01T09:30:00+00:00' }],
   events: [{ id: 1, actor: 'Mary', kind: 'created', payload: null, at: '2026-12-01T09:00:00+00:00' }],
 });
