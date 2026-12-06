@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { What } from '../keep/changes';
 import type { MarkForm } from '../lib/todoMark';
-import { FilingChip, LinkedTicketChip, TicketCard, TicketChip } from './TicketChips';
+import { FilingCard, FilingChip, LinkedTicketChip, TicketCard, TicketChip } from './TicketChips';
 import { Mark, TodoMark } from './TodoMark';
 
 /** The words in some markup, with no tags. */
@@ -124,6 +124,25 @@ describe('the ticket chips', () => {
   it('draws nothing for a todo with no ticket', () => {
     expect(renderToStaticMarkup(<TicketChip tickets={[]} asOf={0} noSignal={false} />)).toBe('');
   });
+
+  it('says only that the ticket files when you land, where one is filing and none is linked', () => {
+    const filing = { project: 'HA', type: 'story' };
+
+    expect(render(<TicketChip tickets={[]} filing={filing} asOf={0} noSignal={false} />)).toBe('Ticket files when you land');
+  });
+
+  it('shows the linked ticket, and the words beside it, where one is filing and one is linked', () => {
+    const filing = { project: 'HA', type: 'story' };
+    const markup = renderToStaticMarkup(<TicketChip tickets={[ticket]} filing={filing} asOf={0} noSignal={false} />);
+
+    expect(markup).toContain('<span class="peck-chip peck-chip--filing">Ticket files when you land</span>');
+    expect(markup.match(/class="peck-chip/g)).toHaveLength(2);
+    expect(markup.indexOf('AAA-12')).toBeLessThan(markup.indexOf('Ticket files when you land'));
+  });
+
+  it('is the linked chip alone where nothing is filing', () => {
+    expect(render(<TicketChip tickets={[ticket]} asOf={0} noSignal={false} />)).toBe('AAA-12 · In Progress');
+  });
 });
 
 describe('<TicketCard>', () => {
@@ -151,5 +170,15 @@ describe('<TicketCard>', () => {
   it('says when it was heard with no signal, and not with signal', () => {
     expect(said(card(ticket, true))).toContain('as of 09:14');
     expect(said(card(ticket))).not.toContain('as of');
+  });
+});
+
+describe('<FilingCard>', () => {
+  it('is a ticket card with the words where a key would be, and no link', () => {
+    const markup = renderToStaticMarkup(<FilingCard />);
+
+    expect(markup).toContain('<li class="peck-ticket-card">');
+    expect(markup).not.toContain('<a ');
+    expect(markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).toBe('Ticket files when you land');
   });
 });

@@ -41,6 +41,21 @@ describe('<TodoRow>', () => {
     expect(renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
   });
 
+  it('says the ticket files when you land where it is filing, and no # ticket', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ needsTicket: false, filing: { project: 'HA', type: 'story' } })} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('Ticket files when you land');
+    expect(markup).not.toContain('peck-row-needs-ticket');
+  });
+
+  it('shows the ticket it already has, and the words beside it', () => {
+    const linked = { key: 'HA-12', title: 'Fix', column: 'To Do', landed: false, waits: true };
+    const markup = renderToStaticMarkup(<TodoRow todo={todo({ tickets: [linked], filing: { project: 'HA', type: 'story' } })} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('HA-12');
+    expect(markup.indexOf('HA-12')).toBeLessThan(markup.indexOf('Ticket files when you land'));
+  });
+
   it('shows no chip on a done row or a waiting one', () => {
     const marked = todo({ needsTicket: true, state: 'done', closedAt: '2026-12-05T11:30:00Z' });
 
@@ -204,5 +219,17 @@ describe('<WaitingRow>', () => {
     expect(markup).toContain('HA-12');
     expect(markup).not.toContain('role="checkbox"');
     expect(markup).not.toContain('peck-row-egg');
+  });
+
+  it('says the ticket files when you land for a todo that is filing, with no key', () => {
+    const markup = renderToStaticMarkup(<WaitingRow todo={todo({ filing: { project: 'HA', type: 'story' } })} listKey="FERN" />);
+
+    expect(markup).toContain('Ticket files when you land');
+  });
+
+  it('shows the ticket it already has, and the words beside it', () => {
+    const markup = renderToStaticMarkup(<WaitingRow todo={{ ...waiting, filing: { project: 'HA', type: 'story' } }} listKey="FERN" />);
+
+    expect(markup.indexOf('HA-12')).toBeLessThan(markup.indexOf('Ticket files when you land'));
   });
 });

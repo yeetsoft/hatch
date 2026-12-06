@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aside, QueuedChange, WireChange } from './changes';
+import { isWaiting } from '../lib/ticketLinks';
 import { lay } from './overlay';
 import { full, todo } from './testKit';
 import type { ListFull, ShownList } from './types';
@@ -48,6 +49,49 @@ describe('a place in the rank', () => {
 
   it('leaves the today line where it was when its own todo is moved', () => {
     expect(laid(place('AAA-2', ['AAA-3'], [])).todayAfterKey).toBe('AAA-1');
+  });
+});
+
+describe('filing a ticket', () => {
+  const file = (key: string): WireChange => ({ kind: 'file', todo: key, project: 'HA', type: 'story', title: 'Mend the gate', description: 'Hinge first.' });
+  const find = (shown: ShownList['full'], key: string) => shown.open.find((one) => one.key === key)!;
+
+  it.each([
+    ['a placed todo', 'AAA-1'],
+    ['a todo in the inbox', 'AAA-4'],
+  ])('puts the filing on %s, and says it no longer needs a ticket', (_, key) => {
+    const row = find(laid(file(key)), key);
+
+    expect(row.filing).toEqual({ project: 'HA', type: 'story', title: 'Mend the gate', description: 'Hinge first.' });
+    expect(row.needsTicket).toBe(false);
+    expect(isWaiting(row)).toBe(true);
+  });
+
+  it('leaves a todo with no change waiting as it was', () => {
+    const row = find(laid(), 'AAA-1');
+
+    expect(row).not.toHaveProperty('filing');
+    expect(row).not.toHaveProperty('needsTicket');
+    expect(isWaiting(row)).toBe(false);
+  });
+
+  it('leaves a filing Hatch refused out, so the todo is as it stood and needs a ticket again', () => {
+    const [refusedFile] = queue(file('AAA-1'));
+    const base = aList();
+    const needing = { ...base, open: base.open.map((one) => (one.key === 'AAA-1' ? { ...one, needsTicket: true } : one)) };
+
+    const shown = lay(needing, [], [{ id: refusedFile.id, seq: 1, change: refusedFile, why: { kind: 'refused', reason: 'No such project.' }, at: AT }], undefined);
+
+    const row = find(shown, 'AAA-1');
+    expect(row).not.toHaveProperty('filing');
+    expect(row.needsTicket).toBe(true);
+    expect(isWaiting(row)).toBe(false);
+  });
+
+  it('carries no description where none was sent', () => {
+    const row = find(laid({ kind: 'file', todo: 'AAA-1', project: 'HA', type: 'story', title: 'Mend the gate' }), 'AAA-1');
+
+    expect(row.filing).toEqual({ project: 'HA', type: 'story', title: 'Mend the gate' });
   });
 });
 
