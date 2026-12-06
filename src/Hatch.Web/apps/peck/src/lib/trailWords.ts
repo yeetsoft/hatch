@@ -63,6 +63,14 @@ function wordsFor(event: TodoEvent, zone?: string): string {
       return from ? `${actor} took it off ${from}` : `${actor} said nobody has it`;
     }
 
+    // The second names the first it was split off; the first, the second it was split into.
+    case 'split': {
+      const into = str(payload.into);
+      if (into) return `${actor} split it in two, making ${into}`;
+      const from = str(payload.from);
+      return from ? `${actor} split it off ${from}` : `${actor} split it`;
+    }
+
     default:
       return `${actor} changed something`;
   }

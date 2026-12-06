@@ -494,3 +494,89 @@ describe('who gave a todo', () => {
     expect(last(made()).given).toBeNull();
   });
 });
+
+describe('a split', () => {
+  const splitOf = (first: string, title = 'Second half', overrides: Partial<Extract<WireChange, { kind: 'make' }>['fields']> = {}): WireChange => ({
+    kind: 'make',
+    list: 'AAA',
+    fields: { title, splitFromKey: first, ...overrides },
+  });
+
+  /** The same list with the todo of that key given a due date, a holder, an asker, a source and a ticket mark, for the second to copy. */
+  const carrying = (key: string): ListFull => {
+    const base = aList();
+    return {
+      ...base,
+      open: base.open.map((one) =>
+        one.key === key
+          ? {
+              ...one,
+              inInbox: key === 'AAA-4',
+              dueAt: '2026-12-24',
+              assignee: { kind: 'person', id: 'p1', name: 'Mary' },
+              askedBy: { name: 'Dana', personId: null },
+              source: { kind: 'email', quote: 'Please', link: null, name: null },
+              needsTicket: true,
+              comments: [{ id: 5, author: 'Mary', body: 'kept with the first', kind: 'comment', createdAt: '2026-12-01T09:30:00+00:00' }],
+            }
+          : one,
+      ),
+    };
+  };
+  const layOver = (key: string, ...changes: WireChange[]) => lay(carrying(key), queue(...changes), [], { kind: 'person', name: 'Mary' });
+
+  it('stands right below the first, on the same side of the line', () => {
+    const shown = layOver('AAA-1', splitOf('AAA-1'));
+
+    expect(order(shown)).toEqual(['Inbox', 'One', 'Second half', 'Two', 'Three']);
+    expect(shown.open[2]).toMatchObject({ key: 'id-1', inInbox: false, madeHere: true });
+  });
+
+  it('takes the first’s asker, source, due date and holder, and carries nothing else of it', () => {
+    const second = layOver('AAA-1', splitOf('AAA-1')).open[2];
+
+    expect(second).toMatchObject({
+      title: 'Second half',
+      dueAt: '2026-12-24',
+      assignee: { kind: 'person', id: 'p1', name: 'Mary' },
+      askedBy: { name: 'Dana', personId: null },
+      source: { kind: 'email', quote: 'Please', link: null, name: null },
+      needsTicket: false,
+      given: null,
+      comments: [],
+      tickets: [],
+      events: [],
+    });
+  });
+
+  it('is in the inbox where the first is', () => {
+    const shown = layOver('AAA-4', splitOf('AAA-4'));
+
+    expect(order(shown)).toEqual(['Inbox', 'Second half', 'One', 'Two', 'Three']);
+    expect(shown.open[1].inInbox).toBe(true);
+  });
+
+  it('carries a today line that sat under the first to the second, and no other', () => {
+    expect(layOver('AAA-2', splitOf('AAA-2')).todayAfterKey).toBe('id-1');
+    expect(layOver('AAA-1', splitOf('AAA-1')).todayAfterKey).toBe('AAA-2');
+  });
+
+  it('is split from a todo made here, by the id of its make', () => {
+    const shown = lay(
+      aList(),
+      queue({ kind: 'make', list: 'AAA', fields: { title: 'Fresh' } }, { kind: 'make', list: 'AAA', fields: { title: 'Fresh, part two', splitFromKey: 'id-1' } }),
+      [],
+      undefined,
+    );
+
+    expect(order(shown)).toEqual(['Inbox', 'One', 'Two', 'Three', 'Fresh', 'Fresh, part two']);
+    expect(shown.open.at(-1)).toMatchObject({ key: 'id-2', inInbox: true });
+  });
+
+  it('is a plain make, at the bottom, where the first is not open here', () => {
+    const shown = layOver('AAA-1', splitOf('AAA-99'));
+
+    expect(order(shown)).toEqual(['Inbox', 'One', 'Two', 'Three', 'Second half']);
+    expect(shown.open.at(-1)).toMatchObject({ askedBy: null, dueAt: null, assignee: null });
+  });
+});

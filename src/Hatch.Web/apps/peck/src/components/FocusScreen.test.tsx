@@ -33,7 +33,7 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 
 const comment = (id: number, createdAt: string, body: string, kind = 'comment') => ({ id, author: 'Mary', body, kind, createdAt });
 
-const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, copy: () => {} });
+const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {} });
 
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof FocusBody>[0]> = {}) =>
   renderToStaticMarkup(
@@ -149,8 +149,10 @@ describe('<FocusBody> the way out', () => {
     const markup = body();
 
     expect(markup).toContain('>Drop</button>');
+    expect(markup).toContain('>Split</button>');
     expect(markup).toContain('>Copy link</button>');
-    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Copy link<'));
+    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Split<'));
+    expect(markup.indexOf('>Split<')).toBeLessThan(markup.indexOf('>Copy link<'));
     expect(markup).not.toContain('>Focus</button>');
   });
 
@@ -159,6 +161,7 @@ describe('<FocusBody> the way out', () => {
 
     expect(markup).toContain('>Reopen</button>');
     expect(markup).not.toContain('>Drop</button>');
+    expect(markup).not.toContain('>Split</button>');
     expect(markup).toContain('Dropped');
   });
 
