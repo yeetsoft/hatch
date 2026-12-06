@@ -679,6 +679,28 @@ describe('signing out', () => {
     expect(readMarker(session)).toBe('owed');
   });
 
+  it('posts the sign-out once where something else settles the marker as soon as it is owed', async () => {
+    const { hatch, keep, session } = setup();
+    // What App does: the marker changing sends it off to tell Hatch.
+    keep.subscribe(() => void keep.settleOwed());
+
+    expect(await keep.signOut()).toBe('signed-out');
+
+    expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+    expect(readMarker(session)).toBe('done');
+  });
+
+  it('keeps the marker owed, with one call, where the shared call drops', async () => {
+    const { hatch, keep, session } = setup();
+    keep.subscribe(() => void keep.settleOwed());
+    hatch.state.broken.set('/api/auth/sign-out', () => Promise.reject(new TypeError('offline')));
+
+    expect(await keep.signOut()).toBe('owed');
+
+    expect(hatch.callsTo('/api/auth/sign-out')).toHaveLength(1);
+    expect(readMarker(session)).toBe('owed');
+  });
+
   it('clears whether or not a queue was waiting', async () => {
     const { hatch, keep, factory } = setup();
     hatch.hold('AAA', 'a1');

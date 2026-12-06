@@ -314,8 +314,10 @@ time Peck opens, comes to the front, or signal returns, until it answers. From
 then on,
 every window of Peck on that phone - this one, and any other open at the time
 - shows one plain page in place of everything else: **Signed out**, with
-nothing on it but a link to sign in. It reaches Hatch again on its own once
-there is signal: if somebody has signed in again on this browser since, Peck
+nothing on it but a link to sign in. Peck reaches Hatch again on its own
+only once Hatch has been told. Until then the phone stays on **Signed out**,
+whoever Hatch says is signed in, and Peck keeps trying to tell it. Once Hatch
+has been told, if somebody has signed in again on this browser since, Peck
 starts over as theirs; otherwise it sends the browser to sign in.
 
 A lost phone keeps its copy until somebody signs out on it. Revoking its

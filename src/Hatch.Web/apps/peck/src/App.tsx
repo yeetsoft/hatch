@@ -7,9 +7,9 @@ import { PeckMark } from './components/PeckMark';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
 import { readMe, keep, type PeckMe } from './keep';
-import { afterSignedOut } from './lib/afterSignedOut';
 import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
 import { leaveIfNothingKept } from './lib/leaveIfNothingKept';
+import { settleSignedOut } from './lib/settleSignedOut';
 import { useSession } from './lib/useSession';
 import { useStranger } from './lib/useStranger';
 
@@ -34,22 +34,15 @@ export function App() {
   useEffect(() => {
     if (marker === 'none' || !navigator.onLine) return;
     let live = true;
-    void (async () => {
-      if (marker === 'owed') await keep.settleOwed();
-      const answer = await readMe();
-      if (!live) return;
-      switch (afterSignedOut(answer)) {
-        case 'signed-in-again':
-          keep.clearMarker();
-          location.reload();
-          break;
-        case 'go-to-sign-in':
-          redirectToSignIn();
-          break;
-        case 'stay':
-          break;
-      }
-    })();
+    void settleSignedOut({
+      marker,
+      settleOwed: () => keep.settleOwed(),
+      readMe,
+      clearMarker: () => keep.clearMarker(),
+      reload: () => location.reload(),
+      goToSignIn: () => void redirectToSignIn(),
+      live: () => live,
+    });
     return () => {
       live = false;
     };

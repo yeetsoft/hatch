@@ -15,7 +15,8 @@ namespace Hatch.Api.Tests.E2e;
 /// HA-3062's acceptance, in a real browser: a signed-in person signs out of
 /// Peck from the sheet behind their avatar, is told first what has not been
 /// sent, and loses it by choosing to; and signing out of the board on the same
-/// browser clears Peck's database too. The wall is up, since only a signed-in
+/// browser clears Peck's database too; and a sign-out that Hatch never hears
+/// leaves the phone signed out, whoever Hatch says is signed in (HA-3120). The wall is up, since only a signed-in
 /// person has anything to sign out of. Chromium at the desktop viewport and at
 /// the phone profile.
 /// </summary>
@@ -30,6 +31,17 @@ public class PeckSignOutTests(ITestOutputHelper output)
     private const string PersonName = "peck leaver";
 
     private const string ChangesRoute = "**/api/todos/changes";
+
+    private const string SignOutRoute = "**/api/auth/sign-out";
+
+    private const string SignOut = "dialog.peck-sheet button:text-is(\"Sign out\")";
+
+    private const string SignedOutHeadline = "h2.peck-headline:text-is(\"Signed out\")";
+
+    /// <summary>Longer than the five seconds the fault once took to show itself in.</summary>
+    private const int HoldMs = 6000;
+
+    private const string ReadMarker = "() => localStorage.getItem('peck-signed-out')";
 
     private const string NameSelector = $".peck-name:text-is(\"{PersonName}\")";
 
@@ -73,6 +85,14 @@ public class PeckSignOutTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task Peck_SignsOutAndLosesAnUnsentChange_AtThePhoneProfile() =>
         LoseAsync("PeckSignOutPhone", "phone", DeviceProfile.IPhone14ProChromium);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Peck_SignOutThatDoesNotGetThrough_StaysSignedOut_AtTheDesktopProfile() =>
+        StaySignedOutAsync("PeckSignOutCutOffDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Peck_SignOutThatDoesNotGetThrough_StaysSignedOut_AtThePhoneProfile() =>
+        StaySignedOutAsync("PeckSignOutCutOffPhone", "phone", DeviceProfile.IPhone14ProChromium);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task Board_SignOutClearsPecksDatabase_AtTheDesktopProfile() => FromTheBoardAsync("PeckBoardSignOutDesktop", "desktop", null);
@@ -164,6 +184,36 @@ public class PeckSignOutTests(ITestOutputHelper output)
             output.WriteLine($"{profileName}: {harness.Page!.Url}, {aborted} send(s) cut off, none answered; Hatch's list is as it was: {after}");
             Assert.True(aborted > 0, "the sender never tried");
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-signed-out")}");
+        });
+
+    private Task StaySignedOutAsync(string name, string profileName, DeviceProfile? profile) =>
+        RunAsync(name, profile, async (harness, deadline, _, _) =>
+        {
+            // Only the sign-out is cut off. The changes route stays up, and the queue is empty,
+            // so the sheet offers a plain Sign out at once.
+            var aborted = 0;
+            await deadline.BoundAsync("cutting off the sign-out route", () => harness.Page!.Context.RouteAsync(SignOutRoute, async route =>
+            {
+                Interlocked.Increment(ref aborted);
+                await route.AbortAsync();
+            }));
+
+            await harness.ClickAsync(deadline, AvatarButton);
+            await harness.ClickAsync(deadline, SignOut);
+            await harness.WaitForFunctionAsync(deadline, "waiting for Peck's database to be gone", PeckDatabaseGone);
+            await harness.WaitForVisibleAsync(deadline, SignedOutHeadline);
+
+            // Hatch still names the person, since it was never told. Peck must not take that for a new sign-in.
+            await deadline.BoundAsync("holding while Peck might wrongly sign back in", () => Task.Delay(HoldMs));
+
+            var marker = await harness.EvaluateAsync<string?>(deadline, "reading the marker", ReadMarker);
+            Assert.Equal("owed", marker);
+            Assert.True(await harness.IsVisibleAsync(deadline, SignedOutHeadline), "the Signed out page went away");
+            Assert.False(await harness.IsVisibleAsync(deadline, ".peck-name"), "Peck signed the person back in");
+            Assert.True(await harness.EvaluateAsync<bool>(deadline, "looking for Peck's database", PeckDatabaseGone), "Peck's database came back");
+            Assert.True(aborted > 0, "the sign-out call was never tried");
+            output.WriteLine($"{profileName}: marker {marker}, {aborted} sign-out call(s) cut off, still signed out, no peck database");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-sign-out-cut-off")}");
         });
 
     private Task FromTheBoardAsync(string name, string profileName, DeviceProfile? profile) =>
