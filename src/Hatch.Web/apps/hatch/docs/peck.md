@@ -525,6 +525,12 @@ where the wall is off - see [the CLI reference](cli-reference#config)).
 Letting a key in or taking it out needs signal, and is never queued: with no
 signal the row says so and opens nothing.
 
+A session you start on your own machine with that key runs `hatch todos` to
+list what it has, reads each one with `hatch show <key>`, writes what it
+asks for, and posts it with `hatch comment <key> --draft -`. The session never
+sends a todo anywhere else and never closes one itself: a draft hands the todo
+straight back to the top of your own inbox, for you to read and send on.
+
 ### What your agent can and cannot do
 
 Your agent can do four things with a todo it holds - one assigned to it, in a

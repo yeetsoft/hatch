@@ -32,7 +32,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/todos")]
 [RequirePeck]
 public class TodosController(
-    HatchContext db, RankService ranks, IActorDirectory actors, IssueClaims claims,
+    HatchContext db, RankService ranks, IActorDirectory actors, IssueClaims claims, ListAgents agents,
     ICallerIdentity caller, TimeProvider time) : ControllerBase
 {
     /// <summary>
@@ -49,7 +49,7 @@ public class TodosController(
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     [TakesHeldTodos]
-    public async Task<ActionResult<IReadOnlyList<MineTodoDto>>> GetMine(CancellationToken ct)
+    public async Task<ActionResult<MineTodosDto>> GetMine(CancellationToken ct)
     {
         if (await actors.MeAsync(ct) is not { } me) return Unauthorized();
         var isKey = me.Kind == ActorKind.Key;
@@ -62,7 +62,12 @@ public class TodosController(
                 : open.Where(i => i.AssigneePersonId == myId))
             .AsNoTracking()
             .ToListAsync(ct);
-        if (todos.Count == 0) return new List<MineTodoDto>();
+        if (todos.Count == 0)
+        {
+            // A person is always let into every list they are a member of, so there is no "reaches no list" for one to be told.
+            var reachesAnyList = !isKey || (await agents.ListsReachedByAsync(myId, ct)).Count > 0;
+            return new MineTodosDto([], reachesAnyList);
+        }
 
         var ids = todos.Select(t => t.Id).ToList();
         var assigned = (await db.IssueEvents.AsNoTracking()
@@ -75,15 +80,17 @@ public class TodosController(
         var now = time.GetUtcNow();
         var dtos = await IssueProjection.ToDtosAsync(db, actors, todos, claims, now, ct);
 
-        return todos
+        var mine = todos
             .OrderBy(t => assigned.TryGetValue(t.Id, out var at) ? at : t.CreatedAt)
             .ThenBy(t => t.Id)
             .Select(t =>
             {
                 var dto = dtos[t.Id];
-                return new MineTodoDto(dto.Key, dto.Title, t.Project!.Key, t.Project.Name, dto.AskedBy, dto.Source, dto.DueAt, dto.Given);
+                return new MineTodoDto(dto.Key, dto.Title, t.Project!.Key, t.Project.Name, dto.AskedBy, dto.Source, dto.DueAt, dto.Given, dto.Description);
             })
             .ToList();
+
+        return new MineTodosDto(mine, ReachesAnyList: true);
     }
 
     /// <summary>

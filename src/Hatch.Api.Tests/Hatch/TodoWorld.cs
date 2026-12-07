@@ -187,7 +187,7 @@ internal sealed class TodoWorld
             Thread = new IssueThreadController(db, caller, time, outbox, links, actors),
             TimeKept = new IssueTimeController(db, actors),
             Assignee = new AssigneeController(db, actors, claims, caller, time),
-            Todos = new TodosController(db, ranks, actors, claims, caller, time),
+            Todos = new TodosController(db, ranks, actors, claims, new ListAgents(db, Keys, time), caller, time),
             Waits = new TodoWaitsController(db, actors, claims, caller, time),
             Dependencies = new IssueDependenciesController(db, actors, claims, caller, time),
             Attachments = new AttachmentsController(db, time, caller),

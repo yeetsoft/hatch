@@ -69,8 +69,8 @@ public class TodoMineTests
         return issue;
     }
 
-    private static IReadOnlyList<MineTodoDto> Mine(ActionResult<IReadOnlyList<MineTodoDto>> result) =>
-        result.Value ?? throw new Xunit.Sdk.XunitException($"expected the todos, got {result.Result}");
+    private static IReadOnlyList<MineTodoDto> Mine(ActionResult<MineTodosDto> result) =>
+        (result.Value ?? throw new Xunit.Sdk.XunitException($"expected the todos, got {result.Result}")).Todos;
 
     // ---- GET /api/todos/mine ----
 
@@ -78,7 +78,7 @@ public class TodoMineTests
     public async Task AKey_HasItsOpenTodosInEveryListItReaches_TheLongestHeldFirst_AndNothingElseInThem()
     {
         var (w, key) = await WorldAsync();
-        await TodoAsync(w, "TODO", 1, key: key.Id, given: Now.AddHours(-3));
+        await TodoAsync(w, "TODO", 1, key: key.Id, given: Now.AddHours(-3), description: "do the thing\nand more");
         await TodoAsync(w, "TODO", 2, person: w.Joe.Id, given: Now.AddHours(-9));
         await TodoAsync(w, "TODO", 3);
         await TodoAsync(w, "TODO", 4, key: key.Id, status: w.Done, given: Now.AddHours(-8));
@@ -86,8 +86,10 @@ public class TodoMineTests
         await TodoAsync(w, "LLL", 1, key: key.Id, given: Now.AddHours(-5));
         var asKey = await w.OpenHeldKeyAsync(key);
 
-        var mine = Mine(await asKey.Todos.GetMine(default));
+        var answer = (await asKey.Todos.GetMine(default)).Value!;
+        var mine = answer.Todos;
 
+        Assert.True(answer.ReachesAnyList);
         Assert.Equal(["LLL-1", "TODO-1"], mine.Select(t => t.Key));
         var first = mine[1];
         Assert.Equal(("TODO todo 1", "TODO", "TODO"), (first.Title, first.ListKey, first.ListName));
@@ -96,17 +98,33 @@ public class TodoMineTests
         Assert.Equal(("meeting", "the staff meeting"), (first.Source?.Kind, first.Source?.Name));
         Assert.NotNull(first.DueAt);
         Assert.Equal(w.Mary.Name, first.Given?.By.Name);
+        Assert.Equal("do the thing\nand more", first.Description);
+        Assert.Equal("", mine[0].Description);
     }
 
     [Fact]
-    public async Task AKeyLetIntoNoList_HasNoTodos_EvenOneAssignedToIt()
+    public async Task AKeyLetIntoNoList_HasNoTodos_EvenOneAssignedToIt_AndSaysItReachesNone()
     {
         var (w, key) = await WorldAsync(letIn: false);
         await TodoAsync(w, "TODO", 1, key: key.Id, given: Now.AddHours(-3));
         var asKey = await w.OpenHeldKeyAsync(key);
 
-        Assert.Empty(Mine(await asKey.Todos.GetMine(default)));
+        var answer = (await asKey.Todos.GetMine(default)).Value!;
+
+        Assert.Empty(answer.Todos);
+        Assert.False(answer.ReachesAnyList);
         Assert.Empty(asKey.Scope.HeldTodos);
+    }
+
+    [Fact]
+    public async Task AKeyLetIntoAList_WithNothingOpenInIt_ReachesAListAllTheSame()
+    {
+        var (w, key) = await WorldAsync();
+
+        var answer = (await (await w.OpenHeldKeyAsync(key)).Todos.GetMine(default)).Value!;
+
+        Assert.Empty(answer.Todos);
+        Assert.True(answer.ReachesAnyList);
     }
 
     [Fact]

@@ -1985,9 +1985,19 @@ public record SourceDto(string Kind, string? Quote, string? Link, string? Name =
 /// One open todo the caller has, as <c>GET /api/todos/mine</c> answers it: what a session needs to start. <paramref name="ListKey"/>
 /// and <paramref name="ListName"/> name the list it is in; <paramref name="AskedBy"/>, <paramref name="Source"/> and
 /// <paramref name="Given"/> are the card's own, and <paramref name="DueAt"/> is the todo's due date as the card writes it.
+/// <paramref name="Description"/> is the todo's notes, an empty string where it has none.
 /// </summary>
 public record MineTodoDto(
-    string Key, string Title, string ListKey, string ListName, AskedByDto? AskedBy, SourceDto? Source, string? DueAt, GivenDto? Given);
+    string Key, string Title, string ListKey, string ListName, AskedByDto? AskedBy, SourceDto? Source, string? DueAt, GivenDto? Given,
+    string Description = "");
+
+/// <summary>
+/// <c>GET /api/todos/mine</c>'s whole answer: the open todos the caller has, and whether the caller - a key - reaches
+/// any list at all. <paramref name="ReachesAnyList"/> is what tells "reaches no list" apart from "reaches a list with
+/// nothing open in it", which an empty <paramref name="Todos"/> alone cannot; it is always true for a person, who is
+/// never let into a list and so always has the run of every one they are a member of.
+/// </summary>
+public record MineTodosDto(IReadOnlyList<MineTodoDto> Todos, bool ReachesAnyList);
 
 /// <summary>
 /// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.

@@ -706,8 +706,12 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         return (System.Text.Json.JsonSerializer.Deserialize(answer.Body, HatchJson.Default.IssueDto), null);
     }
 
-    public Task<CommentDto?> CommentAsync(string key, string body, CancellationToken ct) =>
-        Client.PostAsync<CommentDto>($"/api/issues/{key}/comments", new CommentCreateRequest(body), ct);
+    public Task<CommentDto?> CommentAsync(string key, string body, CancellationToken ct, string? kind = null) =>
+        Client.PostAsync<CommentDto>($"/api/issues/{key}/comments", new CommentCreateRequest(body, Kind: kind), ct);
+
+    /// <summary>The open todos the calling key or person has, in every list it was let into - <c>GET /api/todos/mine</c>.</summary>
+    public Task<MineTodosDto?> MineTodosAsync(CancellationToken ct) =>
+        Client.GetAsync<MineTodosDto>("/api/todos/mine", ct);
 
     /// <summary>A dream added to the Dream Board; the server sets its author.</summary>
     public Task<DreamDto?> AddDreamAsync(DreamCreateRequest request, CancellationToken ct) =>

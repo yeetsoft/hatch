@@ -41,6 +41,7 @@ without the flag.
 | `runners` | No | Only with `refuse` and a model, or `--lift` |
 | `show` | No | No |
 | `comments` | No | No |
+| `todos` | No | No |
 | `start` | No | Yes: moves the ticket |
 | `move` | No | Yes: moves the ticket |
 | `comment` | No | Yes: adds a comment |
@@ -843,6 +844,19 @@ prints a `serves:` line such as `serves:   AER-1 #7 (holds), AER-1 #9
 (not_checked)`. Neither prints when there is nothing to say, and a Hatch that
 does not have the routes shows the ticket without them.
 
+A todo is read as a todo, not as board work: `state:` in place of a column
+(`open`, `done` or `dropped`), `asked by:` where somebody asked for it,
+`source:` for where it came from (kind, then a name in parentheses, a quote and
+a link, each left out where the todo holds nothing for it), `due:` as any
+ticket's is, `has it:` naming who holds it or `nobody`, and `given:` naming who
+handed it over and when, where it was handed over at all. None of a runner, a
+pre-approval, a priority, a pull request, a parent, children, depends or a
+local model prints, since a todo carries none of them. Then `notes:` and the
+todo's description (or `(none)`), then its comments, with a draft among them
+marked `(draft)`. `--brief` stops before the notes and the comments, as it does
+for board work. A read the server refuses - the comments, say - is one line on
+standard error and nothing else withheld: `show` prints what it could read.
+
 ### comments
 
 ```
@@ -852,6 +866,26 @@ hatch comments AER-12
 The thread alone, with no header, status or description. A session that
 already has the brief in its prompt reads the thread with this rather than
 reading the ticket again. Reads only.
+
+### todos
+
+```
+hatch todos
+```
+
+The open todos the calling key has, one line each: the key, the title, the
+list in parentheses, who gave it and when where it was given, and the first
+line of its notes where it has any. In every list the key was let into, and
+nothing else. With no key, against a Hatch whose wall is off, it is the local
+person's own todos instead - every list they are a member of.
+
+With nothing to do it prints one line, `hatch: nothing to do`, and exits `0`.
+A key let into no list at all is told so instead, in one line naming where a
+key is let in - a list's "The list's people" screen, in Peck - and also exits
+`0`: that is not an error, only nothing to read. Against a Hatch with no such
+route, or with Peck turned off, it prints the server's own sentence and exits
+as any refused call does. It needs no checkout, and runs from anywhere. Reads
+only.
 
 ### start
 
@@ -887,11 +921,20 @@ refused exactly as above, flag or not, and an issue with no record needs no flag
 
 ```
 hatch comment AER-12 "the body"
+hatch comment AER-12 - [--draft]
+hatch comment AER-12 "the body" --draft
 ```
 
 Writes a comment on the ticket, under the key's name as its author. The ticket
 is where somebody looks in six months, and a comment naming a commit and a
-branch is what makes that search short.
+branch is what makes that search short. The body may be `-`, read from
+standard input to its end, with or without `--draft`.
+
+`--draft`, in any position, is a todo's own answer: an agent's draft, handed
+back to the person who gave the todo. It is refused on anything that is not a
+todo the calling key has. On success it prints `commented on AER-12 as <name> -
+it went back to its person` in place of the plain line, so a session knows the
+todo has left its list.
 
 ### pr
 
