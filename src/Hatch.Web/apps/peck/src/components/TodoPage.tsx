@@ -12,6 +12,7 @@ import { formatTime } from '../lib/formatTime';
 import { isPlainClick } from '../lib/plainClick';
 import { focusPath, listPath, todoPath } from '../lib/route';
 import { renderMarkdown } from '../lib/renderMarkdown';
+import { isRepeat, timesAsked } from '../lib/repeatAsk';
 import { resolveTodo } from '../lib/todoRef';
 import { trailWords } from '../lib/trailWords';
 import { go, goBack } from '../lib/useRoute';
@@ -20,6 +21,7 @@ import { useNeedsYou } from '../lib/useNeedsYou';
 import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
+import { landedCardWords, landedOf } from '../lib/landed';
 import { ticketsOf } from '../lib/ticketLinks';
 import { waitChange, waitingOn } from '../lib/ticketSearch';
 import { timeOf } from '../lib/timeShares';
@@ -31,6 +33,7 @@ import { HandOffSheet } from './HandOffSheet';
 import { HatchItSheet } from './HatchItSheet';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
+import { LandedMark } from './LandedMark';
 import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
@@ -136,6 +139,7 @@ function Talk({ todo }: { todo: ShownTodo }) {
                   {formatDate(comment.createdAt)} {formatTime(Date.parse(comment.createdAt))}
                 </span>
               </p>
+              {isRepeat(comment) && <p className="peck-todo-comment-again">Asked again</p>}
               {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
               <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
             </li>
@@ -268,6 +272,7 @@ export function TodoBody({
   const row = { needsYou, names };
   const given = givenWords(todo);
   const dropped = todo.state === 'dropped';
+  const landed = landedOf(todo);
   // The same action the menu draws, so the two share one reason for being off. An open todo only: a closed one has none.
   const hatchAnother = actions.find((action) => action.id === 'hatch-it');
 
@@ -299,6 +304,7 @@ export function TodoBody({
           <FocusLink list={list} todo={todo} />
         </div>
         <div className="peck-todo-title">
+          {landed && <LandedMark landed={landed} />}
           <EditableTitle title={todo.title} onSave={(to) => onEdit({ title: { to } })} />
           <NeedsYou field="title" needsYou={needsYou} names={names} />
         </div>
@@ -311,6 +317,7 @@ export function TodoBody({
         <FieldRow label="Asked by" field="askedBy" {...row}>
           <AskedByField askedBy={todo.askedBy} askers={askers} onSave={(to) => onEdit({ askedBy: { to } })} />
           <p className="peck-todo-added">Added {formatDate(todo.createdAt)}</p>
+          {timesAsked(todo) >= 2 && <p className="peck-todo-added">Asked {timesAsked(todo)} times</p>}
         </FieldRow>
         <FieldRow label="Where it came from" field="source" {...row}>
           <SourceEditor source={todo.source} onSave={(to) => onEdit({ source: { to } })} />
@@ -340,6 +347,7 @@ export function TodoBody({
                   asOf={asOf}
                   noSignal={noSignal}
                   todoOpen={todo.state === 'open'}
+                  tell={landedCardWords(todo, ticket)}
                   onWait={() => onWait?.(ticket)}
                   onStopWaiting={() => onStopWaiting?.(ticket.key)}
                 />

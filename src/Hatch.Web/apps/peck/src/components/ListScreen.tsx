@@ -13,11 +13,11 @@ import { CSS } from '@dnd-kit/utilities';
 // Subpaths, never the `@hatch/ui` barrel: that one brings the board's component styles with it.
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { keep } from '../keep';
+import { keep, type ShownList } from '../keep';
 import type { ListMember } from '../keep/types';
 import { clearOutcome, outcomeWords, peekOutcome } from '../lib/focusOutcome';
 import { topTodo } from '../lib/focusTodo';
-import { myInbox } from '../lib/inbox';
+import { inboxCounts } from '../lib/inbox';
 import { shapeList, type ListShape } from '../lib/listShape';
 import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
@@ -90,6 +90,12 @@ function Section({
  * dropped on either side of it, and lifted the same way a row is. `above` is
  * how many todos stand above it, for the line's own aria-label.
  */
+/** The banner above the list: the inbox's count, and the line for tickets that landed. */
+function ListBanner({ found, ownerName }: { found: ShownList['full']; ownerName?: string }) {
+  const { count, landed, shelved } = inboxCounts(found, ownerName);
+  return <InboxBanner listKey={found.key} count={count} landed={landed} shelved={shelved} />;
+}
+
 function TodayLine({ above }: { above: number }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: LINE_ID });
   return (
@@ -438,7 +444,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
         )}
         {shape && focused && focused.list === listKey && <FocusLine done={focused.done} left={shape.toGo} />}
         {found && <MeetingEntry listKey={found.key} listName={found.name} />}
-        {found && <InboxBanner listKey={found.key} count={myInbox(found, ownerName).length} />}
+        {found && <ListBanner found={found} ownerName={ownerName} />}
         {shape && found && (
           <ListBody
             shape={shape}

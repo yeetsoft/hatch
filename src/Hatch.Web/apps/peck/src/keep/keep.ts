@@ -1,8 +1,9 @@
 import { createApi, type SendResult } from './api';
-import { waitingFor, type Aside, type ChangeInput, type MakeFields, type QueuedChange, type Waiting } from './changes';
+import { waitingFor, type AskedByValue, type Aside, type ChangeInput, type MakeFields, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb, type MeetingMove, type NewChange, type StretchMove } from './db';
 import { createFindTickets, type FindResult } from './findTickets';
 import { createHandoffHold, type HandoffHold } from './handoffHold';
+import { repeatBody } from '../lib/repeatAsk';
 import { addNote, addPerson as addPersonTo, begin as beginMeeting, NAME_MOST, toggleAsking, type Meeting, type Person as Asker } from './meeting';
 import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
@@ -402,6 +403,22 @@ export function createKeep(deps: KeepDeps) {
       if (!running) throw new Error('No meeting is running.');
       const add = { ...prepare({ kind: 'make', list: running.list, fields }, held.lists.map((row) => shown(row, held))), id, madeAt } as NewChange;
       return { meeting: addNote(running, { id, at: madeAt, title: fields.title }), add };
+    });
+    return { id };
+  }
+
+  /**
+   * Counts a todo as asked again in the running meeting: a repeat-ask comment on it, queued as `change` would, and a note on the
+   * meeting in the same transaction, both kept or neither. `title` is the line as typed, for the note; the comment's id is the note's.
+   * Throws where no meeting runs, or the phone does not hold the todo.
+   */
+  async function countInMeeting({ todo, title, repeat }: { todo: string; title: string; repeat: { askedBy?: AskedByValue; meeting?: string } }): Promise<{ id: string }> {
+    const id = (deps.newId ?? newId)();
+    const madeAt = now().getTime();
+    await moveMeeting((held, running) => {
+      if (!running) throw new Error('No meeting is running.');
+      const add = { ...prepare({ kind: 'comment', todo, body: repeatBody(repeat), repeat }, held.lists.map((row) => shown(row, held))), id, madeAt } as NewChange;
+      return { meeting: addNote(running, { id, at: madeAt, title, again: { todo } }), add };
     });
     return { id };
   }
@@ -844,6 +861,7 @@ export function createKeep(deps: KeepDeps) {
     chooseAsker,
     addPerson,
     makeInMeeting,
+    countInMeeting,
     makeList,
     addMember,
     removeMember,

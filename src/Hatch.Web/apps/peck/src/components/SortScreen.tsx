@@ -3,6 +3,7 @@ import { keep, type ChangeInput, type ShownTodo } from '../keep';
 import { UNDO_MS } from '../keep/pickTimer';
 import { ageWords } from '../lib/ageWords';
 import { givenWords } from '../lib/givenWords';
+import { landedOf, landedWords } from '../lib/landed';
 import { myInbox } from '../lib/inbox';
 import { isPlainClick } from '../lib/plainClick';
 import { listPath } from '../lib/route';
@@ -14,6 +15,7 @@ import { useShownList } from '../lib/useShownList';
 import { makeInOrder } from '../lib/useClosing';
 import { Avatar } from './Avatar';
 import { ChoiceList } from './FieldSheet';
+import { LandedMark } from './LandedMark';
 import { PeckMark } from './PeckMark';
 import { Sheet } from './Sheet';
 import { sourceLabel, SourceMark } from './SourceMark';
@@ -69,12 +71,15 @@ export function OneTodo({
   const asker = todo.askedBy?.name;
   const source = todo.source;
   const given = givenWords(todo);
+  const landed = landedOf(todo);
 
   return (
     <>
       <p className="peck-sort-progress peck-count" role="status">{`${position} of ${total}`}</p>
       <div className="peck-card peck-sort-card">
+        {landed && <LandedMark landed={landed} quiet />}
         <h2 className="peck-sort-title" ref={titleRef} tabIndex={-1}>
+          {landed && <span className="peck-sr-only">{`${landedWords(landed)}. `}</span>}
           {todo.title}
         </h2>
         <div className="peck-sort-meta">

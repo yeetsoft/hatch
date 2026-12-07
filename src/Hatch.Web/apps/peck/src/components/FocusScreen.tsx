@@ -643,9 +643,9 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         <HandOffSheet
           {...handOff.sheet}
           // The todo is no longer the person's, so it goes the way Not now goes, stretch ended and all.
-          onHandOff={(personId, note) =>
+          onHandOff={(to, note) =>
             handOffFrom({
-              hold: () => handOff.sheet?.onHandOff(personId, note),
+              hold: () => handOff.sheet?.onHandOff(to, note),
               endStretch,
               moveOn,
               next,

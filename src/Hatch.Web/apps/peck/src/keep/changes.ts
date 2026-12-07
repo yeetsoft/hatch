@@ -62,7 +62,8 @@ export type ClashField = (typeof CLASH_FIELDS)[number];
 type Plain =
   | { kind: 'make'; list: string; fields: MakeFields }
   | { kind: 'place'; todo: string; above: string[]; below: string[] }
-  | { kind: 'comment'; todo: string; body: string }
+  /** `repeat` makes it a repeat-ask comment: the todo was asked for again, by `askedBy`, in `meeting`. */
+  | { kind: 'comment'; todo: string; body: string; repeat?: { askedBy?: AskedByValue; meeting?: string } }
   /** `after` empty puts the line at the top, so nothing is today. */
   | { kind: 'today'; list: string; after: string }
   /** `title` is always sent; `description` only where the phone knows the todo's notes or the person wrote one, so Hatch otherwise uses the todo's own. */
@@ -78,8 +79,11 @@ type Plain =
    * `countedSeconds`: Hatch counts what it is told, and the phone's own count is a stand-in until it answers.
    */
   | { kind: 'time'; todo: string; startedAt: string; ranSeconds: number; countedSeconds?: number }
-  /** Hands a todo to a person, with a note, and says who had it. Unlike an `assign`, it clashes on `assignee`: `was` is who had it when the person last saw it. */
-  | { kind: 'handoff'; todo: string; to: { kind: 'person'; id: string }; note?: string; was?: { kind: string; id: string } | null }
+  /**
+   * Hands a todo to a person, or to the caller's own agent (`to.kind` `key`, the agent's id), with a note, and says who had it.
+   * Unlike an `assign`, it clashes on `assignee`: `was` is who had it when the person last saw it.
+   */
+  | { kind: 'handoff'; todo: string; to: { kind: 'person' | 'key'; id: string }; note?: string; was?: { kind: string; id: string } | null }
   /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
   | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' };
 
