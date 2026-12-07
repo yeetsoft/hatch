@@ -7,8 +7,9 @@ namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
 /// </summary>
 /// <remarks>
 /// <para>The write is <see cref="MeClockController.PutClock"/>'s own, so a person's setting is saved one way whichever door it came in
-/// by. That route's checks are in its action, which is what a handler reaches: a key, and a runner with no key that names itself, are
-/// refused with its sentence, and the queue passes it on word for word. A change that is not boolean is refused before the route is
+/// by. A key never reaches it: the queue refuses every kind but <c>comment</c> to a key before it is applied. The route's checks are in
+/// its action, which is what a handler reaches, so a runner with no key that names itself is refused with its sentence, and the queue
+/// passes it on word for word. A change that is not boolean is refused before the route is
 /// asked.</para>
 ///
 /// <para>Peck being off is answered for the whole queue by <see cref="TodoChangesController"/>, so nothing here asks. The answer is

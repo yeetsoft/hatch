@@ -402,7 +402,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
 | `time` | `todo`, `startedAt`, `ranSeconds`, optionally `countedSeconds` | Keeps a stretch of the caller's time. No single route - see [Time on a todo](#time-on-a-todo) |
-| `clock` | `on`: `true` or `false`. No `todo`, and no `was`: it names a setting of the sender's own, never a todo | `PUT /me/clock`. A key is refused with the route's sentence. Its answer's `key` is the empty text |
+| `clock` | `on`: `true` or `false`. No `todo`, and no `was`: it names a setting of the sender's own, never a todo | `PUT /me/clock`. A key is refused with the queue's own sentence, `a key may only comment on a todo it has`, as for every kind but `comment`. Its answer's `key` is the empty text |
 
 A change runs the same code as its route. It refuses what the route refuses, in the route's words, and writes
 the events the route writes: a test for each kind sends one write through both doors and compares them. So who

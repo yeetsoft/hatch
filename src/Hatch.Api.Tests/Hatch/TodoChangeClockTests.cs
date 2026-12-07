@@ -12,8 +12,6 @@ public class TodoChangeClockTests
 {
     private static readonly DateTimeOffset Now = TodoTestClock.Now;
 
-    private const string NotAnAgent = "turning the clock off is a person's own, not an agent's";
-
     private static Task<IReadOnlyList<TodoChangeResult>> Send(TodoSession s, params object[] changes) =>
         TodoChangesControllerTests.Send(s.Changes, changes);
 
@@ -65,7 +63,7 @@ public class TodoChangeClockTests
     }
 
     [Fact]
-    public async Task AKey_IsRefusedWithTheRoutesSentence_AndNothingIsSaved()
+    public async Task AKey_IsRefusedWithTheQueuesSentence_AndNothingIsSaved()
     {
         var w = await TodoWorld.NewAsync();
         var key = await w.OpenKeyAsync();
@@ -73,7 +71,7 @@ public class TodoChangeClockTests
         var only = Assert.Single(await Send(key, new { id = Guid.NewGuid(), kind = "clock", on = false }));
 
         Assert.Equal("refused", only.Outcome);
-        Assert.Equal(NotAnAgent, only.Reason);
+        Assert.Equal(TodoChangeQueue.KeyMayOnlyComment, only.Reason);
         Assert.Empty(await ClocksAsync(w));
     }
 
