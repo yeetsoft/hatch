@@ -238,7 +238,9 @@ public class PeckSwitchesListsTests(ITestOutputHelper output)
             Assert.Equal(SecondName, await NameAsync(harness, deadline));
             await OpenSwitcherAsync(harness, deadline, expectedRows: 2);
             await deadline.BoundAsync("choosing the first list with no signal", () => harness.Page!.Locator(Rows).First.ClickAsync());
-            await deadline.BoundAsync("waiting for the first list", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{FirstKey}"));
+            // The address is polled, with no wait for "load": a row is a plain link, so this is a new page from the
+            // worker, and with no signal Playwright can miss its "load" and wait for it for ever.
+            await deadline.BoundAsync("waiting for the first list", () => Assertions.Expect(harness.Page!).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/peck/lists/{FirstKey}$")));
             await harness.WaitForVisibleAsync(deadline, Trigger);
             Assert.Equal(FirstName, await NameAsync(harness, deadline));
             await harness.GoToAsync(deadline, "/peck/");
