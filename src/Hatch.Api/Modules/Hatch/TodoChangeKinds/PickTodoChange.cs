@@ -123,7 +123,7 @@ public sealed class PickTodoChange : ITodoChangeKind
         return false;
     }
 
-    /// <summary>Writes the sender's value to the field: a <c>PATCH</c> for the six edit fields, or the state route for <c>state</c>.</summary>
+    /// <summary>Writes the sender's value to the field: a <c>PATCH</c> for the seven edit fields, or the state route for <c>state</c>.</summary>
     private static async Task<TodoChangeOutcome> WriteAsync(TodoChangeRun run, string key, string field, JsonElement? sent, CancellationToken ct)
     {
         if (field == TodoFields.State.Name)
