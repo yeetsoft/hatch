@@ -84,6 +84,13 @@ describe('ReportBody', () => {
     expect(words(markup)).toContain('Mend the gate 2d');
   });
 
+  it('says how often an open todo was asked for, only where it was more than once', () => {
+    const text = words(draw());
+    expect(text).toContain('Book the hall You · 5d · asked 3×');
+    expect(text.match(/asked \d+×/g)).toHaveLength(1);
+    expect(text).toContain('Asked again 2 asked for more than once');
+  });
+
   it('shows ten todos’ time, and a control for the rest', () => {
     const report = sampleReport();
     report.time.todos = Array.from({ length: 13 }, (_, index) => ({ key: `PECK-${index}`, title: `Chore ${index}.`, askedBy: null, countedSeconds: 600 }));
@@ -100,6 +107,7 @@ describe('ReportBody', () => {
     expect(text).toContain('Came in 0');
     expect(text).toContain('Went out 0 0 done · 0 dropped');
     expect(text).toContain('Time 0');
+    expect(text).toContain('Asked again 0 asked for more than once');
     expect(text).toContain('Nothing was left open.');
     expect(text).toContain('No time was kept in this period.');
     expect(words(draw())).not.toContain('Nothing happened');

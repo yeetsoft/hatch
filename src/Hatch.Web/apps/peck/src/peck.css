@@ -4364,7 +4364,7 @@ a.peck-ticket-card-key {
   }
 
   .peck-report-tiles {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   .peck-report-grid {
