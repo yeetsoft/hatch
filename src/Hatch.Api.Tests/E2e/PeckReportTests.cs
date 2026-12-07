@@ -15,7 +15,7 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-3091's acceptance, in a real browser: a list's report, reached from the list's masthead. A week with
-/// todos made, done and dropped, time kept by two people and a ticket sent and landed reads in the tiles, the
+/// todos made, done and dropped, time kept by two people a todo asked for again and a ticket sent and landed reads in the tiles, the
 /// table, who asked, where it came from, engineering, the oldest still open and time by todo, at 390px, 1024px
 /// and 1280px, in light and in dark. The period control refuses bad dates, the address keeps the days, an empty
 /// week says so, a report with no signal says it needs it and reads again when it returns, and a key that is
@@ -38,7 +38,7 @@ public class PeckReportTests(ITestOutputHelper output)
 
     /// <summary>
     /// Runs in the page: the list, twelve todos - two done, one dropped, the rest open and eight of them with
-    /// nobody named - and a ticket one of them waits on, which then lands.
+    /// nobody named, the fourth asked for twice more - and a ticket that one waits on, which then lands.
     /// </summary>
     private const string SeedScript = """
         async ([key, shipped]) => {
@@ -68,6 +68,7 @@ public class PeckReportTests(ITestOutputHelper output)
           await call('PUT', `/api/todos/${keys[0]}/state`, { state: 'done' });
           await call('PUT', `/api/todos/${keys[1]}/state`, { state: 'done' });
           await call('PUT', `/api/todos/${keys[2]}/state`, { state: 'dropped' });
+          for (let again = 0; again < 2; again++) await call('POST', `/api/issues/${keys[3]}/comments`, { body: 'Asked again.', kind: 'repeat' });
           const project = await call('POST', '/api/projects', { key: 'BRD', name: 'Board' });
           const ticket = await call('POST', '/api/issues', { projectId: project.id, type: 'task', title: shipped });
           await call('PUT', `/api/todos/${keys[3]}/waits/${ticket.key}`);
@@ -284,6 +285,7 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.Equal("Open now | 9 | +9 over the period", tiles[2]);
             Assert.Equal("Median to done | under a minute | from asked to done", tiles[3]);
             Assert.Equal("Time | 20 min | You 10 min Sam 10 min", tiles[4]);
+            Assert.Equal("Asked again | 1 | asked for more than once", tiles[5]);
 
             // 3a. The card opens on the chart: named, summed up in a sentence, the switch pressed on Chart, no table.
             var today = DateTime.Now;
@@ -351,6 +353,8 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.Equal(5, Strings(week, "oldest").Length);
             Assert.StartsWith("Price the paint", Strings(week, "oldest")[0]);
             Assert.Contains("Priya · ", Strings(week, "oldest")[0]);
+            Assert.EndsWith(" · asked 3×", Strings(week, "oldest")[0]);
+            Assert.All(Strings(week, "oldest").Skip(1), row => Assert.DoesNotContain("asked", row));
             Assert.Equal(10, Strings(week, "times").Length);
             Assert.Equal("Show 1 more", week.GetProperty("more").GetString());
             await harness.ClickAsync(deadline, ".peck-report-more");
@@ -382,12 +386,13 @@ public class PeckReportTests(ITestOutputHelper output)
 
                 // 1024px is where the desk layout begins.
                 await harness.SetViewportAsync(deadline, 1024, 800);
-                Assert.Equal(5, (await MeasureAsync(harness, deadline, $"1024 {name}")).GetProperty("tilesInFirstRow").GetInt32());
+                Assert.Equal(6, (await MeasureAsync(harness, deadline, $"1024 {name}")).GetProperty("tilesInFirstRow").GetInt32());
+                output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, $"peck-report-2-narrow-desk-{name}")}");
 
                 await harness.SetViewportAsync(deadline, 1280, 900);
                 var desk = await MeasureAsync(harness, deadline, $"1280 {name}");
                 await CheckChartAsync(harness, deadline, $"1280 {name}", name, shows: true);
-                Assert.Equal(5, desk.GetProperty("tilesInFirstRow").GetInt32());
+                Assert.Equal(6, desk.GetProperty("tilesInFirstRow").GetInt32());
                 JsonElement Card(string card) => desk.GetProperty(card);
                 int At(string card, string side) => Card(card).GetProperty(side).GetInt32();
                 Assert.True(At("days", "width") > At("askers", "width"), $"the table is not the wide one: {desk}");
@@ -438,6 +443,7 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.StartsWith("Went out | 0 |", Strings(last, "tiles")[1]);
             Assert.Equal("Median to done | — | Nothing done", Strings(last, "tiles")[3]);
             Assert.Equal("Time | 0", Strings(last, "tiles")[4]);
+            Assert.Equal("Asked again | 0 | asked for more than once", Strings(last, "tiles")[5]);
             // The card says so, with no axis and no picture.
             var emptyChart = await ReadChartAsync(harness, deadline, "waiting for the empty card", read => read.GetProperty("note").ValueKind == JsonValueKind.String);
             Assert.Equal("Nothing came in or went out in this period.", emptyChart.GetProperty("note").GetString());
@@ -673,6 +679,150 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.DoesNotContain("for=client", page.Url);
         });
 
+    /// <summary>Runs in the page: puts a known text on the clipboard, so a press that writes nothing is seen.</summary>
+    private const string ClearClipboardScript = "() => navigator.clipboard.writeText('nothing yet')";
+
+    /// <summary>Runs in the page: what the clipboard holds now.</summary>
+    private const string ReadClipboardScript = "() => navigator.clipboard.readText()";
+
+    /// <summary>Runs in the page: the box shown where the clipboard was refused, and whether its text is selected and has the focus.</summary>
+    private const string ReadBoxScript = """
+        () => {
+          const box = document.querySelector('.peck-copy-box');
+          if (!box) return null;
+          return {
+            value: box.value,
+            label: box.getAttribute('aria-label'),
+            readOnly: box.readOnly,
+            selected: box.selectionStart === 0 && box.selectionEnd === box.value.length && box.value.length > 0,
+            focused: document.activeElement === box,
+            note: box.nextElementSibling?.textContent ?? null,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task CopyAsText_PutsTheClientsVersionOnTheClipboard_AtBothWidths_WithHoursOnlyWhileTicked_WithoutSignal_AndShowsABoxWhereRefused() =>
+        RunAsync("PeckCopyAsText", async (harness, deadline, ticket, _) =>
+        {
+            var page = harness.Page!;
+            await harness.SetViewportAsync(deadline, 1280, 900);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "adding the client's todos", SeedClientScript, new object[] { ListKey, SecretTitle });
+            var hidden = seeded.GetProperty("hidden").GetString()!;
+            await deadline.BoundAsync("writing the left-out time", () => KeepTimeAsync(harness.Services, [(hidden, Guid.Parse(seeded.GetProperty("me").GetString()!), 300L)]));
+
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/report?for=client");
+            await WaitForClientAsync(harness, deadline, "waiting for the client's version", read => read.GetProperty("sentences").GetArrayLength() > 0);
+            var title = await deadline.BoundAsync("reading the period", () => page.Locator("h1").InnerTextAsync());
+
+            string Expected(bool hours) => string.Join('\n',
+                $"Garden · {title}",
+                "This week, 6 things were done.",
+                hours
+                    ? "16 new asks were taken in, 1 went to engineering, 1 of those has shipped and 20 min went into the work."
+                    : "16 new asks were taken in, 1 went to engineering and 1 of those has shipped.",
+                "",
+                "Delivered",
+                "For Theo · 5",
+                "- Mend the fence",
+                "- Mow the verge",
+                "- Clear the gutters",
+                "- Paint the bench",
+                "- Prune the hedge",
+                "",
+                "Also done",
+                "- Order seed",
+                "",
+                "Shipped by engineering",
+                $"- {ticket} {Shipped}");
+
+            var button = page.GetByRole(AriaRole.Button, new() { Name = "Copy as text" });
+            var status = page.Locator(".peck-copy-status");
+
+            async Task<string> PressAsync(string phase, Func<Task> press)
+            {
+                await deadline.BoundAsync($"clearing the clipboard before {phase}", () => page.EvaluateAsync<string>(ClearClipboardScript));
+                await deadline.BoundAsync($"pressing {phase}", press);
+                await harness.WaitForFunctionAsync(deadline, $"waiting for Copied after {phase}", "() => document.querySelector('.peck-copy-status')?.textContent === 'Copied'");
+                // The system clipboard may hand line breaks back as CR LF (Windows does); the text itself is the one with LF.
+                return (await deadline.BoundAsync($"reading the clipboard after {phase}", () => page.EvaluateAsync<string>(ReadClipboardScript))).ReplaceLineEndings("\n");
+            }
+
+            // 1. At both widths: the button is a thumb tall, one press puts the whole text on the clipboard, and the page says Copied, in a status region.
+            foreach (var (width, height) in new[] { (1280, 900), (390, 844) })
+            {
+                await harness.SetViewportAsync(deadline, width, height);
+                var box = await deadline.BoundAsync("measuring the button", () => button.BoundingBoxAsync());
+                Assert.True(box!.Height >= 44, $"the button is {box.Height}px tall at {width}");
+                Assert.Equal("status", await status.GetAttributeAsync("role"));
+
+                var copied = await PressAsync($"at {width}", () => button.ClickAsync());
+                Assert.Equal(Expected(hours: false), copied);
+                Assert.Equal("Copied", await status.InnerTextAsync());
+                output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, $"peck-copy-1-{width}")}");
+
+                // "Copied" goes after a moment.
+                await harness.WaitForFunctionAsync(deadline, "waiting for Copied to go", "() => document.querySelector('.peck-copy-status')?.textContent === ''");
+            }
+
+            // 2. By keyboard: Tab from the tick comes to the button, and Enter copies.
+            await deadline.BoundAsync("focusing Include hours", () => page.GetByLabel("Include hours").FocusAsync());
+            await deadline.BoundAsync("tabbing to the button", () => page.Keyboard.PressAsync("Tab"));
+            Assert.True(await button.EvaluateAsync<bool>("el => el === document.activeElement"), "Tab did not come to the button");
+            Assert.Equal(Expected(hours: false), await PressAsync("by Enter", () => page.Keyboard.PressAsync("Enter")));
+
+            // 3. Hours are in the text only while ticked.
+            await deadline.BoundAsync("ticking Include hours", () => page.GetByLabel("Include hours").CheckAsync());
+            var withHours = await PressAsync("with the hours", () => button.ClickAsync());
+            Assert.Equal(Expected(hours: true), withHours);
+            Assert.DoesNotContain(SecretTitle, withHours);
+            Assert.DoesNotContain(hidden, withHours);
+
+            // 4. Without signal, from what is on the screen: no call is made.
+            var calls = new List<string>();
+            page.Request += (_, request) => { lock (calls) calls.Add(request.Url); };
+            await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+            try
+            {
+                Assert.Equal(Expected(hours: true), await PressAsync("offline", () => button.ClickAsync()));
+                lock (calls) Assert.Empty(calls);
+            }
+            finally
+            {
+                await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+            }
+
+            // 5. Where the browser refuses the clipboard: the text in a box, selected, and a sentence saying to copy it by hand.
+            await deadline.BoundAsync("refusing the clipboard", () => page.EvaluateAsync("() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError')); }"));
+            await deadline.BoundAsync("pressing the refused button", () => button.ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-copy-box");
+            var refused = await harness.EvaluateAsync<JsonElement>(deadline, "reading the box", ReadBoxScript);
+            output.WriteLine($"box: {refused}");
+            Assert.Equal(Expected(hours: true), refused.GetProperty("value").GetString());
+            Assert.Equal("The report as text", refused.GetProperty("label").GetString());
+            Assert.True(refused.GetProperty("readOnly").GetBoolean());
+            Assert.True(refused.GetProperty("selected").GetBoolean(), $"the text is not selected: {refused}");
+            Assert.True(refused.GetProperty("focused").GetBoolean(), $"the box has not the focus: {refused}");
+            Assert.Equal("Your browser would not copy it. Copy the text above by hand.", refused.GetProperty("note").GetString());
+            Assert.Equal(string.Empty, await status.InnerTextAsync());
+            Assert.DoesNotContain(SecretTitle, refused.GetProperty("value").GetString()!);
+            output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, "peck-copy-2-refused")}");
+
+            // 6. A changed tick never leaves a stale box behind.
+            await deadline.BoundAsync("unticking Include hours", () => page.GetByLabel("Include hours").UncheckAsync());
+            await harness.WaitForHiddenAsync(deadline, ".peck-copy-box");
+
+            // 7. The refused box in dark, at the phone's width, with nothing sideways.
+            await deadline.BoundAsync("emulating dark", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await deadline.BoundAsync("pressing the refused button in dark", () => button.ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-copy-box");
+            var scroll = await harness.EvaluateAsync<JsonElement>(deadline, "measuring", "() => ({ scroll: document.documentElement.scrollWidth, view: document.documentElement.clientWidth })");
+            Assert.True(scroll.GetProperty("scroll").GetInt32() <= scroll.GetProperty("view").GetInt32(), $"the page scrolls sideways: {scroll}");
+            output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, "peck-copy-3-refused-phone-dark")}");
+        }, context => context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]));
+
     /// <summary>Whether the page holds the left-out todo's words or key anywhere, in what is drawn or in the markup.</summary>
     private static async Task AssertNothingLeftOutAsync(E2eHarness harness, Deadline deadline, string title, string key)
     {
@@ -718,7 +868,7 @@ public class PeckReportTests(ITestOutputHelper output)
         });
 
     /// <summary>Peck open on a walled host, signed in as Mary, with the list seeded, and time kept on eleven of its todos by two people.</summary>
-    private async Task RunAsync(string name, Func<E2eHarness, Deadline, string, string[], Task> body)
+    private async Task RunAsync(string name, Func<E2eHarness, Deadline, string, string[], Task> body, Func<IBrowserContext, Task>? beforeNavigate = null)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -735,7 +885,7 @@ public class PeckReportTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline, walled: true);
 
             var mary = await SignedOut.AddPersonAsync(harness, deadline, "Mary", PersonRole.Admin);
-            await harness.OpenAsync(deadline, baseUrl, "/auth/");
+            await harness.OpenAsync(deadline, baseUrl, "/auth/", beforeNavigate);
             await SignedOut.SignInAsync(harness, deadline, mary, "the phone");
             await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}");
             await harness.WaitForVisibleAsync(deadline, Today);

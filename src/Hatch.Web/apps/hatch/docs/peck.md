@@ -1195,6 +1195,8 @@ in it puts some day edges an hour out.
 - **Median to done**: from asked to done, over the todos done.
 - **Time**: the [time everybody kept](#what-focus-counts), and each person's share where more than
   one kept some.
+- **Asked again**: how many todos were asked for more than once: those with a repeat ask in the
+  period, open, done or dropped. Each counts once.
 - **Who asked**: todos in and out for each name. Yours reads **You**.
 - **Where it came from**: meetings, Slack, email, elsewhere, or not said.
 - **In and out, by day**: asks in and todos out, a pair of bars for each day, came in on the left and
@@ -1213,7 +1215,7 @@ in it puts some day edges an hour out.
   todos came back and how many shipped. Shipped tickets open on the board. One you may not see is
   counted and not named.
 - **Oldest still open**: up to five todos, with who asked and how old each was at the period's end,
-  or now. Each opens [its page](#a-todos-page). A todo closed long ago since may not be on your
+  or now. One asked for more than once by then also says how often, as in **asked 3×**. Each opens [its page](#a-todos-page). A todo closed long ago since may not be on your
   phone any more, and its page says so.
 - **Time by todo**: the most first. Ten show, and a button shows the rest.
 
@@ -1257,6 +1259,7 @@ work to the second sentence, and the panel then says how much time the todos lef
 are not left out, cut to the period. Peck keeps the tick for each list on this phone alone. Where no time was kept in the
 period, there is no tick, and time on todos left out does not offer one.
 
+<<<<<<< HEAD
 **Download PDF**, in that panel too, saves the client's version for the period on screen as a file, ready to send: the list's
 name and the period, the opening sentences, every delivered todo under its group, and the tickets that shipped, each written
 out in full and never a link or a button - there is nothing on the page to press. Hours are in the file only where **Include
@@ -1265,6 +1268,20 @@ never the last line of a page; a long report runs on to more pages, numbered in 
 the period's last day, `Fern Street report 2026-12-04.pdf`, a character the file system refuses becoming a hyphen. While it is
 made the button says "Preparing…" and cannot be pressed twice; where it cannot be made, the sentence saying why stands under
 it, and with no signal it says so instead of trying.
+=======
+**Copy as text** is a button in that panel. It puts the client's version on the clipboard as plain text, for you to paste into an
+email or a message. Peck sends nothing: you do. The text runs in this order:
+
+1. The list's name and the period, then the opening sentences.
+2. **Delivered**, then each group's heading and a line for each todo, beginning "- ".
+3. **Shipped by engineering**, then a line for each ticket, with its key and title.
+
+Every todo of every group is a line, however many the page folds behind "Show more". It is line breaks and hyphens and nothing else,
+with no markdown and no HTML, so it reads right in a plain-text email. Hours are in it only while **Include hours** is ticked, and a
+todo left out is never in it. The page says **Copied** for a moment. Where the browser refuses the clipboard, Peck shows the text in
+a box, selected, and says to copy it by hand. It copies what is on the screen and makes no call, so it works with no signal once the
+report has been read.
+>>>>>>> refs/remotes/origin/main
 
 ## Install it
 

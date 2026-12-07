@@ -4,6 +4,7 @@ import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
 import type { ListReport } from '../keep/report';
 import { clientReport } from '../lib/clientReport';
+import { clientText } from '../lib/clientText';
 import { readHours, writeHours } from '../lib/hoursChoice';
 import { daysOf, periodOf, periodOfChoice, periodSearch, periodWords, pickRefusal, pressedChoice, readerOf, thisWeek, type Choice, type Period, type Reader } from '../lib/reportPeriod';
 import { listPath, reportPath } from '../lib/route';
@@ -12,7 +13,11 @@ import { useReport, type ReportState } from '../lib/useReport';
 import { goBack, replace, useSearch } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { ClientReport } from './ClientReport';
+<<<<<<< HEAD
 import { DownloadPdf } from './DownloadPdf';
+=======
+import { CopyAsText } from './CopyAsText';
+>>>>>>> refs/remotes/origin/main
 import { noticeFor } from './ListScreen';
 import { PeckMark } from './PeckMark';
 import { ReportBody } from './ReportBody';
@@ -128,6 +133,7 @@ export function ReportWaiting({ state, onRetry }: { state: Exclude<ReportState['
 
 /** The client's version and the panel that sends it. The panel is first, so on a phone it stands above the report. */
 function ClientVersion({
+  listName,
   report,
   period,
   now,
@@ -136,6 +142,7 @@ function ClientVersion({
   hoursOn,
   onHours,
 }: {
+  listName: string;
   report: ListReport;
   period: Period;
   now: Date;
@@ -148,7 +155,11 @@ function ClientVersion({
   return (
     <div className="peck-client-layout">
       <SendPanel leftOut={report.leftOut} offered={answer.offered} seconds={report.time.countedSeconds} hoursOn={hoursOn} onHours={onHours}>
+<<<<<<< HEAD
         <DownloadPdf listKey={listKey} period={period} hoursOn={hoursOn} offered={answer.offered} />
+=======
+        <CopyAsText text={clientText({ listName, title: periodWords(period, now), answer })} />
+>>>>>>> refs/remotes/origin/main
       </SendPanel>
       <ClientReport answer={answer} listKey={listKey} />
     </div>
@@ -232,6 +243,7 @@ export function ReportScreen({ listKey }: { listKey: string }) {
         {state.kind === 'ready' && reader === 'client' ? (
           owner.answered ? (
             <ClientVersion
+              listName={listName}
               key={periodSearch(period, reader)}
               report={state.report}
               period={period}

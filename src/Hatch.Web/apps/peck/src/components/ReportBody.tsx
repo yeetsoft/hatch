@@ -124,6 +124,7 @@ function OldestOpen({ report, listKey, ownerName }: { report: ListReport; listKe
       {report.oldestOpen.map((todo) => {
         const href = todoPath(listKey, todo.key);
         const asker = askerWords(todo.askedBy?.name, ownerName);
+        const asked = todo.timesAsked > 1 ? `asked ${todo.timesAsked}×` : '';
         return (
           <li key={todo.key}>
             <a
@@ -137,7 +138,7 @@ function OldestOpen({ report, listKey, ownerName }: { report: ListReport; listKe
               }}
             >
               <span className="peck-report-row-title">{todo.title}</span>
-              <span className="peck-report-row-meta">{[asker, ageWords(todo.madeAt, at)].filter(Boolean).join(' · ')}</span>
+              <span className="peck-report-row-meta">{[asker, ageWords(todo.madeAt, at), asked].filter(Boolean).join(' · ')}</span>
             </a>
           </li>
         );

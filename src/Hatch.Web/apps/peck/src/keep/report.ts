@@ -15,7 +15,7 @@ export type ListReport = {
   sources: { meeting: number; slack: number; email: number; other: number; none: number };
   /** Every todo that went out, oldest exit first. */
   wentOut: { key: string; title: string; askedBy: Asked; state: 'done' | 'dropped'; at: string }[];
-  oldestOpen: { key: string; title: string; askedBy: Asked; madeAt: string }[];
+  oldestOpen: { key: string; title: string; askedBy: Asked; madeAt: string; timesAsked: number }[];
   time: {
     countedSeconds: number;
     people: { personId: string; name: string | null; countedSeconds: number }[];
@@ -26,6 +26,9 @@ export type ListReport = {
   shipped: { key: string; title: string }[];
   shelved: number;
   cameBack: number;
+  /** Todos asked for again in the period, each once. */
+  askedAgain: number;
+  repeatAsks: number;
   /** What the todos marked left out of the report did in the period; the client's read holds none of them anywhere else. */
   leftOut: { todos: number; countedSeconds: number };
 };

@@ -20,6 +20,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// unbroken at the end, with the latest state in it. So done changed to dropped without a reopen is not a
 /// second exit.</para>
 ///
+/// <para>A repeat ask is counted from its <c>repeat_asked</c> event, which is written with its comment and at the
+/// same time. It is not a todo coming in, so no other figure sees it. A todo in the period's repeat asks counts
+/// once however many it had; an open todo's times asked is one plus every repeat ask up to the period's end.</para>
+///
 /// <para>Time is read from the stretches, not the trail. A stretch covers the time from its start for as long
 /// as it counted, and only the part inside the period is counted, whatever became of the todo.</para>
 ///
@@ -54,7 +58,7 @@ public static class ListReport
     /// <summary>A todo and the part of its trail the report reads.</summary>
     private sealed record Todo(
         int Number, string Title, string? AskerName, Guid? AskerPersonId, string? SourceKind,
-        DateTimeOffset MadeAt, IReadOnlyList<Change> Changes, bool LeftOut);
+        DateTimeOffset MadeAt, IReadOnlyList<Change> Changes, IReadOnlyList<DateTimeOffset> RepeatedAt, bool LeftOut);
 
     /// <summary>The seconds one stretch put inside the period, with the todo and the person it was for.</summary>
     private sealed record Stretch(
@@ -170,6 +174,10 @@ public static class ListReport
         var shelved = tickets.Count(t => t.Ticket.IsDeferred && Counted(t.Ticket.MovedAt ?? t.Ticket.CreatedAt));
         var cameBack = rows.Count(row => trail[row.Id].Any(e => e.Kind == EfHatchIssueEvent.InboxChanged
             && Counted(e.At) && TextOf(e.Payload, "reason") is TodoInbox.Landed or TodoInbox.Shelved));
+        var repeatAsks = rows
+            .Select(row => trail[row.Id].Count(e => e.Kind == EfHatchIssueEvent.RepeatAsked && Counted(e.At)))
+            .Where(count => count > 0)
+            .ToList();
 
         return new ListReportDto(
             from,
@@ -190,13 +198,17 @@ public static class ListReport
             openAtEnd
                 .OrderBy(t => t.MadeAt).ThenBy(t => t.Number)
                 .Take(OldestOpenShown)
-                .Select(t => new ListReportOpenDto(KeyOf(t.Number), t.Title, AskedBy(t.AskerName, t.AskerPersonId), t.MadeAt))
+                .Select(t => new ListReportOpenDto(
+                    KeyOf(t.Number), t.Title, AskedBy(t.AskerName, t.AskerPersonId), t.MadeAt,
+                    1 + t.RepeatedAt.Count(BeforeEnd)))
                 .ToList(),
             time,
             sent,
             shipped,
             shelved,
             cameBack,
+            repeatAsks.Count,
+            repeatAsks.Sum(),
             leftOut);
     }
 
@@ -235,7 +247,8 @@ public static class ListReport
         var events = (await db.IssueEvents.AsNoTracking()
                 .Where(e => e.Issue!.ProjectId == list.Id && e.Issue.Type == EfHatchIssue.Todo
                     && (e.Kind == EfHatchIssueEvent.Created || e.Kind == EfHatchIssueEvent.StatusChanged
-                        || e.Kind == EfHatchIssueEvent.DependencyAdded || e.Kind == EfHatchIssueEvent.InboxChanged))
+                        || e.Kind == EfHatchIssueEvent.DependencyAdded || e.Kind == EfHatchIssueEvent.InboxChanged
+                        || e.Kind == EfHatchIssueEvent.RepeatAsked))
                 .Select(e => new TrailEvent(e.Id, e.IssueId, e.Kind, e.At, e.ArrivedAt, e.Payload))
                 .ToListAsync(ct))
             .ToLookup(e => e.TodoId);
@@ -255,7 +268,9 @@ public static class ListReport
 
             todos.Add(new Todo(
                 row.Number, row.Title, AskerOf(row.AskedByName), row.AskedByPersonId, row.SourceKind,
-                made.At, changes, row.LeftOutOfReport));
+                made.At, changes,
+                trail.Where(e => e.Kind == EfHatchIssueEvent.RepeatAsked).Select(e => e.At).ToList(),
+                row.LeftOutOfReport));
         }
 
         return (todos, rows.Select(r => new TodoRow(r.Id, r.Number, r.FiledFromId, r.LeftOutOfReport)).ToList(), events);
