@@ -63,17 +63,19 @@ internal sealed class WalledHost : IAsyncDisposable
     private readonly string quartz;
     private readonly MinimalFactory factory;
     private readonly Deadline deadline;
+    private readonly CapturedLogs logs;
     private readonly List<HttpClient> clients = [];
     private bool started;
 
     private WalledHost(
-        string hatch, string quartz, MinimalFactory factory, Deadline deadline, ScopeSeed seed, WalledIds ids,
+        string hatch, string quartz, MinimalFactory factory, Deadline deadline, CapturedLogs logs, ScopeSeed seed, WalledIds ids,
         WalledPerson none, WalledPerson some, WalledPerson all)
     {
         this.hatch = hatch;
         this.quartz = quartz;
         this.factory = factory;
         this.deadline = deadline;
+        this.logs = logs;
         Seed = seed;
         Ids = ids;
         None = none;
@@ -124,7 +126,7 @@ internal sealed class WalledHost : IAsyncDisposable
                 registrations.AddSingleton<IReportPrinter, SerializingReportPrinter>();
                 services?.Invoke(registrations);
             });
-            return new WalledHost(hatch, quartz, factory, deadline, seed, ids, none, some, all);
+            return new WalledHost(hatch, quartz, factory, deadline, logs, seed, ids, none, some, all);
         }
         catch
         {
@@ -548,32 +550,54 @@ internal sealed class WalledHost : IAsyncDisposable
         return client;
     }
 
+    /// <summary>How long the first firings may be waited out. <see cref="FirstFirings"/> lets go of its own accord at ten seconds; this is what is left for a store call that will not return.</summary>
+    internal const int SettleSeconds = 15;
+
+    /// <summary>How long the host may take to stop: Quartz's shutdown, the chat listener's five seconds, and the host's own thirty.</summary>
+    internal const int StopSeconds = 45;
+
+    /// <summary>How long the drop may take. A minute: each drop waits on a checkpoint and queues behind every other test's drops on one lock, and thirty seconds was not enough on a slow disk.</summary>
+    internal const int DropSeconds = 60;
+
+    /// <summary>The longest a teardown can take, for a case's own timeout to sit beyond.</summary>
+    public const int TeardownSeconds = SettleSeconds + StopSeconds + DropSeconds;
+
     /// <summary>
-    /// On a budget of its own: the case's is likely spent by the time it is
-    /// torn down, and a spent one would skip the drop and leave the pair on
-    /// the server. A minute and a half, since each drop waits on a checkpoint
-    /// and queues behind every other test's drops on one lock; thirty seconds
-    /// was not enough on a slow disk. A host that started is not stopped until
-    /// its jobs' first firings are over (<see cref="FirstFirings"/>): a case
-    /// short enough to catch one left Quartz's shutdown stalled for the whole
-    /// budget.
+    /// Three phases, each on a budget of its own (<see cref="SettleSeconds"/>,
+    /// <see cref="StopSeconds"/>, <see cref="DropSeconds"/>) and none cut short
+    /// by another: the case's own budget is likely spent by now, and one
+    /// shared by the three let a stalled first phase leave the drop nothing,
+    /// so the failure named the drop, and the pair of scratch databases stayed
+    /// on the server. A host that started is not stopped until its jobs' first
+    /// firings are over (<see cref="FirstFirings"/>): a case short enough to
+    /// catch one left Quartz's shutdown stalled for the whole budget. The drop
+    /// always runs, whatever the first two did - <c>DROP DATABASE ... WITH
+    /// (FORCE)</c> ends a stalled host's connections - and the failure thrown
+    /// is the first phase's, with the timings of all three and, for a stalled
+    /// settle or stop, the scheduler's and the Quartz database's state at the
+    /// stall (<see cref="TeardownDiagnosis"/>).
     /// </summary>
     public async ValueTask DisposeAsync()
     {
         foreach (var client in clients) client.Dispose();
 
-        var teardown = new Deadline(TimeSpan.FromSeconds(90), () => "");
-        try
-        {
-            if (started)
-                await teardown.BoundAsync(
-                    "letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
-            await teardown.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
-        }
-        finally
+        IScheduler? scheduler = null;
+        Task<string> Diagnosis() => TeardownDiagnosis.DescribeAsync(scheduler, quartz);
+
+        var phases = new List<TeardownPhase>();
+        if (started)
+            phases.Add(new TeardownPhase("letting the jobs' first firings finish", TimeSpan.FromSeconds(SettleSeconds), () =>
+            {
+                scheduler = factory.Services.GetRequiredService<IScheduler>();
+                return FirstFirings.SettleAsync(scheduler);
+            }, Diagnosis));
+        phases.Add(new TeardownPhase("stopping the host", TimeSpan.FromSeconds(StopSeconds), () => factory.DisposeAsync().AsTask(), Diagnosis));
+        phases.Add(new TeardownPhase("dropping the scratch databases", TimeSpan.FromSeconds(DropSeconds), () =>
         {
             QuartzLogProvider.SetCurrentLogProvider(null);
-            await teardown.BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(hatch, quartz));
-        }
+            return MinimalDatabases.DropAsync(hatch, quartz);
+        }));
+
+        await Teardown.RunAsync(phases, () => string.Join(Environment.NewLine, logs.Messages));
     }
 }
