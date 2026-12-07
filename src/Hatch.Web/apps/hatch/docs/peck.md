@@ -1197,7 +1197,18 @@ in it puts some day edges an hour out.
   one kept some.
 - **Who asked**: todos in and out for each name. Yours reads **You**.
 - **Where it came from**: meetings, Slack, email, elsewhere, or not said.
-- **In and out, by day**: a table with a totals row.
+- **In and out, by day**: asks in and todos out, a pair of bars for each day, came in on the left and
+  went out on the right, from one baseline. A **Chart** and **Table** switch sits above it; it opens
+  on the chart, and the choice stays on that device. The table holds the very same numbers, a row for
+  each bar with a totals row beneath. The chart is named for a screen reader and sums itself up in a
+  sentence: how many came in, how many went out, over how many days, and the busiest day. Colour is
+  never the only sign: a legend names each colour, came in is always the left bar, each bar has its
+  number above it (where the bars are too narrow, the number shows when a bar is pointed at, touched
+  or reached with the arrow keys), and the two bars of a pair have a gap between them. Up to 31 days
+  are drawn by day; a longer period is drawn by week, each named by its Monday, and the card then
+  reads **In and out, by week**. A week that starts before the period counts only the days inside it.
+  On a phone the bars narrow to fit, and past a least width the chart scrolls sideways inside its own
+  card, never the page. A period with nothing in or out says so.
 - **With engineering**: tickets sent, how many of those landed, how many were shelved, how many
   todos came back and how many shipped. Shipped tickets open on the board. One you may not see is
   counted and not named.

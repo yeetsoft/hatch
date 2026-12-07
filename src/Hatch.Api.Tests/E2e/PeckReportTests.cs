@@ -85,7 +85,7 @@ public class PeckReportTests(ITestOutputHelper output)
           return {
             headline: text(document.querySelector('.peck-report-masthead h1')),
             label: text(document.querySelector('.peck-report-masthead .peck-list-masthead-name')),
-            pressed: all('.peck-report-choice[aria-pressed="true"]'),
+            pressed: all('.peck-report-period .peck-report-choice[aria-pressed="true"]'),
             waiting: text(document.querySelector('.peck-report-waiting')),
             empty: text(document.querySelector('.peck-report-empty')),
             refusal: text(document.querySelector('.peck-report-refusal')),
@@ -209,6 +209,51 @@ public class PeckReportTests(ITestOutputHelper output)
         }
         """;
 
+    /// <summary>Runs in the page: the "In and out" card's chart as it is drawn - its name, sentence, pairs, figures, colours and room.</summary>
+    private const string ReadChartScript = """
+        () => {
+          const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
+          const frame = document.querySelector('.peck-chart-frame');
+          const described = frame?.getAttribute('aria-describedby');
+          const scroller = document.querySelector('.peck-chart-scroll');
+          const pairs = [...document.querySelectorAll('.peck-chart-pair')];
+          const paint = (selector, property) => {
+            const el = document.querySelector(selector);
+            return el ? getComputedStyle(el)[property] : null;
+          };
+          const rect = (selector) => {
+            const r = document.querySelector(selector)?.getBoundingClientRect();
+            return r ? { x: r.x, width: r.width } : null;
+          };
+          return {
+            heading: text(document.querySelector('.peck-report-days .peck-report-heading')),
+            pressed: [...document.querySelectorAll('.peck-report-view .peck-report-choice')].map((b) => `${text(b)}:${b.getAttribute('aria-pressed')}`),
+            switchGroup: document.querySelector('.peck-report-view')?.getAttribute('aria-label') ?? null,
+            switchHeights: [...document.querySelectorAll('.peck-report-view .peck-report-choice')].map((b) => b.getBoundingClientRect().height),
+            table: document.querySelector('.peck-report-table') !== null,
+            svg: document.querySelector('.peck-chart-plot') !== null,
+            name: frame?.getAttribute('aria-label') ?? null,
+            sentence: described ? text(document.getElementById(described)) : null,
+            labels: pairs.map((pair) => pair.getAttribute('aria-label')),
+            names: pairs.map((pair) => text(pair.querySelector('.peck-chart-label'))),
+            numbers: pairs.map((pair) => [...pair.querySelectorAll('.peck-chart-number')].map(text)),
+            tabStops: pairs.filter((pair) => pair.getAttribute('tabindex') === '0').length,
+            focused: document.activeElement?.getAttribute?.('aria-label') ?? null,
+            ticks: [...document.querySelectorAll('.peck-chart-tick')].map(text),
+            legend: [...document.querySelectorAll('.peck-chart-legend li')].map(text),
+            cameIn: paint('.peck-chart-bar--came-in', 'fill'),
+            wentOut: paint('.peck-chart-bar--went-out', 'fill'),
+            keyCameIn: paint('.peck-chart-key--came-in', 'backgroundColor'),
+            keyWentOut: paint('.peck-chart-key--went-out', 'backgroundColor'),
+            firstPair: { in: rect('.peck-chart-pair .peck-chart-bar--came-in'), out: rect('.peck-chart-pair .peck-chart-bar--went-out') },
+            scroller: scroller ? { client: scroller.clientWidth, scroll: scroller.scrollWidth } : null,
+            card: document.querySelector('.peck-report-days')?.getBoundingClientRect().width ?? null,
+            page: { scroll: document.documentElement.scrollWidth, view: window.innerWidth },
+            note: text(document.querySelector('.peck-report-days > .peck-report-note')),
+          };
+        }
+        """;
+
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task AMember_ReadsTheWeeksReport_AtPhoneAndDeskWidths_InLightAndDark() =>
         RunAsync("PeckReport", async (harness, deadline, ticket, keys) =>
@@ -240,7 +285,52 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.Equal("Median to done | under a minute | from asked to done", tiles[3]);
             Assert.Equal("Time | 20 min | You 10 min Sam 10 min", tiles[4]);
 
+            // 3a. The card opens on the chart: named, summed up in a sentence, the switch pressed on Chart, no table.
+            var today = DateTime.Now;
+            var dayName = today.ToString("ddd d MMM", CultureInfo.InvariantCulture);
+            var chart = await ReadChartAsync(harness, deadline, "waiting for the chart", read => read.GetProperty("svg").GetBoolean());
+            Assert.Equal("In and out, by day", chart.GetProperty("heading").GetString());
+            Assert.Equal("In and out, by day", chart.GetProperty("name").GetString());
+            Assert.Equal($"12 came in and 3 went out over 7 days. The busiest day was {dayName}, with 12 in and 3 out.", chart.GetProperty("sentence").GetString());
+            Assert.Equal("View", chart.GetProperty("switchGroup").GetString());
+            Assert.Equal(["Chart:true", "Table:false"], Strings(chart, "pressed"));
+            Assert.All(chart.GetProperty("switchHeights").EnumerateArray(), height => Assert.True(height.GetDouble() >= 44, $"a switch is under 44px: {chart}"));
+            Assert.False(chart.GetProperty("table").GetBoolean());
+            Assert.Equal(7, Strings(chart, "labels").Length);
+            Assert.Contains($"{dayName}: 12 came in, 3 went out", Strings(chart, "labels"));
+            Assert.Contains(today.ToString("ddd d", CultureInfo.InvariantCulture), Strings(chart, "names"));
+            Assert.Equal(["0", "5", "10", "15"], Strings(chart, "ticks"));
+            Assert.Equal(["Came in", "Went out"], Strings(chart, "legend"));
+            Assert.Equal(1, chart.GetProperty("tabStops").GetInt32());
+            Assert.True(chart.GetProperty("firstPair").GetProperty("in").GetProperty("x").GetDouble() < chart.GetProperty("firstPair").GetProperty("out").GetProperty("x").GetDouble(), $"came in is not the left bar: {chart}");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-report-1a-chart")}");
+
+            // A bar's number: pointing at, or touching, a pair shows both of its figures.
+            await deadline.BoundAsync("pointing at today's pair", () => page.GetByRole(AriaRole.Img, new() { Name = $"{dayName}: 12 came in, 3 went out" }).ClickAsync());
+            var pointed = await ReadChartAsync(harness, deadline, "waiting for the pointed pair's numbers", read =>
+                read.GetProperty("numbers").EnumerateArray().Any(pair => pair.GetArrayLength() == 2 && pair[0].GetString() == "12" && pair[1].GetString() == "3"));
+            output.WriteLine($"pointed: {pointed}");
+
+            // By keyboard: one tab stop, the arrows move between pairs, and the pair reached says its numbers.
+            await deadline.BoundAsync("focusing the first pair", () => page.Locator(".peck-chart-pair").First.FocusAsync());
+            await harness.PressKeyAsync(deadline, "ArrowRight");
+            var moved = await ReadChartAsync(harness, deadline, "waiting for the second pair", read => read.GetProperty("focused").GetString() == Strings(read, "labels")[1]);
+            Assert.Equal(2, moved.GetProperty("numbers")[1].GetArrayLength());
+            await harness.PressKeyAsync(deadline, "End");
+            await ReadChartAsync(harness, deadline, "waiting for the last pair", read => read.GetProperty("focused").GetString() == Strings(read, "labels")[6]);
+            await harness.PressKeyAsync(deadline, "Home");
+            await ReadChartAsync(harness, deadline, "waiting for the first pair", read => read.GetProperty("focused").GetString() == Strings(read, "labels")[0]);
+
+            // The switch by keyboard: Table, with the same numbers; kept over a reload; and back to Chart.
+            ILocator ViewButton(string name) => page.GetByRole(AriaRole.Group, new() { Name = "View" }).GetByRole(AriaRole.Button, new() { Name = name });
+            await deadline.BoundAsync("focusing Table", () => ViewButton("Table").FocusAsync());
+            await harness.PressKeyAsync(deadline, "Enter");
+            var table = await ReadChartAsync(harness, deadline, "waiting for the table", read => read.GetProperty("table").GetBoolean());
+            Assert.Equal(["Chart:false", "Table:true"], Strings(table, "pressed"));
+            Assert.False(table.GetProperty("svg").GetBoolean());
+
             // 3. The table: a row a day of the week, and the totals.
+            week = await WaitForReportAsync(harness, deadline, "waiting for the table's rows", read => read.GetProperty("today").GetArrayLength() > 0);
             Assert.Equal(7, Strings(week, "today").Length);
             Assert.Contains("12 2 1", Strings(week, "today"));
             Assert.Equal("Total 12 2 1", week.GetProperty("totals").GetString());
@@ -267,6 +357,15 @@ public class PeckReportTests(ITestOutputHelper output)
             var everyTime = await WaitForReportAsync(harness, deadline, "waiting for the rest of the time", read => read.GetProperty("times").GetArrayLength() == 11);
             Assert.Equal("Show fewer", everyTime.GetProperty("more").GetString());
 
+            // 6a. The choice is kept on the device: a reload opens on the table, and Chart brings the chart back, by keyboard.
+            await deadline.BoundAsync("reloading", () => page.ReloadAsync());
+            var kept = await ReadChartAsync(harness, deadline, "waiting for the table after the reload", read => read.GetProperty("table").GetBoolean());
+            Assert.Equal(["Chart:false", "Table:true"], Strings(kept, "pressed"));
+            await deadline.BoundAsync("focusing Chart", () => ViewButton("Chart").FocusAsync());
+            await harness.PressKeyAsync(deadline, "Space");
+            var back = await ReadChartAsync(harness, deadline, "waiting for the chart again", read => read.GetProperty("svg").GetBoolean());
+            Assert.Equal(["Chart:true", "Table:false"], Strings(back, "pressed"));
+
             // 7. At 390px: one column, tiles two to a row, nothing sideways, targets a thumb tall, ink on the masthead. Light and dark.
             foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
             {
@@ -275,6 +374,7 @@ public class PeckReportTests(ITestOutputHelper output)
 
                 await harness.SetViewportAsync(deadline, 390, 844);
                 var phone = await MeasureAsync(harness, deadline, $"390 {name}");
+                await CheckChartAsync(harness, deadline, $"390 {name}", name, shows: false);
                 Assert.Equal(2, phone.GetProperty("tilesInFirstRow").GetInt32());
                 var cards = new[] { "days", "askers", "sources", "engineering", "oldest", "times" };
                 Assert.Single(cards.Select(card => phone.GetProperty(card).GetProperty("x").GetInt32()).Distinct());
@@ -286,6 +386,7 @@ public class PeckReportTests(ITestOutputHelper output)
 
                 await harness.SetViewportAsync(deadline, 1280, 900);
                 var desk = await MeasureAsync(harness, deadline, $"1280 {name}");
+                await CheckChartAsync(harness, deadline, $"1280 {name}", name, shows: true);
                 Assert.Equal(5, desk.GetProperty("tilesInFirstRow").GetInt32());
                 JsonElement Card(string card) => desk.GetProperty(card);
                 int At(string card, string side) => Card(card).GetProperty(side).GetInt32();
@@ -337,6 +438,11 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.StartsWith("Went out | 0 |", Strings(last, "tiles")[1]);
             Assert.Equal("Median to done | — | Nothing done", Strings(last, "tiles")[3]);
             Assert.Equal("Time | 0", Strings(last, "tiles")[4]);
+            // The card says so, with no axis and no picture.
+            var emptyChart = await ReadChartAsync(harness, deadline, "waiting for the empty card", read => read.GetProperty("note").ValueKind == JsonValueKind.String);
+            Assert.Equal("Nothing came in or went out in this period.", emptyChart.GetProperty("note").GetString());
+            Assert.False(emptyChart.GetProperty("svg").GetBoolean());
+            Assert.Empty(Strings(emptyChart, "ticks"));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-report-3-empty-week")}");
 
             // 2. Picked dates: a last day before the first and too long a stretch are refused in a sentence.
@@ -405,6 +511,55 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.Contains("NOPE isn’t a list", Regex.Replace(notice, @"\s+", " "));
             Assert.Equal("/peck/", await deadline.BoundAsync("reading the link", () => page.GetByRole(AriaRole.Link, new() { Name = "Your lists" }).GetAttributeAsync("href")));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-report-6-no-list")}");
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheChart_DrawsAMonthByDayScrollingInsideItsCard_AndALongerStretchByWeek() =>
+        RunAsync("PeckReportLong", async (harness, deadline, _, _) =>
+        {
+            var page = harness.Page!;
+            await harness.SetViewportAsync(deadline, 390, 844);
+
+            var today = DateTime.Now.Date;
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            string Day(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string Short(DateTime day) => day.ToString("d MMM", CultureInfo.InvariantCulture);
+
+            // 1. Thirty-one days, ending today: a pair a day, past what 390px holds, so the chart scrolls inside its own card and the page does not.
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/report?from={Day(today.AddDays(-30))}&to={Day(today)}");
+            var month = await ReadChartAsync(harness, deadline, "waiting for the month's chart", read => read.GetProperty("svg").GetBoolean());
+            output.WriteLine($"month: {month}");
+            Assert.Equal("In and out, by day", month.GetProperty("heading").GetString());
+            Assert.Equal(31, Strings(month, "labels").Length);
+            Assert.StartsWith("12 came in and 3 went out over 31 days.", month.GetProperty("sentence").GetString());
+            var room = month.GetProperty("scroller");
+            Assert.True(room.GetProperty("scroll").GetInt32() > room.GetProperty("client").GetInt32(), $"31 days do not scroll inside the card at 390px: {month}");
+            Assert.True(room.GetProperty("client").GetInt32() <= month.GetProperty("card").GetDouble(), $"the scroller is wider than its card: {month}");
+            Assert.True(month.GetProperty("page").GetProperty("scroll").GetInt32() <= month.GetProperty("page").GetProperty("view").GetInt32(), $"the page scrolls sideways: {month}");
+            await harness.EvaluateAsync<object?>(deadline, "scrolling the chart into view", "() => { document.querySelector('.peck-chart')?.scrollIntoView({ block: 'center' }); return null; }");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-report-7-month-by-day")}");
+
+            // 2. Forty-two days (six weeks, Monday to Sunday): drawn by week, each named by its Monday, the heading and sentence saying week.
+            var first = monday.AddDays(-35);
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/report?from={Day(first)}&to={Day(monday.AddDays(6))}");
+            var weeks = await ReadChartAsync(harness, deadline, "waiting for the weekly chart", read => read.GetProperty("heading").GetString() == "In and out, by week");
+            output.WriteLine($"weeks: {weeks}");
+            Assert.Equal("In and out, by week", weeks.GetProperty("name").GetString());
+            Assert.Equal(Enumerable.Range(0, 6).Select(week => Short(first.AddDays(7 * week))), Strings(weeks, "names"));
+            Assert.Equal($"12 came in and 3 went out over 6 weeks. The busiest week was Week of {Short(monday)}, with 12 in and 3 out.", weeks.GetProperty("sentence").GetString());
+            Assert.True(weeks.GetProperty("page").GetProperty("scroll").GetInt32() <= weeks.GetProperty("page").GetProperty("view").GetInt32(), $"the page scrolls sideways: {weeks}");
+            await harness.EvaluateAsync<object?>(deadline, "scrolling the chart into view", "() => { document.querySelector('.peck-chart')?.scrollIntoView({ block: 'center' }); return null; }");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-report-8-weeks")}");
+
+            // The table holds the same rows, named the same, headed Week.
+            await deadline.BoundAsync("choosing Table", () => page.GetByRole(AriaRole.Group, new() { Name = "View" }).GetByRole(AriaRole.Button, new() { Name = "Table" }).ClickAsync());
+            var rows = await deadline.BoundAsync("reading the weekly table", async () =>
+            {
+                await page.Locator(".peck-report-table").WaitForAsync();
+                return await page.Locator(".peck-report-table tbody th").AllInnerTextsAsync();
+            });
+            Assert.Equal(Enumerable.Range(0, 6).Select(week => $"Week of {Short(first.AddDays(7 * week))}"), rows);
+            Assert.Equal("Week", await deadline.BoundAsync("reading the header", () => page.Locator(".peck-report-table thead th").First.InnerTextAsync()));
         });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -652,6 +807,54 @@ public class PeckReportTests(ITestOutputHelper output)
         var ink = when.EndsWith("dark") ? "rgb(250, 247, 242)" : "rgb(20, 18, 15)";
         Assert.Equal([ink], Strings(measured, "inks"));
         return measured;
+    }
+
+    /// <summary>Reads the chart's card until <paramref name="wanted"/> accepts it, or the case's time is up.</summary>
+    private Task<JsonElement> ReadChartAsync(E2eHarness harness, Deadline deadline, string phase, Func<JsonElement, bool> wanted) =>
+        deadline.BoundAsync(phase, async () =>
+        {
+            JsonElement last = default;
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                last = await harness.Page!.EvaluateAsync<JsonElement>(ReadChartScript);
+                if (wanted(last)) return last.Clone();
+
+                await Task.Delay(150);
+            }
+
+            output.WriteLine($"{phase}, last read: {last}");
+            throw new Xunit.Sdk.XunitException($"{phase}: the chart never said it. Last read: {last}");
+        });
+
+    /// <summary>
+    /// The chart in one look at one width: the page does not scroll sideways, the bars are the fixed colours of that look and the
+    /// legend's keys match them, and where <paramref name="shows"/> every bar has its number above it.
+    /// </summary>
+    private async Task CheckChartAsync(E2eHarness harness, Deadline deadline, string when, string scheme, bool shows)
+    {
+        // The plot is measured as the viewport changes, so wait for it to have taken the new width: seven days fit at both.
+        var read = await ReadChartAsync(harness, deadline, $"reading the chart at {when}", read =>
+            read.GetProperty("svg").GetBoolean() && read.GetProperty("scroller").GetProperty("scroll").GetInt32() <= read.GetProperty("scroller").GetProperty("client").GetInt32());
+        output.WriteLine($"chart {when}: {read}");
+
+        Assert.True(read.GetProperty("page").GetProperty("scroll").GetInt32() <= read.GetProperty("page").GetProperty("view").GetInt32(), $"the page scrolls sideways at {when}: {read}");
+        var (cameIn, wentOut) = scheme == "dark" ? ("rgb(242, 100, 48)", "rgb(91, 143, 224)") : ("rgb(226, 83, 26)", "rgb(43, 95, 184)");
+        Assert.Equal(cameIn, read.GetProperty("cameIn").GetString());
+        Assert.Equal(wentOut, read.GetProperty("wentOut").GetString());
+        Assert.Equal(cameIn, read.GetProperty("keyCameIn").GetString());
+        Assert.Equal(wentOut, read.GetProperty("keyWentOut").GetString());
+
+        // A week is seven pairs: they fit the card at 390px, so nothing scrolls inside it either.
+        var room = read.GetProperty("scroller");
+        Assert.True(room.GetProperty("scroll").GetInt32() <= room.GetProperty("client").GetInt32(), $"seven days do not fit at {when}: {read}");
+
+        if (shows)
+        {
+            Assert.All(read.GetProperty("numbers").EnumerateArray(), pair => Assert.Equal(2, pair.GetArrayLength()));
+        }
+
+        await harness.EvaluateAsync<object?>(deadline, "scrolling the chart into view", "() => { document.querySelector('.peck-chart')?.scrollIntoView({ block: 'center' }); return null; }");
+        output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-report-1b-chart-{when.Replace(' ', '-')}")}");
     }
 
     private static string[] Strings(JsonElement read, string property) =>
