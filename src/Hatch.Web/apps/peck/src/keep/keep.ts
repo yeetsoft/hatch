@@ -35,6 +35,8 @@ export type CallOutcome =
 /** One person Hatch lists for an assignee. */
 export type Person = { id: string; name: string };
 
+/** One of the caller's own live keys, as the agent picker offers it: its id and name. */
+export type OwnKey = { id: string; name: string };
 /** One stretch owed an answer, with the title of the todo it ran on. */
 export type OwedShown = Owed & { title: string };
 
@@ -578,6 +580,31 @@ export function createKeep(deps: KeepDeps) {
     );
   }
 
+  /**
+   * The caller's own live keys, as the agent picker offers them: every entry `GET /api/runners`
+   * gives whose `yours` is true, that carries an `apiKeyId`, and whose `revokedAt` is null or in
+   * the future. An admin's answer lists every key; this keeps only the caller's own. Null with no
+   * signal or no answer.
+   */
+  async function readOwnKeys(): Promise<OwnKey[] | null> {
+    if (stranger || !isOnline()) return null;
+    const read = await api.call<{ yours?: unknown; apiKeyId?: unknown; revokedAt?: unknown; name?: unknown }[]>('/api/runners');
+    if (read.kind !== 'ok' || !Array.isArray(read.body)) return null;
+    const nowMs = now().getTime();
+    return read.body.flatMap((one) => {
+      if (one.yours !== true || typeof one.apiKeyId !== 'string' || typeof one.name !== 'string') return [];
+      if (typeof one.revokedAt === 'string' && new Date(one.revokedAt).getTime() <= nowMs) return [];
+      return [{ id: one.apiKeyId, name: one.name }];
+    });
+  }
+
+  /** Lets a key in as the caller's agent on a list, in place of any key they let in before. Needs signal and is never queued. */
+  const putAgent = (list: string, apiKeyId: string): Promise<CallOutcome> =>
+    asked(() => api.send('PUT', `/api/lists/${encodeURIComponent(list)}/agent`, { apiKeyId }));
+
+  /** Takes the caller's agent out of a list. Needs signal and is never queued. */
+  const removeAgent = (list: string): Promise<CallOutcome> => asked(() => api.send('DELETE', `/api/lists/${encodeURIComponent(list)}/agent`));
+
   const findOnBoard = createFindTickets({ api, isOnline });
 
   /**
@@ -866,6 +893,9 @@ export function createKeep(deps: KeepDeps) {
     addMember,
     removeMember,
     readPeople,
+    readOwnKeys,
+    putAgent,
+    removeAgent,
     findTickets,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
