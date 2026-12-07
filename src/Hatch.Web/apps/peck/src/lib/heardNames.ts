@@ -75,3 +75,16 @@ export function namesStartingWith(names: readonly HeardName[], typed: string): s
     .slice(0, MOST_FOUND)
     .map((one) => one.name);
 }
+
+/**
+ * The names a meeting is among, put first among the names the capture bar offers
+ * for `@`: the people at the meeting are who is likely to be named. A person
+ * the list has already heard keeps the entry it has, in its place among them;
+ * one it has not is added as a name never heard, with the login they were added with.
+ */
+export function withMeetingPeople(names: readonly HeardName[], people: readonly { name: string; personId?: string }[]): HeardName[] {
+  const have = (name: string) => names.find((one) => fold(one.name) === fold(name));
+  const here = people.map((person) => have(person.name) ?? { name: person.name, personId: person.personId ?? null, lastHeardAt: null, count: 0 });
+  const taken = new Set(here.map((one) => fold(one.name)));
+  return [...here, ...names.filter((one) => !taken.has(fold(one.name)))];
+}
