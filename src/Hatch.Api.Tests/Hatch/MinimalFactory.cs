@@ -59,7 +59,10 @@ internal sealed class MinimalFactory(
             foreach (var (key, value) in settings)
                 builder.UseSetting(key, value);
 
-        builder.ConfigureLogging(logging => logging.AddProvider(logs));
+        // Only the captured logs. A Quartz job can fire as the host stops, and its failure is
+        // logged through every provider; the Windows event log's is already disposed by then
+        // and throws out of QuartzHostedService.StopAsync into whichever test is running.
+        builder.ConfigureLogging(logging => logging.ClearProviders().AddProvider(logs));
 
         if (services is not null) builder.ConfigureTestServices(services);
     }

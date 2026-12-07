@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -113,6 +114,8 @@ public class PoolExhaustionTests
         finally
         {
             foreach (var db in held) await db.DisposeAsync();
+            // After the held slots are given back, so the jobs' firings are not waiting on them.
+            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
             QuartzLogProvider.SetCurrentLogProvider(null);
 

@@ -38,7 +38,7 @@ public sealed record ConfigCommand(
         "                     | --repo <path>... | --workspace <dir>",
         "                     | --models <model>... | --has <entry>...",
         "                     | --runner-base-image <image>",
-        "                     | --log on|<dir>|off | --dangerous on|off]",
+        "                     | --log on|<dir>|off | --dangerous on|off | --install on|off]",
         "                     [--here | --profile <name>]",
         "",
         "  hatch config                    asks for the origin, the key and the runner",
@@ -57,6 +57,8 @@ public sealed record ConfigCommand(
         "  hatch config --log off          ...keep none",
         "  hatch config --dangerous off    refuse work flagged dangerous",
         "  hatch config --dangerous on     ...take it, which is the default",
+        "  hatch config --install off      forbid `hatch install` on this machine",
+        "  hatch config --install on       ...allow it, which is the default",
         "  hatch config --models haiku --models sonnet",
         "                                  advertise these models, repeatable",
         "  hatch config --models           ...alone, clears them: the agent's default",
@@ -101,6 +103,10 @@ public sealed record ConfigCommand(
         "  machine - and `on`, or nothing written, takes it. It seeds this runner's row",
         "  on the board once; after that the row is the board's to change, so writing it",
         "  at a checkout whose runner already has a row changes nothing there.",
+        "",
+        "  --install writes HATCH_INSTALL: `off` makes `hatch install` refuse on this machine,",
+        "  and `on`, or nothing written, lets it put toolchains in the folder Hatch owns",
+        "  beside the per-user file. It is machine-bound, and written alone.",
         "",
         "  --models writes HATCH_MODELS: the models this runner advertises. Each is an",
         "  alias - haiku, sonnet, opus - or a pinned id of HATCH_AGENT's agent, at most",
@@ -270,6 +276,8 @@ public sealed record ConfigCommand(
         if (args.Length > 0 && args[0] == "--log") return Log(args, here);
 
         if (args.Length > 0 && args[0] == "--dangerous") return Dangerous(args, here);
+
+        if (args.Length > 0 && args[0] == "--install") return Install(args, here);
 
         if (args.Length > 0 && args[0] == "--models") return Models(args, here);
 
@@ -943,6 +951,55 @@ public sealed record ConfigCommand(
     }
 
     /// <summary>
+    /// Whether <c>hatch install</c> may put toolchains on this machine, taken from
+    /// the command line and written without a question being asked - the mirror of
+    /// <see cref="Dangerous"/>: everything else is carried forward unchanged.
+    /// </summary>
+    private int Install(string[] args, bool here)
+    {
+        const string Refusal = "config --install takes on or off";
+        if (args is not ["--install", var value])
+            return Usage.Refuse(Say, Refusal, ConfigUsage);
+
+        var written = value.Trim().ToLowerInvariant();
+        if (written != Settings.InstallOff && written != Settings.InstallOn)
+            return Usage.Refuse(Say, Refusal, ConfigUsage);
+
+        var (overlayPath, overlay) = here ? (CheckoutEnvFile, true)
+            : ProfileName is not null ? (ProfilePath, true)
+            : ((string?)null, false);
+        var fold = Settings.Layers(CheckoutEnvFile, Environment, ConfigPath, ProfilePath);
+        var overlayOnly = Settings.ReadFile(overlayPath);
+        string Field(string name) => overlay ? overlayOnly.GetValueOrDefault(name, "") : fold(name).Value ?? "";
+
+        var origin = Field("HATCH_BASE");
+        var key = Field("HATCH_KEY");
+        var claudeBin = Field("HATCH_CLAUDE_BIN");
+        var codexBin = Field("HATCH_CODEX_BIN");
+        var grokBin = Field("HATCH_GROK_BIN");
+        var ollamaHost = Field("HATCH_OLLAMA_HOST");
+        var ollamaTiers = Field("HATCH_OLLAMA_TIERS");
+        var agent = Field("HATCH_AGENT");
+        var repos = Field("HATCH_REPOS");
+        var workspace = Field("HATCH_WORKSPACE");
+        var log = Field("HATCH_LOG");
+        var dangerous = Field("HATCH_DANGEROUS");
+        var models = Field("HATCH_MODELS");
+        var has = Field("HATCH_HAS");
+
+        var target = overlayPath ?? ConfigPath;
+        Write(
+            origin, key, claudeBin, codexBin, repos, workspace, agent, grokBin,
+            ollamaHost: ollamaHost, ollamaTiers: ollamaTiers, log: log, dangerous: dangerous, models: models, has: has,
+            path: overlayPath, overlay: overlay, mode: "--install", install: written);
+
+        Environment["HATCH_INSTALL"] = written;
+
+        Say.Line($"wrote {target}");
+        return 0;
+    }
+
+    /// <summary>
     /// The models this runner advertises, taken from the command line and
     /// written without a question being asked - the mirror of <see cref="Repo"/>:
     /// everything else is carried forward unchanged.
@@ -1311,6 +1368,21 @@ public sealed record ConfigCommand(
                 continue;
             }
 
+            if (name == "HATCH_INSTALL")
+            {
+                var sentence = Settings.ParseInstall(value, out var off);
+                var word = value is not { Length: > 0 }
+                    ? "<unset - installing is on>"
+                    : sentence is not null
+                        ? $"{value}  (refused: {sentence})"
+                        : off
+                            ? "off - `hatch install` refuses on this machine"
+                            : "on - `hatch install` may put toolchains here";
+
+                Say.Line($"{(name + ":").PadRight(19)}{word}{where}{note}");
+                continue;
+            }
+
             var shown = value is not { Length: > 0 }
                 ? name == "HATCH_KEY"
                     ? "<unset - read commands only; a loop needs a key>"
@@ -1383,7 +1455,7 @@ public sealed record ConfigCommand(
         string origin, string key, string claudeBin, string codexBin, string repos, string workspace = "",
         string agent = "", string grokBin = "", string ollamaHost = "", string ollamaTiers = "",
         string log = "", string dangerous = "", string models = "", string has = "", string? path = null, bool overlay = false, string mode = "",
-        string? runnerBaseImage = null)
+        string? runnerBaseImage = null, string? install = null)
     {
         var target = path ?? ConfigPath;
 
@@ -1399,6 +1471,11 @@ public sealed record ConfigCommand(
         runnerBaseImage ??= overlay
             ? Settings.ReadFile(path).GetValueOrDefault("HATCH_RUNNER_BASE_IMAGE", "")
             : Settings.Layers(CheckoutEnvFile, Environment, ConfigPath, ProfilePath)("HATCH_RUNNER_BASE_IMAGE").Value ?? "";
+
+        // Written only by --install, so every other rewrite carries it forward too.
+        install ??= overlay
+            ? Settings.ReadFile(path).GetValueOrDefault("HATCH_INSTALL", "")
+            : Settings.Layers(CheckoutEnvFile, Environment, ConfigPath, ProfilePath)("HATCH_INSTALL").Value ?? "";
 
         var lines = !overlay
             ? new List<string>
@@ -1448,6 +1525,7 @@ public sealed record ConfigCommand(
         if (models.Length > 0) lines.Add($"HATCH_MODELS={models}");
         if (has.Length > 0) lines.Add($"HATCH_HAS={has}");
         if (runnerBaseImage.Length > 0) lines.Add($"HATCH_RUNNER_BASE_IMAGE={runnerBaseImage}");
+        if (install.Length > 0) lines.Add($"HATCH_INSTALL={install}");
 
         AtomicFile.Write(target, lines);
     }

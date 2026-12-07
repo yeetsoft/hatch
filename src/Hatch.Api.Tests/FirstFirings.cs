@@ -37,6 +37,12 @@ internal static class FirstFirings
     /// with the host disposed underneath the job's construction. So it takes
     /// several samples in a row, spanning far longer than the gap, before the
     /// firing counts as over.</para>
+    ///
+    /// <para>Once the first firings are over the scheduler is put on standby, so
+    /// no trigger can begin a further firing while the host stops: ChatSend
+    /// repeats every five seconds, and a firing begun as the logger factory is
+    /// disposed is the error this prevents. A firing already begun is still
+    /// waited for by the idle samples below, which is why standby comes first.</para>
     /// </summary>
     internal static Task SettleAsync(IScheduler scheduler) => SettleAsync(scheduler, TimeSpan.FromSeconds(10));
 
@@ -57,6 +63,7 @@ internal static class FirstFirings
         using var capped = new CancellationTokenSource(cap);
         var token = capped.Token;
         var idle = 0;
+        var standby = false;
 
         try
         {
@@ -68,6 +75,7 @@ internal static class FirstFirings
                     fired &= (await scheduler.GetTrigger(trigger, token))?.GetPreviousFireTimeUtc() is not null;
                 }
 
+<<<<<<< HEAD
                 idle = fired && (await scheduler.GetCurrentlyExecutingJobs(token)).Count == 0 ? idle + 1 : 0;
                 if (idle >= IdleSamples) return;
                 await Task.Delay(50, token);
@@ -76,6 +84,25 @@ internal static class FirstFirings
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // The cap, reached inside a call to the store: let go, as a trigger that never fires is let go.
+=======
+            // Standby once every first firing has begun, and then count idle
+            // samples as before: a firing that began a moment before standby
+            // is still caught by the executing-jobs check.
+            if (fired && !standby)
+            {
+                await scheduler.Standby();
+                standby = true;
+            }
+
+            idle = fired && (await scheduler.GetCurrentlyExecutingJobs()).Count == 0 ? idle + 1 : 0;
+            if (idle >= IdleSamples) return;
+            await Task.Delay(50);
+>>>>>>> refs/remotes/origin/main
         }
+
+        // Let go after the bound, but still stop new firings: a firing that never
+        // came is not this case's failure to report, and one that does come late is
+        // no reason for the host to stop under it.
+        if (!standby) await scheduler.Standby();
     }
 }

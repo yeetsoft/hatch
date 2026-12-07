@@ -53,6 +53,11 @@ var environment = Environment.GetEnvironmentVariables()
     .Cast<System.Collections.DictionaryEntry>()
     .ToDictionary(e => (string)e.Key, e => e.Value as string);
 
+// What `hatch install` has put on this machine goes first on PATH - this process's
+// own, so the agent, git and every probe inherit it, and `hatch queue` advertises
+// a tool installed a moment ago with no restart. Nothing installed, nothing changed.
+Detect.ToolchainDirectories = Toolchain.ApplyToProcess(environment);
+
 if (!Program.TryExtractProfile(rest, out var withoutProfile, out var profileArg, out var extractRefusal))
 {
     say.Complain(extractRefusal);
@@ -180,6 +185,16 @@ if (command == "image")
         Root = root,
         Fold = Settings.Layers(checkoutEnv, environment, profileFile: profileFile),
     }.Run(rest);
+}
+
+// Reads the machine-bound layers and nothing on the board, so a bare machine can
+// install a toolchain. It refuses a bad HATCH_INSTALL itself, in the words TryLoad uses.
+if (command == "install")
+{
+    return await new InstallCommand(say)
+    {
+        Fold = Settings.Layers(checkoutEnv, environment, profileFile: profileFile),
+    }.RunAsync(rest, CancellationToken.None);
 }
 
 if (!Settings.TryLoad(checkoutEnv, environment, out var settings, out var missing, profileFile: profileFile))
@@ -661,7 +676,7 @@ internal partial class Program
     /// </summary>
     public static readonly string[] Commands =
     [
-        "config", "use", "image", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
+        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
         "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
@@ -714,6 +729,7 @@ internal partial class Program
         "  hatch use --none             ...clear it",
         "  hatch image dockerfile       the Dockerfile this checkout's declared dependencies render to",
         "  hatch image build            build and tag the image that Dockerfile describes",
+        "  hatch install dotnet@10.0.100  put a .NET SDK on this machine, with no administrator",
         "  hatch version                one line of JSON: this build's revision, sequence and launcher version",
         "  hatch board                  the columns, and how many cards in each",
         "  hatch next                   top workable card of \"todo\"",
@@ -842,6 +858,8 @@ internal partial class Program
         "                     per-user file, a directory, or `off`; unset means no log",
         "  HATCH_DANGEROUS    `off` makes this runner refuse work flagged dangerous; `on`, or",
         "                     unset, takes it. Seeds the runner's row once, then the board owns it",
+        "  HATCH_INSTALL      `off` makes `hatch install` refuse on this machine; `on`, or unset,",
+        "                     lets it put toolchains in the folder beside the per-user file",
         "  HATCH_MODELS       comma-separated models this runner advertises; unset means the",
         "                     agent's default",
         "  HATCH_HAS          comma-separated dependencies (id or id@version) this machine has that",

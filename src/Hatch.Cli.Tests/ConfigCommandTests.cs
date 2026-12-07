@@ -1738,6 +1738,128 @@ public sealed class ConfigCommandTests : IDisposable
             $"HATCH_DANGEROUS:   maybe  (refused: \"maybe\" is not on or off)  ({ConfigPath})", Said);
     }
 
+    // ---- --install ----
+
+    [Theory]
+    [InlineData("off", "off")]
+    [InlineData("on", "on")]
+    [InlineData(" OFF ", "off")]
+    public async Task Install_writes_the_word_and_touches_nothing_else(string typed, string written)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
+        File.WriteAllLines(ConfigPath, ["HATCH_BASE=https://kept", "HATCH_KEY=hatch_ak_kept", "HATCH_MODELS=opus", "HATCH_DANGEROUS=off"]);
+
+        Assert.Equal(0, await Command(new Replies()).RunAsync(["--install", typed], default));
+
+        var lines = File.ReadAllLines(ConfigPath);
+        Assert.Contains($"HATCH_INSTALL={written}", lines);
+        Assert.Contains("HATCH_BASE=https://kept", lines);
+        Assert.Contains("HATCH_KEY=hatch_ak_kept", lines);
+        Assert.Contains("HATCH_MODELS=opus", lines);
+        Assert.Contains("HATCH_DANGEROUS=off", lines);
+    }
+
+    [Fact]
+    public async Task Install_shaped_wrong_or_not_on_or_off_is_refused_and_nothing_is_written()
+    {
+        Assert.Equal(1, await Command(new Replies()).RunAsync(["--install"], default));
+        Assert.Equal(1, await Command(new Replies()).RunAsync(["--install", "maybe"], default));
+        Assert.Equal(1, await Command(new Replies()).RunAsync(["--install", "off", "on"], default));
+        Assert.Equal(1, await Command(new Replies()).RunAsync(["--install", ""], default));
+
+        Assert.Contains("config --install takes on or off", Complained, StringComparison.Ordinal);
+        Assert.False(File.Exists(ConfigPath));
+    }
+
+    [Fact]
+    public async Task Install_is_left_in_the_file_by_every_other_write()
+    {
+        var checkout = Tree("checkout");
+        var clones = Path.Combine(_temp, "clones-install");
+        var logs = Path.Combine(_temp, "logs-install");
+        await Command(new Replies()).RunAsync(["--origin", "https://kept"], default);
+        await Command(new Replies()).RunAsync(["--install", "off"], default);
+
+        await Command(new Replies()).RunAsync(["--repo", checkout], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        await Command(new Replies()).RunAsync(["--workspace", clones], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        await Command(new Replies()).RunAsync(["--models", "opus"], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        await Command(new Replies()).RunAsync(["--log", logs], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        await Command(new Replies()).RunAsync(["--dangerous", "off"], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        await Command(new Replies()).RunAsync(["--origin", "https://other"], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        await Command(new Replies()).RunAsync(["--key", "hatch_ak_new"], default);
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+
+        var input = new Replies("https://hatch.example", "hatch_ak_written", "claude", "/opt/claude");
+        Assert.Equal(0, await Command(input).RunAsync([], default));
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(ConfigPath));
+    }
+
+    [Fact]
+    public async Task Here_install_writes_the_checkout_file_and_leaves_the_per_user_file_untouched()
+    {
+        var (root, checkoutEnv) = HereCheckout();
+
+        Assert.Equal(
+            0,
+            await Command(new Replies(), root: root, checkoutEnv: checkoutEnv)
+                .RunAsync(["--here", "--install", "off"], default));
+
+        Assert.Contains("HATCH_INSTALL=off", File.ReadAllLines(checkoutEnv));
+        Assert.False(File.Exists(ConfigPath));
+    }
+
+    [Fact]
+    public async Task Show_with_no_install_setting_says_installing_is_on()
+    {
+        await Command(new Replies()).RunAsync(["--show"], default);
+
+        Assert.Contains("HATCH_INSTALL:     <unset - installing is on>", Said);
+    }
+
+    [Fact]
+    public async Task Show_says_off_for_an_off_install_setting()
+    {
+        await Command(new Replies()).RunAsync(["--install", "off"], default);
+
+        await Command(new Replies()).RunAsync(["--show"], default);
+
+        Assert.Contains($"HATCH_INSTALL:     off - `hatch install` refuses on this machine  ({ConfigPath})", Said);
+    }
+
+    [Fact]
+    public async Task Show_says_on_for_an_on_install_setting()
+    {
+        await Command(new Replies()).RunAsync(["--install", "on"], default);
+
+        await Command(new Replies()).RunAsync(["--show"], default);
+
+        Assert.Contains($"HATCH_INSTALL:     on - `hatch install` may put toolchains here  ({ConfigPath})", Said);
+    }
+
+    [Fact]
+    public async Task Show_says_a_bad_install_value_is_refused()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
+        File.WriteAllLines(ConfigPath, ["HATCH_BASE=https://kept", "HATCH_INSTALL=maybe"]);
+
+        await Command(new Replies()).RunAsync(["--show"], default);
+
+        Assert.Contains(
+            $"HATCH_INSTALL:     maybe  (refused: \"maybe\" is not on or off)  ({ConfigPath})", Said);
+    }
+
     // ---- --models ----
 
     [Fact]

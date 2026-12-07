@@ -30,7 +30,7 @@ public sealed partial record Settings
     [
         "HATCH_BASE", "HATCH_KEY", "HATCH_CLAUDE_BIN", "HATCH_CLAUDE_TOOLS", "HATCH_CODEX_BIN", "HATCH_GROK_BIN", "HATCH_OLLAMA_HOST",
         "HATCH_OLLAMA_TIERS", "HATCH_AGENT", "HATCH_BASE_BRANCH", "HATCH_REPOS",
-        "HATCH_WORKSPACE", "HATCH_LOG", "HATCH_DANGEROUS", "HATCH_MODELS", "HATCH_HAS", "HATCH_RUNNER_BASE_IMAGE",
+        "HATCH_WORKSPACE", "HATCH_LOG", "HATCH_DANGEROUS", "HATCH_MODELS", "HATCH_HAS", "HATCH_RUNNER_BASE_IMAGE", "HATCH_INSTALL",
     ];
 
     /// <summary>The names that belong to a board rather than a machine - decision 4. Everything else in FileNames is machine-bound and still folds from the per-user file under a profile.</summary>
@@ -136,6 +136,13 @@ public sealed partial record Settings
     public bool RefusesDangerous { get; init; }
 
     /// <summary>
+    /// True where <c>HATCH_INSTALL</c> is <see cref="InstallOff"/>: the operator
+    /// has turned off <c>hatch install</c> on this machine. False - installing
+    /// allowed - is the default.
+    /// </summary>
+    public bool RefusesInstall { get; init; }
+
+    /// <summary>
     /// The models this runner advertises from <c>HATCH_MODELS</c>, normalised
     /// by <see cref="RunnerModels.Normalise"/> - null where nothing is set,
     /// which means the agent's default.
@@ -172,6 +179,12 @@ public sealed partial record Settings
 
     /// <summary>The word <c>HATCH_DANGEROUS</c> (or <c>--dangerous</c>) says to take it, which is also what unset means.</summary>
     public const string DangerousOn = "on";
+
+    /// <summary>The word <c>HATCH_INSTALL</c> (or <c>--install</c>) says to forbid <c>hatch install</c> on this machine.</summary>
+    public const string InstallOff = "off";
+
+    /// <summary>The word <c>HATCH_INSTALL</c> (or <c>--install</c>) says to allow it, which is also what unset means.</summary>
+    public const string InstallOn = "on";
 
     /// <summary>Whether a log value is <see cref="LogOff"/>.</summary>
     public static bool IsLogOff(string? value) =>
@@ -417,6 +430,7 @@ public sealed partial record Settings
         var dangerousRaw = Read("HATCH_DANGEROUS");
         var modelsRaw = Read("HATCH_MODELS");
         var hasRaw = Read("HATCH_HAS");
+        var installRaw = Read("HATCH_INSTALL");
 
         // The origin alone. A key is not required, because a Hatch with its wall
         // off has no credential to present - and a load that refused without one
@@ -453,6 +467,16 @@ public sealed partial record Settings
                 hatch: HATCH_DANGEROUS - {dangerousSentence}
 
                   Fix it with `hatch config --dangerous on|off`, or change the exported variable.
+                """;
+            return false;
+        }
+
+        if (ParseInstall(installRaw, out var refusesInstall) is { } installSentence)
+        {
+            refusal = $"""
+                hatch: HATCH_INSTALL - {installSentence}
+
+                  Fix it with `hatch config --install on|off`, or change the exported variable.
                 """;
             return false;
         }
@@ -507,6 +531,7 @@ public sealed partial record Settings
             WorkspaceDefaulted = workspace is null,
             LogDirectory = logRaw is null || IsLogOff(logRaw) ? null : IsLogOn(logRaw) ? DefaultLogPath() : logRaw,
             RefusesDangerous = refusesDangerous,
+            RefusesInstall = refusesInstall,
             Models = models,
             Has = has,
             Sources = sources,
@@ -603,6 +628,30 @@ public sealed partial record Settings
         return string.Equals(word, DangerousOn, StringComparison.OrdinalIgnoreCase)
             ? null
             : $"\"{word}\" is not {DangerousOn} or {DangerousOff}";
+    }
+
+    /// <summary>
+    /// <paramref name="raw"/> as the <c>HATCH_INSTALL</c> word it is: null or
+    /// blank and <see cref="InstallOn"/> answer a false <paramref name="off"/>,
+    /// <see cref="InstallOff"/> a true one, trimmed and case-insensitive. Anything
+    /// else answers the refusal sentence. Public because <c>ConfigCommand</c> and
+    /// <c>hatch install</c> reuse it.
+    /// </summary>
+    public static string? ParseInstall(string? raw, out bool off)
+    {
+        off = false;
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        var word = raw.Trim();
+        if (string.Equals(word, InstallOff, StringComparison.OrdinalIgnoreCase))
+        {
+            off = true;
+            return null;
+        }
+
+        return string.Equals(word, InstallOn, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : $"\"{word}\" is not {InstallOn} or {InstallOff}";
     }
 
     /// <summary>Where a value came from, or <see cref="Layer.Unset"/> if nothing set it.</summary>
