@@ -11,7 +11,7 @@ import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
 import { createReadReport, type ReportResult } from './report';
-import type { ReportQuery } from '../lib/reportPeriod';
+import type { Reader, ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
 import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
@@ -666,9 +666,9 @@ export function createKeep(deps: KeepDeps) {
   const reportFromHatch = createReadReport({ api, isOnline });
 
   /** One list's report for a period. Needs signal, is never queued and nothing of it is kept. */
-  async function readReport(list: string, query: ReportQuery): Promise<ReportResult> {
+  async function readReport(list: string, query: ReportQuery, written: Reader = 'person'): Promise<ReportResult> {
     if (stranger) return { kind: 'failed' };
-    const result = await reportFromHatch(list, query);
+    const result = await reportFromHatch(list, query, written);
     if (result.kind === 'signed-out') markRefused(true);
     return result;
   }
