@@ -619,6 +619,28 @@ must not keep looking like the one that was built - while any other beat
 naming none leaves the row's own value alone, the way `Os` and the other five
 machine facts do.
 
+### The toolchain directory
+
+`hatch install` puts what it installs in `toolchains`, a folder beside the
+per-user file `hatch config` writes, one subfolder per id: the .NET SDK is
+`toolchains/dotnet`. It is the operator's own and needs no administrator, and
+`hatch config --show` prints the per-user file whose folder it sits in.
+
+Every `hatch` command, on start, puts each tool folder that exists first on its
+own `PATH` and sets `DOTNET_ROOT` to the .NET subfolder, then hands both to
+everything it starts: the agent, git and the detection probes. That is why `hatch
+queue` advertises `dotnet 10` straight after `hatch install dotnet@10`, with no
+restart - and why a login shell's profile that puts another `dotnet` first
+cannot hide it: the probe puts the folder first again after the profile ran.
+With no folder, or nothing installed in it, nothing changes.
+
+`hatch install` is on by default. `HATCH_INSTALL=off` (`hatch config --install
+off`) makes it refuse, and it refuses inside a container image whatever the
+setting, since that image is built from its declaration
+([Image](#image)). Several SDKs share one folder, so an install runs in a
+staging folder beside it and is merged in only when it finished: a failed
+download leaves the folder and `PATH` as they were.
+
 ### Hold
 
 A person adds an Ollama model to a board-wide table ([API

@@ -31,6 +31,7 @@ without the flag.
 | `config` | No | No: it writes local files only |
 | `use` | No | No: it writes local files only |
 | `image` | Yes | No |
+| `install` | No | No: it writes the toolchain folder on this machine only |
 | `version` | No | No |
 | `standby` | Yes | No: it registers or forgets a login item on this machine |
 | `board` | No | No |
@@ -86,7 +87,7 @@ ticket's history says who did what without anybody being asked to record it.
 hatch config [--show | --origin <origin> | --key <key>
               | --repo <path>... | --workspace <dir> | --models <model>...
               | --has <entry>... | --runner-base-image <image>
-              | --log on|<dir>|off | --dangerous on|off]
+              | --log on|<dir>|off | --dangerous on|off | --install on|off]
              [--here | --profile <name>]
 ```
 
@@ -125,6 +126,10 @@ needs a key either way. Never put it in a repository.
   work flagged dangerous, and `on` (the default) takes it. Written on the
   runner's row on every beat ([the runner](the-runner#what-a-runner-refuses)).
   Any other value is refused, with nothing written.
+- `--install on|off` writes `HATCH_INSTALL`: `off` makes [`hatch
+  install`](#install) refuse on this machine, and `on` (the default) lets it
+  put toolchains in the folder Hatch owns. Machine-bound. Any other value is
+  refused, with nothing written.
 - `--models <model>...` writes `HATCH_MODELS`, the models this runner
   advertises. Give each its own `--models` (`--models haiku --models sonnet`);
   a bare `--models` clears them and the agent's default stands. Each is an alias
@@ -363,6 +368,47 @@ runner started from the pushed image reports one on [`runners`](#runners)'s
 [`build --push`](#build) is the other way to build and push the same image:
 anyone with Docker runs it, from a laptop, a runner host, or a CI that is not
 GitHub's.
+
+It touches no ticket and no column, so it writes nothing to the board.
+
+### install
+
+```
+hatch install <id>[@<version>]...
+```
+
+Puts a dependency on this machine with no administrator: `hatch install
+dotnet@10.0.100` runs Microsoft's installer into the toolchain folder, `toolchains`
+beside the per-user file `hatch config` writes, in a subfolder named for the id.
+On macOS and Linux that is `dotnet-install.sh`; on Windows it is
+`dotnet-install.ps1`, run through the Windows PowerShell every Windows has with
+`-NoProfile -ExecutionPolicy Bypass`. The script is downloaded fresh each time
+from `dot.net`, the address the image recipe uses. It reads the machine-bound
+settings and makes no board call, so it works with nothing configured.
+
+- A version of one or two components (`dotnet@10`, `dotnet@10.0`) installs
+  that channel's latest SDK; three components is that exact SDK, the same rule
+  as the image recipe. A bare `dotnet` is refused with a sentence asking for a
+  version. An exact SDK the folder already holds is not downloaded again: the
+  command says so and exits 0.
+- `docker`, `postgres` and `make` are refused with one sentence each saying how
+  to install them by hand. `node`, `pwsh` and `playwright-browsers` are refused
+  with *no host recipe yet*. An id the master list does not know is refused with
+  the list's own sentence.
+- Several ids may be given. Each prints one line - `hatch: installed dotnet
+  10.0.100 to <dir>`, or `hatch: could not install dotnet 10.0.100 - <the
+  tool's last line>` - and the exit code is non-zero if any failed.
+- A download or unpack that fails leaves nothing new on `PATH`: the installer
+  works in a staging folder, and only a finished result is merged into the
+  toolchain folder.
+- It is refused where `HATCH_INSTALL` is `off` (`hatch config --install off`),
+  and inside a container image, which is built from its declaration instead -
+  see [`image`](#image).
+
+Every `hatch` command puts the toolchain folder's tools first on its own `PATH`
+and sets `DOTNET_ROOT`, for itself and for everything it starts, so `hatch
+queue` advertises what was just installed with no restart. See [the
+runner](the-runner#the-toolchain-directory).
 
 It touches no ticket and no column, so it writes nothing to the board.
 

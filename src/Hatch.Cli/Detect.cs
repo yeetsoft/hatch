@@ -600,7 +600,7 @@ public static class Detect
     private static async Task<(DetectorResult? Answer, string? Failure)> TryShell(
         string name, string[] args, string shell, Probe probe, Func<string?, string?> parse, CancellationToken ct)
     {
-        var script = $"printf '{Marker}\\n'; {name} {string.Join(' ', args)}";
+        var script = ShellScript(name, args, ToolchainDirectories);
         var probed = await probe(shell, ["-l", "-i", "+m", "-c", script], ShellTimeout, ct);
 
         if (!probed.Completed)
@@ -613,6 +613,32 @@ public static class Detect
 
         return (new DetectorResult(name, true, parse(text), null, $"{Path.GetFileName(shell)} -l -i +m"), null);
     }
+
+    /// <summary>
+    /// The toolchain directories <c>hatch install</c> has filled, which a login
+    /// shell's profile must not be able to hide a tool behind. Set once by
+    /// <c>Program.cs</c> from <see cref="Toolchain.Directories"/>; empty - the
+    /// script unchanged - everywhere else, so a probe never depends on the
+    /// machine it runs on.
+    /// </summary>
+    public static IReadOnlyList<string> ToolchainDirectories { get; set; } = [];
+
+    /// <summary>
+    /// What <see cref="TryShell"/> hands the login shell: the marker, then the tool.
+    /// With <paramref name="toolchain"/> directories it starts by putting them first
+    /// on <c>PATH</c> again, since the profile ran before it and may have put another
+    /// copy of the tool ahead. Each is single-quoted - the path holds a space on macOS.
+    /// </summary>
+    public static string ShellScript(string name, string[] args, IReadOnlyList<string> toolchain)
+    {
+        var prefix = toolchain.Count == 0
+            ? ""
+            : "PATH=" + string.Join(':', toolchain.Select(SingleQuoted)) + ":\"$PATH\"; ";
+
+        return $"{prefix}printf '{Marker}\\n'; {name} {string.Join(' ', args)}";
+    }
+
+    private static string SingleQuoted(string text) => "'" + text.Replace("'", "'\\''") + "'";
 
     /// <summary>The text after the last line that, trimmed, is exactly <see cref="Marker"/> - null with no such line.</summary>
     private static string? TextAfterMarker(string? output)
