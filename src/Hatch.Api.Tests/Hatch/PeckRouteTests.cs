@@ -89,6 +89,18 @@ public class PeckRouteTests
     }
 
     /// <summary>
+    /// The clock setting is Peck's alone and lives under <c>api/me</c>, where the rule above does not look, so
+    /// it is named here: <c>PUT /api/me/clock</c> must refuse while Peck is off.
+    /// </summary>
+    [Fact]
+    public void TheClockRoute_WearsRequirePeck()
+    {
+        var put = typeof(MeClockController).GetMethod(nameof(MeClockController.PutClock))!;
+
+        Assert.True(Wears<RequirePeckAttribute>(typeof(MeClockController), put), "MeClockController.PutClock must wear [RequirePeck]");
+    }
+
+    /// <summary>
     /// An exception holds only while it is true: the route is still there, still
     /// one the rule would catch, and still does not wear the attribute.
     /// </summary>
@@ -240,6 +252,21 @@ public class PeckRouteTests
             if (signedOut != HttpStatusCode.Unauthorized)
                 failures.Add($"off: {name} signed out answered {(int)signedOut}, not 401");
         }
+
+        // The clock setting is Peck's too, though it lives under api/me: a person is told Peck is off, a key is
+        // told by the role gate that a key is not taken, which answers first, and nobody signed in is not let in.
+        var clockReq = Put("/api/me/clock", new { on = false });
+        var (clockPerson, clockPersonBody) = await SendAsync(owner, clockReq);
+        if (clockPerson != HttpStatusCode.Forbidden || Error(clockPersonBody) != Refused)
+            failures.Add($"off: PUT /api/me/clock to a person answered {(int)clockPerson} {clockPersonBody}, not 403 {Refused}");
+
+        var (clockKey, clockKeyBody) = await SendAsync(key, clockReq);
+        if (clockKey != HttpStatusCode.Forbidden || Error(clockKeyBody) != "key_not_accepted")
+            failures.Add($"off: PUT /api/me/clock to a key answered {(int)clockKey} {clockKeyBody}, not 403 key_not_accepted");
+
+        var (clockSignedOut, _) = await SendAsync(nobody, clockReq);
+        if (clockSignedOut != HttpStatusCode.Unauthorized)
+            failures.Add($"off: PUT /api/me/clock signed out answered {(int)clockSignedOut}, not 401");
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
 

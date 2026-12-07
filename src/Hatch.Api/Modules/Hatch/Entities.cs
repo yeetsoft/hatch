@@ -842,6 +842,26 @@ public class EfHatchPersonHome
     public required DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>
+/// Whether one person's Peck clock is on. A person with no row has it on, which is
+/// what makes the table safe to add to an installation that has people already.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonClocks")]
+public class EfHatchPersonClock
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    public required bool ClockOn { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>The pages Hatch remembers a person's last visit to, and nothing else.</summary>
 public static class PersonVisitPage
 {
