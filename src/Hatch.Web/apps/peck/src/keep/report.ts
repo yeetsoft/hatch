@@ -13,7 +13,7 @@ export type ListReport = {
   days: { day: string; cameIn: number; done: number; dropped: number }[];
   askedBy: { name: string | null; personId: string | null; cameIn: number; done: number; dropped: number }[];
   sources: { meeting: number; slack: number; email: number; other: number; none: number };
-  oldestOpen: { key: string; title: string; askedBy: Asked; madeAt: string }[];
+  oldestOpen: { key: string; title: string; askedBy: Asked; madeAt: string; timesAsked: number }[];
   time: {
     countedSeconds: number;
     people: { personId: string; name: string | null; countedSeconds: number }[];
@@ -24,6 +24,9 @@ export type ListReport = {
   shipped: { key: string; title: string }[];
   shelved: number;
   cameBack: number;
+  /** Todos asked for again in the period, each once. */
+  askedAgain: number;
+  repeatAsks: number;
 };
 
 export type ReportResult =

@@ -314,14 +314,16 @@ in and what went out over a period, how much time its todos had, and which ticke
   "askedBy": [ { "name": "Theo", "personId": null, "cameIn": 2, "done": 1, "dropped": 0 } ],
   "sources": { "meeting": 1, "slack": 2, "email": 0, "other": 0, "none": 1 },
   "wentOut": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "state": "done", "at": "2026-11-24T09:00:00+00:00" } ],
-  "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00" } ],
+  "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00", "timesAsked": 3 } ],
   "time": { "countedSeconds": 5400,
     "people": [ { "personId": "00000000-0000-0000-0000-000000000001", "name": "Ruth", "countedSeconds": 5400 } ],
     "todos": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "countedSeconds": 5400 } ] },
   "sent": [ { "key": "AER-12", "title": "Mend the latch", "type": "task", "todoKeys": [ "TODO-1" ], "landed": false } ],
   "shipped": [ { "key": "", "title": "", "type": "", "todoKeys": [ "TODO-2", "TODO-4" ] } ],
   "shelved": 0,
-  "cameBack": 1 }
+  "cameBack": 1,
+  "askedAgain": 1,
+  "repeatAsks": 2 }
 ```
 
 | Field | What it holds |
@@ -335,7 +337,7 @@ in and what went out over a period, how much time its todos had, and which ticke
 | `askedBy` | `{ name, personId, cameIn, done, dropped }`, one row for each name with something counted, ignoring case and spaces at the ends. The spelling is the newest todo's. `personId` is the login of the newest todo of that name whose person still exists, else `null`. Todos with nobody named share the row whose `name` is `null`. Most came in first, then by name, the nameless row last among equals |
 | `sources` | `{ meeting, slack, email, other, none }`: where the todos that came in were asked from |
 | `wentOut` | `{ key, title, askedBy, state, at }` for every todo that went out, oldest first. `state` is `done` or `dropped` |
-| `oldestOpen` | `{ key, title, askedBy, madeAt }` for the five todos still open at the end that were made longest ago |
+| `oldestOpen` | `{ key, title, askedBy, madeAt, timesAsked }` for the five todos still open at the end that were made longest ago. `timesAsked` is one, plus every repeat ask up to the period's end, earlier periods included |
 | `time.countedSeconds` | Everybody's [time](lists-and-todos#the-report) on the list's todos inside the period, in whole seconds that counted. Two people's time on one todo both count. `0` where nobody kept any |
 | `time.people` | `{ personId, name, countedSeconds }`, one row for each person who kept time in the period, most time first, then by name. A person who has left the list keeps their name; `name` is `null` once the person is gone |
 | `time.todos` | `{ key, title, askedBy, countedSeconds }`, one row for each todo that had time in the period, most time first, then by number |
@@ -343,6 +345,8 @@ in and what went out over a period, how much time its todos had, and which ticke
 | `shipped` | `{ key, title, type, todoKeys }` for each of the list's tickets that entered a done column in the period and still stands in one, earliest first and then by key |
 | `shelved` | How many of the list's tickets moved to a deferred column in the period and still stand in one |
 | `cameBack` | How many todos were sent back to the inbox in the period because a ticket landed or was shelved. A todo sent back twice counts once |
+| `askedAgain` | How many todos were [asked for again](lists-and-todos#the-report) in the period, open, done or dropped. A todo asked for again twice counts once |
+| `repeatAsks` | How many repeat asks the period had in all |
 
 `askedBy` on a todo is `{ name, personId }` or `null`, with `personId` null once that person is gone.
 

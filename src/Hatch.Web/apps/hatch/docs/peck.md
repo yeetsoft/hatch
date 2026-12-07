@@ -1195,6 +1195,8 @@ in it puts some day edges an hour out.
 - **Median to done**: from asked to done, over the todos done.
 - **Time**: the [time everybody kept](#what-focus-counts), and each person's share where more than
   one kept some.
+- **Asked again**: how many todos were asked for more than once: those with a repeat ask in the
+  period, open, done or dropped. Each counts once.
 - **Who asked**: todos in and out for each name. Yours reads **You**.
 - **Where it came from**: meetings, Slack, email, elsewhere, or not said.
 - **In and out, by day**: a table with a totals row.
@@ -1202,7 +1204,7 @@ in it puts some day edges an hour out.
   todos came back and how many shipped. Shipped tickets open on the board. One you may not see is
   counted and not named.
 - **Oldest still open**: up to five todos, with who asked and how old each was at the period's end,
-  or now. Each opens [its page](#a-todos-page). A todo closed long ago since may not be on your
+  or now. One asked for more than once by then also says how often, as in **asked 3×**. Each opens [its page](#a-todos-page). A todo closed long ago since may not be on your
   phone any more, and its page says so.
 - **Time by todo**: the most first. Ten show, and a button shows the rest.
 

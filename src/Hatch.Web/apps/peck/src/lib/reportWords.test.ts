@@ -27,7 +27,7 @@ describe('comparedWords', () => {
 });
 
 describe('tilesOf', () => {
-  it('says came in, went out, open, median and time', () => {
+  it('says came in, went out, open, median, time and asked again', () => {
     const before = sampleReport();
     before.totals.cameIn = 1;
     expect(tiles(sampleReport(), before)).toEqual([
@@ -36,6 +36,7 @@ describe('tilesOf', () => {
       { title: 'Open', value: '6', line: '+1 over the period' },
       { title: 'Median to done', value: '2 h 05 min', line: 'from asked to done' },
       { title: 'Time', value: '1 h 30 min', line: 'You 1 h 10 min\nSam 20 min' },
+      { title: 'Asked again', value: '2', line: 'asked for more than once' },
     ]);
   });
 
@@ -52,6 +53,7 @@ describe('tilesOf', () => {
     expect(open.line).toBe('No change over the period');
     expect(median).toEqual({ title: 'Median to done', value: '—', line: 'Nothing done' });
     expect(time).toEqual({ title: 'Time', value: '0', line: null });
+    expect(tiles(emptyReport())[5]).toEqual({ title: 'Asked again', value: '0', line: 'asked for more than once' });
   });
 
   it('gives no shares where one person kept the time, and names one who has left', () => {
@@ -99,6 +101,7 @@ describe('nothingIn', () => {
     expect(nothingIn(sampleReport())).toBe(false);
     expect(nothingIn({ ...emptyReport(), cameBack: 1 })).toBe(false);
     expect(nothingIn({ ...emptyReport(), shelved: 1 })).toBe(false);
+    expect(nothingIn({ ...emptyReport(), askedAgain: 1, repeatAsks: 1 })).toBe(false);
   });
 });
 

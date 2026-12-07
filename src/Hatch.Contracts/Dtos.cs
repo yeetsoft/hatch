@@ -2002,6 +2002,8 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 /// <param name="Shipped">The list's tickets that entered a done column in the period and still stand in one.</param>
 /// <param name="Shelved">How many of the list's tickets moved to a deferred column in the period and still stand in one.</param>
 /// <param name="CameBack">How many todos were sent back to the inbox in the period because a ticket landed or was shelved.</param>
+/// <param name="AskedAgain">How many todos were asked for again in the period, each once, whatever state it is in.</param>
+/// <param name="RepeatAsks">How many repeat asks the period had in all.</param>
 public record ListReportDto(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -2017,7 +2019,9 @@ public record ListReportDto(
     IReadOnlyList<ListReportSentDto> Sent,
     IReadOnlyList<ListReportTicketDto> Shipped,
     int Shelved,
-    int CameBack);
+    int CameBack,
+    int AskedAgain,
+    int RepeatAsks);
 
 /// <summary>A report's counts over its whole period.</summary>
 /// <param name="CameIn">Todos made in the period.</param>
@@ -2043,8 +2047,11 @@ public record ListReportSourcesDto(int Meeting, int Slack, int Email, int Other,
 /// <summary>A todo that went out of the list. <paramref name="State"/> is <c>done</c> or <c>dropped</c> and <paramref name="At"/> when it was closed.</summary>
 public record ListReportExitDto(string Key, string Title, AskedByDto? AskedBy, string State, DateTimeOffset At);
 
-/// <summary>A todo still open at the end of a report's period.</summary>
-public record ListReportOpenDto(string Key, string Title, AskedByDto? AskedBy, DateTimeOffset MadeAt);
+/// <summary>
+/// A todo still open at the end of a report's period. <paramref name="TimesAsked"/> is one, plus every repeat
+/// ask up to the period's end, earlier periods included.
+/// </summary>
+public record ListReportOpenDto(string Key, string Title, AskedByDto? AskedBy, DateTimeOffset MadeAt, int TimesAsked);
 
 /// <summary>The time a list's todos had inside a report's period, in whole seconds that counted.</summary>
 /// <param name="CountedSeconds">Everybody's time added up: two people on one todo both count.</param>

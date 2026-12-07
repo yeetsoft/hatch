@@ -495,6 +495,9 @@ the list, and no key, your agent included. In Peck it is [the report page](peck#
   dropped. A stretch that crosses the start or the end of the period gives it only the part inside.
   A stretch you made shorter counts what you kept, not how long the clock ran. Somebody who has left
   the list keeps their hours under their name.
+- **Asked again counts todos, not asks.** A todo is asked for again when somebody records a repeat ask
+  on it in the period. It counts once, whether it is now open, done or dropped. A repeat ask is not a
+  new todo, so came in does not change.
 
 It also says how many todos were open at the start and the end, the median time from made to done,
 who asked, where the asks came from, and the five oldest todos still open.

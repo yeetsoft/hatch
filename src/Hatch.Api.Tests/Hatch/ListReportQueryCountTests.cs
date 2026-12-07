@@ -43,6 +43,7 @@ public class ListReportQueryCountTests
                     });
                     Assert.Equal("written", Assert.Single(filed).Outcome);
                 }
+                Assert.NotNull((await mary.Thread.AddComment(todo.Key, new CommentCreateRequest("Asked again.", "repeat"), default)).Value);
                 if (i % 2 == 0) await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest(TodoStates.Done), default);
 
                 // One stretch that runs into the period from before it, and one that ends before it starts.
@@ -79,6 +80,7 @@ public class ListReportQueryCountTests
         // The story's todos: every one pulled in from it or waiting on it.
         Assert.Equal(Enumerable.Range(0, expected).Count(i => i % 3 != 2), report.Sent.Single(s => s.Key == "AER-1").TodoKeys.Count);
         Assert.Equal("AER-1", Assert.Single(report.Shipped).Key);
+        Assert.Equal((expected, expected), (report.AskedAgain, report.RepeatAsks));
         return counter.Count;
     }
 

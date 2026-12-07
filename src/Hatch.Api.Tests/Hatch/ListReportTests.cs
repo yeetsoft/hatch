@@ -95,6 +95,7 @@ public class ListReportTests
         Assert.Empty(report.AskedBy);
         Assert.Empty(report.WentOut);
         Assert.Empty(report.OldestOpen);
+        Assert.Equal((0, 0), (report.AskedAgain, report.RepeatAsks));
     }
 
     [Fact]
@@ -597,6 +598,69 @@ public class ListReportTests
         Assert.Equal(0, (await ReadAsync(mary)).Time.CountedSeconds);
     }
 
+    // ---- Asked again ----
+
+    [Fact]
+    public async Task ATodoAskedAgain_CountsOnce_AndItsTimesAskedReachBackPastThePeriod()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Oil the hinge", Nov(16));
+        await AddAsync(w, mary, "Asked once", Nov(17));
+        var before = await ReadAsync(mary);
+        foreach (var day in new[] { 18, 24, 26, 30 }) await AskAgainAsync(w, mary, key, Nov(day));
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal((1, 2), (report.AskedAgain, report.RepeatAsks));
+        Assert.Equal([4, 1], report.OldestOpen.Select(t => t.TimesAsked));
+        Assert.Equal(before.Totals, report.Totals);
+        Assert.Equal(before.Days, report.Days);
+        Assert.Equal(before.AskedBy, report.AskedBy);
+        Assert.Equal(before.Sources, report.Sources);
+    }
+
+    [Fact]
+    public async Task ATodoSinceDoneOrDropped_StillCountsAsAskedAgain()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var done = await AddAsync(w, mary, "Done since", Nov(23));
+        var dropped = await AddAsync(w, mary, "Dropped since", Nov(23));
+        await AskAgainAsync(w, mary, done, Nov(24));
+        await AskAgainAsync(w, mary, dropped, Nov(24));
+        await StateAsync(w, mary, done, TodoStates.Done, Nov(25));
+        await StateAsync(w, mary, dropped, TodoStates.Dropped, Nov(25));
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal((2, 2), (report.AskedAgain, report.RepeatAsks));
+    }
+
+    [Fact]
+    public async Task ARepeatAskSentLate_CountsOnTheDayItHappened()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await TodoChangesControllerTests.Send(mary.Changes,
+        [
+            new { id = Guid.NewGuid(), kind = "make", list = "TODO", fields = new { title = "Sweep" }, happenedAt = TodoTestClock.Now.AddDays(-10).ToString("O") },
+        ]);
+
+        var results = await TodoChangesControllerTests.Send(mary.Changes,
+        [
+            new { id = Guid.NewGuid(), kind = "comment", todo = "TODO-1", body = "Asked again.", repeat = new { }, happenedAt = TodoTestClock.Now.AddDays(-2).ToString("O") },
+        ]);
+        Assert.Equal("written", Assert.Single(results).Outcome);
+
+        var thatDay = await ReadAsync(mary, "2026-12-03", "2026-12-04");
+        var today = await ReadAsync(mary, "2026-12-05", "2026-12-06");
+
+        Assert.Equal((1, 1), (thatDay.AskedAgain, thatDay.RepeatAsks));
+        Assert.Equal((0, 0), (today.AskedAgain, today.RepeatAsks));
+        Assert.Equal(2, Assert.Single(today.OldestOpen).TimesAsked);
+    }
+
     // ---- Helpers ----
 
     /// <summary>Noon on a day of November, the month the periods here are in.</summary>
@@ -626,6 +690,12 @@ public class ListReportTests
     {
         Assert.NotNull((await s.Todos.PutTodoState(key, new TodoStateRequest(state), default)).Value);
         await MoveLastAsync(w, key, EfHatchIssueEvent.StatusChanged, at);
+    }
+
+    private static async Task AskAgainAsync(TodoWorld w, TodoSession s, string key, DateTimeOffset at)
+    {
+        Assert.NotNull((await s.Thread.AddComment(key, new CommentCreateRequest("Asked again.", "repeat"), default)).Value);
+        await MoveLastAsync(w, key, EfHatchIssueEvent.RepeatAsked, at);
     }
 
     /// <summary>Moves the event of <paramref name="kind"/> a route has just written to <paramref name="at"/>.</summary>
