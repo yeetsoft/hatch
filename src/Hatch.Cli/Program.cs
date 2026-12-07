@@ -775,6 +775,7 @@ internal partial class Program
         "  hatch image dockerfile       the Dockerfile this checkout's declared dependencies render to",
         "  hatch image build            build and tag the image that Dockerfile describes",
         "  hatch install dotnet@10.0.100  put a .NET SDK on this machine, with no administrator",
+        "  hatch install node@22        put Node.js 22 (with npm) on this machine, the same way",
         "  hatch version                one line of JSON: this build's revision, sequence and launcher version",
         "  hatch board                  the columns, and how many cards in each",
         "  hatch next                   top workable card of \"todo\"",

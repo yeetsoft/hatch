@@ -122,6 +122,47 @@ public sealed class ToolchainTests : IDisposable
         Assert.False(environment.ContainsKey("PATH"));
     }
 
+    // On macOS and Linux Node.js's tools are in bin; on Windows they are at the top of its folder.
+    private string NodeTools =>
+        OperatingSystem.IsWindows() ? Path.Combine(_root, "node") : Path.Combine(_root, "node", "bin");
+
+    [Fact]
+    public void An_installed_node_goes_first_on_PATH_by_its_tools_folder()
+    {
+        Directory.CreateDirectory(NodeTools);
+        var environment = Env(Joined("/usr/bin", "/bin"));
+
+        Toolchain.Apply(environment, _root);
+
+        Assert.Equal(Joined(NodeTools, "/usr/bin", "/bin"), environment["PATH"]);
+        Assert.False(environment.ContainsKey("DOTNET_ROOT"));
+    }
+
+    [Fact]
+    public void Node_and_dotnet_are_both_put_first_in_a_fixed_order()
+    {
+        Directory.CreateDirectory(NodeTools);
+        Directory.CreateDirectory(Dotnet);
+        var environment = Env("/usr/bin");
+
+        Toolchain.Apply(environment, _root);
+
+        Assert.Equal(Joined(Dotnet, NodeTools, "/usr/bin"), environment["PATH"]);
+    }
+
+    [Fact]
+    public void An_empty_node_folder_changes_nothing_on_macOS_and_Linux()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        Directory.CreateDirectory(Path.Combine(_root, "node"));
+        var environment = Env("/usr/bin");
+
+        Toolchain.Apply(environment, _root);
+
+        Assert.Equal("/usr/bin", environment["PATH"]);
+    }
+
     [Fact]
     public void Directories_lists_only_what_exists()
     {
