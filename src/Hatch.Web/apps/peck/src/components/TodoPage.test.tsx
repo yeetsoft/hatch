@@ -210,7 +210,7 @@ describe('<TodoBody> Hatch another', () => {
   const ticket = { key: 'HA-12', title: 'Fix the gate', column: 'In Progress', landed: false, waits: false };
   const another = (overrides: Partial<ShownTodo> = {}) => {
     const shown = todo({ tickets: [ticket], ...overrides });
-    const actions = todoActions({ todo: shown, copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {}, hatchIt: () => {} });
+    const actions = todoActions({ todo: shown, copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {}, hatchIt: () => {} });
     return renderToStaticMarkup(<TodoBody {...bodyProps({ tickets: [ticket], ...overrides }, { actions })} />);
   };
 

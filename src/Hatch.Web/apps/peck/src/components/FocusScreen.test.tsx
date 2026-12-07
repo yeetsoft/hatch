@@ -33,7 +33,8 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 
 const comment = (id: number, createdAt: string, body: string, kind = 'comment') => ({ id, author: 'Mary', body, kind, createdAt });
 
-const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {} });
+const actionsOf = (overrides: Partial<ShownTodo> = {}) =>
+  todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {} });
 
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof FocusBody>[0]> = {}) =>
   renderToStaticMarkup(
@@ -191,15 +192,20 @@ describe('<FocusBody> the way out', () => {
     const markup = body();
 
     expect(markup).toContain('>Drop</button>');
+    expect(markup).toContain('>Wait on it</button>');
     expect(markup).toContain('>Split</button>');
     expect(markup).toContain('>Copy link</button>');
-    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Split<'));
+    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Wait on it<'));
+    expect(markup.indexOf('>Wait on it<')).toBeLessThan(markup.indexOf('>Split<'));
     expect(markup.indexOf('>Split<')).toBeLessThan(markup.indexOf('>Copy link<'));
     expect(markup).not.toContain('>Focus</button>');
   });
 
   it('shows Hand off in the row when the list has somebody else in it, and not otherwise', () => {
-    const withOthers = body({}, { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) });
+    const withOthers = body(
+      {},
+      { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) },
+    );
 
     expect(withOthers).toContain('>Hand off</button>');
     expect(withOthers.indexOf('>Copy link<')).toBeLessThan(withOthers.indexOf('>Hand off<'));
