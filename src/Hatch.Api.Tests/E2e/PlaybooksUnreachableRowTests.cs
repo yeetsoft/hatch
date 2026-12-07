@@ -47,6 +47,54 @@ public class PlaybooksUnreachableRowTests(ITestOutputHelper output)
         return RunAsync("PlaybooksUnreachablePhone", "phone", DeviceProfile.IPhone14Pro);
     }
 
+    /// <summary>
+    /// HA-3165, with nothing stubbed: the rows a fresh database seeds for an
+    /// ambition's pass, its questions and its changes are judged by the server,
+    /// and none of them is badged.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task AnAmbitionsOwnRows_CarryNoBadge_AtTheDesktopProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PlaybooksAmbitionRowsDesktop");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, null);
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            var rows = await http.GetFromJsonAsync<List<PlaybookDto>>("/api/playbooks", Web);
+            var own = rows!.Where(p => p.FromStatusId == p.ToStatusId && p.Types.Contains("ambition")).ToList();
+            Assert.Contains(own, p => !p.AnswersQuestions && !p.WorksOutChanges);
+            Assert.Contains(own, p => p.AnswersQuestions);
+            Assert.Contains(own, p => p.WorksOutChanges);
+            Assert.All(own, p => Assert.Null(p.UnreachableReason));
+
+            await harness.OpenAsync(deadline, baseUrl, "/playbooks");
+
+            await harness.WaitForVisibleAsync(deadline, "tbody tr:has-text(\"answers questions\")");
+            await harness.WaitForVisibleAsync(deadline, "tbody tr:has-text(\"works out changes\")");
+            // Every sentence this bug could put on one of these rows names their column.
+            Assert.False(await harness.IsVisibleAsync(deadline, $".hatch-badge--danger:has-text(\"{own[0].FromStatusName}\")"));
+
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, "playbooks-ambition-rows")}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
     private async Task RunAsync(string name, string profileName, DeviceProfile? profile)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");

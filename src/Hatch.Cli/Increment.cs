@@ -97,6 +97,8 @@ public sealed class IncrementReport
     /// session whose agent never started. Left null for a lost lease, a usage limit, an
     /// interrupted increment, and a board read that failed: none of those is
     /// this increment's verdict to give, because none of them ran to one.
+    /// A pass cut short after recording verdicts is the same: its verdicts
+    /// stay on the ambition, but it is not released worked.
     /// </summary>
     public string? ReleaseOutcome { get; set; }
 
@@ -1234,15 +1236,23 @@ public sealed class Increment(
                 // still null) for everything else - a lost lease, a usage
                 // limit, and the "not known" reads above never reach a verdict
                 // at all.
+                //
+                // Verdicts alone are not work when the session was cut short:
+                // a pass that judged some capabilities and then ran out of
+                // usage (or lost its lease, or was stopped) carved nothing, so
+                // counting it would fold its ambition until an epic closes.
+                // It keeps whatever the guards above gave it - no outcome for
+                // most causes, unstarted for a signed-out agent. A pass that
+                // moved or filed something is still worked.
+                bool cutShort = report.LostLease || report.UsageLimited || report.Unstarted || report.AuthFailed
+                    || report.HardLimited || report.QuietStopped || report.RunTimeStopped;
                 if (report.Preempted) report.ReleaseOutcome = ClaimOutcomes.Preempted;
-                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || report.Judged.Count > 0 || report.ChangeWorkedOut)) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut)) report.ReleaseOutcome = ClaimOutcomes.Worked;
                 // An answering session moves nothing and files nothing whether
                 // it answered or declined, and the board skips a question only
                 // once a worked row names it - so a normal end is worked, and
                 // a stall (no work-log, or an errored run) is still a stall.
-                else if (work.Answering is not null && !report.Stalled && !report.Recused && !report.LostLease && !report.UsageLimited
-                    && !report.Unservable && !report.Unstarted && !report.AuthFailed && !report.HardLimited
-                    && !report.QuietStopped && !report.RunTimeStopped) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                else if (work.Answering is not null && !report.Stalled && !report.Recused && !report.Unservable && !cutShort) report.ReleaseOutcome = ClaimOutcomes.Worked;
             }
             catch (OperationCanceledException)
             {
