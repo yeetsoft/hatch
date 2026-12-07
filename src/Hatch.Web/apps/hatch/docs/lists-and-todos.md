@@ -181,8 +181,9 @@ history still names who held it.
 ## What a list stays out of
 
 A list's todo is private to the list, and nothing outside Hatch is told about one. No Slack
-message, report, changelog entry or goose finding is made for a todo, and the dispatcher never
-offers it. A todo shares the board's columns, so two things on the **Statuses** screen reach it:
+message, changelog entry or goose finding is made for a todo, no report on the board counts it, and
+the dispatcher never offers it. The one report that does is [the list's own](#the-report), which only
+its members read. A todo shares the board's columns, so two things on the **Statuses** screen reach it:
 
 - A column that holds a todo cannot be deleted. The `DELETE /api/statuses/{id}` answer is `409`
   with the count of issues, and it names none of them, so it does not say which list holds one.
@@ -469,6 +470,30 @@ The board's own type picker never offers `todo`.
 ### A draft from your agent
 
 A draft is an agent's answer, kept on the todo. When your agent has finished a todo you gave it, it posts what it wrote as a draft on the todo's own thread. That is also how it hands the todo back: the todo returns to you at the top of your inbox, and the draft is there to read, edit and send yourself. Hatch never sends it anywhere - not to a Slack room, not by mail, not in your name. A todo you finished or dropped while your agent had it comes back closed, with the draft kept on it, and stays out of your inbox. See [drafts](api-reference#drafts).
+
+## The report
+
+A list's report says what came in and what went out over any dates. Any member reads it with
+`GET /api/lists/{key}/report?from=…&to=…&offsetMinutes=…`, and nobody else does: no admin outside
+the list, and no key, your agent included. Hatch has no screen for it yet.
+
+- **A todo comes in when it is made.**
+- **It goes out once, done or dropped, if it is still closed when the period ends.** It counts on the
+  day it was closed. A todo closed and reopened inside the period counts as neither. One reopened
+  after the period still counts, so a period that has ended reads the same next month. Changing done
+  to dropped without reopening is not a second exit: it goes out when it was first closed, as dropped.
+- **The day is the reader's own**, by the offset sent. One offset covers the whole period, so a period
+  that crosses a clock change is an hour out at some day edges.
+- **A thing counts when it happened**, not when it reached Hatch. A todo closed on a plane three days
+  ago counts three days ago.
+- **Titles and names are as they stand now.** Correct a spelling and the past reads corrected.
+- **Only what was done to a todo counts.** Ticking a column **Done** or **Deferred** on the
+  **Statuses** screen is not something done to a todo, so the report does not see it. A deleted todo
+  leaves the report.
+
+It also says how many todos were open at the start and the end, the median time from made to done,
+who asked, where the asks came from, and the five oldest todos still open. Every field is in the
+[API reference](api-reference#a-lists-report).
 
 ## Sharing a list
 

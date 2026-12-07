@@ -205,8 +205,8 @@ While [Peck](peck#turn-it-off-and-on) is off, these routes refuse with a `403`
 that says an admin can turn Peck on in Settings. See [which routes refuse](#peck).
 
 A list is a project of kind `list`, made by a person who becomes its owner. Only
-its members see it, and an owner shares it. These eleven routes are the only ones that ask for
-lists. Eight let the caller through to the lists they are a member of and to
+its members see it, and an owner shares it. The table below has fifteen routes that ask for
+lists. Twelve let the caller through to the lists they are a member of and to
 no others. Scope does not reach a list: a person scoped to `none` still sees
 their own, and a person scoped to `all` sees nobody else's. To a person who is
 not a member, an admin included, and to every key, a list does not exist: each
@@ -227,6 +227,7 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
 | GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`; the mark moves when the caller's view of a member's agent does - a key let in, replaced or taken out. `404` as for the GET above |
 | GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
+| GET | `/lists/{key}/report` | key | [What came in and what went out](#a-lists-report) over a period: `from` and `to`, with `offsetMinutes`. Writes nothing. `400` with a sentence for a bad argument; `404` as for the GET above, before any argument is read |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
 | PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent, agentId }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`, and `agentId` is the id of that key - the id `POST /todos/{key}/handoff` names - on the caller's own row alone: `null` on every other row, and where there is no agent. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
@@ -293,6 +294,49 @@ After them come the list's members who have asked for nothing, A to Z, as `{ nam
 lastHeardAt: null, count: 0 }`. A member whose name (ignoring case) or login an entry above already holds
 is not listed twice. A list with no todos answers its members alone. `404` as for `GET /lists/{key}`:
 an admin who is not a member and every key read it too.
+
+### A list's report
+
+`GET /lists/{key}/report?from=…&to=…&offsetMinutes=…` answers, for a member of the list, what came
+in and what went out over a period. [What it counts](lists-and-todos#the-report) is on the lists page.
+
+| Parameter | What it is |
+|---|---|
+| `from` | Required. The first instant of the period: `2026-11-23T00:00:00Z`, with an offset, or a bare date, which is that day's midnight UTC. A time without an offset is UTC, and fractions of a second are cut |
+| `to` | Required. The first instant past the period, written the same way. For whole days, send the midnight after the last one |
+| `offsetMinutes` | The reader's minutes east of UTC, `-1440` to `1440`, `0` where left out. It decides which day each thing happened on. One offset covers the whole period |
+
+```json
+{ "from": "2026-11-23T00:00:00+00:00", "to": "2026-11-30T00:00:00+00:00", "offsetMinutes": 0,
+  "readAt": "2026-12-05T12:00:00+00:00",
+  "totals": { "cameIn": 4, "done": 2, "dropped": 1, "openAtStart": 3, "openAtEnd": 4, "medianSecondsToDone": 86400 },
+  "days": [ { "day": "2026-11-23", "cameIn": 1, "done": 0, "dropped": 0 } ],
+  "askedBy": [ { "name": "Theo", "personId": null, "cameIn": 2, "done": 1, "dropped": 0 } ],
+  "sources": { "meeting": 1, "slack": 2, "email": 0, "other": 0, "none": 1 },
+  "wentOut": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "state": "done", "at": "2026-11-24T09:00:00+00:00" } ],
+  "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00" } ] }
+```
+
+| Field | What it holds |
+|---|---|
+| `from`, `to`, `offsetMinutes` | The period and offset as they were read, the instants in UTC |
+| `readAt` | The server's clock when it read. Nothing after it is counted |
+| `totals.cameIn`, `totals.done`, `totals.dropped` | Todos that came in, and todos that went out as each |
+| `totals.openAtStart`, `totals.openAtEnd` | Todos made and not closed when the period began, and when it ended |
+| `totals.medianSecondsToDone` | The median time from made to done, over the todos done in the period, in whole seconds; for an even count, the mean of the middle two. `null` where none was done |
+| `days` | `{ day, cameIn, done, dropped }` for every day of the reader's that the period touches, oldest first, with zeros on empty and future days. Empty where `from` equals `to` |
+| `askedBy` | `{ name, personId, cameIn, done, dropped }`, one row for each name with something counted, ignoring case and spaces at the ends. The spelling is the newest todo's. `personId` is the login of the newest todo of that name whose person still exists, else `null`. Todos with nobody named share the row whose `name` is `null`. Most came in first, then by name, the nameless row last among equals |
+| `sources` | `{ meeting, slack, email, other, none }`: where the todos that came in were asked from |
+| `wentOut` | `{ key, title, askedBy, state, at }` for every todo that went out, oldest first. `state` is `done` or `dropped` |
+| `oldestOpen` | `{ key, title, askedBy, madeAt }` for the five todos still open at the end that were made longest ago |
+
+`askedBy` on a todo is `{ name, personId }` or `null`, with `personId` null once that person is gone.
+
+Each of these is a `400` with a sentence: `from` or `to` left out; a bound that is no instant; a
+`from` after `to` (`a range ends before it begins`); an offset outside a day; and a period longer than
+366 days. `404` as for `GET /lists/{key}`, an admin who is not a member and every key included, and it
+is answered before the arguments are read. The read costs the same number of queries however many todos
+the list holds, and writes nothing.
 
 ## Todos
 
