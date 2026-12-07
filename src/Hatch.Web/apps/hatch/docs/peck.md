@@ -141,6 +141,47 @@ A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
 sentence under the bar and the text stays, for you to shorten.
 
+#### A repeat ask is caught
+
+If you type what is already on the list, Peck says so rather than file it
+twice. It compares the line's words, with its marks already taken out, with the
+words of each **open** todo on this list, from the phone's own copy. Capitals,
+accents and punctuation do not count, nor do the small words `a an the to for of
+on in with and it`, nor a word said twice. A todo done or dropped is never
+matched. A todo matches where the line shares at least two of its words and has
+at most one word of its own that the todo lacks: `Price the Android work` finds
+`Price Android work`; `Call Sam` does not find `Call Dana`. Where several
+match, the one sharing most words is taken.
+
+Once the line has rested for 0.4 seconds with no typing, a card shows above the
+bar, headed **Already on your list**. It quotes the todo, says who asked it and
+how many times it was asked before ("Asked by Dana · asked 2 times before"), and
+asks **Is this the same ask?** Typing again hides it at once. Both buttons keep
+the keyboard up.
+
+- **Count it** counts the line as that todo asked again. It adds a comment on
+  the todo, "Asked again by Dana.", marked as a repeat ask. Dana is the `@name`
+  in the line, or, in a meeting, the person chosen as asking; with neither there
+  is no asker, and in a meeting the comment names the meeting too ("Asked again
+  by Dana in Fernhill weekly."). The line is cleared and keeps its focus, and
+  under the bar a line says `Counted on “Price Android work” · asked 3 times` for
+  four seconds. If nothing was kept, the line goes back, as a failed todo does.
+- **Add as new** makes the todo from the line as if nothing had matched.
+
+**Enter** with the card showing counts it. Enter before the card has shown, on a
+line that matches, shows the card and does nothing else: it never files the
+duplicate, and never counts a match you have not seen. Enter on a line that
+matches nothing makes the todo as always.
+
+**Escape**, and **Add as new**, are how to add it anyway. Either one remembers
+the line's words as declined: while the words stay the same there is no card and
+Enter makes the todo. Escape closes the card and keeps the line. Any change of
+words, including clearing the line, forgets the decline.
+
+Counting works with no signal: the comment is queued like any change, and shows
+on the todo from the phone's copy at once. It needs a Hatch that takes a comment
+of kind `repeat`; one that does not refuses it, like any change it will not take.
+
 ### Meeting mode
 
 For an hour of asks, a meeting has a screen of its own. It is the capture bar
@@ -163,7 +204,10 @@ people at the meeting are offered first.
 
 **Type.** Under the chips, **Your notes** counts the lines captured, oldest
 first. Each shows the time it was made, in the mono label face, its title and
-its chips. The legend and the capture bar sit at the foot, and every mark
+its chips. A line counted as a repeat ask rather than made into a todo
+(see [a repeat ask is caught](#a-repeat-ask-is-caught)) shows its time, its
+title and the mark "asked again", with no chips, and counts in **Your notes**
+like any line. The legend and the capture bar sit at the foot, and every mark
 works as it does on the list. Each todo made here says it came from a
 **meeting**, with the meeting's name, and its page reads "From Fernhill
 weekly". It lands in the list's inbox as any capture does.
@@ -196,11 +240,18 @@ an orange tile, **To sort**, and a **Sort** button. It says nothing of how
 long the list is - only the inbox nags. With an empty inbox there is no
 banner.
 
+While the inbox holds a todo that came back because its ticket landed, the
+banner says so on a line of its own under **To sort**, as in **1 ticket
+landed**, or **2 tickets landed · 1 shelved** where some of them went to a
+deferred column. The count on the tile includes those todos. With none, there
+is no such line. See [a ticket landed](#a-ticket-landed).
+
 **Sort** opens at `/peck/lists/{list key}/sort`, its own address, so the
 phone's own Back leaves it for the list. It shows your inbox one todo at a
-time, oldest first: the title, who asked, where it came from with the
+time: the title, who asked, where it came from with the
 quote, and how old it is, with a line above saying how far along you are,
-as `2 of 5`. Under the todo are four buttons, each at least 44 pixels tall
+as `2 of 5`. A todo whose ticket landed comes first; the new asks follow,
+oldest first. Under the todo are four buttons, each at least 44 pixels tall
 and reachable by keyboard:
 
 - **Today** places it just above your line.
@@ -237,6 +288,35 @@ When the next todo shows, the focus moves to its title, and a screen reader
 hears how far along you are. Sort holds at 390 pixels wide, in light and in
 dark, the same as the list does.
 
+### A ticket landed
+
+A todo that waits on a ticket comes back to the **inbox** when the last ticket
+it waits on lands, or is moved to a deferred column and so shelved. It does not
+go to today: whether to tell whoever asked, and when, is yours to decide, so
+Peck puts it where a new ask would be and leaves the placing to you. It is in
+your inbox by the same rule as any other: it is yours, or nobody's. A todo
+given to somebody else comes back to theirs.
+
+- **First in Sort.** Todos that came back this way come before the new asks,
+  most recently landed first. The new asks keep their order, and **Skip** still
+  sends a todo to the end of the walk.
+- **The mark.** In Sort and on the todo's page the todo carries a mark in
+  words, with the word first: **Landed: HA-12, Mend the gate, Review**, giving
+  the ticket's key, its title and the column it reached. For a ticket in a
+  deferred column the word is **Shelved** instead, as in **Shelved: HA-12, Mend
+  the gate, Parked**. It is never colour alone, and a screen reader hears it
+  before the todo's title in Sort. To somebody who may not see the ticket it
+  says only **A ticket landed**, with no key, title or column.
+- **Sort's four choices are the same.** **Today** places the todo just above
+  your line.
+- **When the mark goes.** The mark is worked out each time, not kept. Once the
+  todo is placed or closed it is out of the inbox and the mark goes; in the rank
+  its row keeps the chip, with the column the ticket reached. If the ticket
+  leaves its landed or deferred column before you sort the todo, the todo is
+  back in **Waiting on Hatch**, out of the inbox, with no mark.
+- **No signal.** Where tickets have moved waits for signal, so nothing arrives
+  while the phone has none. When it next refreshes, the todo is in the inbox.
+
 ### Waiting on Hatch
 
 A todo that waits on a ticket is not yet yours to do, so it steps out of the
@@ -252,7 +332,7 @@ leaves when the ticket lands or when you press **Stop waiting**.
 - The fold is kept as you left it on this phone, shut at first, and is not
   drawn at all when nothing waits.
 - A todo that waits on several tickets stays in the fold until the last has
-  landed, and then leaves it for the rank, at the place it holds.
+  landed, and then leaves it for the inbox, where it is marked (see [a ticket landed](#a-ticket-landed)).
 - A todo that names a ticket and does not wait on it stays in the rank, with
   its chip. A todo made with [Pull in](issues#pull-in), from a board issue's
   own page, is one of these: it starts in the inbox, named from the ticket, and
@@ -473,7 +553,10 @@ sheet or picker shuts.
   the old title back.
 - **Asked by.** The avatar and name, and the day it was added. Tap it for the
   names this list has heard from, the most recent first, with a box to type a
-  new one. **Nobody** clears it. With nobody, it says so.
+  new one. **Nobody** clears it. With nobody, it says so. Once the todo has been
+  asked again (see [a repeat ask is caught](#a-repeat-ask-is-caught)), a line
+  under the day says "Asked 3 times": the first ask and each repeat. A todo
+  asked once says nothing.
 - **Where it came from.** Pick meeting, Slack, email or elsewhere, or **None**;
   edit the name of the meeting, channel or thread, the quote and the link,
   each saved on leaving it. A link that does not start with http:// or https://
@@ -549,11 +632,21 @@ other fields go on working. Who does it never says it: the last change made
 stands.
 
 **Talk** lists every comment, oldest first, each with who wrote it, when, and
-its text as markdown, sanitized the same way a comment on the board is.
+its text as markdown, sanitized the same way a comment on the board is. A
+comment that counts a repeat ask carries the mono mark "Asked again" over its
+text.
 **What happened** is a fold, shut at first, of the todo's trail in plain
 words - who made it, who changed what, who ticked it - newest first. Where a
 change was made at one time and reached Hatch at another, the trail gives
-both.
+both. Where a ticket sent the todo back to the inbox, the trail says so with no
+name: "Its ticket landed, so it came back to the inbox", or "Its ticket was
+shelved, so it came back to the inbox".
+
+For a todo whose ticket has landed, its card under **In Hatch** says what is
+left to do: "Tell Mary it landed." where the todo says who asked, otherwise
+"Tell whoever asked it landed." For a shelved ticket it says "This ticket was
+shelved." The line stays after the todo is placed, and goes when the todo is
+done or dropped, or when you stop waiting on the ticket.
 
 A comment bar sits fixed at the foot of the page, above the on-screen
 keyboard. Sending a comment adds it to Talk at once, and through [the queue

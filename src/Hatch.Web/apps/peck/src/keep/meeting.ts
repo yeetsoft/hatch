@@ -8,8 +8,12 @@ import { fold } from '../lib/findPeople';
 /** Somebody who may be asking: the name as shown, and the login behind it where the name is a member's. */
 export type Person = { name: string; personId?: string };
 
-/** One line captured. `id` is the id of the `make` that made the todo, which `resolveTodo` finds the todo by before and after its key arrives. */
-export type Note = { id: string; at: number; title: string };
+/**
+ * One line captured. `id` is the id of the `make` that made the todo, which `resolveTodo` finds the todo by before and after its key arrives.
+ * An `again` note is a line counted as asked again on a todo already there, so it made none: `id` is then the id of the comment's change,
+ * and `again.todo` the key (or the id of the `make`) of the todo counted. Notes kept before this have no `again`.
+ */
+export type Note = { id: string; at: number; title: string; again?: { todo: string } };
 
 /**
  * The one running meeting. `asking` is the name of the person chosen as asking

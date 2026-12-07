@@ -2201,6 +2201,63 @@ a.peck-ticket-card-key {
   font-weight: 600;
 }
 
+/* A line that is already on the list (HA-3153): the match, above the names and the legend, on the
+   accent wash so it reads as a question and not a todo. Tokens only, so light and dark both hold. */
+.peck-repeat {
+  max-width: 40rem;
+  margin: 0 auto 0.625rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent);
+  border-radius: 0.875rem;
+}
+
+.peck-repeat p {
+  margin: 0;
+}
+
+.peck-repeat-label {
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-repeat-title {
+  margin-top: 0.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.peck-repeat-asked {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-repeat-question {
+  margin-top: 0.5rem;
+}
+
+.peck-repeat-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.peck-repeat-button {
+  min-height: 44px;
+  padding-block: 0.5rem;
+}
+
+/* What was just counted, under the bar for a few seconds. */
+.peck-capture-status {
+  max-width: 40rem;
+  margin: 0.5rem auto 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 /* Meeting mode (HA-3006): the head, who is asking, and the lines captured, above the
    capture bar. Built from the same tokens as the list, so dark follows the device. */
 .peck-meeting-name {
@@ -2322,6 +2379,16 @@ a.peck-ticket-card-key {
 .peck-meeting-note-title {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* A line counted as asked again: a small mono mark under its title. */
+.peck-meeting-note-again {
+  margin: 0.25rem 0 0;
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 /* The chips under a line are the capture bar's own, but sit under the title rather than centred under a field. */
@@ -2500,6 +2567,16 @@ a.peck-ticket-card-key {
 .peck-todo-added {
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+/* A comment that counts the todo as asked again: a mono mark over its body (HA-3153). */
+.peck-todo-comment-again {
+  margin: 0 0 0.25rem;
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 /* Who handed the todo over and when, beneath the name in Who does it. */
@@ -3191,6 +3268,50 @@ a.peck-ticket-card-key {
 
 .peck-owed-chosen {
   margin: 0;
+  font-weight: 700;
+}
+
+/* A todo in the inbox because its ticket landed or was shelved (HA-3069): a
+   pill of words, the word first. The shelved one differs by its word and by a
+   dashed border, never by colour alone. */
+.peck-landed-mark {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0 0 0.5rem;
+  padding: 0.125rem 0.625rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.peck-landed-mark--shelved {
+  border-style: dashed;
+  border-color: var(--strong-rule);
+}
+
+.peck-landed-word {
+  margin-right: 0.0625rem;
+  font-weight: 800;
+}
+
+.peck-inbox-banner-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-inbox-banner-landed {
+  margin: 0.125rem 0 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-ticket-card-tell {
+  margin: 0.25rem 0 0;
   font-weight: 700;
 }
 

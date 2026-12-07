@@ -62,7 +62,8 @@ export type ClashField = (typeof CLASH_FIELDS)[number];
 type Plain =
   | { kind: 'make'; list: string; fields: MakeFields }
   | { kind: 'place'; todo: string; above: string[]; below: string[] }
-  | { kind: 'comment'; todo: string; body: string }
+  /** `repeat` makes it a repeat-ask comment: the todo was asked for again, by `askedBy`, in `meeting`. */
+  | { kind: 'comment'; todo: string; body: string; repeat?: { askedBy?: AskedByValue; meeting?: string } }
   /** `after` empty puts the line at the top, so nothing is today. */
   | { kind: 'today'; list: string; after: string }
   /** `title` is always sent; `description` only where the phone knows the todo's notes or the person wrote one, so Hatch otherwise uses the todo's own. */

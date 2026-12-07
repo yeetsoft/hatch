@@ -165,6 +165,7 @@ export function TicketCard({
   noSignal,
   zone,
   todoOpen = false,
+  tell = '',
   onWait,
   onStopWaiting,
 }: {
@@ -174,6 +175,8 @@ export function TicketCard({
   zone?: string;
   /** Whether the todo is open: a done or dropped todo waits on nothing. */
   todoOpen?: boolean;
+  /** What is left to do once the ticket has landed, from `landedCardWords`: "" where nothing is. */
+  tell?: string;
   onWait?: () => void;
   onStopWaiting?: () => void;
 }) {
@@ -201,6 +204,7 @@ export function TicketCard({
         </p>
       )}
       {todoOpen && stillWaiting && <p className="peck-ticket-card-waits">{WAITS_WORDS}</p>}
+      {tell !== '' && <p className="peck-ticket-card-tell">{tell}</p>}
       {action === 'stop' && (
         <button type="button" className="peck-ticket-card-action" onClick={onStopWaiting}>
           Stop waiting<span className="peck-sr-only"> on {ticket.key}</span>
