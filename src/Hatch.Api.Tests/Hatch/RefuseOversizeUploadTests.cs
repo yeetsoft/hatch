@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -186,7 +187,11 @@ public sealed class RefuseOversizeUploadFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         Client?.Dispose();
-        if (factory is not null) await factory.DisposeAsync();
+        if (factory is not null)
+        {
+            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await factory.DisposeAsync();
+        }
         QuartzLogProvider.SetCurrentLogProvider(null);
 
         if (hatch is not null && quartz is not null) await MinimalDatabases.DropAsync(hatch, quartz);

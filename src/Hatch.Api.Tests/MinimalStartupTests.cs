@@ -2,6 +2,7 @@ using Hatch.Api.Tests.Hatch;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
@@ -84,6 +85,46 @@ public class MinimalStartupTests
         var logs = await AssertStartsAndServesAsync(migrated: true);
 
         Assert.True(logs.AtErrorOrAbove.Count == 0, string.Join(Environment.NewLine, logs.AtErrorOrAbove));
+    }
+
+    /// <summary>
+    /// The host logs through the captured provider alone. A default provider
+    /// that stays - the Windows event log is one - is disposed before a Quartz
+    /// job that fires as the host stops has logged its failure, and the log call
+    /// throws out of the host's stop. Windows is the only place the default
+    /// exists, so the providers are read off the host here, where every platform
+    /// can see them.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheHostLogsThroughTheCapturedProviderAlone()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var logs = new CapturedLogs();
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), () => string.Join(Environment.NewLine, logs.Messages));
+
+        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
+        await deadline.BoundAsync("migrating", () => MinimalDatabases.MigrateAsync(hatch));
+
+        // Cleared on the way in and out, as AssertStartsAndServesAsync does.
+        QuartzLogProvider.SetCurrentLogProvider(null);
+
+        var factory = new MinimalFactory(hatch, quartz, logs);
+        try
+        {
+            using var client = await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.CreateClient()));
+
+            var providers = factory.Services.GetServices<ILoggerProvider>().ToList();
+            Assert.Same(logs, Assert.Single(providers));
+
+            await deadline.BoundAsync("letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
+        }
+        finally
+        {
+            await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
+            QuartzLogProvider.SetCurrentLogProvider(null);
+            await deadline.BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(hatch, quartz));
+        }
     }
 
     /// <summary>
