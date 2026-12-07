@@ -571,7 +571,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("opening the menu", () => page.Locator(".peck-todo-more").ClickAsync());
             await harness.WaitForVisibleAsync(deadline, "dialog.peck-sheet[open]");
             var choices = await deadline.BoundAsync("reading the menu", () => page.Locator("dialog.peck-sheet[open] button:not(.peck-sheet-close)").AllInnerTextsAsync());
-            Assert.Equal(new[] { "Drop", "Split", "Copy link" }, choices.Take(3).ToArray());
+            Assert.Equal(new[] { "Drop", "Wait on it", "Split", "Copy link" }, choices.Take(4).ToArray());
             await deadline.BoundAsync("choosing Split", () => page.Locator("dialog.peck-sheet[open]").GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true }).ClickAsync());
 
             // The sheet holds the todo's title, and fits a phone.
