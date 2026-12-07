@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
@@ -25,6 +27,13 @@ public static class TodoStates
     /// <summary>The state a todo standing in <paramref name="status"/> is in.</summary>
     public static string Of(EfHatchStatus status) =>
         status.IsDeferred ? Dropped : status.IsTerminal ? Done : Open;
+
+    /// <summary>Whether <paramref name="todo"/> stands in a column that reads as done or dropped. A todo whose column is gone reads as open.</summary>
+    public static async Task<bool> IsClosedAsync(HatchContext db, EfHatchIssue todo, CancellationToken ct)
+    {
+        var column = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == todo.StatusId, ct);
+        return column is not null && Of(column) != Open;
+    }
 
     /// <summary>Whether <paramref name="state"/> is one of the three, spelt exactly.</summary>
     public static bool IsKnown(string? state) => state is Open or Done or Dropped;

@@ -285,17 +285,7 @@ public class TodosController(
 
         if (!alreadyTheirs)
         {
-            // The real holder, reaching or not, so the trail names who held it.
-            var was = await IssueProjection.ToAssigneeAsync(actors, todo.AssigneePersonId, todo.AssigneeApiKeyId, ct);
-            todo.Events.Add(new EfHatchIssueEvent
-            {
-                Actor = actorName,
-                Kind = EfHatchIssueEvent.AssigneeChanged,
-                Payload = System.Text.Json.JsonSerializer.Serialize(new { from = AssigneeController.Side(was), to = AssigneeController.Side(to) }),
-                At = now,
-            });
-            todo.AssigneePersonId = to.Kind == ActorKind.Person ? to.Id : null;
-            todo.AssigneeApiKeyId = to.Kind == ActorKind.Key ? to.Id : null;
+            await TodoHandBack.Assign(db, actors, todo, to, actorName, now, ct);
         }
 
         EfHatchComment? comment = null;
@@ -315,11 +305,7 @@ public class TodosController(
         }
 
         // The agent is not somebody who looks at the inbox: giving it a todo leaves the todo where it was.
-        if (!alreadyTheirs && to.Kind == ActorKind.Person)
-        {
-            await TodayLines.StepUpAsync(db, todo, ct);
-            TodoInbox.Set(todo, now, actorName, now);
-        }
+        if (!alreadyTheirs) await TodoHandBack.ToInboxAsync(db, todo, to, actorName, now, ct);
 
         todo.UpdatedAt = now;
 
@@ -357,11 +343,7 @@ public class TodosController(
             : "a todo is given to a person on its list - not to a key";
     }
 
-    private async Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct)
-    {
-        var column = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == todo.StatusId, ct);
-        return column is not null && TodoStates.Of(column) != TodoStates.Open;
-    }
+    private Task<bool> IsClosedAsync(EfHatchIssue todo, CancellationToken ct) => TodoStates.IsClosedAsync(db, todo, ct);
 
     /// <summary>Shared with <see cref="ListsController.AddTodo"/>, which a split's closed first refuses with the same words.</summary>
     internal static string Closed(EfHatchIssue todo, string verb) =>
