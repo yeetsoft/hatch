@@ -31,6 +31,9 @@ internal sealed class StubReportPrinter : IReportPrinter
         return Sentence is null ? PrintResult.Of(Pdf(number)) : PrintResult.Failed(Sentence);
     }
 
+    public Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
+        RenderAsync(job.Data as PrintedReport, timeZoneId, cancellationToken);
+
     /// <summary>The bytes the <paramref name="number"/>th print answers.</summary>
     public static byte[] Pdf(int number) => Encoding.ASCII.GetBytes($"%PDF-stub-{number}");
 }

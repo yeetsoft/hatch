@@ -17,7 +17,7 @@ way to run it ([Kubernetes](kubernetes)), and no manifests ship with Hatch.
 |---|---|---|
 | `db` | Postgres, built from `containers/hatch-db/Dockerfile.db`: `postgres:18.4` plus `pginit.sql`, which on a fresh volume creates the `hatch` and `quartz` databases and Quartz's tables. Its healthcheck is `pg_isready`. Port 5432 is published, because this is the developer's stack and its tests reach Postgres from the host | Runs until stopped |
 | `migrate` | The API image with `HATCH_MIGRATE=1`, which makes it apply the schema and nothing else | Runs to completion on every start, then **exits, and exited is correct**: that is the state `api` waits for |
-| `api` | The API, and the board and sign-in shell it serves, on 8080 inside the container and `HATCH_PORT` outside it. It also prints the progress report as a PDF, with the Chromium the image carries | Starts only once `migrate` has completed successfully, and runs until stopped |
+| `api` | The API, and the board and sign-in shell it serves, on 8080 inside the container and `HATCH_PORT` outside it. It also prints a page of the board's or Peck's bundle as a PDF, with the Chromium the image carries | Starts only once `migrate` has completed successfully, and runs until stopped |
 | `runner` | [The container runner](the-container-runner), under the profile `runner` | Off unless that profile is named |
 
 `migrate` and `api` are the same image. Because `migrate` is a separate
@@ -25,8 +25,9 @@ service, a schema change is applied before the new API is started rather than
 raced by it, on every start and not only the first. A stack whose `migrate`
 shows `Exited (0)` is a healthy stack.
 
-The image carries Chromium, and only Chromium, for the report's PDF: Download
-PDF and the report's Slack attachment need nothing installed on the host. It is
+The image carries Chromium, and only Chromium, to print a page of either the
+board's or Peck's bundle: Download PDF and the report's Slack attachment need
+nothing installed on the host. It is
 in `/ms-playwright`, and `PLAYWRIGHT_BROWSERS_PATH` says so, so there is nothing
 to set. It makes the image larger by about 1.4 GB on disk (812 MB to 2.24 GB as
 Docker reports it, and about 420 MB more to pull). `migrate` is the same image
