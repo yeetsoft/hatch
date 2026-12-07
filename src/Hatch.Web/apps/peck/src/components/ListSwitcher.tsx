@@ -10,7 +10,20 @@ import { Sheet } from './Sheet';
  * The name of the open list, as a button with a chevron, the sheet of every list the person is in, and at its
  * foot "New list", which takes the sheet's place with the form that makes one.
  */
-export function ListSwitcher({ name, currentKey, lists, now }: { name: string; currentKey: string; lists: readonly ShownList[]; now: Date }) {
+export function ListSwitcher({
+  name,
+  currentKey,
+  lists,
+  now,
+  ownerName,
+}: {
+  name: string;
+  currentKey: string;
+  lists: readonly ShownList[];
+  now: Date;
+  /** The reader, whose own agent's todos are not counted to go. */
+  ownerName?: string;
+}) {
   const [open, setOpen] = useState<'lists' | 'new' | null>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -41,7 +54,7 @@ export function ListSwitcher({ name, currentKey, lists, now }: { name: string; c
                 <li key={list.key}>
                   <a className="peck-switcher-row" href={`/peck/lists/${encodeURIComponent(list.key)}`} aria-current={current ? 'page' : undefined}>
                     <span className="peck-switcher-row-name">{list.full.name}</span>
-                    <span className="peck-switcher-row-count peck-count">{`${shapeList(list.full, now).toGo} to go`}</span>
+                    <span className="peck-switcher-row-count peck-count">{`${shapeList(list.full, now, ownerName).toGo} to go`}</span>
                     <span className="peck-switcher-row-tick" aria-hidden="true">
                       {current ? '✓' : ''}
                     </span>

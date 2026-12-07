@@ -399,7 +399,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     />
   );
 
-  const shape = useMemo(() => (full ? shapeList(full, now) : null), [full, now]);
+  const shape = useMemo(() => (full ? shapeList(full, now, owner?.name) : null), [full, now, owner?.name]);
 
   let todo: ShownTodo | undefined;
   if (state.kind === 'found') {

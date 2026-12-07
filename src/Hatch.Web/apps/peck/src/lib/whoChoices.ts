@@ -1,11 +1,17 @@
 import type { Choice } from './choice';
 import type { ListMember, TodoFull } from '../keep/types';
+import { agentHolder, agentWords } from './agentOf';
 import { NOBODY } from './askedByChoices';
 
-/** "You" for the owner, a name for anyone else, "Nobody yet" for a todo nobody has. */
-export function whoDoesIt(assignee: TodoFull['assignee'], ownerName?: string): string {
+/**
+ * "You" for the owner, a name for anyone else, "Nobody yet" for a todo nobody has;
+ * "Your agent" or "{name}’s agent" for a todo a member's agent has, where `members` say whose it is.
+ */
+export function whoDoesIt(assignee: TodoFull['assignee'], ownerName?: string, members: readonly ListMember[] = []): string {
   const name = assignee?.name;
   if (!name) return 'Nobody yet';
+  const holder = agentHolder({ assignee }, members);
+  if (holder) return agentWords(holder, ownerName);
   return name === ownerName ? 'You' : name;
 }
 
