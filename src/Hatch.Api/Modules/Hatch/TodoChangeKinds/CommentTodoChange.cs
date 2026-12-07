@@ -13,6 +13,9 @@ public sealed class CommentTodoChange : ITodoChangeKind
 {
     public string Kind => "comment";
 
+    /// <summary>The one kind a key sends: it comments on a todo it has, through the same route a member does.</summary>
+    public bool AcceptsKey => true;
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         var todo = Fields.Todo(change, run);

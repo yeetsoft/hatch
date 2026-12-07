@@ -149,7 +149,8 @@ public class TodoTimeTests
 
         var result = Assert.Single(await Send(key, Stretch(Guid.NewGuid(), "TODO-1", Now.AddMinutes(-5), 60)));
 
-        Refused(result, "keeping time is a person's own, not an agent's");
+        // The queue refuses every kind but a comment to a key, before the kind could say that keeping time is a person's own.
+        Refused(result, TodoChangeQueue.KeyMayOnlyComment);
         Assert.Empty(await w.TimesAsync());
     }
 

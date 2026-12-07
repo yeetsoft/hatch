@@ -33,6 +33,7 @@ public class TodoChangesController(TodoChangeQueue queue) : ControllerBase
     [HttpPost("changes")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<TodoChangesAnswer>> PostChanges(TodoChangesRequest request, CancellationToken ct)
     {
         if (request.Changes is not { } sent) return BadRequest("send { \"changes\": [ ... ] } - the changes, in the order they were made");

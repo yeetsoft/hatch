@@ -224,6 +224,13 @@ public class QueryFilterAuditTests
             + "still its member's and the member is still in the list. What leaves is a key's id and name, to a caller who "
             + "holds the list or the key already; no todo and no other member's row is read."
             + " List: the read is of the lists' own agent and member rows on purpose, since a list's agent is part of who is in it; only ids leave, and a key's name."),
+        ["ListAgents.HeldByAsync"] = (1, ListRule.Reads,
+            "The todos assigned to one key, in the lists that key still reaches, past the filters: the read that decides "
+            + "which todos a key may see on the routes marked TakesHeldTodos, so it cannot be filtered by the answer it is "
+            + "finding. It is keyed on the calling key's own id and on the lists its agent rows still reach, so another "
+            + "key's todo and every unassigned or person-held todo in the list are not read. What leaves is the set of "
+            + "that key's todo ids, their lists, and the file ids their text links - never a title or a body."
+            + " List: the read is of the key's own todos in lists it reaches on purpose, and leaves ids only; the list itself, its members and every other todo in it are not read."),
         ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "

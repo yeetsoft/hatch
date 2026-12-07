@@ -29,4 +29,13 @@ describe('whoDoesIt', () => {
     expect(whoDoesIt({ kind: 'person', id: 'p2', name: 'Theo' }, 'Mary')).toBe('Theo');
     expect(whoDoesIt(null, 'Mary')).toBe('Nobody yet');
   });
+
+  it('says Your agent or the name’s agent where a member’s agent has it', () => {
+    const withAgent = [{ personId: 'p1', name: 'Mary', role: 'owner', agent: 'mary-agent' }];
+    const assignee = { kind: 'key', id: 'k1', name: 'mary-agent' };
+
+    expect(whoDoesIt(assignee, 'Mary', withAgent)).toBe('Your agent');
+    expect(whoDoesIt(assignee, 'Theo', withAgent)).toBe('Mary’s agent');
+    expect(whoDoesIt(assignee, 'Mary')).toBe('mary-agent');
+  });
 });
