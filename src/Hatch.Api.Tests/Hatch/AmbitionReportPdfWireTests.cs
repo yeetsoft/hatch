@@ -22,6 +22,9 @@ public class AmbitionReportPdfWireTests
     {
         public Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(PrintResult.Failed(ReportPrinter.NoBrowserSentence));
+
+        public Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(PrintResult.Failed(ReportPrinter.NoBrowserSentence));
     }
 
     [SkippableFact]

@@ -130,7 +130,9 @@ public class ReportPrinterTests(ITestOutputHelper output)
     private ReportPrinter Printer(
         CapturedLogs logs, TimeProvider? time = null, double seconds = ReportPrinter.DefaultPrintSeconds,
         Func<Task<IPlaywright>>? startDriver = null) =>
-        new(Bundle(), seconds, logs.CreateLogger("ReportPrinter"), time ?? TimeProvider.System, startDriver);
+        new(
+            new Dictionary<PrintApp, string> { [PrintApp.Board] = Bundle() },
+            seconds, logs.CreateLogger("ReportPrinter"), time ?? TimeProvider.System, startDriver);
 
     /// <summary>
     /// A driver that looks for its browsers in <paramref name="directory"/>. The driver
@@ -174,7 +176,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         var browser = await SharedBrowsers.BrowserAsync();
         await using var context = await browser.NewContextAsync(new() { TimezoneId = "UTC", Locale = "en-US", ViewportSize = new() { Width = PaperWidth, Height = 1056 } });
         await new PrintSandbox(Bundle(), (logs ?? new CapturedLogs()).CreateLogger("sandbox")).InstallAsync(context, report.Images);
-        await context.AddInitScriptAsync(ReportPrinter.InitScript(report));
+        await context.AddInitScriptAsync(ReportPrinter.InitScript(PrintJob.ForAmbitions(report)));
 
         var page = await context.NewPageAsync();
         await page.GotoAsync(PrintSandbox.Origin + PrintSandbox.PagePath);
@@ -398,7 +400,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         var browser = await SharedBrowsers.BrowserAsync();
         await using var context = await browser.NewContextAsync(new() { TimezoneId = "UTC", Locale = "en-US", ViewportSize = new() { Width = PaperWidth, Height = 1056 } });
         await new PrintSandbox(Bundle(), new CapturedLogs().CreateLogger("sandbox")).InstallAsync(context);
-        await context.AddInitScriptAsync(ReportPrinter.InitScript(report));
+        await context.AddInitScriptAsync(ReportPrinter.InitScript(PrintJob.ForAmbitions(report)));
 
         var page = await context.NewPageAsync();
         await page.GotoAsync(PrintSandbox.Origin + PrintSandbox.PagePath);
@@ -441,7 +443,7 @@ public class ReportPrinterTests(ITestOutputHelper output)
         var browser = await SharedBrowsers.BrowserAsync();
         await using var context = await browser.NewContextAsync();
         await new PrintSandbox(Bundle(), logs.CreateLogger("sandbox")).InstallAsync(context);
-        await context.AddInitScriptAsync(ReportPrinter.InitScript(EmptyReport()));
+        await context.AddInitScriptAsync(ReportPrinter.InitScript(PrintJob.ForAmbitions(EmptyReport())));
 
         var page = await context.NewPageAsync();
         await page.GotoAsync(PrintSandbox.Origin + PrintSandbox.PagePath);
@@ -479,7 +481,8 @@ public class ReportPrinterTests(ITestOutputHelper output)
             var time = new FakeTimeProvider();
             var logs = new CapturedLogs();
             await using var printer = new ReportPrinter(
-                stub, ReportPrinter.DefaultPrintSeconds, logs.CreateLogger("ReportPrinter"), time, () => StartDriverWithBrowsersAtAsync(empty));
+                new Dictionary<PrintApp, string> { [PrintApp.Board] = stub },
+                ReportPrinter.DefaultPrintSeconds, logs.CreateLogger("ReportPrinter"), time, () => StartDriverWithBrowsersAtAsync(empty));
 
             var first = await printer.RenderAsync(EmptyReport());
             Assert.False(first.Printed);
@@ -522,10 +525,57 @@ public class ReportPrinterTests(ITestOutputHelper output)
     {
         var logs = new CapturedLogs();
         await using var printer = new ReportPrinter(
-            Path.Combine(Path.GetTempPath(), "no-such-bundle"), 30, logs.CreateLogger("ReportPrinter"), TimeProvider.System, null);
+            new Dictionary<PrintApp, string> { [PrintApp.Board] = Path.Combine(Path.GetTempPath(), "no-such-bundle") },
+            30, logs.CreateLogger("ReportPrinter"), TimeProvider.System, null);
 
         var result = await printer.RenderAsync(EmptyReport());
 
         Assert.Equal(ReportPrinter.NoBundleSentence, result.Sentence);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task APeckJob_PrintsFromPeckSBundle()
+    {
+        await SharedBrowsers.BrowserAsync();
+
+        const string property = "__peckPrint";
+        const string word = "ptarmigan-73";
+
+        var bundle = Directory.CreateTempSubdirectory("stub-peck-bundle-").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(bundle, "index.html"), $"""
+                <!doctype html>
+                <html>
+                <head><link rel="icon" href="data:,"></head>
+                <body>
+                <p id="out"></p>
+                <script>
+                  document.getElementById('out').textContent = window.{property}.word;
+                  document.body.setAttribute('data-ready', 'true');
+                </script>
+                </body>
+                </html>
+                """);
+
+            var logs = new CapturedLogs();
+            await using var printer = new ReportPrinter(
+                new Dictionary<PrintApp, string> { [PrintApp.Peck] = bundle },
+                ReportPrinter.DefaultPrintSeconds, logs.CreateLogger("ReportPrinter"), TimeProvider.System, null);
+
+            var job = new PrintJob(PrintApp.Peck, "/peck/report", new { Word = word }, property);
+            var result = await printer.RenderAsync(job, "UTC");
+
+            if (result.Sentence == ReportPrinter.NoBrowserSentence) throw new SkipException("Chromium is not installed for Playwright: run `make browsers`");
+            Assert.True(result.Printed, result.Sentence);
+            Assert.Empty(logs.AtLevel(LogLevel.Warning));
+
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(result.Pdf!);
+            Assert.Contains(word, pdf.GetPage(1).Text);
+        }
+        finally
+        {
+            Directory.Delete(bundle, recursive: true);
+        }
     }
 }
