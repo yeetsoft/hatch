@@ -1132,6 +1132,9 @@ public class IssuesController(
             // indefinitely, and they are told on their own tickets.
             if (status.IsDeferred && from?.IsDeferred != true)
                 await Deferrals.NoteAsync(db, [issue.Id], status, actor, now, ct);
+
+            // Landing - terminal or deferred - sends back every todo that was waiting on this one, in this save.
+            await TodoReturns.StageAsync(db, [(issue.Id, from, status)], actor, now, ct);
         }
 
         // Both dates read present-but-empty as the clear, the same way ParentKey
@@ -1442,6 +1445,9 @@ public class IssuesController(
             // the move came in through a different door. Same call, same rule.
             if (status.IsDeferred && from?.IsDeferred != true)
                 await Deferrals.NoteAsync(db, [issue.Id], status, actor, now, ct);
+
+            // Same door-independent rule: landing sends back the todos that waited on this ticket.
+            await TodoReturns.StageAsync(db, [(issue.Id, from, status)], actor, now, ct);
         }
 
         // The rank is computed after the column is set, and both are saved in

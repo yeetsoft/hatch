@@ -185,6 +185,117 @@ public class StatusesControllerTests
         Assert.Equal(stampedAt, await h.ClosedAtAsync(issueId));
     }
 
+    // ---- Ticking a column lands what stands in it, and the todos that waited come back (HA-3064) ----
+
+    [Fact]
+    public async Task TickingAColumnDone_SendsBackTheTodoThatWaitedOnAnIssueInIt_AndOnlyWhenTheLastOneLands()
+    {
+        var h = await NewAsync();
+        var column = await h.SeedAsync();
+        var openColumn = await h.SeedAsync(name: "todo");
+        var other = await h.SeedAsync(name: "doing");
+        var inColumn = await h.FileIssueAsync(column.Id);
+        var elsewhere = await h.FileIssueAsync(other.Id);
+        var onOne = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [inColumn]);
+        var onTwo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [inColumn, elsewhere]);
+        var onNeither = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [elsewhere]);
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+
+        Value(await h.Statuses.PatchStatus(column.Id, new StatusPatchRequest(null, null, true), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onOne, h.Time.GetUtcNow(), "landed", "Nathan");
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onTwo);
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onNeither);
+
+        // The second ticket lands too: now the todo that waited on both comes back.
+        Value(await h.Statuses.PatchStatus(other.Id, new StatusPatchRequest(null, null, true), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onTwo, h.Time.GetUtcNow(), "landed");
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onNeither, h.Time.GetUtcNow(), "landed");
+    }
+
+    [Fact]
+    public async Task TickingAColumnDeferred_SendsTheTodoBackAsShelved_AndSetsNoClosedAt()
+    {
+        var h = await NewAsync();
+        var column = await h.SeedAsync();
+        var openColumn = await h.SeedAsync(name: "todo");
+        var issue = await h.FileIssueAsync(column.Id);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [issue]);
+
+        Value(await h.Statuses.PatchStatus(column.Id, new StatusPatchRequest(null, null, null, null, IsDeferred: true), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now, "shelved");
+        Assert.Null(await h.ClosedAtAsync(issue));
+    }
+
+    [Fact]
+    public async Task TickingAColumnThatHadLanded_OrNeitherFlag_SendsNothingBack()
+    {
+        var h = await NewAsync();
+        var shelf = await h.SeedAsync(isDeferred: true);
+        var plain = await h.SeedAsync(name: "doing");
+        var openColumn = await h.SeedAsync(name: "todo");
+        var shelved = await h.FileIssueAsync(shelf.Id);
+        var doing = await h.FileIssueAsync(plain.Id);
+        var onShelved = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [shelved]);
+        var onDoing = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [doing]);
+
+        // The column was deferred already, so a ticket in it had landed; ticking it done lands nothing new.
+        Value(await h.Statuses.PatchStatus(shelf.Id, new StatusPatchRequest(null, null, true), default));
+        // A rename, and a tick that does not change the flag.
+        Value(await h.Statuses.PatchStatus(plain.Id, new StatusPatchRequest("renamed", null, false), default));
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onShelved);
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onDoing);
+    }
+
+    [Fact]
+    public async Task ATodoStandingInTheColumnBeingTicked_IsClosingWithIt_SoItIsNotSentBack()
+    {
+        var h = await NewAsync();
+        var column = await h.SeedAsync();
+        var issue = await h.FileIssueAsync(column.Id);
+        var inColumn = await TodoReturnsFixture.TodoWaitingAsync(h.Db, column.Id, [issue]);
+
+        Value(await h.Statuses.PatchStatus(column.Id, new StatusPatchRequest(null, null, true), default));
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, inColumn);
+    }
+
+    [Fact]
+    public async Task UntickingAColumn_WritesNothingOnTheTodo_AndTickingItAgainSendsItBackAgain()
+    {
+        var h = await NewAsync();
+        var column = await h.SeedAsync();
+        var openColumn = await h.SeedAsync(name: "todo");
+        var issue = await h.FileIssueAsync(column.Id);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, openColumn.Id, [issue]);
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        var first = h.Time.GetUtcNow();
+        Value(await h.Statuses.PatchStatus(column.Id, new StatusPatchRequest(null, null, true), default));
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, first);
+
+        // The person puts the todo back in the list, as a person does.
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        Value(await h.Statuses.PatchStatus(column.Id, new StatusPatchRequest(null, null, false), default));
+        var after = await TodoReturnsFixture.ReadAsync(h.Db, todo);
+        Assert.Single(after.Events);
+        Assert.Equal(first, after.Row.InboxAt);
+        Assert.Equal(1, after.Waits);
+
+        var row = await h.Db.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == todo);
+        row.InboxAt = null;
+        await h.Db.SaveChangesAsync();
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        var again = h.Time.GetUtcNow();
+        Value(await h.Statuses.PatchStatus(column.Id, new StatusPatchRequest(null, null, true), default));
+
+        var read = await TodoReturnsFixture.ReadAsync(h.Db, todo);
+        Assert.Equal(again, read.Row.InboxAt);
+        Assert.Equal(2, read.Events.Count);
+    }
+
     // ---- POST and PATCH have no such fields ----
 
     [Fact]

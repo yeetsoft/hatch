@@ -153,6 +153,38 @@ public class IssueChangeDecisionControllerTests
         Assert.Equal(h.ShelfFirst, (await h.IssueAsync(epic)).StatusId);
     }
 
+    [Fact]
+    public async Task Shelve_SendsBackTheTodosThatWaitedOnTheEpicOrItsWork_OnceAsShelved()
+    {
+        var h = await NewAsync();
+        var (ambition, epic, outcome) = await h.ServesNothingAsync();
+        var story = await h.FileAsync("story", epic);
+        var elsewhere = await h.FileAsync("epic", ambition);
+        var untouched = await h.FileAsync("story", elsewhere);
+        await h.PutInAsync(epic, h.Doing);
+
+        var onBoth = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Doing, [(await h.IssueAsync(epic)).Id, (await h.IssueAsync(story)).Id]);
+        var onOther = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Doing, [(await h.IssueAsync(untouched)).Id]);
+
+        Ok(await h.Controller.PostDecision(ambition, outcome.Id, new("shelve"), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onBoth, Now, TodoInbox.Shelved, "a person");
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onOther);
+    }
+
+    [Fact]
+    public async Task Keep_SendsNothingBack()
+    {
+        var h = await NewAsync();
+        var (ambition, epic, outcome) = await h.ServesNothingAsync();
+        await h.PutInAsync(epic, h.Doing);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Doing, [(await h.IssueAsync(epic)).Id]);
+
+        Ok(await h.Controller.PostDecision(ambition, outcome.Id, new("keep"), default));
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, todo);
+    }
+
     // ---- keep ----
 
     [Fact]
