@@ -4076,18 +4076,101 @@ public class DispatchTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public async Task ScanAsync_APassThatDidNothing_IsHeldForAPerson_AndNamesTheShapingColumn(int openEpics)
+    public async Task ScanAsync_APassThatDidNothing_IsAHopBackToTheShapingColumn(int openEpics)
     {
         var (h, ambition) = await PassAsync(2, openEpics);
         await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
         await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Null(row.Blocked);
+        Assert.True(row.Hop);
+        Assert.Equal(HopKinds.SendBack, row.HopKind);
+        Assert.Equal(h.Inbox, row.To!.Id);
+        Assert.Null(row.WaitsOn);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingWithAProtectedShapingColumn_StaysHeldForAPerson()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
         var inbox = await h.Db.Statuses.SingleAsync(s => s.Id == h.Inbox);
+        inbox.IsProtected = true;
+        await h.Db.SaveChangesAsync();
 
         var row = await PassRowForAsync(h, ambition);
 
         Assert.Equal($"{Idle} - move it back to \"{inbox.Name}\" to be shaped again", row.Blocked);
         Assert.Equal(BlockedKinds.Person, row.BlockedKind);
-        Assert.Null(row.WaitsOn);
+        Assert.False(row.Hop);
+        Assert.Null(row.HopKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingWithAShapingColumnAtTheImplementationColumn_StaysHeldForAPerson()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Review, h.Done, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.False(row.Hop);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+        Assert.Contains("to be shaped again", row.Blocked);
+        Assert.DoesNotContain("the board sends it back", row.Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingInAFullRoom_IsNotAHop()
+    {
+        var (h, ambition) = await PassAsync(1, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.False(row.Hop);
+        Assert.Equal("1 of its epics is open, and it runs 1 at once - the next pass runs when one closes", row.Blocked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ScanAsync_AFinishedAmbitionWhosePassDidNothing_IsNotSentBack(bool spent)
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+        if (spent) await SpendBudgetAsync(h, ambition);
+        else await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.Holds);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.False(row.Hop);
+        Assert.Equal(spent ? BudgetSpentFold : Complete, row.Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnAmbitionSentBack_IsNotSentBackAgainUntilAPassHasRunAgain()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        Assert.Equal(HopKinds.SendBack, (await PassRowForAsync(h, ambition)).HopKind);
+
+        // The board carries it back and a person starts it again: the hop's own
+        // event is newer than the pass, so that pass no longer stands.
+        await EventAsync(h, ambition, EfHatchIssueEvent.StatusChanged, MovedTo(h.Inbox), ago: TimeSpan.FromMinutes(30));
+        await EventAsync(h, ambition, EfHatchIssueEvent.StatusChanged, MovedTo(h.InProgress), ago: TimeSpan.FromMinutes(10));
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.NotEqual(HopKinds.SendBack, row.HopKind);
     }
 
     [Fact]

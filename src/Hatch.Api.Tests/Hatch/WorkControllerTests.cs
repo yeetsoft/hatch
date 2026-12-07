@@ -733,17 +733,113 @@ public class WorkControllerTests
             IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
         });
         await h.Db.SaveChangesAsync();
-        var todo = await h.Db.Statuses.SingleAsync(s => s.Id == h.Todo);
 
         var named = Value(await h.Work.GetWork(Key(ambition), null, default));
         var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(ambition));
 
-        var next = shapingRow
-            ? $"move it back to \"{todo.Name}\" to be shaped again"
-            : "no row shapes ambitions here, so a person reshapes it";
-        Assert.Equal($"its last pass, 2 hours ago, could neither carve an epic nor find every capability holding - {next}", named.Blocked);
+        if (shapingRow)
+        {
+            // The board sends it back itself: a hop to the column that shapes it.
+            Assert.Null(named.Blocked);
+            Assert.Null(queue.Blocked);
+            Assert.True(named.Hop);
+            Assert.True(queue.Hop);
+            Assert.Equal(HopKinds.SendBack, queue.HopKind);
+            Assert.Equal(h.Todo, named.ToStatus!.Id);
+            Assert.Equal(h.Todo, queue.ToStatus!.Id);
+            return;
+        }
+
+        Assert.Equal(
+            "its last pass, 2 hours ago, could neither carve an epic nor find every capability holding - no row shapes ambitions here, so a person reshapes it",
+            named.Blocked);
         Assert.Equal(named.Blocked, queue.Blocked);
         Assert.Equal(BlockedKinds.Person, queue.BlockedKind);
+    }
+
+    /// <summary>An ambition in the implementation column whose pass ended two hours ago having done nothing, and a row that shapes it.</summary>
+    private static async Task<(Harness H, EfHatchIssue Ambition)> IdleAmbitionAsync(int open = 1)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        h.Db.Playbooks.Add(Playbook(h.InProgress, h.InProgress, "ambition", "sonnet"));
+        var shaping = Playbook(h.Todo, h.InProgress, "ambition", "opus");
+        shaping.ShapesAmbition = true;
+        h.Db.Playbooks.Add(shaping);
+        await h.Db.SaveChangesAsync();
+        var ambition = await h.FileAsync("ambition", "A", h.InProgress);
+        await h.SetEpicLimitAsync(ambition, 3);
+        for (var i = 0; i < open; i++) await h.FileAsync("epic", $"open {i}", h.Todo, parentId: ambition.Id);
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+        return (h, ambition);
+    }
+
+    [Fact]
+    public async Task HopWork_AnAmbitionWhosePassDidNothing_IsCarriedBackToTheShapingColumnWithOneComment()
+    {
+        var (h, ambition) = await IdleAmbitionAsync();
+
+        var moved = Value(await h.Work.HopWork(Key(ambition), null, null, null, default));
+
+        Assert.Equal(h.Todo, moved.StatusId);
+        Assert.Equal(h.Todo, (await h.Db.Issues.SingleAsync(i => i.Id == ambition.Id)).StatusId);
+
+        var change = await h.Db.IssueEvents.Where(e => e.IssueId == ambition.Id && e.Kind == EfHatchIssueEvent.StatusChanged)
+            .OrderByDescending(e => e.Id).FirstAsync();
+        using var payload = JsonDocument.Parse(change.Payload!);
+        Assert.True(payload.RootElement.GetProperty("sendback").GetBoolean());
+        Assert.Equal(Now.AddHours(-2), payload.RootElement.GetProperty("passEndedAt").GetDateTimeOffset());
+        Assert.Equal(h.Todo, payload.RootElement.GetProperty("toId").GetInt32());
+        Assert.False(payload.RootElement.TryGetProperty("length", out _));
+
+        var comment = await h.Db.Comments.SingleAsync(c => c.IssueId == ambition.Id);
+        Assert.Equal(
+            $"Sent back to be shaped again: its last pass, on {Now.AddHours(-2).UtcDateTime:yyyy-MM-dd}, could neither carve an epic nor find every capability holding.",
+            comment.Body);
+        Assert.False(string.IsNullOrWhiteSpace(comment.Author));
+    }
+
+    [Fact]
+    public async Task HopWork_AnAmbitionWhosePassDidNothing_KeepsItsOpenEpicsRunning()
+    {
+        var (h, ambition) = await IdleAmbitionAsync(open: 2);
+        var epics = await h.Db.Issues.Where(i => i.ParentId == ambition.Id).ToListAsync();
+        foreach (var epic in epics) { epic.StatusId = h.InProgress; }
+        await h.Db.SaveChangesAsync();
+
+        Value(await h.Work.HopWork(Key(ambition), null, null, null, default));
+
+        Assert.All(await h.Db.Issues.Where(i => i.ParentId == ambition.Id).ToListAsync(), e => Assert.Equal(h.InProgress, e.StatusId));
+    }
+
+    [Fact]
+    public async Task HopWork_AnAmbitionWithAnOpenQuestionBeneathIt_IsAnsweredNotSentBack()
+    {
+        var (h, ambition, _, _, _) = await AskedAsync();
+        var shaping = Playbook(h.Todo, h.InProgress, "ambition", "opus");
+        shaping.ShapesAmbition = true;
+        h.Db.Playbooks.Add(shaping);
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(ambition));
+        Assert.False(queue.Hop);
+        Assert.Equal(WorkKinds.Answer, queue.Kind);
+
+        var result = await h.Work.HopWork(Key(ambition), null, null, null, default);
+
+        Assert.NotEqual(StatusCodes.Status200OK, (result.Result as ObjectResult)?.StatusCode ?? StatusCodes.Status200OK);
+        Assert.Equal(h.InProgress, (await h.Db.Issues.SingleAsync(i => i.Id == ambition.Id)).StatusId);
+        Assert.Empty(await h.Db.Comments.Where(c => c.IssueId == ambition.Id).ToListAsync());
     }
 
     // ---- An ambition aimed at a change ----

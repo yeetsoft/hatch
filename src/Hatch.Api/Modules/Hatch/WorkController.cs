@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
@@ -896,11 +897,18 @@ public class WorkController(
             : 0;
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var (preApprovalLevel, preApprovalFromKey) = gate.EffectivePreApproval(issue.Id);
+        // The column a pass that did nothing sends its ambition back to - null unless it did.
+        // Handed to HopKind only where the ambition is not aimed at a question or a change,
+        // so a stale runner cannot hop one the scan would answer.
+        var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
+        var aimed = idleShaping is not null && await AimedAtQuestionOrChangeAsync(issue, from, family, gate, statuses, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, parent, playbook, sendBackStreak, claims.StallResumeLimit, preApprovalLevel, merged, built, now,
-            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct));
+            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
+            aimed ? null : idleShaping);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
+            : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? idleShaping
             : to;
         var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
         var drivers = keys is not null
@@ -923,12 +931,16 @@ public class WorkController(
             landing: landing,
             tags: tags,
             asking: Asking(runner),
-            shaping: await IdleShapingColumnAsync(issue, family, statuses, ct));
+            shaping: idleShaping);
 
         if (blocked is not null) return Conflict(blocked);
         if (!hop) return Conflict($"{key} is not a hop - a session moves this issue, and a hop does not");
 
-        var target = hopKind == HopKinds.SendBack ? Columns.SendBack(statuses)! : rowTo!;
+        // An ambition's send-back goes to the column that shapes it; any other
+        // send-back goes to the one that feeds implementation.
+        var sentBackAmbition = hopKind == HopKinds.SendBack && issue.Type == "ambition";
+        var target = hopKind == HopKinds.SendBack && !sentBackAmbition ? Columns.SendBack(statuses)! : rowTo!;
+        var passEndedAt = sentBackAmbition ? family.IdlePass(issue.Id, issue.WipLimit, statuses) : null;
         var actor = await caller.ActorNameAsync(ct);
 
         var preApproved = preApprovalLevel == PreApprovalLevels.PreApproved;
@@ -940,6 +952,8 @@ public class WorkController(
             HopKinds.Parent => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("pulled", true))),
             HopKinds.Epic => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("epic", true))),
             HopKinds.Under => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("under", parent?.Key))),
+            HopKinds.SendBack when passEndedAt is { } endedAt => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(
+                from, target, ("sendback", true), ("passEndedAt", endedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)))),
             HopKinds.SendBack => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(
                 from, target, ("sendback", true),
                 ("length", IssueBrief.Length(issue)), ("limit", playbook?.BriefLimit))),
@@ -972,6 +986,18 @@ public class WorkController(
                 Body = preApprovalFromKey is null
                     ? $"Approved by its pre-approval on its own row: {sentence}."
                     : $"Approved by its pre-approval from {preApprovalFromKey}: {sentence}.",
+                CreatedAt = now,
+            });
+        }
+
+        if (passEndedAt is { } passEnded)
+        {
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id,
+                Author = actor,
+                Body = $"Sent back to be shaped again: its last pass, on {passEnded.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, " +
+                       "could neither carve an epic nor find every capability holding.",
                 CreatedAt = now,
             });
         }
@@ -1637,6 +1663,27 @@ public class WorkController(
             : await _dispatch.ShapingColumnAsync(issue.Project!, statuses, ct);
 
     /// <summary>
+    /// Whether an ambition standing in the implementation column is aimed at a
+    /// question beneath it or a change to work out, as the scan reads it: such an
+    /// ambition is answered, never sent back, whatever its last pass did. Reads
+    /// the same candidates and the same matching rows the scan does.
+    /// </summary>
+    private async Task<bool> AimedAtQuestionOrChangeAsync(
+        EfHatchIssue issue, EfHatchStatus from, FamilyGate family, DependencyGate gate,
+        List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        if (!Dispatch.PassStands(issue, from, Columns.Implementation(statuses))) return false;
+
+        var hasChildren = family.Children(issue.Id).Count > 0;
+        if ((await WorkOutChanges.ForAsync(db, family, statuses, [issue.Id], ct)).ContainsKey(issue.Id)
+            && await _dispatch.MatchWorkingOutAsync(from.Id, issue.Type, hasChildren, issue.ProjectId, ct) is { Playbook: not null })
+            return true;
+
+        return (await AnswerQuestions.ForAsync(db, gate, [issue.Id], ct)).ContainsKey(issue.Id)
+            && await _dispatch.MatchAnsweringAsync(from.Id, issue.Type, hasChildren, issue.ProjectId, ct) is { Playbook: not null };
+    }
+
+    /// <summary>
     /// One issue, rendered as a dispatch: the playbook, the children and the
     /// questions the spawned session is handed, on top of the same refusal the
     /// scan computed.
@@ -1883,11 +1930,16 @@ public class WorkController(
                 ? await MostRecentVerdictFindingsAsync(issue.Id, ct)
                 : null;
         var (branchKey, branchTitle) = await BranchOfAsync(issue, gate, ct);
+        // The column a pass that did nothing sends its ambition back to, handed to HopKind
+        // only where the ambition is not aimed at a question or a change - as the scan does.
+        var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
-            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct));
+            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
+            answering is not null || changing is not null ? null : idleShaping);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
+            : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? idleShaping
             : to;
         var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
         var sentBack = await SentBack.ForIssueAsync(db, issue.Id, ct);
@@ -1908,7 +1960,7 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge, shaping: await IdleShapingColumnAsync(issue, family, statuses, ct));
+            signing: signing, forge: forge, shaping: idleShaping);
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.

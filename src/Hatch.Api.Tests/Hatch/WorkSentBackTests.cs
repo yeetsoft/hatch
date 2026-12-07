@@ -178,6 +178,100 @@ public class WorkSentBackTests
         Assert.DoesNotContain("broken down again", row.Blocked ?? "");
     }
 
+    /// <summary>
+    /// An ambition started and standing in the implementation column, with a pass
+    /// row, a row that shapes it out of the backlog, and a pass that ended two hours
+    /// ago having done nothing. Work-in-progress is ticked, so an epic is read as the
+    /// board reads one.
+    /// </summary>
+    private static async Task<(Harness H, string Ambition)> IdleAmbitionAsync()
+    {
+        var h = await NewAsync();
+        foreach (var status in await h.Db.Statuses.Where(s => s.Id == h.Doing || s.Id == h.Review).ToListAsync())
+            status.IsWip = true;
+        h.Db.Add(new EfHatchPlaybook
+        {
+            FromStatusId = h.Doing, ToStatusId = h.Doing, Types = "ambition", Shape = "any", Prompt = "carve", Model = "sonnet", Effort = "high",
+            CreatedAt = Now, UpdatedAt = Now,
+        });
+        h.Db.Add(new EfHatchPlaybook
+        {
+            FromStatusId = h.Backlog, ToStatusId = h.Todo, Types = "ambition", Shape = "any", Prompt = "shape", Model = "opus", Effort = "high",
+            ShapesAmbition = true, CreatedAt = Now, UpdatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var ambition = await h.FileAsync("ambition", "the ambition");
+        await h.SetStartedAsync(ambition, h.Doing, by: Guid.NewGuid());
+        var ambitionNumber = int.Parse(ambition[(ambition.IndexOf((char)45) + 1)..]);
+        var id = (await h.Db.Issues.SingleAsync(i => i.Number == ambitionNumber)).Id;
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.Doing, PlaybookToStatusId = h.Doing, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+        return (h, ambition);
+    }
+
+    [Fact]
+    public async Task AnAmbitionSentBackByAnIdlePass_LeavesAnEpicLeftOfTheImplementationColumnWaiting_AndOneRightOfItRunning()
+    {
+        var (h, ambition) = await IdleAmbitionAsync();
+        var waiting = await h.FileAsync("epic", "the epic left of the column", ambition);
+        var running = await h.FileAsync("epic", "the epic in the column", ambition);
+        await h.MoveDirectAsync(waiting, h.Todo);
+        await h.MoveDirectAsync(running, h.Doing);
+
+        // Room for both: a full room is not a hop.
+        var ambitionNumber = int.Parse(ambition[(ambition.IndexOf((char)45) + 1)..]);
+        (await h.Db.Issues.SingleAsync(i => i.Number == ambitionNumber)).WipLimit = 3;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+
+        Assert.Equal(HopKinds.SendBack, (await h.QueueAsync()).Single(e => e.Issue.Key == ambition).HopKind);
+        h.BecomeAKey();
+        Value(await h.Work.HopWork(ambition, null, null, null, default));
+        h.Db.ChangeTracker.Clear();
+
+        var queue = await h.QueueAsync();
+        var left = queue.Single(e => e.Issue.Key == waiting);
+        var inside = queue.Single(e => e.Issue.Key == running);
+
+        Assert.Equal("its parent epic is not running, so nothing pulls it in", left.Blocked);
+        Assert.False(left.Hop);
+        Assert.DoesNotContain("parent epic is not running", inside.Blocked ?? "");
+        Assert.DoesNotContain("broken down again", inside.Blocked ?? "");
+        var runningNumber = int.Parse(running[(running.IndexOf((char)45) + 1)..]);
+        Assert.Equal(h.Doing, (await h.Db.Issues.SingleAsync(i => i.Number == runningNumber)).StatusId);
+    }
+
+    [Fact]
+    public async Task AnAmbition_WhosePassDidNothing_IsSentBackShapedAgainAndThenWaitsForAPerson()
+    {
+        var (h, ambition) = await IdleAmbitionAsync();
+
+        // The pass did nothing: the board carries it back to the column that shapes it.
+        var hop = (await h.QueueAsync()).Single(e => e.Issue.Key == ambition);
+        Assert.True(hop.Hop);
+        Assert.Equal(HopKinds.SendBack, hop.HopKind);
+        Assert.Equal(h.Backlog, hop.ToStatus!.Id);
+
+        h.BecomeAKey();
+        Assert.Equal(h.Backlog, Value(await h.Work.HopWork(ambition, null, null, null, default)).StatusId);
+        h.Db.ChangeTracker.Clear();
+
+        // The shaping session does its move, into the shaping row's own column.
+        await h.PersonMovesAsync(ambition, h.Todo);
+
+        // Shaped again, it waits for a person to start it: nothing hops it, nothing runs it.
+        var waiting = (await h.QueueAsync()).Single(e => e.Issue.Key == ambition);
+        Assert.False(waiting.Hop);
+        Assert.Equal("waits for a person to start it - move it into \"in progress\"", waiting.Blocked);
+        Assert.Equal(BlockedKinds.Person, waiting.BlockedKind);
+    }
+
     [Theory]
     [InlineData("todo")]
     [InlineData("doing")]

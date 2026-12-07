@@ -1542,11 +1542,20 @@ spent is said first, where both are true), it is folded with *every capability
 holds, so a pass has nothing left to do - a person closes it*. An unfinished
 ambition whose settled pass did nothing - between that work log row's start and
 end no issue was filed directly under the ambition, and no question was asked on
-it or on one of those issues - is held for a person instead, with *its last pass,
-2 hours ago, could neither carve an epic nor find every capability holding - move
-it back to "Backlog" to be shaped again*, naming the from-column of the row that
-shapes ambitions, or ending *- no row shapes ambitions here, so a person reshapes
-it* where there is none. A child epic
+it or on one of those issues - is carried back by the board itself, with no
+session: a [`sendback` hop](#the-hop) to the from-column of the row that shapes
+ambitions, with a comment, *Sent back to be shaped again: its last pass, on
+2026-12-07, could neither carve an epic nor find every capability holding* (the
+pass's end, as `yyyy-MM-dd` in UTC), and the epics already under it keep running.
+It goes only where there is room for another epic, the ambition is not aimed at a
+question or a change, and that column is one the board may send it to: not
+protected, not terminal, not deferred, and left of the implementation column.
+Where there is no such column it is held for a person instead, with *its last
+pass, 2 hours ago, could neither carve an epic nor find every capability holding
+- move it back to "Backlog" to be shaped again* for a column that is not safe,
+or ending *- no row shapes ambitions here, so a person reshapes it* where no row
+shapes ambitions. Shaped again, it waits for a person to start it, and a second
+send-back needs a pass that has run since. A child epic
 closing or being deferred, or a person changing the ambition's limit, column or
 capabilities, opens room again; the pass's own writes (a verdict, a comment, a
 new epic) do not. A pass released `dropped` is not counted - the stall path
@@ -5238,7 +5247,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work/next` | GET | See [the dispatcher](#the-dispatcher). `?heldToken=` names a [claim](#claim) of one's own, so it is not folded past as somebody else's. `?remote=` (repeatable), `?standing=` and `?clones=` declare what the runner has; absent is undeclared and folds nothing. `?tag=` (repeatable) declares which [runner tags](#project) it advertises; absent is advertising none, and a tag that breaks `RunnerTags`'s own rule is a `400` naming it. `?dangerous=false` declares that it refuses dangerous work, folding an issue [flagged dangerous](#the-dispatcher); absent or `true` folds nothing. `?model=` (repeatable) and `?agent=` declare which models and which agent the runner offers, folding a move whose model it cannot spawn — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?has=` (repeatable, `id` or `id@version`) declares the development dependencies the runner has, folding a move that runs the issue's code whose project's bound repositories declare a dependency none of these satisfies, or whose `.hatch/dependencies.json` is invalid — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?mine=true` narrows the pass to the caller's own tickets — see [one more, on `next` alone](#one-more-on-next-alone); `400` when the calling key belongs to nobody. `?runner=<name>` names the caller's own runner, so a ticket that runner let go of last is folded for it while another live runner could take it — see [what a pass skipped](#what-a-pass-skipped); absent folds nothing. The same `?runner=` also folds a ticket that runner is [omitted](#omitted-runners) from, its own or an ancestor's — see [the dispatcher](#the-dispatcher) — and a clear row left for a runner marked [preferred](#runners-on-the-board) that is free to take it. Carries `letGo`, the count of this issue's trailing dropped releases — `0` on a client too old to read it. Also carries `nextBriefLimit`, the next row's brief limit — see the paragraph below `WorkDto.FailStatusName`'s for what it is and when it is null |
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |
 | `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of seven kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
-| `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
+| `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back, or an ambition whose last pass did nothing, sent back to the column that shapes ambitions; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
 | `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
 | `/work/{key}/pushback` | POST | Carries an issue in the merge column back to the review column, with no claim and no session — judged by `MergeWork` itself, off the issue's own stored merge and build checks, not by the caller. `{ url, runner }` — `runner` rides the body unused, for shape parity. `409` for a column that does not merge the pull request, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for a judged kind other than `pushback` (carrying the judge's own sentence), for no review column on the board or one that is the merge column itself, and for a claimed issue; `404` on an unknown key |
@@ -8173,6 +8182,19 @@ runners, the epic's story limit and the local-model level still cross.
    issue already stands in that column, or left of it, this is not a hop:
    going further would cross the Backlog threshold and re-require
    prioritisation, and the twenty-fifth condition below folds the move instead.
+   An **ambition** is the second case this kind carries (HA-3168): one standing
+   in the implementation column whose last pass did nothing, with room for
+   another epic (`FamilyGate.IdlePass`; null for a finished ambition, whose
+   budget is spent or whose capabilities all hold), is sent back to the
+   from-column of the row that shapes ambitions (`Dispatch.IdleSendBack`). That
+   column must not be protected, terminal or deferred, and must stand left of
+   the implementation column; otherwise nothing hops and the pass fold's hold
+   for a person stands. It is asked of an ambition not aimed at a question or a
+   change, so one the scan would answer is never hopped, and it reads neither the
+   brief-length rule nor the send-back streak: the hop's own `status_changed`
+   event is newer than the pass, so that pass no longer settles the ambition and
+   a second hop needs a person's start in between. Epics already under it keep
+   running; the epic fold does not hold the hop.
 6. **approve** — a [pre-approved](#pre-approval) issue standing in the
    review column with a pull request recorded, whose branch
    `MergeWork.Judge` says would merge cleanly or merely needs bringing
@@ -8268,7 +8290,11 @@ seven shapes depending on which kind carried it: `{ from, to, express: true }`,
 `{ from, to, epic: true }`, `{ from, to, under: "<epicKey>" }`,
 `{ from, to, pulled: true }` for a parent pull, `{ from, to, sendback: true,
 length, limit }` naming the brief's own length and its playbook's own
-limit, `{ from, to, preapproved: true }` — shared by the sixth kind and
+limit, or `{ from, to, sendback: true, passEndedAt }` for an ambition sent back
+to be shaped again (`passEndedAt` is the end of the pass it read, ISO 8601, and
+the hop writes one comment as the caller: *Sent back to be shaped again: its last
+pass, on 2026-12-07, could neither carve an epic nor find every capability
+holding.*), `{ from, to, preapproved: true }` — shared by the sixth kind and
 a pre-approved seventh — the same shape `IssuesController.MoveIssue`
 writes, with one more field, so a card that passed a gate with nobody
 present says so on its own trail, or, for a seventh-kind close carried by a
@@ -8555,7 +8581,11 @@ ambition on. The two sentences a pass's own fold speaks are under [the
 dispatcher](#the-dispatcher).
 
 A pass that carves nothing, asks nothing and leaves a capability not holding
-names what stopped it in its pass comment, and the next shaping reads it.
+names what stopped it in its pass comment, and the next shaping reads it. The
+board then sends the ambition back itself, to the column that shapes ambitions,
+with no session and a comment of its own (HA-3168): an operator no longer has to
+move it. Once the shaping row has run it waits in its to-column for a person to
+start it again.
 
 ### A night-mode board
 
@@ -9753,9 +9783,13 @@ a person raises it or clears it before the next pass"*; else if every
 capability it has holds as its newest verdict, *"every capability holds, so a
 pass has nothing left to do - a person closes it"*; else if that pass filed
 nothing under it and asked nothing, *"its last pass, {N} {unit}s ago, could
-neither carve an epic nor find every capability holding - move it back to
-"{column}" to be shaped again"* (or *"- no row shapes ambitions here, so a
-person reshapes it"*), which is a person's hold rather than the family's; else
+neither carve an epic nor find every capability holding - the board sends it
+back to "{column}" to be shaped again"* where the board will (the queue shows a
+`sendback` hop, so the sentence is the Ambitions page's alone), or *"- move it
+back to "{column}" to be shaped again"* where that column is not one a hop may
+send it to (protected, terminal, deferred, or not left of the implementation
+column), or *"- no row shapes ambitions here, so a person reshapes it"*; the last
+two are a person's hold rather than the family's; else
 *"a pass ran on it {N} {unit}s ago and nothing has opened room since - the next
 runs when an epic under it closes or a person changes it"*. See
 [the eighteenth condition](#what-makes-an-issue-actionable)
