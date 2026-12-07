@@ -266,8 +266,10 @@ is no such line. See [a ticket landed](#a-ticket-landed).
 phone's own Back leaves it for the list. It shows your inbox one todo at a
 time: the title, who asked, where it came from with the
 quote, and how old it is, with a line above saying how far along you are,
-as `2 of 5`. A todo whose ticket landed comes first; the new asks follow,
-oldest first. Under the todo are four buttons, each at least 44 pixels tall
+as `2 of 5`. A todo that came back comes first, because its ticket
+[landed](#a-ticket-landed) or your agent returned it with a
+[draft](#a-draft-from-your-agent), the most recently returned first; the new asks
+follow, oldest first. Under the todo are four buttons, each at least 44 pixels tall
 and reachable by keyboard:
 
 - **Today** places it just above your line.
@@ -282,6 +284,10 @@ Where they sent a note with it, the note is set under that as a quote, in plain
 text. A todo given from Sort, or handed over at capture, says who it came from
 the same way, with no note. The todo is not placed: it waits in your inbox for
 you to say where it goes.
+
+A todo your agent returned with a [draft](#a-draft-from-your-agent) says **Draft
+from your agent** there instead, and the day, with the first lines of the draft
+under it, as it was written.
 
 Each choice is sent through the same queue as any other change in Peck, so
 Sort works the same with no signal. It waits a few seconds before it is
@@ -314,7 +320,8 @@ your inbox by the same rule as any other: it is yours, or nobody's. A todo
 given to somebody else comes back to theirs.
 
 - **First in Sort.** Todos that came back this way come before the new asks,
-  most recently landed first. The new asks keep their order, and **Skip** still
+  along with those your agent returned with a [draft](#a-draft-from-your-agent),
+  most recently returned first. The new asks keep their order, and **Skip** still
   sends a todo to the end of the walk.
 - **The mark.** In Sort and on the todo's page the todo carries a mark in
   words, with the word first: **Landed: HA-12, Mend the gate, Review**, giving
@@ -700,7 +707,9 @@ other fields go on working. Who does it never says it: the last change made
 stands.
 
 **Talk** lists every comment, oldest first, each with who wrote it, when, and
-its text as markdown, sanitized the same way a comment on the board is. A
+its text as markdown, sanitized the same way a comment on the board is. An
+agent's draft is a card of its own: see
+[A draft from your agent](#a-draft-from-your-agent). A
 comment that counts a repeat ask carries the mono mark "Asked again" over its
 text.
 **What happened** is a fold, shut at first, of the todo's trail in plain
@@ -920,6 +929,32 @@ Every control here is at least 44 pixels tall, works by keyboard, and has a
 name a screen reader says. It holds at 390 pixels wide, in light and in dark,
 and, for the box, in Focus's three looks.
 
+### A draft from your agent
+
+A **draft** is what your agent writes for you to send: a reply, say, or a note to
+whoever asked. Hatch never sends one. Peck has no mail, chat or share for it: you
+read it, copy it, and send it yourself, wherever it needs to go.
+
+When your agent posts a draft on a todo it has, the todo comes back to you, in
+your inbox, and comes before the new asks in [Sort](#the-inbox-and-sort). A todo
+that was done or dropped in the meantime stays closed; the draft is kept on it.
+
+On the todo's page, under **Talk**, and in [Focus](#focus-on-one-todo), under
+**Progress**, the draft is a card with the agent's mark and the label **Draft
+from your agent · not sent**. To another person on the list the label names
+whose agent it is, as in **Draft from Mary's agent · not sent**. The text is shown
+as markdown, sanitized as a comment's is.
+
+**Copy** is the card's one button. It puts the draft on the clipboard as the agent
+wrote it, markdown and all, and says **Copied** for a moment. Where the browser
+will not let Peck use the clipboard, the card selects the text and says to copy it
+by hand.
+
+The draft is part of what the phone keeps, so the card and **Copy** work with no
+signal. **Copy** is at least 44 pixels tall, works by keyboard, and a screen
+reader calls it **Copy draft**. The card holds at 390 pixels wide, in light and in
+dark, and in Focus's three looks; long lines wrap.
+
 ### Hatch it
 
 **Hatch it** files a ticket on the board from an open todo. It is in **More** on
@@ -997,6 +1032,8 @@ minute counted on the todo, by anyone. At the right of the card is **Pause**.
 Pressing it stops the clock and the button reads **Resume**; **Resume** starts
 it again, and the time of the pause is left out of the sitting. Under **Progress** it lists the todo's
 comments, oldest first, each with its time, and its day when that is not today.
+An agent's draft is [the card with **Copy**](#a-draft-from-your-agent), under its
+time.
 
 **What moved?** and **Log** add a note. A note is a comment on the todo, the same
 one the comment bar on a todo's page sends: it shows under **Progress** at once,
