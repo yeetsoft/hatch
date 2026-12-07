@@ -116,10 +116,12 @@ public class IssueRemandController(HatchContext db, IActorDirectory actors, Rank
         var shelved = new List<long>();
         var changed = new List<string>();
         var closed = new List<EfHatchIssue>();
+        var moves = new List<(long IssueId, EfHatchStatus? From, EfHatchStatus To)>();
 
         foreach (var issue in moving)
         {
             var from = byId.GetValueOrDefault(issue.StatusId);
+            moves.Add((issue.Id, from, target));
             issue.Events.Add(Event(actor, EfHatchIssueEvent.StatusChanged, IssueEventPayload.StatusChanged(from, target), now));
 
             Starts.Record(issue, from is not null && Columns.CrossesStart(statuses, from.Id, target.Id), who, now);
@@ -138,6 +140,9 @@ public class IssueRemandController(HatchContext db, IActorDirectory actors, Rank
         // Newly shelved, as a move into a deferred column does it: whoever is
         // waiting on one of these is told once, on their own ticket.
         await Deferrals.NoteAsync(db, shelved, target, actor, now, ct);
+
+        // Landing sends back the todos that waited on any of these, once each, in this save.
+        await TodoReturns.StageAsync(db, moves, actor, now, ct);
 
         if (chat is not null) await chat.QueueClosedAsync(closed, ct);
         await db.SaveChangesAsync(ct);

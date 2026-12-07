@@ -1,7 +1,8 @@
 import { createApi, type SendResult } from './api';
-import { waitingFor, type Aside, type ChangeInput, type QueuedChange, type Waiting } from './changes';
-import { openKeepDb, STEPS, type Held, type KeepDb, type NewChange, type StretchMove } from './db';
+import { waitingFor, type Aside, type ChangeInput, type MakeFields, type QueuedChange, type Waiting } from './changes';
+import { openKeepDb, STEPS, type Held, type KeepDb, type MeetingMove, type NewChange, type StretchMove } from './db';
 import { createHandoffHold, type HandoffHold } from './handoffHold';
+import { addNote, addPerson as addPersonTo, begin as beginMeeting, NAME_MOST, toggleAsking, type Meeting, type Person as Asker } from './meeting';
 import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
@@ -343,6 +344,65 @@ export function createKeep(deps: KeepDeps) {
       };
       return { stretch: open ?? null, owed: left, add };
     });
+  }
+
+  /** Runs one move of the meeting, then tells screens and, where it queued a change, the sender and the other windows. */
+  async function moveMeeting(build: (held: Held, meeting: Meeting | undefined) => MeetingMove | undefined): Promise<MeetingMove | undefined> {
+    // No meeting is ever kept under another person's name.
+    if (stranger) throw new Error('Peck holds another person’s lists on this phone');
+    const moved = await (await db()).changeMeeting(build);
+    notify();
+    if (moved) otherWindows()?.postMessage('changed');
+    if (moved?.add) void kickSend();
+    return moved;
+  }
+
+  /** The meeting running now, or undefined where none is, or the phone holds another person's lists. */
+  const meeting = async (): Promise<Meeting | undefined> => (stranger ? undefined : (await db()).readMeta('meeting'));
+
+  /**
+   * Starts a meeting on a list the phone holds. Where one is running already it throws, unless `replace` says
+   * to end that one: only one runs at a time. A blank name, or one over `NAME_MOST` characters, is refused.
+   */
+  async function startMeeting(list: string, name: string, { replace = false }: { replace?: boolean } = {}): Promise<void> {
+    const at = now().getTime();
+    const trimmed = name.trim();
+    await moveMeeting((held, running) => {
+      if (trimmed === '' || trimmed.length > NAME_MOST) throw new Error('A meeting needs a name of up to ' + NAME_MOST + ' characters.');
+      if (!held.lists.some((row) => row.key === list)) throw new Error(`The phone holds no list ${list}.`);
+      if (running && !replace) throw new Error('A meeting is already running.');
+      return { meeting: beginMeeting(list, trimmed, at) };
+    });
+  }
+
+  /** Ends the running meeting. Its todos stay where they were made. Ended twice, as two tabs may, it is ended once. */
+  const endMeeting = async (): Promise<void> => {
+    await moveMeeting((_, running) => (running ? { meeting: null } : undefined));
+  };
+
+  /** Taps a person: they are asking, or, where they already were, nobody is. */
+  const chooseAsker = async (name: string): Promise<void> => {
+    await moveMeeting((_, running) => (running ? { meeting: toggleAsking(running, name) } : undefined));
+  };
+
+  /** Adds a person to the meeting and makes them the one asking. */
+  const addPerson = async (person: Asker): Promise<void> => {
+    await moveMeeting((_, running) => (running ? { meeting: addPersonTo(running, person) } : undefined));
+  };
+
+  /**
+   * Makes a todo in the running meeting's list as `change` does, and notes it on the meeting in the same
+   * transaction: both are kept or neither. Throws where no meeting runs, or the phone does not hold the list.
+   */
+  async function makeInMeeting(fields: MakeFields): Promise<{ id: string }> {
+    const id = (deps.newId ?? newId)();
+    const madeAt = now().getTime();
+    await moveMeeting((held, running) => {
+      if (!running) throw new Error('No meeting is running.');
+      const add = { ...prepare({ kind: 'make', list: running.list, fields }, held.lists.map((row) => shown(row, held))), id, madeAt } as NewChange;
+      return { meeting: addNote(running, { id, at: madeAt, title: fields.title }), add };
+    });
+    return { id };
   }
 
   /** What a choice becomes once its five seconds are up: a pick, queued and sent like any change. */
@@ -769,6 +829,12 @@ export function createKeep(deps: KeepDeps) {
     /** The stretches owed an answer, oldest first. */
     owed,
     answerOwed,
+    meeting,
+    startMeeting,
+    endMeeting,
+    chooseAsker,
+    addPerson,
+    makeInMeeting,
     makeList,
     addMember,
     removeMember,

@@ -1,7 +1,9 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { keep } from '../keep';
+import type { MakeFields } from '../keep/changes';
 import { captureOutcome, type CaptureOutcome } from '../lib/captureLine';
-import { heardNames, namesStartingWith } from '../lib/heardNames';
+import type { ReadAsker } from '../lib/readLine';
+import { heardNames, namesStartingWith, withMeetingPeople } from '../lib/heardNames';
 import { markWord, replaceWord } from '../lib/markWord';
 import { readLine, type Reading } from '../lib/readLine';
 import { sortPlace } from '../lib/sortPlace';
@@ -125,14 +127,17 @@ type Make = Extract<CaptureOutcome, { kind: 'make' }>;
  * set. With `!`, the `place` and `today` that `sortPlace` builds follow it, in
  * order, putting the todo just under the last of today; the route has no
  * placement on a `make`. A follow-up that fails leaves the todo made, in the
- * inbox, which is where it would have gone without `!`.
+ * inbox, which is where it would have gone without `!`. `make` is what makes
+ * the todo: by default a plain `make` change; a meeting passes its own, which
+ * notes the line on the meeting too.
  */
 export async function queueCapture(
   queue: Pick<typeof keep, 'change' | 'shownList'>,
   listKey: string,
   made: Pick<Make, 'fields' | 'placeToday'>,
+  make: (fields: MakeFields) => Promise<{ id: string }> = (fields) => queue.change({ kind: 'make', list: listKey, fields }),
 ): Promise<void> {
-  const queued = await queue.change({ kind: 'make', list: listKey, fields: made.fields });
+  const queued = await make(made.fields);
   if (!made.placeToday) return;
   try {
     const list = await queue.shownList(listKey);
@@ -151,8 +156,14 @@ export async function queueCapture(
  * at the end of today, and without it the todo goes to the inbox. The field is
  * cleared and keeps its focus for the next line. A line with no title makes
  * nothing; one over the limit is refused with a sentence and left as typed.
+ *
+ * In a meeting (`meeting`) every todo says it came from the meeting, by kind
+ * and name, and is asked by the person chosen as asking unless the line names
+ * another; `keep.makeInMeeting` makes it and notes it on the meeting. The
+ * meeting's people are offered first after `@`, and `@dana` takes the name
+ * and login they were added with.
  */
-export function CaptureBar({ listKey }: { listKey: string }) {
+export function CaptureBar({ listKey, meeting }: { listKey: string; meeting?: { name: string; asker?: ReadAsker; people?: readonly ReadAsker[] } }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [caret, setCaret] = useState(0);
@@ -170,8 +181,11 @@ export function CaptureBar({ listKey }: { listKey: string }) {
     placeCaret.current = null;
   }, [text]);
 
-  const namesFor = (mark: Parameters<typeof heardNames>[3]) =>
-    state.kind === 'found' ? heardNames(state.list.heard, [...state.list.full.open, ...state.list.full.closed], state.list.full.members, mark) : [];
+  const namesFor = (mark: Parameters<typeof heardNames>[3]) => {
+    if (state.kind !== 'found') return [];
+    const heard = heardNames(state.list.heard, [...state.list.full.open, ...state.list.full.closed], state.list.full.members, mark);
+    return mark === '@' && meeting?.people ? withMeetingPeople(heard, meeting.people) : heard;
+  };
   const readAt = (line: string, at: Date) => readLine(line, namesFor('@'), state.kind === 'found' ? state.list.full.members : [], at);
 
   const word = markWord(text, caret);
@@ -190,7 +204,7 @@ export function CaptureBar({ listKey }: { listKey: string }) {
 
   const submit = () => {
     const typed = text;
-    const outcome = captureOutcome(typed, readAt(typed, new Date()));
+    const outcome = captureOutcome(typed, readAt(typed, new Date()), meeting && { source: { kind: 'meeting', name: meeting.name }, askedBy: meeting.asker });
     if (outcome.kind === 'nothing') return;
     if (outcome.kind === 'refused') {
       setError(outcome.sentence);
@@ -201,7 +215,7 @@ export function CaptureBar({ listKey }: { listKey: string }) {
     setCaret(0);
     setError(null);
     input.current?.focus();
-    void queueCapture(keep, listKey, outcome).catch(() => {
+    void queueCapture(keep, listKey, outcome, meeting && ((fields) => keep.makeInMeeting(fields))).catch(() => {
       // Nothing of it was kept: the line goes back, marks and all, for the person to send again.
       setText((current) => (current === '' ? typed : current));
     });

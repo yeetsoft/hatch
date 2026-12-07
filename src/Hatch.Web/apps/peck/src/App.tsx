@@ -6,6 +6,7 @@ import { AvatarButton } from './components/AvatarButton';
 import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
 import { LongStretchSheet } from './components/LongStretchSheet';
+import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
 import { SortScreen } from './components/SortScreen';
@@ -17,8 +18,9 @@ import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
 import { takeLaunchFocus } from './lib/launchFocus';
 import { leaveIfNothingKept } from './lib/leaveIfNothingKept';
 import { listToOpen } from './lib/opening';
-import { settleSignedOut } from './lib/settleSignedOut';
 import { focusPath } from './lib/route';
+import { settleSignedOut } from './lib/settleSignedOut';
+import { useMeeting } from './lib/useMeeting';
 import { replace, useRoute } from './lib/useRoute';
 import { useOwed } from './lib/useOwed';
 import { useSession } from './lib/useSession';
@@ -31,6 +33,7 @@ export function App() {
   const marker = useSession();
   const stranger = useStranger();
   const route = useRoute();
+  const running = useMeeting();
   // Whether this launch has looked for a stretch left open: `/peck/` waits for it, so the list is never drawn first and then left.
   const [lookedForStretch, setLookedForStretch] = useState(false);
   const atHome = route.kind === 'home' && marker === 'none' && !stranger && shownLists.ready;
@@ -80,8 +83,15 @@ export function App() {
   }, [marker]);
 
   // A stretch left open on the phone takes `/peck/` to focus on its todo, once in a launch; with none, or after, to a list as before.
+  // A meeting running on the phone wins over either: it waits for the meeting to be known too, and skips the redirect to focus
+  // where one is about to open.
   useEffect(() => {
-    if (!atHome || lookedForStretch) return;
+    if (!atHome || lookedForStretch || !running.ready) return;
+    const runningMeeting = running.meeting;
+    if (runningMeeting && heldLists?.some((list) => list.key === runningMeeting.list)) {
+      setLookedForStretch(true);
+      return;
+    }
     let live = true;
     void (async () => {
       let target = null;
@@ -103,9 +113,9 @@ export function App() {
     return () => {
       live = false;
     };
-    // The lists are read at the moment the answer is in; only being at home matters here.
+    // The lists are read at the moment the answer is in; only being at home, and knowing the meeting, matters here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atHome, lookedForStretch]);
+  }, [atHome, lookedForStretch, running.ready]);
 
   // The list screen and the todo's page draw whatever `me` is, offline included: a key kept on the phone needs no
   // sign-in to read. Signing out and another person's lists still take the plain page and the stranger block,
@@ -119,15 +129,24 @@ export function App() {
   if (route.kind === 'sort' && marker === 'none' && !stranger) {
     return withOwed(<SortScreen listKey={route.key} />);
   }
+  if (route.kind === 'meeting' && marker === 'none' && !stranger) {
+    return <MeetingScreen listKey={route.list} />;
+  }
   if (route.kind === 'focus' && marker === 'none' && !stranger) {
     // Keyed by the list alone: Done and Not now move from one todo to the next within one screen, which keeps the todos passed over.
     return withOwed(<FocusScreen key={route.list} list={route.list} todoRef={route.ref} />);
   }
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,
-  // so it opens with no signal, and the wrong list is never drawn first.
-  if (atHome && !lookedForStretch) return withOwed(null);
-  const opening = marker === 'none' && !stranger && shownLists.ready ? listToOpen(shownLists.lists, shownLists.last) : undefined;
+  // so it opens with no signal, and the wrong list is never drawn first. A meeting running on the phone opens instead:
+  // the back arrow is the way out of it, and the banner on the list the way back.
+  if (atHome && (!lookedForStretch || !running.ready)) return withOwed(null);
+  const meeting = running.ready ? running.meeting : undefined;
+  const meetingOpens = meeting !== undefined && heldLists !== null && heldLists.some((list) => list.key === meeting.list);
+  if (route.kind === 'home' && atHome && meetingOpens && meeting) {
+    return <MeetingScreen listKey={meeting.list} />;
+  }
+  const opening = atHome ? listToOpen(shownLists.lists, shownLists.last) : undefined;
   if (route.kind === 'home' && opening !== undefined) {
     return withOwed(<ListScreen listKey={opening} />);
   }
