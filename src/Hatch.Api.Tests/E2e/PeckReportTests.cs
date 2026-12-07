@@ -132,6 +132,84 @@ public class PeckReportTests(ITestOutputHelper output)
         }
         """;
 
+    /// <summary>The list's reader's own client version: a todo Theo asked, done, four times over, and one left out.</summary>
+    private const string SecretTitle = "Hall deposit for the Okafor wedding";
+
+    /// <summary>Runs in the page: four more todos Theo asked, done, and one Priya asked, done and left out of the client's report.</summary>
+    private const string SeedClientScript = """
+        async ([key, secret]) => {
+          const call = async (method, path, body) => {
+            const response = await fetch(path, {
+              method,
+              headers: { 'Content-Type': 'application/json' },
+              body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
+            });
+            return response.json().catch(() => null);
+          };
+          const made = [];
+          for (const title of ['Mow the verge', 'Clear the gutters', 'Paint the bench', 'Prune the hedge']) {
+            const todo = await call('POST', `/api/lists/${key}/todos`, { title, askedBy: { name: 'Theo' } });
+            await call('PUT', `/api/todos/${todo.key}/state`, { state: 'done' });
+            made.push(todo.key);
+          }
+          const hidden = await call('POST', `/api/lists/${key}/todos`, { title: secret, askedBy: { name: 'Priya' } });
+          await call('PUT', `/api/todos/${hidden.key}/state`, { state: 'done' });
+          await call('PATCH', `/api/issues/${hidden.key}`, { leftOutOfReport: true });
+          const full = await call('GET', `/api/lists/${key}/full`);
+          return { made, hidden: hidden.key, me: full.members[0].personId };
+        }
+        """;
+
+    /// <summary>Runs in the page: what the client's version says, as its words.</summary>
+    private const string ReadClientScript = """
+        () => {
+          const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
+          const all = (selector, read = text) => [...document.querySelectorAll(selector)].map(read);
+          const shipped = document.querySelector('#peck-client-shipped')?.closest('section');
+          return {
+            pressed: all('.peck-report-switch .peck-report-choice[aria-pressed="true"]'),
+            waiting: text(document.querySelector('.peck-report-waiting')),
+            sentences: all('.peck-client-sentences p'),
+            headings: all('.peck-client-section > h2'),
+            groups: all('.peck-client-group', (group) => ({
+              heading: text(group.querySelector('h3')),
+              lines: [...group.querySelectorAll('li a')].map((a) => `${a.getAttribute('href')} ${text(a)}`),
+              more: text(group.querySelector('.peck-report-more')),
+              expanded: group.querySelector('.peck-report-more')?.getAttribute('aria-expanded') ?? null,
+            })),
+            shipped: shipped ? [...shipped.querySelectorAll('li a')].map((a) => `${a.getAttribute('href')} ${a.getAttribute('target')} ${text(a)}`) : [],
+            shippedNote: shipped ? text(shipped.querySelector('.peck-client-line')) : null,
+            panel: text(document.querySelector('.peck-client-panel')),
+            panelLabel: document.querySelector('.peck-client-panel')?.getAttribute('aria-labelledby') ?? null,
+            tick: document.querySelector('.peck-client-hours input') ? document.querySelector('.peck-client-hours input').checked : null,
+            reportTiles: document.querySelectorAll('.peck-report-tile, .peck-report-table').length,
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: where the panel and the version stand, the targets' size and whether the page scrolls sideways.</summary>
+    private const string MeasureClientScript = """
+        () => {
+          const box = (selector) => {
+            const r = document.querySelector(selector).getBoundingClientRect();
+            return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), bottom: Math.round(r.bottom) };
+          };
+          const heights = (selector) => [...document.querySelectorAll(selector)].map((el) => Math.round(el.getBoundingClientRect().height));
+          const first = document.querySelector('.peck-client-layout').firstElementChild;
+          return {
+            scroll: document.documentElement.scrollWidth,
+            view: window.innerWidth,
+            panel: box('.peck-client-panel'),
+            report: box('.peck-client-report'),
+            panelFirstInPage: first.classList.contains('peck-client-panel'),
+            switchHeights: heights('.peck-report-switch .peck-report-choice'),
+            tickHeights: heights('.peck-client-hours'),
+            moreHeights: heights('.peck-client-group .peck-report-more'),
+            rowHeights: heights('.peck-client-group .peck-report-row'),
+          };
+        }
+        """;
+
     /// <summary>Runs in the page: the "In and out" card's chart as it is drawn - its name, sentence, pairs, figures, colours and room.</summary>
     private const string ReadChartScript = """
         () => {
@@ -488,6 +566,161 @@ public class PeckReportTests(ITestOutputHelper output)
             });
             Assert.Equal(Enumerable.Range(0, 6).Select(week => $"Week of {Short(first.AddDays(7 * week))}"), rows);
             Assert.Equal("Week", await deadline.BoundAsync("reading the header", () => page.Locator(".peck-report-table thead th").First.InnerTextAsync()));
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheClientsVersion_IsReadAndKept_AtPhoneAndDeskWidths_InLightAndDark() =>
+        RunAsync("PeckClientReport", async (harness, deadline, ticket, keys) =>
+        {
+            var page = harness.Page!;
+            await harness.SetViewportAsync(deadline, 1280, 900);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "adding the client's todos", SeedClientScript, new object[] { ListKey, SecretTitle });
+            // Five minutes on the todo left out: the hours must not count them.
+            await deadline.BoundAsync("writing the left-out time", () => KeepTimeAsync(harness.Services, [(seeded.GetProperty("hidden").GetString()!, Guid.Parse(seeded.GetProperty("me").GetString()!), 300L)]));
+
+            // 1. The person's own report has the switch; "For Garden" opens the client's version and the address keeps it.
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/report");
+            await harness.WaitForVisibleAsync(deadline, ".peck-report-tile");
+            var written = page.GetByRole(AriaRole.Group, new() { Name = "Written for" });
+            var names = await deadline.BoundAsync("reading the switch", () => written.GetByRole(AriaRole.Button).AllInnerTextsAsync());
+            Assert.Equal(["For you", "For Garden"], names.ToArray());
+            await deadline.BoundAsync("choosing For Garden", () => written.GetByRole(AriaRole.Button, new() { Name = "For Garden" }).ClickAsync());
+            var client = await WaitForClientAsync(harness, deadline, "waiting for the client's version", read => read.GetProperty("sentences").GetArrayLength() > 0);
+            output.WriteLine($"client: {client}");
+            Assert.Matches(@"/peck/lists/PECK/report\?week=\d{4}-\d{2}-\d{2}&for=client$", page.Url);
+            Assert.Equal(["For Garden"], Strings(client, "pressed"));
+            Assert.Equal(0, client.GetProperty("reportTiles").GetInt32());
+
+            // 2. The sentences: six things done (the left-out one is none of them), sixteen new asks, one ticket sent and shipped. No hours yet.
+            Assert.Equal(
+                ["This week, 6 things were done.", "16 new asks were taken in, 1 went to engineering and 1 of those has shipped."],
+                Strings(client, "sentences"));
+
+            // 3. Delivered, by who asked: Theo's five first, what the reader asked under "Also done". Three lines of the five.
+            Assert.Equal(["Delivered", "Shipped by engineering"], Strings(client, "headings"));
+            var groups = client.GetProperty("groups").EnumerateArray().ToArray();
+            Assert.Equal(["For Theo · 5", "Also done"], groups.Select(group => group.GetProperty("heading").GetString()).ToArray());
+            var theo = groups[0].GetProperty("lines").EnumerateArray().Select(line => line.GetString()!).ToArray();
+            Assert.Equal(3, theo.Length);
+            Assert.StartsWith($"/peck/lists/{ListKey}/todos/{keys[1]} Mend the fence", theo[0]);
+            Assert.Equal("Show 2 more", groups[0].GetProperty("more").GetString());
+            Assert.Equal("false", groups[0].GetProperty("expanded").GetString());
+            Assert.Null(groups[1].GetProperty("more").GetString());
+            Assert.Equal([$"/peck/lists/{ListKey}/todos/{keys[0]} Order seed"], groups[1].GetProperty("lines").EnumerateArray().Select(line => line.GetString()!).ToArray());
+
+            // 4. Shipped by engineering: the ticket, linked to the board in a new tab.
+            Assert.Equal([$"/issues/{ticket} _blank {ticket}{Shipped}"], Strings(client, "shipped"));
+
+            // 5. The panel: what the person sends, the left-out count, and the tick off, with the hours beside it.
+            var panel = client.GetProperty("panel").GetString()!;
+            Assert.Contains("Send it", panel);
+            Assert.Contains("This is what you send. Clients never see Peck.", panel);
+            Assert.Contains("1 todo was left out.", panel);
+            Assert.DoesNotContain("between them", panel);
+            Assert.Contains("Include hours 20 min", panel);
+            Assert.False(client.GetProperty("tick").GetBoolean());
+
+            // 6. The left-out todo is nowhere on the page, in its words or its key.
+            await AssertNothingLeftOutAsync(harness, deadline, SecretTitle, seeded.GetProperty("hidden").GetString()!);
+
+            // 7. A group's control shows the rest, from the keyboard's own button.
+            await harness.ClickAsync(deadline, ".peck-client-group .peck-report-more");
+            var opened = await WaitForClientAsync(harness, deadline, "waiting for the rest of Theo's todos", read =>
+                read.GetProperty("groups")[0].GetProperty("lines").GetArrayLength() == 5);
+            Assert.Equal("true", opened.GetProperty("groups")[0].GetProperty("expanded").GetString());
+            Assert.Equal("Show fewer", opened.GetProperty("groups")[0].GetProperty("more").GetString());
+
+            // 8. Ticking "Include hours" adds the time to the sentences, and the left-out time to the panel. A reload finds it kept.
+            await deadline.BoundAsync("ticking Include hours", () => page.GetByLabel("Include hours").CheckAsync());
+            var ticked = await WaitForClientAsync(harness, deadline, "waiting for the hours", read => read.GetProperty("sentences").GetArrayLength() == 2 && Strings(read, "sentences")[1].Contains("went into the work"));
+            Assert.Equal("16 new asks were taken in, 1 went to engineering, 1 of those has shipped and 20 min went into the work.", Strings(ticked, "sentences")[1]);
+            Assert.Contains("1 todo was left out, with 5 min between them.", ticked.GetProperty("panel").GetString());
+            await AssertNothingLeftOutAsync(harness, deadline, SecretTitle, seeded.GetProperty("hidden").GetString()!);
+
+            await deadline.BoundAsync("reloading", () => page.ReloadAsync());
+            var kept = await WaitForClientAsync(harness, deadline, "waiting for the client's version after the reload", read => read.GetProperty("sentences").GetArrayLength() > 0);
+            Assert.True(kept.GetProperty("tick").GetBoolean());
+            Assert.Contains("20 min went into the work", Strings(kept, "sentences")[1]);
+            Assert.Matches(@"&for=client$", page.Url);
+
+            // 9. The layout, at both widths, in light and in dark.
+            foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+            {
+                var name = scheme.ToString().ToLowerInvariant();
+                await deadline.BoundAsync($"emulating {name}", () => page.EmulateMediaAsync(new() { ColorScheme = scheme }));
+
+                await harness.SetViewportAsync(deadline, 1280, 900);
+                var desk = await MeasureClientAsync(harness, deadline, $"1280 {name}");
+                Assert.True(desk.GetProperty("panel").GetProperty("x").GetInt32() > desk.GetProperty("report").GetProperty("x").GetInt32(), $"the panel is not beside the report: {desk}");
+                Assert.True(Math.Abs(desk.GetProperty("panel").GetProperty("y").GetInt32() - desk.GetProperty("report").GetProperty("y").GetInt32()) <= 4, $"the panel and the report do not start together: {desk}");
+                output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, $"peck-client-1-desk-{name}")}");
+
+                await harness.SetViewportAsync(deadline, 390, 844);
+                var phone = await MeasureClientAsync(harness, deadline, $"390 {name}");
+                Assert.True(phone.GetProperty("panel").GetProperty("bottom").GetInt32() <= phone.GetProperty("report").GetProperty("y").GetInt32() + 1, $"the panel is not above the report: {phone}");
+                output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, $"peck-client-2-phone-{name}")}");
+            }
+
+            await deadline.BoundAsync("emulating light", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+            await harness.SetViewportAsync(deadline, 390, 844);
+
+            // 10. A todo opens its page, and Back comes to the same version. "For you" goes back to the person's report, keeping the days.
+            var address = page.Url;
+            await harness.ClickAsync(deadline, ".peck-client-group a");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-title");
+            Assert.EndsWith($"/peck/lists/{ListKey}/todos/{keys[1]}", page.Url);
+            await harness.ClickAsync(deadline, ".peck-todo-back");
+            await WaitForClientAsync(harness, deadline, "waiting for the client's version after Back", read => read.GetProperty("sentences").GetArrayLength() > 0);
+            Assert.Equal(address, page.Url);
+
+            await deadline.BoundAsync("choosing For you", () => written.GetByRole(AriaRole.Button, new() { Name = "For you" }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-report-tile");
+            Assert.DoesNotContain("for=client", page.Url);
+        });
+
+    /// <summary>Whether the page holds the left-out todo's words or key anywhere, in what is drawn or in the markup.</summary>
+    private static async Task AssertNothingLeftOutAsync(E2eHarness harness, Deadline deadline, string title, string key)
+    {
+        var content = await deadline.BoundAsync("reading the page", () => harness.Page!.ContentAsync());
+        var drawn = await deadline.BoundAsync("reading what is drawn", () => harness.Page!.Locator("body").InnerTextAsync());
+        Assert.DoesNotContain(title, content);
+        Assert.DoesNotContain(title, drawn);
+        Assert.DoesNotContain(key, content);
+        Assert.DoesNotContain("Okafor", drawn);
+    }
+
+    private async Task<JsonElement> MeasureClientAsync(E2eHarness harness, Deadline deadline, string when)
+    {
+        var measured = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring {when}", MeasureClientScript);
+        output.WriteLine($"{when}: {measured}");
+
+        Assert.True(measured.GetProperty("scroll").GetInt32() <= measured.GetProperty("view").GetInt32(), $"the page scrolls sideways at {when}: {measured}");
+        Assert.True(measured.GetProperty("panelFirstInPage").GetBoolean(), $"the panel is not first in the page at {when}: {measured}");
+        foreach (var target in new[] { "switchHeights", "tickHeights", "moreHeights", "rowHeights" })
+        {
+            var heights = measured.GetProperty(target).EnumerateArray().Select(height => height.GetInt32()).ToArray();
+            Assert.NotEmpty(heights);
+            Assert.True(heights.Min() >= 44, $"{target} is under 44px at {when}: {measured}");
+        }
+
+        return measured;
+    }
+
+    private Task<JsonElement> WaitForClientAsync(E2eHarness harness, Deadline deadline, string phase, Func<JsonElement, bool> wanted) =>
+        deadline.BoundAsync(phase, async () =>
+        {
+            JsonElement last = default;
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                last = await harness.Page!.EvaluateAsync<JsonElement>(ReadClientScript);
+                if (wanted(last)) return last.Clone();
+
+                await Task.Delay(150);
+            }
+
+            output.WriteLine($"{phase}, last read: {last}");
+            throw new Xunit.Sdk.XunitException($"{phase}: the client's version never said it. Last read: {last}");
         });
 
     /// <summary>Peck open on a walled host, signed in as Mary, with the list seeded, and time kept on eleven of its todos by two people.</summary>

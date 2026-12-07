@@ -7,6 +7,7 @@ import {
   periodOf,
   periodOfChoice,
   periodSearch,
+  readerOf,
   periodWords,
   pickRefusal,
   pressedChoice,
@@ -77,6 +78,18 @@ describe('the address', () => {
     expect(periodSearch(week('2026-11-30'))).toBe('?week=2026-11-30');
     expect(periodSearch(month('2026-11-01'))).toBe('?month=2026-11');
     expect(periodSearch(range('2026-11-03', '2026-11-14'))).toBe('?from=2026-11-03&to=2026-11-14');
+  });
+
+  it('keeps who the report is written for, the person where it says nothing', () => {
+    expect(readerOf('?week=2026-11-30')).toBe('person');
+    expect(readerOf('?week=2026-11-30&for=client')).toBe('client');
+    expect(readerOf('?for=other')).toBe('person');
+    expect(periodSearch(week('2026-11-30'), 'client')).toBe('?week=2026-11-30&for=client');
+    expect(periodSearch(month('2026-11-01'), 'client')).toBe('?month=2026-11&for=client');
+    expect(periodSearch(range('2026-11-03', '2026-11-14'), 'client')).toBe('?from=2026-11-03&to=2026-11-14&for=client');
+    expect(periodSearch(week('2026-11-30'), 'person')).toBe('?week=2026-11-30');
+    // The period still reads back from an address that names the client.
+    expect(periodOf(periodSearch(range('2026-11-03', '2026-11-14'), 'client'))).toEqual(range('2026-11-03', '2026-11-14'));
   });
 
   it('names no period where there is none or it is bad', () => {

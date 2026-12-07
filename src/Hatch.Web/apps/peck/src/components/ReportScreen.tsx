@@ -2,15 +2,21 @@ import { useEffect, useState, type FormEvent } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
-import { daysOf, periodOf, periodOfChoice, periodSearch, periodWords, pickRefusal, pressedChoice, thisWeek, type Choice, type Period } from '../lib/reportPeriod';
+import type { ListReport } from '../keep/report';
+import { clientReport } from '../lib/clientReport';
+import { readHours, writeHours } from '../lib/hoursChoice';
+import { daysOf, periodOf, periodOfChoice, periodSearch, periodWords, pickRefusal, pressedChoice, readerOf, thisWeek, type Choice, type Period, type Reader } from '../lib/reportPeriod';
 import { listPath, reportPath } from '../lib/route';
 import { useNow } from '../lib/useNow';
 import { useReport, type ReportState } from '../lib/useReport';
 import { goBack, replace, useSearch } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
+import { ClientReport } from './ClientReport';
 import { noticeFor } from './ListScreen';
 import { PeckMark } from './PeckMark';
 import { ReportBody } from './ReportBody';
+import { ReportSwitch } from './ReportSwitch';
+import { SendPanel } from './SendPanel';
 import { StatusStrip } from './StatusStrip';
 
 const CHOICES: [Choice, string][] = [
@@ -119,6 +125,33 @@ export function ReportWaiting({ state, onRetry }: { state: Exclude<ReportState['
   );
 }
 
+/** The client's version and the panel that sends it. The panel is first, so on a phone it stands above the report. */
+function ClientVersion({
+  report,
+  period,
+  now,
+  ownerName,
+  listKey,
+  hoursOn,
+  onHours,
+}: {
+  report: ListReport;
+  period: Period;
+  now: Date;
+  ownerName: string | undefined;
+  listKey: string;
+  hoursOn: boolean;
+  onHours: (on: boolean) => void;
+}) {
+  const answer = clientReport({ report, period, now, ownerName, hours: hoursOn });
+  return (
+    <div className="peck-client-layout">
+      <SendPanel leftOut={report.leftOut} offered={answer.offered} seconds={report.time.countedSeconds} hoursOn={hoursOn} onHours={onHours} />
+      <ClientReport answer={answer} listKey={listKey} />
+    </div>
+  );
+}
+
 /**
  * `/peck/lists/{list key}/report`: what came in and went out of a list over the
  * days the address names. Read from Hatch, so it needs signal; the list's name
@@ -128,16 +161,21 @@ export function ReportScreen({ listKey }: { listKey: string }) {
   const shown = useShownList(listKey);
   const search = useSearch();
   const now = useNow();
-  const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
+  // `answered` is whether the phone has said who the reader is: the client's version groups by it, so it waits.
+  const [owner, setOwner] = useState<{ answered: boolean; name: string | undefined }>({ answered: false, name: undefined });
+  const [hoursOn, setHoursOn] = useState(() => readHours(listKey));
   const named = periodOf(search);
   const period = named ?? thisWeek(now);
-  const { state, retry } = useReport(listKey, period);
-  const choose = (chosen: Period) => replace(reportPath(listKey) + periodSearch(chosen));
+  const reader = readerOf(search);
+  const { state, retry } = useReport(listKey, period, reader);
+  const choose = (chosen: Period) => replace(reportPath(listKey) + periodSearch(chosen, reader));
+  const chooseReader = (next: Reader) => replace(reportPath(listKey) + periodSearch(period, next));
+  const ownerName = owner.name;
 
   useEffect(() => {
     let live = true;
-    void keep.owner().then((owner) => {
-      if (live) setOwnerName(owner?.name);
+    void keep.owner().then((found) => {
+      if (live) setOwner({ answered: true, name: found?.name });
     });
     return () => {
       live = false;
@@ -180,12 +218,33 @@ export function ReportScreen({ listKey }: { listKey: string }) {
             <p className="peck-list-masthead-name">{listName} · Report</p>
           </div>
           <h1>{periodWords(period, now)}</h1>
-          <PeriodControl period={period} now={now} onChoose={choose} />
+          <div className="peck-report-controls">
+            <ReportSwitch reader={reader} listName={listName} onChoose={chooseReader} />
+            <PeriodControl period={period} now={now} onChoose={choose} />
+          </div>
         </div>
       </header>
       <StatusStrip />
       <main className="peck-page peck-report-page">
-        {state.kind === 'ready' ? (
+        {state.kind === 'ready' && reader === 'client' ? (
+          owner.answered ? (
+            <ClientVersion
+              key={periodSearch(period, reader)}
+              report={state.report}
+              period={period}
+              now={now}
+              ownerName={ownerName}
+              listKey={listKey}
+              hoursOn={hoursOn}
+              onHours={(on) => {
+                writeHours(listKey, on);
+                setHoursOn(on);
+              }}
+            />
+          ) : (
+            <ReportWaiting state="loading" onRetry={retry} />
+          )
+        ) : state.kind === 'ready' ? (
           <ReportBody
             key={periodSearch(period)}
             report={state.report}

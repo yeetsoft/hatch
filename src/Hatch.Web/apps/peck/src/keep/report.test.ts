@@ -19,6 +19,23 @@ describe('readReport', () => {
     expect(String(fetch.mock.calls[0][0])).toBe('/api/lists/PECK/report?from=2026-11-29T23%3A00%3A00.000Z&to=2026-12-06T23%3A00%3A00.000Z&offsetMinutes=60');
   });
 
+  it('asks for the client’s read with written=client, and for the person’s with nothing', async () => {
+    const { read, fetch } = setup(() => hatchSays(200, emptyReport()));
+
+    await read('PECK', query, 'client');
+    await read('PECK', query, 'person');
+
+    expect(String(fetch.mock.calls[0][0])).toContain('&written=client');
+    expect(String(fetch.mock.calls[1][0])).not.toContain('written');
+  });
+
+  it('takes an answer without what went out or what was left out for none', async () => {
+    const { wentOut: _went, ...noWentOut } = emptyReport();
+    const { leftOut: _left, ...noLeftOut } = emptyReport();
+    expect(await setup(() => hatchSays(200, noWentOut)).read('PECK', query)).toEqual({ kind: 'failed' });
+    expect(await setup(() => hatchSays(200, noLeftOut)).read('PECK', query)).toEqual({ kind: 'failed' });
+  });
+
   it('is no signal offline, with nothing fetched', async () => {
     const { read, fetch } = setup(() => hatchSays(200, emptyReport()), false);
 
