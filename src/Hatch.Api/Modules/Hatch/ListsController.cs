@@ -205,6 +205,38 @@ public class ListsController(
     }
 
     /// <summary>
+    /// What came in and what went out of the list over a period: see <see cref="ListReport"/>. A
+    /// member's alone, as every other route of this list's. It reads, and writes nothing.
+    /// </summary>
+    /// <param name="key">The list's key.</param>
+    /// <param name="from">The first instant of the period, as <see cref="RangeBounds"/> reads one. Required.</param>
+    /// <param name="to">The first instant past the period. Required, and at most <see cref="ListReport.MaxDays"/> days after <paramref name="from"/>.</param>
+    /// <param name="offsetMinutes">The reader's minutes east of UTC, which decides every day in the answer.</param>
+    /// <param name="ct">The request's own.</param>
+    /// <remarks>The list is looked for before the arguments are read, so a 400 never says a list is there.</remarks>
+    [HttpGet("{key}/report")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    public async Task<ActionResult<ListReportDto>> GetReport(
+        string key, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
+        CancellationToken ct = default)
+    {
+        var list = await FindAsync(key, tracked: false, ct);
+        if (list is null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
+            return BadRequest("a report needs both from and to - two instants, like 2026-09-12T00:00:00Z");
+        if (!RangeBounds.TryBound(to, default, out var end)) return BadRequest(RangeBounds.NotAnInstant(to));
+        if (!RangeBounds.TryBound(from, default, out var start)) return BadRequest(RangeBounds.NotAnInstant(from));
+        if (start > end) return BadRequest(RangeBounds.EndsBeforeItBegins);
+        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return BadRequest(offsetRefusal);
+        if (end - start > TimeSpan.FromDays(ListReport.MaxDays))
+            return BadRequest($"a report covers at most {ListReport.MaxDays} days");
+
+        return Ok(await ListReport.ReadAsync(db, actors, list, start, end, offsetMinutes, time.GetUtcNow(), ct));
+    }
+
+    /// <summary>
     /// Makes a list and makes the caller its owner. A person's alone: the owner row
     /// names whoever asked, and a program has nobody to name.
     /// </summary>
