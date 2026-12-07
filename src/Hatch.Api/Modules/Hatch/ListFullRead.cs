@@ -34,9 +34,16 @@ public static class ListFullRead
     /// </summary>
     private sealed record Named(long TodoId, long TicketId, bool Waits, bool Landed, DateTimeOffset UpdatedAt, TodoTicketDto Dto);
 
+    /// <summary>
+    /// One member as every list answer names them. The one place the rule is written: the agent's name is on every
+    /// row, and the id of its key on the caller's own row alone, so no key id of somebody else's is ever sent.
+    /// </summary>
+    internal static ProjectMemberDto MemberOf(Guid personId, string name, string role, ListAgent? agent, Actor? me) =>
+        new(personId, name, role, agent?.Name, me is { Kind: ActorKind.Person } && me.Id == personId ? agent?.KeyId : null);
+
     /// <summary>The list's members whose person still exists, as the body and <see cref="ListHeard"/> both read them.</summary>
     internal static async Task<List<ProjectMemberDto>> ReadMembersAsync(
-        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, CancellationToken ct,
+        HatchContext db, IActorDirectory actors, ListAgents agents, EfHatchProject list, Actor? me, CancellationToken ct,
         IReadOnlyDictionary<Guid, ListAgent>? agentsRead = null)
     {
         var memberRows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == list.Id).ToListAsync(ct);
@@ -45,7 +52,7 @@ public static class ListFullRead
         foreach (var row in memberRows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role, agentOf.GetValueOrDefault(row.PersonId)?.Name));
+            members.Add(MemberOf(row.PersonId, person.Name, row.Role, agentOf.GetValueOrDefault(row.PersonId), me));
         }
 
         return members;
@@ -58,9 +65,9 @@ public static class ListFullRead
         // as nobody's unless the key is one of them.
         var agentsRead = await agents.AgentsOfAsync(list.Id, ct);
         var reachingKeys = agentsRead.Values.Select(a => a.KeyId).ToHashSet();
-        var members = await ReadMembersAsync(db, actors, agents, list, ct, agentsRead);
-
         var me = await actors.MeAsync(ct);
+        var members = await ReadMembersAsync(db, actors, agents, list, me, ct, agentsRead);
+
         long? anchor = me is { Kind: ActorKind.Person }
             ? await db.ListTodayLines.AsNoTracking()
                 .Where(l => l.ProjectId == list.Id && l.PersonId == me.Id)
@@ -312,7 +319,8 @@ public static class ListFullRead
             i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket, i.Description));
 
     /// <summary>
-    /// A SHA-256 digest of everything already read for the body, in a fixed order: the members,
+    /// A SHA-256 digest of everything already read for the body, in a fixed order: the members - each with the agent the
+    /// caller sees on them and its key's id, so a key let in, replaced or taken out moves the mark -
     /// the caller's own today-line anchor, the order the open todos stand in, every todo in <see cref="ListFullDto.Open"/> or
     /// <see cref="ListFullDto.Closed"/>, every ticket a todo names - one line each, whether it is a wait, whether it is linked apart from any wait, whether it has landed and when it last
     /// changed, and where its column stands on the board and how many columns the board draws, a wait on a hidden ticket included by its id alone - every comment id, every event id and what each person has counted on each todo.
@@ -326,7 +334,7 @@ public static class ListFullRead
         IEnumerable<TimeRow> time)
     {
         var text = new StringBuilder();
-        text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}"));
+        text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}|{m.Agent}|{m.AgentId}"));
         text.Append('\n').Append(anchor?.ToString() ?? "none");
         // A re-rank touches no todo's UpdatedAt, so the order the open todos stand in is part of the mark: without it a
         // dragged todo would be answered 304 and the phone would keep the order from before the drag.

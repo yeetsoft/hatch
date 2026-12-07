@@ -3,6 +3,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -542,5 +543,119 @@ public class ListAgentsTests
         await admin.Lists.DeleteListForAdmin("TODO", new ListCleanupRequest("TODO"), default);
 
         Assert.Empty(await RowsAsync(w));
+    }
+
+    // ---- The id on your own row ----
+
+    private static ProjectMemberDto Row(IEnumerable<ProjectMemberDto> members, string member) => members.Single(m => m.Name == member);
+
+    private static ListFullDto Full(IActionResult result) => Assert.IsType<ListFullDto>(Assert.IsType<OkObjectResult>(result).Value);
+
+    [Fact]
+    public async Task YourOwnRow_CarriesYourAgentsId_InEveryAnswerThatNamesTheAgent_AndNobodyElsesDoes()
+    {
+        var (w, key) = await WorldAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var put = Members(await mary.Lists.PutAgent("TODO", Let(key), default));
+        Assert.Equal(key.Id, Row(put, "Mary").AgentId);
+        Assert.Null(Row(put, "Joe").AgentId);
+
+        var inLists = Row((await mary.Lists.GetLists(default)).Value!.Single().Members, "Mary");
+        Assert.Equal(key.Id, inLists.AgentId);
+        Assert.Equal(key.Id, Row((await mary.Lists.GetList("TODO", default)).Value!.Members, "Mary").AgentId);
+        Assert.Equal(key.Id, Row(Full(await mary.Lists.GetListFull("TODO", default)).Members, "Mary").AgentId);
+        Assert.Equal(key.Id, Row(Members(await mary.Lists.PutMember("TODO", w.Joe.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default)), "Mary").AgentId);
+
+        // Joe reads the same list: Mary's agent is named, and its key's id is not on the wire.
+        var joe = await w.OpenAsync(w.Joe);
+        var joesLists = Row((await joe.Lists.GetLists(default)).Value!.Single().Members, "Mary");
+        Assert.Equal(("mary-agent", (Guid?)null), (joesLists.Agent, joesLists.AgentId));
+        var joesFull = Row(Full(await joe.Lists.GetListFull("TODO", default)).Members, "Mary");
+        Assert.Equal(("mary-agent", (Guid?)null), (joesFull.Agent, joesFull.AgentId));
+        Assert.Null(Row(Full(await joe.Lists.GetListFull("TODO", default)).Members, "Joe").AgentId);
+
+        var taken = Members(await mary.Lists.DeleteAgent("TODO", default));
+        Assert.All(taken, m => Assert.Null(m.AgentId));
+    }
+
+    [Fact]
+    public async Task AMemberWithNoAgent_HasNoAgentAndNoAgentId()
+    {
+        var (w, _) = await WorldAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var row = Row(Full(await mary.Lists.GetListFull("TODO", default)).Members, "Mary");
+
+        Assert.Equal(((string?)null, (Guid?)null), (row.Agent, row.AgentId));
+    }
+
+    [Fact]
+    public async Task AnAdminWhoIsInAList_SeesTheirOwnAgentsIdInAllLists_AndNobodyElses()
+    {
+        var (w, marysKey) = await WorldAsync();
+        await w.AddMemberAsync(w.Admin);
+        var adminsKey = AddKey(w, "admin-agent", w.Admin.Id);
+        await (await w.OpenAsync(w.Mary)).Lists.PutAgent("TODO", Let(marysKey), default);
+        var admin = await w.OpenAsync(w.Admin);
+        await admin.Lists.PutAgent("TODO", Let(adminsKey), default);
+
+        var all = (await admin.Lists.GetAllLists(default)).Value!.Single().Members;
+
+        Assert.Equal(("admin-agent", (Guid?)adminsKey.Id), (Row(all, "Admin").Agent, Row(all, "Admin").AgentId));
+        Assert.Equal(("mary-agent", (Guid?)null), (Row(all, "Mary").Agent, Row(all, "Mary").AgentId));
+    }
+
+    [Fact]
+    public async Task AnAdminWhoIsNotInTheList_SeesNoAgentId_AndTheHandOverAnswersByTheSameRule()
+    {
+        var (w, key) = await WorldAsync();
+        await (await w.OpenAsync(w.Mary)).Lists.PutAgent("TODO", Let(key), default);
+        var admin = await w.OpenAsync(w.Admin);
+
+        var all = (await admin.Lists.GetAllLists(default)).Value!.Single().Members;
+
+        Assert.Equal(("mary-agent", (Guid?)null), (Row(all, "Mary").Agent, Row(all, "Mary").AgentId));
+        Assert.All(all, m => Assert.Null(m.AgentId));
+    }
+
+    [Fact]
+    public async Task TheMarkOfTheFullRead_MovesWhenTheCallersAgentIsLetIn_Replaced_AndTakenOut()
+    {
+        var (w, first) = await WorldAsync();
+        var second = AddKey(w, "mary-second", w.Mary.Id);
+        var mary = await w.OpenAsync(w.Mary);
+
+        var none = Full(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.Equal(none, Full(await mary.Lists.GetListFull("TODO", default)).Mark);
+
+        await mary.Lists.PutAgent("TODO", Let(first), default);
+        var letIn = Full(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(none, letIn);
+        Assert.Equal(letIn, Full(await mary.Lists.GetListFull("TODO", default)).Mark);
+
+        await mary.Lists.PutAgent("TODO", Let(second), default);
+        var replaced = Full(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(letIn, replaced);
+
+        await mary.Lists.DeleteAgent("TODO", default);
+        var takenOut = Full(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(replaced, takenOut);
+        Assert.Equal(none, takenOut);
+    }
+
+    [Fact]
+    public async Task AFullReadSentTheCurrentMark_Is304_UntilTheAgentChanges()
+    {
+        var (w, key) = await WorldAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await mary.Lists.GetListFull("TODO", default);
+        var etag = mary.Lists.ControllerContext.HttpContext.Response.Headers.ETag.ToString();
+
+        mary.Lists.ControllerContext.HttpContext.Request.Headers.IfNoneMatch = etag;
+        Assert.Equal(StatusCodes.Status304NotModified, Assert.IsType<StatusCodeResult>(await mary.Lists.GetListFull("TODO", default)).StatusCode);
+
+        await mary.Lists.PutAgent("TODO", Let(key), default);
+        Assert.IsType<OkObjectResult>(await mary.Lists.GetListFull("TODO", default));
     }
 }
