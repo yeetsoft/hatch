@@ -53,21 +53,24 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
     public const string NoBundleSentence =
         "The report could not be printed because the web bundle it is drawn from is not built.";
 
+    public const string NoPeckBundleSentence =
+        "The page could not be printed because Peck's web bundle is not built.";
+
     /// <summary>The API's own options, as the controllers have them, so the names match the app's type.</summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
     };
 
-    internal static string Serialize(PrintedReport report) => JsonSerializer.Serialize(report, Json);
+    internal static string Serialize(object data) => JsonSerializer.Serialize(data, Json);
 
-    /// <summary>The script that puts the report on the window before the page's own script runs.</summary>
-    internal static string InitScript(PrintedReport report) => $"window.__hatchReport = {Serialize(report)};";
+    /// <summary>The script that puts the job's data on the window before the page's own script runs.</summary>
+    internal static string InitScript(PrintJob job) => $"window.{job.WindowProperty} = {Serialize(job.Data)};";
 
     /// <summary>How many times a browser has been asked to start.</summary>
     internal int LaunchAttempts { get; private set; }
 
-    private readonly PrintSandbox sandbox;
+    private readonly IReadOnlyDictionary<PrintApp, PrintSandbox> sandboxes;
     private readonly TimeSpan bound;
     private readonly ILogger logger;
     private readonly TimeProvider time;
@@ -81,24 +84,34 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
 
     public ReportPrinter(
         IWebHostEnvironment environment, IConfiguration configuration, ILogger<ReportPrinter> logger, TimeProvider time)
-        : this(
-            Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "apps", "hatch"),
-            SecondsFrom(configuration), logger, time, startDriver: null)
+        : this(BundlesFrom(environment), SecondsFrom(configuration), logger, time, startDriver: null)
     {
     }
 
+    private static IReadOnlyDictionary<PrintApp, string> BundlesFrom(IWebHostEnvironment environment)
+    {
+        var apps = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "apps");
+        return new Dictionary<PrintApp, string>
+        {
+            [PrintApp.Board] = Path.Combine(apps, "hatch"),
+            [PrintApp.Peck] = Path.Combine(apps, "peck"),
+        };
+    }
+
     /// <summary>
-    /// For the tests: a bundle directory of their choosing, and the way the driver is
+    /// For the tests: a bundle directory per app, and the way the driver is
     /// started where it should not be started as the process is.
     /// </summary>
     internal ReportPrinter(
-        string bundleDirectory, double seconds, ILogger logger, TimeProvider time, Func<Task<IPlaywright>>? startDriver)
+        IReadOnlyDictionary<PrintApp, string> bundleDirectories, double seconds, ILogger logger, TimeProvider time,
+        Func<Task<IPlaywright>>? startDriver)
     {
         this.logger = logger;
         this.time = time;
         this.startDriver = startDriver ?? (() => Playwright.CreateAsync());
         bound = TimeSpan.FromSeconds(seconds > 0 ? seconds : DefaultPrintSeconds);
-        sandbox = new PrintSandbox(bundleDirectory, logger);
+        sandboxes = bundleDirectories.ToDictionary(
+            kv => kv.Key, kv => new PrintSandbox(kv.Value, logger, kv.Key == PrintApp.Peck ? "/peck" : ""));
     }
 
     private static double SecondsFrom(IConfiguration configuration) =>
@@ -106,12 +119,16 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
             ? seconds
             : DefaultPrintSeconds;
 
-    public async Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default)
+    public Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
+        RenderAsync(PrintJob.ForAmbitions(report), timeZoneId, cancellationToken);
+
+    public async Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default)
     {
+        var sandbox = sandboxes[job.App];
         if (!sandbox.BundleBuilt)
         {
-            logger.LogWarning("The report was not printed: the web bundle is not built");
-            return PrintResult.Failed(NoBundleSentence);
+            logger.LogWarning("The page was not printed: the {App} web bundle is not built", job.App);
+            return PrintResult.Failed(job.App == PrintApp.Peck ? NoPeckBundleSentence : NoBundleSentence);
         }
 
         using var deadline = new CancellationTokenSource(bound, time);
@@ -129,7 +146,7 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
                 ServiceWorkers = ServiceWorkerPolicy.Block,
             }).WaitAsync(linked.Token);
 
-            var pdf = await PrintAsync(context, report).WaitAsync(linked.Token);
+            var pdf = await PrintAsync(context, sandbox, job).WaitAsync(linked.Token);
             return PrintResult.Of(pdf);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
@@ -149,14 +166,14 @@ public sealed class ReportPrinter : IReportPrinter, IAsyncDisposable
         }
     }
 
-    private async Task<byte[]> PrintAsync(IBrowserContext context, PrintedReport report)
+    private async Task<byte[]> PrintAsync(IBrowserContext context, PrintSandbox sandbox, PrintJob job)
     {
-        await sandbox.InstallAsync(context, report.Images);
-        await context.AddInitScriptAsync(InitScript(report));
+        await sandbox.InstallAsync(context, job.Images);
+        await context.AddInitScriptAsync(InitScript(job));
 
         var page = await context.NewPageAsync();
         var millis = (float)bound.TotalMilliseconds;
-        await page.GotoAsync(PrintSandbox.Origin + PrintSandbox.PagePath, new() { Timeout = millis });
+        await page.GotoAsync(PrintSandbox.Origin + job.PagePath, new() { Timeout = millis });
         await page.WaitForSelectorAsync(ReadySelector, new() { State = WaitForSelectorState.Attached, Timeout = millis });
         await page.EmulateMediaAsync(new() { Media = Media.Print });
 
