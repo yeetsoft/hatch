@@ -690,7 +690,8 @@ public class WorkControllerTests
         await h.Db.SaveChangesAsync();
         var ambition = await h.FileAsync("ambition", "A", h.InProgress);
         await h.SetEpicLimitAsync(ambition, 2);
-        await h.FileAsync("epic", "open", h.Todo, parentId: ambition.Id);
+        var epic = await h.FileAsync("epic", "open", h.Todo, parentId: ambition.Id);
+        epic.CreatedAt = Now.AddHours(-2).AddMinutes(-5); // the pass filed it
         h.Db.WorkLog.Add(new EfHatchWorkLogEntry
         {
             IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
@@ -708,6 +709,41 @@ public class WorkControllerTests
         Assert.Equal(sentence, named.Blocked);
         Assert.Equal(named.Blocked, queue.Blocked);
         if (!roomOpened) Assert.Equal(BlockedKinds.Family, queue.BlockedKind);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Work_AnAmbitionWhosePassDidNothing_AnswersAsTheQueueDoes(bool shapingRow)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        h.Db.Playbooks.Add(Playbook(h.InProgress, h.InProgress, "ambition", "sonnet"));
+        if (shapingRow)
+        {
+            var shaping = Playbook(h.Todo, h.InProgress, "ambition", "opus");
+            shaping.ShapesAmbition = true;
+            h.Db.Playbooks.Add(shaping);
+        }
+        await h.Db.SaveChangesAsync();
+        var ambition = await h.FileAsync("ambition", "A", h.InProgress);
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+        var todo = await h.Db.Statuses.SingleAsync(s => s.Id == h.Todo);
+
+        var named = Value(await h.Work.GetWork(Key(ambition), null, default));
+        var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(ambition));
+
+        var next = shapingRow
+            ? $"move it back to \"{todo.Name}\" to be shaped again"
+            : "no row shapes ambitions here, so a person reshapes it";
+        Assert.Equal($"its last pass, 2 hours ago, could neither carve an epic nor find every capability holding - {next}", named.Blocked);
+        Assert.Equal(named.Blocked, queue.Blocked);
+        Assert.Equal(BlockedKinds.Person, queue.BlockedKind);
     }
 
     // ---- An ambition aimed at a change ----
