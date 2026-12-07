@@ -22,6 +22,9 @@ export function prepare(input: ChangeInput, shown: ShownList[]): WireChange & { 
   // A pick names a held change, not a todo, and so no list: Hatch finds both from the change.
   if (input.kind === 'pick') return { ...input, list: '' };
 
+  // A clock change is about the person, so it names no list either.
+  if (input.kind === 'clock') return { ...input, list: '' };
+
   const { list, todo } = holding(shown, input.todo);
 
   switch (input.kind) {

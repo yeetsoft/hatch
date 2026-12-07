@@ -227,7 +227,7 @@ export function createKeep(deps: KeepDeps) {
   }
 
   /** Runs one move of the stretch, then tells screens and, where it queued a change, the sender and the other windows. */
-  async function moveStretch(build: (held: Held, stretch: Stretch | undefined, owed: Owed[]) => StretchMove | undefined): Promise<StretchMove | undefined> {
+  async function moveStretch(build: (held: Held, stretch: Stretch | undefined, owed: Owed[], clock: boolean) => StretchMove | undefined): Promise<StretchMove | undefined> {
     // No time is ever kept under another person's name.
     if (stranger) throw new Error('Peck holds another person’s lists on this phone');
     const moved = await (await db()).changeStretch(build);
@@ -250,7 +250,9 @@ export function createKeep(deps: KeepDeps) {
    */
   async function openStretch(list: string, todo: string, banked = 0): Promise<void> {
     const at = now().getTime();
-    await moveStretch((held, open, owed) => {
+    await moveStretch((held, open, owed, clock) => {
+      // With the clock off nothing starts, whatever opened focus. Read in the transaction that would write.
+      if (!clock) return undefined;
       const target = holding(held, todo);
       if (!target) throw new Error(`The phone holds no todo ${todo}.`);
       const same = open && (open.todo === todo || holding(held, open.todo)?.todo.key === target.todo.key);
@@ -259,6 +261,29 @@ export function createKeep(deps: KeepDeps) {
       const grown = ended?.owe ? [...owed, ended.owe] : owed;
       if (grown.length > 0) return { stretch: null, ...(grown !== owed ? { owed: grown } : {}) };
       return { stretch: begin(list, todo, at, banked), ...(ended?.add ? { add: ended.add } : {}) };
+    });
+  }
+
+  /** Whether the person keeps a clock: true where the phone holds no value, and for a stranger's phone, which keeps none. */
+  async function clockOn(): Promise<boolean> {
+    if (stranger) return true;
+    return ((await (await db()).readMeta('clock'))?.on) ?? true;
+  }
+
+  /**
+   * Turns the clock on or off, for every device, in one transaction. Off ends the open stretch the way a pause
+   * does, into a `time` change or an owed stretch, and then queues the `clock` change after it. A toggle to
+   * the value already held queues nothing.
+   */
+  async function setClock(on: boolean): Promise<void> {
+    const at = now().getTime();
+    await moveStretch((held, open, owed, clock) => {
+      if (clock === on) return undefined;
+      const clockChange: NewChange = { kind: 'clock', on, list: '', id: (deps.newId ?? newId)(), madeAt: at };
+      if (on || !open) return { stretch: open ?? null, clock: on, add: clockChange };
+      const ended = ending(held, { ...open, lastActiveAt: at }, at);
+      if (ended.owe) return { stretch: null, clock: on, owed: [...owed, ended.owe], add: clockChange };
+      return { stretch: null, clock: on, add: ended.add ? [ended.add, clockChange] : clockChange };
     });
   }
 
@@ -505,7 +530,7 @@ export function createKeep(deps: KeepDeps) {
     }
     if (owner === undefined && !refused) return true;
 
-    const me = await api.readOwner();
+    const me = await api.readMe();
     if (me.kind === 'failed') {
       status = { lastTried: now().getTime(), failure: me.reason };
       // Not knowing who is there is no reason to send. A refusal is remembered; the rest is tried again.
@@ -751,7 +776,11 @@ export function createKeep(deps: KeepDeps) {
     const outcome = await refreshOnce();
     status = { lastTried: now().getTime(), failure: outcome.kind === 'failed' ? outcome.reason : null };
     if (outcome.kind === 'failed' && outcome.reason === 'signed-out') markRefused(true);
-    if (outcome.kind === 'committed') await askToPersist();
+    if (outcome.kind === 'committed') {
+      await askToPersist();
+      // A refresh that took the clock off ends a stretch left open, as turning it off does.
+      if (!(await clockOn().catch(() => true))) await endStretch().catch(() => {});
+    }
     notify();
     return status.failure;
   }
@@ -876,6 +905,9 @@ export function createKeep(deps: KeepDeps) {
     change,
     stretch,
     openStretch,
+    /** Whether the person keeps a clock; true where the phone holds no value. */
+    clockOn,
+    setClock,
     pauseStretch,
     endStretch,
     touchStretch,

@@ -58,7 +58,7 @@ export function NoSignalBody({ copyTime }: { copyTime: string | null }) {
   return (
     <>
       <Point title="Filing tickets">{'"Hatch it" is saved, and the ticket is filed when you land.'}</Point>
-      <Point title="Your agent">It runs on your runner, so asking it waits too.</Point>
+      <Point title="Your agent">It starts when you run it, so asking it waits for signal.</Point>
       <Point title="News from others">{counted(copyTime ? `${others} Your copy is from ${copyTime}.` : others)}</Point>
       <p>Everything else works here, and each change keeps the time it was made.</p>
     </>

@@ -31,7 +31,7 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; owed: Owed[]; meeting: Meeting; projects: KeptProject[] };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; owed: Owed[]; meeting: Meeting; projects: KeptProject[]; clock: { on: boolean } };
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {
@@ -43,6 +43,11 @@ export type Commit = {
   owner?: Owner;
   /** The projects Hatch just listed, replacing the last list. Left off where the read failed, so the last list stays. */
   projects?: KeptProject[];
+  /**
+   * Whether Hatch says the person keeps a clock. Written only where no `clock` change waits in the queue it
+   * reads in the same transaction, since the phone's own value stands until Hatch has been told.
+   */
+  clock?: boolean;
 };
 
 /** The copy and the queue as they stood at one moment. */
@@ -91,7 +96,7 @@ export type Resolution = {
  * ends into, if any, and the owed list where it changes. An owed list left out
  * is left as it was; an empty one deletes the key.
  */
-export type StretchMove = { stretch: Stretch | null; add?: NewChange; owed?: Owed[] };
+export type StretchMove = { stretch: Stretch | null; add?: NewChange | NewChange[]; owed?: Owed[]; clock?: boolean };
 
 /** What one move of the meeting writes: the meeting it becomes (`null` ends it), and the change a line made in it queues, if any. */
 export type MeetingMove = { meeting: Meeting | null; add?: NewChange };
@@ -120,7 +125,7 @@ export type KeepDb = {
    * so the caller can tell whether a change was queued. What `build` throws is
    * thrown here, and nothing is written.
    */
-  changeStretch(build: (held: Held, stretch: Stretch | undefined, owed: Owed[]) => StretchMove | undefined): Promise<StretchMove | undefined>;
+  changeStretch(build: (held: Held, stretch: Stretch | undefined, owed: Owed[], clock: boolean) => StretchMove | undefined): Promise<StretchMove | undefined>;
   /**
    * Starts, moves or ends the one running meeting, and queues the change a line
    * made in it comes to, in one transaction. `build` is given what is held and
@@ -184,8 +189,8 @@ function wrap(db: IDBDatabase): KeepDb {
     readList: (key) => read(db, 'lists', (store) => store.get(key)) as Promise<KeptList | undefined>,
     readMeta: (name) => read(db, 'meta', (store) => store.get(name)) as Promise<never>,
     writeMeta: (name, value) => write(db, ['meta'], (store) => void store('meta').put(value, name)),
-    // Never the queue: a refresh replaces Hatch's answer and leaves what waits alone.
-    commit: (changes) => write(db, ['lists', 'meta'], (store) => apply(changes, store('lists'), store('meta'))),
+    // A refresh replaces Hatch's answer and leaves what waits alone: the queue is only read, for the clock.
+    commit: (changes) => write(db, ['lists', 'meta', 'changes'], (store) => apply(changes, store('lists'), store('meta'), store('changes'))),
     readChanges: () => read(db, 'changes', (store) => store.getAll()) as Promise<QueuedChange[]>,
     readHeld: () => readHeld(db),
     addChange: (make) => addChange(db, make),
@@ -199,7 +204,7 @@ function wrap(db: IDBDatabase): KeepDb {
 
 const byKey = (a: KeptList, b: KeptList) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
-function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore) {
+function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore, queue: IDBObjectStore) {
   for (const row of changes.put) lists.put(row);
 
   for (const { list, answeredAt } of changes.touch) {
@@ -221,6 +226,14 @@ function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore) {
   }
 
   if (changes.projects) meta.put(changes.projects, 'projects');
+
+  if (changes.clock !== undefined) {
+    const on = changes.clock;
+    const waiting = queue.getAll();
+    waiting.onsuccess = () => {
+      if (!(waiting.result as QueuedChange[]).some((change) => change.kind === 'clock')) meta.put({ on }, 'clock');
+    };
+  }
 }
 
 type StoreName = 'lists' | 'meta' | 'changes' | 'aside';
@@ -288,7 +301,7 @@ function addChange(db: IDBDatabase, make: (held: Held) => NewChange): Promise<Qu
   });
 }
 
-function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | undefined, owed: Owed[]) => StretchMove | undefined): Promise<StretchMove | undefined> {
+function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | undefined, owed: Owed[], clock: boolean) => StretchMove | undefined): Promise<StretchMove | undefined> {
   return new Promise((resolve, reject) => {
     // `strict`: a stretch ended into the queue is on the phone's disk before anybody is told it is kept.
     const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
@@ -301,21 +314,31 @@ function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | u
       asked.onsuccess = () => {
         const askedOwed = meta.get('owed');
         askedOwed.onsuccess = () => {
-          try {
-            answered = build(held, asked.result as Stretch | undefined, (askedOwed.result as Owed[] | undefined) ?? []);
-            if (!answered) return;
-            if (answered.stretch) meta.put(answered.stretch, 'stretch');
-            else meta.delete('stretch');
-            if (answered.add) transaction.objectStore('changes').add(answered.add);
-            if (answered.owed) {
-              if (answered.owed.length === 0) meta.delete('owed');
-              else meta.put(answered.owed, 'owed');
+          const askedClock = meta.get('clock');
+          askedClock.onsuccess = () => {
+            try {
+              answered = build(
+                held,
+                asked.result as Stretch | undefined,
+                (askedOwed.result as Owed[] | undefined) ?? [],
+                (askedClock.result as { on: boolean } | undefined)?.on ?? true,
+              );
+              if (!answered) return;
+              if (answered.stretch) meta.put(answered.stretch, 'stretch');
+              else meta.delete('stretch');
+              if (answered.clock !== undefined) meta.put({ on: answered.clock }, 'clock');
+              const queue = transaction.objectStore('changes');
+              for (const change of Array.isArray(answered.add) ? answered.add : answered.add ? [answered.add] : []) queue.add(change);
+              if (answered.owed) {
+                if (answered.owed.length === 0) meta.delete('owed');
+                else meta.put(answered.owed, 'owed');
+              }
+            } catch (error) {
+              answered = undefined;
+              refused = error;
+              transaction.abort();
             }
-          } catch (error) {
-            answered = undefined;
-            refused = error;
-            transaction.abort();
-          }
+          };
         };
       };
     });

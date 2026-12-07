@@ -283,6 +283,31 @@ describe('<FocusBody> the foot', () => {
   });
 });
 
+describe('<FocusBody> the agent box', () => {
+  const agent = { id: 'k1', name: 'Barn Helper' };
+
+  it('draws the dashed box between the note and the ways out, where an agent is passed', () => {
+    const markup = body({}, { agent, onAsk: () => {} });
+
+    expect(markup).toContain('peck-focus-agent');
+    expect(markup).toContain('Ask your agent');
+    expect(markup).toContain('It drafts when you run it. You read it before anyone does.');
+    expect(markup).toContain('>Draft it</button>');
+    expect(markup.indexOf('peck-focus-log')).toBeLessThan(markup.indexOf('peck-focus-agent'));
+    expect(markup.indexOf('peck-focus-agent')).toBeLessThan(markup.indexOf('peck-focus-ways'));
+  });
+
+  it('draws nothing where there is no agent to pass', () => {
+    expect(body()).not.toContain('peck-focus-agent');
+    expect(body({}, { agent: null, onAsk: () => {} })).not.toContain('peck-focus-agent');
+  });
+
+  it('says No signal in the box where there is none, and nothing where there is', () => {
+    expect(body({}, { agent, noSignal: true, onAsk: () => {} })).toContain('No signal. Your agent is told when this phone has signal.');
+    expect(body({}, { agent, onAsk: () => {} })).not.toContain('No signal');
+  });
+});
+
 describe('handOffFrom', () => {
   const run = (next: ShownTodo | undefined) => {
     const order: string[] = [];

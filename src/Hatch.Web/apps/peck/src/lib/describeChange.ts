@@ -29,6 +29,7 @@ export type Titles = ReadonlyMap<string, string>;
 export function describeChange(change: QueuedChange, titles: Titles, zone?: string): string {
   const time = formatTime(change.madeAt, zone);
   if (change.kind === 'today') return `Moved the line ${time}`;
+  if (change.kind === 'clock') return `Turned the clock ${change.on ? 'on' : 'off'} ${time}`;
   if (change.kind === 'pick') return `Kept ${change.keep === 'mine' ? 'yours' : 'theirs'} ${time} · ${FIELD_NAMES[change.field]}`;
 
   const title = change.kind === 'make' ? change.fields.title : titles.get(change.todo);

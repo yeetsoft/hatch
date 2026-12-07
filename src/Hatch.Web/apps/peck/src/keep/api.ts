@@ -147,19 +147,21 @@ export function createApi(fetch: typeof globalThis.fetch) {
 
   /**
    * Who Hatch says is at this browser, as the name and kind a database is kept
-   * under. A 204, or a kind of none, is a browser Hatch cannot name: signed out.
+   * under, and whether the person keeps a clock (`clock`, only where Hatch sent a
+   * boolean). A 204, or a kind of none, is a browser Hatch cannot name: signed out.
    */
-  async function readOwner(): Promise<{ kind: 'ok'; owner: Owner } | { kind: 'failed'; reason: CallFailure }> {
-    const me = await call<{ kind?: unknown; name?: unknown } | null>('/api/me');
+  async function readMe(): Promise<{ kind: 'ok'; owner: Owner; clock?: boolean } | { kind: 'failed'; reason: CallFailure }> {
+    const me = await call<{ kind?: unknown; name?: unknown; clock?: unknown } | null>('/api/me');
     if (me.kind === 'failed') return me;
     if (me.kind !== 'ok' || me.body === null || me.body.kind === 'none') return { kind: 'failed', reason: 'signed-out' };
     if (typeof me.body.kind !== 'string' || typeof me.body.name !== 'string' || me.body.name === '') {
       return { kind: 'failed', reason: 'hatch-failing' };
     }
-    return { kind: 'ok', owner: { kind: me.body.kind, name: me.body.name } };
+    const owner = { kind: me.body.kind, name: me.body.name };
+    return typeof me.body.clock === 'boolean' ? { kind: 'ok', owner, clock: me.body.clock } : { kind: 'ok', owner };
   }
 
-  return { call, post, send, signOut, readOwner };
+  return { call, post, send, signOut, readMe };
 }
 
 export type Api = ReturnType<typeof createApi>;

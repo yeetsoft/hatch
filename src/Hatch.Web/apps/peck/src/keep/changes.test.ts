@@ -672,3 +672,28 @@ describe('a split make', () => {
     expect(whatOf(split('m1') as Extract<QueuedChange, { kind: 'make' }>)).toBe('added');
   });
 });
+
+describe('a clock change', () => {
+  const clock = { seq: 1, id: 'k1', madeAt: 1, list: '', kind: 'clock', on: false } as QueuedChange;
+
+  it('is about no todo, and names none', () => {
+    expect(todoOf(clock)).toBeNull();
+    expect(idsNamed(clock)).toEqual([]);
+    expect(namesAsOwn(clock, 'AAA-1')).toBe(false);
+    expect(renamed(clock, 'AAA-1', 'AAA-2')).toBe(clock);
+  });
+
+  it('is kept with no list, and leaves a todo’s list and mark alone', async () => {
+    const hatch = createHatch();
+    const keep = createKeep({ fetch: hatch.fetch, indexedDB: new IDBFactory(), session: fakeSession(), now: () => new Date(AT), locks: NO_LOCKS });
+    hatch.hold('AAA', 'a1', ['One']);
+    await keep.refresh();
+
+    await keep.setClock(false);
+
+    expect(await keep.readChanges()).toMatchObject([{ kind: 'clock', on: false, list: '' }]);
+    expect((await keep.shownLists())[0].full.open.map((todo) => todo.title)).toEqual(['One']);
+    // The strip counts it as a waiting change.
+    expect((await keep.leaving()).waiting).toBe(1);
+  });
+});

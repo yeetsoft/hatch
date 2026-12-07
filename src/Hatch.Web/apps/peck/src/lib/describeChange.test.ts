@@ -45,6 +45,8 @@ describe('describeChange', () => {
     [{ kind: 'time', todo: 'AAA-1', startedAt: '2026-12-05T13:50:00.000Z', ranSeconds: 600 }, 'Timed 14:02 · Buy milk'],
     [{ kind: 'make', list: 'AAA', fields: { title: 'Call Theo' } }, 'Added 14:02 · Call Theo'],
     [{ kind: 'today', list: 'AAA', after: 'AAA-1' }, 'Moved the line 14:02'],
+    [{ kind: 'clock', on: false }, 'Turned the clock off 14:02'],
+    [{ kind: 'clock', on: true }, 'Turned the clock on 14:02'],
     [{ kind: 'pick', change: 'c0', field: 'title', keep: 'mine' }, 'Kept yours 14:02 · the title'],
     [{ kind: 'pick', change: 'c0', field: 'dueAt', keep: 'theirs' }, 'Kept theirs 14:02 · the due date'],
   ] as [unknown, string][])('says %j as "%s"', (wire, line) => {
