@@ -242,7 +242,9 @@ public class PlaybooksController(HatchContext db, TimeProvider time, ICallerIden
     internal static PlaybookDto ToDto(EfHatchPlaybook p, List<EfHatchStatus>? statuses = null)
     {
         var unreachableReason = statuses is not null
-            ? Columns.UnreachableReason(statuses, p.FromStatusId, p.ToStatusId, p.IsCheck)
+            ? Columns.UnreachableReason(
+                statuses, p.FromStatusId, p.ToStatusId, p.IsCheck,
+                p.Types, p.AnswersQuestions, p.WorksOutChanges, p.ShapesAmbition)
             : null;
         return From(
             p.Id, PlaybookState.Of(p), p.FromStatus?.Name ?? "", p.ToStatus?.Name ?? "", p.UpdatedAt,

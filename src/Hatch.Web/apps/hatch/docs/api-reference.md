@@ -2631,7 +2631,10 @@ limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a r
 `UnreachableReason`.
 `UnreachableReason` is read-only and null wherever the dispatcher could pick
 the row; otherwise it is one sentence saying that a dispatch from the row's
-from-column goes to another column, or nowhere. It is derived from the live
+from-column goes to another column, or nowhere. A row from the implementation
+column to itself whose `Types` cover ambitions can be picked, and a row that
+answers questions or works out changes can be picked nowhere else; its sentence
+says so. It is derived from the live
 board on every read and never stored, so a column reorder changes it with no
 write to the row, and a proposal's `after` carries it too, judged against the
 row as the proposal would leave it. Saving such a row is not refused.
