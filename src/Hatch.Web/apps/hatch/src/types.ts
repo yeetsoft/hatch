@@ -1100,7 +1100,7 @@ export type IssueWriterKind = 'person' | 'key';
 /** An ordinary note, a question that needs deciding, the answer to one, or a
     message to whichever session is working the issue. Mirrors
     EfHatchComment.Kind; the empty string is a note. */
-export type CommentKind = '' | 'question' | 'answer' | 'message' | 'repeat';
+export type CommentKind = '' | 'question' | 'answer' | 'message' | 'repeat' | 'draft';
 
 /** One answer a question offers up front. Mirrors QuestionOptionDto. */
 export interface QuestionOption {
@@ -1545,6 +1545,7 @@ export type IssueEventKind =
   | 'due_changed'
   | 'asked_by_changed'
   | 'repeat_asked'
+  | 'drafted'
   | 'source_changed'
   | 'needs_ticket_changed'
   | 'pull_request_changed'

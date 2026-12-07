@@ -332,7 +332,7 @@ is `404` to it again. For a todo it has, these answer a key as they answer a mem
 
 - `GET /issues/{key}`;
 - `GET /issues/{key}/comments`, and `POST /issues/{key}/comments` for a plain note, written under the key's name and marked as a key's;
-  a question, an answer or a message on a todo is still `400`;
+  a question, an answer or a message on a todo is still `400`, and a [`draft`](#drafts) is the one comment that hands the todo back;
 - `GET /issues/{key}/events`;
 - `GET /attachments/{id}` and `GET /images/{id}` for a file the todo's description or Specification links.
 
@@ -356,9 +356,9 @@ A todo answers these issue routes, for a member of its list and nobody else:
 | GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` (false until set) |
 | PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, and one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
-| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note or a [`repeat` ask](#repeat-asks). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
+| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note, a [`repeat` ask](#repeat-asks), or a key's [`draft`](#drafts). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
 | GET | `/issues/{key}/time` | The [time kept](#time-on-a-todo) on it: `countedSeconds` in all, `people` and `stretches`. A board issue is a `404` |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `drafted` (see [drafts](#drafts)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
 | PUT | `/issues/{key}/assignee` | A member of the list, the caller's own agent in the list, or nobody. `400` with a sentence for any other person and for any other key, and a different sentence for another member's agent. A todo moved to the agent keeps its place and is not sent to the inbox. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -393,7 +393,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `edit` | `todo`, `fields`: each field as `{ "to": value }`, or `{ "was": value, "to": value }` to check it (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket`; a `was` sent with `needsTicket` is ignored, since a flag is last write wins) | `PATCH /issues/{key}` |
 | `state` | `todo`, `state` (`open`, `done` or `dropped`), optionally `was` (the state it was in), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
-| `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused | `POST /issues/{key}/comments` |
+| `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused. A change that carries `draft` or `commentKind` is refused too, and so is a change of kind `draft`: a [draft](#drafts) is posted through the single route, and a phone never posts one | `POST /issues/{key}/comments` |
 | `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
 | `handoff` | `todo`, `to` (`{ "kind": "person", "id" }`, or `"kind": "key"` with the id of the caller's own agent in the list), `note`, optionally `was` (who had it: `{ "kind", "id" }`, or `null` for nobody) | `POST /todos/{key}/handoff` |
 | `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
@@ -635,6 +635,16 @@ change is when it was asked, and stamps the comment and the event.
 
 **The number of times a todo was asked is one plus its `repeat` comments.** The first ask is the todo's making and
 has no comment of its own.
+
+### Drafts
+
+A key posts what it wrote as a comment of kind `draft`, through `POST /issues/{key}/comments` with `"kind": "draft"`. A draft is an agent's answer, kept on the todo: Hatch never sends it anywhere.
+
+- **Who and where.** Only a key posts one, and only on a todo it has ([a key's todos](#a-keys-todos)). A person is `400` ("a draft is an agent's - a person writes a comment"), a draft on a board issue is `400`, and a key that does not have the todo gets the `404` it gets for any other write. A draft needs words and is held to the length a comment is. `askedBy`, `meeting`, `answersId` and `options` beside it are `400`, as they are beside any plain note.
+- **Posting it hands the todo back.** In the same save, who has the todo becomes the person the key belongs to, the todo goes to the top of their inbox (`inboxAt` is now), and `given` names the key, the time and the draft. The key belongs to no one now, or its person is gone: `400`, and nothing is written.
+- **The trail.** One `drafted` event, in place of `commented`, with an `assignee_changed` and an `inbox_changed` event, all at one time. A draft sent to a todo that was done or dropped meanwhile is kept and the todo goes back to the person, but it stays closed and out of the inbox, with no `inbox_changed`: a key never reopens a todo.
+- **After it.** The key no longer has the todo, so its next read of it is `404`. The post answers with the comment, of kind `draft` and author kind `key`. Every read of comments carries `kind`, the one the phone copies included.
+- **What it does not do.** A plain comment from a key hands nothing back, so a key may leave notes as it works and post one draft at the end. A draft sends nothing to a Slack room, wakes no runner and mails nothing.
 
 ### Needs a ticket
 

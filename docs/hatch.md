@@ -1468,7 +1468,8 @@ does not carry the attribute, so a todo's key is `404` there. A patch to a todo 
 `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket` and nothing else: `type`, `parentKey`, `projectId`,
 `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and
 `openedWaitingPullRequest` are each `400` with a sentence, before any other check. A comment on a
-todo is a plain note; a question, an answer or a message is `400`, since those are the loop's. A
+todo is a plain note, a repeat ask or a key's `draft`; a question, an answer or a message is `400`, since those are the loop's. A `draft` is an
+agent's answer: only a key posts one, only on a todo it has, and posting it hands the todo back to the key's owner at the top of their inbox. A
 todo is given only to a member of its list, never to a key, and taking a person off the list
 clears their open todos' assignee in the same save, each with an `assignee_changed` event.
 Nothing done to a todo queues a chat message, and a todo carries no playbook, column of its own or
@@ -4441,6 +4442,8 @@ split and as they stand now, written once by the actor `the board` beside the
 `ready_changed`, `due_changed`,
 `repeat_asked` (a [todo](#issue) was asked for again - written with a `repeat` comment in place of `commented`; payload
 `{ askedBy: { name, personId } | null, meeting: string | null }`),
+`drafted` (a key posted a `draft` comment on a [todo](#issue) it had, and the todo went back to the key's owner - written in place of
+`commented`, beside `assignee_changed` and `inbox_changed`, all at one time; no payload),
 `asked_by_changed` (who asked for a [todo](#issue) was set, changed or cleared - payload `{ from, to }`,
 each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
 or cleared - payload `{ from, to }`, each side `{ kind, quote, link, name }` or null),
@@ -5166,7 +5169,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
-| `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
+| `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
 | `/issues/{key}/events` | GET | Newest first |
