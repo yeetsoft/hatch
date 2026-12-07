@@ -1981,9 +1981,11 @@ public record AskedByDto(string Name, Guid? PersonId);
 public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHeardAt, int Count);
 
 /// <summary>
-/// What came in and what went out of one list over a period, and the time its todos had in it. A todo comes in
-/// when it is made, and goes out once, if it is closed at the period's end. Counts go by when a thing happened;
-/// titles and names are as they stand now.
+/// What came in and what went out of one list over a period, the time its todos had in it, and the tickets its
+/// todos sent to engineering. A todo comes in when it is made, and goes out once, if it is closed at the period's
+/// end. A ticket is the list's while a todo of the list has a standing link to it: it was filed from the todo,
+/// the todo waits on it, or the todo was made from it. Counts go by when a thing happened; titles and names are
+/// as they stand now.
 /// </summary>
 /// <param name="From">The first instant of the period, in UTC and cut to the second.</param>
 /// <param name="To">The first instant past the period, likewise.</param>
@@ -1996,6 +1998,10 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 /// <param name="WentOut">Every todo that went out, oldest exit first.</param>
 /// <param name="OldestOpen">The five todos still open at the end that were made longest ago.</param>
 /// <param name="Time">The time everybody kept on the list's todos inside the period.</param>
+/// <param name="Sent">The tickets first sent in the period: filed from a todo or waited on by one.</param>
+/// <param name="Shipped">The list's tickets that entered a done column in the period and still stand in one.</param>
+/// <param name="Shelved">How many of the list's tickets moved to a deferred column in the period and still stand in one.</param>
+/// <param name="CameBack">How many todos were sent back to the inbox in the period because a ticket landed or was shelved.</param>
 public record ListReportDto(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -2007,7 +2013,11 @@ public record ListReportDto(
     ListReportSourcesDto Sources,
     IReadOnlyList<ListReportExitDto> WentOut,
     IReadOnlyList<ListReportOpenDto> OldestOpen,
-    ListReportTimeDto Time);
+    ListReportTimeDto Time,
+    IReadOnlyList<ListReportSentDto> Sent,
+    IReadOnlyList<ListReportTicketDto> Shipped,
+    int Shelved,
+    int CameBack);
 
 /// <summary>A report's counts over its whole period.</summary>
 /// <param name="CameIn">Todos made in the period.</param>
@@ -2045,6 +2055,18 @@ public record ListReportTimeDto(
 
 /// <summary>The time one todo had inside a report's period, everybody's together.</summary>
 public record ListReportTimeTodoDto(string Key, string Title, AskedByDto? AskedBy, long CountedSeconds);
+
+/// <summary>
+/// A ticket of a list's. <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Type"/> are all
+/// empty for a ticket the reader may not see; <paramref name="TodoKeys"/>, the list's todos linked to it, is not.
+/// </summary>
+public record ListReportTicketDto(string Key, string Title, string Type, IReadOnlyList<string> TodoKeys);
+
+/// <summary>
+/// A ticket first sent in a report's period, blank as a <see cref="ListReportTicketDto"/> is.
+/// <paramref name="Landed"/> says whether it had shipped by the period's end; a shelved ticket has not.
+/// </summary>
+public record ListReportSentDto(string Key, string Title, string Type, IReadOnlyList<string> TodoKeys, bool Landed);
 
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
 public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);

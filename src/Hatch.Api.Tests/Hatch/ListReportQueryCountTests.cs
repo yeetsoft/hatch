@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// HA-3086: <c>GET /lists/{key}/report</c> sends a fixed number of queries, whatever the list holds. Counted on a
+/// HA-3086 and HA-3088: <c>GET /lists/{key}/report</c> sends a fixed number of queries, whatever the list holds. Counted on a
 /// real Postgres, because the in-memory provider fires no command events - and run there, so the reads are
 /// known to translate and to keep to the caller's lists. Skipped without <c>HATCH_TEST_DATABASE_URL</c>;
 /// <c>make test-api-db</c> sets it.
@@ -18,7 +18,7 @@ namespace Hatch.Api.Tests.Hatch;
 public class ListReportQueryCountTests
 {
     [SkippableFact]
-    public async Task TheQueriesAReportRuns_DoNotGrowWithTheTodos()
+    public async Task TheQueriesAReportRuns_DoNotGrowWithTheTodosOrTheirTickets()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the count is of commands sent to a real Postgres. Run `make test-api-db`.");
         var connectionString = await HatchDatabase.PrepareAsync();
@@ -30,8 +30,19 @@ public class ListReportQueryCountTests
         {
             for (var i = 0; i < count; i++)
             {
+                // A third are pulled in from the board's story, a third wait on it and a third file a ticket of their own.
                 var todo = Assert.IsType<IssueDto>(Assert.IsType<CreatedResult>((await mary.Lists.AddTodo(
-                    list, new TodoCreateRequest($"Todo {list} {i}", null, null, null, new AskedByRequest($"Asker {i}", null)), default)).Result).Value);
+                    list, new TodoCreateRequest($"Todo {list} {i}", null, null, null, new AskedByRequest($"Asker {i}", null),
+                        FiledFromKey: i % 3 == 0 ? w.BoardIssueKey : null), default)).Result).Value);
+                if (i % 3 == 1) Assert.NotNull((await mary.Waits.PutWait(todo.Key, w.BoardIssueKey, default)).Value);
+                if (i % 3 == 2)
+                {
+                    var filed = await TodoChangesControllerTests.Send(mary.Changes, new Dictionary<string, object?>
+                    {
+                        ["id"] = Guid.NewGuid(), ["kind"] = "file", ["todo"] = todo.Key, ["project"] = "AER", ["type"] = "task",
+                    });
+                    Assert.Equal("written", Assert.Single(filed).Outcome);
+                }
                 if (i % 2 == 0) await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest(TodoStates.Done), default);
 
                 // One stretch that runs into the period from before it, and one that ends before it starts.
@@ -39,6 +50,8 @@ public class ListReportQueryCountTests
                 await w.KeepTimeAsync(todo.Key, w.Joe, TodoTestClock.Now.AddDays(-3), 600, 600);
             }
         }
+
+        Assert.NotNull((await mary.Issues.MoveIssue(w.BoardIssueKey, new IssueMoveRequest(w.Done.Id, null, null), default)).Value);
 
         var small = await CountAsync(connectionString, mary, "TODO", 5);
         var big = await CountAsync(connectionString, mary, "BIG", 50);
@@ -62,6 +75,10 @@ public class ListReportQueryCountTests
         Assert.Equal((expected + 1) / 2, report.Totals.Done);
         Assert.Equal(expected * 60, report.Time.CountedSeconds);
         Assert.Equal(expected, report.Time.Todos.Count);
+        Assert.Equal(expected / 3 + 1, report.Sent.Count);
+        // The story's todos: every one pulled in from it or waiting on it.
+        Assert.Equal(Enumerable.Range(0, expected).Count(i => i % 3 != 2), report.Sent.Single(s => s.Key == "AER-1").TodoKeys.Count);
+        Assert.Equal("AER-1", Assert.Single(report.Shipped).Key);
         return counter.Count;
     }
 
