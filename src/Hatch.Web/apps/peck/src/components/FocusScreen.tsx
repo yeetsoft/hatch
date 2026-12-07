@@ -1,5 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
+import type { ListMember } from '../keep/types';
+import { isDraft } from '../lib/drafts';
 import { formatDate } from '../lib/formatDate';
 import { clockWords, readClock, stretchOn, type Clock } from '../lib/focusClock';
 import { formatTime } from '../lib/formatTime';
@@ -31,6 +33,7 @@ import { AgentMark } from './AgentMark';
 import { AskAgentSheet } from './AskAgentSheet';
 import { Avatar } from './Avatar';
 import { ClockSwitch } from './ClockSwitch';
+import { DraftCard } from './DraftCard';
 import { HandOffSheet } from './HandOffSheet';
 import { HatchItSheet } from './HatchItSheet';
 import { noticeFor } from './ListScreen';
@@ -77,9 +80,10 @@ function Asked({ todo }: { todo: ShownTodo }) {
 /**
  * The todo's comments, oldest first, each with its time, and its day when that
  * is not today. Every kind is here: a note logged in Focus is a comment like the
- * rest, so none is filtered out.
+ * rest, so none is filtered out. An agent's draft is the card the todo's page
+ * draws, under its time and across the whole width.
  */
-const Progress = memo(function Progress({ todo, now }: { todo: ShownTodo; now: Date }) {
+const Progress = memo(function Progress({ todo, now, members, ownerName }: { todo: ShownTodo; now: Date; members?: readonly ListMember[]; ownerName?: string }) {
   const today = formatDate(now.toISOString());
   const oldestFirst = [...todo.comments].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 
@@ -92,17 +96,22 @@ const Progress = memo(function Progress({ todo, now }: { todo: ShownTodo; now: D
         <ul className="peck-focus-notes">
           {oldestFirst.map((comment) => {
             const day = formatDate(comment.createdAt);
+            const draft = isDraft(comment);
             return (
-              <li key={comment.id} className="peck-focus-note">
+              <li key={comment.id} className={draft ? 'peck-focus-note peck-focus-note--draft' : 'peck-focus-note'}>
                 <p className="peck-focus-note-when peck-count">
                   {day !== today && <span className="peck-focus-note-day">{day}</span>}
                   <time dateTime={comment.createdAt}>{formatTime(Date.parse(comment.createdAt))}</time>
                 </p>
-                <div className="peck-focus-note-text">
-                  <span className="peck-sr-only">{`${comment.author}: `}</span>
-                  {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
-                  <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
-                </div>
+                {draft ? (
+                  <DraftCard todo={todo} comment={comment} members={members} ownerName={ownerName} />
+                ) : (
+                  <div className="peck-focus-note-text">
+                    <span className="peck-sr-only">{`${comment.author}: `}</span>
+                    {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
+                    <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
+                  </div>
+                )}
               </li>
             );
           })}
@@ -301,6 +310,9 @@ function FocusFoot({ closed, next, onDone, onNotNow, onNext }: { closed: boolean
 export interface FocusBodyProps {
   todo: ShownTodo;
   now: Date;
+  /** The list's people, and the person's own name, for whose agent wrote a draft. */
+  members?: readonly ListMember[];
+  ownerName?: string;
   /** What can be done to the todo: the one list the todo's page reads too. */
   actions: readonly TodoAction[];
   note: string;
@@ -345,6 +357,8 @@ export interface FocusBodyProps {
 export function FocusBody({
   todo,
   now,
+  members,
+  ownerName,
   actions,
   note,
   onNoteChange,
@@ -387,7 +401,7 @@ export function FocusBody({
         )}
         {quote && <blockquote className="peck-focus-quote">{`“${quote}”`}</blockquote>}
         {clock && <ClockCard clock={clock} paused={paused} onPause={onPause} onResume={onResume} />}
-        <Progress todo={todo} now={now} />
+        <Progress todo={todo} now={now} members={members} ownerName={ownerName} />
         <NoteBar note={note} onChange={onNoteChange} onLog={onLog} />
         {agent && onAsk && <AgentBox noSignal={noSignal} onAsk={onAsk} />}
         <Ways actions={actions} />
@@ -647,6 +661,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
       <FocusBody
         todo={todo}
         now={now}
+        members={full?.members}
+        ownerName={owner?.name}
         actions={heldActions}
         note={note}
         onNoteChange={setNote}

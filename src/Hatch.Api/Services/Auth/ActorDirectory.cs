@@ -19,9 +19,10 @@ namespace Hatch.Api.Services.Auth;
 /// ambiguous guid.
 /// </remarks>
 /// <param name="OwnerId">
-/// The person a key belongs to, filled by <see cref="ActorDirectory.LiveAsync"/> for a key and null for a
-/// person and for a key that has no owner. It is what lets the rule that says which keys reach a list
-/// (<c>ListAgents.ReachingAsync</c>) be asked from a directory alone.
+/// The person a key belongs to, filled by <see cref="ActorDirectory.LiveAsync"/> and
+/// <see cref="ActorDirectory.MeAsync"/> for a key, and null for a person and for a key that has no owner. It is
+/// what lets the rule that says which keys reach a list (<c>ListAgents.ReachingAsync</c>) be asked from a
+/// directory alone, and a key's draft find who to hand the todo back to.
 /// </param>
 public record Actor(string Kind, Guid Id, string Name, Guid? OwnerId = null);
 
@@ -175,7 +176,7 @@ public class ActorDirectory(
             return new Actor(ActorKind.Person, person.Id, person.Name);
 
         if (await caller.ApiKeyAsync(ct) is { } key)
-            return new Actor(ActorKind.Key, key.Id, key.Name);
+            return new Actor(ActorKind.Key, key.Id, key.Name, key.OwnerPersonId);
 
         return await caller.LocalAsync(ct);
     }
