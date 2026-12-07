@@ -4,17 +4,20 @@ import { focusablesIn, wrapTab } from '../lib/wrapTab';
 
 export interface SheetProps {
   title: string;
-  /** Asked for by the close button, Escape and a tap outside; the caller stops rendering the sheet. */
+  /** Asked for by the close button, Escape and a tap outside; the caller stops rendering the sheet. Never asked for where `required` is set. */
   onClose: () => void;
   children: ReactNode;
+  /** No Close button, and Escape or a tap outside does nothing: only the caller taking it down, by an answer, ends it. */
+  required?: boolean;
 }
 
 /**
  * A sheet that rises over the screen to say more. A native `<dialog>`, so the
  * page behind is inert, focus stays inside (Tab wraps at both ends) and Escape closes it. An open sheet
- * counts as in use, so a new version of Peck waits (HA-3054).
+ * counts as in use, so a new version of Peck waits (HA-3054). `required` makes it modal in full: there is
+ * no way out but an answer.
  */
-export function Sheet({ title, onClose, children }: SheetProps) {
+export function Sheet({ title, onClose, children, required = false }: SheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closing = useRef(onClose);
   const titleId = useId();
@@ -29,14 +32,20 @@ export function Sheet({ title, onClose, children }: SheetProps) {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const closed = () => closing.current();
+    // The native cancel event is what Escape fires before closing; stopping it here leaves the dialog open.
+    const cancelled = (event: Event) => {
+      if (required) event.preventDefault();
+    };
     dialog.addEventListener('close', closed);
+    dialog.addEventListener('cancel', cancelled);
     if (!dialog.open) dialog.showModal();
     return () => {
       // Taken down by the caller: that is not the person closing it.
       dialog.removeEventListener('close', closed);
+      dialog.removeEventListener('cancel', cancelled);
       if (dialog.open) dialog.close();
     };
-  }, []);
+  }, [required]);
 
   return (
     <dialog
@@ -55,15 +64,17 @@ export function Sheet({ title, onClose, children }: SheetProps) {
       }}
       // The padding is on what is inside, so a tap on the dialog itself is a tap on the backdrop.
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (!required && event.target === event.currentTarget) onClose();
       }}
     >
       <div className="peck-sheet-body">
         <div className="peck-sheet-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="peck-sheet-close" onClick={onClose}>
-            Close
-          </button>
+          {!required && (
+            <button type="button" className="peck-sheet-close" onClick={onClose}>
+              Close
+            </button>
+          )}
         </div>
         {children}
       </div>

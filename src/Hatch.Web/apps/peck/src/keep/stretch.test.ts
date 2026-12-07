@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { begin, cut, elapsed, endAt, MIN_SECONDS } from './stretch';
+import { asks, begin, counted, cut, elapsed, endAt, lastActiveFor, LONG_SECONDS, MIN_SECONDS, type Owed } from './stretch';
 
 const AT = Date.UTC(2026, 11, 5, 9, 14);
 const clock = { at: AT };
@@ -78,5 +78,69 @@ describe('cut', () => {
 
   it('counts whole seconds from the start to the end named, not to now', () => {
     expect(cut(stretch(), AT + 12_900).change?.ranSeconds).toBe(12);
+  });
+});
+
+describe('asks', () => {
+  it('does not ask at exactly two hours, and asks the second after', () => {
+    expect(LONG_SECONDS).toBe(7200);
+    expect(asks(7200)).toBe(false);
+    expect(asks(7201)).toBe(true);
+  });
+});
+
+describe('lastActiveFor', () => {
+  it('is the stretch’s own where it has one, clamped to the end', () => {
+    expect(lastActiveFor({ ...stretch(), lastActiveAt: AT + 30_000 }, after(60))).toBe(AT + 30_000);
+    expect(lastActiveFor({ ...stretch(), lastActiveAt: AT + 90_000 }, after(60))).toBe(after(60));
+  });
+
+  it('is the start where the stretch has none', () => {
+    expect(lastActiveFor(stretch(), after(60))).toBe(AT);
+  });
+
+  it('is never before the start', () => {
+    expect(lastActiveFor({ ...stretch(), lastActiveAt: AT - 5000 }, after(60))).toBe(AT);
+  });
+});
+
+describe('counted', () => {
+  const owe = (more: Partial<Owed> = {}): Owed => ({
+    id: 'o1',
+    list: 'AAA',
+    todo: 'AAA-1',
+    startedAt: AT,
+    endedAt: after(LONG_SECONDS + 500),
+    lastActiveAt: after(LONG_SECONDS),
+    ranSeconds: LONG_SECONDS + 500,
+    ...more,
+  });
+
+  it('is everything that ran, for all', () => {
+    expect(counted(owe(), { kind: 'all' })).toBe(LONG_SECONDS + 500);
+  });
+
+  it('is nothing, for none', () => {
+    expect(counted(owe(), { kind: 'none' })).toBe(0);
+  });
+
+  it('is the whole seconds up to the time named, for until', () => {
+    expect(counted(owe(), { kind: 'until', at: after(90) })).toBe(90);
+  });
+
+  it('is nothing at the very start, under MIN_SECONDS', () => {
+    expect(counted(owe(), { kind: 'until', at: owe().startedAt })).toBe(0);
+    expect(counted(owe(), { kind: 'until', at: after(9) })).toBe(0);
+  });
+
+  it('is everything that ran at the very end', () => {
+    const row = owe();
+    expect(counted(row, { kind: 'until', at: row.endedAt })).toBe(row.ranSeconds);
+  });
+
+  it('clamps a time named outside the stretch to its start or its end', () => {
+    const row = owe();
+    expect(counted(row, { kind: 'until', at: row.startedAt - 60_000 })).toBe(0);
+    expect(counted(row, { kind: 'until', at: row.endedAt + 60_000 })).toBe(row.ranSeconds);
   });
 });
