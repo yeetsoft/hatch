@@ -129,10 +129,14 @@ public class TeardownTests
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             var token = args!.OfType<CancellationToken>().Single();
-            var result = targetMethod!.ReturnType.GetGenericArguments()[0];
+            if (targetMethod!.ReturnType == typeof(Task)) return StuckVoid(token);
+
+            var result = targetMethod.ReturnType.GetGenericArguments()[0];
             return typeof(StuckScheduler).GetMethod(nameof(Stuck), BindingFlags.NonPublic | BindingFlags.Static)!
                 .MakeGenericMethod(result).Invoke(null, [token]);
         }
+
+        private static async Task StuckVoid(CancellationToken token) => await Task.Delay(Timeout.Infinite, token);
 
         private static async Task<T> Stuck<T>(CancellationToken token)
         {

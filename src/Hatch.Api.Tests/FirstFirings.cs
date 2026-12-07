@@ -75,7 +75,15 @@ internal static class FirstFirings
                     fired &= (await scheduler.GetTrigger(trigger, token))?.GetPreviousFireTimeUtc() is not null;
                 }
 
-<<<<<<< HEAD
+                // Standby once every first firing has begun, and then count idle
+                // samples as before: a firing that began a moment before standby
+                // is still caught by the executing-jobs check.
+                if (fired && !standby)
+                {
+                    await scheduler.Standby(token);
+                    standby = true;
+                }
+
                 idle = fired && (await scheduler.GetCurrentlyExecutingJobs(token)).Count == 0 ? idle + 1 : 0;
                 if (idle >= IdleSamples) return;
                 await Task.Delay(50, token);
@@ -84,25 +92,24 @@ internal static class FirstFirings
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // The cap, reached inside a call to the store: let go, as a trigger that never fires is let go.
-=======
-            // Standby once every first firing has begun, and then count idle
-            // samples as before: a firing that began a moment before standby
-            // is still caught by the executing-jobs check.
-            if (fired && !standby)
-            {
-                await scheduler.Standby();
-                standby = true;
-            }
-
-            idle = fired && (await scheduler.GetCurrentlyExecutingJobs()).Count == 0 ? idle + 1 : 0;
-            if (idle >= IdleSamples) return;
-            await Task.Delay(50);
->>>>>>> refs/remotes/origin/main
         }
 
         // Let go after the bound, but still stop new firings: a firing that never
         // came is not this case's failure to report, and one that does come late is
-        // no reason for the host to stop under it.
-        if (!standby) await scheduler.Standby();
+        // no reason for the host to stop under it. A short budget of its own - the
+        // cap above is already spent, and a store that would not answer it in ten
+        // seconds is not about to answer a second wait of the same length - and
+        // letting go is still letting go if this one also runs out.
+        if (!standby)
+        {
+            try
+            {
+                using var closing = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await scheduler.Standby(closing.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
     }
 }
