@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShownList, ShownTodo } from '../keep';
-import { myInbox } from './inbox';
+import { inboxCounts, myInbox } from './inbox';
 
 const todo = (key: string, overrides: Partial<ShownTodo> = {}): ShownTodo => ({
   key,
@@ -89,5 +89,50 @@ describe('myInbox', () => {
     ]);
 
     expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['B', 'A', 'C']);
+  });
+
+  describe('a todo that came back because its ticket landed', () => {
+    const landedTicket = { key: 'HA-1', title: 'T', column: 'Review', landed: true, waits: true, place: 4, places: 5 };
+    const back = (key: string, at: string, overrides: Partial<ShownTodo> = {}) =>
+      todo(key, {
+        createdAt: '2026-11-01T09:00:00Z',
+        tickets: [landedTicket],
+        events: [{ id: 1, actor: 'Hatch', kind: 'inbox_changed', payload: { to: at, reason: 'landed' }, at }],
+        ...overrides,
+      });
+
+    it('goes first, the most recently landed first, ahead of the new asks, which keep their order', () => {
+      const full = list([
+        todo('N2', { createdAt: '2026-12-02T09:00:00Z' }),
+        back('L1', '2026-12-03T09:00:00Z'),
+        todo('N1', { createdAt: '2026-12-01T09:00:00Z' }),
+        back('L2', '2026-12-04T09:00:00Z'),
+      ]);
+
+      expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['L2', 'L1', 'N1', 'N2']);
+    });
+
+    it('is in the inbox by the same rule: the owner’s or nobody’s', () => {
+      const given = { kind: 'person', id: 'p2', name: 'Theo' };
+      const full = list([back('L1', '2026-12-03T09:00:00Z', { assignee: given }), back('L2', '2026-12-04T09:00:00Z')]);
+
+      expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['L2']);
+    });
+
+    it('is out of it once placed, and back in the fold when its ticket is reopened', () => {
+      const reopened = { ...landedTicket, landed: false, column: 'In Progress', place: 3 };
+      const full = list([back('L1', '2026-12-03T09:00:00Z', { inInbox: false }), back('L2', '2026-12-04T09:00:00Z', { tickets: [reopened] })]);
+
+      expect(myInbox(full, 'Mary')).toEqual([]);
+    });
+  });
+});
+
+describe('inboxCounts', () => {
+  it('counts them all, and says how many came back landed, and how many of those were shelved', () => {
+    const landed = { key: 'HA-1', title: 'T', column: 'Review', landed: true, waits: true, place: 4, places: 5 };
+    const full = list([todo('N'), todo('L', { tickets: [landed] }), todo('S', { tickets: [{ ...landed, place: 0, column: 'Parked' }] })]);
+
+    expect(inboxCounts(full, 'Mary')).toEqual({ count: 3, landed: 2, shelved: 1 });
   });
 });

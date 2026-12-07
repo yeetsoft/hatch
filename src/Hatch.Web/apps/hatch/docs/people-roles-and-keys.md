@@ -284,7 +284,7 @@ name, that HA-1937 retires.
   browser specifically, not merely a signed-in session with no UI; a
   column's settings; a project's repositories, logo, report note, landing and
   auto-heal settings, playbook source and members; Hatch's own settings; a runner's
-  record; attachment delete; choosing a home screen; linking and unlinking a
+  record; attachment delete; choosing a home screen; turning the Peck clock on or off; linking and unlinking a
   Slack account, which only the person it speaks for may do; running a backup.
   Answering a question from a Slack button is a write only a person makes, too:
   it is made as the person whose confirmed Slack link the press came from, and

@@ -41,6 +41,13 @@ describe('trailWords', () => {
     );
   });
 
+  it('says a ticket sent it back to the inbox, with no actor', () => {
+    const sent = (reason: string) => event({ actor: 'Hatch', kind: 'inbox_changed', payload: { from: null, to: '2026-12-05T09:00:00Z', reason } });
+
+    expect(trailWords(sent('landed'), ZONE)).toBe('Its ticket landed, so it came back to the inbox · 09:00');
+    expect(trailWords(sent('shelved'), ZONE)).toBe('Its ticket was shelved, so it came back to the inbox · 09:00');
+  });
+
   it('names the due date set, or says it was cleared', () => {
     expect(trailWords(event({ kind: 'due_changed', payload: { from: null, to: '2026-12-24' } }), ZONE)).toBe(
       'Mary set the due date to 24 Dec 2026 · 09:00',

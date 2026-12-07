@@ -1578,6 +1578,32 @@ describe('the meeting kept on the phone', () => {
     expect(todos.find((todo) => todo.key === made.id)).toMatchObject({ title: 'Order seed', source: { kind: 'meeting', name: 'Weekly' }, madeHere: true });
   });
 
+  it('counts a todo as asked again and notes it on the meeting in one move, queued as a repeat comment by the same id', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+    clock.at += 60_000;
+
+    const counted = await keep.countInMeeting({ todo: 'AAA-1', title: 'One again', repeat: { askedBy: { name: 'Dana' }, meeting: 'Weekly' } });
+
+    const waiting = await keep.readChanges();
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]).toMatchObject({ kind: 'comment', id: counted.id, list: 'AAA', madeAt: clock.at, todo: 'AAA-1', body: 'Asked again by Dana in Weekly.', repeat: { askedBy: { name: 'Dana' }, meeting: 'Weekly' } });
+    expect((await keep.meeting())?.notes).toEqual([{ id: counted.id, at: clock.at, title: 'One again', again: { todo: 'AAA-1' } }]);
+    const todo = (await keep.shownList('AAA'))!.full.open.find((one) => one.key === 'AAA-1')!;
+    expect(todo.comments.at(-1)).toMatchObject({ kind: 'repeat', body: 'Asked again by Dana in Weekly.' });
+  });
+
+  it('counts nothing where no meeting runs, or the todo is not held', async () => {
+    const { keep } = await aPhone();
+    await expect(keep.countInMeeting({ todo: 'AAA-1', title: 'x', repeat: {} })).rejects.toThrow();
+
+    await keep.startMeeting('AAA', 'Weekly');
+    await expect(keep.countInMeeting({ todo: 'gone', title: 'x', repeat: {} })).rejects.toThrow();
+
+    expect(await keep.readChanges()).toEqual([]);
+    expect((await keep.meeting())?.notes).toEqual([]);
+  });
+
   it('keeps neither the todo nor the note where the phone no longer holds the list', async () => {
     const { keep, hatch } = await aPhone();
     await keep.startMeeting('AAA', 'Weekly');

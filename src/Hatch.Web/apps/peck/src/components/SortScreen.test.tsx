@@ -51,6 +51,30 @@ describe('<OneTodo>', () => {
     expect(markup).toContain('1h');
   });
 
+  it('marks a todo whose ticket landed, in words, and says it to a screen reader before the title', () => {
+    const ticket = { key: 'HA-12', title: 'Mend the gate', column: 'Review', landed: true, waits: true, place: 4, places: 5 };
+    const markup = renderToStaticMarkup(<OneTodo {...props({ todo: todo({ tickets: [ticket] }) })} />);
+
+    expect(markup).toContain('data-landed="landed"');
+    expect(markup).toContain('>Landed</span>: HA-12, Mend the gate, Review');
+    expect(markup).toContain('<span class="peck-sr-only">Landed: HA-12, Mend the gate, Review. </span>Water the plants');
+    expect(markup.indexOf('peck-landed-mark')).toBeLessThan(markup.indexOf('Water the plants'));
+  });
+
+  it('says Shelved for a ticket on the shelf, and gives a hidden ticket no key, title or column', () => {
+    const shelved = { key: 'HA-12', title: 'Mend the gate', column: 'Parked', landed: true, waits: true, place: 0, places: 5 };
+    expect(renderToStaticMarkup(<OneTodo {...props({ todo: todo({ tickets: [shelved] }) })} />)).toContain('>Shelved</span>: HA-12, Mend the gate, Parked');
+
+    const hidden = renderToStaticMarkup(<OneTodo {...props({ todo: todo({ tickets: [{ ...shelved, key: '', title: '', column: '' }] }) })} />);
+    expect(hidden).toContain('A ticket landed');
+    expect(hidden).not.toContain('HA-12');
+    expect(hidden).not.toContain('Parked');
+  });
+
+  it('draws no mark for a todo that waits on nothing', () => {
+    expect(renderToStaticMarkup(<OneTodo {...props()} />)).not.toContain('peck-landed-mark');
+  });
+
   it('says who a todo came from, and the day, for one that was given', () => {
     const markup = renderToStaticMarkup(<OneTodo {...props({ todo: todo({ given: { by: { kind: 'person', id: 'p2', name: 'Theo' }, at: '2026-12-04T10:00:00Z', commentId: null } }) })} />);
 
