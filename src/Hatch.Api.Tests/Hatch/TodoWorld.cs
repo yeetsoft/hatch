@@ -156,12 +156,16 @@ internal sealed class TodoWorld
         services.AddSingleton<IProjectAccess>(access).AddSingleton(ranks).AddSingleton(claims).AddSingleton(outbox).AddSingleton(links);
         services.AddSingleton<IAuthService>(Keys).AddSingleton(new ListAgents(db, Keys, time));
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        // What MeClockController is built from where a clock change makes its write.
+        services.AddSingleton<global::Hatch.Api.Services.Settings.ISiteSettingsService>(new StubSiteSettings())
+            .AddSingleton<ICallerScope>(new MeScopeTests.FixedScope(VisibleProjects.Everything));
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AuthOptions { Enabled = false }));
         var provider = services.BuildServiceProvider();
 
         TodoChangesController QueueOf(IEnumerable<ITodoChangeKind> extra) => new(new TodoChangeQueue(
             [
                 new MakeTodoChange(), new EditTodoChange(), new StateTodoChange(), new PlaceTodoChange(), new CommentTodoChange(), new AssignTodoChange(),
-                new HandoffTodoChange(), new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new TimeTodoChange(), new WaitTodoChange(), new UnwaitTodoChange(), .. extra,
+                new HandoffTodoChange(), new TodayTodoChange(), new FileTodoChange(), new PickTodoChange(), new TimeTodoChange(), new ClockTodoChange(), new WaitTodoChange(), new UnwaitTodoChange(), .. extra,
             ],
             db, provider, actors, time, NullLogger<TodoChangeQueue>.Instance)) { ControllerContext = controllerContext };
         return new TodoSession(db, scope, actors, time)

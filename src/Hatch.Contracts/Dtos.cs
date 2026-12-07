@@ -7976,9 +7976,20 @@ public record CredentialDto(string ProtectedToken);
 /// reads its owner's. <c>board</c> when there is no row. Absent from a server
 /// that predates it, which a client reads as <c>board</c>.
 /// </param>
+/// <param name="Clock">
+/// Whether the caller's Peck clock is on - a key reads its owner's. True when
+/// there is no row. Absent from a server that predates it, which a client
+/// reads as on.
+/// </param>
 public record MeDto(
     string Kind, string Name, string? Role, bool Configured, bool CanSignOut, bool CanSignIn,
-    string? Owner = null, MeScopeDto? Scope = null, string Home = "board");
+    string? Owner = null, MeScopeDto? Scope = null, string Home = "board", bool Clock = true);
+
+/// <summary>The body of <c>PUT /api/me/clock</c>.</summary>
+/// <param name="On">
+/// <c>true</c> or <c>false</c>. Anything else, or nothing, is a 400.
+/// </param>
+public record PutClockRequest(bool? On);
 
 /// <summary>The body of <c>PUT /api/me/home</c>.</summary>
 /// <param name="Home">
