@@ -499,6 +499,13 @@ the list, and no key, your agent included. In Peck it is [the report page](peck#
 It also says how many todos were open at the start and the end, the median time from made to done,
 who asked, where the asks came from, and the five oldest todos still open.
 
+**The client's read leaves out the todos marked [left out of the report](#who-asked-and-where-from).** Add
+`written=client` and a left-out todo is in none of it: not in a count, a row, a title, a key or an hour, and a
+ticket linked only to such todos is not sent, shipped or shelved. A ticket linked to a left-out todo and to
+another names the other alone. Without `written`, or with `written=person`, the read holds everything. Either
+way `leftOut` says how many left-out todos came in, went out or had time in the period, and how much time they
+had, so the client's read says how much it left out.
+
 A ticket is the list's while one of its todos is linked to it: the ticket was filed from the todo,
 the todo [waits on it](#waiting-on-a-ticket), or the todo was [pulled in](#pulled-in-from-a-board-issue)
 from it. Stop a wait and it no longer counts, though a ticket filed from the todo still does.
