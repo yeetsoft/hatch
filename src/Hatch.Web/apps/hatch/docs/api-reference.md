@@ -221,15 +221,15 @@ See [Lists and todos](lists-and-todos).
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/lists` | key | The lists the caller is a member of, A to Z by key: `[{ key, name, createdAt, members, myRole }]`, `members` being `[{ personId, name, role }]`. A key, and a person with no list, get `[]` |
-| GET | `/lists/all` | **admin** | Every list on the installation, A to Z by key: `[{ key, name, createdAt, members, hasLiveOwner }]`, `members` being `[{ personId, name, role }]`. Nothing from inside a list: no todo, title or count. `hasLiveOwner` is `false` when no owner's person is left, and a member whose person is gone is left out. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key. With the wall off the local person gets the same answer an admin does. It reads nothing but that a list exists: `/lists/{key}` still answers `404` to an admin who is not a member |
+| GET | `/lists` | key | The lists the caller is a member of, A to Z by key: `[{ key, name, createdAt, members, myRole }]`, `members` being `[{ personId, name, role, agent, agentId }]`. A key, and a person with no list, get `[]` |
+| GET | `/lists/all` | **admin** | Every list on the installation, A to Z by key: `[{ key, name, createdAt, members, hasLiveOwner }]`, `members` being `[{ personId, name, role, agent, agentId }]`, where an admin who is in a list sees their own agent's `agentId` and every other row says `null`. Nothing from inside a list: no todo, title or count. `hasLiveOwner` is `false` when no owner's person is left, and a member whose person is gone is left out. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key. With the wall off the local person gets the same answer an admin does. It reads nothing but that a list exists: `/lists/{key}` still answers `404` to an admin who is not a member |
 | POST | `/lists` | **person** | `{ key, name }` makes a list and makes the caller its owner; `201` with the list. The key and the name follow a project's rules, with the same sentences saying "list": `400` for a bad key, a missing name or one over 120 characters, or for the key `ALL`, which is kept for `/lists/all`; `409` where a list or a board project holds the key. A key, and a program with no key, are refused with `403`; with the wall off the local person makes one |
 | GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
-| GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`. `404` as for the GET above |
+| GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`; the mark moves when the caller's view of a member's agent does - a key let in, replaced or taken out. `404` as for the GET above |
 | GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
-| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
+| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent, agentId }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`, and `agentId` is the id of that key - the id `POST /todos/{key}/handoff` names - on the caller's own row alone: `null` on every other row, and where there is no agent. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
 | DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. The person's agent row goes with them, and the open todos their agent held are unassigned with their own, each with an `assignee_changed` event. `404` and `403` as for the PUT |
 | PUT | `/lists/{key}/agent` | key | `{ apiKeyId }` lets one of the caller's own keys into the list as their [agent](lists-and-todos#letting-a-key-in); a second key replaces the first, and the open todos the first held go back to the caller, each with an `assignee_changed` event. Any member may, an owner or not, and only a person, for themselves; answers with the list's members as the members PUT does. `400` with a sentence for a missing or unknown `apiKeyId`, and for a key that is revoked, somebody else's or has no owner. `404` before anything else for a list the caller cannot see, and for every key, a key that was let in included |
 | DELETE | `/lists/{key}/agent` | key | Takes the caller's agent out of the list and gives the open todos it held back to the caller; answers with the list's members. Changes nothing when there is no agent. `404` as for the PUT |
@@ -242,7 +242,7 @@ A phone keeping several lists asks for one in a single call rather than the comm
 every todo one at a time. `GET /lists/{key}/full` answers, for a member of the list:
 
 ```json
-{ "key": "TODO", "name": "Chores", "members": [ { "personId", "name", "role" } ], "todayAfterKey": "TODO-3",
+{ "key": "TODO", "name": "Chores", "members": [ { "personId", "name", "role", "agent", "agentId" } ], "todayAfterKey": "TODO-3",
   "open": [ TodoFullDto, ... ], "closed": [ TodoFullDto, ... ], "askedByNames": [ "Mary", "Theo" ],
   "mark": "…", "asOf": "2026-12-05T12:00:00+00:00" }
 ```
@@ -356,9 +356,9 @@ A todo answers these issue routes, for a member of its list and nobody else:
 | GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` (false until set) |
 | PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, and one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
-| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note. A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
+| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note or a [`repeat` ask](#repeat-asks). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
 | GET | `/issues/{key}/time` | The [time kept](#time-on-a-todo) on it: `countedSeconds` in all, `people` and `stretches`. A board issue is a `404` |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
 | PUT | `/issues/{key}/assignee` | A member of the list, the caller's own agent in the list, or nobody. `400` with a sentence for any other person and for any other key, and a different sentence for another member's agent. A todo moved to the agent keeps its place and is not sent to the inbox. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -393,7 +393,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `edit` | `todo`, `fields`: each field as `{ "to": value }`, or `{ "was": value, "to": value }` to check it (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket`; a `was` sent with `needsTicket` is ignored, since a flag is last write wins) | `PATCH /issues/{key}` |
 | `state` | `todo`, `state` (`open`, `done` or `dropped`), optionally `was` (the state it was in), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
-| `comment` | `todo`, `body` | `POST /issues/{key}/comments` |
+| `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused | `POST /issues/{key}/comments` |
 | `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
 | `handoff` | `todo`, `to` (`{ "kind": "person", "id" }`, or `"kind": "key"` with the id of the caller's own agent in the list), `note`, optionally `was` (who had it: `{ "kind", "id" }`, or `null` for nobody) | `POST /todos/{key}/handoff` |
 | `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
@@ -620,6 +620,20 @@ todo does not say. The cards of `GET /lists/{key}/todos` do not carry them. The 
 
 A patch that changes one writes one event, `asked_by_changed` or `source_changed`, with payload
 `{ from, to }`, each side the object or `null`. Sending the value a todo already reads as writes nothing.
+
+### Repeat asks
+
+A todo that somebody asks for again takes a comment of kind `repeat`, through `POST /issues/{key}/comments` or as
+a `comment` change with a `repeat` object in [the queue](#a-queue-of-changes). It takes `askedBy`
+(`{ name, personId }`, read as it is [above](#who-asked-and-where-from)) and `meeting`, the meeting's name, trimmed,
+at most 200 characters, and blank is none. Both are optional: an ask of nobody in no meeting is valid. The route
+writes one `repeat_asked` event, in place of `commented`, with payload `{ askedBy: { name, personId } | null,
+meeting: string | null }`. A key may write one. On a board issue the kind is `400` ("only a todo can be asked for
+again"), and so are `askedBy` or `meeting` beside any other kind; nothing is written. `happenedAt` on a queued
+change is when it was asked, and stamps the comment and the event.
+
+**The number of times a todo was asked is one plus its `repeat` comments.** The first ask is the todo's making and
+has no comment of its own.
 
 ### Needs a ticket
 
@@ -1207,7 +1221,7 @@ one; `404` for no such key.
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/issues/{key}/comments` | key | The thread, oldest first |
-| POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message |
+| POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message; on a todo, a note or a [repeat ask](#repeat-asks) |
 | GET | `/issues/{key}/events` | key | The audit trail, newest first by `at`. Each row carries `at`, when it happened, and `arrivedAt`, when it reached the server, left out where the two are the same moment - which they are for every event a board issue's own route writes, since only [a timed todo change](#a-queue-of-changes) can make them differ. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }`. When the upgrade splits an old issue's texts, `the board` writes one `texts_split` event on it, payload `{ from: { description, specification }, to: { description, specification } }`, both texts as they were and as they are, in place of a `redescribed` and a `respecified`. Where a board upgraded before HA-2972 had already split such a ticket under `operator`, `the board` writes one `texts_put_back` event beside the `texts_split` event, same payload shape, putting both texts back as they stood before the split |
 | GET | `/questions` | key | Every question in the house, oldest first |
 | GET | `/issues/{key}/questions` | key | The same, for one issue |

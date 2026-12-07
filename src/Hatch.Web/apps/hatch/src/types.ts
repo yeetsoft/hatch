@@ -190,6 +190,8 @@ export interface ProjectMember {
   role: string;
   /** On a list: the name of the key the member let in as their agent, or null. Boards never carry one. */
   agent?: string | null;
+  /** The id of that key, on your own row alone; every other row says null. It is the id a hand-off names. */
+  agentId?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */
@@ -1098,7 +1100,7 @@ export type IssueWriterKind = 'person' | 'key';
 /** An ordinary note, a question that needs deciding, the answer to one, or a
     message to whichever session is working the issue. Mirrors
     EfHatchComment.Kind; the empty string is a note. */
-export type CommentKind = '' | 'question' | 'answer' | 'message';
+export type CommentKind = '' | 'question' | 'answer' | 'message' | 'repeat';
 
 /** One answer a question offers up front. Mirrors QuestionOptionDto. */
 export interface QuestionOption {
@@ -1542,6 +1544,7 @@ export type IssueEventKind =
   | 'ready_changed'
   | 'due_changed'
   | 'asked_by_changed'
+  | 'repeat_asked'
   | 'source_changed'
   | 'needs_ticket_changed'
   | 'pull_request_changed'

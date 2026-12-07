@@ -54,7 +54,7 @@ public static class ListHeard
         var names = new HashSet<string>(result.Select(h => h.Name), StringComparer.OrdinalIgnoreCase);
         var people = result.Where(h => h.PersonId is not null).Select(h => h.PersonId!.Value).ToHashSet();
 
-        var quiet = (await ListFullRead.ReadMembersAsync(db, actors, agents, list, ct))
+        var quiet = (await ListFullRead.ReadMembersAsync(db, actors, agents, list, await actors.MeAsync(ct), ct))
             .Where(m => !names.Contains(m.Name.Trim()) && !people.Contains(m.PersonId))
             .Select(m => new HeardNameDto(m.Name, m.PersonId, null, 0))
             .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
