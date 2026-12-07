@@ -4410,6 +4410,8 @@ already split it - same payload shape, both texts as they stood before the
 split and as they stand now, written once by the actor `the board` beside the
 `texts_split` event it answers, which stays - see [Put back](#issue)),
 `ready_changed`, `due_changed`,
+`repeat_asked` (a [todo](#issue) was asked for again - written with a `repeat` comment in place of `commented`; payload
+`{ askedBy: { name, personId } | null, meeting: string | null }`),
 `asked_by_changed` (who asked for a [todo](#issue) was set, changed or cleared - payload `{ from, to }`,
 each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
 or cleared - payload `{ from, to }`, each side `{ kind, quote, link, name }` or null),
