@@ -1534,7 +1534,12 @@ runs 2 at once - the next pass runs when one closes*, and an ambition with no
 epics is clear. A pass that ran is not repeated on the same room: an ambition
 whose newest `worked` pass is newer than anything that opened room since is
 folded with *a pass ran on it 2 hours ago and nothing has opened room since -
-the next runs when an epic under it closes or a person changes it*. A child epic
+the next runs when an epic under it closes or a person changes it*, unless that
+settled ambition's own capabilities say a pass has nothing left to do: with its
+budget spent, it is folded with *its budget is spent - a person raises it or
+clears it before the next pass*; with every capability holding instead (budget
+spent is said first, where both are true), it is folded with *every capability
+holds, so a pass has nothing left to do - a person closes it*. A child epic
 closing or being deferred, or a person changing the ambition's limit, column or
 capabilities, opens room again; the pass's own writes (a verdict, a comment, a
 new epic) do not. A pass released `dropped` is not counted - the stall path
@@ -9732,13 +9737,17 @@ done`, `its only child is not done` for exactly one, or `nothing is filed under
 it` for none at all — each closing with "an epic is verified once its stories
 are".
 
-**An ambition's own pass has its own two sentences, from `FamilyGate.PassFold`.**
+**An ambition's own pass has its own four sentences, from `FamilyGate.PassFold`.**
 Where fewer epics are open than the ambition's own limit allows, it is clear;
 at the limit, *"{N} of its epics {is/are} open, and it runs {M} at once - the
 next pass runs when one closes"*. Where room is open but a pass already ran
-and nothing has reopened it, *"a pass ran on it {N} {unit}s ago and nothing
-has opened room since - the next runs when an epic under it closes or a
-person changes it"* instead. See [the eighteenth condition](#what-makes-an-issue-actionable)
+and nothing has reopened it: if its budget is spent, *"its budget is spent -
+a person raises it or clears it before the next pass"*; else if every
+capability it has holds as its newest verdict, *"every capability holds, so a
+pass has nothing left to do - a person closes it"*; else *"a pass ran on it
+{N} {unit}s ago and nothing has opened room since - the next runs when an
+epic under it closes or a person changes it"*. See
+[the eighteenth condition](#what-makes-an-issue-actionable)
 and [running a pass](#running-a-pass).
 
 **A hop is marked, not merely clear.** `QueueEntryDto.Hop` is true on a row

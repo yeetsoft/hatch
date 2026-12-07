@@ -379,6 +379,12 @@ either. The pass still runs and judges again each time, since only a pass
 finds out that the trunk has stopped holding — it carves nothing and comments
 on the ambition that nothing was carved and why.
 
+Once a settled ambition has reached that point, the queue and `hatch queue`
+say so instead of the generic "a pass ran and nothing has opened room since":
+with every capability holding, they say a pass has nothing left to do and a
+person closes it; with its budget spent instead, they say a person raises it
+or clears it before the next pass.
+
 An ambition's issue page has a Passes section, after Epics in flight, reading
 `GET /issues/{key}/passes` on the same tolerant terms as Capabilities: a
 failure is a sentence in the section, not the page's error. Every pass is an

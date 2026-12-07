@@ -5889,7 +5889,7 @@ public sealed record UnmetEdge(string BlockerKey, string? HolderKey, long Blocke
 public sealed class FamilyGate
 {
     /// <summary>A gate that folds nothing, for a refused scan - so <c>Scan.Family</c> is never null.</summary>
-    public static readonly FamilyGate None = new([], [], [], [], [], [], [], [], SetterAuthority.Nobody, []);
+    public static readonly FamilyGate None = new([], [], [], [], [], [], [], [], SetterAuthority.Nobody, [], []);
 
     /// <summary>
     /// The sentence for an issue with nothing filed under it at all - shared
@@ -5925,6 +5925,12 @@ public sealed class FamilyGate
     // that pass ended - the ones PassFold leaves alone until room opens again.
     private readonly Dictionary<long, DateTimeOffset> _settledPass;
 
+    // Each settled ambition's own verdict: whether every capability holds, and
+    // whether its budget is spent - what PassFold folds a settled pass with
+    // instead of today's sentence. An ambition with no settled pass has no
+    // entry, and PassFold never looks for one.
+    private readonly Dictionary<long, (bool Complete, bool BudgetSpent)> _finished;
+
     // Set only on the copy WithPullsHonoured returns: every pull across a
     // project line reads as honoured, for the question "would this carry now".
     private bool _honourAcross;
@@ -5940,11 +5946,13 @@ public sealed class FamilyGate
         Dictionary<long, List<long>> children, HashSet<long> open, Dictionary<long, int> statusById,
         Dictionary<long, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy)> byId, HashSet<long> waiting,
         Dictionary<long, long> sharedStory, HashSet<long> changelogTasks, Dictionary<long, int> projectById,
-        SetterAuthority authority, Dictionary<long, DateTimeOffset> settledPass)
+        SetterAuthority authority, Dictionary<long, DateTimeOffset> settledPass,
+        Dictionary<long, (bool Complete, bool BudgetSpent)> finished)
     {
         _projectById = projectById;
         _authority = authority;
         _settledPass = settledPass;
+        _finished = finished;
         _children = children;
         _open = open;
         _statusById = statusById;
@@ -6013,8 +6021,11 @@ public sealed class FamilyGate
             : (await db.ChangelogTasks.AsNoTracking().Select(t => t.IssueId).ToListAsync(ct)).ToHashSet();
 
         var settledPass = structureOnly ? [] : await SettledPassesAsync(db, statuses, children, ct);
+        var finished = settledPass.Count == 0
+            ? new Dictionary<long, (bool Complete, bool BudgetSpent)>()
+            : await FinishedAmbitionsAsync(db, settledPass.Keys, children, ct);
 
-        return new FamilyGate(children, open, statusById, byId, waiting, sharedStory, changelogTasks, projectById, tree.Authority, settledPass)
+        return new FamilyGate(children, open, statusById, byId, waiting, sharedStory, changelogTasks, projectById, tree.Authority, settledPass, finished)
         {
             _structureOnly = structureOnly,
             _startedAt = byId.Keys.ToDictionary(id => id, id => tree.StartedAt(id)),
@@ -6089,6 +6100,46 @@ public sealed class FamilyGate
                 settled[ambitionId] = endedAt;
 
         return settled;
+    }
+
+    /// <summary>
+    /// For every settled ambition, whether every capability it has holds as
+    /// its newest verdict, and whether its budget is spent - what
+    /// <see cref="PassFold"/> folds a settled pass with instead of today's
+    /// sentence. Three reads for every ambition together, never one each: the
+    /// capabilities, their newest verdicts, and the spend. An ambition with no
+    /// capabilities is never complete, whatever its verdicts.
+    /// </summary>
+    internal static async Task<Dictionary<long, (bool Complete, bool BudgetSpent)>> FinishedAmbitionsAsync(
+        HatchContext db, IReadOnlyCollection<long> ambitionIds, Dictionary<long, List<long>> children, CancellationToken ct)
+    {
+        var capabilities = await db.Capabilities.AsNoTracking()
+            .Where(c => ambitionIds.Contains(c.IssueId))
+            .Select(c => new { c.Id, c.IssueId })
+            .ToListAsync(ct);
+
+        var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, capabilities.Select(c => c.Id), ct);
+
+        var complete = capabilities
+            .GroupBy(c => c.IssueId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.All(c => newest.TryGetValue(c.Id, out var v) && v.Verdict == EfHatchCapabilityVerdict.Holds));
+
+        var budgetById = await db.Issues.AsNoTracking()
+            .Where(i => ambitionIds.Contains(i.Id))
+            .Select(i => new { i.Id, i.BudgetUsd })
+            .ToDictionaryAsync(i => i.Id, i => i.BudgetUsd, ct);
+
+        var spent = await AmbitionBudget.SpentAsync(db, ambitionIds.ToList(), ct, children);
+
+        return ambitionIds.ToDictionary(
+            id => id,
+            id => (
+                Complete: complete.TryGetValue(id, out var ok) && ok,
+                BudgetSpent: AmbitionBudget.IsSpent(
+                    budgetById.GetValueOrDefault(id),
+                    spent.TryGetValue(id, out var sum) ? sum.Spent : 0m)));
     }
 
     /// <summary>Whether a <c>status_changed</c> payload's <c>toId</c> is one of these columns; a payload without one is not.</summary>
@@ -6220,10 +6271,21 @@ public sealed class FamilyGate
         }
 
         // Room is open, but a pass has already run on this room and taken what
-        // it could: the next waits for something to change the room.
-        return _settledPass.TryGetValue(issueId, out var endedAt)
-            ? ($"a pass ran on it {Dispatch.Ago(now - endedAt)} and nothing has opened room since - the next runs when an epic under it closes or a person changes it", openIds)
-            : null;
+        // it could: the next waits for something to change the room, unless
+        // every capability already holds or the budget is spent, in which
+        // case nothing a pass could do is left - a person's move, not the
+        // room's. Budget spent is said first, as AmbitionStage.Of orders the two.
+        if (!_settledPass.TryGetValue(issueId, out var endedAt)) return null;
+
+        if (_finished.TryGetValue(issueId, out var finished))
+        {
+            if (finished.BudgetSpent)
+                return ("its budget is spent - a person raises it or clears it before the next pass", openIds);
+            if (finished.Complete)
+                return ("every capability holds, so a pass has nothing left to do - a person closes it", openIds);
+        }
+
+        return ($"a pass ran on it {Dispatch.Ago(now - endedAt)} and nothing has opened room since - the next runs when an epic under it closes or a person changes it", openIds);
     }
 
     /// <summary>
