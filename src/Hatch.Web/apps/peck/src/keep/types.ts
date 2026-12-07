@@ -25,6 +25,9 @@ export type TodoComment = {
   body: string;
   kind: string;
   createdAt: string;
+  /** When a person said this draft was sent, and who. Absent on a copy kept before Hatch sent them, and null on a draft nobody has marked. */
+  sentAt?: string | null;
+  sentBy?: string | null;
   [more: string]: unknown;
 };
 

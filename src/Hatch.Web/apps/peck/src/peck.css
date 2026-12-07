@@ -1982,10 +1982,18 @@ a.peck-ticket-card-key {
   color: var(--accent-text);
 }
 
-.peck-draft-copy {
+/* Copy and "I sent it" side by side, wrapping onto a second line rather than widen the card. */
+.peck-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+}
+
+.peck-draft-copy,
+.peck-draft-sent {
   min-width: 5.5rem;
   min-height: 2.75rem;
-  margin-top: 0.875rem;
   padding: 0 1.25rem;
   background: var(--primary);
   color: var(--on-primary);
@@ -1997,7 +2005,15 @@ a.peck-ticket-card-key {
   cursor: pointer;
 }
 
-.peck-draft-copy:focus-visible {
+/* The second thing to do, so it is the outline of the first: the ink on the card, as Focus's own button is. */
+.peck-draft-sent {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.peck-draft-copy:focus-visible,
+.peck-draft-sent:focus-visible {
   outline: 3px solid var(--accent-text);
   outline-offset: 2px;
 }

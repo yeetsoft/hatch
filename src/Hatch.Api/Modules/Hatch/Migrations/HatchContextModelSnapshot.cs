@@ -983,6 +983,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("tsvector")
                         .HasComputedColumnSql("setweight(to_tsvector('english', \"Body\"), 'C')", true);
 
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SentBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AnswersId");

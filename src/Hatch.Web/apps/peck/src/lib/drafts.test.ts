@@ -57,6 +57,17 @@ describe('draftLabel', () => {
     expect(draftLabel(null, 'Mary')).toBe('Draft from an agent · not sent');
     expect(agentWords(null, undefined)).toBe('an agent');
   });
+
+  it('says sent, with the day, once a person has said so, and no longer says not sent', () => {
+    expect(draftLabel('Mary', 'Mary', '2026-12-07T09:30:00Z', 'Mary', 'UTC')).toBe('Draft from your agent · sent 7 Dec 2026');
+    expect(draftLabel('Mary', 'Mary', null, null)).toBe('Draft from your agent · not sent');
+    expect(draftLabel('Mary', 'Mary', undefined)).toBe('Draft from your agent · not sent');
+  });
+
+  it('names who said so where it was somebody else', () => {
+    expect(draftLabel('Mary', 'Theo', '2026-12-07T09:30:00Z', 'Mary', 'UTC')).toBe('Draft from Mary’s agent · sent 7 Dec 2026 by Mary');
+    expect(draftLabel('Mary', 'Mary', '2026-12-07T09:30:00Z', 'Theo', 'UTC')).toBe('Draft from your agent · sent 7 Dec 2026 by Theo');
+  });
 });
 
 describe('returnedDraft', () => {

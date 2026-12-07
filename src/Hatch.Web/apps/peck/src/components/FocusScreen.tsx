@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
-import type { ListMember } from '../keep/types';
+import type { ListMember, TodoComment } from '../keep/types';
 import { isDraft } from '../lib/drafts';
 import { formatDate } from '../lib/formatDate';
 import { clockWords, readClock, stretchOn, type Clock } from '../lib/focusClock';
@@ -17,6 +17,7 @@ import { resolveTodo } from '../lib/todoRef';
 import { timeWords } from '../lib/timeWords';
 import { useClosing } from '../lib/useClosing';
 import { useFocusBack } from '../lib/useFocusBack';
+import { useDraftSent } from '../lib/useDraftSent';
 import { useHandOff } from '../lib/useHandOff';
 import { useClockOn } from '../lib/useClockOn';
 import { useHatchIt } from '../lib/useHatchIt';
@@ -83,7 +84,19 @@ function Asked({ todo }: { todo: ShownTodo }) {
  * rest, so none is filtered out. An agent's draft is the card the todo's page
  * draws, under its time and across the whole width.
  */
-const Progress = memo(function Progress({ todo, now, members, ownerName }: { todo: ShownTodo; now: Date; members?: readonly ListMember[]; ownerName?: string }) {
+const Progress = memo(function Progress({
+  todo,
+  now,
+  members,
+  ownerName,
+  onSent,
+}: {
+  todo: ShownTodo;
+  now: Date;
+  members?: readonly ListMember[];
+  ownerName?: string;
+  onSent?: (comment: TodoComment) => void;
+}) {
   const today = formatDate(now.toISOString());
   const oldestFirst = [...todo.comments].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 
@@ -104,7 +117,7 @@ const Progress = memo(function Progress({ todo, now, members, ownerName }: { tod
                   <time dateTime={comment.createdAt}>{formatTime(Date.parse(comment.createdAt))}</time>
                 </p>
                 {draft ? (
-                  <DraftCard todo={todo} comment={comment} members={members} ownerName={ownerName} />
+                  <DraftCard todo={todo} comment={comment} members={members} ownerName={ownerName} onSent={onSent} />
                 ) : (
                   <div className="peck-focus-note-text">
                     <span className="peck-sr-only">{`${comment.author}: `}</span>
@@ -313,6 +326,8 @@ export interface FocusBodyProps {
   /** The list's people, and the person's own name, for whose agent wrote a draft. */
   members?: readonly ListMember[];
   ownerName?: string;
+  /** Says a draft on the todo was sent. Without it the draft cards have no such button. */
+  onDraftSent?: (comment: TodoComment) => void;
   /** What can be done to the todo: the one list the todo's page reads too. */
   actions: readonly TodoAction[];
   note: string;
@@ -359,6 +374,7 @@ export function FocusBody({
   now,
   members,
   ownerName,
+  onDraftSent,
   actions,
   note,
   onNoteChange,
@@ -401,7 +417,7 @@ export function FocusBody({
         )}
         {quote && <blockquote className="peck-focus-quote">{`“${quote}”`}</blockquote>}
         {clock && <ClockCard clock={clock} paused={paused} onPause={onPause} onResume={onResume} />}
-        <Progress todo={todo} now={now} members={members} ownerName={ownerName} />
+        <Progress todo={todo} now={now} members={members} ownerName={ownerName} onSent={onDraftSent} />
         <NoteBar note={note} onChange={onNoteChange} onLog={onLog} />
         {agent && onAsk && <AgentBox noSignal={noSignal} onAsk={onAsk} />}
         <Ways actions={actions} />
@@ -531,6 +547,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   }
 
   const handOff = useHandOff({ full, todo, ownerName: owner?.name });
+  const draftSent = useDraftSent(todo);
   const hatchIt = useHatchIt({ todo, list });
   const actions = useTodoActions({
     todo,
@@ -654,7 +671,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     );
   }
 
-  const offer = closing.offer ?? handOff.offer;
+  const offer = closing.offer ?? handOff.offer ?? draftSent.offer;
 
   return root(
     <>
@@ -663,6 +680,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         now={now}
         members={full?.members}
         ownerName={owner?.name}
+        onDraftSent={draftSent.mark}
         actions={heldActions}
         note={note}
         onNoteChange={setNote}
@@ -740,6 +758,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         withFoot
         onUndo={() => {
           if (closing.offer) return closing.undo();
+          if (!handOff.offer && draftSent.offer) return draftSent.undo();
           // Focus had already moved on: go back to the todo that was handed off.
           const key = handOff.undo();
           if (key) replace(focusPath(list, key));

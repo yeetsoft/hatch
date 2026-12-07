@@ -11,7 +11,7 @@ import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoGiven, TodoTi
 
 /**
  * `changes` and `aside`, merged by `seq`, so a held-back or refused change still lays over the copy in the order made.
- * A refused wait or stop is the exception: Hatch said no, so the copy stands as it left it.
+ * A refused wait, stop or sent is the exception: Hatch said no, so the copy stands as it left it.
  * A hand-off Hatch held back for a clash is left out: nothing of it shows until the person picks a side.
  * Refused time is left out too: it was not kept, so it is not counted. A refused filing is left out the same way:
  * no ticket was filed, so the todo is back where it stood and needs a ticket again.
@@ -23,7 +23,7 @@ export function lay(full: ListFull, changes: QueuedChange[], aside: Aside[], own
       row.change.kind !== 'time' &&
       row.change.kind !== 'file' &&
       !(row.change.kind === 'handoff' && row.why.kind === 'clash') &&
-      !(row.why.kind === 'refused' && (row.change.kind === 'wait' || row.change.kind === 'unwait')),
+      !(row.why.kind === 'refused' && (row.change.kind === 'wait' || row.change.kind === 'unwait' || row.change.kind === 'sent')),
   );
   const merged = [...changes, ...asideShown.map((row) => row.change)].sort((a, b) => a.seq - b.seq);
   for (const change of merged) {
@@ -132,6 +132,17 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
       // A ticket the todo is tied to only by the wait goes with it; one with no word on it either way stays.
       const tickets = (todo.tickets ?? []).flatMap((ticket) => (!same(ticket) ? [ticket] : ticket.linked === false ? [] : [{ ...ticket, waits: false }]));
       replace(shown, { ...todo, tickets });
+      return;
+    }
+
+    // As `PUT /issues/{key}/comments/{id}/sent` does: only a draft takes it, and one already marked keeps its first time and name.
+    // The todo stays as it is. Nothing here sends anything.
+    case 'sent': {
+      const sentAt = iso(change.madeAt);
+      const comments = todo.comments.map((one) =>
+        one.id === change.comment && one.kind === 'draft' && !one.sentAt ? { ...one, sentAt, sentBy: owner?.name ?? '' } : one,
+      );
+      replace(shown, { ...todo, comments });
       return;
     }
 

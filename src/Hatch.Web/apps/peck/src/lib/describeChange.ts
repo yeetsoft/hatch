@@ -17,6 +17,7 @@ const WORDS: Record<What, string> = {
   stopped: 'Stopped waiting',
   timed: 'Timed',
   handedOff: 'Handed off',
+  sent: 'Marked a draft sent',
 };
 
 /** The title of every todo the phone holds, by its key or, for one made here, the id of its make. */

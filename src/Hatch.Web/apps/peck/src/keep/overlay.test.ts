@@ -706,3 +706,49 @@ describe('a split', () => {
     expect(shown.open.at(-1)).toMatchObject({ askedBy: null, dueAt: null, assignee: null });
   });
 });
+
+describe('a draft said to be sent', () => {
+  const draft = { id: 4, author: 'mary-agent', body: 'Hi Dana', kind: 'draft', createdAt: '2026-12-05T09:00:00Z' };
+  const note = { id: 5, author: 'Mary', body: 'a note', kind: '', createdAt: '2026-12-05T09:05:00Z' };
+  const withDraft = (): ListFull => {
+    const list = aList();
+    return { ...list, open: list.open.map((one) => (one.key === 'AAA-1' ? { ...one, comments: [draft, note] } : one)) };
+  };
+  const sent = (todoKey: string, comment: number): WireChange => ({ kind: 'sent', todo: todoKey, comment });
+  const comments = (shown: ShownList['full'], key = 'AAA-1') => shown.open.find((one) => one.key === key)!.comments;
+
+  it('takes the time it was made and the owner’s name, and leaves the todo open and where it was', () => {
+    const shown = lay(withDraft(), queue(sent('AAA-1', 4)), [], { kind: 'person', name: 'Mary' });
+
+    expect(comments(shown)[0]).toMatchObject({ id: 4, sentAt: new Date(AT).toISOString(), sentBy: 'Mary' });
+    expect(shown.open.find((one) => one.key === 'AAA-1')).toMatchObject({ state: 'open' });
+    expect(order(shown)).toEqual(['Inbox', 'One', 'Two', 'Three']);
+  });
+
+  it('marks nothing but a draft: a note, or a comment the todo does not have, is left alone', () => {
+    const shown = lay(withDraft(), queue(sent('AAA-1', 5), sent('AAA-1', 99)), [], { kind: 'person', name: 'Mary' });
+
+    expect(comments(shown)).toEqual([draft, note]);
+  });
+
+  it('keeps the first time and name where it is said twice', () => {
+    const shown = lay(withDraft(), queue(sent('AAA-1', 4), sent('AAA-1', 4)), [], { kind: 'person', name: 'Mary' });
+
+    expect(comments(shown)[0]).toMatchObject({ sentAt: new Date(AT).toISOString(), sentBy: 'Mary' });
+  });
+
+  it('leaves a draft Hatch already says was sent as Hatch says it', () => {
+    const already = { ...draft, sentAt: '2026-12-06T09:00:00Z', sentBy: 'Theo' };
+    const list = withDraft();
+    const marked = { ...list, open: list.open.map((one) => (one.key === 'AAA-1' ? { ...one, comments: [already] } : one)) };
+
+    expect(comments(lay(marked, queue(sent('AAA-1', 4)), [], { kind: 'person', name: 'Mary' }))[0]).toEqual(already);
+  });
+
+  it('does not lay a refused one, so the copy stands as Hatch left it', () => {
+    const [change] = queue(sent('AAA-1', 4));
+    const refused: Aside = { id: change.id, seq: change.seq, change, why: { kind: 'refused', reason: 'no' }, at: AT };
+
+    expect(comments(lay(withDraft(), [], [refused], undefined))[0]).toEqual(draft);
+  });
+});

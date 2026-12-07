@@ -122,6 +122,7 @@ public class AdminSurfaceTests
         "IssueThreadController.GetComments",
         "IssueThreadController.AddComment",
         "IssueThreadController.GetEvents",
+        "IssueThreadController.PutCommentSent",
         "IssueTimeController.GetTime",
 
         // The look-back answer that files its rework: whoever may answer may
@@ -1149,6 +1150,7 @@ public class AdminSurfaceTests
         "IssueThreadController.AddComment",
         "IssueThreadController.GetComments",
         "IssueThreadController.GetEvents",
+        "IssueThreadController.PutCommentSent",
         "IssueTimeController.GetTime",
         "IssueWorkLogController.GetWorkLog",
         "IssueWorkLogController.PostEntry",

@@ -74,6 +74,9 @@ function wordsFor(event: TodoEvent, zone?: string): string {
     case 'drafted':
       return `${actor} wrote a draft`;
 
+    case 'draft_sent':
+      return `${actor} said the draft was sent`;
+
     // The second names the first it was split off; the first, the second it was split into.
     case 'split': {
       const into = str(payload.into);

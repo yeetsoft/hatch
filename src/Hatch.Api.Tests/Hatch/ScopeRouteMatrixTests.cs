@@ -40,7 +40,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// host and database: a twin can change A, and a delete would break the next
 /// caller's twin. A caller scoped to nothing cannot see A either, so it has no
 /// visible twin: A is asked of it as a second hidden project, and the twin is
-/// the other caller's. Two twins are not asked to differ, each with the reason
+/// the other caller's. A few twins are not asked to differ, each with the reason
 /// at its entry (<c>NoTwin</c>).</para>
 ///
 /// <para><b>Where the criteria are narrowed.</b> The role gate refuses a key
@@ -390,6 +390,9 @@ public class ScopeRouteMatrixTests
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
         ("IssueThreadController.AddComment", Lookup(t => Post($"/api/issues/{t.Key}/comments", new { body = "a comment" }))),
         ("IssueThreadController.GetEvents", Lookup(t => Get($"/api/issues/{t.Key}/events"))),
+        // Only a todo's draft is marked sent, so this board issue is a 404 for the visible project too: no twin, as for the time read below. The list
+        // matrix proves the route reaches a todo.
+        ("IssueThreadController.PutCommentSent", Lookup(t => Put($"/api/issues/{t.Key}/comments/1/sent", new { })) with { NoTwin = true }),
         // Time is kept against a todo, and this matrix's issue is a board issue: it is a 404 for every caller, the visible one too, so it has no twin
         // to differ from. What it shows is that a board issue of a hidden project answers as one nothing has. The list matrix proves the route reaches a todo.
         ("IssueTimeController.GetTime", Lookup(t => Get($"/api/issues/{t.Key}/time")) with { NoTwin = true }),

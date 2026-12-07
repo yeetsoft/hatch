@@ -3,6 +3,7 @@ import { waitingFor, type AskedByValue, type Aside, type ChangeInput, type MakeF
 import { openKeepDb, STEPS, type Held, type KeepDb, type MeetingMove, type NewChange, type StretchMove } from './db';
 import { createFindTickets, type FindResult } from './findTickets';
 import { createHandoffHold, type HandoffHold } from './handoffHold';
+import { createSentHold, type SentHold } from './sentHold';
 import { repeatBody } from '../lib/repeatAsk';
 import { addNote, addPerson as addPersonTo, begin as beginMeeting, NAME_MOST, toggleAsking, type Meeting, type Person as Asker } from './meeting';
 import { lay } from './overlay';
@@ -149,19 +150,22 @@ export function createKeep(deps: KeepDeps) {
     // Another person's lists are not shown to this one.
     if (stranger) return [];
     // Read before the queue, so a frame can double what is held and queued but never lack both.
-    const hold = handoffHold.current();
+    const holds = [handoffHold.current(), sentHold.current()].filter((one): one is NonNullable<typeof one> => one !== null);
     const held = await (await db()).readHeld();
     const without = held.lists.map((row) => shown(row, held));
-    if (!hold) return without;
+    if (holds.length === 0) return without;
 
-    let prepared: QueuedChange;
-    try {
-      prepared = { ...prepare(hold, without), id: '', seq: Number.MAX_SAFE_INTEGER, madeAt: now().getTime() } as QueuedChange;
-    } catch {
-      // The todo is gone: nothing of the hold shows.
-      return without;
+    const prepared: QueuedChange[] = [];
+    for (const hold of holds) {
+      try {
+        // After the others, so each is laid in the order they were made: the hand-off and the mark never read one another.
+        prepared.push({ ...prepare(hold, without), id: '', seq: Number.MAX_SAFE_INTEGER - holds.length + prepared.length, madeAt: now().getTime() } as QueuedChange);
+      } catch {
+        // The todo is gone: nothing of that hold shows.
+      }
     }
-    return held.lists.map((row) => ({ ...row, full: lay(row.full, [...held.changes, prepared], held.aside, held.owner) }));
+    if (prepared.length === 0) return without;
+    return held.lists.map((row) => ({ ...row, full: lay(row.full, [...held.changes, ...prepared], held.aside, held.owner) }));
   }
 
   async function shownList(key: string): Promise<ShownList | undefined> {
@@ -498,6 +502,25 @@ export function createKeep(deps: KeepDeps) {
     },
   };
 
+  const sentHold = createSentHold({ commit: change, timers });
+  sentHold.subscribe(notify);
+  /** Saying a draft was sent, held for five seconds to undo, and queued when they are up. Sends nothing. A stranger holds none, and a todo the phone does not hold is refused, as `change` does. */
+  const sent: SentHold = {
+    ...sentHold,
+    hold: async (input) => {
+      if (stranger) throw new Error('Peck holds another person’s lists on this phone');
+      const held = await (await db()).readHeld();
+      prepare(
+        input,
+        held.lists.map((row) => shown(row, held)),
+      );
+      await sentHold.hold(input);
+    },
+  };
+
+  /** Queues whatever is still inside its five seconds: a hand-off and a mark are each held on their own. */
+  const flushHolds = (): Promise<void> => Promise.all([handoffHold.flush(), sentHold.flush()]).then(() => undefined);
+
   /** Resolves a set-aside row with `build`, then tells screens, here and in the other windows. */
   async function resolveAside(build: (held: Held) => ReturnType<typeof resend>, kick: boolean): Promise<void> {
     const wrote = await (await db()).resolvePick(build);
@@ -654,7 +677,7 @@ export function createKeep(deps: KeepDeps) {
    */
   async function leaving(): Promise<Leaving> {
     // A hand-off still inside its five seconds is waiting, and is counted as one.
-    await handoffHold.flush();
+    await flushHolds();
     const held = await (await db()).readHeld();
     const signal = isOnline() && status.failure !== 'no-signal' && send.state().state !== 'waiting';
     // An open stretch that would be queued if ended counts as one change waiting; nothing here ends it.
@@ -723,7 +746,7 @@ export function createKeep(deps: KeepDeps) {
    */
   async function signOut(): Promise<'signed-out' | 'owed'> {
     // A hand-off still inside its five seconds is queued first, so clearing the phone does not lose it unsent.
-    await handoffHold.flush().catch(() => undefined);
+    await flushHolds().catch(() => undefined);
     // The open stretch ends first: the marker shuts `db()`, and a failing database must not stop a sign-out.
     try {
       await endStretch();
@@ -847,11 +870,11 @@ export function createKeep(deps: KeepDeps) {
     const seen = () => {
       if (page.document.visibilityState === 'visible') look();
     };
-    const leave = () => void handoffHold.flush();
+    const leave = () => void flushHolds();
     // Coming to the front is when another window of this browser may have signed in as somebody else.
     const front = () => {
       // Best effort: the browser may stop before the save finishes.
-      if (page.document.visibilityState === 'hidden') void handoffHold.flush();
+      if (page.document.visibilityState === 'hidden') void flushHolds();
       if (page.document.visibilityState === 'visible') verified = false;
       seen();
     };
@@ -969,6 +992,8 @@ export function createKeep(deps: KeepDeps) {
     subscribeDecision: (listener: () => void): (() => void) => pickTimer.subscribe(listener),
     /** Hands a todo to a person, held for five seconds to undo. Anything held before is queued at once. */
     handoff,
+    /** Says a draft was sent, held for five seconds to undo. Sends nothing: it is only what the person said. */
+    sent,
     /** Sends a refused change again, as it was made. */
     resendAside: (id: string): Promise<void> => resolveAside((held) => resend(held, id), true),
     /** Lets a refused change go. */

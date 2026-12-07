@@ -42,6 +42,7 @@ public static class TodoKeyRefusals
     public const string Move = "moving a todo";
     public const string Claim = "claiming a todo";
     public const string Assignee = "setting who has a todo";
+    public const string Sent = "saying a draft was sent";
 
     /// <summary>A route that names no act of its own.</summary>
     public const string Generic = "doing that to a todo";

@@ -1,11 +1,12 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { keep, type ShownTodo } from '../keep';
 import type { ClashField, EditInput } from '../keep/changes';
-import type { ListMember, TodoTicket } from '../keep/types';
+import type { ListMember, TodoComment, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
 import { isDraft } from '../lib/drafts';
 import { givenWords } from '../lib/givenWords';
 import type { MyAgent } from '../lib/myAgent';
+import { useDraftSent } from '../lib/useDraftSent';
 import { useHandOff } from '../lib/useHandOff';
 import { useHatchIt } from '../lib/useHatchIt';
 import { isOverdue } from '../lib/overdue';
@@ -128,7 +129,7 @@ function FocusLink({ list, todo }: { list: string; todo: ShownTodo }) {
 }
 
 /** The comments, oldest first. An agent's draft is its card alone: the card says whose it is. */
-function Talk({ todo, members, ownerName }: { todo: ShownTodo; members: readonly ListMember[]; ownerName?: string }) {
+function Talk({ todo, members, ownerName, onSent }: { todo: ShownTodo; members: readonly ListMember[]; ownerName?: string; onSent?: (comment: TodoComment) => void }) {
   return (
     <section className="peck-todo-talk">
       <p className="peck-label">Talk</p>
@@ -139,7 +140,7 @@ function Talk({ todo, members, ownerName }: { todo: ShownTodo; members: readonly
           {todo.comments.map((comment) =>
             isDraft(comment) ? (
               <li key={comment.id} className="peck-todo-comment peck-todo-comment--draft">
-                <DraftCard todo={todo} comment={comment} members={members} ownerName={ownerName} />
+                <DraftCard todo={todo} comment={comment} members={members} ownerName={ownerName} onSent={onSent} />
               </li>
             ) : (
               <li key={comment.id} className="peck-todo-comment">
@@ -284,6 +285,8 @@ export interface TodoBodyProps {
   onTick: () => void;
   /** The egg unticked on a done todo, or Reopen, from the menu: done or dropped, it is open again. */
   onReopen: () => void;
+  /** Says a draft on the todo was sent. Without it the draft cards have no such button. */
+  onDraftSent?: (comment: TodoComment) => void;
   onBack: () => void;
 }
 
@@ -321,6 +324,7 @@ export function TodoBody({
   onStopWaiting,
   onTick,
   onReopen,
+  onDraftSent,
   onBack,
 }: TodoBodyProps) {
   const tickets = ticketsOf(todo);
@@ -435,7 +439,7 @@ export function TodoBody({
           </FieldRow>
         )}
 
-        <Talk todo={todo} members={members} ownerName={ownerName} />
+        <Talk todo={todo} members={members} ownerName={ownerName} onSent={onDraftSent} />
         <Trail todo={todo} />
       </main>
       <CommentBar comment={comment} agent={agent} noSignal={noSignal} onChange={onCommentChange} onSend={onSend} onAsk={onAsk} />
@@ -477,6 +481,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
   const handOff = useHandOff({ full, todo, ownerName });
+  const draftSent = useDraftSent(todo);
   const hatchIt = useHatchIt({ todo, list });
   const actions = useTodoActions({
     todo,
@@ -516,7 +521,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   if (!todo) return null; // Still loading: ListScreen draws the same way while it waits.
 
-  const offer = closing.offer ?? handOff.offer;
+  const offer = closing.offer ?? handOff.offer ?? draftSent.offer;
 
   return (
     <>
@@ -552,6 +557,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         onStopWaiting={(ticket) => void keep.change({ kind: 'unwait', todo: todo.key, ticket })}
         onTick={() => closing.tick(todo.key)}
         onReopen={() => closing.reopen(todo.key)}
+        onDraftSent={draftSent.mark}
         onBack={() => goBack(listPath(list))}
       />
       {waitOpen && (
@@ -565,7 +571,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         />
       )}
       {splitting && todo.state === 'open' && <SplitSheet todo={todo} list={list} onClose={() => setSplitting(false)} />}
-      <UndoBar onPage what={offer?.what} title={offer?.title ?? null} onUndo={closing.offer ? closing.undo : handOff.undo} />
+      <UndoBar onPage what={offer?.what} title={offer?.title ?? null} onUndo={closing.offer ? closing.undo : handOff.offer ? handOff.undo : draftSent.undo} />
       {handOff.sheet && <HandOffSheet {...handOff.sheet} />}
       {hatchIt.sheet && <HatchItSheet {...hatchIt.sheet} />}
     </>

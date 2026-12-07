@@ -2484,6 +2484,8 @@ public record IssueBulkEditRequest(
 /// comment the board wrote in its own voice, and on one written before the
 /// column existed. See <see cref="EfHatchComment.AuthorKind"/>.
 /// </param>
+/// <param name="SentAt">When a person said this draft was sent. Null on everything else, and on a draft nobody has marked.</param>
+/// <param name="SentBy">Who said so. Null whenever <paramref name="SentAt"/> is.</param>
 public record CommentDto(
     long Id,
     string Author,
@@ -2496,7 +2498,9 @@ public record CommentDto(
     string? DeliveredTo = null,
     string? Level = null,
     bool AnsweredAfter = false,
-    string? AuthorKind = null);
+    string? AuthorKind = null,
+    DateTimeOffset? SentAt = null,
+    string? SentBy = null);
 
 /// <summary>One dream: a line somebody wanted said, leaning toward a project or loose.</summary>
 /// <param name="WovenInto">The keys of the issues that drew on this dream, ordered by project key then issue number. Never null.</param>

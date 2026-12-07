@@ -2446,6 +2446,17 @@ public class EfHatchComment
     public string? AuthorKind { get; set; }
 
     /// <summary>
+    /// When a person said this draft was sent, and <see cref="SentBy"/> who. Null on everything but a <see cref="Draft"/> that was
+    /// marked, and on a draft nobody has marked. Written once: marking again changes neither. Hatch sends nothing - this is only what
+    /// a person said they did.
+    /// </summary>
+    public DateTimeOffset? SentAt { get; set; }
+
+    /// <summary>The person who said this draft was sent. Set with <see cref="SentAt"/>, and never alone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? SentBy { get; set; }
+
+    /// <summary>
     /// The question this answers, on the same issue. Null on everything else.
     /// </summary>
     /// <remarks>
@@ -4056,6 +4067,12 @@ public class EfHatchIssueEvent
     /// <see cref="Commented"/>, beside <see cref="AssigneeChanged"/> and <see cref="InboxChanged"/>, all at one time. No payload.
     /// </summary>
     public const string Drafted = "drafted";
+
+    /// <summary>
+    /// A person said a draft on a todo was sent. Payload <c>{ commentId }</c>, the draft's id. Written once for a draft, however many
+    /// people say it; the todo stays as it was.
+    /// </summary>
+    public const string DraftSent = "draft_sent";
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }

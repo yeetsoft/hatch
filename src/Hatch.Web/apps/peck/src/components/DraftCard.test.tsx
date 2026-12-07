@@ -51,12 +51,32 @@ describe('<DraftCard>', () => {
     expect(markup).not.toContain('steal');
   });
 
-  it('has one button, Copy, whose spoken name says what it copies, and nothing that sends', () => {
+  it('has one button, Copy, whose spoken name says what it copies, and nothing that sends, where nothing can mark it', () => {
     const markup = card('Mary');
 
     expect(markup.match(/<button/g)).toHaveLength(1);
     expect(markup).toContain('<button type="button" class="peck-draft-copy">Copy<span class="peck-sr-only"> draft</span></button>');
     expect(markup).not.toMatch(/<a |mailto:|<form/);
+  });
+
+  it('has "I sent it" beside Copy where the screen can mark a draft, named for a screen reader as Copy is', () => {
+    const markup = renderToStaticMarkup(<DraftCard todo={todo} comment={draft} members={members} ownerName="Mary" onSent={() => {}} />);
+
+    expect(markup.match(/<button/g)).toHaveLength(2);
+    expect(markup).toContain('<button type="button" class="peck-draft-sent">I sent it<span class="peck-sr-only"> (this draft)</span></button>');
+    expect(markup).toContain('Copy<span class="peck-sr-only"> draft</span>');
+    expect(markup).toContain('Draft from your agent · not sent');
+  });
+
+  it('says sent with the day, and loses "I sent it", once it is marked; Copy stays', () => {
+    const sent = { ...draft, sentAt: '2026-12-07T09:30:00Z', sentBy: 'Mary' };
+    const markup = renderToStaticMarkup(<DraftCard todo={todo} comment={sent} members={members} ownerName="Mary" onSent={() => {}} />);
+
+    expect(markup).toMatch(/Draft from your agent · sent \d{1,2} Dec 2026/);
+    expect(markup).not.toContain('not sent');
+    expect(markup).not.toContain('I sent it');
+    expect(markup.match(/<button/g)).toHaveLength(1);
+    expect(markup).toContain('peck-draft-copy');
   });
 
   it('has its status in place before there is anything to say', () => {
