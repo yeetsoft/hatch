@@ -134,9 +134,11 @@ this program acts for them on this list.
 The key must be the caller's own and live. A key that is revoked, somebody else's or owned by nobody
 is refused with `400` and a sentence.
 
-**Letting a key in gives it nothing to read.** It still gets `404` from every list and todo route.
-The member's say-so is only half of it: a key reaches the list only while all four hold, and each
-one stops it with no other change.
+**Letting a key in gives it the todos you give it, and nothing else.** A key reads and comments on
+a todo while the todo is assigned to it and the key reaches the list - and on no other todo in the
+list. It never reads the list itself: `GET /api/lists/{key}` and the list's todos and members still
+answer it `404`, as does every write but a plain comment. The member's say-so is only half of it: a
+key reaches the list only while all four hold, and each one stops it with no other change.
 
 1. the member has not taken it out;
 2. the key is not revoked;
@@ -162,6 +164,15 @@ the member. It does **not** send the todo to the inbox: the agent does not look 
 stays in the rank or the inbox, where it was. A hand-off to an agent that already has the todo writes
 only the note.
 
+**What the key sees of a todo.** `GET /api/todos/mine` is the key's own open todos, across every
+list it reaches, the longest held first, each with its key, title, list, who asked, where it came
+from, due date and `given`. For a todo it has, the key reads `GET /api/issues/{key}`, its comments
+and events, and the files its text links, and adds a plain note with `POST /api/issues/{key}/comments`
+or a `comment` in the queue of changes. A question, an answer and a message on a todo are still
+refused. A todo the key has is in no board read, in no search, plan or changelog, and the loop never
+takes it. The todo is the key's only while both hold: take it back, or lose the reach in any of the four
+ways, and it is `404` to the key on the next request.
+
 **When the key stops reaching, the todo reads as nobody's.** A todo held by a key whose reach has
 ended - any of the four above - reads `assignee: null` and `given: null` on every read, open or done.
 Nothing is written when that happens, so the key holds the todo again if it reaches again, and the
@@ -185,8 +196,9 @@ Each route is listed with its answers in the [API reference](api-reference#lists
 
 A **todo** is one thing to do, on a list. A member adds one, and every member of the list can read it,
 edit it, comment on it and give it to another member. Nobody who is not a member sees it: to an
-admin who is not on the list, and to every key, a todo does not exist, and each route that names its
-key answers `404`, the same as for a key nobody minted.
+admin who is not on the list, and to every key but one, a todo does not exist, and each route that names its
+key answers `404`, the same as for a key nobody minted. The exception is a key a member let in and gave
+the todo to: it reads and comments on that todo while it has it ([Letting a key in](#letting-a-key-in)).
 
 A todo is an issue of its own type, `todo`, so it has a key: the list's key and a number, such as
 `TODO-3`. It is made one way, `POST /api/lists/{key}/todos`:

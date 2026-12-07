@@ -144,6 +144,7 @@ public class ScopeRouteMatrixTests
         ("ListsController.PatchList", ListsAreNoScopes),
         ("ListsController.PutAgent", ListsAreNoScopes),
         ("ListsController.PutMember", ListsAreNoScopes),
+        ("TodosController.GetMine", ListsAreNoScopes),
         ("TodosController.PutTodoInbox", ListsAreNoScopes),
         ("TodosController.PutTodoPlace", ListsAreNoScopes),
         ("TodosController.PutTodoState", ListsAreNoScopes),

@@ -837,6 +837,23 @@ answers `400`, and a list is read through `AllowedLists` whatever the scope
 says, `none` included. Nothing fills `AllowedLists` yet, so no read shows a
 list. A list's key is still taken: `POST /projects` answers `409` for it.
 
+**What a key holds.** A key reads one thing of a list, and only on a route that
+carries `[TakesHeldTodos]`: the todos assigned to it, in lists it still reaches
+(`ListAgents`, below). `ScopeResolutionFilter` fills `RequestScope.HeldTodos`,
+`HeldLists` and `HeldFiles` for a key on such a route, and for nobody else, and
+the filters add one clause to the list branch: `|| HeldTodos.Contains(id)` on an
+issue, a comment, an event and a dependency (by their issue), `HeldLists` on a
+project, so the held todo's own project survives an `Include`, and `HeldFiles`
+on an attachment, the files its description or Specification links. No other
+table, and no list read: `GET /lists`, a list's key, its todos and its members
+carry no marker and stay `404`. The marker is on `GET /issues/{key}`, the
+comments, the comment write and the events, the two file reads,
+`POST /todos/changes` and `GET /todos/mine`, and a test
+(`ScopeListMatrixTests`) holds it to exactly those. A route without the marker
+leaves all three sets empty, which is what keeps a key's todo out of the board,
+the search, the plan, the changelog and every answer the loop gives:
+`ListDispatchTests` runs the dispatcher again with the set filled.
+
 **The one exception.** `TrunkBuilds`, `PlaybookFiles`, `DependencyFiles` and
 `ChangelogFiles` are keyed on a repository, and an `Unbounded` caller reads all
 of them, a repository no project binds included. So such a caller would also
@@ -852,6 +869,9 @@ read these four for a repository only a list binds. No route can bind one:
   a dream with no project, an unlinked attachment and a message about no project
   stay visible to everyone. `GooseSightings` and `GooseFindings` with no project
   are the reverse: only an unbounded caller reads them.
+- Beside a list, by what a key holds (above): `Projects` by `HeldLists`, `Issues`,
+  `Comments`, `IssueEvents` and `Dependencies` by `HeldTodos`, `Attachments` by
+  `HeldFiles`. Filled for a key on the routes marked `[TakesHeldTodos]` only.
 - Through an issue: `Comments`, `IssueEvents`, `WorkLog`, `MergeChecks`,
   `BuildChecks`, `Landings`, `Verdicts`, `Contributions`, `RunnerOmissions`,
   `IssueBreakdowns`, `RunnerFailureIssues`, `Dependencies` (by `IssueId`),
@@ -898,6 +918,11 @@ every project to answer correctly and returns no content:
 6. Whether a project key is taken, in `ProjectsController.KeyTakenAsync`: a key
    is unique across the house, so a hidden project's key is taken too. It
    returns one bool, no row.
+7. The todos a key holds, in `ListAgents.HeldByAsync`: the read that decides
+   which todos the filters show a key, so it cannot be filtered by the answer
+   it is finding. It is keyed on the calling key's own id and on the lists its
+   agent rows still reach, and what it returns is ids: the key's todos, their
+   lists and the files they link.
 
 **What each opt-out does about lists.** A list is a project of its own kind
 (see [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md)), and an opt-out reads past the very
@@ -923,7 +948,8 @@ say so:
   (a list's todo holds a rank in its column, so a rank placed without it could
   collide), the two key-taken checks (a list's key is taken for a board too),
   the caller's own list ids, the keys let into lists (`ListAgents`: a key's id
-  and name, to a caller who holds the list or the key), the scope and member rows read once per tree, the
+  and name, to a caller who holds the list or the key), the todos a key holds (`ListAgents.HeldByAsync`: ids only,
+  the key's own todos in lists it reaches), the scope and member rows read once per tree, the
   trunk-build, playbook-file and dependency-file puts (an id only), and the two
   on the Statuses page. Deleting a column counts a list's issues so a column
   that holds one answers `409` with the count and no key, never a foreign-key
@@ -947,8 +973,9 @@ handing it to another person, taking the member off the list or deleting the
 row each end the reach with no other write. It reads the rows past the filters
 and returns a key's id and name to a caller who holds the list or the key.
 Reaching a list is not reading it: `ListMemberships` still answers nothing for
-a key, so a key let in still meets a `404` on every list route until a later
-change puts `ListsReachedByAsync` there.
+a key, so a key let in still meets a `404` on every list route. It reads the todos
+assigned to it and nothing else of the list, through `ListAgents.HeldByAsync` on
+the routes that carry `[TakesHeldTodos]` (**What a key holds**, above).
 
 The predicate is asked in two shapes over one function (`ListAgents.Reaching`,
 which holds the four conditions): the instance, for the routes that hold a
@@ -1433,7 +1460,9 @@ event. `POST /api/issues` and the bulk edit refuse `type: "todo"` with a sentenc
 id is no project to file on. A todo answers only the issue routes that carry `TakesLists`
 (read, patch, delete, the thread, the assignee write, an attachment upload and the reads that
 serve a file or an image), for a member of its list and nobody else: to every other caller, an
-admin and every key included, it is a key nobody minted. Every other issue route - the move,
+admin included, it is a key nobody minted. A key is the one other reader, and only of a todo
+assigned to it in a list it reaches: the reads, the comments and the events, through the routes
+that also carry `[TakesHeldTodos]`. Every other issue route - the move,
 the bulk edit, the claim, pre-approval, the playbook, questions, dependencies, human work -
 does not carry the attribute, so a todo's key is `404` there. A patch to a todo may name `title`,
 `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket` and nothing else: `type`, `parentKey`, `projectId`,

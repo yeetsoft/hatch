@@ -1,3 +1,4 @@
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Settings;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -39,6 +40,18 @@ public sealed class ScopeResolutionFilter : IAsyncActionFilter
                 scope.AllowedLists = await services.GetRequiredService<ListMemberships>().IdsAsync(ct);
                 // Cached by the settings service, so asking once per request costs nothing.
                 scope.PeckOn = (await services.GetRequiredService<ISiteSettingsService>().GetAsync(ct)).PeckEnabled;
+            }
+
+            // A route that reads the todos a key holds fills them for a key, after the rest. A person gets none.
+            if (context.ActionDescriptor.EndpointMetadata.OfType<TakesHeldTodosAttribute>().Any()
+                && await services.GetRequiredService<IActorDirectory>().MeAsync(ct) is { Kind: ActorKind.Key } key)
+            {
+                var scope = services.GetRequiredService<RequestScope>();
+                var held = await ListAgents.HeldByAsync(
+                    services.GetRequiredService<HatchContext>(), services.GetRequiredService<IActorDirectory>(), key.Id, ct);
+                scope.HeldTodos = held.Todos;
+                scope.HeldLists = held.Lists;
+                scope.HeldFiles = held.Files;
             }
         }
 
