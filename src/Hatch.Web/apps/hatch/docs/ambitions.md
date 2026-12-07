@@ -83,8 +83,8 @@ What follows is the whole of how an ambition works, one part at a time: its capa
 
 A capability is one thing an ambition says has to be true, written as a
 statement and a line saying how anyone would tell. An ambition holds an
-ordered list of them. Each is a row of its own, not text in the description, so
-it can be counted and, later, judged.
+ordered list of them. Each is a row of its own, not text in the description or the
+Specification, so it can be counted and, later, judged.
 
 Only an ambition takes capabilities. Any other type refuses with a sentence
 naming it. Both lines are one line each, up to 300 characters, and neither may

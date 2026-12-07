@@ -309,8 +309,8 @@ a project's trunk cannot flag a row.
 ### Rows that shape ambitions
 
 A row can be flagged as shaping an ambition. It is for the session that is
-asked to turn a draft ambition into a title, a Specification and a table of
-capabilities. A row is a check, answers questions, works out changes or shapes
+asked to turn a draft ambition into a title, a Specification and capabilities,
+each added as a row and never listed in the Specification. A row is a check, answers questions, works out changes or shapes
 an ambition - never more than one - and a save that sets two is refused with
 those words. The flag is set beside the other three, on the Playbooks page, and
 a person sets it; the seeded row is the only one that carries it by default. A
