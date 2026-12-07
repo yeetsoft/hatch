@@ -16,6 +16,7 @@ import { useClosing } from '../lib/useClosing';
 import { useHandOff } from '../lib/useHandOff';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
+import { useOwed } from '../lib/useOwed';
 import { useSecond } from '../lib/useSecond';
 import { useStretch } from '../lib/useStretch';
 import { goBack, replace } from '../lib/useRoute';
@@ -449,6 +450,9 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   // The clock. Paused is this screen's own state, and counts only for the todo it was set on, so Next to another todo is never paused.
   // It also ends the moment a stretch runs on the todo again: Resume leaves it set until the stretch is read back, so the card never blinks out.
   const open = useStretch();
+  // A stretch owed an answer blocks the next one opening, until the sheet (mounted in `App`) is answered.
+  const owedList = useOwed();
+  const owedBlocks = owedList === undefined || owedList.length > 0;
   const [paused, setPaused] = useState<{ todo: string; banked: number } | null>(null);
   const shownList = state.kind === 'found' ? state.list : undefined;
   const mine = todo ? stretchOn(open, shownList, todo.key) : undefined;
@@ -464,10 +468,11 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
 
   // Focus open on an open todo starts a stretch of time; on a todo that is not open it ends the one on it, at the time it closed. A todo
   // this phone does not hold, or the phone holding another person's lists, throws: no clock is drawn and the screen still works.
+  // Nothing opens while a stretch is owed an answer; the effect runs again once it empties.
   useEffect(() => {
     if (!todo) return;
     if (todo.state === 'open') {
-      if (!latest.current.paused) void keep.openStretch(list, todo.key, 0).catch(() => {});
+      if (!latest.current.paused && !owedBlocks) void keep.openStretch(list, todo.key, 0).catch(() => {});
       return;
     }
     void (async () => {
@@ -477,7 +482,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     })().catch(() => {});
     // Only the key and state matter: `todo` is a fresh object, and the rest is read through `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, todo?.key, todo?.state]);
+  }, [list, todo?.key, todo?.state, owedBlocks]);
 
   /** Ends the stretch where focus is left or moved on from. Leaving the app does not: only the ways out do. */
   const endStretch = () => void keep.endStretch().catch(() => {});
@@ -552,6 +557,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
           const body = note.trim();
           if (!body) return;
           void keep.change({ kind: 'comment', todo: todo.key, body });
+          void keep.touchStretch().catch(() => {});
           setNote('');
         }}
         onClose={() => {

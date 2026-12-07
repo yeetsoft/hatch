@@ -31,6 +31,19 @@ public class PeckClockTests(ITestOutputHelper output)
 
     private const string ClockTime = ".peck-focus-clock-time";
 
+    /// <summary>HA-3040's own constant: a stretch past this asks before it is kept.</summary>
+    private const int LongSeconds = 2 * 60 * 60;
+
+    private const string SheetTitle = "dialog.peck-sheet[open] h2:text-is(\"That ran a while\")";
+
+    private const string EndedEarlierButton = "dialog.peck-sheet[open] button:text-is(\"It ended earlier\")";
+
+    private const string RangeInput = "dialog.peck-sheet[open] input[type=range]";
+
+    private const string ConfirmButton = "dialog.peck-sheet[open] .peck-owed-range button";
+
+    private const string ChosenText = "dialog.peck-sheet[open] .peck-owed-chosen";
+
     private static readonly string[] Titles = ["Draft the scope note", "Water the herbs"];
 
     /// <summary>Runs in the page: the list, and two todos placed in order with the line under the second.</summary>
@@ -279,6 +292,94 @@ public class PeckClockTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Today);
             Assert.Equal("/peck/", new Uri(page.Url).AbsolutePath);
             Assert.False(await page.Locator(ClockTime).IsVisibleAsync(), "a clock was still running after Close");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// HA-3040's acceptance, at 390px: a stretch past two hours does not queue its time on Done, but asks in a
+    /// sheet instead; nothing is sent until it is answered; a reload with it unanswered finds the sheet again;
+    /// answering It ended earlier with the range counts up to the time chosen; and once answered, the next
+    /// todo's clock starts.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheLongStretchSheet_AsksBeforeTheTimeIsKept_AndWaitsThroughAReload_AtPhoneWidth()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var (harness, deadline, keys) = await StartAsync("PeckLongStretch");
+        try
+        {
+            var page = harness.Page!;
+            await deadline.BoundAsync("installing the clock", () => page.Clock.InstallAsync());
+
+            var sent = new List<string>();
+            await deadline.BoundAsync("watching what is sent", () => page.Context.RouteAsync("**/api/todos/changes", async route =>
+            {
+                lock (sent) sent.Add(route.Request.PostData ?? "");
+                await route.ContinueAsync();
+            }));
+
+            await harness.ClickAsync(deadline, "a.peck-focus-button");
+            await harness.WaitForVisibleAsync(deadline, ClockTime);
+            Assert.Equal(Titles[0], await page.Locator(FocusTitle).TextContentAsync());
+
+            // Past two hours.
+            await WindOnAsync(harness, deadline, LongSeconds + 10);
+
+            await deadline.BoundAsync("pressing Done", () => page.GetByRole(AriaRole.Button, new() { Name = "Done", Exact = true }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, SheetTitle);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-long-stretch-1-sheet")}");
+
+            lock (sent) Assert.DoesNotContain(sent, body => body.Contains("\"kind\":\"time\""));
+
+            // Unanswered through a reload: the sheet shows again.
+            await deadline.BoundAsync("reloading with the sheet unanswered", () => page.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, SheetTitle);
+            lock (sent) Assert.DoesNotContain(sent, body => body.Contains("\"kind\":\"time\""));
+
+            // It ended earlier: a range from the start to the end, moved five minutes in.
+            await harness.ClickAsync(deadline, EndedEarlierButton);
+            await harness.WaitForVisibleAsync(deadline, RangeInput);
+            await deadline.BoundAsync(
+                "moving the range to five minutes in",
+                // React tracks the native value setter, so a plain `el.value =` is not seen as a change: set it through the setter it wraps.
+                () => page.Locator(RangeInput).EvaluateAsync(
+                    """
+                    (el) => {
+                      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                      setter.call(el, String(Number(el.min) + 5 * 60_000));
+                      el.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    """));
+            await harness.WaitForVisibleAsync(deadline, ChosenText);
+            var chosen = await page.Locator(ChosenText).TextContentAsync();
+            output.WriteLine($"chosen: {chosen}");
+            Assert.Contains("5 min", chosen);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-long-stretch-2-range")}");
+
+            await harness.ClickAsync(deadline, ConfirmButton);
+            await harness.WaitForHiddenAsync(deadline, SheetTitle);
+
+            // The queue carries exactly what was chosen: the whole stretch, trimmed to the five minutes picked.
+            // What Hatch itself keeps of it is `TimeTodoChange`'s own to prove: moving the page's clock here
+            // runs it far ahead of the real server's, which cuts a stretch this long down to next to nothing.
+            lock (sent) Assert.Contains(sent, body => body.Contains("\"kind\":\"time\"") && body.Contains($"\"ranSeconds\":{LongSeconds + 10}") && body.Contains("\"countedSeconds\":300"));
+
+            // The next todo's clock starts now the sheet is answered.
+            await harness.WaitForVisibleAsync(deadline, ClockTime);
+            Assert.Equal(Titles[1], await page.Locator(FocusTitle).TextContentAsync());
+            Assert.True(Seconds(await ReadClockAsync(harness, deadline)) < 10, "the next todo did not start a clock of its own");
 
             harness.AssertNoPageErrors();
         }
