@@ -1411,6 +1411,173 @@ public sealed class IssueCommandsTests
         Assert.Equal("commented on AER-12 as hatch", h.Said);
     }
 
+    [Fact]
+    public async Task A_draft_sends_the_draft_kind_and_says_it_went_back_to_its_person()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", "/api/issues/LLL-1/comments",
+            new CommentDto(7, "mary-agent", "watered them", "draft", null, null, DateTimeOffset.UnixEpoch));
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).CommentAsync(["LLL-1", "watered them", "--draft"], default));
+
+        var sent = h.Wire.To("POST", "/api/issues/LLL-1/comments").Single().Read<CommentCreateRequest>();
+        Assert.Equal("watered them", sent.Body);
+        Assert.Equal("draft", sent.Kind);
+        Assert.Equal("commented on LLL-1 as mary-agent - it went back to its person", h.Said);
+    }
+
+    [Fact]
+    public async Task Draft_may_come_before_the_body_too()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", "/api/issues/LLL-1/comments",
+            new CommentDto(7, "mary-agent", "watered them", "draft", null, null, DateTimeOffset.UnixEpoch));
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).CommentAsync(["--draft", "LLL-1", "watered them"], default));
+
+        Assert.Equal("draft", h.Wire.To("POST", "/api/issues/LLL-1/comments").Single().Read<CommentCreateRequest>().Kind);
+    }
+
+    [Fact]
+    public async Task A_dash_body_is_read_from_standard_input_with_or_without_draft()
+    {
+        using var h = new CliHarness(replies: ["the body", "over two lines"]);
+        h.Wire.Json("POST", "/api/issues/AER-12/comments",
+            new CommentDto(7, "hatch", "the body\nover two lines", "", null, null, DateTimeOffset.UnixEpoch));
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).CommentAsync(["AER-12", "-"], default));
+
+        Assert.Equal("the body\nover two lines", h.Wire.To("POST", "/api/issues/AER-12/comments").Single().Read<CommentCreateRequest>().Body);
+    }
+
+    [Fact]
+    public async Task A_draft_the_server_refuses_prints_its_own_sentence()
+    {
+        using var h = new CliHarness();
+        h.Wire.Reply("POST", "/api/issues/AER-12/comments", HttpStatusCode.BadRequest,
+            "a draft is an answer to a todo - a board issue takes a plain comment");
+
+        var refused = await Assert.ThrowsAsync<HatchException>(
+            () => new IssueCommands(h.Cli).CommentAsync(["AER-12", "watered them", "--draft"], default));
+
+        Assert.Contains("a draft is an answer to a todo - a board issue takes a plain comment", refused.Message);
+    }
+
+    // ---- show, on a todo ----
+
+    private static IssueDto ATodo(
+        string key = "LLL-1", string state = "open", AskedByDto? askedBy = null, SourceDto? source = null,
+        string? dueAt = null, AssigneeDto? assignee = null, GivenDto? given = null, string description = "") =>
+        Fixtures.Issue(key, type: "todo", title: "Water the plants", description: description) with
+        {
+            State = state,
+            AskedBy = askedBy,
+            Source = source,
+            DueAt = dueAt,
+            Assignee = assignee,
+            Given = given,
+        };
+
+    [Fact]
+    public async Task Show_on_an_open_todo_prints_only_the_fields_a_todo_has()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(DateTimeOffset.UnixEpoch.AddHours(6)));
+        h.Wire.Json("GET", "/api/issues/LLL-1", ATodo(
+            askedBy: new AskedByDto("Joe", Guid.NewGuid()),
+            source: new SourceDto("meeting", null, null, "the staff meeting"),
+            dueAt: "2026-12-10",
+            assignee: new AssigneeDto("key", Guid.NewGuid(), "mary-agent"),
+            given: new GivenDto(new AssigneeDto("person", Guid.NewGuid(), "Mary"), DateTimeOffset.UnixEpoch.AddHours(3), null),
+            description: "Use the green can."));
+        h.Wire.Json("GET", "/api/issues/LLL-1/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["LLL-1"], default));
+
+        Assert.Equal(
+            """
+            LLL-1  [todo]  Water the plants
+            state:    open
+            asked by: Joe
+            source:   meeting (the staff meeting)
+            due:      2026-12-10
+            has it:   mary-agent
+            given:    Mary, 3h ago
+
+            notes:
+            Use the green can.
+
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task Show_on_a_done_todo_shows_its_state_and_leaves_out_what_it_has_none_of()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/LLL-1", ATodo(state: "done"));
+        h.Wire.Json("GET", "/api/issues/LLL-1/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["LLL-1"], default));
+
+        Assert.Equal(
+            """
+            LLL-1  [todo]  Water the plants
+            state:    done
+            has it:   nobody
+
+            notes:
+            (none)
+
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task Show_on_a_todo_prints_its_comments_with_a_draft_marked()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/LLL-1", ATodo());
+        h.Wire.Json("GET", "/api/issues/LLL-1/comments", new[]
+        {
+            new CommentDto(1, "mary-agent", "watered them", "draft", null, null, DateTimeOffset.UnixEpoch),
+        });
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["LLL-1"], default));
+
+        Assert.Contains("mary-agent (draft):", h.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Show_brief_on_a_todo_stops_before_the_notes_and_asks_for_no_comments()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/LLL-1", ATodo());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["LLL-1", "--brief"], default));
+
+        Assert.Equal(
+            """
+            LLL-1  [todo]  Water the plants
+            state:    open
+            has it:   nobody
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+        Assert.Empty(h.Wire.To("GET", "/api/issues/LLL-1/comments"));
+    }
+
+    [Fact]
+    public async Task Show_on_a_todo_does_not_fail_when_the_server_refuses_the_comments_and_prints_what_it_could_read()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/LLL-1", ATodo());
+        h.Wire.Reply("GET", "/api/issues/LLL-1/comments", HttpStatusCode.Forbidden, "no");
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["LLL-1"], default));
+
+        Assert.Contains("LLL-1  [todo]  Water the plants", h.Said, StringComparison.Ordinal);
+        Assert.Contains("its comments could not be read", h.Complained, StringComparison.Ordinal);
+    }
+
     // ---- pr ----
 
     /// <summary>
