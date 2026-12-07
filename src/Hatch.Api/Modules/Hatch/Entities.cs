@@ -659,8 +659,8 @@ public class EfHatchListTodayLine
 
 /// <summary>
 /// A stretch of a person's time against a todo: when it started, how many seconds the clock ran and how many of those counted. Kept by
-/// the <c>time</c> change of the queue (<see cref="TodoChangeKinds.TimeTodoChange"/>) and read by <c>GET /issues/{key}/time</c> and the
-/// whole-list read.
+/// the <c>time</c> change of the queue (<see cref="TodoChangeKinds.TimeTodoChange"/>) and read by <c>GET /issues/{key}/time</c>, the
+/// whole-list read and a list's report (<see cref="ListReport"/>).
 /// </summary>
 /// <remarks>
 /// Not an issue event: a stretch writes no event and does not touch the todo's <see cref="EfHatchIssue.UpdatedAt"/>, so nothing built for

@@ -646,6 +646,10 @@ sheet or picker shuts.
 - **Needs a ticket.** **Yes** or **No**; a tap flips it, and it is saved as it is
   tapped, with no signal too. It is the source of a row's `# ticket` chip. It is
   only a mark: setting it files no ticket in Hatch.
+- **Client's report.** **Included** or **Left out**: whether the todo is marked
+  to be kept from the client's report. A tap flips it where it stands, and it is
+  saved as it is tapped, with no signal too. A todo that is left out stays in
+  the list for everybody in it, and its row looks like any other.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
   a todo nobody has. Tap it for the list's people, and **Nobody**. While your
   own agent has the todo it reads **Your agent**, with **Take it back** beside
@@ -1157,6 +1161,9 @@ start to its end to say when, starting at the last note, pause or split on it. N
 clock ran, and none of it is typed in by hand. The next todo's clock does not start, and the sheet comes back at every launch of
 Peck, until it is answered.
 
+A [list's report](lists-and-todos#the-report) adds up this time for any dates, everybody's together. It takes the time that counted,
+from each stretch's start, and only the part that falls inside the dates asked for. Nothing built for the board counts it.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with
@@ -1257,7 +1264,8 @@ version of Peck waits.
   Hatch did not say who) and shows both values on cards: yours, with when you
   made it, and theirs, with who and when. A change that clashed on several
   fields is asked once for each. A value with nothing in it reads "empty", a due
-  date reads like `5 Dec 2026`, and a long value scrolls inside its card.
+  date reads like `5 Dec 2026`, the client's report reads "Included" or "Left
+  out", and a long value scrolls inside its card.
 
   Tap the card to keep. The sheet then says "Kept yours." or "Kept theirs." with
   **Undo**, and for five seconds nothing has been queued: Undo, or closing the
@@ -1398,7 +1406,8 @@ Peck arrives. Sending the queue is covered below.
 
 The changes are the ones [Hatch takes as a
 queue](api-reference#a-queue-of-changes): a new todo; a new title, notes,
-specification, due date, asker or source; done, dropped and open again; a
+specification, due date, asker or source; whether it needs a ticket, and
+whether it is left out of the client's report; done, dropped and open again; a
 comment; a place in the rank; a move of your today line; filing a ticket
 from a todo; making a todo wait on a ticket, and stopping; giving a todo to somebody, or to nobody; and handing a todo to
 somebody with a note. Peck keeps them in the same database as the lists, in the order

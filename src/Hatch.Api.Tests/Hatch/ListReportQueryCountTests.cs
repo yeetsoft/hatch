@@ -10,7 +10,7 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// HA-3086: <c>GET /lists/{key}/report</c> sends a fixed number of queries, whatever the list holds. Counted on a
-/// real Postgres, because the in-memory provider fires no command events - and run there, so the two reads are
+/// real Postgres, because the in-memory provider fires no command events - and run there, so the reads are
 /// known to translate and to keep to the caller's lists. Skipped without <c>HATCH_TEST_DATABASE_URL</c>;
 /// <c>make test-api-db</c> sets it.
 /// </summary>
@@ -33,6 +33,10 @@ public class ListReportQueryCountTests
                 var todo = Assert.IsType<IssueDto>(Assert.IsType<CreatedResult>((await mary.Lists.AddTodo(
                     list, new TodoCreateRequest($"Todo {list} {i}", null, null, null, new AskedByRequest($"Asker {i}", null)), default)).Result).Value);
                 if (i % 2 == 0) await mary.Todos.PutTodoState(todo.Key, new TodoStateRequest(TodoStates.Done), default);
+
+                // One stretch that runs into the period from before it, and one that ends before it starts.
+                await w.KeepTimeAsync(todo.Key, w.Mary, TodoTestClock.Now.AddDays(-1).AddSeconds(-30), 600, 90);
+                await w.KeepTimeAsync(todo.Key, w.Joe, TodoTestClock.Now.AddDays(-3), 600, 600);
             }
         }
 
@@ -56,6 +60,8 @@ public class ListReportQueryCountTests
 
         Assert.Equal(expected, report.Totals.CameIn);
         Assert.Equal((expected + 1) / 2, report.Totals.Done);
+        Assert.Equal(expected * 60, report.Time.CountedSeconds);
+        Assert.Equal(expected, report.Time.Todos.Count);
         return counter.Count;
     }
 

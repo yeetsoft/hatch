@@ -1981,9 +1981,9 @@ public record AskedByDto(string Name, Guid? PersonId);
 public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHeardAt, int Count);
 
 /// <summary>
-/// What came in and what went out of one list over a period. A todo comes in when it is made, and goes out
-/// once, if it is closed at the period's end. Counts go by when a thing happened; titles and names are as
-/// they stand now.
+/// What came in and what went out of one list over a period, and the time its todos had in it. A todo comes in
+/// when it is made, and goes out once, if it is closed at the period's end. Counts go by when a thing happened;
+/// titles and names are as they stand now.
 /// </summary>
 /// <param name="From">The first instant of the period, in UTC and cut to the second.</param>
 /// <param name="To">The first instant past the period, likewise.</param>
@@ -1995,6 +1995,7 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 /// <param name="Sources">Where the todos that came in were asked from.</param>
 /// <param name="WentOut">Every todo that went out, oldest exit first.</param>
 /// <param name="OldestOpen">The five todos still open at the end that were made longest ago.</param>
+/// <param name="Time">The time everybody kept on the list's todos inside the period.</param>
 public record ListReportDto(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -2005,7 +2006,8 @@ public record ListReportDto(
     IReadOnlyList<ListReportAskerDto> AskedBy,
     ListReportSourcesDto Sources,
     IReadOnlyList<ListReportExitDto> WentOut,
-    IReadOnlyList<ListReportOpenDto> OldestOpen);
+    IReadOnlyList<ListReportOpenDto> OldestOpen,
+    ListReportTimeDto Time);
 
 /// <summary>A report's counts over its whole period.</summary>
 /// <param name="CameIn">Todos made in the period.</param>
@@ -2033,6 +2035,16 @@ public record ListReportExitDto(string Key, string Title, AskedByDto? AskedBy, s
 
 /// <summary>A todo still open at the end of a report's period.</summary>
 public record ListReportOpenDto(string Key, string Title, AskedByDto? AskedBy, DateTimeOffset MadeAt);
+
+/// <summary>The time a list's todos had inside a report's period, in whole seconds that counted.</summary>
+/// <param name="CountedSeconds">Everybody's time added up: two people on one todo both count.</param>
+/// <param name="People">One row for each person who kept time in the period, the most first, then by name.</param>
+/// <param name="Todos">One row for each todo that had time in the period, the most first, then by number.</param>
+public record ListReportTimeDto(
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> People, IReadOnlyList<ListReportTimeTodoDto> Todos);
+
+/// <summary>The time one todo had inside a report's period, everybody's together.</summary>
+public record ListReportTimeTodoDto(string Key, string Title, AskedByDto? AskedBy, long CountedSeconds);
 
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
 public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);

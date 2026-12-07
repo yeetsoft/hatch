@@ -61,6 +61,9 @@ function wordsFor(event: TodoEvent, zone?: string): string {
     case 'needs_ticket_changed':
       return payload.to === true ? `${actor} marked it as needing a ticket` : `${actor} cleared the ticket mark`;
 
+    case 'left_out_of_report_changed':
+      return payload.to === true ? `${actor} left it out of the client's report` : `${actor} put it back in the client's report`;
+
     case 'assignee_changed': {
       const to = nameOf(payload.to);
       if (to) return `${actor} gave it to ${to}`;

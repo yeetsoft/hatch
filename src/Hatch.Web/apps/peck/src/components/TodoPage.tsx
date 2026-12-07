@@ -33,6 +33,7 @@ import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AgentMark } from './AgentMark';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
+import { ClientReportField } from './ClientReportField';
 import { HandOffSheet } from './HandOffSheet';
 import { HatchItSheet } from './HatchItSheet';
 import { DraftCard } from './DraftCard';
@@ -387,6 +388,9 @@ export function TodoBody({
         </FieldRow>
         <FieldRow label="Needs a ticket" {...row}>
           <NeedsTicketField needsTicket={todo.needsTicket === true} onSave={(to) => onEdit({ needsTicket: { to } })} />
+        </FieldRow>
+        <FieldRow label="Client's report" field="leftOutOfReport" {...row}>
+          <ClientReportField leftOut={todo.leftOutOfReport === true} onSave={(to) => onEdit({ leftOutOfReport: { to } })} />
         </FieldRow>
         <FieldRow label="Who does it" field="assignee" {...row}>
           <WhoDoesItField assignee={todo.assignee} members={members} ownerName={ownerName} onSave={onAssign} />

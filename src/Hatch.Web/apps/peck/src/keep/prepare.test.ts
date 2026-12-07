@@ -31,3 +31,26 @@ describe('a hand-off as it is kept', () => {
     expect(() => prepare(toTheo('AAA-404'), shownWith())).toThrow('The phone holds no todo AAA-404.');
   });
 });
+
+describe('leaving a todo out of the client’s report, as it is kept', () => {
+  const leave = (todoKey: string) => ({ kind: 'edit', todo: todoKey, fields: { leftOutOfReport: { to: true } } }) as const;
+  const fields = (change: ReturnType<typeof prepare>) => (change.kind === 'edit' ? change.fields : null);
+
+  it('says what the todo held when the person last saw it', () => {
+    for (const was of [false, true]) {
+      const seen: ShownTodo = { ...todo('AAA-3', 'Third'), leftOutOfReport: was };
+
+      expect(fields(prepare(leave('AAA-3'), shownWith(seen)))).toEqual({ leftOutOfReport: { was, to: true } });
+    }
+  });
+
+  it('says nothing of it for a copy kept before the flag was sent, which showed nothing to hold against', () => {
+    expect(fields(prepare(leave('AAA-1'), shownWith()))?.leftOutOfReport).toStrictEqual({ to: true });
+  });
+
+  it('says nothing of it for a todo made on this phone, which Hatch has never held', () => {
+    const made: ShownTodo = { ...todo('made-1', 'New'), leftOutOfReport: false, madeHere: true };
+
+    expect(fields(prepare(leave('made-1'), shownWith(made)))?.leftOutOfReport).toStrictEqual({ to: true });
+  });
+});

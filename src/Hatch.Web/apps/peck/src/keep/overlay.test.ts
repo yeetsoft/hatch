@@ -170,6 +170,21 @@ describe('an edit', () => {
     expect(off.open[1]).toMatchObject({ needsTicket: false });
   });
 
+  it('lays the flag that leaves it out of the client’s report over the todo at once, on and off', () => {
+    const on = laid({ kind: 'edit', todo: 'AAA-1', fields: { leftOutOfReport: { was: false, to: true } } });
+    expect(on.open[1]).toMatchObject({ leftOutOfReport: true });
+
+    const off = laid(
+      { kind: 'edit', todo: 'AAA-1', fields: { leftOutOfReport: { was: false, to: true } } },
+      { kind: 'edit', todo: 'AAA-1', fields: { leftOutOfReport: { was: true, to: false } } },
+    );
+    expect(off.open[1]).toMatchObject({ leftOutOfReport: false });
+  });
+
+  it('lays a todo made here as one the client’s report names', () => {
+    expect(laid({ kind: 'make', list: 'AAA', fields: { title: 'New' } }).open.at(-1)).toMatchObject({ leftOutOfReport: false });
+  });
+
   it('lays a todo made here with the flag it was made with, false where it had none', () => {
     const marked = laid({ kind: 'make', list: 'AAA', fields: { title: 'New', needsTicket: true } });
     const plain = laid({ kind: 'make', list: 'AAA', fields: { title: 'New' } });
