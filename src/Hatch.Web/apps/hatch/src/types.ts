@@ -190,6 +190,8 @@ export interface ProjectMember {
   role: string;
   /** On a list: the name of the key the member let in as their agent, or null. Boards never carry one. */
   agent?: string | null;
+  /** The id of that key, on your own row alone; every other row says null. It is the id a hand-off names. */
+  agentId?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */

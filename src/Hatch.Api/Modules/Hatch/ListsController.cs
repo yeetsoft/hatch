@@ -105,7 +105,7 @@ public class ListsController(
         await db.SaveChangesAsync(ct);
         logger.LogInformation("List {ListKey} handed to {PersonId} by {Actor}", held.List.Key, personId, await caller.ActorNameAsync(ct));
 
-        return await ToSummaryAsync(held.List.Key, held.List.Name, held.List.CreatedAt, held.Rows.Select(r => (r.PersonId, r.Role)), await agents.AgentsOfAsync(held.List.Id, ct), ct);
+        return await ToSummaryAsync(held.List.Key, held.List.Name, held.List.CreatedAt, held.Rows.Select(r => (r.PersonId, r.Role)), await agents.AgentsOfAsync(held.List.Id, ct), await actors.MeAsync(ct), ct);
     }
 
     /// <summary>
@@ -893,7 +893,7 @@ public class ListsController(
     private async Task<List<ProjectMemberDto>> LiveMembersAsync(int listId, CancellationToken ct)
     {
         var rows = await db.ProjectMembers.AsNoTracking().Where(m => m.ProjectId == listId).ToListAsync(ct);
-        return await LiveMembersAsync(rows, await agents.AgentsOfAsync(listId, ct), ct);
+        return await LiveMembersAsync(rows, await agents.AgentsOfAsync(listId, ct), await actors.MeAsync(ct), ct);
     }
 
     /// <summary>
@@ -901,13 +901,13 @@ public class ListsController(
     /// nowhere else, so no answer names a person who does not exist.
     /// </summary>
     private async Task<List<ProjectMemberDto>> LiveMembersAsync(
-        IReadOnlyList<EfHatchProjectMember> rows, IReadOnlyDictionary<Guid, ListAgent> agentOf, CancellationToken ct)
+        IReadOnlyList<EfHatchProjectMember> rows, IReadOnlyDictionary<Guid, ListAgent> agentOf, Actor? me, CancellationToken ct)
     {
         var members = new List<ProjectMemberDto>(rows.Count);
         foreach (var row in rows)
         {
             if (await actors.ResolveAsync(ActorKind.Person, row.PersonId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(row.PersonId, person.Name, row.Role, agentOf.GetValueOrDefault(row.PersonId)?.Name));
+            members.Add(ListFullRead.MemberOf(row.PersonId, person.Name, row.Role, agentOf.GetValueOrDefault(row.PersonId), me));
         }
 
         return members;
@@ -960,11 +960,12 @@ public class ListsController(
             .ToDictionary(g => g.Key, g => g.ToList());
 
         var agentsByList = await agents.AgentsOfAsync(ids, ct);
+        var me = await actors.MeAsync(ct);
         var summaries = new List<ListSummaryDto>(lists.Count);
         foreach (var list in lists)
         {
             var held = rows.GetValueOrDefault(list.Id, []).Select(r => (r.PersonId, r.Role));
-            summaries.Add(await ToSummaryAsync(list.Key, list.Name, list.CreatedAt, held, agentsByList.GetValueOrDefault(list.Id) ?? None, ct));
+            summaries.Add(await ToSummaryAsync(list.Key, list.Name, list.CreatedAt, held, agentsByList.GetValueOrDefault(list.Id) ?? None, me, ct));
         }
 
         return summaries;
@@ -976,13 +977,13 @@ public class ListsController(
     /// </summary>
     private async Task<ListSummaryDto> ToSummaryAsync(
         string key, string name, DateTimeOffset createdAt, IEnumerable<(Guid PersonId, string Role)> held,
-        IReadOnlyDictionary<Guid, ListAgent> agentOf, CancellationToken ct)
+        IReadOnlyDictionary<Guid, ListAgent> agentOf, Actor? me, CancellationToken ct)
     {
         var members = new List<ProjectMemberDto>();
         foreach (var (personId, role) in held)
         {
             if (await actors.ResolveAsync(ActorKind.Person, personId, ct) is not { } person) continue;
-            members.Add(new ProjectMemberDto(personId, person.Name, role, agentOf.GetValueOrDefault(personId)?.Name));
+            members.Add(ListFullRead.MemberOf(personId, person.Name, role, agentOf.GetValueOrDefault(personId), me));
         }
 
         return new ListSummaryDto(key, name, createdAt, members, members.Any(m => m.Role == ProjectMemberRole.Owner));
@@ -1143,7 +1144,7 @@ public class ListsController(
         {
             var held = rows.GetValueOrDefault(list.Id, []);
 
-            var members = await LiveMembersAsync(held, agentsByList.GetValueOrDefault(list.Id) ?? None, ct);
+            var members = await LiveMembersAsync(held, agentsByList.GetValueOrDefault(list.Id) ?? None, me, ct);
 
             var mine = me is { Kind: ActorKind.Person } ? held.FirstOrDefault(row => row.PersonId == me.Id)?.Role : null;
             dtos.Add(new ListDto(list.Key, list.Name, list.CreatedAt, members, mine ?? ""));

@@ -134,7 +134,8 @@ public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, b
 
 /// <summary>One person's role on a project, as every client reads it back.</summary>
 /// <param name="Agent">On a list: the name of the key this member has let in as their agent and that still reaches the list, or null. A board's members never carry one.</param>
-public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null);
+/// <param name="AgentId">The id of that key, on the caller's own row alone: every other row says null, so no key id of somebody else's goes on the wire. It is the id a hand-off names.</param>
+public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null);
 
 /// <summary>
 /// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
