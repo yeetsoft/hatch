@@ -2002,6 +2002,7 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 /// <param name="Shipped">The list's tickets that entered a done column in the period and still stand in one.</param>
 /// <param name="Shelved">How many of the list's tickets moved to a deferred column in the period and still stand in one.</param>
 /// <param name="CameBack">How many todos were sent back to the inbox in the period because a ticket landed or was shelved.</param>
+/// <param name="LeftOut">What the todos marked left out of the report did in the period. The same whoever the read is written for; the client's read holds none of these todos in any other field.</param>
 public record ListReportDto(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -2017,7 +2018,13 @@ public record ListReportDto(
     IReadOnlyList<ListReportSentDto> Sent,
     IReadOnlyList<ListReportTicketDto> Shipped,
     int Shelved,
-    int CameBack);
+    int CameBack,
+    ListReportLeftOutDto LeftOut);
+
+/// <summary>What the todos marked left out of the report did in its period.</summary>
+/// <param name="Todos">How many of them came in, went out or had time in the period, each counted once.</param>
+/// <param name="CountedSeconds">The time they had inside the period, in whole seconds.</param>
+public record ListReportLeftOutDto(int Todos, long CountedSeconds);
 
 /// <summary>A report's counts over its whole period.</summary>
 /// <param name="CameIn">Todos made in the period.</param>

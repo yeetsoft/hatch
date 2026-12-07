@@ -212,6 +212,7 @@ public class ListsController(
     /// <param name="from">The first instant of the period, as <see cref="RangeBounds"/> reads one. Required.</param>
     /// <param name="to">The first instant past the period. Required, and at most <see cref="ListReport.MaxDays"/> days after <paramref name="from"/>.</param>
     /// <param name="offsetMinutes">The reader's minutes east of UTC, which decides every day in the answer.</param>
+    /// <param name="written">Who the read is written for: <c>person</c> (the default) or <c>client</c>, in any case. The client's read leaves out every todo marked left out of the report.</param>
     /// <param name="ct">The request's own.</param>
     /// <remarks>The list is looked for before the arguments are read, so a 400 never says a list is there.</remarks>
     [HttpGet("{key}/report")]
@@ -219,7 +220,7 @@ public class ListsController(
     [TakesLists]
     public async Task<ActionResult<ListReportDto>> GetReport(
         string key, [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
-        CancellationToken ct = default)
+        [FromQuery] string? written = null, CancellationToken ct = default)
     {
         var list = await FindAsync(key, tracked: false, ct);
         if (list is null) return NotFound();
@@ -233,7 +234,13 @@ public class ListsController(
         if (end - start > TimeSpan.FromDays(ListReport.MaxDays))
             return BadRequest($"a report covers at most {ListReport.MaxDays} days");
 
-        return Ok(await ListReport.ReadAsync(db, actors, list, start, end, offsetMinutes, time.GetUtcNow(), ct));
+        var forClient = string.IsNullOrWhiteSpace(written) ? false
+            : written.Trim().Equals("client", StringComparison.OrdinalIgnoreCase) ? true
+            : written.Trim().Equals("person", StringComparison.OrdinalIgnoreCase) ? false
+            : (bool?)null;
+        if (forClient is null) return BadRequest($"written is person or client - not \"{written}\"");
+
+        return Ok(await ListReport.ReadAsync(db, actors, list, start, end, offsetMinutes, time.GetUtcNow(), forClient.Value, ct));
     }
 
     /// <summary>
@@ -772,6 +779,7 @@ public class ListsController(
                 AskedByName = first?.AskedByName ?? askedBy?.Name,
                 AskedByPersonId = first?.AskedByPersonId ?? askedBy?.PersonId,
                 NeedsTicket = request.NeedsTicket ?? false,
+                LeftOutOfReport = first?.LeftOutOfReport ?? false,
                 SourceKind = first?.SourceKind ?? source?.Kind,
                 SourceQuote = first?.SourceQuote ?? source?.Quote,
                 SourceLink = first?.SourceLink ?? source?.Link,

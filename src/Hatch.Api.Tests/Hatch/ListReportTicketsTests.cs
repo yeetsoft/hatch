@@ -260,6 +260,60 @@ public class ListReportTicketsTests
         Assert.Empty((await ReadAsync(mary, 8, 9)).Sent);
     }
 
+    // ---- Written for the client ----
+
+    [Fact]
+    public async Task ATicketLinkedOnlyToALeftOutTodo_IsInNoListOfTheClientRead_ButIsInThePersons()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        // One ticket filed from the todo (born in a deferred column, so shelved), one it waits on that then ships.
+        var todo = await AddAsync(mary, "Rehang the vestry door");
+        var filed = Assert.Single(await Send(mary, Change("file", todo, ("project", "AER"), ("type", "task")))).Key!;
+        await WaitAsync(mary, todo, "AER-1");
+        NextDay(mary);
+        await MoveAsync(mary, "AER-1", w.Done);
+        await w.EditRowAsync(todo, row => row.LeftOutOfReport = true);
+
+        var person = await ReadAsync(mary, 5, 20);
+        Assert.Equal(new[] { filed, "AER-1" }.Order(), person.Sent.Select(s => s.Key).Order());
+        Assert.Equal("AER-1", Assert.Single(person.Shipped).Key);
+        Assert.Equal(1, person.Shelved);
+
+        var client = await ReadAsync(mary, 5, 20, "client");
+        Assert.Empty(client.Sent);
+        Assert.Empty(client.Shipped);
+        Assert.Equal(0, client.Shelved);
+        // Either read says what was left out: here, the one todo that came in.
+        Assert.Equal(person.LeftOut, client.LeftOut);
+        Assert.Equal(1, client.LeftOut.Todos);
+    }
+
+    [Fact]
+    public async Task ATicketLinkedToALeftOutAndAnIncludedTodo_IsInTheClientRead_NamingTheIncludedOneAlone()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var hidden = await PullInAsync(mary, "Tell Sam", "AER-1");
+        var shown = await AddAsync(mary, "Blocked");
+        NextDay(mary);
+        await WaitAsync(mary, shown, "AER-1");
+        NextDay(mary);
+        await MoveAsync(mary, "AER-1", w.Done);
+        await w.EditRowAsync(hidden, row => row.LeftOutOfReport = true);
+
+        var person = await ReadAsync(mary, 5, 20);
+        Assert.Equal([hidden, shown], Assert.Single(person.Sent).TodoKeys);
+        Assert.Equal([hidden, shown], Assert.Single(person.Shipped).TodoKeys);
+
+        var client = await ReadAsync(mary, 5, 20, "client");
+        var sent = Assert.Single(client.Sent);
+        Assert.Equal("AER-1", sent.Key);
+        Assert.Equal([shown], sent.TodoKeys);
+        Assert.Equal([shown], Assert.Single(client.Shipped).TodoKeys);
+    }
+
     [Fact]
     public async Task AListWithNoLinkedTicket_AnswersZerosAndEmptyLists()
     {
@@ -278,10 +332,10 @@ public class ListReportTicketsTests
 
     private static void NextDay(TodoSession s) => s.Time.Advance(TimeSpan.FromDays(1));
 
-    private static async Task<ListReportDto> ReadAsync(TodoSession s, int fromDay, int toDay)
+    private static async Task<ListReportDto> ReadAsync(TodoSession s, int fromDay, int toDay, string? written = null)
     {
         // Nothing after the session's clock is counted, so a test reads once it has moved past what it asserts.
-        var result = await s.Lists.GetReport("TODO", $"2026-12-{fromDay:00}", $"2026-12-{toDay:00}");
+        var result = await s.Lists.GetReport("TODO", $"2026-12-{fromDay:00}", $"2026-12-{toDay:00}", 0, written);
         return Assert.IsType<ListReportDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
     }
 
