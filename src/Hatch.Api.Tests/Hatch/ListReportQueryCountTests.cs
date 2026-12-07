@@ -53,14 +53,18 @@ public class ListReportQueryCountTests
 
         Assert.NotNull((await mary.Issues.MoveIssue(w.BoardIssueKey, new IssueMoveRequest(w.Done.Id, null, null), default)).Value);
 
-        var small = await CountAsync(connectionString, mary, "TODO", 5);
-        var big = await CountAsync(connectionString, mary, "BIG", 50);
+        var small = await CountAsync(connectionString, mary, "TODO", 5, forClient: false);
+        var big = await CountAsync(connectionString, mary, "BIG", 50, forClient: false);
 
         Assert.True(small > 0, "the interceptor counted no commands");
         Assert.Equal(small, big);
+
+        // Written for the client it costs the same: the left-out todos are dropped in memory, not by another read.
+        Assert.Equal(small, await CountAsync(connectionString, mary, "TODO", 5, forClient: true));
+        Assert.Equal(big, await CountAsync(connectionString, mary, "BIG", 50, forClient: true));
     }
 
-    private static async Task<int> CountAsync(string connectionString, TodoSession session, string listKey, int expected)
+    private static async Task<int> CountAsync(string connectionString, TodoSession session, string listKey, int expected, bool forClient)
     {
         var counter = new CommandCounter();
         var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).AddInterceptors(counter).Options;
@@ -69,7 +73,7 @@ public class ListReportQueryCountTests
         counter.Count = 0;
 
         var report = await ListReport.ReadAsync(
-            db, session.Actors, list, TodoTestClock.Now.AddDays(-1), TodoTestClock.Now.AddDays(1), 0, TodoTestClock.Now, default);
+            db, session.Actors, list, TodoTestClock.Now.AddDays(-1), TodoTestClock.Now.AddDays(1), 0, TodoTestClock.Now, forClient, default);
 
         Assert.Equal(expected, report.Totals.CameIn);
         Assert.Equal((expected + 1) / 2, report.Totals.Done);

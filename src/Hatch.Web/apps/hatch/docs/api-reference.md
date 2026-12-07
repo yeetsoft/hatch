@@ -297,7 +297,7 @@ an admin who is not a member and every key read it too.
 
 ### A list's report
 
-`GET /lists/{key}/report?from=…&to=…&offsetMinutes=…` answers, for a member of the list, what came
+`GET /lists/{key}/report?from=…&to=…&offsetMinutes=…&written=…` answers, for a member of the list, what came
 in and what went out over a period, how much time its todos had, and which tickets they sent to engineering. [What it counts](lists-and-todos#the-report) is on the lists page.
 
 | Parameter | What it is |
@@ -305,6 +305,7 @@ in and what went out over a period, how much time its todos had, and which ticke
 | `from` | Required. The first instant of the period: `2026-11-23T00:00:00Z`, with an offset, or a bare date, which is that day's midnight UTC. A time without an offset is UTC, and fractions of a second are cut |
 | `to` | Required. The first instant past the period, written the same way. For whole days, send the midnight after the last one |
 | `offsetMinutes` | The reader's minutes east of UTC, `-1440` to `1440`, `0` where left out. It decides which day each thing happened on. One offset covers the whole period |
+| `written` | Who the read is written for: `person`, the default, or `client`, in any case. The client's read leaves out every todo marked [left out of the report](lists-and-todos#the-report). Any other value is a `400` |
 
 ```json
 { "from": "2026-11-23T00:00:00+00:00", "to": "2026-11-30T00:00:00+00:00", "offsetMinutes": 0,
@@ -321,7 +322,8 @@ in and what went out over a period, how much time its todos had, and which ticke
   "sent": [ { "key": "AER-12", "title": "Mend the latch", "type": "task", "todoKeys": [ "TODO-1" ], "landed": false } ],
   "shipped": [ { "key": "", "title": "", "type": "", "todoKeys": [ "TODO-2", "TODO-4" ] } ],
   "shelved": 0,
-  "cameBack": 1 }
+  "cameBack": 1,
+  "leftOut": { "todos": 2, "countedSeconds": 1800 } }
 ```
 
 | Field | What it holds |
@@ -343,6 +345,7 @@ in and what went out over a period, how much time its todos had, and which ticke
 | `shipped` | `{ key, title, type, todoKeys }` for each of the list's tickets that entered a done column in the period and still stands in one, earliest first and then by key |
 | `shelved` | How many of the list's tickets moved to a deferred column in the period and still stand in one |
 | `cameBack` | How many todos were sent back to the inbox in the period because a ticket landed or was shelved. A todo sent back twice counts once |
+| `leftOut` | `{ todos, countedSeconds }`: what the todos marked left out of the report did in the period. `todos` is how many came in, went out or had time in it, each once; one that did none of those is not counted. `countedSeconds` is the time they had inside the period. It is the same whichever way the read is written, so with `written=client` it says how much that read left out; every other field then holds none of it |
 
 `askedBy` on a todo is `{ name, personId }` or `null`, with `personId` null once that person is gone.
 
@@ -351,8 +354,8 @@ see is still counted: its `key`, `title` and `type` are `""`, its `todoKeys` are
 every named ticket, by its first todo.
 
 Each of these is a `400` with a sentence: `from` or `to` left out; a bound that is no instant; a
-`from` after `to` (`a range ends before it begins`); an offset outside a day; and a period longer than
-366 days. `404` as for `GET /lists/{key}`, an admin who is not a member and every key included, and it
+`from` after `to` (`a range ends before it begins`); an offset outside a day; a period longer than
+366 days; and a `written` that is neither `person` nor `client` (`written is person or client - not "team"`). `404` as for `GET /lists/{key}`, an admin who is not a member and every key included, and it
 is answered before the arguments are read. The read costs the same number of queries however many todos
 the list holds, and writes nothing.
 

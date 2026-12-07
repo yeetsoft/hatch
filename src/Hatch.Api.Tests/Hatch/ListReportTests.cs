@@ -34,6 +34,10 @@ public class ListReportTests
         }
 
         Assert.IsType<NotFoundResult>((await joe.Lists.GetReport("ZZZZZ", From, To)).Result);
+
+        // A written the report does not know is a 400 only for somebody who may read the list.
+        foreach (var session in new[] { joe, admin, key })
+            Assert.IsType<NotFoundResult>((await session.Lists.GetReport("TODO", From, To, 0, "team")).Result);
     }
 
     [Fact]
@@ -597,14 +601,165 @@ public class ListReportTests
         Assert.Equal(0, (await ReadAsync(mary)).Time.CountedSeconds);
     }
 
+    // ---- Written for the client ----
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("person", false)]
+    [InlineData("Person", false)]
+    [InlineData("client", true)]
+    [InlineData("Client", true)]
+    [InlineData("CLIENT", true)]
+    public async Task Written_DefaultsToThePerson_AndTheClientReadDropsTheLeftOutTodo(string? written, bool forClient)
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await AddAsync(w, mary, "Counted", Nov(24));
+        var hidden = await AddAsync(w, mary, "Not for the client", Nov(24));
+        await w.EditRowAsync(hidden, row => row.LeftOutOfReport = true);
+
+        var report = await ReadAsync(mary, written: written);
+
+        Assert.Equal(forClient ? 1 : 2, report.Totals.CameIn);
+        Assert.Equal(forClient ? 1 : 2, report.OldestOpen.Count);
+        Assert.Equal(forClient, report.OldestOpen.All(t => t.Key != hidden));
+        Assert.Equal(1, report.LeftOut.Todos);
+    }
+
+    [Theory]
+    [InlineData("team")]
+    [InlineData("everyone")]
+    public async Task AnyOtherWritten_IsA400_WithASentence(string written)
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var refused = Assert.IsType<BadRequestObjectResult>((await mary.Lists.GetReport("TODO", From, To, 0, written)).Result);
+
+        Assert.Equal($"written is person or client - not \"{written}\"", refused.Value);
+    }
+
+    [Fact]
+    public async Task ALeftOutTodo_IsInNoCountRowTitleKeyOrTime_OfTheClientRead()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Repaint the vestry door", Nov(24), "Odile", null, "meeting");
+        await w.KeepTimeAsync(key, w.Mary, Nov(25), 600, 600);
+        var filed = Assert.Single(await TodoChangesControllerTests.Send(mary.Changes, new Dictionary<string, object?>
+        {
+            ["id"] = Guid.NewGuid(), ["kind"] = "file", ["todo"] = key, ["project"] = "AER", ["type"] = "task",
+        }));
+        Assert.Equal("written", filed.Outcome);
+        await StateAsync(w, mary, key, TodoStates.Done, Nov(26));
+        await w.EditRowAsync(key, row => row.LeftOutOfReport = true);
+
+        // A period wide enough for the todo, its time and the ticket (filed on the world's own day) to be in it.
+        const string from = "2026-11-01T00:00:00Z";
+        const string to = "2026-12-08T00:00:00Z";
+        var person = await ReadAsync(mary, from, to);
+        var client = await ReadAsync(mary, from, to, written: "client");
+
+        // The control: the person's read does carry all of it.
+        var personJson = System.Text.Json.JsonSerializer.Serialize(person);
+        Assert.Contains($"\"{key}\"", personJson);
+        Assert.Contains("Repaint the vestry door", personJson);
+        Assert.Contains($"\"{filed.Key}\"", personJson);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(client);
+        Assert.DoesNotContain($"\"{key}\"", json);
+        Assert.DoesNotContain("Repaint the vestry door", json);
+        Assert.DoesNotContain($"\"{filed.Key}\"", json);
+        Assert.DoesNotContain("Odile", json);
+
+        Assert.Equal(new ListReportTotalsDto(0, 0, 0, 0, 0, null), client.Totals);
+        Assert.Equal(0, client.Sources.Meeting);
+        Assert.Empty(client.AskedBy);
+        Assert.Empty(client.WentOut);
+        Assert.Empty(client.Sent);
+        Assert.Empty(client.Shipped);
+        Assert.Equal(0, client.Shelved);
+        Assert.All(client.Days, day => Assert.Equal((0, 0, 0), (day.CameIn, day.Done, day.Dropped)));
+        Assert.Equal(0, client.Time.CountedSeconds);
+        Assert.Empty(client.Time.People);
+        Assert.Empty(client.Time.Todos);
+        Assert.Equal(new ListReportLeftOutDto(1, 600), client.LeftOut);
+        Assert.Equal(client.LeftOut, person.LeftOut);
+    }
+
+    [Fact]
+    public async Task TheClientHours_ExcludeLeftOutTime_AndLeftOutHoldsIt_InBothReads()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+        var mary = await w.OpenAsync(w.Mary);
+        var shown = await AddAsync(w, mary, "Shown", Nov(23));
+        var hidden = await AddAsync(w, mary, "Hidden", Nov(23));
+        await w.EditRowAsync(hidden, row => row.LeftOutOfReport = true);
+        await w.KeepTimeAsync(shown, w.Mary, Nov(24), 600, 600);
+        await w.KeepTimeAsync(hidden, w.Mary, Nov(25), 900, 900);
+        await w.KeepTimeAsync(hidden, w.Joe, Nov(25), 300, 300);
+
+        var client = await ReadAsync(mary, written: "client");
+        Assert.Equal(600, client.Time.CountedSeconds);
+        Assert.Equal([new TodoTimePersonDto(w.Mary.Id, "Mary", 600)], client.Time.People);
+        Assert.Equal([shown], client.Time.Todos.Select(t => t.Key));
+        Assert.Equal(new ListReportLeftOutDto(1, 1200), client.LeftOut);
+
+        var person = await ReadAsync(mary);
+        Assert.Equal(1800, person.Time.CountedSeconds);
+        Assert.Equal([w.Mary.Id, w.Joe.Id], person.Time.People.Select(p => p.PersonId));
+        Assert.Equal([1500L, 300L], person.Time.People.Select(p => p.CountedSeconds));
+        Assert.Equal(new ListReportLeftOutDto(1, 1200), person.LeftOut);
+    }
+
+    [Fact]
+    public async Task LeftOut_CountsEachTodoOnce_ThatCameIn_WentOut_OrHadTime_AndNoneThatStoodStill()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var stoodStill = await AddAsync(w, mary, "Stood still", Nov(10));
+        var closedBefore = await AddAsync(w, mary, "Closed before", Nov(10));
+        await StateAsync(w, mary, closedBefore, TodoStates.Done, Nov(12));
+        var onlyTime = await AddAsync(w, mary, "Only time", Nov(10));
+        var onlyCameIn = await AddAsync(w, mary, "Only came in", Nov(24));
+        var onlyWentOut = await AddAsync(w, mary, "Only went out", Nov(10));
+        await StateAsync(w, mary, onlyWentOut, TodoStates.Dropped, Nov(26));
+        var everything = await AddAsync(w, mary, "Everything", Nov(23));
+        await StateAsync(w, mary, everything, TodoStates.Done, Nov(25));
+        await w.KeepTimeAsync(onlyTime, w.Mary, Nov(24), 100, 100);
+        await w.KeepTimeAsync(everything, w.Mary, Nov(24), 200, 200);
+        await w.KeepTimeAsync(everything, w.Mary, Nov(27), 50, 50);
+        // Time before the period is no time in it.
+        await w.KeepTimeAsync(stoodStill, w.Mary, Nov(2), 700, 700);
+        foreach (var key in new[] { stoodStill, closedBefore, onlyTime, onlyCameIn, onlyWentOut, everything })
+            await w.EditRowAsync(key, row => row.LeftOutOfReport = true);
+
+        foreach (var written in new string?[] { null, "client" })
+            Assert.Equal(new ListReportLeftOutDto(4, 350), (await ReadAsync(mary, written: written)).LeftOut);
+    }
+
+    [Fact]
+    public async Task AReportWithNothingLeftOut_SaysZeros()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await AddAsync(w, mary, "Plain", Nov(24));
+
+        Assert.Equal(new ListReportLeftOutDto(0, 0), (await ReadAsync(mary)).LeftOut);
+        Assert.Equal(new ListReportLeftOutDto(0, 0), (await ReadAsync(mary, written: "client")).LeftOut);
+    }
+
     // ---- Helpers ----
 
     /// <summary>Noon on a day of November, the month the periods here are in.</summary>
     private static DateTimeOffset Nov(int day) => new(2026, 11, day, 12, 0, 0, TimeSpan.Zero);
 
-    private static async Task<ListReportDto> ReadAsync(TodoSession s, string from = From, string to = To, int offsetMinutes = 0)
+    private static async Task<ListReportDto> ReadAsync(
+        TodoSession s, string from = From, string to = To, int offsetMinutes = 0, string? written = null)
     {
-        var result = await s.Lists.GetReport("TODO", from, to, offsetMinutes);
+        var result = await s.Lists.GetReport("TODO", from, to, offsetMinutes, written);
         return Assert.IsType<ListReportDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
     }
 

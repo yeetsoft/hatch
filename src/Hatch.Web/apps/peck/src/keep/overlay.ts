@@ -258,7 +258,7 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
 
 /**
  * The second half of a split, as Hatch makes it: right below the first, placed where the first is placed and in the inbox
- * where it is, with the first's asker, source, due date and holder and nothing of its own to say. A line that sat under
+ * where it is, with the first's asker, source, due date, holder and report mark and nothing of its own to say. A line that sat under
  * the first is carried under the second.
  */
 function split(shown: ShownList['full'], first: ShownTodo, change: Extract<QueuedChange, { kind: 'make' }>, owner: Owner | undefined) {
@@ -270,6 +270,8 @@ function split(shown: ShownList['full'], first: ShownTodo, change: Extract<Queue
     source: first.source,
     dueAt: first.dueAt,
     assignee: first.assignee,
+    // The first's mark travels: a split of a todo the client's report leaves out is left out too.
+    leftOutOfReport: first.leftOutOfReport === true,
     // Carried from the first, not given to whoever holds it.
     given: null,
     needsTicket: false,
