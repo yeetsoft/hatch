@@ -429,6 +429,18 @@ try
         var has = detection.Merge(declaredHas);
         board.Has = has;
 
+        // What a repository declares and this machine lacks is installed where there is a recipe, before the
+        // first beat advertises the set - so the board does not fold the runner off work it could do. `queue`
+        // only reads, so it never gets here. Anything that goes wrong is a line; the board's fold still holds.
+        var provision = new Provision(say, declaredHas, detection)
+        {
+            Off = settings.RefusesInstall,
+            Environment = environment,
+            OnChange = changed => board.Has = changed,
+        };
+        await ProvisionDeclaredAsync(provision, board, checkouts, say, cancelling.Token);
+        has = provision.Has;
+
         // Once per process, same as detection above - a supervisor restart
         // reads it again rather than carrying it over.
         var machine = await MachineFacts.ReadAsync(adapter, Detect.RealProbe, settings.OllamaHost.IsLocal, cancelling.Token);
@@ -460,6 +472,7 @@ try
             SetDir = environment.GetValueOrDefault(RunnerSet.DirVariable),
             Slot = memberSlot,
             Has = has,
+            Provision = provision,
             Machine = machine,
             Readout = readoutState,
             Controls = controls,
@@ -644,6 +657,37 @@ PosixSignalRegistration? Handle(PosixSignal signal)
 
 internal partial class Program
 {
+    /// <summary>
+    /// Reads what the board holds of every repository's declared dependencies, keeps the parsed rows of the
+    /// checkouts this runner serves, and has <paramref name="provision"/> meet them. A board that will not
+    /// answer is one line and the runner carries on: the fold still protects every step.
+    /// </summary>
+    internal static async Task ProvisionDeclaredAsync(
+        Provision provision, Board board, IReadOnlyList<CheckoutEntry> checkouts, Terminal say, CancellationToken ct)
+    {
+        var remotes = checkouts.Where(c => c.Remote is not null).Select(c => c.Remote!).ToHashSet(StringComparer.Ordinal);
+        if (remotes.Count == 0) return;
+
+        DependencyFilesDto stored;
+        try
+        {
+            stored = await new Board(board.Client.Quiet()).DependencyFilesAsync(ct);
+        }
+        catch (HatchException e)
+        {
+            say.Complain($"hatch: could not read the board's dependency files, so nothing was installed - {e.Message}");
+            return;
+        }
+
+        var wanted = stored.Files
+            .Where(file => file.State == Provision.ParsedState && remotes.Contains(file.Remote))
+            .SelectMany(file => file.Entries)
+            .Select(entry => new DeclaredDependency(entry.Id, entry.Version))
+            .ToList();
+
+        await provision.EnsureAsync(wanted, ct);
+    }
+
     /// <summary>
     /// The commands something other than a person runs, and no session is ever
     /// told about.
