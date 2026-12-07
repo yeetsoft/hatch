@@ -107,6 +107,10 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
 
         if (request.SortOrder is { } sortOrder) status.SortOrder = sortOrder;
 
+        // Read before either flag changes: a column that already held one of the two has landed its tickets already.
+        var wasLanded = TodoReturns.IsLanded(status);
+        var landedAt = time.GetUtcNow();
+
         if (request.IsTerminal is { } terminal)
         {
             if (terminal && status.MergesPullRequest)
@@ -143,6 +147,9 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
                 return BadRequest($"\"{status.Name}\" is protected - untick that before making it deferred");
             status.IsDeferred = deferred;
         }
+
+        // Ticking either flag lands every ticket standing in the column, whichever route the move took.
+        await TodoReturns.StageForColumnAsync(db, status, wasLanded, await caller.ActorNameAsync(ct), landedAt, ct);
 
         if (chat is not null) await chat.QueueClosedAsync(closedByTick, ct);
         await db.SaveChangesAsync(ct);

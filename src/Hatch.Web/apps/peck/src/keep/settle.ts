@@ -68,13 +68,16 @@ export function settle(held: Held, batch: readonly QueuedChange[], results: read
 
   function asideDependentsOf(madeId: string) {
     for (const [seq, change] of [...queue]) {
-      if (!namesAsOwn(change, madeId)) continue;
+      // Gone already, set aside by the recursion below.
+      if (!queue.has(seq) || !namesAsOwn(change, madeId)) continue;
       queue.delete(seq);
       deleteSeqs.add(seq);
       touchedQueue.delete(seq);
       const row: Aside = { id: change.id, seq: change.seq, change, why: { kind: 'refused', reason: NEVER_MADE }, at: now };
       aside.set(row.id, row);
       asidePuts.set(row.id, row);
+      // A split's second never made is a todo that never was: whatever names it goes the same way.
+      if (change.kind === 'make') asideDependentsOf(change.id);
     }
   }
 

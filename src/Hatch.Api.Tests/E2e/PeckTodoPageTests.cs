@@ -519,4 +519,120 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             read.GetProperty("scroll").GetInt32() <= read.GetProperty("client").GetInt32(),
             $"the page scrolls sideways {when}: {read.GetProperty("scroll")}px in a {read.GetProperty("client")}px window");
     }
+
+    /// <summary>Runs in the page: the list's rows and the line between them, in the order the list draws them.</summary>
+    private const string ReadOrderScript = """
+        () => [...document.querySelectorAll('.peck-row-title, .peck-today-line')].map((el) => el.classList.contains('peck-today-line') ? '--line--' : el.textContent)
+        """;
+
+    /// <summary>Runs in the page: Hatch's own open todos for the list as title and key, read fresh.</summary>
+    private const string ReadOpenScript = """
+        async (key) => {
+          const full = await (await fetch(`/api/lists/${key}/full`, { cache: 'no-store' })).json();
+          return full.open.map((t) => ({ key: t.key, title: t.title }));
+        }
+        """;
+
+    /// <summary>
+    /// HA-3145's acceptance on a todo's page: Split from the menu keeps the page where it is, the
+    /// list shows both todos together above the line, and, once Hatch has them, each trail says it.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Peck_SplitsATodoFromItsPage_AndTheListShowsBothAboveTheLine_AndEachTrailSaysIt()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckTodoPageSplit");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+            Assert.True(
+                File.Exists(E2eHarness.PeckBundleIndex()),
+                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new[] { ListKey, RichTitle, PlainTitle });
+            Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201, seeded.ToString()));
+            var richKey = seeded.GetProperty("richKey").GetString()!;
+
+            await deadline.BoundAsync("waiting for the worker", () => harness.Page!.EvaluateAsync("() => navigator.serviceWorker.ready.then(() => true)"));
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{richKey}");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-more");
+            var page = harness.Page!;
+
+            // Split is in the menu, after Drop and before Copy link.
+            await deadline.BoundAsync("opening the menu", () => page.Locator(".peck-todo-more").ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, "dialog.peck-sheet[open]");
+            var choices = await deadline.BoundAsync("reading the menu", () => page.Locator("dialog.peck-sheet[open] button:not(.peck-sheet-close)").AllInnerTextsAsync());
+            Assert.Equal(new[] { "Drop", "Split", "Copy link" }, choices.Take(3).ToArray());
+            await deadline.BoundAsync("choosing Split", () => page.Locator("dialog.peck-sheet[open]").GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true }).ClickAsync());
+
+            // The sheet holds the todo's title, and fits a phone.
+            await deadline.BoundAsync("reading the sheet's title", () => Assertions.Expect(page.Locator("dialog.peck-sheet[open] h2")).ToHaveTextAsync("Split this todo"));
+            await deadline.BoundAsync("reading the first", () => Assertions.Expect(page.Locator("dialog.peck-sheet[open] input[name=first]")).ToHaveValueAsync(RichTitle));
+            await AssertFitsAsync(harness, deadline, "with the split sheet open");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-todo-split-sheet")}");
+
+            const string second = "Plant the seed: the beans";
+            await deadline.BoundAsync("writing the second", () => page.Locator("dialog.peck-sheet[open] input[name=second]").FillAsync(second));
+            await deadline.BoundAsync("pressing Split", () => page.Locator("dialog.peck-sheet[open]").GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the sheet shut", () => Assertions.Expect(page.Locator("dialog.peck-sheet[open]")).ToHaveCountAsync(0));
+
+            // The page stays, with the same title.
+            Assert.Equal($"/peck/lists/{ListKey}/todos/{richKey}", new Uri(page.Url).AbsolutePath);
+            Assert.Contains(RichTitle, (await page.EvaluateAsync<JsonElement>(ReadPageScript)).GetProperty("title").GetString());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-todo-split-after")}");
+
+            // The list shows the second right below the first, above the line.
+            await deadline.BoundAsync("going back", () => page.Locator(".peck-todo-back").ClickAsync());
+            await deadline.BoundAsync("reading the second in the list", () => Assertions.Expect(page.Locator(".peck-row-title", new() { HasTextString = second })).ToBeVisibleAsync());
+            var order = (await deadline.BoundAsync("reading the list", () => page.EvaluateAsync<string[]>(ReadOrderScript))).ToList();
+            output.WriteLine($"list: {string.Join(" | ", order)}");
+            Assert.Equal(order.IndexOf(RichTitle) + 1, order.IndexOf(second));
+            Assert.True(order.IndexOf(second) < order.IndexOf("--line--"), "the second is not above the line");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-todo-split-list")}");
+
+            // Once Hatch has both, each trail says it.
+            JsonElement open = default;
+            var found = false;
+            for (var attempt = 0; attempt < 40 && !found; attempt++)
+            {
+                open = await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadOpenScript, ListKey);
+                found = open.EnumerateArray().Any(t => t.GetProperty("title").GetString() == second);
+                if (!found) await Task.Delay(250);
+            }
+
+            Assert.True(found, $"Hatch never held the second todo: {open}");
+            var secondKey = open.EnumerateArray().First(t => t.GetProperty("title").GetString() == second).GetProperty("key").GetString()!;
+
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{richKey}");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+            await deadline.BoundAsync("reading the first's trail", () => Assertions.Expect(page.Locator(".peck-todo-trail-list")).ToContainTextAsync($"split it in two, making {secondKey}"));
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{secondKey}");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+            await deadline.BoundAsync("reading the second's trail", () => Assertions.Expect(page.Locator(".peck-todo-trail-list")).ToContainTextAsync($"split it off {richKey}"));
+            var read = await page.EvaluateAsync<JsonElement>(ReadPageScript);
+            Assert.Contains("Theo", read.GetProperty("askedBy").GetString());
+            Assert.Contains("Overdue", read.GetProperty("due").GetString());
+            Assert.Empty(read.GetProperty("comments").EnumerateArray());
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
 }

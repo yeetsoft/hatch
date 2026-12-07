@@ -84,6 +84,12 @@ describe('trailWords', () => {
     );
   });
 
+  it('names the todo it was split into, and the one it was split off', () => {
+    expect(trailWords(event({ kind: 'split', payload: { into: 'TODO-8' } }), ZONE)).toBe('Mary split it in two, making TODO-8 · 09:00');
+    expect(trailWords(event({ kind: 'split', payload: { from: 'TODO-7' } }), ZONE)).toBe('Mary split it off TODO-7 · 09:00');
+    expect(trailWords(event({ kind: 'split', payload: {} }), ZONE)).toBe('Mary split it · 09:00');
+  });
+
   it('reads an unknown kind as a plain change', () => {
     expect(trailWords(event({ kind: 'something_odd', payload: {} }), ZONE)).toBe('Mary changed something · 09:00');
   });
