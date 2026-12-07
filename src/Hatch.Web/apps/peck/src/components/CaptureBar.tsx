@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { keep } from '../keep';
 import type { MakeFields } from '../keep/changes';
 import { captureOutcome, type CaptureOutcome } from '../lib/captureLine';
@@ -6,12 +6,20 @@ import type { ReadAsker } from '../lib/readLine';
 import { heardNames, namesStartingWith, withMeetingPeople } from '../lib/heardNames';
 import { markWord, replaceWord } from '../lib/markWord';
 import { readLine, type Reading } from '../lib/readLine';
+import { findRepeat, repeatBody, timesAsked, wordsKey } from '../lib/repeatAsk';
 import { sortPlace } from '../lib/sortPlace';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { Avatar } from './Avatar';
 import { CaptureChips } from './CaptureChips';
+import { RepeatCard, type RepeatMatch } from './RepeatCard';
+
+/** How long the line must rest, with no typing, before the card for a repeat ask shows. */
+export const REPEAT_PAUSE_MS = 400;
+
+/** How long the line saying an ask was counted stays under the bar. */
+export const COUNTED_MS = 4000;
 
 /** What the legend says each mark does, in the order it is drawn. */
 export const LEGEND = [
@@ -42,10 +50,20 @@ export interface CaptureViewProps {
   focused?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** The todo already on the list that the line asks for again: the card is drawn above the bar. */
+  repeat?: RepeatMatch;
+  /** Count the line as that todo asked again. */
+  onCount?: () => void;
+  /** Add the line as a new todo anyway. */
+  onAddNew?: () => void;
+  /** Escape: closes the card and keeps the line. */
+  onEscape?: () => void;
+  /** What was just counted, said under the bar. */
+  status?: string | null;
 }
 
 /** The bar as drawn: one line, a `+`, and under them the sentence a refused line is told. Pure, given what `CaptureBar` holds. */
-export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, suggestions = [], onPick, read, now = new Date(), focused = false, onFocus, onBlur }: CaptureViewProps) {
+export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, suggestions = [], onPick, read, now = new Date(), focused = false, onFocus, onBlur, repeat, onCount, onAddNew, onEscape, status }: CaptureViewProps) {
   const errorId = useId();
   return (
     <form
@@ -55,6 +73,7 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
         onSubmit();
       }}
     >
+      {repeat && <RepeatCard match={repeat} onCount={() => onCount?.()} onAddNew={() => onAddNew?.()} />}
       {suggestions.length > 0 && (
         <div className="peck-capture-names">
           {suggestions.map((name) => (
@@ -92,6 +111,12 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
           onChange={(event) => onType(event.target.value, event.target.selectionStart ?? event.target.value.length)}
           onFocus={onFocus}
           onBlur={onBlur}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && repeat) {
+              event.preventDefault();
+              onEscape?.();
+            }
+          }}
           onSelect={(event) => onCaret?.(event.currentTarget.selectionStart ?? event.currentTarget.value.length)}
           placeholder="Add a todo"
           aria-label="Add a todo"
@@ -114,6 +139,11 @@ export function CaptureView({ text, error, onType, onSubmit, inputRef, onCaret, 
       {error && (
         <p id={errorId} role="alert" className="peck-capture-error">
           {error}
+        </p>
+      )}
+      {status && (
+        <p role="status" className="peck-capture-status">
+          {status}
         </p>
       )}
     </form>
@@ -162,12 +192,24 @@ export async function queueCapture(
  * another; `keep.makeInMeeting` makes it and notes it on the meeting. The
  * meeting's people are offered first after `@`, and `@dana` takes the name
  * and login they were added with.
+ *
+ * A line whose words match an open todo of the list (`findRepeat`, from the
+ * phone's own copy) shows a card once the line has rested `REPEAT_PAUSE_MS`.
+ * Count it writes a repeat-ask comment on that todo and clears the line; Add as
+ * new, and Escape, decline the match for as long as the line's words stay the
+ * same, and Add as new makes the todo. Enter with the card showing counts it;
+ * Enter with a match not yet shown only shows the card.
  */
 export function CaptureBar({ listKey, meeting }: { listKey: string; meeting?: { name: string; asker?: ReadAsker; people?: readonly ReadAsker[] } }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
+  // The words the line had when it last rested, the words last declined, and what was last counted.
+  const [settled, setSettled] = useState<string | null>(null);
+  const [declined, setDeclined] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const now = useNow();
   const input = useRef<HTMLInputElement>(null);
   const placeCaret = useRef<number | null>(null);
@@ -188,9 +230,26 @@ export function CaptureBar({ listKey, meeting }: { listKey: string; meeting?: { 
   };
   const readAt = (line: string, at: Date) => readLine(line, namesFor('@'), state.kind === 'found' ? state.list.full.members : [], at);
 
+  // The card follows the line's rest: any typing hides it at once, and it comes back after the pause.
+  useEffect(() => {
+    setSettled(null);
+    const timer = setTimeout(() => setSettled(wordsKey(readAt(text, new Date()).title)), REPEAT_PAUSE_MS);
+    return () => clearTimeout(timer);
+    // Only typing restarts the pause: the line is read when it rests.
+  }, [text]);
+  useEffect(() => () => clearTimeout(statusTimer.current), []);
+
+  const repeatFor = (title: string) => {
+    const key = wordsKey(title);
+    if (state.kind !== 'found' || key === '' || key === declined) return undefined;
+    return findRepeat(title, state.list.full.open);
+  };
+
   const word = markWord(text, caret);
   const suggestions = word ? namesStartingWith(namesFor(word.mark), word.typed) : [];
   const read = readAt(text, now);
+  const lineKey = wordsKey(read.title);
+  const match = settled !== null && settled === lineKey ? repeatFor(read.title) : undefined;
 
   const pick = (name: string) => {
     if (!word) return;
@@ -202,13 +261,48 @@ export function CaptureBar({ listKey, meeting }: { listKey: string; meeting?: { 
     input.current?.focus();
   };
 
-  const submit = () => {
+  /** Counts the line as `todo` asked again: the line is cleared and kept, and goes back if nothing was kept. */
+  const count = (todo: NonNullable<typeof match>, typed: string, reading: Reading) => {
+    const askedBy = reading.askedBy ?? meeting?.asker;
+    const repeat = { ...(askedBy && { askedBy: { name: askedBy.name, ...(askedBy.personId && { personId: askedBy.personId }) } }), ...(meeting && { meeting: meeting.name }) };
+    const asked = timesAsked(todo) + 1;
+    setText('');
+    setCaret(0);
+    setError(null);
+    input.current?.focus();
+    const kept = meeting
+      ? keep.countInMeeting({ todo: todo.key, title: reading.title, repeat })
+      : keep.change({ kind: 'comment', todo: todo.key, body: repeatBody(repeat), repeat });
+    kept.then(
+      () => {
+        setStatus(`Counted on “${todo.title}” · asked ${asked} times`);
+        clearTimeout(statusTimer.current);
+        statusTimer.current = setTimeout(() => setStatus(null), COUNTED_MS);
+      },
+      () => setText((current) => (current === '' ? typed : current)),
+    );
+  };
+
+  /** `anyway` is Add as new: the todo is made from the line though it matches, and the match is declined. */
+  const submit = (anyway = false) => {
     const typed = text;
-    const outcome = captureOutcome(typed, readAt(typed, new Date()), meeting && { source: { kind: 'meeting', name: meeting.name }, askedBy: meeting.asker });
+    const reading = readAt(typed, new Date());
+    const outcome = captureOutcome(typed, reading, meeting && { source: { kind: 'meeting', name: meeting.name }, askedBy: meeting.asker });
     if (outcome.kind === 'nothing') return;
     if (outcome.kind === 'refused') {
       setError(outcome.sentence);
       return;
+    }
+    if (anyway) {
+      setDeclined(wordsKey(reading.title));
+    } else {
+      const found = repeatFor(reading.title);
+      if (found) {
+        // Counted only once seen: a match the pause has not shown yet is shown, and nothing is filed or counted.
+        if (settled === wordsKey(reading.title)) count(found, typed, reading);
+        else setSettled(wordsKey(reading.title));
+        return;
+      }
     }
     // Cleared and focused at once, not after the write: the next line may be typed while this one is kept.
     setText('');
@@ -226,6 +320,8 @@ export function CaptureBar({ listKey, meeting }: { listKey: string; meeting?: { 
       text={text}
       error={error}
       onType={(next, at) => {
+        // A change of words, a cleared line included, forgets what was declined.
+        if (wordsKey(readAt(next, new Date()).title) !== declined) setDeclined(null);
         setText(next);
         setCaret(at);
         setError(null);
@@ -233,7 +329,12 @@ export function CaptureBar({ listKey, meeting }: { listKey: string; meeting?: { 
       onCaret={setCaret}
       suggestions={suggestions}
       onPick={pick}
-      onSubmit={submit}
+      onSubmit={() => submit()}
+      repeat={match && { title: match.title, askedBy: match.askedBy?.name ?? null, times: timesAsked(match) }}
+      onCount={() => match && count(match, text, read)}
+      onAddNew={() => submit(true)}
+      onEscape={() => setDeclined(lineKey)}
+      status={status}
       inputRef={input}
       read={read}
       now={now}

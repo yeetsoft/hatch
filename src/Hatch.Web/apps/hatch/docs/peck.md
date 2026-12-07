@@ -141,6 +141,47 @@ A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
 sentence under the bar and the text stays, for you to shorten.
 
+#### A repeat ask is caught
+
+If you type what is already on the list, Peck says so rather than file it
+twice. It compares the line's words, with its marks already taken out, with the
+words of each **open** todo on this list, from the phone's own copy. Capitals,
+accents and punctuation do not count, nor do the small words `a an the to for of
+on in with and it`, nor a word said twice. A todo done or dropped is never
+matched. A todo matches where the line shares at least two of its words and has
+at most one word of its own that the todo lacks: `Price the Android work` finds
+`Price Android work`; `Call Sam` does not find `Call Dana`. Where several
+match, the one sharing most words is taken.
+
+Once the line has rested for 0.4 seconds with no typing, a card shows above the
+bar, headed **Already on your list**. It quotes the todo, says who asked it and
+how many times it was asked before ("Asked by Dana · asked 2 times before"), and
+asks **Is this the same ask?** Typing again hides it at once. Both buttons keep
+the keyboard up.
+
+- **Count it** counts the line as that todo asked again. It adds a comment on
+  the todo, "Asked again by Dana.", marked as a repeat ask. Dana is the `@name`
+  in the line, or, in a meeting, the person chosen as asking; with neither there
+  is no asker, and in a meeting the comment names the meeting too ("Asked again
+  by Dana in Fernhill weekly."). The line is cleared and keeps its focus, and
+  under the bar a line says `Counted on “Price Android work” · asked 3 times` for
+  four seconds. If nothing was kept, the line goes back, as a failed todo does.
+- **Add as new** makes the todo from the line as if nothing had matched.
+
+**Enter** with the card showing counts it. Enter before the card has shown, on a
+line that matches, shows the card and does nothing else: it never files the
+duplicate, and never counts a match you have not seen. Enter on a line that
+matches nothing makes the todo as always.
+
+**Escape**, and **Add as new**, are how to add it anyway. Either one remembers
+the line's words as declined: while the words stay the same there is no card and
+Enter makes the todo. Escape closes the card and keeps the line. Any change of
+words, including clearing the line, forgets the decline.
+
+Counting works with no signal: the comment is queued like any change, and shows
+on the todo from the phone's copy at once. It needs a Hatch that takes a comment
+of kind `repeat`; one that does not refuses it, like any change it will not take.
+
 ### Meeting mode
 
 For an hour of asks, a meeting has a screen of its own. It is the capture bar
@@ -163,7 +204,10 @@ people at the meeting are offered first.
 
 **Type.** Under the chips, **Your notes** counts the lines captured, oldest
 first. Each shows the time it was made, in the mono label face, its title and
-its chips. The legend and the capture bar sit at the foot, and every mark
+its chips. A line counted as a repeat ask rather than made into a todo
+(see [a repeat ask is caught](#a-repeat-ask-is-caught)) shows its time, its
+title and the mark "asked again", with no chips, and counts in **Your notes**
+like any line. The legend and the capture bar sit at the foot, and every mark
 works as it does on the list. Each todo made here says it came from a
 **meeting**, with the meeting's name, and its page reads "From Fernhill
 weekly". It lands in the list's inbox as any capture does.
@@ -473,7 +517,10 @@ sheet or picker shuts.
   the old title back.
 - **Asked by.** The avatar and name, and the day it was added. Tap it for the
   names this list has heard from, the most recent first, with a box to type a
-  new one. **Nobody** clears it. With nobody, it says so.
+  new one. **Nobody** clears it. With nobody, it says so. Once the todo has been
+  asked again (see [a repeat ask is caught](#a-repeat-ask-is-caught)), a line
+  under the day says "Asked 3 times": the first ask and each repeat. A todo
+  asked once says nothing.
 - **Where it came from.** Pick meeting, Slack, email or elsewhere, or **None**;
   edit the name of the meeting, channel or thread, the quote and the link,
   each saved on leaving it. A link that does not start with http:// or https://
@@ -549,7 +596,9 @@ other fields go on working. Who does it never says it: the last change made
 stands.
 
 **Talk** lists every comment, oldest first, each with who wrote it, when, and
-its text as markdown, sanitized the same way a comment on the board is.
+its text as markdown, sanitized the same way a comment on the board is. A
+comment that counts a repeat ask carries the mono mark "Asked again" over its
+text.
 **What happened** is a fold, shut at first, of the todo's trail in plain
 words - who made it, who changed what, who ticked it - newest first. Where a
 change was made at one time and reached Hatch at another, the trail gives
