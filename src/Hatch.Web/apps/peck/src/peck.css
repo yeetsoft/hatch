@@ -3132,3 +3132,47 @@ a.peck-ticket-card-key {
   margin: 0;
   font-weight: 700;
 }
+
+/* A todo in the inbox because its ticket landed or was shelved (HA-3069): a
+   pill of words, the word first. The shelved one differs by its word and by a
+   dashed border, never by colour alone. */
+.peck-landed-mark {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0 0 0.5rem;
+  padding: 0.125rem 0.625rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.peck-landed-mark--shelved {
+  border-style: dashed;
+  border-color: var(--strong-rule);
+}
+
+.peck-landed-word {
+  margin-right: 0.0625rem;
+  font-weight: 800;
+}
+
+.peck-inbox-banner-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-inbox-banner-landed {
+  margin: 0.125rem 0 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-ticket-card-tell {
+  margin: 0.25rem 0 0;
+  font-weight: 700;
+}

@@ -16,6 +16,27 @@ describe('<InboxBanner>', () => {
     expect(markup).toContain('>Sort<');
   });
 
+  it('says nothing more with nothing landed', () => {
+    const markup = renderToStaticMarkup(<InboxBanner listKey="AAA" count={5} />);
+
+    expect(markup).not.toContain('landed');
+  });
+
+  it('says so on a line of its own while the inbox holds a todo whose ticket landed, and the Sort button keeps the whole count', () => {
+    const markup = renderToStaticMarkup(<InboxBanner listKey="AAA" count={3} landed={1} />);
+
+    expect(markup).toContain('<p class="peck-inbox-banner-text">To sort</p>');
+    expect(markup).toContain('<p class="peck-inbox-banner-landed">1 ticket landed</p>');
+    expect(markup).toContain('>3<');
+    expect(markup).toContain('Sort: 3 todos to sort');
+  });
+
+  it('says how many were shelved', () => {
+    const markup = renderToStaticMarkup(<InboxBanner listKey="AAA" count={3} landed={2} shelved={1} />);
+
+    expect(markup).toContain('2 tickets landed · 1 shelved');
+  });
+
   it('never says how long the list is', () => {
     const markup = renderToStaticMarkup(<InboxBanner listKey="AAA" count={5} />);
 
