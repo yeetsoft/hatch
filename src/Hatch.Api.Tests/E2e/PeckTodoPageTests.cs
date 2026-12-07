@@ -510,6 +510,219 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             }
         });
 
+    private const string ReportTitle = "Chase the invoice";
+
+    private const string OtherTitle = "Book the hall";
+
+    private const string IncludedLabel = "Client's report: included. Leave it out";
+
+    private const string LeftOutLabel = "Client's report: left out. Include it";
+
+    /// <summary>Runs in the page: the list and two todos, both placed. Answers every call's status and the first todo's key.</summary>
+    private const string SeedReportScript = """
+        async ([key, title, otherTitle]) => {
+          const call = async (method, path, body) => {
+            const response = await fetch(path, {
+              method,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body ?? {}),
+            });
+            return { status: response.status, json: await response.json().catch(() => null) };
+          };
+          const list = await call('POST', `/api/lists`, { key, name: 'Chores' });
+          const first = await call('POST', `/api/lists/${key}/todos`, { title });
+          const other = await call('POST', `/api/lists/${key}/todos`, { title: otherTitle });
+          const placeFirst = await call('PUT', `/api/todos/${first.json?.key}/place`);
+          const placeOther = await call('PUT', `/api/todos/${other.json?.key}/place`);
+          return {
+            statuses: [list, first, other, placeFirst, placeOther].map((r) => r.status),
+            todoKey: first.json?.key,
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: the Client's report row's words, pressed state, label and height, and the trail's sentences.</summary>
+    private const string ReadReportFieldScript = """
+        () => {
+          const button = [...document.querySelectorAll('.peck-todo-field')]
+            .find((section) => section.querySelector('.peck-label')?.textContent === "Client's report")
+            ?.querySelector('button');
+          return {
+            words: button?.textContent ?? null,
+            pressed: button?.getAttribute('aria-pressed') ?? null,
+            label: button?.getAttribute('aria-label') ?? null,
+            height: button ? button.getBoundingClientRect().height : 0,
+            trail: [...document.querySelectorAll('.peck-todo-trail-list li')].map((li) => li.textContent.trim()),
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: how the row of the todo titled so is drawn, by the class of everything in it.</summary>
+    private const string ReadRowShapeScript = """
+        (title) => {
+          const row = [...document.querySelectorAll('.peck-row')].find((el) => el.querySelector('.peck-row-title')?.textContent === title);
+          return [row, ...row.querySelectorAll('*')].map((el) => `${el.tagName} ${el.getAttribute('class') ?? ''}`).join('|');
+        }
+        """;
+
+    /// <summary>Runs in the page, so the session cookie goes with it: whether Hatch holds the todo as left out of the client's report.</summary>
+    private const string ReadLeftOutScript = """
+        async ([key, todoKey]) => {
+          const full = await fetch(`/api/lists/${key}/full`, { cache: 'no-store' }).then((r) => r.json());
+          const all = Object.values(full).flat().filter((t) => t && typeof t === 'object');
+          return all.find((t) => t.key === todoKey)?.leftOutOfReport ?? null;
+        }
+        """;
+
+    /// <summary>
+    /// HA-3161's acceptance: a todo's page says whether the client's report names it, a tap
+    /// changes that where it stands, with signal or without, and the list draws it as before.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task Peck_ClientsReport_ChangesOnATodosPage_WithOrWithoutSignal()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("PeckClientReport");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+            Assert.True(
+                File.Exists(E2eHarness.PeckBundleIndex()),
+                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedReportScript, new[] { ListKey, ReportTitle, OtherTitle });
+            output.WriteLine($"seeded: {seeded}");
+            Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201, seeded.ToString()));
+            var todoKey = seeded.GetProperty("todoKey").GetString()!;
+
+            await deadline.BoundAsync(
+                "waiting for the worker",
+                () => harness.Page!.EvaluateAsync("() => navigator.serviceWorker.ready.then(() => true)"));
+            await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+            await harness.SetViewportAsync(deadline, 390, 844);
+            var shapeBefore = await harness.EvaluateAsync<string>(deadline, "reading the row", ReadRowShapeScript, ReportTitle);
+
+            var page = harness.Page!;
+            var leaveOut = page.GetByRole(AriaRole.Button, new() { Name = IncludedLabel, Exact = true });
+            var include = page.GetByRole(AriaRole.Button, new() { Name = LeftOutLabel, Exact = true });
+
+            // It reads Included; a tap leaves it out where it stands, and Hatch holds that.
+            await OpenTodoAsync(harness, deadline, ReportTitle, todoKey);
+            await AssertReportFieldAsync(harness, deadline, "Included");
+            await AssertFitsAsync(harness, deadline, "on the page at 390px, light");
+            await ShowReportFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-client-report-included-light")}");
+            await deadline.BoundAsync("leaving it out", () => leaveOut.ClickAsync());
+            await AssertReportFieldAsync(harness, deadline, "Left out");
+            await deadline.BoundAsync("waiting for Hatch to hold it", () => WaitForLeftOutAsync(harness, todoKey, true));
+
+            await deadline.BoundAsync("reloading the page", () => page.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
+            await AssertReportFieldAsync(harness, deadline, "Left out");
+            await deadline.BoundAsync("waiting for the trail to say it", async () =>
+            {
+                while (true)
+                {
+                    var read = await page.EvaluateAsync<JsonElement>(ReadReportFieldScript);
+                    if (read.GetProperty("trail").EnumerateArray().Any(line => line.GetString()!.Contains("left it out of the client's report"))) return;
+                    await Task.Delay(250);
+                }
+            });
+            await ShowReportFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-client-report-left-out-light")}");
+            await deadline.BoundAsync("emulating dark", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            await AssertFitsAsync(harness, deadline, "on the page at 390px, dark");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-client-report-left-out-dark")}");
+
+            // The keyboard works it, both ways.
+            await deadline.BoundAsync("pressing Enter on it", () => include.PressAsync("Enter"));
+            await AssertReportFieldAsync(harness, deadline, "Included");
+            await ShowReportFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-client-report-included-dark")}");
+            await deadline.BoundAsync("pressing Space on it", () => leaveOut.PressAsync("Space"));
+            await AssertReportFieldAsync(harness, deadline, "Left out");
+            await deadline.BoundAsync("waiting for Hatch to hold it again", () => WaitForLeftOutAsync(harness, todoKey, true));
+
+            // The list draws it as it did before it was left out.
+            await harness.ClickAsync(deadline, ".peck-todo-back");
+            await harness.WaitForVisibleAsync(deadline, ".peck-row-title");
+            Assert.Equal(shapeBefore, await harness.EvaluateAsync<string>(deadline, "reading the row again", ReadRowShapeScript, ReportTitle));
+            await deadline.BoundAsync(
+                "waiting for the rows to fade in",
+                () => harness.Page!.EvaluateAsync("() => Promise.all([...document.querySelectorAll('.peck-row')].flatMap((row) => row.getAnimations()).map((a) => a.finished)).then(() => true)"));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-client-report-list-dark")}");
+
+            // With no signal a tap shows at once, and Hatch has it once signal returns.
+            await OpenTodoAsync(harness, deadline, ReportTitle, todoKey);
+            await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+            await deadline.BoundAsync("including it offline", () => include.ClickAsync());
+            await AssertReportFieldAsync(harness, deadline, "Included");
+            await ShowReportFieldAsync(harness, deadline);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-client-report-offline-dark")}");
+
+            await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+            await deadline.BoundAsync("waiting for the offline change to reach Hatch", () => WaitForLeftOutAsync(harness, todoKey, false));
+            await AssertReportFieldAsync(harness, deadline, "Included");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Waits for the row to read <paramref name="words"/>, then holds it to its label, its pressed state and a 44px target.</summary>
+    private async Task AssertReportFieldAsync(E2eHarness harness, Deadline deadline, string words) =>
+        await deadline.BoundAsync($"waiting for the report row to read {words}", async () =>
+        {
+            while (true)
+            {
+                var read = await harness.Page!.EvaluateAsync<JsonElement>(ReadReportFieldScript);
+                if (read.GetProperty("words").GetString() == words)
+                {
+                    output.WriteLine($"report field: {read}");
+                    var leftOut = words == "Left out";
+                    Assert.Equal(leftOut ? "true" : "false", read.GetProperty("pressed").GetString());
+                    Assert.Equal(leftOut ? LeftOutLabel : IncludedLabel, read.GetProperty("label").GetString());
+                    Assert.True(read.GetProperty("height").GetDouble() >= 44, read.ToString());
+                    return;
+                }
+                await Task.Delay(100);
+            }
+        });
+
+    /// <summary>Scrolls the report row to the middle of the window, clear of the comment bar, so a screenshot shows it.</summary>
+    private static async Task ShowReportFieldAsync(E2eHarness harness, Deadline deadline) =>
+        await deadline.BoundAsync(
+            "scrolling the report row into view",
+            () => harness.Page!.EvaluateAsync(
+                """() => [...document.querySelectorAll('.peck-todo-field')].find((s) => s.querySelector('.peck-label')?.textContent === "Client's report").scrollIntoView({ block: 'center' })"""));
+
+    private static async Task WaitForLeftOutAsync(E2eHarness harness, string todoKey, bool expected)
+    {
+        while (true)
+        {
+            var held = await harness.Page!.EvaluateAsync<JsonElement>(ReadLeftOutScript, new[] { ListKey, todoKey });
+            if (held.ValueKind is JsonValueKind.True or JsonValueKind.False && held.GetBoolean() == expected) return;
+            await Task.Delay(250);
+        }
+    }
+
     /// <summary>Nothing in the page is wider than it, at whatever viewport the page stands at now.</summary>
     private async Task AssertFitsAsync(E2eHarness harness, Deadline deadline, string when)
     {

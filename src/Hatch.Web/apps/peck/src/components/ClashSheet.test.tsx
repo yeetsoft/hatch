@@ -102,6 +102,18 @@ describe('a clash, asked', () => {
     expect(text).toContain('2 Jan 2027');
   });
 
+  it('reads a clash over the client’s report in words, not as true and false', async () => {
+    const { send, aside, draw } = await setup();
+    await send({ kind: 'edit', todo: 'AAA-1', fields: { leftOutOfReport: { to: true } } }, { id: 'c1', result: clash('leftOutOfReport', true, false) });
+    await vi.waitFor(async () => expect(await aside()).toHaveLength(1));
+
+    const text = await draw();
+
+    expect(text).toContain("You and Theo both changed whether the client's report names it");
+    expect(text).toContain('[ Yours · 09:14 , offline Left out ]');
+    expect(text).toContain('[ Theo’s · 10:00 Included ]');
+  });
+
   it('gives way to "Kept yours." and Undo while a choice is held, and shows no cards', async () => {
     const { send, aside, draw } = await setup();
     await send(rename('Mine'), { id: 'c1', result: clash('title', 'Mine', 'Theirs') });

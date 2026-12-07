@@ -64,6 +64,15 @@ describe('trailWords', () => {
     );
   });
 
+  it('says it was left out of the client’s report, or put back', () => {
+    expect(trailWords(event({ kind: 'left_out_of_report_changed', payload: { from: false, to: true } }), ZONE)).toBe(
+      "Mary left it out of the client's report · 09:00",
+    );
+    expect(trailWords(event({ kind: 'left_out_of_report_changed', payload: { from: true, to: false } }), ZONE)).toBe(
+      "Mary put it back in the client's report · 09:00",
+    );
+  });
+
   it('names who asked, or says it was cleared', () => {
     expect(trailWords(event({ kind: 'asked_by_changed', payload: { from: null, to: { name: 'Theo', personId: null } } }), ZONE)).toBe(
       'Mary said Theo asked · 09:00',

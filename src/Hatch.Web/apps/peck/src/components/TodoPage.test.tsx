@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ClashField } from '../keep/changes';
 import { FILING_WORDS, todoActions } from '../lib/useTodoActions';
+import { ClientReportField } from './ClientReportField';
 import { NeedsTicketField } from './NeedsTicketField';
 
 // `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for
@@ -549,6 +550,48 @@ describe('Needs a ticket on a todo’s page', () => {
     field?.props.onSave(!field.props.needsTicket);
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(onEdit).toHaveBeenCalledWith({ needsTicket: { to: true } });
+  });
+});
+
+describe('The client’s report on a todo’s page', () => {
+  const find = (node: unknown): ReactElement<{ leftOut: boolean; onSave: (to: boolean) => void }> | null => {
+    if (!isValidElement(node)) return null;
+    if (node.type === ClientReportField) return node as never;
+    const children = (node.props as { children?: unknown }).children;
+    for (const child of Array.isArray(children) ? children : [children]) {
+      const found = find(child);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  it('is a row of its own after Needs a ticket, reading Included until it is left out', () => {
+    const markup = body();
+
+    expect(markup).toContain('<p class="peck-label">Client&#x27;s report</p>');
+    expect(markup.indexOf('Needs a ticket')).toBeLessThan(markup.indexOf('Client&#x27;s report'));
+    expect(markup.indexOf('Client&#x27;s report')).toBeLessThan(markup.indexOf('Who does it'));
+    expect(markup).toContain('>Included<');
+    expect(body({ leftOutOfReport: false })).toContain('>Included<');
+    expect(body({ leftOutOfReport: true })).toContain('>Left out<');
+  });
+
+  it('edits in place: a tap asks for the opposite of what is shown as an edit, once', () => {
+    for (const shown of [undefined, false, true]) {
+      const onEdit = vi.fn();
+      const field = find(TodoBody({ ...bodyProps({ leftOutOfReport: shown }), onEdit }));
+
+      expect(field?.props.leftOut).toBe(shown === true);
+      field?.props.onSave(!field.props.leftOut);
+      expect(onEdit).toHaveBeenCalledTimes(1);
+      expect(onEdit).toHaveBeenCalledWith({ leftOutOfReport: { to: shown !== true } });
+    }
+  });
+
+  it('says Needs you where somebody else changed it too', () => {
+    const markup = body({}, { needsYou: new Set<ClashField>(['leftOutOfReport']) });
+
+    expect(markup).toContain('Needs you: its place in the client&#x27;s report. Open');
   });
 });
 
