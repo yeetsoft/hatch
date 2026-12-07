@@ -365,6 +365,12 @@ each epic saying which capabilities it serves, and leaves the ambition
 standing where it is — an ambition is never carried on by a pass, only by the
 operator.
 
+A pass that is cut short — it runs out of usage, loses its lease, is stopped
+for going quiet or for running too long, or crosses the hard token limit — is
+not counted as a pass, even if it recorded verdicts first. The ambition is not
+folded, so the next free runner takes it; the verdicts stay in the Passes
+section. A pass that carved an epic before it was cut short still counts.
+
 Carving stops on its own once every capability's newest verdict is holds: a
 key filing or moving an epic under that ambition is refused, with a sentence
 saying every capability holds and nothing is left to carve. A person is never
