@@ -2,7 +2,7 @@ import { createKeep } from './keep';
 import { MARKER_KEY } from './signOut';
 
 export { readMe, type PeckMe } from './me';
-export type { CallOutcome, Keep, KeepPage, Person } from './keep';
+export type { CallOutcome, Keep, KeepPage, OwnKey, Person } from './keep';
 export type { AskedByValue, Aside, AsideWhy, ChangeInput, EditInput, FieldValues, HeldField, MakeFields, QueuedChange, SourceValue, Waiting, What } from './changes';
 export type { SendState } from './send';
 export type { Stretch } from './stretch';

@@ -326,7 +326,10 @@ public static class ListFullRead
         IEnumerable<TimeRow> time)
     {
         var text = new StringBuilder();
-        text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}"));
+        // A member's agent is on its own ListAgents row, which touches no member's role and no todo's
+        // UpdatedAt - without it here, letting a key in or taking it out would be answered 304 and a
+        // phone would never read the new agent.
+        text.AppendJoin(',', members.OrderBy(m => m.PersonId).Select(m => $"{m.PersonId}|{m.Role}|{m.Agent}"));
         text.Append('\n').Append(anchor?.ToString() ?? "none");
         // A re-rank touches no todo's UpdatedAt, so the order the open todos stand in is part of the mark: without it a
         // dragged todo would be answered 304 and the phone would keep the order from before the drag.

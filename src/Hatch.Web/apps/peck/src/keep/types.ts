@@ -4,7 +4,8 @@
  * from the board's code.
  */
 
-export type ListMember = { personId: string; name: string; role: string };
+/** `agent` is the name of the key let in as this member's agent, as `ProjectMemberDto.Agent` serialises it; null or absent for none. */
+export type ListMember = { personId: string; name: string; role: string; agent?: string | null };
 
 /** One entry of `GET /api/lists`. */
 export type ListSummary = {

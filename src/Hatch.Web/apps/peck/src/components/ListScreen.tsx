@@ -392,7 +392,13 @@ export function ListScreen({ listKey }: { listKey: string }) {
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
         </div>
         {state.kind === 'found' && (
-          <ListPeople listKey={state.list.full.key} members={state.list.full.members} ownerName={ownerName} isOwner={state.list.myRole === 'owner'} />
+          <ListPeople
+            listKey={state.list.full.key}
+            members={state.list.full.members}
+            ownerName={ownerName}
+            isOwner={state.list.myRole === 'owner'}
+            open={state.list.full.open}
+          />
         )}
         {shape && <FocusButton shape={shape} listKey={listKey} ownerName={ownerName} />}
       </header>
