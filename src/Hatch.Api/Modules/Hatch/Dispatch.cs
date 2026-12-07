@@ -484,12 +484,18 @@ public sealed class Dispatch(
 
                     var parent = family.ParentOf(issue.Id);
                     var sendBackStreak = sendBackStreaks?.GetValueOrDefault(issue.Id, 0) ?? 0;
+                    // The column a pass that did nothing sends its ambition back to: read
+                    // for every row, but handed to HopKind only where the ambition is not
+                    // aimed at a question or a change, which are answered, not sent back.
+                    var shapingColumn = ShapingColumn(candidatePlaybooks, statuses, issue.ProjectId);
                     var hopKind = HopKind(issue, status, rowTarget, family, statuses, wip, parent, playbook, sendBackStreak, claimed.Claims!.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
-                        status.ParentPulls ? ImplementationPlaybook(candidatePlaybooks, statuses, issue, family) : null);
+                        status.ParentPulls ? ImplementationPlaybook(candidatePlaybooks, statuses, issue, family) : null,
+                        answering is not null || changing is not null ? null : shapingColumn);
                     var hop = hopKind is not null;
                     var hopUnder = hopKind == HopKinds.Under ? parent?.Key : null;
                     var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, status)
                         : hopKind == HopKinds.Close ? Columns.Closes(statuses, status)
+                        : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? shapingColumn
                         : rowTarget;
                     MergeWork.Judgement? landing = landed.TryGetValue(issue.Id, out var landedJudgement) ? landedJudgement : null;
                     var letGo = issue.StalledAt is not null ? letGoCounts?.GetValueOrDefault(issue.Id, 0) ?? 0 : 0;
@@ -521,7 +527,7 @@ public sealed class Dispatch(
                         drivers.TryGetValue(issue.ProjectId, out var driver) ? driver : null,
                         landing, projectRepoSourced, tags: tags, projects: projects, asking: asking, models: models,
                         has: has, requirement: requirement, refusal: refusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-                        signing: signing, forge: forge, shaping: ShapingColumn(candidatePlaybooks, statuses, issue.ProjectId));
+                        signing: signing, forge: forge, shaping: shapingColumn);
                     if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
                                   || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
@@ -3045,6 +3051,8 @@ public sealed class Dispatch(
         EfHatchIssue issue, EfHatchStatus from, EfHatchStatus? to, FamilyGate.Parent parent, FamilyGate family,
         EfHatchPlaybook? playbook, int sendBackStreak, WipSection? wip, DependencyGate gate,
         IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds, ClaimGate claimed, List<EfHatchStatus> statuses) =>
+        // No shaping column handed over: only a child under a parent asks this, never an
+        // ambition's pass, which is the one thing the send-back of HA-3168 reads it for.
         HopKind(issue, from, to, family.WithPullsHonoured(), statuses, wip, parent, playbook, sendBackStreak,
             claimed.Claims!.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, verdicts, builds, claimed.Now) is not null
             ? new AcrossLine(parent.Key, false, null)
@@ -3166,6 +3174,8 @@ public sealed class Dispatch(
         // left of implementation under a parent in another project is held for
         // that, below, whatever its level, so the sentence would blame the wrong
         // thing there.
+        // Asks only whether an express, approve or close arm would have fired, so it hands
+        // HopKind no shaping column: an ambition's send-back (HA-3168) is none of the three.
         if (!hop && gate.PassedOver(issue.Id).PreApproval is { } passedOver
             && !(issue.Type is "story" or "bug" or "task"
                  && family.ParentOf(issue.Id) is { } pullParent && FamilyGate.PullHeld(pullParent, issue.ProjectId, from, statuses, family.Authority))
@@ -3392,6 +3402,7 @@ public sealed class Dispatch(
                 return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open);
         }
         else if (IssueTypeKinds.RunsChildren(issue.Type) && !conflicts && wip is not null
+            && !(hopKind == HopKinds.SendBack && issue.Type == "ambition")   // sent back to be shaped: its open epics keep running, not a reason to hold it (HA-3168)
             && Columns.AtOrPastImplementation(statuses, from.Id)
             && family.EpicFold(issue.Id, statuses) is { } epicBlock)
             return Blocking.Waiting(epicBlock, BlockedKinds.Family, family.EpicOpenChildren(issue.Id, statuses));
@@ -3606,8 +3617,14 @@ public sealed class Dispatch(
         List<EfHatchStatus> statuses, WipSection? wip, FamilyGate.Parent? parent,
         EfHatchPlaybook? playbook, int sendBackStreak, int sendBackStreakLimit, int effectivePreApproval,
         IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds, DateTimeOffset now,
-        EfHatchPlaybook? implementationPlaybook = null)
+        EfHatchPlaybook? implementationPlaybook = null, EfHatchStatus? shaping = null)
     {
+        // The one carry an ambition's pass allows: a pass that did nothing sends
+        // it back to be shaped again (HA-3168). Asked before the pass is ruled out
+        // below, and only where the caller says the ambition is not aimed at a
+        // question or a change - those are answered, not sent back.
+        if (IdleSendBack(issue, from, family, statuses, shaping) is not null) return HopKinds.SendBack;
+
         // An ambition's pass is a session on the column it stands in, never a
         // hop: no arm below may carry it anywhere.
         if (IsPass(issue, from, to, Columns.Implementation(statuses))) return null;
@@ -3729,6 +3746,39 @@ public sealed class Dispatch(
 
         var board = Columns.Board(statuses);
         return board.FindIndex(s => s.Id == sendBack.Id) < board.FindIndex(s => s.Id == from.Id);
+    }
+
+    /// <summary>
+    /// The column the board may carry an ambition back to for shaping: the one
+    /// the shaping row names, when it is not protected (no hop moves a ticket into
+    /// one), not terminal, not deferred, and strictly left of the implementation
+    /// column. Null for any other, and for none.
+    /// </summary>
+    public static EfHatchStatus? SendBackColumn(EfHatchStatus? shaping, List<EfHatchStatus> statuses) =>
+        shaping is { IsProtected: false, IsTerminal: false, IsDeferred: false }
+        && Columns.Implementation(statuses) is not null
+        && !Columns.AtOrPastImplementation(statuses, shaping.Id)
+            ? shaping
+            : null;
+
+    /// <summary>
+    /// The column an ambition's last pass sends it back to, or null where it is
+    /// not sent back (HA-3168). Non-null only for an ambition whose pass stands,
+    /// whose last pass did nothing with room for another epic
+    /// (<see cref="FamilyGate.IdlePass"/>), and where <paramref name="shaping"/>
+    /// is a column <see cref="SendBackColumn"/> accepts. Any other case is
+    /// HA-3167's hold for a person. Neither the brief-length rule
+    /// (<see cref="SendBackEligible"/>) nor the send-back streak is read: a second
+    /// hop needs a person's start in between, because the hop's own event is newer
+    /// than the pass, so that pass is no longer the settled one.
+    /// </summary>
+    public static EfHatchStatus? IdleSendBack(
+        EfHatchIssue issue, EfHatchStatus from, FamilyGate family, List<EfHatchStatus> statuses, EfHatchStatus? shaping)
+    {
+        if (!PassStands(issue, from, Columns.Implementation(statuses))) return null;
+        if (SendBackColumn(shaping, statuses) is not { } column) return null;
+
+        return family.IdlePass(issue.Id, issue.WipLimit, statuses) is null ? null : column;
     }
 
     /// <summary>
@@ -6355,8 +6405,9 @@ public sealed class FamilyGate
     /// reads as one. Null where fewer are open than the limit, which includes
     /// an ambition with no epics at all: its pass has nothing to wait on -
     /// unless a pass has already run on this room. A pass that did nothing is
-    /// a person's, and its sentence names <paramref name="shaping"/>, the
-    /// column a person moves it back to, or says that no row shapes ambitions.
+    /// sent back by the board where <paramref name="shaping"/> is a column it may
+    /// carry it to (<see cref="Dispatch.SendBackColumn"/>), and a person's
+    /// otherwise: the sentence names the column, or says that no row shapes ambitions.
     /// </summary>
     public (string Sentence, string Kind, IReadOnlyList<long> Open)? PassFold(
         long issueId, int? limit, List<EfHatchStatus> statuses, DateTimeOffset now, EfHatchStatus? shaping)
@@ -6393,7 +6444,9 @@ public sealed class FamilyGate
         {
             var next = shaping is null
                 ? "no row shapes ambitions here, so a person reshapes it"
-                : $"move it back to \"{shaping.Name}\" to be shaped again";
+                : Dispatch.SendBackColumn(shaping, statuses) is not null
+                    ? $"the board sends it back to \"{shaping.Name}\" to be shaped again"
+                    : $"move it back to \"{shaping.Name}\" to be shaped again";
             return ($"its last pass, {Dispatch.Ago(now - endedAt)}, could neither carve an epic nor find every capability holding - {next}", BlockedKinds.Person, []);
         }
 
@@ -6402,13 +6455,18 @@ public sealed class FamilyGate
 
     /// <summary>
     /// When this ambition's last pass ended, where it did nothing and there is
-    /// room for another epic - the case <see cref="PassFold"/> holds for a
-    /// person. Null otherwise.
+    /// room for another epic - the case <see cref="PassFold"/> reaches its idle
+    /// sentence for, and <see cref="Dispatch.IdleSendBack"/> carries back to be
+    /// shaped. Null otherwise, and null for a finished ambition (its budget spent,
+    /// or every capability holding), which <see cref="PassFold"/> speaks for first:
+    /// there is nothing to shape again.
     /// </summary>
     public DateTimeOffset? IdlePass(long issueId, int? limit, List<EfHatchStatus> statuses)
     {
         if (_structureOnly)
             throw new InvalidOperationException("this gate was read for structure only and did not read the settled passes");
+
+        if (_finished.TryGetValue(issueId, out var finished) && (finished.BudgetSpent || finished.Complete)) return null;
 
         return _idle.Contains(issueId) && EpicOpenChildren(issueId, statuses).Count < (limit ?? 1)
             ? _settledPass[issueId]
