@@ -545,6 +545,9 @@ keyboard.
   the button is off, and says "Not sent yet, so it has no link".
 - **Hand off**, for an open todo in a list with somebody else in it. See
   [Hand off](#hand-off) below.
+- **Hatch it**, for an open todo, which files a ticket from it. See
+  [Hatch it](#hatch-it) below. It is first in the menu where the todo says it
+  needs a ticket, and right after **Drop** where it does not.
 
 A dropped todo's egg is off, and a screen reader says "Dropped: use Reopen in
 the menu": Reopen is the one way back. Choosing something in the sheet shuts
@@ -672,6 +675,52 @@ back to the button you pressed when it shuts. Every control is at least 44 pixel
 tall and has a name a screen reader says. It holds at 390 pixels wide, in light
 and in dark, and in Focus's three looks.
 
+### Hatch it
+
+**Hatch it** files a ticket on the board from an open todo. It is in **More** on
+the todo's page, and in the row of ways out in [Focus](#focus-on-one-todo). It
+opens a sheet titled **Hatch it**. It is left out for a todo that is done or
+dropped, not shown off.
+
+- **Project.** It starts on **Choose a project** the first time, and on the
+  project you filed into last for this list after that. The choices are the
+  boards you can see, as the phone last read them.
+- **Type.** **epic**, **story**, **task** or **bug**. It starts on **epic**, and
+  on the type you used last for this list after that.
+- **Title** and **Description.** They start as the todo's title and its notes,
+  and you can change either before you file. The ticket gets what is in the
+  boxes, not what the todo says.
+- **Hatch it** is off until a project is chosen and the title has something in
+  it. With no project kept on the phone, the sheet says so, and the button stays
+  off.
+
+The board sees the title and the description, and nothing else from the todo.
+The list's name, who asked, the comments and the due date stay in Peck. The sheet
+never offers a list.
+
+Pressing it shuts the sheet and changes nothing on the todo. The todo says
+**Ticket files when you land** where a ticket's key would be, and waits in
+[Waiting on Hatch](#waiting-on-hatch) as soon as the change is kept. With no
+signal it is kept in the queue of changes, the
+[strip](#the-strip-under-the-masthead) counts it, and the ticket files when
+signal returns: once, however many times the phone sends it. While it waits,
+**Hatch it** is off, and says "A ticket from this todo is waiting to file", so a
+second tap can never make a second ticket.
+
+On the todo's page, a todo that already has a ticket also has **Hatch another**
+under its cards in **In Hatch**. It opens the same sheet, and is off for the same
+reason while a ticket waits to file.
+
+From a todo's page you stay on the page. From [Focus](#focus-on-one-todo), the
+todo is out of the way, so Focus moves on to the next one, the same as after
+**Hand off**, and with no next it closes to the list. There is no **Undo**: the
+change is in the queue and the strip lists it.
+
+The sheet works by keyboard, keeps the focus inside while it is open, and gives it
+back to the button you pressed when it shuts. Every control is at least 44 pixels
+tall and has a label a screen reader says. It holds at 390 pixels wide, in light
+and in dark.
+
 ## Focus on one todo
 
 Focus is one todo on a screen of its own, for when you are working on it. It has
@@ -710,7 +759,7 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, **Wait on it** and
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Hatch it**, **Wait on it** and
 **Split** for an open todo, **Copy link**, and **Hand off** where the list has
 somebody else in it. A way out added to the list shows in both. The row takes no
 room where the list is empty. **Drop** says **Dropped** and offers **Undo** for
@@ -740,6 +789,10 @@ todos you passed are as they were.
 todo is the other person's, so Focus moves on to the next one, the same as after
 **Not now**, and with no next it closes to the list. A bar offers **Undo** for
 five seconds; it brings you back to the todo you handed off.
+
+**Hatch it** opens the [Hatch it sheet](#hatch-it). Once you press its button the
+todo waits for its ticket, so Focus moves on to the next one, the same as after
+**Hand off**, with no **Undo**.
 
 On the right of the top is which one this is among today's, as **2 of 4 today**:
 the todos done today and the open ones above your line down to this one, over the
