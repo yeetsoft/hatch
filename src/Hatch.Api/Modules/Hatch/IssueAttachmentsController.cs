@@ -30,6 +30,7 @@ public class IssueAttachmentsController(HatchContext db, TimeProvider time, ICal
     /// <see cref="AttachmentsController.PostAttachment"/>.
     /// </remarks>
     [HttpPost]
+    [TodoAct(TodoKeyRefusals.Attach)]
     [TakesLists]
     [RequestSizeLimit(AttachmentsController.MaxBytes + 64 * 1024)]
     [RefuseOversizeUpload]

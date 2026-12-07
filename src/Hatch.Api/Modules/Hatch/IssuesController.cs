@@ -616,6 +616,7 @@ public class IssuesController(
     /// unchanged. An audit trail that logs a no-op edit is one nobody reads.
     /// </summary>
     [HttpPatch("{key}")]
+    [TodoAct(TodoKeyRefusals.Edit)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PatchIssue(string key, IssuePatchRequest request, CancellationToken ct)
     {
@@ -1345,6 +1346,7 @@ public class IssuesController(
     /// board.
     /// </summary>
     [HttpDelete("{key}")]
+    [TodoAct(TodoKeyRefusals.Delete)]
     [TakesLists]
     public async Task<IActionResult> DeleteIssue(string key, CancellationToken ct)
     {
@@ -1388,6 +1390,7 @@ public class IssuesController(
     /// undo names the column it is taking the card out of.
     /// </remarks>
     [HttpPost("{key}/move")]
+    [TodoAct(TodoKeyRefusals.Move)]
     public async Task<ActionResult<IssueDto>> MoveIssue(string key, IssueMoveRequest request, CancellationToken ct)
     {
         justClosed.Clear();

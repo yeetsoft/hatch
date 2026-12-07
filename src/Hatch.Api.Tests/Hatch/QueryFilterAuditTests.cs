@@ -229,7 +229,7 @@ public class QueryFilterAuditTests
             + "which todos a key may see on the routes marked TakesHeldTodos, so it cannot be filtered by the answer it is "
             + "finding. It is keyed on the calling key's own id and on the lists its agent rows still reach, so another "
             + "key's todo and every unassigned or person-held todo in the list are not read. What leaves is the set of "
-            + "that key's todo ids, their lists, and the file ids their text links - never a title or a body."
+            + "that key's todo ids, their lists, the file ids their text links and their display keys - never a title or a body."
             + " List: the read is of the key's own todos in lists it reaches on purpose, and leaves ids only; the list itself, its members and every other todo in it are not read."),
         ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "

@@ -84,6 +84,7 @@ public class AssigneeController(
     /// so an assignee this route accepts is one the board will draw.
     /// </remarks>
     [HttpPut("issues/{key}/assignee")]
+    [TodoAct(TodoKeyRefusals.Assignee)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PutIssueAssignee(
