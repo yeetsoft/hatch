@@ -108,6 +108,17 @@ change to what the ambition asks for, so it sends no session to work out what it
 does to the epics in flight. An ambition that holds capabilities cannot be retyped to
 anything else until they are removed, and deleting the ambition deletes them.
 
+An ambition shaped before the capability rows existed may still carry a
+`## Capabilities` heading in its Specification, with a table of its own under
+it. That table is never read: passes judge the capability rows above, not
+prose in the Specification. Where the heading is still there, a note says so
+at the top of the section, naming two ways to clear it - delete the table
+from the Specification, or move the ambition back to the column that shapes a
+draft into capabilities, where the project has one. A table in the
+description is never flagged: the description is the person's, never read
+for this. Saving the Specification without the heading removes the note at
+once, with no reload.
+
 A session records whether a capability holds, with what was looked at and a
 sha, as one of three words: holds, does not hold, or cannot tell. A capability
 carries every verdict it has ever been given, and its state - what anyone
