@@ -280,6 +280,20 @@ describe('laying changes over a list', () => {
   });
 });
 
+describe('a repeat ask', () => {
+  it('lays a comment of kind repeat, so the count shows with no signal', () => {
+    const shown = laid({ kind: 'comment', todo: 'AAA-1', body: 'Asked again by Dana.', repeat: { askedBy: { name: 'Dana' } } });
+
+    expect(shown.open.find((one) => one.key === 'AAA-1')!.comments.at(-1)).toMatchObject({ body: 'Asked again by Dana.', kind: 'repeat', author: 'Mary' });
+  });
+
+  it('lays a comment with no repeat as a plain one', () => {
+    const shown = laid({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
+
+    expect(shown.open.find((one) => one.key === 'AAA-1')!.comments.at(-1)?.kind).toBe('');
+  });
+});
+
 describe('a wait', () => {
   const ticket = { key: 'HA-1', title: 'A ticket', column: 'To Do', landed: false, waits: false, place: 2, places: 8 };
   const row = (shown: ShownList['full'], key: string) => shown.open.find((one) => one.key === key)!;

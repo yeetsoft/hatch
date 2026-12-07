@@ -68,6 +68,14 @@ describe('addNote', () => {
   });
 });
 
+describe('an again note', () => {
+  it('carries the todo it counted, and keeps notes without one as they were', () => {
+    const next = addNote(addNote(begin('AAA', 'M', AT), { id: 'a', at: AT, title: 'One' }), { id: 'b', at: AT + 1, title: 'One again', again: { todo: 'AAA-1' } });
+    expect(next.notes[0]).toEqual({ id: 'a', at: AT, title: 'One' });
+    expect(next.notes[1].again).toEqual({ todo: 'AAA-1' });
+  });
+});
+
 describe('minutesIn', () => {
   it('counts whole minutes, rounded down, never below nothing', () => {
     const meeting = begin('AAA', 'M', AT);
