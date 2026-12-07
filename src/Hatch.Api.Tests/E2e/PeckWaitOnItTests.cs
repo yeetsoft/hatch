@@ -267,7 +267,7 @@ public class PeckWaitOnItTests(ITestOutputHelper output)
 
         var names = await deadline.BoundAsync("reading the menu", () => page.Locator($"{OpenSheet} .peck-todo-menu button").AllInnerTextsAsync());
         output.WriteLine($"menu: {string.Join(" | ", names)}");
-        Assert.Equal(["Drop", "Wait on it", "Copy link"], names.Select(n => n.Trim()).ToArray());
+        Assert.Equal(["Drop", "Wait on it", "Split", "Copy link"], names.Select(n => n.Trim()).ToArray());
         await deadline.BoundAsync("pressing Wait on it", () => page.GetByRole(AriaRole.Button, new() { Name = "Wait on it" }).ClickAsync());
 
         await harness.WaitForVisibleAsync(deadline, $"{OpenSheet} h2:text-is(\"Wait on a ticket\")");
