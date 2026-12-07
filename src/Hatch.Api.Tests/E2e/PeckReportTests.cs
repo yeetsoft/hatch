@@ -15,7 +15,7 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// HA-3091's acceptance, in a real browser: a list's report, reached from the list's masthead. A week with
-/// todos made, done and dropped, time kept by two people and a ticket sent and landed reads in the tiles, the
+/// todos made, done and dropped, time kept by two people a todo asked for again and a ticket sent and landed reads in the tiles, the
 /// table, who asked, where it came from, engineering, the oldest still open and time by todo, at 390px, 1024px
 /// and 1280px, in light and in dark. The period control refuses bad dates, the address keeps the days, an empty
 /// week says so, a report with no signal says it needs it and reads again when it returns, and a key that is
@@ -38,7 +38,7 @@ public class PeckReportTests(ITestOutputHelper output)
 
     /// <summary>
     /// Runs in the page: the list, twelve todos - two done, one dropped, the rest open and eight of them with
-    /// nobody named - and a ticket one of them waits on, which then lands.
+    /// nobody named, the fourth asked for twice more - and a ticket that one waits on, which then lands.
     /// </summary>
     private const string SeedScript = """
         async ([key, shipped]) => {
@@ -68,6 +68,7 @@ public class PeckReportTests(ITestOutputHelper output)
           await call('PUT', `/api/todos/${keys[0]}/state`, { state: 'done' });
           await call('PUT', `/api/todos/${keys[1]}/state`, { state: 'done' });
           await call('PUT', `/api/todos/${keys[2]}/state`, { state: 'dropped' });
+          for (let again = 0; again < 2; again++) await call('POST', `/api/issues/${keys[3]}/comments`, { body: 'Asked again.', kind: 'repeat' });
           const project = await call('POST', '/api/projects', { key: 'BRD', name: 'Board' });
           const ticket = await call('POST', '/api/issues', { projectId: project.id, type: 'task', title: shipped });
           await call('PUT', `/api/todos/${keys[3]}/waits/${ticket.key}`);
@@ -284,6 +285,7 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.Equal("Open now | 9 | +9 over the period", tiles[2]);
             Assert.Equal("Median to done | under a minute | from asked to done", tiles[3]);
             Assert.Equal("Time | 20 min | You 10 min Sam 10 min", tiles[4]);
+            Assert.Equal("Asked again | 1 | asked for more than once", tiles[5]);
 
             // 3a. The card opens on the chart: named, summed up in a sentence, the switch pressed on Chart, no table.
             var today = DateTime.Now;
@@ -351,6 +353,8 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.Equal(5, Strings(week, "oldest").Length);
             Assert.StartsWith("Price the paint", Strings(week, "oldest")[0]);
             Assert.Contains("Priya · ", Strings(week, "oldest")[0]);
+            Assert.EndsWith(" · asked 3×", Strings(week, "oldest")[0]);
+            Assert.All(Strings(week, "oldest").Skip(1), row => Assert.DoesNotContain("asked", row));
             Assert.Equal(10, Strings(week, "times").Length);
             Assert.Equal("Show 1 more", week.GetProperty("more").GetString());
             await harness.ClickAsync(deadline, ".peck-report-more");
@@ -382,12 +386,13 @@ public class PeckReportTests(ITestOutputHelper output)
 
                 // 1024px is where the desk layout begins.
                 await harness.SetViewportAsync(deadline, 1024, 800);
-                Assert.Equal(5, (await MeasureAsync(harness, deadline, $"1024 {name}")).GetProperty("tilesInFirstRow").GetInt32());
+                Assert.Equal(6, (await MeasureAsync(harness, deadline, $"1024 {name}")).GetProperty("tilesInFirstRow").GetInt32());
+                output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, $"peck-report-2-narrow-desk-{name}")}");
 
                 await harness.SetViewportAsync(deadline, 1280, 900);
                 var desk = await MeasureAsync(harness, deadline, $"1280 {name}");
                 await CheckChartAsync(harness, deadline, $"1280 {name}", name, shows: true);
-                Assert.Equal(5, desk.GetProperty("tilesInFirstRow").GetInt32());
+                Assert.Equal(6, desk.GetProperty("tilesInFirstRow").GetInt32());
                 JsonElement Card(string card) => desk.GetProperty(card);
                 int At(string card, string side) => Card(card).GetProperty(side).GetInt32();
                 Assert.True(At("days", "width") > At("askers", "width"), $"the table is not the wide one: {desk}");
@@ -438,6 +443,7 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.StartsWith("Went out | 0 |", Strings(last, "tiles")[1]);
             Assert.Equal("Median to done | — | Nothing done", Strings(last, "tiles")[3]);
             Assert.Equal("Time | 0", Strings(last, "tiles")[4]);
+            Assert.Equal("Asked again | 0 | asked for more than once", Strings(last, "tiles")[5]);
             // The card says so, with no axis and no picture.
             var emptyChart = await ReadChartAsync(harness, deadline, "waiting for the empty card", read => read.GetProperty("note").ValueKind == JsonValueKind.String);
             Assert.Equal("Nothing came in or went out in this period.", emptyChart.GetProperty("note").GetString());

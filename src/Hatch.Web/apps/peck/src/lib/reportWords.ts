@@ -69,6 +69,7 @@ export function tilesOf({
       : { title: 'Median to done', value: timeWords(median), line: 'from asked to done' },
     // None is "0": `timeWords` would call it under a minute.
     { title: 'Time', value: time.countedSeconds > 0 ? timeWords(time.countedSeconds) : '0', line: sharesWords(time, ownerName) },
+    { title: 'Asked again', value: String(report.askedAgain), line: 'asked for more than once' },
   ];
 }
 
@@ -108,8 +109,9 @@ export function engineeringFigures(report: Pick<ListReport, 'sent' | 'shipped' |
 }
 
 /** Whether nothing happened in the period. Todos still open from before are not something happening. */
-export function nothingIn({ totals, time, sent, shipped, shelved, cameBack }: ListReport): boolean {
-  return [totals.cameIn, totals.done, totals.dropped, time.countedSeconds, sent.length, shipped.length, shelved, cameBack].every((count) => count === 0);
+export function nothingIn({ totals, time, sent, shipped, shelved, cameBack, askedAgain }: ListReport): boolean {
+  const counts = [totals.cameIn, totals.done, totals.dropped, time.countedSeconds, sent.length, shipped.length, shelved, cameBack, askedAgain];
+  return counts.every((count) => count === 0);
 }
 
 /** When a todo still open is aged to: the period's end, or the read where the period runs on. */
