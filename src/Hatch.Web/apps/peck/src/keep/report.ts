@@ -1,5 +1,5 @@
 import type { Reader, ReportQuery } from '../lib/reportPeriod';
-import type { Api } from './api';
+import type { Api, FileResult } from './api';
 
 type Asked = { name: string; personId: string | null } | null;
 
@@ -60,5 +60,22 @@ export function createReadReport({ api, isOnline }: { api: Api; isOnline: () => 
     if (read.kind === 'missing') return { kind: 'missing' };
     if (read.kind === 'failed') return { kind: read.reason === 'hatch-failing' ? 'failed' : read.reason };
     return read.kind === 'ok' && isReport(read.body) ? { kind: 'ok', report: read.body } : { kind: 'failed' };
+  };
+}
+
+/**
+ * The client's version of one list's report as a PDF. Needs signal, is never queued, and nothing
+ * of it is kept: Download PDF fetches it fresh every press.
+ */
+export function createDownloadReportPdf({ api, isOnline }: { api: Api; isOnline: () => boolean }) {
+  return async function downloadReportPdf(
+    list: string, query: ReportQuery, periodKind: 'week' | 'month' | 'range', includeHours: boolean,
+  ): Promise<FileResult> {
+    if (!isOnline()) return { kind: 'no-signal' };
+
+    const asked = new URLSearchParams({ from: query.from, to: query.to, offsetMinutes: String(query.offsetMinutes), period: periodKind });
+    if (includeHours) asked.set('includeHours', 'true');
+
+    return api.file(`/api/lists/${encodeURIComponent(list)}/report.pdf?${asked}`);
   };
 }

@@ -1,4 +1,3 @@
-using System.Text;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
@@ -143,11 +142,7 @@ public sealed class ReportPdf(
         var day = AmbitionProgress.DayOf(report.Report.To, report.OffsetMinutes).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var name = $"{Title(report.Projects.Select(p => p.Name).ToList(), report.IsScoped)} progress {day}.pdf";
 
-        var clean = new StringBuilder(name.Length);
-        foreach (var c in name)
-            clean.Append(c is '\\' or '/' or ':' or '*' or '?' or '"' or '<' or '>' or '|' || char.IsControl(c) ? '-' : c);
-
-        return clean.ToString();
+        return FileNames.Safe(name);
     }
 
     /// <summary>The masthead's title words: <c>reportTitle</c> in the app's <c>lib/ambitionReport.ts</c>.</summary>

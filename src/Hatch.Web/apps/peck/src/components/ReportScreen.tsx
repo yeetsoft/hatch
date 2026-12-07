@@ -12,6 +12,7 @@ import { useReport, type ReportState } from '../lib/useReport';
 import { goBack, replace, useSearch } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { ClientReport } from './ClientReport';
+import { DownloadPdf } from './DownloadPdf';
 import { noticeFor } from './ListScreen';
 import { PeckMark } from './PeckMark';
 import { ReportBody } from './ReportBody';
@@ -146,7 +147,9 @@ function ClientVersion({
   const answer = clientReport({ report, period, now, ownerName, hours: hoursOn });
   return (
     <div className="peck-client-layout">
-      <SendPanel leftOut={report.leftOut} offered={answer.offered} seconds={report.time.countedSeconds} hoursOn={hoursOn} onHours={onHours} />
+      <SendPanel leftOut={report.leftOut} offered={answer.offered} seconds={report.time.countedSeconds} hoursOn={hoursOn} onHours={onHours}>
+        <DownloadPdf listKey={listKey} period={period} hoursOn={hoursOn} offered={answer.offered} />
+      </SendPanel>
       <ClientReport answer={answer} listKey={listKey} />
     </div>
   );

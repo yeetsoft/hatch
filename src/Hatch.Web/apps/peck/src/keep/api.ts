@@ -31,6 +31,18 @@ export type SendResult<T> =
   /** Hatch answered, with a `5xx`, a `404`, another status, or a body that cannot be read. */
   | { kind: 'failed' };
 
+export type FileResult =
+  /** `fileName` is the server's own `Content-Disposition`, or null where it gave none. */
+  | { kind: 'ok'; blob: Blob; fileName: string | null }
+  /** `401`, or a `403` the person waiting for approval reads the same way. */
+  | { kind: 'unauthorized' }
+  /** `400`, `404` or `503`: Hatch said no, in a sentence of its own. */
+  | { kind: 'refused'; sentence: string }
+  /** No answer, or one without `Hatch-Revision`: a Wi-Fi sign-in page in the way. */
+  | { kind: 'no-signal' }
+  /** Hatch answered, with a `5xx`, another status, or a body that cannot be read. */
+  | { kind: 'failed' };
+
 /** What a `400` is answered with where Hatch gives no sentence of its own. */
 export const NO_SENTENCE = 'Hatch could not read this change';
 
@@ -130,6 +142,37 @@ export function createApi(fetch: typeof globalThis.fetch) {
   }
 
   /**
+   * A file Hatch prints, such as a list's report as a PDF: never JSON, so it is read as bytes
+   * rather than through {@link call}. `403`, `404` and `503` each carry a sentence of their own
+   * - a member refused, a list that is not theirs, and a report that could not be printed.
+   */
+  async function file(path: string): Promise<FileResult> {
+    let response: Response;
+    try {
+      response = await fetch(path, { credentials: 'same-origin' });
+    } catch {
+      return { kind: 'no-signal' };
+    }
+
+    if (!response.headers.has(REVISION)) return { kind: 'no-signal' };
+    if (response.status === 401) return { kind: 'unauthorized' };
+    if (response.status === 400 || response.status === 403 || response.status === 404 || response.status === 503) {
+      const sentence = await readSentence(response);
+      if (response.status === 403 && isPendingApproval(sentence)) return { kind: 'unauthorized' };
+      return { kind: 'refused', sentence };
+    }
+    if (!response.ok) return { kind: 'failed' };
+
+    let blob: Blob;
+    try {
+      blob = await response.blob();
+    } catch {
+      return { kind: 'failed' };
+    }
+    return { kind: 'ok', blob, fileName: response.headers.get('Content-Disposition') };
+  }
+
+  /**
    * Signs this device out of Hatch. Any answer that carries `Hatch-Revision`
    * counts as done, a 401 included: Hatch already agrees there is no grant,
    * so that is nothing new. Only a dropped call or one lacking the header -
@@ -161,7 +204,7 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return typeof me.body.clock === 'boolean' ? { kind: 'ok', owner, clock: me.body.clock } : { kind: 'ok', owner };
   }
 
-  return { call, post, send, signOut, readMe };
+  return { call, post, send, file, signOut, readMe };
 }
 
 export type Api = ReturnType<typeof createApi>;

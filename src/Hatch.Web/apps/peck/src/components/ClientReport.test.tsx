@@ -80,6 +80,31 @@ describe('<ClientReport>', () => {
   });
 });
 
+describe('<ClientReport paper>', () => {
+  const draw = (report: ListReport) => renderToStaticMarkup(<ClientReport answer={answerOf(report)} listKey="PECK" paper />);
+
+  it('shows every todo of a group, with none of them a link, and no "Show more"', () => {
+    const markup = draw(busy());
+
+    expect(markup).not.toContain('<a ');
+    expect(markup).not.toContain('<button');
+    expect(markup).not.toMatch(/Show \d+ more/);
+    expect(markup).toContain('Chore A-1');
+    expect(markup).toContain('Chore A-4');
+    expect(markup).toContain('Chore A-5');
+    expect(markup).toContain('Chore A-6');
+    expect(markup).toContain('Chore A-7');
+  });
+
+  it('draws a shipped ticket as plain text, with no link to the board', () => {
+    const markup = draw(sampleReport());
+
+    expect(markup).not.toContain('<a ');
+    expect(markup).toContain('HA-1');
+    expect(words(markup)).toContain('A first ticket');
+  });
+});
+
 describe('<SendPanel>', () => {
   const panel = (props: Partial<Parameters<typeof SendPanel>[0]> = {}) =>
     renderToStaticMarkup(

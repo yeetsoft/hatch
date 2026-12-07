@@ -82,6 +82,7 @@ public class ScopeListMatrixTests
         ("ListsController.GetListFull", Lookup(t => Get($"/api/lists/{t.ProjectKey}/full"))),
         ("ListsController.GetHeard", Lookup(t => Get($"/api/lists/{t.ProjectKey}/heard"))),
         ("ListsController.GetReport", Lookup(t => Get($"/api/lists/{t.ProjectKey}/report?from=2026-01-01&to=2026-02-01"))),
+        ("ListsController.GetReportPdf", Lookup(t => Get($"/api/lists/{t.ProjectKey}/report.pdf?from=2026-01-01&to=2026-02-01"))),
         ("ListsController.CreateList", Rows(false, t => Post("/api/lists", new { key = t.ProjectKey + "X", name = "made" })) with { RefusesKey = true }),
         ("ListsController.PatchList", Lookup(t => Patch($"/api/lists/{t.ProjectKey}", new { name = "renamed" }))),
         // For the owner these are a no-op 200 and a 409 on the only owner, so neither takes a row away.
