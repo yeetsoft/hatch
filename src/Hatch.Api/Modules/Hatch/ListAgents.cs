@@ -28,7 +28,8 @@ public readonly record struct ListAgentKey(string Name, Guid? OwnerPersonId, boo
 /// </summary>
 /// <remarks>
 /// Reaching a list is not the same as reading it: <see cref="ListMemberships"/> still answers nothing
-/// for a key. <see cref="ListsReachedByAsync"/> is the question a later change will put there.
+/// for a key, and a key never reads a list. What it reads is the todos assigned to it in the lists it reaches
+/// (<see cref="HeldByAsync"/>), on the routes marked <see cref="TakesHeldTodosAttribute"/>.
 /// The rule is asked in two shapes that share <see cref="Reaching"/>: this class, for the routes that hold
 /// one, and <see cref="ReachingAsync"/>, which needs only a context and a directory - for the projection,
 /// which is static and has too many callers to be handed a new argument.
@@ -74,6 +75,46 @@ public sealed class ListAgents(HatchContext db, IAuthService keys, TimeProvider 
                 facts[keyId] = new ListAgentKey(key.Name, key.OwnerId, Live: true);
 
         return Reaching(rows, members, id => facts.TryGetValue(id, out var found) ? found : null);
+    }
+
+    /// <summary>The todos a key holds, with the lists they are in and the files they link - see <see cref="HeldByAsync"/>.</summary>
+    public sealed record Held(IReadOnlySet<long> Todos, IReadOnlySet<int> Lists, IReadOnlySet<Guid> Files)
+    {
+        public static Held None { get; } = new(new HashSet<long>(), new HashSet<int>(), new HashSet<Guid>());
+    }
+
+    /// <summary>
+    /// The todos <paramref name="keyId"/> holds: assigned to it, in a list it still reaches (<see cref="Reaching"/>), whatever
+    /// their state. It is what <see cref="TakesHeldTodosAttribute"/> asks for, and the only thing that lets a key read a todo.
+    /// </summary>
+    /// <remarks>
+    /// Reads only this key's own agent rows, and then the todos assigned to it in the lists those rows still reach - never
+    /// every key's, never a list. Past the query filters, because it is what decides which todos the filters show. A todo
+    /// stops being held the moment the assignment or the reach does, with no write: the next request asks again.
+    /// </remarks>
+    public static async Task<Held> HeldByAsync(HatchContext db, IActorDirectory actors, Guid keyId, CancellationToken ct)
+    {
+        var (rows, members) = await ReadRowsAsync(db, null, keyId, ct);
+        if (rows.Count == 0) return Held.None;
+
+        // The directory answers only a live key, so a key it does not resolve is one that does not reach.
+        if (await actors.ResolveAsync(ActorKind.Key, keyId, ct) is not { } key) return Held.None;
+
+        var reached = Reaching(rows, members, id => id == keyId ? new ListAgentKey(key.Name, key.OwnerId, Live: true) : null)
+            .Select(r => r.ListId).Distinct().ToList();
+        if (reached.Count == 0) return Held.None;
+
+        var todos = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+            .Where(i => i.Type == EfHatchIssue.Todo && i.AssigneePersonId == null && i.AssigneeApiKeyId == keyId
+                && reached.Contains(i.ProjectId))
+            .Select(i => new { i.Id, i.ProjectId, i.Description, i.Specification })
+            .ToListAsync(ct);
+        if (todos.Count == 0) return Held.None;
+
+        return new Held(
+            todos.Select(t => t.Id).ToHashSet(),
+            todos.Select(t => t.ProjectId).ToHashSet(),
+            todos.SelectMany(t => ShapeBrief.LinkedFiles(t.Description, t.Specification)).ToHashSet());
     }
 
     /// <summary>

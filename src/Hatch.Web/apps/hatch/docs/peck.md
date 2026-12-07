@@ -311,6 +311,41 @@ leaves when the ticket lands or when you press **Stop waiting**.
   the line follows a different one writes the line under the row you can see,
   and the todo that waits may come out in **Next**, not **Before the line**.
 
+### With your agent
+
+A todo you have given your agent has nothing for you to do until the draft
+comes back, and your agent runs only when you start it. So the list keeps
+what is out in a fold of its own, **With your agent**, above **Waiting on
+Hatch** and **Done today**, or the todo you gave away on Monday is forgotten
+by Friday. Shut, the fold shows its count. Open, it says once, above its rows,
+"Your agent drafts when you run it."
+
+Each row shows the title, who asked, and how long your agent has had it, in
+the same short form as the age of any row (`3h`, `2d`). Its title opens the
+todo's page. Each row has **Take it back**. So does **Who does it** on the
+todo's page, while your agent has the todo.
+
+**Take it back** makes the todo yours again. It is the same write that sets
+who has a todo, so it goes through the queue and works with no signal, and
+the todo stands where it stood: in the rank if it was placed, in the inbox if
+it was not.
+
+- The fold is kept as you left it on this phone, shut at first, and is not
+  drawn at all when your agent has nothing.
+- A todo your agent has is in the fold and nowhere else: not in **Before the
+  line** or **Next**, not in the inbox, and not in the masthead's "to go"
+  count or the count in the list switcher. Focus and **Sort** pass over it.
+- The fold never nags. It says how long, and nothing more: only the inbox
+  asks for your attention.
+- To everyone else on the list a todo somebody's agent has is that person's.
+  If it is placed it shows in their rows and says "Mary's agent has it", with
+  the person's own name; it is never in their inbox.
+- A todo that your agent has and that also waits on a ticket is in this fold
+  alone.
+- A fold row is not dragged, as the rows of **Waiting on Hatch** are not.
+- Giving your agent a todo, and the draft it comes back with, are not part of
+  the list: this fold only shows what is out and lets you take it back.
+
 ### Tick a todo off
 
 The egg at the left of a row is a checkbox. Tap it to mark the todo done. A
@@ -490,7 +525,10 @@ sheet or picker shuts.
   tapped, with no signal too. It is the source of a row's `# ticket` chip. It is
   only a mark: setting it files no ticket in Hatch.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
-  a todo nobody has. Tap it for the list's people, and **Nobody**.
+  a todo nobody has. Tap it for the list's people, and **Nobody**. While your
+  own agent has the todo it reads **Your agent**, with **Take it back** beside
+  it (see [With your agent](#with-your-agent)); in somebody else's page it
+  reads their name and "'s agent".
 - **Time.** The time counted on the todo, in all, between **Who does it** and
   **In Hatch**. It counts only seconds that were counted, never the time a
   clock ran. It reads as "41 min" or "2 h 05 min", and "under a minute" for

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { keep } from '../keep';
 import { asker, minutesIn, type Note, type Person } from '../keep/meeting';
 import { fold } from '../lib/findPeople';
@@ -138,12 +138,23 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The reader, so that a todo their own agent has is not counted among today's.
+  const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void keep.owner().then((owner) => {
+      if (live) setOwnerName(owner?.name);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const meeting = running.ready && running.meeting?.list === listKey ? running.meeting : undefined;
   // A new version of Peck waits while a meeting runs.
   useBusy(meeting !== undefined, 'meeting');
 
   const found = state.kind === 'found' ? state.list : null;
-  const todays = useMemo(() => (found ? new Set(shapeList(found.full, now).before.map((todo) => todo.key)) : new Set<string>()), [found, now]);
+  const todays = useMemo(() => (found ? new Set(shapeList(found.full, now, ownerName).before.map((todo) => todo.key)) : new Set<string>()), [found, now, ownerName]);
 
   const back = () => goBack(listPath(listKey));
 
