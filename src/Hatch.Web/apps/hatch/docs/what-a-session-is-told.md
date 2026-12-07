@@ -374,7 +374,7 @@ its plan.
 ### Reaching Hatch
 
 Always. The `hatch` commands a session makes, to be run from the repository
-root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `depends`, `dangerous`, and `api` for
+root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `install`, `depends`, `dangerous`, and `api` for
 everything else. The key is already in the environment, and the brief above is already
 current, so there is no `show`: the prompt says `hatch show` would only print it
 again. Where the brief is the Specification that sentence is left off, because
@@ -397,6 +397,8 @@ again. Where the brief is the Specification that sentence is left off, because
   cannot do: it omits this runner from the ticket with a reason, and the loop
   moves on without a stall (see [Stalls](one-increment-and-the-loop#stalls)).
   A check's prompt carries it too.
+- `install` puts a missing tool on this machine with no administrator. A
+  session tries it before it recuses for a tool the runner lacks.
 
 Every prompt, a check's included, also says that the description is the person's
 and that the API refuses a key's change to it, so the session writes the
@@ -483,8 +485,14 @@ A tool or a sign-in this runner lacks is not a decision, so the session is told
 not to ask about it. Where *Opening a pull request* is in the prompt, it is told
 to use `hatch pr` with a title and a body: where this runner cannot open the
 pull request, the text is left on the ticket and another runner opens it. Where
-the work itself needs something this runner lacks, it uses `hatch recuse` with
-the reason. `hatch ask` stays for a choice between named things.
+the work itself needs a tool this runner lacks, it is told to try `hatch
+install <id>@<version>` first, with the id and the version the repository
+wants - read from `.hatch/dependencies.json` on the trunk, or from
+`global.json` for a .NET pin - and carry on. It recuses only where `install`
+refuses, quoting the sentence it printed; a reason is at most 200 characters,
+so the quote is trimmed to fit. Where the work needs something else this
+runner lacks, it uses `hatch recuse` with the reason. `hatch ask` stays for a
+choice between named things.
 
 ### This ticket is express
 
