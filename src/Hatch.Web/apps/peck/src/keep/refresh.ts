@@ -37,8 +37,9 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
     const summaries = listed.body as ListSummary[];
 
     // In list order, so that when several calls fail the reason is the same one every time.
-    const [projected, ...answers] = await Promise.all([
+    const [projected, me, ...answers] = await Promise.all([
       api.call<unknown>('/api/projects'),
+      api.readMe(),
       ...summaries.map((summary) =>
         api.call<unknown>(`/api/lists/${encodeURIComponent(summary.key)}/full`, held.get(summary.key)?.mark),
       ),
@@ -108,11 +109,13 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
     const named = new Set(summaries.map((summary) => summary.key));
     changes.remove = [...held.keys()].filter((key) => !named.has(key));
 
+    // Who is there, and whether they keep a clock. With no owner on the phone a failed read fails the refresh;
+    // with one, a failure is ignored and the last value stands.
     if (!hasOwner) {
-      const owner = await api.readOwner();
-      if (owner.kind === 'failed') return fail(owner.reason);
-      changes.owner = owner.owner;
+      if (me.kind === 'failed') return fail(me.reason);
+      changes.owner = me.owner;
     }
+    if (me.kind === 'ok' && me.clock !== undefined) changes.clock = me.clock;
 
     try {
       await keep.commit(changes);

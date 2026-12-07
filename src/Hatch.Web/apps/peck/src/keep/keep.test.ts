@@ -187,7 +187,7 @@ describe('a later refresh', () => {
     after.close();
   });
 
-  it('asks who the owner is only while the database has none, and never replaces it', async () => {
+  it('reads who is there once on each refresh, and never replaces the owner', async () => {
     const { hatch, keep, inspect } = setup();
     hatch.hold('AAA', 'a1');
     await keep.refresh();
@@ -195,7 +195,8 @@ describe('a later refresh', () => {
     hatch.state.me = { kind: 'person', name: 'Somebody else' };
     await keep.refresh();
 
-    expect(hatch.callsTo('/api/me')).toHaveLength(1);
+    // One read for each refresh, never two in one: it carries the clock too.
+    expect(hatch.callsTo('/api/me')).toHaveLength(2);
     const kept = await inspect();
     expect(kept.owner).toEqual({ kind: 'person', name: 'Mary' });
     kept.close();
