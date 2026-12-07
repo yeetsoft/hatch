@@ -37,7 +37,7 @@ const waitingTodo = (key: string): ShownTodo => ({ ...todo(key), askedBy: { name
 
 const doneTodo = (key: string): ShownTodo => ({ ...todo(key), state: 'done', closedAt: '2026-12-05T10:00:00Z' });
 
-const shape = (overrides: Partial<ListShape> = {}): ListShape => ({ before: [], next: [], waiting: [], toGo: 0, done: [], doneToday: 0, ...overrides });
+const shape = (overrides: Partial<ListShape> = {}): ListShape => ({ before: [], next: [], waiting: [], agent: [], toGo: 0, done: [], doneToday: 0, ...overrides });
 
 describe('<ListBody>', () => {
   it('says the list is clear, once, in place of the two sections, where nothing is placed and open', () => {
@@ -146,6 +146,57 @@ describe('<ListBody> waiting on Hatch', () => {
     expect(signal).toContain('+1');
     expect(signal).not.toContain('as of');
     expect(none).toContain('as of');
+  });
+});
+
+const agentTodo = (key: string): ShownTodo => ({
+  ...todo(key),
+  title: `Do ${key}`,
+  askedBy: { name: 'Theo', personId: null },
+  assignee: { kind: 'key', id: 'k1', name: 'mary-agent' },
+  given: { by: { kind: 'person', id: 'p1', name: 'Mary Peck' }, at: '2026-12-05T09:00:00Z', commentId: null },
+});
+
+describe('<ListBody> with your agent', () => {
+  it('draws a fold named With your agent, shut, with its count, after Next and above Waiting on Hatch', () => {
+    const markup = renderToStaticMarkup(
+      <ListBody shape={shape({ before: [todo('A')], toGo: 1, agent: [agentTodo('G'), agentTodo('H')], waiting: [waitingTodo('W')] })} now={now} listKey="AAA" />,
+    );
+
+    expect(markup).toContain('<span class="peck-fold-label">With your agent</span><span class="peck-count">2</span>');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup.indexOf('Nothing is next.')).toBeLessThan(markup.indexOf('With your agent'));
+    expect(markup.indexOf('With your agent')).toBeLessThan(markup.indexOf('Waiting on Hatch'));
+  });
+
+  it('says once, above its rows, that the agent drafts when the person runs it', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1, agent: [agentTodo('G'), agentTodo('H')] })} now={now} listKey="AAA" />);
+
+    expect(markup.split('Your agent drafts when you run it.')).toHaveLength(2);
+    expect(markup).toContain('<p class="peck-fold-note">Your agent drafts when you run it.</p>');
+    expect(markup.indexOf('peck-fold-note')).toBeLessThan(markup.indexOf('data-agent="G"'));
+  });
+
+  it('shows each row with its title, who asked, how long the agent has had it, and Take it back', () => {
+    const markup = renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1, agent: [agentTodo('G')] })} now={now} listKey="AAA" />);
+    const row = markup.slice(markup.indexOf('data-agent="G"'));
+
+    expect(row).toContain('href="/peck/lists/AAA/todos/G"');
+    expect(row).toContain('Do G');
+    expect(row).toContain('Theo');
+    expect(row).toContain('<span class="peck-row-age peck-count">3h</span>');
+    expect(row).toContain('aria-label="Take back Do G from your agent"');
+    expect(row).toContain('>Take it back</button>');
+    expect(row).not.toContain('peck-tick');
+  });
+
+  it('is not drawn with nothing out, and is drawn under the clear list, where every placed todo is with the agent', () => {
+    expect(renderToStaticMarkup(<ListBody shape={shape({ before: [todo('A')], toGo: 1 })} now={now} listKey="AAA" />)).not.toContain('With your agent');
+
+    const clear = renderToStaticMarkup(<ListBody shape={shape({ agent: [agentTodo('G')] })} now={now} listKey="AAA" />);
+    expect(clear).toContain('The list is clear.');
+    expect(clear.indexOf('The list is clear.')).toBeLessThan(clear.indexOf('With your agent'));
+    expect(clear).toContain('Your agent drafts when you run it.');
   });
 });
 

@@ -141,6 +141,47 @@ A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
 sentence under the bar and the text stays, for you to shorten.
 
+#### A repeat ask is caught
+
+If you type what is already on the list, Peck says so rather than file it
+twice. It compares the line's words, with its marks already taken out, with the
+words of each **open** todo on this list, from the phone's own copy. Capitals,
+accents and punctuation do not count, nor do the small words `a an the to for of
+on in with and it`, nor a word said twice. A todo done or dropped is never
+matched. A todo matches where the line shares at least two of its words and has
+at most one word of its own that the todo lacks: `Price the Android work` finds
+`Price Android work`; `Call Sam` does not find `Call Dana`. Where several
+match, the one sharing most words is taken.
+
+Once the line has rested for 0.4 seconds with no typing, a card shows above the
+bar, headed **Already on your list**. It quotes the todo, says who asked it and
+how many times it was asked before ("Asked by Dana · asked 2 times before"), and
+asks **Is this the same ask?** Typing again hides it at once. Both buttons keep
+the keyboard up.
+
+- **Count it** counts the line as that todo asked again. It adds a comment on
+  the todo, "Asked again by Dana.", marked as a repeat ask. Dana is the `@name`
+  in the line, or, in a meeting, the person chosen as asking; with neither there
+  is no asker, and in a meeting the comment names the meeting too ("Asked again
+  by Dana in Fernhill weekly."). The line is cleared and keeps its focus, and
+  under the bar a line says `Counted on “Price Android work” · asked 3 times` for
+  four seconds. If nothing was kept, the line goes back, as a failed todo does.
+- **Add as new** makes the todo from the line as if nothing had matched.
+
+**Enter** with the card showing counts it. Enter before the card has shown, on a
+line that matches, shows the card and does nothing else: it never files the
+duplicate, and never counts a match you have not seen. Enter on a line that
+matches nothing makes the todo as always.
+
+**Escape**, and **Add as new**, are how to add it anyway. Either one remembers
+the line's words as declined: while the words stay the same there is no card and
+Enter makes the todo. Escape closes the card and keeps the line. Any change of
+words, including clearing the line, forgets the decline.
+
+Counting works with no signal: the comment is queued like any change, and shows
+on the todo from the phone's copy at once. It needs a Hatch that takes a comment
+of kind `repeat`; one that does not refuses it, like any change it will not take.
+
 ### Meeting mode
 
 For an hour of asks, a meeting has a screen of its own. It is the capture bar
@@ -163,7 +204,10 @@ people at the meeting are offered first.
 
 **Type.** Under the chips, **Your notes** counts the lines captured, oldest
 first. Each shows the time it was made, in the mono label face, its title and
-its chips. The legend and the capture bar sit at the foot, and every mark
+its chips. A line counted as a repeat ask rather than made into a todo
+(see [a repeat ask is caught](#a-repeat-ask-is-caught)) shows its time, its
+title and the mark "asked again", with no chips, and counts in **Your notes**
+like any line. The legend and the capture bar sit at the foot, and every mark
 works as it does on the list. Each todo made here says it came from a
 **meeting**, with the meeting's name, and its page reads "From Fernhill
 weekly". It lands in the list's inbox as any capture does.
@@ -274,6 +318,41 @@ leaves when the ticket lands or when you press **Stop waiting**.
   move. If your line sat under a todo now in the fold, dropping a row so that
   the line follows a different one writes the line under the row you can see,
   and the todo that waits may come out in **Next**, not **Before the line**.
+
+### With your agent
+
+A todo you have given your agent has nothing for you to do until the draft
+comes back, and your agent runs only when you start it. So the list keeps
+what is out in a fold of its own, **With your agent**, above **Waiting on
+Hatch** and **Done today**, or the todo you gave away on Monday is forgotten
+by Friday. Shut, the fold shows its count. Open, it says once, above its rows,
+"Your agent drafts when you run it."
+
+Each row shows the title, who asked, and how long your agent has had it, in
+the same short form as the age of any row (`3h`, `2d`). Its title opens the
+todo's page. Each row has **Take it back**. So does **Who does it** on the
+todo's page, while your agent has the todo.
+
+**Take it back** makes the todo yours again. It is the same write that sets
+who has a todo, so it goes through the queue and works with no signal, and
+the todo stands where it stood: in the rank if it was placed, in the inbox if
+it was not.
+
+- The fold is kept as you left it on this phone, shut at first, and is not
+  drawn at all when your agent has nothing.
+- A todo your agent has is in the fold and nowhere else: not in **Before the
+  line** or **Next**, not in the inbox, and not in the masthead's "to go"
+  count or the count in the list switcher. Focus and **Sort** pass over it.
+- The fold never nags. It says how long, and nothing more: only the inbox
+  asks for your attention.
+- To everyone else on the list a todo somebody's agent has is that person's.
+  If it is placed it shows in their rows and says "Mary's agent has it", with
+  the person's own name; it is never in their inbox.
+- A todo that your agent has and that also waits on a ticket is in this fold
+  alone.
+- A fold row is not dragged, as the rows of **Waiting on Hatch** are not.
+- Giving your agent a todo, and the draft it comes back with, are not part of
+  the list: this fold only shows what is out and lets you take it back.
 
 ### Tick a todo off
 
@@ -462,7 +541,10 @@ sheet or picker shuts.
   the old title back.
 - **Asked by.** The avatar and name, and the day it was added. Tap it for the
   names this list has heard from, the most recent first, with a box to type a
-  new one. **Nobody** clears it. With nobody, it says so.
+  new one. **Nobody** clears it. With nobody, it says so. Once the todo has been
+  asked again (see [a repeat ask is caught](#a-repeat-ask-is-caught)), a line
+  under the day says "Asked 3 times": the first ask and each repeat. A todo
+  asked once says nothing.
 - **Where it came from.** Pick meeting, Slack, email or elsewhere, or **None**;
   edit the name of the meeting, channel or thread, the quote and the link,
   each saved on leaving it. A link that does not start with http:// or https://
@@ -478,7 +560,10 @@ sheet or picker shuts.
   tapped, with no signal too. It is the source of a row's `# ticket` chip. It is
   only a mark: setting it files no ticket in Hatch.
 - **Who does it.** **You** for you, a name for anyone else, **Nobody yet** for
-  a todo nobody has. Tap it for the list's people, and **Nobody**.
+  a todo nobody has. Tap it for the list's people, and **Nobody**. While your
+  own agent has the todo it reads **Your agent**, with **Take it back** beside
+  it (see [With your agent](#with-your-agent)); in somebody else's page it
+  reads their name and "'s agent".
 - **Time.** The time counted on the todo, in all, between **Who does it** and
   **In Hatch**. It counts only seconds that were counted, never the time a
   clock ran. It reads as "41 min" or "2 h 05 min", and "under a minute" for
@@ -535,7 +620,9 @@ other fields go on working. Who does it never says it: the last change made
 stands.
 
 **Talk** lists every comment, oldest first, each with who wrote it, when, and
-its text as markdown, sanitized the same way a comment on the board is.
+its text as markdown, sanitized the same way a comment on the board is. A
+comment that counts a repeat ask carries the mono mark "Asked again" over its
+text.
 **What happened** is a fold, shut at first, of the todo's trail in plain
 words - who made it, who changed what, who ticked it - newest first. Where a
 change was made at one time and reached Hatch at another, the trail gives
@@ -559,13 +646,19 @@ keyboard.
 - **Reopen**, in place of Drop, for a todo that is done or dropped. It puts the
   todo back at the top of Before the line, as unticking a todo in **Done today**
   does.
+- **Wait on it**, for an open todo only, after **Drop**. It opens a sheet,
+  [Wait on a ticket](#wait-on-a-ticket). A done or dropped todo has no such
+  action.
+- **Split**, for an open todo only. See [Split a todo](#split-a-todo) below. It is
+  left out of the menu for a todo that is done or dropped, not shown off.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
-- **Split**, for an open todo only. See [Split a todo](#split-a-todo) below. It is
-  left out of the menu for a todo that is done or dropped, not shown off.
 - **Hand off**, for an open todo in a list with somebody else in it. See
   [Hand off](#hand-off) below.
+- **Hatch it**, for an open todo, which files a ticket from it. See
+  [Hatch it](#hatch-it) below. It is first in the menu where the todo says it
+  needs a ticket, and right after **Drop** where it does not.
 
 A dropped todo's egg is off, and a screen reader says "Dropped: use Reopen in
 the menu": Reopen is the one way back. Choosing something in the sheet shuts
@@ -573,6 +666,35 @@ it, and the focus goes back to **More**. A change to a todo's state is kept and
 sent like any other, so ticking, dropping and reopening all work with no
 signal. A todo whose state somebody else changed too says **Needs you** beside
 the egg; tap it for the question.
+
+### Wait on a ticket
+
+**Wait on it**, in **More** on the todo's page and in Focus's row of ways out,
+is how you find a ticket and make the todo wait on it. It shuts the menu and
+opens a sheet with one box, **Ticket key or words**, and the focus in it. Type a
+whole key such as HA-12, a number, or some words from the title, and the sheet
+lists the tickets that match, each with its key, its title and its column.
+Choosing one makes the todo wait on it, with nothing asked: the sheet shuts,
+the todo folds into [Waiting on Hatch](#waiting-on-hatch) at once, and its row
+and its card show the key and the column. It is queued and sent like any other
+change.
+
+- A ticket that has landed, in a done or a deferred column, is not offered, nor
+  is one outside your scope, nor one the todo already waits on. A todo is never
+  offered, only tickets.
+- Finding a ticket by words needs signal. Peck waits a moment after you stop
+  typing before it asks, and shows only the answer for what is in the box now.
+- With no signal there is no search, and the sheet says "No signal, so Peck
+  cannot search. Type a whole ticket key to wait on it." A whole key typed in is
+  still offered, as **Wait on HA-12**. Choosing it queues the wait, and the row
+  and card show the key and say "Checked when signal returns". When signal
+  returns, Hatch checks the key: if it takes the wait, the card fills in the
+  title and column at the next refresh; if it refuses, the todo leaves the fold
+  and the refused-change sheet gives Hatch's own sentence.
+- **Enter** in the box chooses the first ticket listed. Each ticket is a button
+  at least 44 pixels tall with a name a screen reader says, as in "Wait on HA-12,
+  Mend the gate, To Do", and the sheet holds at 390 pixels wide, in light and in
+  dark.
 
 A todo that is done or dropped says which, and when. All of it - the fields,
 Talk and the trail - is read from what the phone keeps, so the page is whole
@@ -586,7 +708,7 @@ not in, says so in a sentence and links back to your lists.
 ### Split a todo
 
 **Split** turns one todo into two. It is in **More** on the todo's page, after
-**Drop** and before **Copy link**, and in the row of ways out in
+**Wait on it** and before **Copy link**, and in the row of ways out in
 [Focus](#focus-on-one-todo). It opens a sheet titled **Split this todo**, with two
 boxes: **First**, which holds the todo's title, and **Second**, which is empty.
 
@@ -664,6 +786,52 @@ back to the button you pressed when it shuts. Every control is at least 44 pixel
 tall and has a name a screen reader says. It holds at 390 pixels wide, in light
 and in dark, and in Focus's three looks.
 
+### Hatch it
+
+**Hatch it** files a ticket on the board from an open todo. It is in **More** on
+the todo's page, and in the row of ways out in [Focus](#focus-on-one-todo). It
+opens a sheet titled **Hatch it**. It is left out for a todo that is done or
+dropped, not shown off.
+
+- **Project.** It starts on **Choose a project** the first time, and on the
+  project you filed into last for this list after that. The choices are the
+  boards you can see, as the phone last read them.
+- **Type.** **epic**, **story**, **task** or **bug**. It starts on **epic**, and
+  on the type you used last for this list after that.
+- **Title** and **Description.** They start as the todo's title and its notes,
+  and you can change either before you file. The ticket gets what is in the
+  boxes, not what the todo says.
+- **Hatch it** is off until a project is chosen and the title has something in
+  it. With no project kept on the phone, the sheet says so, and the button stays
+  off.
+
+The board sees the title and the description, and nothing else from the todo.
+The list's name, who asked, the comments and the due date stay in Peck. The sheet
+never offers a list.
+
+Pressing it shuts the sheet and changes nothing on the todo. The todo says
+**Ticket files when you land** where a ticket's key would be, and waits in
+[Waiting on Hatch](#waiting-on-hatch) as soon as the change is kept. With no
+signal it is kept in the queue of changes, the
+[strip](#the-strip-under-the-masthead) counts it, and the ticket files when
+signal returns: once, however many times the phone sends it. While it waits,
+**Hatch it** is off, and says "A ticket from this todo is waiting to file", so a
+second tap can never make a second ticket.
+
+On the todo's page, a todo that already has a ticket also has **Hatch another**
+under its cards in **In Hatch**. It opens the same sheet, and is off for the same
+reason while a ticket waits to file.
+
+From a todo's page you stay on the page. From [Focus](#focus-on-one-todo), the
+todo is out of the way, so Focus moves on to the next one, the same as after
+**Hand off**, and with no next it closes to the list. There is no **Undo**: the
+change is in the queue and the strip lists it.
+
+The sheet works by keyboard, keeps the focus inside while it is open, and gives it
+back to the button you pressed when it shuts. Every control is at least 44 pixels
+tall and has a label a screen reader says. It holds at 390 pixels wide, in light
+and in dark.
+
 ## Focus on one todo
 
 Focus is one todo on a screen of its own, for when you are working on it. It has
@@ -702,11 +870,12 @@ goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
 
 Above the foot is a row of ways out. It holds every action in the one list that
-**More** on the todo's page draws too: **Drop** or **Reopen**, **Split** for an open todo, **Copy link**, and
-**Hand off** where the list has somebody else in it. A way out added to the list
-shows in both. The row takes no room where the
-list is empty. **Drop** says **Dropped** and offers **Undo** for five seconds, and
-Focus stays on that todo, with a **Next** button, until you press it or leave.
+**More** on the todo's page draws too: **Drop** or **Reopen**, **Hatch it**, **Wait on it** and
+**Split** for an open todo, **Copy link**, and **Hand off** where the list has
+somebody else in it. A way out added to the list shows in both. The row takes no
+room where the list is empty. **Drop** says **Dropped** and offers **Undo** for
+five seconds, and Focus stays on that todo, with a **Next** button, until you
+press it or leave.
 
 At the foot are **Done** and **Not now**. **Done** is the wide button in the
 accent colour. It marks the todo done, the same change the egg on the list makes,
@@ -731,6 +900,10 @@ todos you passed are as they were.
 todo is the other person's, so Focus moves on to the next one, the same as after
 **Not now**, and with no next it closes to the list. A bar offers **Undo** for
 five seconds; it brings you back to the todo you handed off.
+
+**Hatch it** opens the [Hatch it sheet](#hatch-it). Once you press its button the
+todo waits for its ticket, so Focus moves on to the next one, the same as after
+**Hand off**, with no **Undo**.
 
 On the right of the top is which one this is among today's, as **2 of 4 today**:
 the todos done today and the open ones above your line down to this one, over the
@@ -775,6 +948,13 @@ straight back to Focus on that todo, once each time Peck is opened, with the tim
 
 A todo closed from somewhere else stops the clock at the time it was closed. A clock with no signal runs and is counted the same,
 and is sent when the signal comes back. Pausing and then reloading starts a fresh sitting, since only a running clock is kept.
+
+A stretch that ran more than two hours is not sent as it is: a sheet asks whether all of it counted before any of it is kept, on
+**Pause**, **Close**, **Done**, **Not now**, **Next**, **Drop**, **Hand off** and signing out alike. Two hours or less never asks.
+The sheet offers three answers: **All of it**, **None of it**, or **It ended earlier**, which opens a range from the stretch's
+start to its end to say when, starting at the last note, pause or split on it. Nothing in the sheet can say more time than the
+clock ran, and none of it is typed in by hand. The next todo's clock does not start, and the sheet comes back at every launch of
+Peck, until it is answered.
 
 ## Install it
 

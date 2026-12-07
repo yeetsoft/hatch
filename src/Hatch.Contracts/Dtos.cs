@@ -134,7 +134,8 @@ public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, b
 
 /// <summary>One person's role on a project, as every client reads it back.</summary>
 /// <param name="Agent">On a list: the name of the key this member has let in as their agent and that still reaches the list, or null. A board's members never carry one.</param>
-public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null);
+/// <param name="AgentId">The id of that key, on the caller's own row alone: every other row says null, so no key id of somebody else's goes on the wire. It is the id a hand-off names.</param>
+public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null);
 
 /// <summary>
 /// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
@@ -1981,6 +1982,14 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);
 
 /// <summary>
+/// One open todo the caller has, as <c>GET /api/todos/mine</c> answers it: what a session needs to start. <paramref name="ListKey"/>
+/// and <paramref name="ListName"/> name the list it is in; <paramref name="AskedBy"/>, <paramref name="Source"/> and
+/// <paramref name="Given"/> are the card's own, and <paramref name="DueAt"/> is the todo's due date as the card writes it.
+/// </summary>
+public record MineTodoDto(
+    string Key, string Title, string ListKey, string ListName, AskedByDto? AskedBy, SourceDto? Source, string? DueAt, GivenDto? Given);
+
+/// <summary>
 /// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.
 /// <paramref name="AfterKey"/> and <paramref name="BeforeKey"/> name the neighbours a reopened todo is put
 /// back between - what an undo sends; a closed todo always goes to the bottom of its column.
@@ -2494,12 +2503,20 @@ public record QuestionOptionDto(string Label, string? Detail = null, bool Recomm
 /// since an unknown JSON property is otherwise dropped without a word: a level
 /// is set by a person after the question is asked.
 /// </param>
+/// <param name="AskedBy">
+/// Who asked again, on a <c>repeat</c> comment on a todo only. Omitted when nobody is named.
+/// </param>
+/// <param name="Meeting">
+/// The name of the meeting the todo was asked for again in, on a <c>repeat</c> comment only. Trimmed; blank is none.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
     long? AnswersId = null,
     IReadOnlyList<QuestionOptionDto>? Options = null,
-    string? Level = null);
+    string? Level = null,
+    AskedByRequest? AskedBy = null,
+    string? Meeting = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks

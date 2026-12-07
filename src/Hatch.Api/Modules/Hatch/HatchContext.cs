@@ -45,6 +45,11 @@ public class HatchContext : DbContext, IModuleContext
     private int[] Visible => Scope.Ids;
     private int[] Lists => request?.AllowedLists.ToArray() ?? [];
 
+    // What a key holds, on a route that asked for it (TakesHeldTodos) and nowhere else. Arrays, as above, so EF parameterises them.
+    private long[] HeldTodos => request?.HeldTodos.ToArray() ?? [];
+    private int[] HeldLists => request?.HeldLists.ToArray() ?? [];
+    private Guid[] HeldFiles => request?.HeldFiles.ToArray() ?? [];
+
     /// <summary>
     /// Whether this context reads every project - the same answer the query
     /// filters open with. For the one reader that needs to know whether a
@@ -1157,6 +1162,15 @@ public class HatchContext : DbContext, IModuleContext
         // to an unbounded caller too. A hidden project reads as one that does
         // not exist.
         //
+        // A key reads one more thing, and only on a route marked TakesHeldTodos: the
+        // todos it holds (RequestScope.HeldTodos). Where a filter names a todo it adds
+        // || HeldTodos.Contains(issue id) to the list branch - Issue, Comment,
+        // IssueEvent and Dependency; Project adds HeldLists, so the todo's project
+        // survives an Include, and Attachment adds HeldFiles for the files a held todo
+        // links. No other table, and no other list read: a held set is empty for a
+        // person and on every route without the marker, so the board's reads and the
+        // dispatcher never see it.
+        //
         // The kind is compared with ==, never != List: a navigation to a project
         // that is filtered out reads null, and null passes !=.
         //
@@ -1176,10 +1190,10 @@ public class HatchContext : DbContext, IModuleContext
 
         modelBuilder.Entity<EfHatchProject>().HasQueryFilter(e =>
             (e.Kind == Board && (Unbounded || Visible.Contains(e.Id)))
-            || (e.Kind == List && Lists.Contains(e.Id)));
+            || (e.Kind == List && (Lists.Contains(e.Id) || HeldLists.Contains(e.Id))));
         modelBuilder.Entity<EfHatchIssue>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
-            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+            || (e.Project!.Kind == List && (Lists.Contains(e.ProjectId) || HeldTodos.Contains(e.Id))));
         modelBuilder.Entity<EfHatchProjectRepository>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
@@ -1227,14 +1241,14 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchAttachment>().HasQueryFilter(e =>
             e.ProjectId == null
             || (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
-            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value)));
+            || (e.Project!.Kind == List && (Lists.Contains(e.ProjectId.Value) || HeldFiles.Contains(e.Id))));
 
         modelBuilder.Entity<EfHatchComment>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
-            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+            || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchIssueEvent>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
-            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+            || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchWorkLogEntry>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
@@ -1267,7 +1281,7 @@ public class HatchContext : DbContext, IModuleContext
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchIssueDependency>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
-            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+            || (e.Issue!.Project!.Kind == List && (Lists.Contains(e.Issue!.ProjectId) || HeldTodos.Contains(e.IssueId))));
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));

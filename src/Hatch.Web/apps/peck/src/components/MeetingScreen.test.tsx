@@ -65,6 +65,25 @@ describe('<NoteLine>', () => {
   });
 });
 
+describe('<NoteLine> for a line counted as asked again', () => {
+  it('shows the time, the title and the mark "asked again", with no chips', () => {
+    const note: Note = { id: 'c', at, title: 'Price the Android work', again: { todo: 'AAA-1' } };
+    const markup = renderToStaticMarkup(<NoteLine note={note} title={note.title} now={new Date(2026, 11, 6)} />);
+
+    expect(markup).toContain('09:05');
+    expect(markup).toContain('Price the Android work');
+    expect(markup).toContain('peck-meeting-note-again');
+    expect(markup).toContain('asked again');
+    expect(markup).not.toContain('peck-capture-chips');
+  });
+
+  it('draws no mark for a line that made a todo', () => {
+    const note: Note = { id: 'a', at, title: 'Order seed' };
+
+    expect(renderToStaticMarkup(<NoteLine note={note} title={note.title} now={new Date(2026, 11, 6)} />)).not.toContain('asked again');
+  });
+});
+
 describe('<AddPersonSheet>', () => {
   const draw = (offered: { name: string }[]) => renderToStaticMarkup(<AddPersonSheet offered={offered} onAdd={() => {}} onClose={() => {}} />);
 

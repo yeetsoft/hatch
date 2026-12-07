@@ -334,7 +334,7 @@ public class TodoChangesFileTests
             ("type todo", mary, File(Guid.NewGuid(), "TODO-1", type: "todo"), ""),
             ("type nonsense", mary, File(Guid.NewGuid(), "TODO-1", type: "nonsense"), ""),
             ("a person outside the list", await w.OpenAsync(w.Joe), File(Guid.NewGuid(), "TODO-1"), ActionOutcome.NoSuchTodo),
-            ("a key", await w.OpenKeyAsync(), File(Guid.NewGuid(), "TODO-1"), ActionOutcome.NoSuchTodo),
+            ("a key", await w.OpenKeyAsync(), File(Guid.NewGuid(), "TODO-1"), TodoChangeQueue.KeyMayOnlyComment),
         };
 
         foreach (var (why, who, change, reason) in cases)

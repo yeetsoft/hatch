@@ -21,10 +21,11 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class IssueThreadController(
     HatchContext db, ICallerIdentity caller, TimeProvider time,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, IActorDirectory? actors = null) : ControllerBase
 {
     [HttpGet("comments")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IReadOnlyList<CommentDto>>> GetComments(string key, CancellationToken ct)
     {
         if (await IssueAsync(key, ct) is not { } found) return NotFound();
@@ -63,6 +64,7 @@ public class IssueThreadController(
     /// </remarks>
     [HttpPost("comments")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<CommentDto>> AddComment(string key, CommentCreateRequest request, CancellationToken ct)
     {
         if (await IssueAsync(key, ct) is not { } found) return NotFound();
@@ -80,13 +82,21 @@ public class IssueThreadController(
 
         var kind = request.Kind?.Trim() ?? EfHatchComment.Note;
         if (!EfHatchComment.IsValidKind(kind))
-            return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", or nothing at all");
+            return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", \"{EfHatchComment.Repeat}\", or nothing at all");
 
         // A todo is a person's own list item. A question is the loop's - it blocks dispatch
         // and is announced to a room - and so are an answer and a message, so a todo
-        // takes the plain note and nothing else, before anything is written.
-        if (found.Type == EfHatchIssue.Todo && kind != EfHatchComment.Note)
-            return BadRequest($"a comment on a todo is a plain note - a {kind} belongs to the work on a board issue");
+        // takes the plain note or a repeat ask and nothing else, before anything is written.
+        if (found.Type == EfHatchIssue.Todo && kind is not (EfHatchComment.Note or EfHatchComment.Repeat))
+            return BadRequest($"a comment on a todo is a plain note or a repeat ask - a {kind} belongs to the work on a board issue");
+
+        // The reverse: asking again is a todo's own thing, and a board issue has no one asking for it.
+        if (kind == EfHatchComment.Repeat && found.Type != EfHatchIssue.Todo)
+            return BadRequest("only a todo can be asked for again");
+
+        // Who asked and where belong to the repeat ask, as an answersId belongs to an answer.
+        if (kind != EfHatchComment.Repeat && (request.AskedBy is not null || request.Meeting is not null))
+            return BadRequest($"only a \"{EfHatchComment.Repeat}\" says who asked again and in which meeting - leave askedBy and meeting out");
 
         // An answer names its question; nothing else may. Checked rather than
         // ignored, because a client that sent both a note and an answersId has
@@ -123,6 +133,25 @@ public class IssueThreadController(
                 AuthorKind: answer.AuthorKind);
         }
 
+        AskedByDto? askedBy = null;
+        string? meeting = null;
+        if (kind == EfHatchComment.Repeat)
+        {
+            meeting = string.IsNullOrWhiteSpace(request.Meeting) ? null : request.Meeting.Trim();
+            if (meeting is { Length: > EfHatchIssue.MaxSourceNameLength })
+                return BadRequest($"meeting is at most {EfHatchIssue.MaxSourceNameLength} characters");
+
+            if (request.AskedBy is { } asked)
+            {
+                // Only a test harness builds this controller without a directory; the host always has one.
+                if (actors is null) throw new InvalidOperationException("a repeat ask that names who asked needs the actor directory");
+
+                var (read, error) = await TodoOrigin.ReadAskedByAsync(asked, actors, ct);
+                if (error is not null) return BadRequest(error);
+                askedBy = read;
+            }
+        }
+
         var actor = await caller.ActorNameAsync(ct);
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
@@ -152,9 +181,12 @@ public class IssueThreadController(
             {
                 EfHatchComment.Question => EfHatchIssueEvent.Asked,
                 EfHatchComment.Message => EfHatchIssueEvent.Messaged,
+                EfHatchComment.Repeat => EfHatchIssueEvent.RepeatAsked,
                 _ => EfHatchIssueEvent.Commented,
             },
-            Payload = null,
+            Payload = kind == EfHatchComment.Repeat
+                ? JsonSerializer.Serialize(new { askedBy = TodoOrigin.AskedByPayload(askedBy), meeting })
+                : null,
             At = now,
         });
 
@@ -252,6 +284,7 @@ public class IssueThreadController(
     /// </summary>
     [HttpGet("events")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(string key, CancellationToken ct)
     {
         if (await IssueAsync(key, ct) is not { } found) return NotFound();

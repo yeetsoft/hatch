@@ -1,6 +1,6 @@
 import type { Aside, QueuedChange } from './changes';
 import type { Meeting } from './meeting';
-import type { Stretch } from './stretch';
+import type { Owed, Stretch } from './stretch';
 import type { KeptList, KeptProject, Owner, PersistAnswer } from './types';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
@@ -31,7 +31,7 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; meeting: Meeting; projects: KeptProject[] };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; owed: Owed[]; meeting: Meeting; projects: KeptProject[] };
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {
@@ -86,8 +86,12 @@ export type Resolution = {
   rewrite?: QueuedChange[];
 };
 
-/** What one move of the stretch writes: the stretch it becomes, and the change it ends into, if any. */
-export type StretchMove = { stretch: Stretch | null; add?: NewChange };
+/**
+ * What one move of the stretch writes: the stretch it becomes, the change it
+ * ends into, if any, and the owed list where it changes. An owed list left out
+ * is left as it was; an empty one deletes the key.
+ */
+export type StretchMove = { stretch: Stretch | null; add?: NewChange; owed?: Owed[] };
 
 /** What one move of the meeting writes: the meeting it becomes (`null` ends it), and the change a line made in it queues, if any. */
 export type MeetingMove = { meeting: Meeting | null; add?: NewChange };
@@ -109,13 +113,14 @@ export type KeepDb = {
   addChange(make: (held: Held) => NewChange): Promise<QueuedChange>;
   /**
    * Opens, moves or ends the one open stretch, and queues the change it ends
-   * into, in one transaction. `build` is given what is held and the stretch
-   * held now, and answers what the stretch becomes (`null` deletes it) and any
-   * change to add; `undefined` writes nothing. This answers what `build`
-   * answered, so the caller can tell whether a change was queued. What `build`
-   * throws is thrown here, and nothing is written.
+   * into, in one transaction. `build` is given what is held, the stretch held
+   * now and the owed list held now, and answers what the stretch becomes
+   * (`null` deletes it), any change to add, and the owed list where it
+   * changes; `undefined` writes nothing. This answers what `build` answered,
+   * so the caller can tell whether a change was queued. What `build` throws is
+   * thrown here, and nothing is written.
    */
-  changeStretch(build: (held: Held, stretch: Stretch | undefined) => StretchMove | undefined): Promise<StretchMove | undefined>;
+  changeStretch(build: (held: Held, stretch: Stretch | undefined, owed: Owed[]) => StretchMove | undefined): Promise<StretchMove | undefined>;
   /**
    * Starts, moves or ends the one running meeting, and queues the change a line
    * made in it comes to, in one transaction. `build` is given what is held and
@@ -283,7 +288,7 @@ function addChange(db: IDBDatabase, make: (held: Held) => NewChange): Promise<Qu
   });
 }
 
-function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | undefined) => StretchMove | undefined): Promise<StretchMove | undefined> {
+function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | undefined, owed: Owed[]) => StretchMove | undefined): Promise<StretchMove | undefined> {
   return new Promise((resolve, reject) => {
     // `strict`: a stretch ended into the queue is on the phone's disk before anybody is told it is kept.
     const transaction = db.transaction(EVERY_STORE, 'readwrite', { durability: 'strict' });
@@ -291,20 +296,27 @@ function changeStretch(db: IDBDatabase, build: (held: Held, stretch: Stretch | u
     let refused: unknown;
     gather(transaction, (held) => {
       // Nested inside `gather`'s callback, which is legal while the transaction is live.
-      const asked = transaction.objectStore('meta').get('stretch');
+      const meta = transaction.objectStore('meta');
+      const asked = meta.get('stretch');
       asked.onsuccess = () => {
-        try {
-          answered = build(held, asked.result as Stretch | undefined);
-          if (!answered) return;
-          const meta = transaction.objectStore('meta');
-          if (answered.stretch) meta.put(answered.stretch, 'stretch');
-          else meta.delete('stretch');
-          if (answered.add) transaction.objectStore('changes').add(answered.add);
-        } catch (error) {
-          answered = undefined;
-          refused = error;
-          transaction.abort();
-        }
+        const askedOwed = meta.get('owed');
+        askedOwed.onsuccess = () => {
+          try {
+            answered = build(held, asked.result as Stretch | undefined, (askedOwed.result as Owed[] | undefined) ?? []);
+            if (!answered) return;
+            if (answered.stretch) meta.put(answered.stretch, 'stretch');
+            else meta.delete('stretch');
+            if (answered.add) transaction.objectStore('changes').add(answered.add);
+            if (answered.owed) {
+              if (answered.owed.length === 0) meta.delete('owed');
+              else meta.put(answered.owed, 'owed');
+            }
+          } catch (error) {
+            answered = undefined;
+            refused = error;
+            transaction.abort();
+          }
+        };
       };
     });
     transaction.oncomplete = () => resolve(answered);

@@ -10,7 +10,7 @@ vi.mock('../lib/renderMarkdown', () => ({
   renderMarkdown: (source: string) => source.replace(/<script[^>]*>.*?<\/script>/gi, ''),
 }));
 
-const { FocusBody, Ways } = await import('./FocusScreen');
+const { FocusBody, Ways, handOffFrom } = await import('./FocusScreen');
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -33,7 +33,8 @@ const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
 
 const comment = (id: number, createdAt: string, body: string, kind = 'comment') => ({ id, author: 'Mary', body, kind, createdAt });
 
-const actionsOf = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {} });
+const actionsOf = (overrides: Partial<ShownTodo> = {}) =>
+  todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {} });
 
 const body = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters<typeof FocusBody>[0]> = {}) =>
   renderToStaticMarkup(
@@ -191,15 +192,20 @@ describe('<FocusBody> the way out', () => {
     const markup = body();
 
     expect(markup).toContain('>Drop</button>');
+    expect(markup).toContain('>Wait on it</button>');
     expect(markup).toContain('>Split</button>');
     expect(markup).toContain('>Copy link</button>');
-    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Split<'));
+    expect(markup.indexOf('>Drop<')).toBeLessThan(markup.indexOf('>Wait on it<'));
+    expect(markup.indexOf('>Wait on it<')).toBeLessThan(markup.indexOf('>Split<'));
     expect(markup.indexOf('>Split<')).toBeLessThan(markup.indexOf('>Copy link<'));
     expect(markup).not.toContain('>Focus</button>');
   });
 
   it('shows Hand off in the row when the list has somebody else in it, and not otherwise', () => {
-    const withOthers = body({}, { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) });
+    const withOthers = body(
+      {},
+      { actions: todoActions({ todo: todo(), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} }) },
+    );
 
     expect(withOthers).toContain('>Hand off</button>');
     expect(withOthers.indexOf('>Copy link<')).toBeLessThan(withOthers.indexOf('>Hand off<'));
@@ -268,5 +274,43 @@ describe('<FocusBody> the foot', () => {
     const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true }, { next: null });
 
     expect(markup).toMatch(/class="peck-focus-done">Back to the list<\/button>/);
+  });
+});
+
+describe('handOffFrom', () => {
+  const run = (next: ShownTodo | undefined) => {
+    const order: string[] = [];
+    const hold = vi.fn(() => void order.push('hold'));
+    const endStretch = vi.fn(() => void order.push('endStretch'));
+    const moveOn = vi.fn(() => void order.push('moveOn'));
+    handOffFrom({ hold, endStretch, moveOn, next, done: 2 });
+    return { order, hold, endStretch, moveOn };
+  };
+
+  it('holds the hand-off, ends the stretch, then moves on to the next todo', () => {
+    const next = todo({ key: 'TODO-4' });
+    const { order, hold, endStretch, moveOn } = run(next);
+
+    expect(hold).toHaveBeenCalledTimes(1);
+    expect(endStretch).toHaveBeenCalledTimes(1);
+    expect(moveOn).toHaveBeenCalledExactlyOnceWith(next, 2);
+    expect(order).toEqual(['hold', 'endStretch', 'moveOn']);
+  });
+
+  it('ends the stretch with no next todo, before focus leaves the handed-off one', () => {
+    const { order, endStretch, moveOn } = run(undefined);
+
+    expect(endStretch).toHaveBeenCalledTimes(1);
+    expect(moveOn).toHaveBeenCalledExactlyOnceWith(undefined, 2);
+    expect(order).toEqual(['hold', 'endStretch', 'moveOn']);
+  });
+
+  it('ends the stretch even when holding the hand-off does nothing', () => {
+    const endStretch = vi.fn();
+    const moveOn = vi.fn();
+    handOffFrom({ hold: () => {}, endStretch, moveOn, next: undefined, done: 0 });
+
+    expect(endStretch).toHaveBeenCalledTimes(1);
+    expect(moveOn).toHaveBeenCalledTimes(1);
   });
 });

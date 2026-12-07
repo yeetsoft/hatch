@@ -14,6 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { keep } from '../keep';
+import type { ListMember } from '../keep/types';
 import { clearOutcome, outcomeWords, peekOutcome } from '../lib/focusOutcome';
 import { topTodo } from '../lib/focusTodo';
 import { myInbox } from '../lib/inbox';
@@ -36,7 +37,7 @@ import { ListSwitcher } from './ListSwitcher';
 import { MeetingEntry } from './MeetingEntry';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
-import { DoneRow, TodoRow, WaitingRow } from './TodoRow';
+import { AgentRow, DoneRow, TodoRow, WaitingRow } from './TodoRow';
 import { UndoBar } from './UndoBar';
 
 /** A key that is no list on this phone, or one the person is not in. */
@@ -47,6 +48,7 @@ function Section({
   rows,
   now,
   ownerName,
+  members,
   empty,
   listKey,
   asOf,
@@ -57,6 +59,7 @@ function Section({
   rows: ListShape['before'];
   now: Date;
   ownerName?: string;
+  members?: readonly ListMember[];
   empty: string;
   listKey: string;
   asOf?: number;
@@ -74,7 +77,7 @@ function Section({
       ) : (
         <ul className="peck-rows">
           {rows.map((todo) => (
-            <TodoRow key={todo.key} todo={todo} now={now} ownerName={ownerName} listKey={listKey} asOf={asOf} noSignal={noSignal} onTick={onTick} />
+            <TodoRow key={todo.key} todo={todo} now={now} ownerName={ownerName} members={members} listKey={listKey} asOf={asOf} noSignal={noSignal} onTick={onTick} />
           ))}
         </ul>
       )}
@@ -112,7 +115,7 @@ function TodayLine({ above }: { above: number }) {
  * write; `onDrop` says what was dropped where, and the screen lets go after.
  * A tick on a row asks `onTick`, with the todo's key.
  */
-function Ranked({ shape, now, ownerName, listKey, asOf, noSignal, order, onHold, onDrop, onTick }: ListBodyProps) {
+function Ranked({ shape, now, ownerName, members, listKey, asOf, noSignal, order, onHold, onDrop, onTick }: ListBodyProps) {
   const natural = useMemo(() => [...shape.before.map((todo) => todo.key), LINE_ID, ...shape.next.map((todo) => todo.key)], [shape]);
   const shown = order ?? natural;
   const todos = useMemo(() => new Map([...shape.before, ...shape.next].map((todo) => [todo.key, todo])), [shape]);
@@ -171,6 +174,7 @@ function Ranked({ shape, now, ownerName, listKey, asOf, noSignal, order, onHold,
           rows={before}
           now={now}
           ownerName={ownerName}
+          members={members}
           listKey={listKey}
           asOf={asOf}
           noSignal={noSignal}
@@ -178,7 +182,7 @@ function Ranked({ shape, now, ownerName, listKey, asOf, noSignal, order, onHold,
           onTick={onTick}
         />
         <TodayLine above={before.length} />
-        <Section label="Next" rows={next} now={now} ownerName={ownerName} listKey={listKey} asOf={asOf} noSignal={noSignal} empty="Nothing is next." onTick={onTick} />
+        <Section label="Next" rows={next} now={now} ownerName={ownerName} members={members} listKey={listKey} asOf={asOf} noSignal={noSignal} empty="Nothing is next." onTick={onTick} />
       </SortableContext>
     </DndContext>
   );
@@ -191,6 +195,8 @@ type ListBodyProps = {
   shape: ListShape;
   now: Date;
   ownerName?: string;
+  /** The list's members, which say whose agent a key-held todo is. */
+  members?: readonly ListMember[];
   /** The list's own key, which the fold keeps whether it is open under. */
   listKey: string;
   /** When Hatch last answered for the list (ms since the epoch), for a ticket chip with no signal. */
@@ -201,6 +207,8 @@ type ListBodyProps = {
   onDrop?: (drop: Drop) => void;
   onTick?: (key: string) => void;
   onReopen?: (key: string) => void;
+  /** "Take it back" on a row of the agent's fold, with the todo's key. */
+  onTakeBack?: (key: string) => void;
 };
 
 /**
@@ -213,7 +221,19 @@ type ListBodyProps = {
  * each with the todo's key.
  */
 export function ListBody(props: ListBodyProps) {
-  const { shape, listKey, ownerName, asOf, noSignal, onReopen } = props;
+  const { shape, listKey, now, ownerName, asOf, noSignal, onReopen, onTakeBack } = props;
+
+  // Not drawn at all with nothing out. Said once above its rows: the agent runs when the person runs it.
+  const withAgent = shape.agent.length > 0 && (
+    <Fold key={`${listKey}-agent`} list={listKey} name="with-your-agent" label="With your agent" count={shape.agent.length}>
+      <p className="peck-fold-note">Your agent drafts when you run it.</p>
+      <ul className="peck-rows">
+        {shape.agent.map((todo) => (
+          <AgentRow key={todo.key} todo={todo} now={now} listKey={listKey} onTakeBack={onTakeBack} />
+        ))}
+      </ul>
+    </Fold>
+  );
 
   // Not drawn at all with nothing waiting. Kept as the person left it, shut at first.
   const waiting = shape.waiting.length > 0 && (
@@ -241,6 +261,7 @@ export function ListBody(props: ListBodyProps) {
     return (
       <>
         <p className="peck-list-clear">The list is clear.</p>
+        {withAgent}
         {waiting}
         {doneToday}
       </>
@@ -250,6 +271,7 @@ export function ListBody(props: ListBodyProps) {
   return (
     <>
       <Ranked {...props} />
+      {withAgent}
       {waiting}
       {doneToday}
     </>
@@ -346,7 +368,17 @@ export function ListScreen({ listKey }: { listKey: string }) {
     if (foundKey !== null) void keep.setLastList(foundKey).catch(() => undefined);
   }, [foundKey]);
 
-  const shape = useMemo(() => (found ? shapeList(found, now) : null), [found, now]);
+  const shape = useMemo(() => (found ? shapeList(found, now, ownerName) : null), [found, now, ownerName]);
+
+  // Takes the todo back as the person's own: the same write that sets who has a todo, so it stands where it stood.
+  const takeBack = useCallback(
+    (todo: string) => {
+      const owner = found?.members.find((member) => member.name === ownerName);
+      if (!owner) return;
+      void keep.change({ kind: 'assign', todo, assignee: { kind: 'person', id: owner.personId } }).catch(() => undefined);
+    },
+    [found, ownerName],
+  );
 
   const drop = useCallback(
     async ({ moved, before, after }: Drop) => {
@@ -386,6 +418,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
               currentKey={listKey}
               lists={all.ready ? all.lists : []}
               now={now}
+              ownerName={ownerName}
             />
           )}
           <h1>Today</h1>
@@ -417,6 +450,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
             shape={shape}
             now={now}
             ownerName={ownerName}
+            members={found.members}
             listKey={found.key}
             asOf={asOf}
             noSignal={noSignal}
@@ -425,6 +459,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
             onDrop={drop}
             onTick={tick}
             onReopen={reopen}
+            onTakeBack={takeBack}
           />
         )}
       </main>

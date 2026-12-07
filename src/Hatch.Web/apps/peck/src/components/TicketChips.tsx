@@ -7,6 +7,9 @@ export function FilingChip() {
   return <span className="peck-chip peck-chip--filing">Ticket files when you land</span>;
 }
 
+/** Said where a ticket was named with no signal: Hatch has not seen the key, so it has no column yet. */
+export const UNCHECKED_WORDS = 'Checked when signal returns';
+
 /** What stands where a ticket's key would: the key, or - where the reader may not see it - that it is out of scope. */
 export const OUTSIDE_SCOPE = 'outside your scope';
 
@@ -16,6 +19,7 @@ export const OUTSIDE_SCOPE = 'outside your scope';
  * none until the next refresh.
  */
 export function standingWords(ticket: TodoTicket): string {
+  if (ticket.unchecked) return UNCHECKED_WORDS;
   if (ticket.key === '') return ticket.landed ? 'landed' : '';
   return ticket.column;
 }

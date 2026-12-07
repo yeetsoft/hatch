@@ -213,6 +213,23 @@ describe('an assign', () => {
     expect(shown.open[1].assignee).toBeNull();
   });
 
+  it('takes a todo back from an agent where it stood: still in the inbox if it was, still placed if it was', () => {
+    const held = { kind: 'key', id: 'k1', name: 'mary-agent' };
+    const base = aList();
+    const withAgent: ListFull = { ...base, open: base.open.map((one) => (one.key === 'AAA-4' || one.key === 'AAA-1' ? { ...one, assignee: held } : one)) };
+    const shown = lay(withAgent, queue({ kind: 'assign', todo: 'AAA-4', assignee: { kind: 'person', id: 'p1' } }, { kind: 'assign', todo: 'AAA-1', assignee: { kind: 'person', id: 'p1' } }), [], {
+      kind: 'person',
+      name: 'Mary',
+    });
+
+    expect(shown.open.map((one) => [one.key, one.inInbox, one.assignee?.name])).toEqual([
+      ['AAA-4', true, 'Mary'],
+      ['AAA-1', false, 'Mary'],
+      ['AAA-2', false, undefined],
+      ['AAA-3', false, undefined],
+    ]);
+  });
+
   it('does nothing to a todo that is not there', () => {
     expect(laid({ kind: 'assign', todo: 'AAA-100', assignee: null })).toEqual(aList());
   });
@@ -280,6 +297,20 @@ describe('laying changes over a list', () => {
   });
 });
 
+describe('a repeat ask', () => {
+  it('lays a comment of kind repeat, so the count shows with no signal', () => {
+    const shown = laid({ kind: 'comment', todo: 'AAA-1', body: 'Asked again by Dana.', repeat: { askedBy: { name: 'Dana' } } });
+
+    expect(shown.open.find((one) => one.key === 'AAA-1')!.comments.at(-1)).toMatchObject({ body: 'Asked again by Dana.', kind: 'repeat', author: 'Mary' });
+  });
+
+  it('lays a comment with no repeat as a plain one', () => {
+    const shown = laid({ kind: 'comment', todo: 'AAA-1', body: 'hello' });
+
+    expect(shown.open.find((one) => one.key === 'AAA-1')!.comments.at(-1)?.kind).toBe('');
+  });
+});
+
 describe('a wait', () => {
   const ticket = { key: 'HA-1', title: 'A ticket', column: 'To Do', landed: false, waits: false, place: 2, places: 8 };
   const row = (shown: ShownList['full'], key: string) => shown.open.find((one) => one.key === key)!;
@@ -293,8 +324,13 @@ describe('a wait', () => {
     expect(tickets[0]).toEqual(ticket);
   });
 
-  it('appends a blank title and column where the screen knew none', () => {
-    expect(row(laid(wait('AAA-1', 'HA-9')), 'AAA-1').tickets.at(-1)).toMatchObject({ title: '', column: '', waits: true });
+  it('appends a blank title and column where the screen knew none, marked unchecked', () => {
+    expect(row(laid(wait('AAA-1', 'HA-9')), 'AAA-1').tickets.at(-1)).toEqual({ key: 'HA-9', title: '', column: '', landed: false, waits: true, linked: false, unchecked: true });
+  });
+
+  it('does not mark a ticket the screen showed, nor one the todo already names', () => {
+    expect(row(laid(wait('AAA-1', 'HA-9', { title: 'Mend the gate', column: 'To Do' })), 'AAA-1').tickets.at(-1)).not.toHaveProperty('unchecked');
+    expect(row(laid(wait('AAA-1', 'HA-1')), 'AAA-1').tickets[0]).not.toHaveProperty('unchecked');
   });
 
   it('flips the row of a ticket it knows, whatever the case of the key', () => {

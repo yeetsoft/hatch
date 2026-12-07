@@ -168,11 +168,30 @@ function write(
   if (!full) return; // The copy lacks this list: the change still leaves the queue.
 
   apply(full, change, owner);
+  if (change.kind === 'wait') checked(full, change.todo, change.ticket);
   if (change.kind === 'make' && result.key) {
     madeKey(full, change.id, result.key);
     recordMade(change.list, change.id, result.key);
   }
   if (change.kind === 'file' && result.key) filed(full, change, result.key);
+}
+
+/** Hatch took the wait, so the key a todo named with no signal has been seen after all. */
+function checked(full: ListFull, todo: string, ticketKey: string) {
+  const patch = (row: TodoFull): TodoFull => {
+    if (row.key !== todo || !row.tickets?.some((ticket) => ticket.unchecked)) return row;
+    return {
+      ...row,
+      tickets: row.tickets.map((ticket) => {
+        if (!ticket.unchecked || ticket.key.toLowerCase() !== ticketKey.toLowerCase()) return ticket;
+        const { unchecked, ...rest } = ticket;
+        void unchecked;
+        return rest;
+      }),
+    };
+  };
+  full.open = full.open.map(patch);
+  full.closed = full.closed.map(patch);
 }
 
 /** The todo `apply` made under the change's own id now has its real key, and is no longer `madeHere`. */

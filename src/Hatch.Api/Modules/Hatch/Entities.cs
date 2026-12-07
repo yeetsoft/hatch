@@ -2359,7 +2359,13 @@ public class EfHatchComment
     /// </summary>
     public const string Verdict = "verdict";
 
-    public static bool IsValidKind(string kind) => kind is Note or Question or Answer or Message or Verdict;
+    /// <summary>
+    /// Somebody asked for a todo again. Only a todo takes one; it carries who asked and the meeting's name on the
+    /// <see cref="EfHatchIssueEvent.RepeatAsked"/> event it writes.
+    /// </summary>
+    public const string Repeat = "repeat";
+
+    public static bool IsValidKind(string kind) => kind is Note or Question or Answer or Message or Verdict or Repeat;
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
@@ -4001,6 +4007,12 @@ public class EfHatchIssueEvent
     /// the first's - see <c>POST /api/lists/{key}/todos</c>'s <c>splitFromKey</c>.
     /// </summary>
     public const string Split = "split";
+
+    /// <summary>
+    /// A todo was asked for again. Written with a <c>repeat</c> comment, in place of <see cref="Commented"/>. Payload
+    /// <c>{ askedBy: { name, personId } | null, meeting: string | null }</c>.
+    /// </summary>
+    public const string RepeatAsked = "repeat_asked";
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }

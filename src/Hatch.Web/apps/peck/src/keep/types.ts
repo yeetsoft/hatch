@@ -4,8 +4,13 @@
  * from the board's code.
  */
 
-/** `agent` is the name of the key let in as this member's agent, as `ProjectMemberDto.Agent` serialises it; null or absent for none. */
-export type ListMember = { personId: string; name: string; role: string; agent?: string | null };
+export type ListMember = {
+  personId: string;
+  name: string;
+  role: string;
+  /** The name of the key that is this member's agent on the list, where they have one let in. A copy kept before Hatch sent this has none. */
+  agent?: string | null;
+};
 
 /** One entry of `GET /api/lists`. */
 export type ListSummary = {
@@ -53,6 +58,8 @@ export type TodoTicket = {
   waits: boolean;
   /** Whether the todo is tied to it other than by waiting. A copy kept before Hatch sent this has none: read it as linked, so the row stays when the wait stops. */
   linked?: boolean;
+  /** Named by a wait made with no signal: Hatch has not seen the key yet, so the title and column are blank until it takes the wait. */
+  unchecked?: true;
   place?: number;
   places?: number;
 };

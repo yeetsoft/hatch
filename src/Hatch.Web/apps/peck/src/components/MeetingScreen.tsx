@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { keep } from '../keep';
 import { asker, minutesIn, type Note, type Person } from '../keep/meeting';
 import { fold } from '../lib/findPeople';
@@ -46,7 +46,7 @@ export function AskerChips({ people, asking, onAdd, onChoose }: { people: readon
   );
 }
 
-/** One captured line: when it was made, its title and what its marks set. */
+/** One captured line: when it was made, its title and what its marks set. A line counted as asked again says so, and sets nothing. */
 export function NoteLine({ note, title, reading, now }: { note: Note; title: string; reading?: ReturnType<typeof noteReading>; now: Date }) {
   return (
     <li className="peck-meeting-note">
@@ -55,6 +55,7 @@ export function NoteLine({ note, title, reading, now }: { note: Note; title: str
       </time>
       <div className="peck-meeting-note-body">
         <p className="peck-meeting-note-title">{title}</p>
+        {note.again && <p className="peck-meeting-note-again">asked again</p>}
         {reading && <CaptureChips read={reading} now={now} />}
       </div>
     </li>
@@ -138,12 +139,23 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The reader, so that a todo their own agent has is not counted among today's.
+  const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void keep.owner().then((owner) => {
+      if (live) setOwnerName(owner?.name);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const meeting = running.ready && running.meeting?.list === listKey ? running.meeting : undefined;
   // A new version of Peck waits while a meeting runs.
   useBusy(meeting !== undefined, 'meeting');
 
   const found = state.kind === 'found' ? state.list : null;
-  const todays = useMemo(() => (found ? new Set(shapeList(found.full, now).before.map((todo) => todo.key)) : new Set<string>()), [found, now]);
+  const todays = useMemo(() => (found ? new Set(shapeList(found.full, now, ownerName).before.map((todo) => todo.key)) : new Set<string>()), [found, now, ownerName]);
 
   const back = () => goBack(listPath(listKey));
 
@@ -222,6 +234,8 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
 
   const chosen = asker(meeting);
   const lineFor = (note: Note) => {
+    // An `again` note made no todo: its id is its comment's, so there is nothing to look up.
+    if (note.again) return <NoteLine key={note.id} note={note} title={note.title} now={now} />;
     const todo = found ? resolveTodo(found, note.id) : undefined;
     return <NoteLine key={note.id} note={note} title={todo?.title ?? note.title} reading={todo ? noteReading(todo, todays.has(todo.key)) : undefined} now={now} />;
   };

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ClashField } from '../keep/changes';
+import { FILING_WORDS, todoActions } from '../lib/useTodoActions';
 import { NeedsTicketField } from './NeedsTicketField';
 
 // `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for
@@ -182,6 +183,29 @@ describe('<TodoBody>', () => {
     expect(markup).not.toContain('<script');
   });
 
+  it('says how many times it was asked once it was asked again, and nothing before', () => {
+    const again = { id: 3, author: 'Mary', body: 'Asked again by Dana.', kind: 'repeat', createdAt: '2026-12-03T09:00:00Z' };
+
+    expect(body()).not.toContain('Asked 1 times');
+    expect(body({ comments: [{ id: 1, author: 'Mary', body: 'hi', kind: '', createdAt: '2026-12-02T09:00:00Z' }] })).not.toMatch(/Asked d+ times/);
+    const markup = body({ comments: [again, { ...again, id: 4 }] });
+    expect(markup).toContain('Asked 3 times');
+    expect(markup.indexOf('Added 1 Dec 2026')).toBeLessThan(markup.indexOf('Asked 3 times'));
+  });
+
+  it('marks a repeat-ask comment "Asked again" over its body, and a plain one not', () => {
+    const markup = body({
+      comments: [
+        { id: 1, author: 'Mary', body: 'plain words', kind: '', createdAt: '2026-12-02T09:00:00Z' },
+        { id: 2, author: 'Mary', body: 'Asked again by Dana.', kind: 'repeat', createdAt: '2026-12-03T09:00:00Z' },
+      ],
+    });
+
+    expect(markup.match(/peck-todo-comment-again/g)).toHaveLength(1);
+    expect(markup.indexOf('peck-todo-comment-again')).toBeLessThan(markup.indexOf('Asked again by Dana.'));
+    expect(markup.indexOf('peck-todo-comment-again')).toBeGreaterThan(markup.indexOf('plain words'));
+  });
+
   it('says nothing was said yet, with no comments', () => {
     expect(body()).toContain('Nothing said yet.');
   });
@@ -202,6 +226,38 @@ describe('<TodoBody>', () => {
     expect(body({}, { comment: '' })).toContain('<button type="submit" class="peck-comment-send" disabled="">Send</button>');
     expect(body({}, { comment: '  ' })).toContain('disabled=""');
     expect(body({}, { comment: 'on it' })).not.toContain('disabled');
+  });
+});
+
+describe('<TodoBody> Hatch another', () => {
+  const ticket = { key: 'HA-12', title: 'Fix the gate', column: 'In Progress', landed: false, waits: false };
+  const another = (overrides: Partial<ShownTodo> = {}) => {
+    const shown = todo({ tickets: [ticket], ...overrides });
+    const actions = todoActions({ todo: shown, copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {}, hatchIt: () => {} });
+    return renderToStaticMarkup(<TodoBody {...bodyProps({ tickets: [ticket], ...overrides }, { actions })} />);
+  };
+
+  it('is offered under the cards for an open todo that already has a ticket', () => {
+    const markup = another();
+
+    expect(markup).toMatch(/<button type="button" class="peck-hatchit-another">Hatch another<\/button>/);
+    expect(markup.indexOf('peck-ticket-cards')).toBeLessThan(markup.indexOf('Hatch another'));
+    expect(markup.indexOf('Hatch another')).toBeLessThan(markup.indexOf('>Talk<'));
+  });
+
+  it('is off, with the same reason the menu gives, while a ticket from the todo waits to file', () => {
+    const markup = another({ filing: { project: 'GARDEN', type: 'epic' } });
+
+    expect(markup).toMatch(/<button[^>]*class="peck-hatchit-another"[^>]*disabled=""[^>]*>Hatch another<\/button>/);
+    expect(markup).toContain(FILING_WORDS);
+  });
+
+  it('is not offered for a done todo or a dropped one', () => {
+    for (const state of ['done', 'dropped'] as const) expect(another({ state })).not.toContain('Hatch another');
+  });
+
+  it('is not offered where the page was given no way to hatch', () => {
+    expect(body({ tickets: [ticket] })).not.toContain('Hatch another');
   });
 });
 

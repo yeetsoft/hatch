@@ -5,6 +5,7 @@
  * it was.
  */
 
+import { REPEAT_KIND } from '../lib/repeatAsk';
 import type { AskedByValue, Aside, QueuedChange, SourceValue } from './changes';
 import type { ListFull, Owner, ShownList, ShownTodo, TodoFull, TodoGiven, TodoTicket, TodoTimeShare } from './types';
 
@@ -95,7 +96,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
     }
 
     case 'comment': {
-      replace(shown, { ...todo, comments: [...todo.comments, noteComment(change, change.body, owner)] });
+      replace(shown, { ...todo, comments: [...todo.comments, noteComment(change, change.body, owner, change.repeat ? REPEAT_KIND : '')] });
       return;
     }
 
@@ -119,7 +120,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
       const have = todo.tickets ?? [];
       const tickets = have.some(same)
         ? have.map((ticket) => (same(ticket) ? { ...ticket, waits: true } : ticket))
-        : [...have, { key: change.ticket, title: change.shown?.title ?? '', column: change.shown?.column ?? '', landed: false, waits: true, linked: false }];
+        : [...have, { key: change.ticket, title: change.shown?.title ?? '', column: change.shown?.column ?? '', landed: false, waits: true, linked: false, ...(change.shown ? {} : { unchecked: true as const }) }];
       replace(shown, { ...todo, tickets });
       return;
     }
@@ -187,8 +188,8 @@ function withTime(shown: ShownList['full'], todo: ShownTodo, owner: Owner | unde
 const sortedByTime = (shares: TodoTimeShare[]): TodoTimeShare[] => [...shares].sort((a, b) => b.countedSeconds - a.countedSeconds);
 
 /** A comment laid by a change: never one of Hatch's own ids, which are positive. */
-function noteComment(change: { seq: number; madeAt: number }, body: string, owner: Owner | undefined): TodoFull['comments'][number] {
-  return { id: -change.seq, author: owner?.name ?? '', body: body.trim(), kind: '', createdAt: iso(change.madeAt) };
+function noteComment(change: { seq: number; madeAt: number }, body: string, owner: Owner | undefined, kind = ''): TodoFull['comments'][number] {
+  return { id: -change.seq, author: owner?.name ?? '', body: body.trim(), kind, createdAt: iso(change.madeAt) };
 }
 
 /** The member the owner is, by name, as the phone knows nobody else's id. */

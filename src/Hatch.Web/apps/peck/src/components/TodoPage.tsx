@@ -5,12 +5,14 @@ import type { ListMember, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
 import { givenWords } from '../lib/givenWords';
 import { useHandOff } from '../lib/useHandOff';
+import { useHatchIt } from '../lib/useHatchIt';
 import { isOverdue } from '../lib/overdue';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
 import { isPlainClick } from '../lib/plainClick';
 import { focusPath, listPath, todoPath } from '../lib/route';
 import { renderMarkdown } from '../lib/renderMarkdown';
+import { isRepeat, timesAsked } from '../lib/repeatAsk';
 import { resolveTodo } from '../lib/todoRef';
 import { trailWords } from '../lib/trailWords';
 import { go, goBack } from '../lib/useRoute';
@@ -20,12 +22,14 @@ import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
 import { ticketsOf } from '../lib/ticketLinks';
+import { waitChange, waitingOn } from '../lib/ticketSearch';
 import { timeOf } from '../lib/timeShares';
 import { useStanding } from '../lib/useStanding';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { HandOffSheet } from './HandOffSheet';
+import { HatchItSheet } from './HatchItSheet';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
 import { NeedsTicketField } from './NeedsTicketField';
@@ -37,6 +41,7 @@ import { TimeField } from './TimeField';
 import { SplitSheet } from './SplitSheet';
 import { Tick } from './Tick';
 import { TodoMenu } from './TodoMenu';
+import { WaitOnItSheet } from './WaitOnItSheet';
 import { UndoBar } from './UndoBar';
 import { WhoDoesItField } from './WhoDoesItField';
 
@@ -132,6 +137,7 @@ function Talk({ todo }: { todo: ShownTodo }) {
                   {formatDate(comment.createdAt)} {formatTime(Date.parse(comment.createdAt))}
                 </span>
               </p>
+              {isRepeat(comment) && <p className="peck-todo-comment-again">Asked again</p>}
               {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
               <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
             </li>
@@ -264,6 +270,8 @@ export function TodoBody({
   const row = { needsYou, names };
   const given = givenWords(todo);
   const dropped = todo.state === 'dropped';
+  // The same action the menu draws, so the two share one reason for being off. An open todo only: a closed one has none.
+  const hatchAnother = actions.find((action) => action.id === 'hatch-it');
 
   return (
     <>
@@ -305,6 +313,7 @@ export function TodoBody({
         <FieldRow label="Asked by" field="askedBy" {...row}>
           <AskedByField askedBy={todo.askedBy} askers={askers} onSave={(to) => onEdit({ askedBy: { to } })} />
           <p className="peck-todo-added">Added {formatDate(todo.createdAt)}</p>
+          {timesAsked(todo) >= 2 && <p className="peck-todo-added">Asked {timesAsked(todo)} times</p>}
         </FieldRow>
         <FieldRow label="Where it came from" field="source" {...row}>
           <SourceEditor source={todo.source} onSave={(to) => onEdit({ source: { to } })} />
@@ -340,6 +349,24 @@ export function TodoBody({
               ))}
               {todo.filing !== undefined && <FilingCard />}
             </ul>
+            {hatchAnother && (
+              <>
+                <button
+                  type="button"
+                  className="peck-hatchit-another"
+                  disabled={hatchAnother.disabledWhy !== undefined}
+                  aria-describedby={hatchAnother.disabledWhy !== undefined ? 'peck-hatchit-another-why' : undefined}
+                  onClick={(event) => hatchAnother.run(event.currentTarget)}
+                >
+                  Hatch another
+                </button>
+                {hatchAnother.disabledWhy !== undefined && (
+                  <p id="peck-hatchit-another-why" className="peck-hatchit-another-why">
+                    {hatchAnother.disabledWhy}
+                  </p>
+                )}
+              </>
+            )}
           </FieldRow>
         )}
 
@@ -365,6 +392,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
   const noSignal = useStanding().kind === 'no-signal';
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
   const [comment, setComment] = useState('');
+  const [waitOpen, setWaitOpen] = useState(false);
   useKeyboardInset();
   // Always the key, never `todoRef`: a todo made here has its make's id for a key until Hatch answers, and a change on it is laid over the copy under that id.
   const full = state.kind === 'found' ? state.list.full : undefined;
@@ -384,7 +412,17 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
   const handOff = useHandOff({ full, todo, ownerName });
-  const actions = useTodoActions({ todo, list, closing, onSplit: () => setSplitting(true), canHandOff: handOff.canHandOff, onHandOff: handOff.start });
+  const hatchIt = useHatchIt({ todo, list });
+  const actions = useTodoActions({
+    todo,
+    list,
+    closing,
+    waitOnIt: () => setWaitOpen(true),
+    onSplit: () => setSplitting(true),
+    canHandOff: handOff.canHandOff,
+    onHandOff: handOff.start,
+    onHatchIt: hatchIt.start,
+  });
 
   // A change made before the key arrived names the id of the make, so a clash over it may name either.
   const names = todo ? [...new Set([todo.key, todoRef])] : [];
@@ -446,9 +484,20 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         onReopen={() => closing.reopen(todo.key)}
         onBack={() => goBack(listPath(list))}
       />
+      {waitOpen && (
+        <WaitOnItSheet
+          waitsOn={waitingOn(todo.tickets)}
+          onClose={() => setWaitOpen(false)}
+          onPick={(picked) => {
+            setWaitOpen(false);
+            void keep.change(waitChange(todo.key, picked));
+          }}
+        />
+      )}
       {splitting && todo.state === 'open' && <SplitSheet todo={todo} list={list} onClose={() => setSplitting(false)} />}
       <UndoBar onPage what={offer?.what} title={offer?.title ?? null} onUndo={closing.offer ? closing.undo : handOff.undo} />
       {handOff.sheet && <HandOffSheet {...handOff.sheet} />}
+      {hatchIt.sheet && <HatchItSheet {...hatchIt.sheet} />}
     </>
   );
 }
