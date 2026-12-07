@@ -416,6 +416,67 @@ internal sealed class WalledHost : IAsyncDisposable
         });
     }
 
+    /// <summary>The text <see cref="GiveListTodoToKeyAsync"/> writes into the todo's title, so a body that holds it says it is that todo's.</summary>
+    public const string HeldMarker = "held-marker";
+
+    /// <summary>
+    /// Gives the list's todo number <paramref name="number"/> to <paramref name="key"/> and marks its title with <see cref="HeldMarker"/>. Its
+    /// description links the list's file, so the one attachment is the todo's to read. The key must already be let in for the todo to be its own.
+    /// </summary>
+    public async Task GiveListTodoToKeyAsync(WalledKey key, int number)
+    {
+        await EnsureStartedAsync();
+        var keyId = (await KeyRowAsync(key)).Id;
+
+        await deadline.BoundAsync($"giving the list's todo {number} to {key.Name}", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            var todo = await db.Issues.SingleAsync(i => i.ProjectId == Seed.List.Project && i.Number == number);
+            todo.Title = $"{todo.Title} {HeldMarker}";
+            todo.Description = $"{HeldMarker} description ![f](/api/images/{Seed.List.Attachment})";
+            todo.AssigneePersonId = null;
+            todo.AssigneeApiKeyId = keyId;
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>Takes the list's todo number <paramref name="number"/> back from whoever holds it, as an assign to nobody does.</summary>
+    public async Task TakeListTodoBackAsync(int number)
+    {
+        await EnsureStartedAsync();
+
+        await deadline.BoundAsync($"taking the list's todo {number} back", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            var todo = await db.Issues.SingleAsync(i => i.ProjectId == Seed.List.Project && i.Number == number);
+            todo.AssigneePersonId = null;
+            todo.AssigneeApiKeyId = null;
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>Takes <paramref name="person"/> off the list, or takes away the agent row they let a key in with.</summary>
+    public async Task RemoveFromListAsync(WalledPerson person, bool agentOnly)
+    {
+        await EnsureStartedAsync();
+
+        await deadline.BoundAsync($"removing {person.Name} from the list", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            if (agentOnly)
+                db.ListAgents.RemoveRange(await db.ListAgents.Where(a => a.ProjectId == Seed.List.Project && a.PersonId == person.Id).ToListAsync());
+            else
+                db.ProjectMembers.RemoveRange(await db.ProjectMembers.Where(m => m.ProjectId == Seed.List.Project && m.PersonId == person.Id).ToListAsync());
+            await db.SaveChangesAsync();
+        });
+    }
+
     /// <summary>A key minted for <paramref name="owner"/> and then let into the list as their agent: still a key, and answered as any other.</summary>
     public async Task<WalledKey> MintKeyLetIntoListAsync(string name, WalledPerson owner)
     {

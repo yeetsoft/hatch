@@ -36,6 +36,57 @@ public class TodosController(
     ICallerIdentity caller, TimeProvider time) : ControllerBase
 {
     /// <summary>
+    /// The open todos the caller has, the longest held first. A person has the todos assigned to them in every list they are in;
+    /// a key has the todos assigned to it in the lists it reaches (<see cref="ListAgents"/>) - and nothing else in them.
+    /// </summary>
+    /// <remarks>
+    /// Open is any column that is neither closed nor deferred. "Held" is read off the todo's latest <c>assignee_changed</c> event -
+    /// every route that assigns a todo writes one - and off its creation where it has none. The order is the same for a key and a
+    /// person. A key reaches its todos through <see cref="TakesHeldTodosAttribute"/> and a person through <see cref="TakesListsAttribute"/>,
+    /// so the one query is read through the filters for both.
+    /// </remarks>
+    [HttpGet("mine")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    [TakesHeldTodos]
+    public async Task<ActionResult<IReadOnlyList<MineTodoDto>>> GetMine(CancellationToken ct)
+    {
+        if (await actors.MeAsync(ct) is not { } me) return Unauthorized();
+        var isKey = me.Kind == ActorKind.Key;
+        var myId = me.Id;
+
+        var open = db.Issues.Include(i => i.Project)
+            .Where(i => i.Type == EfHatchIssue.Todo && !i.Status!.IsTerminal && !i.Status!.IsDeferred);
+        var todos = await (isKey
+                ? open.Where(i => i.AssigneePersonId == null && i.AssigneeApiKeyId == myId)
+                : open.Where(i => i.AssigneePersonId == myId))
+            .AsNoTracking()
+            .ToListAsync(ct);
+        if (todos.Count == 0) return new List<MineTodoDto>();
+
+        var ids = todos.Select(t => t.Id).ToList();
+        var assigned = (await db.IssueEvents.AsNoTracking()
+                .Where(e => ids.Contains(e.IssueId) && e.Kind == EfHatchIssueEvent.AssigneeChanged)
+                .Select(e => new { e.IssueId, e.At })
+                .ToListAsync(ct))
+            .GroupBy(e => e.IssueId)
+            .ToDictionary(g => g.Key, g => g.Max(e => e.At));
+
+        var now = time.GetUtcNow();
+        var dtos = await IssueProjection.ToDtosAsync(db, actors, todos, claims, now, ct);
+
+        return todos
+            .OrderBy(t => assigned.TryGetValue(t.Id, out var at) ? at : t.CreatedAt)
+            .ThenBy(t => t.Id)
+            .Select(t =>
+            {
+                var dto = dtos[t.Id];
+                return new MineTodoDto(dto.Key, dto.Title, t.Project!.Key, t.Project.Name, dto.AskedBy, dto.Source, dto.DueAt, dto.Given);
+            })
+            .ToList();
+    }
+
+    /// <summary>
     /// Sets the todo to <c>open</c>, <c>done</c> or <c>dropped</c>, and answers it. Setting the state it
     /// already has writes nothing. A closed todo goes to the bottom of its new column, and a reopened one to
     /// the bottom of the open column unless <c>afterKey</c> and <c>beforeKey</c> name where it was.

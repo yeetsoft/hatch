@@ -49,6 +49,10 @@ public sealed class TodoChangeQueue(
         var run = new TodoChangeRun(services, context);
         await NameEarlierMakesAsync(changes, sender, run, ct);
 
+        // A key may comment on a todo it holds and do nothing else here. Judged before a kind is run: the other kinds
+        // call single routes that answer a key 404, and a key is told why instead.
+        var isKey = sender.Kind == ActorKind.Key;
+
         var results = new List<TodoChangeResult>(changes.Count);
 
         foreach (var change in changes)
@@ -68,6 +72,12 @@ public sealed class TodoChangeQueue(
             if (!kinds.TryGetValue(change.Kind, out var kind))
             {
                 results.Add(Refused(change, $"there is no kind of change called \"{change.Kind}\" - it is {KindNames()}"));
+                continue;
+            }
+
+            if (isKey && !kind.AcceptsKey)
+            {
+                results.Add(Refused(change, KeyMayOnlyComment));
                 continue;
             }
 
@@ -278,6 +288,9 @@ public sealed class TodoChangeQueue(
     /// <summary>The held fields as they are kept on the record, the way they are sent. Internal so a <c>pick</c> may read them.</summary>
     internal static readonly JsonSerializerOptions Answers = new(JsonSerializerDefaults.Web);
     private const string Refusal = "refused";
+
+    /// <summary>What a key is told for any change but a comment.</summary>
+    internal const string KeyMayOnlyComment = "a key may only comment on a todo it has";
 
     private static TodoChangeResult Refused(TodoChange change, string reason) => new(change.Id, Refusal, Reason: reason);
 

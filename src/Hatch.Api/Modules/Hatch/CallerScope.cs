@@ -70,6 +70,20 @@ public sealed class RequestScope(IHttpContextAccessor? accessor = null)
     public IReadOnlySet<int> AllowedLists { get; set; } = new HashSet<int>();
 
     /// <summary>
+    /// The todos a key holds, by issue id: assigned to it, in a list it still reaches (<see cref="ListAgents"/>). Filled by
+    /// <see cref="ScopeResolutionFilter"/> only on an action that carries <see cref="TakesHeldTodosAttribute"/>, and only for a
+    /// key; for a person, and on every other route, it is empty. A todo here is read through the query filters and no other
+    /// todo in its list is.
+    /// </summary>
+    public IReadOnlySet<long> HeldTodos { get; set; } = new HashSet<long>();
+
+    /// <summary>The lists the held todos are in. A todo's project must read for its row to survive an Include, so each is shown to the project filter - and to nothing that names a list as a whole.</summary>
+    public IReadOnlySet<int> HeldLists { get; set; } = new HashSet<int>();
+
+    /// <summary>The files the held todos link in their description or Specification, by attachment id.</summary>
+    public IReadOnlySet<Guid> HeldFiles { get; set; } = new HashSet<Guid>();
+
+    /// <summary>
     /// Whether Peck is on for this request: <see cref="ScopeResolutionFilter"/> reads it from the site settings on
     /// a route that takes lists. True where nothing has said otherwise, so a request that never asked for lists
     /// is not told Peck is off. What a read of a ticket asks before it names a todo - see <see cref="HatchContext.ServesLists"/>.

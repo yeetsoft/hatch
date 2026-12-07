@@ -96,7 +96,7 @@ public class TodoChangesAssignTests
             ("a key", mary, Assign("TODO-1", new { kind = ActorKind.Key, id = Guid.NewGuid() }), "a todo is given to a person on its list - not to a key"),
             ("a string", mary, Assign("TODO-1", "joe"), ""),
             ("no such todo", mary, Assign("TODO-99", null), ActionOutcome.NoSuchTodo),
-            ("a key sender", await w.OpenKeyAsync(), Assign("TODO-1", null), ActionOutcome.NoSuchTodo),
+            ("a key sender", await w.OpenKeyAsync(), Assign("TODO-1", null), TodoChangeQueue.KeyMayOnlyComment),
             ("no assignee at all", mary, new { id = Guid.NewGuid(), kind = "assign", todo = "TODO-1" },
                 "an assign change carries \"assignee\": { \"kind\", \"id\" }, or null for nobody"),
         };

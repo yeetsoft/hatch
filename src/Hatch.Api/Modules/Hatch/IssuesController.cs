@@ -64,6 +64,7 @@ public class IssuesController(
 
     [HttpGet("{key}")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct)
     {
         var issue = await LoadAsync(key, ct);

@@ -25,6 +25,7 @@ public class IssueThreadController(
 {
     [HttpGet("comments")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IReadOnlyList<CommentDto>>> GetComments(string key, CancellationToken ct)
     {
         if (await IssueAsync(key, ct) is not { } found) return NotFound();
@@ -63,6 +64,7 @@ public class IssueThreadController(
     /// </remarks>
     [HttpPost("comments")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<CommentDto>> AddComment(string key, CommentCreateRequest request, CancellationToken ct)
     {
         if (await IssueAsync(key, ct) is not { } found) return NotFound();
@@ -282,6 +284,7 @@ public class IssueThreadController(
     /// </summary>
     [HttpGet("events")]
     [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(string key, CancellationToken ct)
     {
         if (await IssueAsync(key, ct) is not { } found) return NotFound();

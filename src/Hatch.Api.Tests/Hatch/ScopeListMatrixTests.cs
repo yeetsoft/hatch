@@ -95,6 +95,9 @@ public class ScopeListMatrixTests
         ("ListsController.GetTodos", Lookup(t => Get($"/api/lists/{t.ProjectKey}/todos"))),
         ("ListsController.PutToday", Lookup(t => Put($"/api/lists/{t.ProjectKey}/today", new { }))),
         ("ListsController.AddTodo", Lookup(t => Post($"/api/lists/{t.ProjectKey}/todos", new { title = "a todo" }))),
+        // The open todos the caller has: a person's own, a key's held ones and nothing else. Read as rows, so every caller is answered 200
+        // and a caller who has none is answered the empty list - the same shape for the list and for one nothing has.
+        ("TodosController.GetMine", Rows(false, t => Get("/api/todos/mine"))),
         ("TodosController.PutTodoInbox", Lookup(t => Put($"/api/todos/{t.Key}/inbox", new { }))),
         ("TodosController.PutTodoPlace", Lookup(t => Put($"/api/todos/{t.Key}/place", new { }))),
         ("TodosController.PutTodoState", Lookup(t => Put($"/api/todos/{t.Key}/state", new { state = "open" }))),
@@ -578,6 +581,44 @@ public class ScopeListMatrixTests
         // The admin routes are probed here but carry no TakesLists on purpose: they are let through to
         // nothing, and read the list themselves, for an admin alone.
         Assert.Equal(ListTaking.Select(p => p.Name).Where(n => !AdminRoutes.Contains(n)).Order().ToList(), carrying);
+    }
+
+    /// <summary>
+    /// The routes that read the todos a key holds, and so carry <c>TakesHeldTodos</c>: a key that was let into a list sees a todo it has
+    /// through these and no others. Spelled out here so that a route gains the marker, and so shows a key its todos, only by being added.
+    /// </summary>
+    private static readonly string[] HeldTodoRoutes =
+    [
+        "AttachmentsController.GetAttachment",
+        "ImagesController.GetImage",
+        "IssuesController.GetIssue",
+        "IssueThreadController.AddComment",
+        "IssueThreadController.GetComments",
+        "IssueThreadController.GetEvents",
+        "TodoChangesController.PostChanges",
+        "TodosController.GetMine",
+    ];
+
+    /// <summary>
+    /// The actions that carry <c>TakesHeldTodos</c> are exactly <see cref="HeldTodoRoutes"/>, and each also takes lists - the marker
+    /// fills the held set for a key and lets a person through as before. The board's reads and the dispatcher carry neither, which is
+    /// what keeps a key's todo out of every one of them.
+    /// </summary>
+    [Fact]
+    public void TheActionsThatTakeHeldTodos_AreExactlyTheRoutesAKeyReadsATodoThrough()
+    {
+        var carrying = typeof(Program).Assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false, IsPublic: true } && typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
+            .SelectMany(t => t
+                .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
+                .Where(m => m.IsDefined(typeof(TakesHeldTodosAttribute), true) || t.IsDefined(typeof(TakesHeldTodosAttribute), true))
+                .Select(m => (Name: $"{t.Name}.{m.Name}", AlsoTakesLists: m.IsDefined(typeof(TakesListsAttribute), true) || t.IsDefined(typeof(TakesListsAttribute), true))))
+            .OrderBy(r => r.Name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(HeldTodoRoutes.Order(StringComparer.Ordinal).ToList(), carrying.Select(r => r.Name).ToList());
+        Assert.All(carrying, r => Assert.True(r.AlsoTakesLists, $"{r.Name} takes held todos and not lists - a person would read nothing"));
     }
 
     /// <summary>
