@@ -1994,11 +1994,15 @@ a.peck-ticket-card-key {
 
 /* Fixed to the foot, above the on-screen keyboard: `--peck-keyboard` is
    `useKeyboardInset.ts`'s, 0 where the browser never sets it. */
+/* `flex-wrap` and the no-signal line's own full-width row (below) let that line drop beneath
+   the box and the buttons rather than squeeze them; `.peck-todo-page--ask-wraps` gives the
+   page the extra room at its foot so the last card is never covered. */
 .peck-comment-bar {
   position: fixed;
   inset-inline: 0;
   bottom: var(--peck-keyboard, 0px);
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.625rem 1rem;
   background: var(--card);
@@ -2016,6 +2020,14 @@ a.peck-ticket-card-key {
   border-radius: 0.875rem;
   font: inherit;
   resize: none;
+}
+
+/* "Comment, or ask your agent" is too long to wrap inside the one-line box at a phone's
+   width: an ellipsis keeps it inside the border rather than spilling past it. */
+.peck-comment-input::placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .peck-comment-input:focus-visible {
@@ -2046,6 +2058,41 @@ a.peck-ticket-card-key {
 .peck-comment-send:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* Beside Send: the same 44px square, with the agent's mark alone - the name is its
+   aria-label and title, not drawn. */
+.peck-comment-ask {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  cursor: pointer;
+}
+
+.peck-comment-ask:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* Forced onto its own row by `flex-wrap` above, since its basis is the bar's full width. */
+.peck-comment-ask-why {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.8125rem;
+}
+
+/* While the no-signal line shows, the bar grows by a row: the page needs that much more room at its foot. */
+.peck-todo-page--ask-wraps {
+  padding-bottom: 8.5rem;
 }
 
 /* The capture bar at the foot of a list, above the keyboard like the comment
@@ -2733,6 +2780,60 @@ a.peck-ticket-card-key {
   align-self: stretch;
 }
 
+/* The Ask your agent sheet: the agent's mark and name, then an optional note, then the button, always on. */
+.peck-ask-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.peck-ask-agent-who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-weight: 800;
+}
+
+.peck-ask-agent-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.peck-ask-agent-note-input {
+  width: 100%;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.625rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.peck-ask-agent-note-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.peck-ask-agent-note-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-ask-agent-no-signal {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-ask-agent-button {
+  align-self: stretch;
+}
+
 .peck-needs-you {
   margin: -0.5rem 0 0.5rem;
 }
@@ -3100,6 +3201,66 @@ a.peck-ticket-card-key {
 
 .peck-focus-log-input:focus-visible {
   outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* The box offering to ask the agent, between the note and the row of ways out: a dashed
+   border, on the card colour like the clock, so it stands apart without a fill of its own. */
+.peck-focus-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 2px dashed var(--strong-rule);
+  border-radius: 1.25rem;
+}
+
+.peck-focus-agent-mark {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.peck-focus-agent-heading {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.0625rem;
+}
+
+.peck-focus-agent-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.peck-focus-agent-why {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-focus-agent-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-focus-agent-button:focus-visible {
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 

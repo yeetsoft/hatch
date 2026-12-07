@@ -51,6 +51,7 @@ const bodyProps = (overrides: Partial<ShownTodo> = {}, extra: Partial<Parameters
   comment: '',
   onCommentChange: () => {},
   onSend: () => {},
+  onAsk: () => {},
   onEdit: () => {},
   onAssign: () => {},
   onTick: () => {},
@@ -226,6 +227,33 @@ describe('<TodoBody>', () => {
     expect(body({}, { comment: '' })).toContain('<button type="submit" class="peck-comment-send" disabled="">Send</button>');
     expect(body({}, { comment: '  ' })).toContain('disabled=""');
     expect(body({}, { comment: 'on it' })).not.toContain('disabled');
+  });
+});
+
+describe('<TodoBody> the bar’s agent button', () => {
+  const agent = { id: 'k1', name: 'Barn Helper' };
+
+  it('reads Comment alone with no agent, and has one button', () => {
+    const markup = body();
+
+    expect(markup).toContain('placeholder="Comment"');
+    expect(markup).toContain('aria-label="Comment"');
+    expect(markup).not.toContain('peck-comment-ask"');
+  });
+
+  it('reads Comment, or ask your agent, and adds a second 44px button named for a screen reader, where there is an agent', () => {
+    const markup = body({}, { agent });
+
+    expect(markup).toContain('placeholder="Comment, or ask your agent"');
+    expect(markup).toContain('aria-label="Comment, or ask your agent"');
+    expect(markup).toMatch(/<button[^>]*class="peck-comment-ask"[^>]*aria-label="Ask your agent"[^>]*title="Ask your agent"/);
+    expect(markup).toContain('peck-agent-mark');
+  });
+
+  it('says No signal beside the button where there is none, and nothing where there is', () => {
+    expect(body({}, { agent, noSignal: true })).toContain('No signal. Your agent is told when this phone has signal.');
+    expect(body({}, { agent, noSignal: false })).not.toContain('No signal');
+    expect(body({}, { agent: null, noSignal: true })).not.toContain('No signal');
   });
 });
 

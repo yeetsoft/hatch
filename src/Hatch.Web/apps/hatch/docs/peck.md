@@ -691,7 +691,9 @@ done or dropped, or when you stop waiting on the ticket.
 A comment bar sits fixed at the foot of the page, above the on-screen
 keyboard. Sending a comment adds it to Talk at once, and through [the queue
 of changes](#what-peck-keeps-of-your-changes) like any other; an empty
-comment is never sent.
+comment is never sent. Where you have let an agent into the list and it does
+not already have this todo, the bar gains a second button: see
+[Ask your agent](#ask-your-agent).
 
 The egg is the checkbox of a row, larger. Tap it to mark an open todo done, and
 tap a done todo's egg to open it again. For five seconds after a tick a bar says
@@ -820,6 +822,8 @@ on the todo's page, after **Copy link**, and in the row of ways out in
   In a list with nobody else in it, **Hand off** is offered only where you have an
   agent. It is not offered for a todo your agent already has, nor for one that is
   done or dropped. With no agent, the sheet and the offer are as they were.
+  [Ask your agent](#ask-your-agent) below reaches the same agent two more ways,
+  from Focus and from a todo's page.
 - **The note.** A box called **Note**, which you can leave empty. A note is a
   comment on the todo, so it shows in Talk, and the person it goes to reads it in
   Sort. Spaces round it are cut off, and a note of nothing is not sent.
@@ -851,6 +855,42 @@ The sheet works by keyboard, keeps the focus inside while it is open, and gives 
 back to the button you pressed when it shuts. Every control is at least 44 pixels
 tall and has a name a screen reader says. It holds at 390 pixels wide, in light
 and in dark, and in Focus's three looks.
+
+### Ask your agent
+
+Where you have let an agent into a list, three ways all end the same place as
+**Hand off**'s **Your agent** row above: your agent gets the todo, with what you
+typed as a note, and everything that follows - **Undo**, the todo showing as its
+own at once, the queue with no signal - is [Hand off](#hand-off)'s. With no
+agent, none of the three shows.
+
+- In [Focus](#focus-on-one-todo), a dashed box between **What moved?** and the
+  row of ways out: the agent's mark, **Ask your agent**, and the sentence "It
+  drafts when you run it. You read it before anyone does." **Draft it** opens a
+  sheet titled **Ask your agent**, with an optional box asking **What do you
+  want?** and its own **Draft it**, always on. An empty box sends no note, and
+  the todo is the ask. Pressing it moves Focus on to the next todo, the same as
+  **Not now**.
+- On a todo's page, the comment bar reads **Comment, or ask your agent** and
+  gains a second button beside **Send**, 44 pixels square, with the agent's mark
+  and named **Ask your agent** for a screen reader. It sends what is typed as
+  the note and clears the bar; **Send** still only comments. You stay on the
+  page.
+- The [hand-off sheet](#hand-off) itself, picking **Your agent**.
+
+The box is drawn, and the bar's second button shows, only for an open todo your
+agent does not already have.
+
+Your agent runs only when you run it, never on its own and never in the night
+loop, so asking it waits the same way [hand-off](#hand-off) does: with no
+signal, the box, the sheet and the bar all say "No signal. Your agent is told
+when this phone has signal." Asking still works and waits in the
+[queue](#what-peck-keeps-of-your-changes) until signal returns; the bar's
+button points at the sentence for a screen reader.
+
+Every control here is at least 44 pixels tall, works by keyboard, and has a
+name a screen reader says. It holds at 390 pixels wide, in light and in dark,
+and, for the box, in Focus's three looks.
 
 ### Hatch it
 
@@ -934,6 +974,10 @@ comments, oldest first, each with its time, and its day when that is not today.
 one the comment bar on a todo's page sends: it shows under **Progress** at once,
 goes through [the queue of changes](#what-peck-keeps-of-your-changes) like any
 other, and is never sent empty.
+
+Where you have let an agent into the list, next is the dashed box described in
+[Ask your agent](#ask-your-agent). It is not drawn where you have none, nor for
+a todo your agent already has.
 
 Above the foot is a row of ways out. It holds every action in the one list that
 **More** on the todo's page draws too: **Drop** or **Reopen**, **Hatch it**, **Wait on it** and
@@ -1102,8 +1146,8 @@ button and a tap outside close it, and an open sheet counts as in use, so a new
 version of Peck waits.
 
 - **Waits for signal** says what waits until you land: filing tickets ("Hatch
-  it" is saved, and the ticket is filed when you land), your agent (it runs on
-  your runner, so asking it waits too), and news from others. Peck cannot know
+  it" is saved, and the ticket is filed when you land), your agent (it starts
+  when you run it, so asking it waits for signal), and news from others. Peck cannot know
   what others changed or which tickets moved while you are offline, so it says
   they show when you land, and when your copy is from, as a time like `09:14`.
   Everything else works with no signal, and each change keeps the time it was
