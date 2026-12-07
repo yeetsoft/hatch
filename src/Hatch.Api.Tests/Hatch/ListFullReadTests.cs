@@ -226,6 +226,30 @@ public class ListFullReadTests
         Assert.NotEqual(mark6, mark7);
     }
 
+    /// <summary>
+    /// Letting a key in as a member's agent, or taking it out, touches no member's role and no
+    /// todo's <c>UpdatedAt</c> - so without its own line in <see cref="ListFullRead"/>'s mark, a
+    /// phone that asked before either would be answered <c>304</c> and never read the new agent.
+    /// </summary>
+    [Fact]
+    public async Task LettingAnAgentInOrTakingItOut_MovesTheMark()
+    {
+        var w = await TodoWorld.NewAsync();
+        var key = new EfApiKey { Id = Guid.NewGuid(), Name = "mary-agent", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = TodoTestClock.Now, OwnerPersonId = w.Mary.Id };
+        w.Keys.Keys.Add(key);
+        var mary = await w.OpenAsync(w.Mary);
+
+        var mark0 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+
+        await mary.Lists.PutAgent("TODO", new ListAgentWriteRequest(key.Id), default);
+        var mark1 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(mark0, mark1);
+
+        await mary.Lists.DeleteAgent("TODO", default);
+        var mark2 = Ok(await mary.Lists.GetListFull("TODO", default)).Mark;
+        Assert.NotEqual(mark1, mark2);
+    }
+
     [Fact]
     public async Task ATodoNamesATicketBy_AFiledFromLink_ATicketFiledFromIt_OrAWait_AndOnlyTheWaitWaits()
     {

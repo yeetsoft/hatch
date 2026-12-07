@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { avatarColorFor } from '../lib/avatarColor';
 import { initialOf } from '../lib/initialOf';
 import { useFocusBack } from '../lib/useFocusBack';
-import type { ShownList } from '../keep';
+import type { ShownList, TodoFull } from '../keep';
 import { AvatarButton } from './AvatarButton';
 import { PeopleSheet } from './PeopleSheet';
 
@@ -37,16 +37,19 @@ export function ListPeople({
   members,
   ownerName,
   isOwner,
+  open,
 }: {
   listKey: string;
   members: readonly Member[];
   ownerName: string | undefined;
   /** Whether the person is this list's owner: the one who may add and remove. */
   isOwner: boolean;
+  /** The list's open todos, for the agent picker to count the outgoing agent's own among. */
+  open: readonly Pick<TodoFull, 'assignee'>[];
 }) {
-  const [open, setOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  useFocusBack(open, button);
+  useFocusBack(sheetOpen, button);
 
   const { own, others, more } = peopleShown(members, ownerName);
   if (own === undefined && others.length === 0) return null;
@@ -65,7 +68,7 @@ export function ListPeople({
           className={alone ? 'peck-list-others peck-list-others--add' : 'peck-list-others'}
           aria-label={alone ? 'Add people to this list' : isOwner ? 'People in this list, and adding more' : 'People in this list'}
           aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+          onClick={() => setSheetOpen(true)}
         >
           {alone ? (
             <span className="peck-list-add" aria-hidden="true">
@@ -85,7 +88,7 @@ export function ListPeople({
           )}
         </button>
       )}
-      {open && <PeopleSheet listKey={listKey} members={members} ownName={ownerName} isOwner={isOwner} onClose={() => setOpen(false)} />}
+      {sheetOpen && <PeopleSheet listKey={listKey} members={members} ownName={ownerName} isOwner={isOwner} open={open} onClose={() => setSheetOpen(false)} />}
     </div>
   );
 }

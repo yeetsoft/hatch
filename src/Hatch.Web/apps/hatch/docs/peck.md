@@ -501,6 +501,30 @@ owner's **Add** and **Remove** are disabled and the sheet says *Changing people
 needs signal.* The sheet, like the form above it, works from the keyboard, keeps
 the focus inside while it is open, and gives it back when it is shut.
 
+### Setting up your agent
+
+An agent is one of your own keys, used by a session on your own machine - never
+by Hatch's server, which never calls a model, and never by the night loop, which
+never takes a todo. A key reaches a list only while you are a member of it, and
+only your own: Peck offers nobody else's.
+
+A key is made on the [Runners page](/runners), never in Peck, and kept out of any
+repository. **Your agent**, the first row in the sheet of a list's people, says
+which of your keys is let in, or **None**. Tap it to open a picker of your own
+live keys, and None. Picking a key lets it in; picking None takes it out; the
+one already in does nothing. Letting a different key in over one already there,
+or taking one out, first says how many of the list's open todos it holds now -
+*None will come back to you* or *N will come back to you* - and asks to go on,
+since those todos come back to you before the swap or the removal is made.
+Where you hold no live key, the picker says so and links back to this page.
+
+Once a key is in, give `hatch` that same key on the machine the session runs on,
+with `hatch config --key <key>` (`hatch config` on its own creates one instead,
+where the wall is off - see [the CLI reference](cli-reference#config)).
+
+Letting a key in or taking it out needs signal, and is never queued: with no
+signal the row says so and opens nothing.
+
 ## Rank a todo
 
 Drag a row up or down the list to say what comes first. The row is the whole

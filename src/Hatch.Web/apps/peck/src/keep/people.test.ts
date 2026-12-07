@@ -143,3 +143,75 @@ describe('reading who could be added', () => {
     expect(await keep.readPeople()).toBeNull();
   });
 });
+
+describe('reading the caller’s own keys', () => {
+  it('keeps the live keys that are the caller’s own, by yours, apiKeyId and revokedAt', async () => {
+    const { keep, when } = setup();
+    when('GET /api/runners', () =>
+      hatchSays(200, [
+        { name: 'Loop One', yours: true, apiKeyId: 'k1', revokedAt: null },
+        { name: 'Loop Two', yours: true, apiKeyId: 'k2', revokedAt: '2099-01-01T00:00:00+00:00' },
+        { name: 'Loop Revoked', yours: true, apiKeyId: 'k3', revokedAt: '2020-01-01T00:00:00+00:00' },
+        { name: 'Somebody Else’s', yours: false, apiKeyId: 'k4', revokedAt: null },
+        { name: 'No key of its own', yours: true, apiKeyId: null, revokedAt: null },
+      ]),
+    );
+
+    expect(await keep.readOwnKeys()).toEqual([
+      { id: 'k1', name: 'Loop One' },
+      { id: 'k2', name: 'Loop Two' },
+    ]);
+  });
+
+  it('reads nothing where Hatch will not say', async () => {
+    const { keep, when } = setup();
+    when('GET /api/runners', () => hatchSays(500));
+
+    expect(await keep.readOwnKeys()).toBeNull();
+  });
+
+  it('offline, reads nothing and fetches nothing', async () => {
+    const { hatch, keep } = setup({ onLine: () => false });
+
+    expect(await keep.readOwnKeys()).toBeNull();
+    expect(hatch.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('changing a list’s agent', () => {
+  it('lets a key in, by its apiKeyId, and refreshes so the new agent comes in', async () => {
+    const { hatch, keep, when, sent } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    when('PUT /api/lists/AAA/agent', () => {
+      hatch.hold('AAA', 'a2');
+      return hatchSays(200, []);
+    });
+    const before = hatch.callsTo('/api/lists/AAA/full').length;
+
+    expect(await keep.putAgent('AAA', 'k1')).toEqual({ kind: 'ok' });
+
+    expect(hatch.callsTo('/api/lists/AAA/full').length).toBe(before + 1);
+    expect((await keep.readList('AAA'))?.mark).toBe('a2');
+    expect(sent('PUT', '/api/lists/AAA/agent')).toMatchObject({ body: JSON.stringify({ apiKeyId: 'k1' }) });
+  });
+
+  it('takes it out, or hands back the sentence of a refusal', async () => {
+    const { hatch, keep, when } = setup();
+    hatch.hold('AAA', 'a1');
+    await keep.refresh();
+    when('DELETE /api/lists/AAA/agent', () => hatchSays(200, []));
+    when('PUT /api/lists/AAA/agent', () => hatchSays(400, 'there is no such key'));
+
+    expect(await keep.removeAgent('AAA')).toEqual({ kind: 'ok' });
+    expect(await keep.putAgent('AAA', 'k9')).toEqual({ kind: 'refused', status: 400, sentence: 'there is no such key' });
+  });
+
+  it('offline, fetches nothing and is no signal', async () => {
+    const { hatch, keep } = setup({ onLine: () => false });
+
+    expect(await keep.putAgent('AAA', 'k1')).toEqual({ kind: 'no-signal' });
+    expect(await keep.removeAgent('AAA')).toEqual({ kind: 'no-signal' });
+    expect(hatch.fetch).not.toHaveBeenCalled();
+  });
+});

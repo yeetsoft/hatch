@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PeopleBody, PEOPLE_NEED_SIGNAL, peopleSentence, type PeopleBodyProps } from './PeopleSheet';
+import { agentNameOf, openCountFor, PeopleBody, PEOPLE_NEED_SIGNAL, peopleSentence, type PeopleBodyProps } from './PeopleSheet';
 
 const members = [
   { personId: 'p1', name: 'Mary Hale', role: 'owner' },
@@ -9,7 +9,20 @@ const members = [
 
 const draw = (over: Partial<PeopleBodyProps> = {}) =>
   renderToStaticMarkup(
-    <PeopleBody members={members} ownName="Mary Hale" isOwner signal busy={false} typed="" found={[]} readFailed={false} sentence={null} {...over} />,
+    <PeopleBody
+      listKey="HOME"
+      members={members}
+      ownName="Mary Hale"
+      isOwner
+      signal
+      busy={false}
+      typed=""
+      found={[]}
+      readFailed={false}
+      sentence={null}
+      open={[]}
+      {...over}
+    />,
   );
 
 describe('<PeopleBody> for the owner', () => {
@@ -66,10 +79,50 @@ describe('<PeopleBody> for somebody who is not the owner', () => {
     expect(markup).toContain('Theo Park');
   });
 
-  it('has nothing to press, and no search', () => {
-    expect(markup).not.toContain('<button');
+  it('has nothing to press but its own agent row, and no search', () => {
+    expect(markup).not.toContain('aria-label="Remove');
+    expect(markup).not.toContain('aria-label="Add');
     expect(markup).not.toContain('<input');
     expect(markup).not.toContain(PEOPLE_NEED_SIGNAL);
+    expect(markup).toContain('aria-label="Your agent: None. Change"');
+  });
+});
+
+describe('<PeopleBody> and its own agent row', () => {
+  it('reads None where the reader has no agent, and the key’s name where they do', () => {
+    expect(draw()).toContain('aria-label="Your agent: None. Change"');
+    expect(draw({ members: [{ ...members[0], agent: 'Loop One' }, members[1]] })).toContain('aria-label="Your agent: Loop One. Change"');
+  });
+
+  it('says nothing of another member’s agent', () => {
+    const markup = draw({ members: [members[0], { ...members[1], agent: 'Loop Two' }] });
+
+    expect(markup).not.toContain('Loop Two');
+  });
+});
+
+describe('agentNameOf', () => {
+  it('gives the reader’s own agent’s name, by their own row', () => {
+    expect(agentNameOf([{ ...members[0], agent: 'Loop One' }, members[1]], 'Mary Hale')).toBe('Loop One');
+  });
+
+  it('gives null where the reader has none, or is not found', () => {
+    expect(agentNameOf(members, 'Mary Hale')).toBeNull();
+    expect(agentNameOf(members, undefined)).toBeNull();
+  });
+});
+
+describe('openCountFor', () => {
+  const open = (assignee: { kind: string; id: string; name: string } | null) => ({ assignee });
+
+  it('counts the open todos a key assignee of that name holds, and no other', () => {
+    const rows = [open({ kind: 'key', id: 'k1', name: 'Loop One' }), open({ kind: 'key', id: 'k1', name: 'Loop One' }), open({ kind: 'person', id: 'p1', name: 'Loop One' }), open(null)];
+
+    expect(openCountFor(rows, 'Loop One')).toBe(2);
+  });
+
+  it('is 0 for no agent', () => {
+    expect(openCountFor([open({ kind: 'key', id: 'k1', name: 'Loop One' })], null)).toBe(0);
   });
 });
 

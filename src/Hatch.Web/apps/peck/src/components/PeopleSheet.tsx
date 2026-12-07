@@ -1,14 +1,25 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { keep, type CallOutcome, type Person } from '../keep';
+import { keep, type CallOutcome, type Person, type TodoFull } from '../keep';
 import { findPeople } from '../lib/findPeople';
 import { useSignal } from '../lib/useSignal';
+import { AgentField } from './AgentField';
 import { Avatar } from './Avatar';
 import { Sheet } from './Sheet';
 
 /** Said under the people, for the owner, where there is no signal to change them by. */
 export const PEOPLE_NEED_SIGNAL = 'Changing people needs signal.';
 
-export type Member = { personId: string; name: string; role: string };
+export type Member = { personId: string; name: string; role: string; agent?: string | null };
+
+/** The reader's own agent's name, by matching their own member row by name; null where they have none. */
+export function agentNameOf(members: readonly Member[], ownName: string | undefined): string | null {
+  return members.find((member) => member.name === ownName)?.agent ?? null;
+}
+
+/** How many of a list's open todos a key assignee named `agentName` holds; what comes back if it is taken out. */
+export function openCountFor(open: readonly Pick<TodoFull, 'assignee'>[], agentName: string | null): number {
+  return open.filter((todo) => todo.assignee?.kind === 'key' && todo.assignee.name === agentName).length;
+}
 
 /** What a call that did not change the people says. */
 export function peopleSentence(outcome: Exclude<CallOutcome, { kind: 'ok' }>): string {
@@ -25,6 +36,7 @@ export function peopleSentence(outcome: Exclude<CallOutcome, { kind: 'ok' }>): s
 }
 
 export type PeopleBodyProps = {
+  listKey: string;
   members: readonly Member[];
   /** Who is signed in, by name as everywhere in Peck; their own row has no Remove. */
   ownName: string | undefined;
@@ -37,20 +49,25 @@ export type PeopleBodyProps = {
   /** True where Hatch's people were asked for and could not be read. */
   readFailed: boolean;
   sentence: string | null;
+  /** The list's open todos, for the agent row to count the outgoing agent's own among. */
+  open: readonly Pick<TodoFull, 'assignee'>[];
   searchRef?: Ref<HTMLInputElement>;
   onType?: (value: string) => void;
   onAdd?: (person: Person) => void;
   onRemove?: (member: Member) => void;
 };
 
-/** What the sheet says and offers, for one state: the people, and for the owner a way to add and remove. */
-export function PeopleBody({ members, ownName, isOwner, signal, busy, typed, found, readFailed, sentence, searchRef, onType, onAdd, onRemove }: PeopleBodyProps) {
+/** What the sheet says and offers, for one state: the reader's own agent, the people, and for the owner a way to add and remove. */
+export function PeopleBody({ listKey, members, ownName, isOwner, signal, busy, typed, found, readFailed, sentence, open, searchRef, onType, onAdd, onRemove }: PeopleBodyProps) {
   const owners = members.filter((member) => member.role === 'owner').map((member) => member.name);
   const locked = !signal || busy;
   const searching = typed.trim() !== '';
+  const agentName = agentNameOf(members, ownName);
+  const openCount = openCountFor(open, agentName);
 
   return (
     <>
+      <AgentField listKey={listKey} agentName={agentName} openCount={openCount} />
       {owners.length > 0 && <p>{owners.length === 1 ? `${owners[0]} owns this list.` : `${owners.join(' and ')} own this list.`}</p>}
       <ul className="peck-people-rows">
         {members.map((member) => (
@@ -118,12 +135,15 @@ export function PeopleSheet({
   members,
   ownName,
   isOwner,
+  open,
   onClose,
 }: {
   listKey: string;
   members: readonly Member[];
   ownName: string | undefined;
   isOwner: boolean;
+  /** The list's open todos, for the agent row to count the outgoing agent's own among. */
+  open: readonly Pick<TodoFull, 'assignee'>[];
   onClose: () => void;
 }) {
   const signal = useSignal();
@@ -169,6 +189,7 @@ export function PeopleSheet({
   return (
     <Sheet title="People in this list" onClose={onClose}>
       <PeopleBody
+        listKey={listKey}
         members={members}
         ownName={ownName}
         isOwner={isOwner}
@@ -178,6 +199,7 @@ export function PeopleSheet({
         found={found}
         readFailed={asked && people === null}
         sentence={sentence}
+        open={open}
         searchRef={search}
         onType={(value) => {
           setTyped(value);

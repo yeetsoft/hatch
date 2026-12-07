@@ -24,7 +24,7 @@ describe('peopleShown', () => {
 
 describe('<ListPeople>', () => {
   const draw = (names: string[], ownerName: string | undefined, isOwner = false) =>
-    renderToStaticMarkup(<ListPeople listKey="HOME" members={people(...names)} ownerName={ownerName} isOwner={isOwner} />);
+    renderToStaticMarkup(<ListPeople listKey="HOME" members={people(...names)} ownerName={ownerName} isOwner={isOwner} open={[]} />);
 
   it('draws the person’s own avatar as the sign-out button, then the others, in a group naming everyone', () => {
     const markup = draw(['Ann', 'Mary', 'Bo', 'Cy', 'Di'], 'Mary');
