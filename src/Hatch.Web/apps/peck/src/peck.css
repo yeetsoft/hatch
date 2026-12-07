@@ -2485,6 +2485,72 @@ a.peck-ticket-card-key {
   margin: 0 0 1rem;
 }
 
+/* The review that ends a meeting (HA-3008): rows are the meeting's own, with Keep, Drop and Give under the chips. */
+.peck-review-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.peck-review-choice {
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1.375rem;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* The one chosen: a dark fill, light writing, as the person chips are. */
+.peck-review-choice[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--background);
+}
+
+.peck-review-choice:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-review-against {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+/* Done stays in reach at the foot of the page, over whatever scrolls under it. */
+.peck-review-page {
+  padding-bottom: 7rem;
+}
+
+.peck-review-foot {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: stretch;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--background);
+  border-top: 1px solid var(--strong-rule);
+}
+
+.peck-review-foot .peck-field-error {
+  margin: 0;
+}
+
+.peck-review-done {
+  min-height: 2.75rem;
+}
+
 /* After the list's people, the button sits beside them rather than taking half of the free space. */
 .peck-list-people + .peck-focus-button {
   margin-inline-start: 0.75rem;

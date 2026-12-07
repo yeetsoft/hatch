@@ -6,6 +6,7 @@ import { AvatarButton } from './components/AvatarButton';
 import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
 import { LongStretchSheet } from './components/LongStretchSheet';
+import { MeetingReview } from './components/MeetingReview';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
@@ -131,6 +132,9 @@ export function App() {
   }
   if (route.kind === 'meeting' && marker === 'none' && !stranger) {
     return <MeetingScreen listKey={route.list} />;
+  }
+  if (route.kind === 'meetingReview' && marker === 'none' && !stranger) {
+    return <MeetingReview listKey={route.list} />;
   }
   if (route.kind === 'focus' && marker === 'none' && !stranger) {
     // Keyed by the list alone: Done and Not now move from one todo to the next within one screen, which keeps the todos passed over.
