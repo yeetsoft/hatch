@@ -345,3 +345,22 @@ describe('handOffFrom', () => {
     expect(moveOn).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('<FocusBody> an agent’s draft', () => {
+  const draft = comment(4, '2026-12-05T09:00:00Z', 'Hi Dana, it ships today.', 'draft');
+  const members = [{ personId: 'p1', name: 'Theo', role: 'owner', agent: 'Mary' }];
+
+  it('is the same card in Progress, with Copy, under its time', () => {
+    const markup = body({ comments: [draft] }, { members, ownerName: 'Theo' });
+
+    expect(markup).toContain('<li class="peck-focus-note peck-focus-note--draft">');
+    expect(markup).toContain('Draft from your agent · not sent');
+    expect(markup).toContain('class="peck-draft-copy"');
+    expect(markup.indexOf('peck-focus-note-when')).toBeLessThan(markup.indexOf('class="peck-draft"'));
+    expect(markup).not.toContain('peck-focus-note-text');
+  });
+
+  it('names whose agent to another member', () => {
+    expect(body({ comments: [draft] }, { members, ownerName: 'Dana' })).toContain('Draft from Theo’s agent · not sent');
+  });
+});

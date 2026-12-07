@@ -3,6 +3,7 @@ import { keep, type ShownTodo } from '../keep';
 import type { ClashField, EditInput } from '../keep/changes';
 import type { ListMember, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
+import { isDraft } from '../lib/drafts';
 import { givenWords } from '../lib/givenWords';
 import type { MyAgent } from '../lib/myAgent';
 import { useHandOff } from '../lib/useHandOff';
@@ -33,6 +34,7 @@ import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { HandOffSheet } from './HandOffSheet';
 import { HatchItSheet } from './HatchItSheet';
+import { DraftCard } from './DraftCard';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
 import { LandedMark } from './LandedMark';
@@ -124,7 +126,8 @@ function FocusLink({ list, todo }: { list: string; todo: ShownTodo }) {
   );
 }
 
-function Talk({ todo }: { todo: ShownTodo }) {
+/** The comments, oldest first. An agent's draft is its card alone: the card says whose it is. */
+function Talk({ todo, members, ownerName }: { todo: ShownTodo; members: readonly ListMember[]; ownerName?: string }) {
   return (
     <section className="peck-todo-talk">
       <p className="peck-label">Talk</p>
@@ -132,20 +135,26 @@ function Talk({ todo }: { todo: ShownTodo }) {
         <p className="peck-todo-talk-empty">Nothing said yet.</p>
       ) : (
         <ul className="peck-todo-comments">
-          {todo.comments.map((comment) => (
-            <li key={comment.id} className="peck-todo-comment">
-              <p className="peck-todo-comment-meta">
-                <Avatar name={comment.author} showName small />
-                {' · '}
-                <span className="peck-count">
-                  {formatDate(comment.createdAt)} {formatTime(Date.parse(comment.createdAt))}
-                </span>
-              </p>
-              {isRepeat(comment) && <p className="peck-todo-comment-again">Asked again</p>}
-              {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
-              <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
-            </li>
-          ))}
+          {todo.comments.map((comment) =>
+            isDraft(comment) ? (
+              <li key={comment.id} className="peck-todo-comment peck-todo-comment--draft">
+                <DraftCard todo={todo} comment={comment} members={members} ownerName={ownerName} />
+              </li>
+            ) : (
+              <li key={comment.id} className="peck-todo-comment">
+                <p className="peck-todo-comment-meta">
+                  <Avatar name={comment.author} showName small />
+                  {' · '}
+                  <span className="peck-count">
+                    {formatDate(comment.createdAt)} {formatTime(Date.parse(comment.createdAt))}
+                  </span>
+                </p>
+                {isRepeat(comment) && <p className="peck-todo-comment-again">Asked again</p>}
+                {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
+                <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
+              </li>
+            ),
+          )}
         </ul>
       )}
     </section>
@@ -317,7 +326,7 @@ export function TodoBody({
   const closed = closedWords(todo);
   const overdue = isOverdue(todo.dueAt, todo.state, now);
   const row = { needsYou, names };
-  const given = givenWords(todo);
+  const given = givenWords(todo, { members, ownerName });
   const dropped = todo.state === 'dropped';
   const landed = landedOf(todo);
   // The same action the menu draws, so the two share one reason for being off. An open todo only: a closed one has none.
@@ -422,7 +431,7 @@ export function TodoBody({
           </FieldRow>
         )}
 
-        <Talk todo={todo} />
+        <Talk todo={todo} members={members} ownerName={ownerName} />
         <Trail todo={todo} />
       </main>
       <CommentBar comment={comment} agent={agent} noSignal={noSignal} onChange={onCommentChange} onSend={onSend} onAsk={onAsk} />
