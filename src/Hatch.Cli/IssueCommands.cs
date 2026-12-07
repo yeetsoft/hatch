@@ -401,7 +401,11 @@ public sealed class IssueCommands(Cli cli)
                 if (capabilities.Count == 0) return;
 
                 cli.Say.Line("capabilities:");
-                foreach (var capability in capabilities) cli.Say.Line($"  {CapabilityCommands.DrawLine(capability)}");
+                foreach (var capability in capabilities)
+                {
+                    cli.Say.Line($"  {CapabilityCommands.DrawLine(capability)}");
+                    foreach (var detail in CapabilityCommands.DrawDetail(capability)) cli.Say.Line(detail);
+                }
             }
             else if (issue.Type == "epic")
             {

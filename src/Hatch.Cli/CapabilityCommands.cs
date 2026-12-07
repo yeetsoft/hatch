@@ -290,10 +290,21 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         var servedBy = c.ServedBy.Count > 0 ? string.Join(", ", c.ServedBy) : "no epic";
 
         var lines = new List<string> { DrawLine(c) };
-        if (!string.IsNullOrWhiteSpace(c.Name)) lines.Add($"    name: {Folded(c.Name)}");
-        lines.Add($"    how to tell: {Folded(c.HowToTell)}");
+        lines.AddRange(DrawDetail(c));
         lines.Add($"    {verdict}");
         lines.Add($"    served by: {servedBy}");
+        return lines;
+    }
+
+    /// <summary>
+    /// What goes under the line, indented four spaces: the name where one was
+    /// written, then how to tell. Shared by <c>list</c> and <c>show</c>.
+    /// </summary>
+    public static IReadOnlyList<string> DrawDetail(CapabilityDto c)
+    {
+        var lines = new List<string>();
+        if (!string.IsNullOrWhiteSpace(c.Name)) lines.Add($"    name: {Folded(c.Name)}");
+        lines.Add($"    how to tell: {Folded(c.HowToTell)}");
         return lines;
     }
 
