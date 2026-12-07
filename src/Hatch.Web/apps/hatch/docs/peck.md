@@ -1257,6 +1257,19 @@ work to the second sentence, and the panel then says how much time the todos lef
 are not left out, cut to the period. Peck keeps the tick for each list on this phone alone. Where no time was kept in the
 period, there is no tick, and time on todos left out does not offer one.
 
+**Copy as text** is a button in that panel. It puts the client's version on the clipboard as plain text, for you to paste into an
+email or a message. Peck sends nothing: you do. The text runs in this order:
+
+1. The list's name and the period, then the opening sentences.
+2. **Delivered**, then each group's heading and a line for each todo, beginning "- ".
+3. **Shipped by engineering**, then a line for each ticket, with its key and title.
+
+Every todo of every group is a line, however many the page folds behind "Show more". It is line breaks and hyphens and nothing else,
+with no markdown and no HTML, so it reads right in a plain-text email. Hours are in it only while **Include hours** is ticked, and a
+todo left out is never in it. The page says **Copied** for a moment. Where the browser refuses the clipboard, Peck shows the text in
+a box, selected, and says to copy it by hand. It copies what is on the screen and makes no call, so it works with no signal once the
+report has been read.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

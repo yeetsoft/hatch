@@ -673,6 +673,150 @@ public class PeckReportTests(ITestOutputHelper output)
             Assert.DoesNotContain("for=client", page.Url);
         });
 
+    /// <summary>Runs in the page: puts a known text on the clipboard, so a press that writes nothing is seen.</summary>
+    private const string ClearClipboardScript = "() => navigator.clipboard.writeText('nothing yet')";
+
+    /// <summary>Runs in the page: what the clipboard holds now.</summary>
+    private const string ReadClipboardScript = "() => navigator.clipboard.readText()";
+
+    /// <summary>Runs in the page: the box shown where the clipboard was refused, and whether its text is selected and has the focus.</summary>
+    private const string ReadBoxScript = """
+        () => {
+          const box = document.querySelector('.peck-copy-box');
+          if (!box) return null;
+          return {
+            value: box.value,
+            label: box.getAttribute('aria-label'),
+            readOnly: box.readOnly,
+            selected: box.selectionStart === 0 && box.selectionEnd === box.value.length && box.value.length > 0,
+            focused: document.activeElement === box,
+            note: box.nextElementSibling?.textContent ?? null,
+          };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task CopyAsText_PutsTheClientsVersionOnTheClipboard_AtBothWidths_WithHoursOnlyWhileTicked_WithoutSignal_AndShowsABoxWhereRefused() =>
+        RunAsync("PeckCopyAsText", async (harness, deadline, ticket, _) =>
+        {
+            var page = harness.Page!;
+            await harness.SetViewportAsync(deadline, 1280, 900);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "adding the client's todos", SeedClientScript, new object[] { ListKey, SecretTitle });
+            var hidden = seeded.GetProperty("hidden").GetString()!;
+            await deadline.BoundAsync("writing the left-out time", () => KeepTimeAsync(harness.Services, [(hidden, Guid.Parse(seeded.GetProperty("me").GetString()!), 300L)]));
+
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/report?for=client");
+            await WaitForClientAsync(harness, deadline, "waiting for the client's version", read => read.GetProperty("sentences").GetArrayLength() > 0);
+            var title = await deadline.BoundAsync("reading the period", () => page.Locator("h1").InnerTextAsync());
+
+            string Expected(bool hours) => string.Join('\n',
+                $"Garden · {title}",
+                "This week, 6 things were done.",
+                hours
+                    ? "16 new asks were taken in, 1 went to engineering, 1 of those has shipped and 20 min went into the work."
+                    : "16 new asks were taken in, 1 went to engineering and 1 of those has shipped.",
+                "",
+                "Delivered",
+                "For Theo · 5",
+                "- Mend the fence",
+                "- Mow the verge",
+                "- Clear the gutters",
+                "- Paint the bench",
+                "- Prune the hedge",
+                "",
+                "Also done",
+                "- Order seed",
+                "",
+                "Shipped by engineering",
+                $"- {ticket} {Shipped}");
+
+            var button = page.GetByRole(AriaRole.Button, new() { Name = "Copy as text" });
+            var status = page.Locator(".peck-copy-status");
+
+            async Task<string> PressAsync(string phase, Func<Task> press)
+            {
+                await deadline.BoundAsync($"clearing the clipboard before {phase}", () => page.EvaluateAsync<string>(ClearClipboardScript));
+                await deadline.BoundAsync($"pressing {phase}", press);
+                await harness.WaitForFunctionAsync(deadline, $"waiting for Copied after {phase}", "() => document.querySelector('.peck-copy-status')?.textContent === 'Copied'");
+                // The system clipboard may hand line breaks back as CR LF (Windows does); the text itself is the one with LF.
+                return (await deadline.BoundAsync($"reading the clipboard after {phase}", () => page.EvaluateAsync<string>(ReadClipboardScript))).ReplaceLineEndings("\n");
+            }
+
+            // 1. At both widths: the button is a thumb tall, one press puts the whole text on the clipboard, and the page says Copied, in a status region.
+            foreach (var (width, height) in new[] { (1280, 900), (390, 844) })
+            {
+                await harness.SetViewportAsync(deadline, width, height);
+                var box = await deadline.BoundAsync("measuring the button", () => button.BoundingBoxAsync());
+                Assert.True(box!.Height >= 44, $"the button is {box.Height}px tall at {width}");
+                Assert.Equal("status", await status.GetAttributeAsync("role"));
+
+                var copied = await PressAsync($"at {width}", () => button.ClickAsync());
+                Assert.Equal(Expected(hours: false), copied);
+                Assert.Equal("Copied", await status.InnerTextAsync());
+                output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, $"peck-copy-1-{width}")}");
+
+                // "Copied" goes after a moment.
+                await harness.WaitForFunctionAsync(deadline, "waiting for Copied to go", "() => document.querySelector('.peck-copy-status')?.textContent === ''");
+            }
+
+            // 2. By keyboard: Tab from the tick comes to the button, and Enter copies.
+            await deadline.BoundAsync("focusing Include hours", () => page.GetByLabel("Include hours").FocusAsync());
+            await deadline.BoundAsync("tabbing to the button", () => page.Keyboard.PressAsync("Tab"));
+            Assert.True(await button.EvaluateAsync<bool>("el => el === document.activeElement"), "Tab did not come to the button");
+            Assert.Equal(Expected(hours: false), await PressAsync("by Enter", () => page.Keyboard.PressAsync("Enter")));
+
+            // 3. Hours are in the text only while ticked.
+            await deadline.BoundAsync("ticking Include hours", () => page.GetByLabel("Include hours").CheckAsync());
+            var withHours = await PressAsync("with the hours", () => button.ClickAsync());
+            Assert.Equal(Expected(hours: true), withHours);
+            Assert.DoesNotContain(SecretTitle, withHours);
+            Assert.DoesNotContain(hidden, withHours);
+
+            // 4. Without signal, from what is on the screen: no call is made.
+            var calls = new List<string>();
+            page.Request += (_, request) => { lock (calls) calls.Add(request.Url); };
+            await deadline.BoundAsync("going offline", () => page.Context.SetOfflineAsync(true));
+            try
+            {
+                Assert.Equal(Expected(hours: true), await PressAsync("offline", () => button.ClickAsync()));
+                lock (calls) Assert.Empty(calls);
+            }
+            finally
+            {
+                await deadline.BoundAsync("coming back online", () => page.Context.SetOfflineAsync(false));
+            }
+
+            // 5. Where the browser refuses the clipboard: the text in a box, selected, and a sentence saying to copy it by hand.
+            await deadline.BoundAsync("refusing the clipboard", () => page.EvaluateAsync("() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError')); }"));
+            await deadline.BoundAsync("pressing the refused button", () => button.ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-copy-box");
+            var refused = await harness.EvaluateAsync<JsonElement>(deadline, "reading the box", ReadBoxScript);
+            output.WriteLine($"box: {refused}");
+            Assert.Equal(Expected(hours: true), refused.GetProperty("value").GetString());
+            Assert.Equal("The report as text", refused.GetProperty("label").GetString());
+            Assert.True(refused.GetProperty("readOnly").GetBoolean());
+            Assert.True(refused.GetProperty("selected").GetBoolean(), $"the text is not selected: {refused}");
+            Assert.True(refused.GetProperty("focused").GetBoolean(), $"the box has not the focus: {refused}");
+            Assert.Equal("Your browser would not copy it. Copy the text above by hand.", refused.GetProperty("note").GetString());
+            Assert.Equal(string.Empty, await status.InnerTextAsync());
+            Assert.DoesNotContain(SecretTitle, refused.GetProperty("value").GetString()!);
+            output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, "peck-copy-2-refused")}");
+
+            // 6. A changed tick never leaves a stale box behind.
+            await deadline.BoundAsync("unticking Include hours", () => page.GetByLabel("Include hours").UncheckAsync());
+            await harness.WaitForHiddenAsync(deadline, ".peck-copy-box");
+
+            // 7. The refused box in dark, at the phone's width, with nothing sideways.
+            await deadline.BoundAsync("emulating dark", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
+            await harness.SetViewportAsync(deadline, 390, 844);
+            await deadline.BoundAsync("pressing the refused button in dark", () => button.ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-copy-box");
+            var scroll = await harness.EvaluateAsync<JsonElement>(deadline, "measuring", "() => ({ scroll: document.documentElement.scrollWidth, view: document.documentElement.clientWidth })");
+            Assert.True(scroll.GetProperty("scroll").GetInt32() <= scroll.GetProperty("view").GetInt32(), $"the page scrolls sideways: {scroll}");
+            output.WriteLine($"shot: {await harness.FullPageScreenshotAsync(deadline, "peck-copy-3-refused-phone-dark")}");
+        }, context => context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]));
+
     /// <summary>Whether the page holds the left-out todo's words or key anywhere, in what is drawn or in the markup.</summary>
     private static async Task AssertNothingLeftOutAsync(E2eHarness harness, Deadline deadline, string title, string key)
     {
@@ -718,7 +862,7 @@ public class PeckReportTests(ITestOutputHelper output)
         });
 
     /// <summary>Peck open on a walled host, signed in as Mary, with the list seeded, and time kept on eleven of its todos by two people.</summary>
-    private async Task RunAsync(string name, Func<E2eHarness, Deadline, string, string[], Task> body)
+    private async Task RunAsync(string name, Func<E2eHarness, Deadline, string, string[], Task> body, Func<IBrowserContext, Task>? beforeNavigate = null)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -735,7 +879,7 @@ public class PeckReportTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline, walled: true);
 
             var mary = await SignedOut.AddPersonAsync(harness, deadline, "Mary", PersonRole.Admin);
-            await harness.OpenAsync(deadline, baseUrl, "/auth/");
+            await harness.OpenAsync(deadline, baseUrl, "/auth/", beforeNavigate);
             await SignedOut.SignInAsync(harness, deadline, mary, "the phone");
             await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}");
             await harness.WaitForVisibleAsync(deadline, Today);
