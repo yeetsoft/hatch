@@ -121,6 +121,16 @@ public class PeckAskAgentTests(ITestOutputHelper output)
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-ask-agent-focus-box-dark")}");
             await deadline.BoundAsync("emulating light", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
 
+            // The box holds in each of Focus's three looks, as the hand-off sheet does (PeckHandOffTests).
+            foreach (var look in new[] { "night", "day", "orange" })
+            {
+                await deadline.BoundAsync($"choosing {look}", () => page.EvaluateAsync("(look) => localStorage.setItem('peck.focus.look', look)", look));
+                await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/focus/{keys[0]}");
+                await harness.WaitForVisibleAsync(deadline, ".peck-focus-agent");
+                await AssertFitsAsync(harness, deadline, ".peck-focus-agent, .peck-focus-agent-button", 2, $"focus {look}");
+                output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"peck-ask-agent-focus-box-{look}")}");
+            }
+
             await harness.ClickAsync(deadline, ".peck-focus-agent-button");
             await harness.WaitForVisibleAsync(deadline, AskSheetTitle);
             await AssertFitsAsync(harness, deadline, ".peck-sheet-close, .peck-ask-agent-note-input, .peck-ask-agent-button", 3, "focus sheet");
