@@ -125,6 +125,7 @@ public sealed record InstallCommand(Terminal Say)
         return failed ? 1 : 0;
     }
 
+<<<<<<< HEAD
     /// <summary>Whether this host can install <paramref name="id"/> itself - only the .NET SDK so far.</summary>
     public static bool HasHostRecipe(string id) => id == "dotnet";
 
@@ -142,6 +143,9 @@ public sealed record InstallCommand(Terminal Say)
     };
 
     /// <summary>One dependency installed: <c>id</c> or <c>id@version</c>, and the line saying how it went.</summary>
+=======
+    /// <summary>One dependency, <c>id@version</c>: whether it was put on this machine and the sentence saying so.</summary>
+>>>>>>> refs/remotes/origin/main
     internal async Task<(bool Ok, string Line)> InstallOneAsync(string arg, CancellationToken ct)
     {
         var at = arg.IndexOf('@');
@@ -307,8 +311,12 @@ public sealed record InstallCommand(Terminal Say)
         }
     }
 
+<<<<<<< HEAD
     /// <summary>Whether this process runs inside a container image - the real answer, from the baked file and the container facts.</summary>
     public static bool InRealContainer() =>
+=======
+    internal static bool InRealContainer() =>
+>>>>>>> refs/remotes/origin/main
         File.Exists(ImageCommand.BakedPath)
         || MachineFacts.InContainer(File.Exists, path =>
         {
