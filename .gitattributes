@@ -9,8 +9,15 @@
 # every generated file into drift the moment core.autocrlf touches it.
 *.yaml  text eol=lf
 
-# necessary for standard line endings for some reason
-*.cs    text
+# C# raw string literals take their line endings from the source file, and the
+# migrations compare the playbook text they hold against the stored rows, byte
+# for byte (WHERE "Prompt" = $prompt$...$prompt$). A CRLF checkout would compile
+# carriage returns into that text, so a binary built on it would leave stock
+# rows un-upgraded and seed new databases with text no Linux build matches.
+# Already stored LF in the index, so this changes only the working tree. An
+# existing CRLF checkout needs `git add --renormalize . && git checkout -- .`
+# once. SourceLineEndingsTests holds the line.
+*.cs    text eol=lf
 *.json  text
 *.sln   text
 *.csproj    text
