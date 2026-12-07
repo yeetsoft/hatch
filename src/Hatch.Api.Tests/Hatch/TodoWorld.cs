@@ -168,7 +168,7 @@ internal sealed class TodoWorld
         {
             Lists = new ListsController(db, time, caller, actors, access, ranks, claims, new ListAgents(db, Keys, time), Keys, NullLogger<ListsController>.Instance) { ControllerContext = controllerContext },
             Issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = controllerContext },
-            Thread = new IssueThreadController(db, caller, time, outbox, links),
+            Thread = new IssueThreadController(db, caller, time, outbox, links, actors),
             TimeKept = new IssueTimeController(db, actors),
             Assignee = new AssigneeController(db, actors, claims, caller, time),
             Todos = new TodosController(db, ranks, actors, claims, caller, time),

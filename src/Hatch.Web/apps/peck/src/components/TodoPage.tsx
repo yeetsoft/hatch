@@ -5,6 +5,7 @@ import type { ListMember, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
 import { givenWords } from '../lib/givenWords';
 import { useHandOff } from '../lib/useHandOff';
+import { useHatchIt } from '../lib/useHatchIt';
 import { isOverdue } from '../lib/overdue';
 import { formatDate } from '../lib/formatDate';
 import { formatTime } from '../lib/formatTime';
@@ -27,6 +28,7 @@ import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { HandOffSheet } from './HandOffSheet';
+import { HatchItSheet } from './HatchItSheet';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
 import { NeedsTicketField } from './NeedsTicketField';
@@ -266,6 +268,8 @@ export function TodoBody({
   const row = { needsYou, names };
   const given = givenWords(todo);
   const dropped = todo.state === 'dropped';
+  // The same action the menu draws, so the two share one reason for being off. An open todo only: a closed one has none.
+  const hatchAnother = actions.find((action) => action.id === 'hatch-it');
 
   return (
     <>
@@ -342,6 +346,24 @@ export function TodoBody({
               ))}
               {todo.filing !== undefined && <FilingCard />}
             </ul>
+            {hatchAnother && (
+              <>
+                <button
+                  type="button"
+                  className="peck-hatchit-another"
+                  disabled={hatchAnother.disabledWhy !== undefined}
+                  aria-describedby={hatchAnother.disabledWhy !== undefined ? 'peck-hatchit-another-why' : undefined}
+                  onClick={(event) => hatchAnother.run(event.currentTarget)}
+                >
+                  Hatch another
+                </button>
+                {hatchAnother.disabledWhy !== undefined && (
+                  <p id="peck-hatchit-another-why" className="peck-hatchit-another-why">
+                    {hatchAnother.disabledWhy}
+                  </p>
+                )}
+              </>
+            )}
           </FieldRow>
         )}
 
@@ -387,6 +409,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
 
   const todo = state.kind === 'found' ? resolveTodo(state.list, todoRef) : undefined;
   const handOff = useHandOff({ full, todo, ownerName });
+  const hatchIt = useHatchIt({ todo, list });
   const actions = useTodoActions({
     todo,
     list,
@@ -395,6 +418,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
     onSplit: () => setSplitting(true),
     canHandOff: handOff.canHandOff,
     onHandOff: handOff.start,
+    onHatchIt: hatchIt.start,
   });
 
   // A change made before the key arrived names the id of the make, so a clash over it may name either.
@@ -470,6 +494,7 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
       {splitting && todo.state === 'open' && <SplitSheet todo={todo} list={list} onClose={() => setSplitting(false)} />}
       <UndoBar onPage what={offer?.what} title={offer?.title ?? null} onUndo={closing.offer ? closing.undo : handOff.undo} />
       {handOff.sheet && <HandOffSheet {...handOff.sheet} />}
+      {hatchIt.sheet && <HatchItSheet {...hatchIt.sheet} />}
     </>
   );
 }
