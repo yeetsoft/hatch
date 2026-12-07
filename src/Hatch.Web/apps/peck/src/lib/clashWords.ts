@@ -8,6 +8,7 @@ export const CLASH_VERBS: Record<ClashField, string> = {
   dueAt: 'changed the due date',
   askedBy: 'changed who asked',
   source: 'changed where it came from',
+  leftOutOfReport: "changed whether the client's report names it",
   state: 'changed its state',
   assignee: 'changed who has it',
 };
@@ -20,6 +21,7 @@ export const FIELD_NAMES: Record<ClashField, string> = {
   dueAt: 'the due date',
   askedBy: 'who asked',
   source: 'where it came from',
+  leftOutOfReport: "its place in the client's report",
   state: 'its state',
   assignee: 'who has it',
 };

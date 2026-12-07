@@ -65,7 +65,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
 
   switch (change.kind) {
     case 'edit': {
-      const { title, dueAt, askedBy, source, needsTicket } = change.fields;
+      const { title, dueAt, askedBy, source, needsTicket, leftOutOfReport } = change.fields;
       // The specification is not in a whole list, so there is nothing to lay it over. The notes are, but nothing on a
       // phone edits them, so an edit of the notes is not laid over either.
       replace(shown, {
@@ -76,6 +76,7 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
         ...(askedBy ? { askedBy: asker(shown, askedBy.to) } : {}),
         ...(source ? { source: origin(source.to) } : {}),
         ...(needsTicket ? { needsTicket: needsTicket.to } : {}),
+        ...(leftOutOfReport ? { leftOutOfReport: leftOutOfReport.to } : {}),
       });
       return;
     }
@@ -232,6 +233,7 @@ function made(shown: ShownList['full'], change: Extract<QueuedChange, { kind: 'm
     source: source ? origin(source) : null,
     dueAt: dueAt?.trim() || null,
     needsTicket: needsTicket === true,
+    leftOutOfReport: false,
     assignee: assignee ? { ...assignee, name: member?.name ?? '' } : null,
     given: givenFor(shown, assignee ? { ...assignee, name: member?.name ?? '' } : null, owner, change.madeAt),
     createdAt: iso(change.madeAt),
