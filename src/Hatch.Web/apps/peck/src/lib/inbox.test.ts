@@ -136,3 +136,41 @@ describe('inboxCounts', () => {
     expect(inboxCounts(full, 'Mary')).toEqual({ count: 3, landed: 2, shelved: 1 });
   });
 });
+
+describe('myInbox, a todo that came back with a draft', () => {
+  const draftBack = (key: string, at: string, overrides: Partial<ShownTodo> = {}) =>
+    todo(key, {
+      createdAt: '2026-11-01T09:00:00Z',
+      given: { by: { kind: 'key', id: 'k1', name: 'mary-agent' }, at, commentId: 4 },
+      comments: [{ id: 4, author: 'mary-agent', body: 'Hi', kind: 'draft', createdAt: at }],
+      ...overrides,
+    });
+  const landed = { key: 'HA-1', title: 'T', column: 'Review', landed: true, waits: true, place: 4, places: 5 };
+  const landedBack = (key: string, at: string) =>
+    todo(key, { tickets: [landed], events: [{ id: 1, actor: 'Hatch', kind: 'inbox_changed', payload: { reason: 'landed' }, at }] });
+
+  it('goes with the landed ones, the most recently returned first, ahead of the new asks', () => {
+    const full = list([
+      todo('N', { createdAt: '2026-10-01T09:00:00Z' }),
+      draftBack('D1', '2026-12-02T09:00:00Z'),
+      landedBack('L', '2026-12-03T09:00:00Z'),
+      draftBack('D2', '2026-12-04T09:00:00Z'),
+    ]);
+
+    expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['D2', 'L', 'D1', 'N']);
+  });
+
+  it('is placed by the later of the two where it came back both ways, and is there once', () => {
+    const both = draftBack('B', '2026-12-01T09:00:00Z', {
+      tickets: [landed],
+      events: [{ id: 1, actor: 'Hatch', kind: 'inbox_changed', payload: { reason: 'landed' }, at: '2026-12-05T09:00:00Z' }],
+    });
+    const full = list([draftBack('D', '2026-12-04T09:00:00Z'), both]);
+
+    expect(myInbox(full, 'Mary').map((one) => one.key)).toEqual(['B', 'D']);
+  });
+
+  it('is not counted as a landed ticket', () => {
+    expect(inboxCounts(list([draftBack('D', '2026-12-04T09:00:00Z')]), 'Mary')).toEqual({ count: 1, landed: 0, shelved: 0 });
+  });
+});

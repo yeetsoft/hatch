@@ -53,6 +53,8 @@ const PAIRS: [string, string][] = [
   ['--accent-text', '--background'],
   ['--accent-text', '--card'],
   ['--accent-text', '--accent-wash'],
+  // The words of an agent's draft, on its card.
+  ['--ink', '--accent-wash'],
 ];
 
 const night = blockAfter(css, /\[data-look='night'\]\s*\{/);
@@ -102,6 +104,7 @@ describe('contrast', () => {
     ['--accent-text', '--background', 6.0],
     ['--accent-text', '--card', 5.06],
     ['--accent-text', '--accent-wash', 5.06],
+    ['--ink', '--accent-wash', 5.06],
     ['--on-accent', '--accent', 6.0],
     ['--ink', '--masthead', 6.0],
     ['--on-primary', '--primary', 17.5],

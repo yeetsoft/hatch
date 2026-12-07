@@ -616,3 +616,29 @@ describe('<TodoBody> Time', () => {
     expect(markup.match(/Needs you/g)).toHaveLength(1);
   });
 });
+
+describe('<TodoBody> an agent’s draft', () => {
+  const at = '2026-12-05T09:00:00Z';
+  const drafted = {
+    comments: [{ id: 4, author: 'mary-agent', body: 'Hi Dana, it ships today.', kind: 'draft', createdAt: at }],
+    events: [{ id: 1, actor: 'mary-agent', kind: 'assignee_changed', payload: { to: { kind: 'person', id: 'p1', name: 'Mary' } }, at }],
+    given: { by: { kind: 'key', id: 'k1', name: 'mary-agent' }, at, commentId: 4 },
+  };
+
+  it('is a card in Talk, with no author line of its own', () => {
+    const markup = body(drafted, { ownerName: 'Mary' });
+    const talk = markup.slice(markup.indexOf('>Talk<'), markup.indexOf('What happened'));
+
+    expect(talk).toContain('<li class="peck-todo-comment peck-todo-comment--draft"><div class="peck-draft">');
+    expect(talk).toContain('Draft from your agent · not sent');
+    expect(talk).toContain('Hi Dana, it ships today.');
+    expect(talk).not.toContain('peck-todo-comment-meta');
+  });
+
+  it('names whose agent to another member, on the card and in Who does it', () => {
+    const markup = body(drafted, { ownerName: 'Theo' });
+
+    expect(markup).toContain('Draft from Mary’s agent · not sent');
+    expect(markup).toContain('<p class="peck-todo-given">Draft from Mary’s agent, ');
+  });
+});
