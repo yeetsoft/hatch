@@ -712,7 +712,6 @@ move into the implementation column, and never breakdown or analysis, which read
 a repository and do not build it. A runner that falls short is folded with the
 sentence quoted under [Has](#has).
 
-<<<<<<< HEAD
 **What a runner does about it first.** A runner installs what it can before the
 fold applies. At the start of `go-to-work`, `do-my-work` and `work`, it reads the
 board's dependency files, keeps the parsed ones for the repositories it serves,
@@ -732,7 +731,7 @@ process, and every line is said once.
   variable. `hatch config --install on` turns it back on.
 - A runner from a container image installs nothing: its image is built from the
   declaration instead ([Image](#image)).
-=======
+
 **What a `global.json` pins.** The declaration above is a minimum, but a
 `global.json` at the root of a checkout can name an exact SDK band, and the .NET
 muxer refuses a build when that band is missing, whatever its roll-forward rule
@@ -749,7 +748,6 @@ with no `sdk.version` is left alone, and one that is not JSON is reported once
 on stderr and left alone. Breakdown, analysis and the merge train do none of
 this. With `HATCH_INSTALL=off`, or in a container image, the check still runs
 and only reports on stderr; nothing is installed.
->>>>>>> refs/remotes/origin/main
 
 **What a branch's own edit holds.** The merge check a runner takes on a
 branch also reports whether that branch's diff touches `.hatch/dependencies.json`
