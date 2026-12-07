@@ -13,6 +13,7 @@ import { resolveTodo } from '../lib/todoRef';
 import { timeWords } from '../lib/timeWords';
 import { useClosing } from '../lib/useClosing';
 import { useHandOff } from '../lib/useHandOff';
+import { useHatchIt } from '../lib/useHatchIt';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
 import { useSecond } from '../lib/useSecond';
@@ -22,6 +23,7 @@ import { useShownList } from '../lib/useShownList';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { Avatar } from './Avatar';
 import { HandOffSheet } from './HandOffSheet';
+import { HatchItSheet } from './HatchItSheet';
 import { noticeFor } from './ListScreen';
 import { SourceMark, sourceLabel } from './SourceMark';
 import { SplitSheet } from './SplitSheet';
@@ -425,7 +427,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   }
 
   const handOff = useHandOff({ full, todo, ownerName: owner?.name });
-  const actions = useTodoActions({ todo, list, closing, onSplit: () => setSplitting(true), canHandOff: handOff.canHandOff, onHandOff: handOff.start });
+  const hatchIt = useHatchIt({ todo, list });
+  const actions = useTodoActions({ todo, list, closing, onSplit: () => setSplitting(true), canHandOff: handOff.canHandOff, onHandOff: handOff.start, onHatchIt: hatchIt.start });
   // On the bare address, the first thing done to the top todo holds it where it is.
   const heldActions = actions.map((action) => ({
     ...action,
@@ -593,6 +596,10 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
             moveOn(next, doneInFocus);
           }}
         />
+      )}
+      {hatchIt.sheet && (
+        // The change is in the queue and the strip lists it, so there is no Undo; the todo is out of the way, as after Hand off.
+        <HatchItSheet {...hatchIt.sheet} onFiled={() => moveOn(next, doneInFocus)} />
       )}
     </>,
   );

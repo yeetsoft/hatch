@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
-import { todoActions } from '../lib/useTodoActions';
+import { FILING_WORDS, todoActions } from '../lib/useTodoActions';
 import { NO_LINK_WORDS, TodoMenu, TodoMenuChoices } from './TodoMenu';
 
 const todo = (overrides: Partial<ShownTodo> = {}): ShownTodo => ({
@@ -88,8 +88,8 @@ describe('<TodoMenuChoices>', () => {
 describe('todoActions', () => {
   const ids = (overrides: Partial<ShownTodo> = {}) => todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {} }).map((action) => action.id);
 
-  it('lists Drop, then Split, then Copy link, for an open todo', () => {
-    expect(ids()).toEqual(['drop', 'split', 'copy-link']);
+  it('lists Drop, then Hatch it, then Split, then Copy link, for an open todo', () => {
+    expect(ids()).toEqual(['drop', 'hatch-it', 'split', 'copy-link']);
   });
 
   it('lists Reopen in Drop’s place, and no Split, for a done or a dropped todo', () => {
@@ -103,7 +103,7 @@ describe('todoActions', () => {
     actions.forEach((action) => action.run());
 
     expect(calls).toEqual(['drop', 'split', 'copy']);
-    expect(actions.map((action) => action.keepsOpen === true)).toEqual([false, false, true]);
+    expect(actions.map((action) => action.keepsOpen === true)).toEqual([false, false, false, true]);
   });
 
   const handOffActions = (overrides: Partial<ShownTodo> = {}, handOff: (opener?: HTMLElement | null) => void = () => {}) =>
@@ -112,9 +112,9 @@ describe('todoActions', () => {
   it('lists Hand off last for an open todo in a list with somebody else in it', () => {
     const actions = handOffActions();
 
-    expect(actions.map((action) => action.id)).toEqual(['drop', 'split', 'copy-link', 'hand-off']);
-    expect(actions[3].label).toBe('Hand off');
-    expect(actions[3].disabledWhy).toBeUndefined();
+    expect(actions.map((action) => action.id)).toEqual(['drop', 'hatch-it', 'split', 'copy-link', 'hand-off']);
+    expect(actions[4].label).toBe('Hand off');
+    expect(actions[4].disabledWhy).toBeUndefined();
   });
 
   it('leaves Hand off out, not off, with nobody else on the list', () => {
@@ -130,13 +130,54 @@ describe('todoActions', () => {
   it('gives Hand off the control pressed, so its sheet can give the focus back to it', () => {
     const opened: unknown[] = [];
     const button = {} as HTMLElement;
-    handOffActions({}, (opener) => opened.push(opener))[3].run(button);
+    handOffActions({}, (opener) => opened.push(opener))[4].run(button);
 
     expect(opened).toEqual([button]);
   });
 
   it('draws Hand off as a choice in the menu sheet', () => {
     expect(renderToStaticMarkup(<TodoMenuChoices actions={handOffActions()} onChosen={() => {}} />)).toContain('>Hand off</button>');
+  });
+
+  describe('Hatch it', () => {
+    const hatchActions = (overrides: Partial<ShownTodo> = {}, hatchIt: (opener?: HTMLElement | null) => void = () => {}) =>
+      todoActions({ todo: todo(overrides), copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {}, hatchIt });
+
+    it('comes first where the todo needs a ticket, and right after Drop where it does not', () => {
+      expect(hatchActions({ needsTicket: true }).map((action) => action.id)).toEqual(['hatch-it', 'drop', 'split', 'copy-link']);
+      expect(hatchActions({ needsTicket: false }).map((action) => action.id)).toEqual(['drop', 'hatch-it', 'split', 'copy-link']);
+    });
+
+    it('is left out, not off, for a done todo and a dropped one, whether or not it needs a ticket', () => {
+      for (const state of ['done', 'dropped'] as const) {
+        for (const needsTicket of [true, false]) {
+          expect(hatchActions({ state, needsTicket }).map((action) => action.id)).toEqual(['reopen', 'copy-link']);
+        }
+      }
+    });
+
+    it('is on for an open todo, and off with its reason while a ticket from it waits to file', () => {
+      const find = (overrides: Partial<ShownTodo>) => hatchActions(overrides).find((action) => action.id === 'hatch-it')!;
+
+      expect(find({}).label).toBe('Hatch it');
+      expect(find({}).disabledWhy).toBeUndefined();
+      expect(find({ filing: { project: 'GARDEN', type: 'epic' } }).disabledWhy).toBe(FILING_WORDS);
+    });
+
+    it('gives its sheet the control pressed, so the focus can go back to it', () => {
+      const opened: unknown[] = [];
+      const button = {} as HTMLElement;
+      hatchActions({}, (opener) => opened.push(opener)).find((action) => action.id === 'hatch-it')!.run(button);
+
+      expect(opened).toEqual([button]);
+    });
+
+    it('is drawn in the menu sheet, with its reason beside it while it is off', () => {
+      const markup = renderToStaticMarkup(<TodoMenuChoices actions={hatchActions({ filing: { project: 'GARDEN', type: 'epic' } })} onChosen={() => {}} />);
+
+      expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Hatch it<\/button>/);
+      expect(markup).toContain(FILING_WORDS);
+    });
   });
 
   it('gives Copy link its reason for a todo made here, and none for one with a key', () => {

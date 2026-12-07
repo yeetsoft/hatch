@@ -2899,3 +2899,56 @@ a.peck-ticket-card-key {
   max-width: 100%;
   box-sizing: border-box;
 }
+
+/* Hatch it: a form in a sheet. The project and type choices are native selects, as tall as an input,
+   and the description is a box that grows by hand and never past the sheet. */
+.peck-hatchit {
+  min-width: 0;
+}
+
+.peck-hatchit .peck-field {
+  min-width: 0;
+}
+
+.peck-hatchit .peck-input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.peck-hatchit-description {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+/* "Hatch another", under the tickets a todo already has. */
+.peck-hatchit-another {
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-hatchit-another:disabled {
+  color: var(--muted);
+  border-color: var(--strong-rule);
+  cursor: default;
+}
+
+.peck-hatchit-another:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-todo-field p.peck-hatchit-another-why {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}

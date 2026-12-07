@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ShownTodo } from '../keep';
 import type { ClashField } from '../keep/changes';
+import { FILING_WORDS, todoActions } from '../lib/useTodoActions';
 import { NeedsTicketField } from './NeedsTicketField';
 
 // `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for
@@ -202,6 +203,38 @@ describe('<TodoBody>', () => {
     expect(body({}, { comment: '' })).toContain('<button type="submit" class="peck-comment-send" disabled="">Send</button>');
     expect(body({}, { comment: '  ' })).toContain('disabled=""');
     expect(body({}, { comment: 'on it' })).not.toContain('disabled');
+  });
+});
+
+describe('<TodoBody> Hatch another', () => {
+  const ticket = { key: 'HA-12', title: 'Fix the gate', column: 'In Progress', landed: false, waits: false };
+  const another = (overrides: Partial<ShownTodo> = {}) => {
+    const shown = todo({ tickets: [ticket], ...overrides });
+    const actions = todoActions({ todo: shown, copied: false, drop: () => {}, reopen: () => {}, split: () => {}, copy: () => {}, hatchIt: () => {} });
+    return renderToStaticMarkup(<TodoBody {...bodyProps({ tickets: [ticket], ...overrides }, { actions })} />);
+  };
+
+  it('is offered under the cards for an open todo that already has a ticket', () => {
+    const markup = another();
+
+    expect(markup).toMatch(/<button type="button" class="peck-hatchit-another">Hatch another<\/button>/);
+    expect(markup.indexOf('peck-ticket-cards')).toBeLessThan(markup.indexOf('Hatch another'));
+    expect(markup.indexOf('Hatch another')).toBeLessThan(markup.indexOf('>Talk<'));
+  });
+
+  it('is off, with the same reason the menu gives, while a ticket from the todo waits to file', () => {
+    const markup = another({ filing: { project: 'GARDEN', type: 'epic' } });
+
+    expect(markup).toMatch(/<button[^>]*class="peck-hatchit-another"[^>]*disabled=""[^>]*>Hatch another<\/button>/);
+    expect(markup).toContain(FILING_WORDS);
+  });
+
+  it('is not offered for a done todo or a dropped one', () => {
+    for (const state of ['done', 'dropped'] as const) expect(another({ state })).not.toContain('Hatch another');
+  });
+
+  it('is not offered where the page was given no way to hatch', () => {
+    expect(body({ tickets: [ticket] })).not.toContain('Hatch another');
   });
 });
 

@@ -9,6 +9,9 @@ export const COPIED_MS = 2000;
 /** Why Copy link is off for a todo made here and not yet sent: it has no key, so no address. */
 export const NO_LINK_WORDS = 'Not sent yet, so it has no link';
 
+/** Why Hatch it is off while a ticket from the todo waits to file: one tap is never two tickets. */
+export const FILING_WORDS = 'A ticket from this todo is waiting to file';
+
 /**
  * One thing that can be done to a todo as a whole. The todo's menu draws the
  * list as a sheet and Focus as a row, so a way out added here shows in both.
@@ -30,7 +33,8 @@ export type TodoAction = {
  * The list for one todo, in the order it is shown: Drop for an open todo, Reopen
  * for a done or a dropped one, Split for an open one only, then Copy link, off with
  * its reason for a todo with no key yet, then Hand off, for an open todo in a list with
- * somebody else in it and left out otherwise. Pure, so what is offered can be read
+ * somebody else in it and left out otherwise. Hatch it is for an open todo only: first where the todo needs a ticket,
+ * otherwise right after Drop, and off with its reason while a ticket from the todo waits to file. Pure, so what is offered can be read
  * without drawing either screen.
  */
 export function todoActions({
@@ -42,6 +46,7 @@ export function todoActions({
   copy,
   canHandOff = false,
   handOff = () => {},
+  hatchIt = () => {},
 }: {
   todo: ShownTodo;
   copied: boolean;
@@ -52,9 +57,15 @@ export function todoActions({
   /** Somebody besides the person is on the list, so there is someone to hand the todo to. */
   canHandOff?: boolean;
   handOff?: (opener?: HTMLElement | null) => void;
+  /** Opens the Hatch it sheet. */
+  hatchIt?: (opener?: HTMLElement | null) => void;
 }): TodoAction[] {
+  const open = todo.state === 'open';
+  // Only an open todo can be filed from: a closed one has no Hatch it at all, not a disabled one.
+  const hatch: TodoAction[] = open ? [{ id: 'hatch-it', label: 'Hatch it', run: hatchIt, disabledWhy: todo.filing !== undefined ? FILING_WORDS : undefined }] : [];
+  const first: TodoAction = open ? { id: 'drop', label: 'Drop', run: drop } : { id: 'reopen', label: 'Reopen', run: reopen };
   return [
-    todo.state === 'open' ? { id: 'drop', label: 'Drop', run: drop } : { id: 'reopen', label: 'Reopen', run: reopen },
+    ...(todo.needsTicket === true ? [...hatch, first] : [first, ...hatch]),
     ...(todo.state === 'open' ? [{ id: 'split', label: 'Split', run: split }] : []),
     {
       id: 'copy-link',
@@ -83,6 +94,7 @@ export function useTodoActions({
   onSplit,
   canHandOff = false,
   onHandOff,
+  onHatchIt,
 }: {
   todo: ShownTodo | undefined;
   list: string;
@@ -92,6 +104,8 @@ export function useTodoActions({
   canHandOff?: boolean;
   /** Opens the hand-off sheet; `opener` is the control pressed. */
   onHandOff?: (opener?: HTMLElement | null) => void;
+  /** Opens the Hatch it sheet; `opener` is the control pressed. */
+  onHatchIt?: (opener?: HTMLElement | null) => void;
 }): TodoAction[] {
   const [copied, setCopied] = useState(false);
 
@@ -122,5 +136,6 @@ export function useTodoActions({
     copy: () => void copy(),
     canHandOff: canHandOff && onHandOff !== undefined,
     handOff: onHandOff,
+    hatchIt: onHatchIt,
   });
 }
