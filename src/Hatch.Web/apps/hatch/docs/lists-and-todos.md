@@ -473,7 +473,7 @@ A draft is an agent's answer, kept on the todo. When your agent has finished a t
 
 ## The report
 
-A list's report says what came in and what went out over any dates. Any member reads it with
+A list's report says what came in and what went out over any dates, and how much time the todos had. Any member reads it with
 `GET /api/lists/{key}/report?from=…&to=…&offsetMinutes=…`, and nobody else does: no admin outside
 the list, and no key, your agent included. Hatch has no screen for it yet.
 
@@ -490,6 +490,11 @@ the list, and no key, your agent included. Hatch has no screen for it yet.
 - **Only what was done to a todo counts.** Ticking a column **Done** or **Deferred** on the
   **Statuses** screen is not something done to a todo, so the report does not see it. A deleted todo
   leaves the report.
+- **Hours are everybody's.** The report adds up the [time](peck#what-focus-counts) every person kept
+  on the list's todos, in all, for each person and for each todo, whether the todo is open, done or
+  dropped. A stretch that crosses the start or the end of the period gives it only the part inside.
+  A stretch you made shorter counts what you kept, not how long the clock ran. Somebody who has left
+  the list keeps their hours under their name.
 
 It also says how many todos were open at the start and the end, the median time from made to done,
 who asked, where the asks came from, and the five oldest todos still open. Every field is in the

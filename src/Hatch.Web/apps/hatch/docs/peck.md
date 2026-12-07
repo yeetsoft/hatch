@@ -1148,6 +1148,9 @@ start to its end to say when, starting at the last note, pause or split on it. N
 clock ran, and none of it is typed in by hand. The next todo's clock does not start, and the sheet comes back at every launch of
 Peck, until it is answered.
 
+A [list's report](lists-and-todos#the-report) adds up this time for any dates, everybody's together. It takes the time that counted,
+from each stretch's start, and only the part that falls inside the dates asked for. Nothing built for the board counts it.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

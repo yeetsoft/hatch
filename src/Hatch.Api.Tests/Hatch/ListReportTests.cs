@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Contracts;
@@ -413,6 +414,187 @@ public class ListReportTests
         Assert.Equal(before, (await w.EventsAsync(key)).Count);
         Assert.Equal(updated, (await w.RowAsync(key)).UpdatedAt);
         Assert.False(mary.Db.ChangeTracker.HasChanges());
+    }
+
+    // ---- Hours ----
+
+    /// <summary>The period under test runs from 00:00 on the 23rd to 00:00 on the 30th, seven days.</summary>
+    [Theory]
+    [InlineData("2026-11-24T09:00:00Z", 600, 600)] // inside it
+    [InlineData("2026-11-22T23:50:00Z", 900, 300)] // starts before and runs into it
+    [InlineData("2026-11-29T23:50:00Z", 900, 600)] // runs past its end
+    [InlineData("2026-11-22T00:00:00Z", 777600, 604800)] // holds all of it
+    [InlineData("2026-11-22T23:00:00Z", 3600, 0)] // ends where it starts
+    [InlineData("2026-11-30T00:00:00Z", 600, 0)] // starts where it ends
+    [InlineData("2026-11-10T09:00:00Z", 600, 0)] // wholly before
+    [InlineData("2026-12-02T09:00:00Z", 600, 0)] // wholly after
+    public async Task AStretch_GivesThePeriod_OnlyThePartInsideIt(string startedAt, long seconds, long expected)
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Timed", Nov(2));
+        await w.KeepTimeAsync(key, w.Mary, DateTimeOffset.Parse(startedAt, CultureInfo.InvariantCulture), seconds, seconds);
+
+        var time = (await ReadAsync(mary)).Time;
+
+        Assert.Equal(expected, time.CountedSeconds);
+        if (expected == 0)
+        {
+            Assert.Empty(time.People);
+            Assert.Empty(time.Todos);
+        }
+        else
+        {
+            Assert.Equal(new TodoTimePersonDto(w.Mary.Id, "Mary", expected), Assert.Single(time.People));
+            Assert.Equal(new ListReportTimeTodoDto(key, "Timed", null, expected), Assert.Single(time.Todos));
+        }
+    }
+
+    [Fact]
+    public async Task NoTimeAtAll_IsZero_AndTwoEmptyLists()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await AddAsync(w, mary, "Untimed", Nov(23));
+
+        var time = (await ReadAsync(mary)).Time;
+
+        Assert.Equal(0, time.CountedSeconds);
+        Assert.Empty(time.People);
+        Assert.Empty(time.Todos);
+    }
+
+    [Fact]
+    public async Task AStretchMadeShorter_CountsOnlyWhatCounted()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Cut short", Nov(23));
+        await w.KeepTimeAsync(key, w.Mary, Nov(24), ran: 600, counted: 240);
+
+        // And its clock running into the period gives it nothing once what counted has ended.
+        await w.KeepTimeAsync(key, w.Mary, new DateTimeOffset(2026, 11, 22, 23, 50, 0, TimeSpan.Zero), ran: 1200, counted: 300);
+
+        Assert.Equal(240, (await ReadAsync(mary)).Time.CountedSeconds);
+    }
+
+    [Fact]
+    public async Task TwoPeoplesTime_OnOneTodo_BothCount()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Together", Nov(23), "Theo", w.Joe.Id);
+        await w.KeepTimeAsync(key, w.Mary, Nov(24), 600, 600);
+        await w.KeepTimeAsync(key, w.Joe, Nov(24), 900, 900);
+
+        var time = (await ReadAsync(mary)).Time;
+
+        Assert.Equal(1500, time.CountedSeconds);
+        Assert.Equal(
+            [new TodoTimePersonDto(w.Joe.Id, "Joe", 900), new TodoTimePersonDto(w.Mary.Id, "Mary", 600)],
+            time.People);
+        Assert.Equal(
+            new ListReportTimeTodoDto(key, "Together", new AskedByDto("Theo", w.Joe.Id), 1500),
+            Assert.Single(time.Todos));
+    }
+
+    [Fact]
+    public async Task APersonWhoLeftTheList_KeepsTheirTimeAndName()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Before leaving", Nov(23));
+        await w.KeepTimeAsync(key, w.Joe, Nov(24), 600, 600);
+        await mary.Lists.DeleteMember("TODO", w.Joe.Id, default);
+
+        var time = (await ReadAsync(await w.OpenAsync(w.Mary))).Time;
+
+        Assert.Equal(600, time.CountedSeconds);
+        Assert.Equal(new TodoTimePersonDto(w.Joe.Id, "Joe", 600), Assert.Single(time.People));
+    }
+
+    [Fact]
+    public async Task ADeletedPersonsTime_CountsUnderNoName()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Left behind", Nov(23), "Joey", w.Joe.Id);
+        await w.KeepTimeAsync(key, w.Joe, Nov(24), 600, 600);
+        w.Deleted.Add(w.Joe.Id);
+
+        var time = (await ReadAsync(await w.OpenAsync(w.Mary))).Time;
+
+        Assert.Equal(new TodoTimePersonDto(w.Joe.Id, null, 600), Assert.Single(time.People));
+        Assert.Equal(new AskedByDto("Joey", null), Assert.Single(time.Todos).AskedBy);
+    }
+
+    [Fact]
+    public async Task TimeCounts_WhateverBecameOfTheTodo()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var open = await AddAsync(w, mary, "Open", Nov(23));
+        var done = await AddAsync(w, mary, "Done", Nov(23));
+        var dropped = await AddAsync(w, mary, "Dropped", Nov(23));
+        var leftOut = await AddAsync(w, mary, "Left out", Nov(23));
+        await StateAsync(w, mary, done, TodoStates.Done, Nov(25));
+        await StateAsync(w, mary, dropped, TodoStates.Dropped, Nov(25));
+        await w.EditRowAsync(leftOut, row => row.LeftOutOfReport = true);
+        foreach (var key in new[] { open, done, dropped, leftOut })
+            await w.KeepTimeAsync(key, w.Mary, Nov(24), 60, 60);
+
+        var time = (await ReadAsync(mary)).Time;
+
+        Assert.Equal(240, time.CountedSeconds);
+        Assert.Equal([open, done, dropped, leftOut], time.Todos.Select(t => t.Key));
+    }
+
+    [Fact]
+    public async Task PeopleAndTodos_AreMostTimeFirst_ATieByNameAndByNumber()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var first = await AddAsync(w, mary, "First", Nov(23));
+        var second = await AddAsync(w, mary, "Second", Nov(23));
+        var most = await AddAsync(w, mary, "Most", Nov(23));
+
+        // Kept out of order, so neither list comes back sorted by chance.
+        await w.KeepTimeAsync(second, w.Mary, Nov(24), 100, 100);
+        await w.KeepTimeAsync(most, w.Joe, Nov(25), 300, 300);
+        await w.KeepTimeAsync(first, w.Joe, Nov(26), 100, 100);
+        await w.KeepTimeAsync(most, w.Mary, Nov(27), 300, 300);
+        await w.KeepTimeAsync(most, w.Admin, Nov(28), 900, 900);
+
+        var time = (await ReadAsync(mary)).Time;
+
+        Assert.Equal([w.Admin.Id, w.Joe.Id, w.Mary.Id], time.People.Select(p => p.PersonId));
+        Assert.Equal([900L, 400L, 400L], time.People.Select(p => p.CountedSeconds));
+        Assert.Equal([most, first, second], time.Todos.Select(t => t.Key));
+    }
+
+    [Fact]
+    public async Task AStretchPastTheServersClock_IsCutAtIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Running", Nov(23));
+        await w.KeepTimeAsync(key, w.Mary, TodoTestClock.Now.AddSeconds(-100), 600, 600);
+
+        Assert.Equal(100, (await ReadAsync(mary, "2026-12-01", "2026-12-08")).Time.CountedSeconds);
+    }
+
+    [Fact]
+    public async Task AnotherListsTime_IsNeverCounted()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddListAsync("OTHER", w.Mary);
+        var mary = await w.OpenAsync(w.Mary);
+        var key = Created(await mary.Lists.AddTodo("OTHER", new TodoCreateRequest("Elsewhere", null, null, null), default)).Key;
+        await w.KeepTimeAsync(key, w.Mary, Nov(24), 600, 600);
+
+        Assert.Equal(0, (await ReadAsync(mary)).Time.CountedSeconds);
     }
 
     // ---- Helpers ----
