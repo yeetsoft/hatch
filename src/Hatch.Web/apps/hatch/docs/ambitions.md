@@ -383,7 +383,10 @@ Once a settled ambition has reached that point, the queue and `hatch queue`
 say so instead of the generic "a pass ran and nothing has opened room since":
 with every capability holding, they say a pass has nothing left to do and a
 person closes it; with its budget spent instead, they say a person raises it
-or clears it before the next pass.
+or clears it before the next pass. An unfinished ambition whose last pass filed
+nothing under it and asked no question is held for a person, and the sentence
+names the column to move it back to so it is shaped again, or says that a person
+reshapes it where no playbook shapes ambitions.
 
 An ambition's issue page has a Passes section, after Epics in flight, reading
 `GET /issues/{key}/passes` on the same tolerant terms as Capabilities: a

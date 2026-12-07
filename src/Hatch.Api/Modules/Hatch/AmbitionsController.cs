@@ -156,7 +156,7 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
                 statusById[a.StatusId], statuses, own.Count, held,
                 shapingStatus?.Id,
                 budgetSpent: budget.Spent,
-                passFold: a.StatusId == implementationId ? family?.PassFold(a.Id, a.WipLimit, statuses, now)?.Sentence : null);
+                passFold: a.StatusId == implementationId ? family?.PassFold(a.Id, a.WipLimit, statuses, now, shapingStatus)?.Sentence : null);
 
             rows.Add(new AmbitionRowDto(
                 IssueKey.Format(a.ProjectKey, a.Number),

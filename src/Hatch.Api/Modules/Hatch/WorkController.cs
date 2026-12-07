@@ -922,7 +922,8 @@ public class WorkController(
             driver: driver,
             landing: landing,
             tags: tags,
-            asking: Asking(runner));
+            asking: Asking(runner),
+            shaping: await IdleShapingColumnAsync(issue, family, statuses, ct));
 
         if (blocked is not null) return Conflict(blocked);
         if (!hop) return Conflict($"{key} is not a hop - a session moves this issue, and a hop does not");
@@ -1626,6 +1627,16 @@ public class WorkController(
     // ---- Resolution ----
 
     /// <summary>
+    /// The column an ambition is shaped in, read only where its last pass did
+    /// nothing - the one sentence that names it.
+    /// </summary>
+    private async Task<EfHatchStatus?> IdleShapingColumnAsync(
+        EfHatchIssue issue, FamilyGate family, List<EfHatchStatus> statuses, CancellationToken ct) =>
+        family.IdlePass(issue.Id, issue.WipLimit, statuses) is null
+            ? null
+            : await _dispatch.ShapingColumnAsync(issue.Project!, statuses, ct);
+
+    /// <summary>
     /// One issue, rendered as a dispatch: the playbook, the children and the
     /// questions the spawned session is handed, on top of the same refusal the
     /// scan computed.
@@ -1897,7 +1908,7 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge);
+            signing: signing, forge: forge, shaping: await IdleShapingColumnAsync(issue, family, statuses, ct));
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.

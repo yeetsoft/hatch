@@ -521,7 +521,7 @@ public sealed class Dispatch(
                         drivers.TryGetValue(issue.ProjectId, out var driver) ? driver : null,
                         landing, projectRepoSourced, tags: tags, projects: projects, asking: asking, models: models,
                         has: has, requirement: requirement, refusal: refusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-                        signing: signing, forge: forge);
+                        signing: signing, forge: forge, shaping: ShapingColumn(candidatePlaybooks, statuses, issue.ProjectId));
                     if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
                                   || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
@@ -3006,11 +3006,12 @@ public sealed class Dispatch(
         (string Runner, string Model)? leftFor = null,
         bool answering = false,
         SigningDeclaration? signing = null,
-        ForgeDeclaration? forge = null) =>
+        ForgeDeclaration? forge = null,
+        EfHatchStatus? shaping = null) =>
         BlockedWithKind(
             issue, from, to, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed,
             implementation, assignee, repos, verdicts, builds, hopKind, statuses, wip, epics, train, driver, landing,
-            repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge).Sentence;
+            repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge, shaping).Sentence;
 
     /// <summary>
     /// The hold for a child whose parent is in progress in another project but may not pull
@@ -3091,7 +3092,8 @@ public sealed class Dispatch(
         (string Runner, string Model)? leftFor = null,
         bool answering = false,
         SigningDeclaration? signing = null,
-        ForgeDeclaration? forge = null)
+        ForgeDeclaration? forge = null,
+        EfHatchStatus? shaping = null)
     {
         var hop = hopKind is not null;
 
@@ -3386,8 +3388,8 @@ public sealed class Dispatch(
         // must not hold a question, or a change, that is waiting to be looked at.
         if (pass)
         {
-            if (!answering && family.PassFold(issue.Id, issue.WipLimit, statuses, claimed.Now) is { } passBlock)
-                return Blocking.Waiting(passBlock.Sentence, BlockedKinds.Family, passBlock.Open);
+            if (!answering && family.PassFold(issue.Id, issue.WipLimit, statuses, claimed.Now, shaping) is { } passBlock)
+                return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open);
         }
         else if (IssueTypeKinds.RunsChildren(issue.Type) && !conflicts && wip is not null
             && Columns.AtOrPastImplementation(statuses, from.Id)
@@ -4207,6 +4209,28 @@ public sealed class Dispatch(
             .ThenByDescending(p => p.Specificity)
             .ThenBy(p => p.Id)
             .FirstOrDefault();
+
+    /// <summary>
+    /// The column an ambition is shaped in: the from-column of the row
+    /// <see cref="MatchShapingPress"/> picks. Null where no row shapes ambitions.
+    /// </summary>
+    public static EfHatchStatus? ShapingColumn(List<EfHatchPlaybook> playbooks, List<EfHatchStatus> statuses, int projectId) =>
+        MatchShapingPress(playbooks, projectId) is { } row ? statuses.FirstOrDefault(s => s.Id == row.FromStatusId) : null;
+
+    /// <summary>
+    /// <see cref="ShapingColumn"/> for a caller holding no rows: a repo-sourced
+    /// project's file rows, then the table's shaping rows - only the board's own
+    /// for such a project, as <see cref="MatcherAsync"/> reads them.
+    /// </summary>
+    public async Task<EfHatchStatus?> ShapingColumnAsync(EfHatchProject project, List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+
+        var query = db.Playbooks.AsNoTracking().Where(p => p.ShapesAmbition);
+        if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
+
+        return ShapingColumn(fileRows.Concat(await query.ToListAsync(ct)).ToList(), statuses, project.Id);
+    }
 
     // ---- Dates ----
 
@@ -5889,7 +5913,7 @@ public sealed record UnmetEdge(string BlockerKey, string? HolderKey, long Blocke
 public sealed class FamilyGate
 {
     /// <summary>A gate that folds nothing, for a refused scan - so <c>Scan.Family</c> is never null.</summary>
-    public static readonly FamilyGate None = new([], [], [], [], [], [], [], [], SetterAuthority.Nobody, [], []);
+    public static readonly FamilyGate None = new([], [], [], [], [], [], [], [], SetterAuthority.Nobody, [], [], []);
 
     /// <summary>
     /// The sentence for an issue with nothing filed under it at all - shared
@@ -5931,6 +5955,10 @@ public sealed class FamilyGate
     // entry, and PassFold never looks for one.
     private readonly Dictionary<long, (bool Complete, bool BudgetSpent)> _finished;
 
+    // The settled ambitions, neither complete nor budget spent, whose pass
+    // filed nothing and asked nothing - see IdlePassesAsync.
+    private readonly HashSet<long> _idle;
+
     // Set only on the copy WithPullsHonoured returns: every pull across a
     // project line reads as honoured, for the question "would this carry now".
     private bool _honourAcross;
@@ -5947,12 +5975,13 @@ public sealed class FamilyGate
         Dictionary<long, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy)> byId, HashSet<long> waiting,
         Dictionary<long, long> sharedStory, HashSet<long> changelogTasks, Dictionary<long, int> projectById,
         SetterAuthority authority, Dictionary<long, DateTimeOffset> settledPass,
-        Dictionary<long, (bool Complete, bool BudgetSpent)> finished)
+        Dictionary<long, (bool Complete, bool BudgetSpent)> finished, HashSet<long> idle)
     {
         _projectById = projectById;
         _authority = authority;
         _settledPass = settledPass;
         _finished = finished;
+        _idle = idle;
         _children = children;
         _open = open;
         _statusById = statusById;
@@ -5966,8 +5995,8 @@ public sealed class FamilyGate
     /// Read the tree's structure and nothing else: the children, which of them are open, who is
     /// waiting on a story's pull request, and the shared stories - everything <see cref="IsLeaf"/>
     /// needs. The two reads beside it (<c>ChangelogTasks</c>, and the work log for the settled
-    /// passes) are skipped, and the two members that would have used them,
-    /// <see cref="IsChangelogTask"/> and <see cref="PassFold"/>, throw
+    /// passes) are skipped, and the members that would have used them,
+    /// <see cref="IsChangelogTask"/>, <see cref="PassFold"/> and <see cref="IdlePass"/>, throw
     /// <see cref="InvalidOperationException"/> so an empty set is never read as an answer.
     /// The board health poll asks for this; it asks only leaf-ness.
     /// </param>
@@ -6025,7 +6054,14 @@ public sealed class FamilyGate
             ? new Dictionary<long, (bool Complete, bool BudgetSpent)>()
             : await FinishedAmbitionsAsync(db, settledPass.Keys, children, ct);
 
-        return new FamilyGate(children, open, statusById, byId, waiting, sharedStory, changelogTasks, projectById, tree.Authority, settledPass, finished)
+        // A finished ambition has nothing a pass could have done, so only the
+        // rest are asked whether theirs did anything.
+        var unfinished = settledPass
+            .Where(p => finished.TryGetValue(p.Key, out var f) && !f.Complete && !f.BudgetSpent)
+            .ToDictionary(p => p.Key, p => p.Value);
+        var idle = unfinished.Count == 0 ? [] : await IdlePassesAsync(db, statuses, unfinished, children, ct);
+
+        return new FamilyGate(children, open, statusById, byId, waiting, sharedStory, changelogTasks, projectById, tree.Authority, settledPass, finished, idle)
         {
             _structureOnly = structureOnly,
             _startedAt = byId.Keys.ToDictionary(id => id, id => tree.StartedAt(id)),
@@ -6142,6 +6178,68 @@ public sealed class FamilyGate
                     spent.TryGetValue(id, out var sum) ? sum.Spent : 0m)));
     }
 
+    /// <summary>
+    /// Which of these settled passes did nothing: between its work log row's
+    /// start and end no issue was filed directly under the ambition, and no
+    /// question was asked on the ambition or on one of those issues.
+    /// <paramref name="candidates"/> is each ambition with when its pass ended,
+    /// as <see cref="SettledPassesAsync"/> answered it. Three reads for all of
+    /// them together: the pass rows, for when each started; the issues filed
+    /// since the earliest start; and the questions asked since then. The start
+    /// and end are the runner's clock, as the Passes section windows by them.
+    /// </summary>
+    internal static async Task<HashSet<long>> IdlePassesAsync(
+        HatchContext db, List<EfHatchStatus> statuses, Dictionary<long, DateTimeOffset> candidates,
+        Dictionary<long, List<long>> children, CancellationToken ct)
+    {
+        if (Columns.Implementation(statuses) is not { } implementation) return [];
+
+        var ambitionIds = candidates.Keys.ToList();
+        var endings = candidates.Values.Distinct().ToList();
+        var rows = await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(w => w.IssueType == "ambition" && w.Outcome == ClaimOutcomes.Worked && w.QuestionId == null && w.ChangeEventId == null
+                && w.PlaybookFromStatusId == implementation.Id && w.PlaybookToStatusId == implementation.Id
+                && ambitionIds.Contains(w.IssueId) && endings.Contains(w.EndedAt))
+            .Select(w => new { w.IssueId, w.StartedAt, w.EndedAt })
+            .ToListAsync(ct);
+
+        // The row that ended when the settled pass did - another ambition's row
+        // may share an ending, so the pair is matched here.
+        var windows = rows
+            .Where(r => candidates[r.IssueId] == r.EndedAt)
+            .GroupBy(r => r.IssueId)
+            .ToDictionary(g => g.Key, g => (From: g.Min(r => r.StartedAt), To: candidates[g.Key]));
+        if (windows.Count == 0) return [];
+
+        var ambitionOf = new Dictionary<long, long>();
+        foreach (var ambitionId in windows.Keys)
+            if (children.TryGetValue(ambitionId, out var kids))
+                foreach (var kid in kids) ambitionOf[kid] = ambitionId;
+
+        var childIds = ambitionOf.Keys.ToList();
+        var askedOn = childIds.Concat(windows.Keys).ToList();
+        var since = windows.Values.Min(w => w.From);
+
+        var filed = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(i => childIds.Contains(i.Id) && i.CreatedAt >= since)
+            .Select(i => new { i.Id, i.CreatedAt })
+            .ToListAsync(ct);
+        var asked = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(c => c.Kind == EfHatchComment.Question && askedOn.Contains(c.IssueId) && c.CreatedAt >= since)
+            .Select(c => new { c.IssueId, c.CreatedAt })
+            .ToListAsync(ct);
+
+        var idle = windows.Keys.ToHashSet();
+        foreach (var (ambitionId, at) in filed.Select(i => (ambitionOf[i.Id], i.CreatedAt))
+                     .Concat(asked.Select(c => (ambitionOf.GetValueOrDefault(c.IssueId, c.IssueId), c.CreatedAt))))
+        {
+            var (from, to) = windows[ambitionId];
+            if (at >= from && at <= to) idle.Remove(ambitionId);
+        }
+
+        return idle;
+    }
+
     /// <summary>Whether a <c>status_changed</c> payload's <c>toId</c> is one of these columns; a payload without one is not.</summary>
     private static bool MovedInto(string? payload, HashSet<int> columns)
     {
@@ -6255,19 +6353,23 @@ public sealed class FamilyGate
     /// <see cref="EpicFold"/> counts it - not terminal, a deferred epic left
     /// out. The limit is the ambition's own <paramref name="limit"/>, and null
     /// reads as one. Null where fewer are open than the limit, which includes
-    /// an ambition with no epics at all: its pass has nothing to wait on.
+    /// an ambition with no epics at all: its pass has nothing to wait on -
+    /// unless a pass has already run on this room. A pass that did nothing is
+    /// a person's, and its sentence names <paramref name="shaping"/>, the
+    /// column a person moves it back to, or says that no row shapes ambitions.
     /// </summary>
-    public (string Sentence, IReadOnlyList<long> Open)? PassFold(long issueId, int? limit, List<EfHatchStatus> statuses, DateTimeOffset now)
+    public (string Sentence, string Kind, IReadOnlyList<long> Open)? PassFold(
+        long issueId, int? limit, List<EfHatchStatus> statuses, DateTimeOffset now, EfHatchStatus? shaping)
     {
         if (_structureOnly)
             throw new InvalidOperationException("this gate was read for structure only and did not read the settled passes");
 
-        var (_, openIds) = EpicCounts(Children(issueId), statuses);
+        var openIds = EpicOpenChildren(issueId, statuses);
         var allowed = limit ?? 1;
         if (openIds.Count >= allowed)
         {
             var open = openIds.Count;
-            return ($"{open} of its epics {(open == 1 ? "is" : "are")} open, and it runs {allowed} at once - the next pass runs when one closes", openIds);
+            return ($"{open} of its epics {(open == 1 ? "is" : "are")} open, and it runs {allowed} at once - the next pass runs when one closes", BlockedKinds.Family, openIds);
         }
 
         // Room is open, but a pass has already run on this room and taken what
@@ -6280,12 +6382,37 @@ public sealed class FamilyGate
         if (_finished.TryGetValue(issueId, out var finished))
         {
             if (finished.BudgetSpent)
-                return ("its budget is spent - a person raises it or clears it before the next pass", openIds);
+                return ("its budget is spent - a person raises it or clears it before the next pass", BlockedKinds.Family, openIds);
             if (finished.Complete)
-                return ("every capability holds, so a pass has nothing left to do - a person closes it", openIds);
+                return ("every capability holds, so a pass has nothing left to do - a person closes it", BlockedKinds.Family, openIds);
         }
 
-        return ($"a pass ran on it {Dispatch.Ago(now - endedAt)} and nothing has opened room since - the next runs when an epic under it closes or a person changes it", openIds);
+        // A pass that filed nothing and asked nothing would do the same again,
+        // and no epic closing changes that, so it waits on no other issue.
+        if (_idle.Contains(issueId))
+        {
+            var next = shaping is null
+                ? "no row shapes ambitions here, so a person reshapes it"
+                : $"move it back to \"{shaping.Name}\" to be shaped again";
+            return ($"its last pass, {Dispatch.Ago(now - endedAt)}, could neither carve an epic nor find every capability holding - {next}", BlockedKinds.Person, []);
+        }
+
+        return ($"a pass ran on it {Dispatch.Ago(now - endedAt)} and nothing has opened room since - the next runs when an epic under it closes or a person changes it", BlockedKinds.Family, openIds);
+    }
+
+    /// <summary>
+    /// When this ambition's last pass ended, where it did nothing and there is
+    /// room for another epic - the case <see cref="PassFold"/> holds for a
+    /// person. Null otherwise.
+    /// </summary>
+    public DateTimeOffset? IdlePass(long issueId, int? limit, List<EfHatchStatus> statuses)
+    {
+        if (_structureOnly)
+            throw new InvalidOperationException("this gate was read for structure only and did not read the settled passes");
+
+        return _idle.Contains(issueId) && EpicOpenChildren(issueId, statuses).Count < (limit ?? 1)
+            ? _settledPass[issueId]
+            : null;
     }
 
     /// <summary>
