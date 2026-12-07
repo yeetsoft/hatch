@@ -25,11 +25,21 @@ public static class Toolchain
     /// <summary>
     /// Each id Hatch can install, and the subdirectory of its own folder whose
     /// contents belong on <c>PATH</c>, in the order they are put there. The .NET
+<<<<<<< HEAD
     /// SDK's muxer and PowerShell's <c>pwsh</c> both sit at the top of their folders,
     /// so their subdirectories are empty. PowerShell carries its own runtime, so it
     /// sets no <c>DOTNET_ROOT</c>.
     /// </summary>
     private static readonly (string Id, string Tools)[] Tools = [("dotnet", ""), ("pwsh", "")];
+=======
+    /// SDK's muxer sits at the top of its folder, so its subdirectory is empty. So
+    /// is Node.js's on Windows, where <c>node.exe</c>, <c>npm.cmd</c> and
+    /// <c>npx.cmd</c> sit at the top of the unpacked archive; on macOS and Linux
+    /// they are in <c>bin</c>.
+    /// </summary>
+    private static readonly (string Id, string Tools)[] Tools =
+        [("dotnet", ""), ("node", OperatingSystem.IsWindows() ? "" : "bin")];
+>>>>>>> refs/remotes/origin/main
 
     /// <summary>The toolchain directory under the per-user folder.</summary>
     public static string Root() => Path.Combine(Settings.UserFolder(), FolderName);

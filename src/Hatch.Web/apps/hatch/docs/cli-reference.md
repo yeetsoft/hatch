@@ -405,9 +405,25 @@ settings and makes no board call, so it works with nothing configured.
   exact version the folder already holds is not downloaded again; a channel
   reads the feed and skips only the archive when its latest is already there.
 - `docker`, `postgres` and `make` are refused with one sentence each saying how
+<<<<<<< HEAD
   to install them by hand. `node` and `playwright-browsers` are refused with
   *no host recipe yet*. An id the master list does not know is refused with the
   list's own sentence.
+=======
+  to install them by hand. `pwsh` and `playwright-browsers` are refused
+  with *no host recipe yet*. An id the master list does not know is refused with
+  the list's own sentence.
+- `node` has a recipe too, and brings `npm` and `npx` with it. `node@22` installs
+  the latest 22.x release, `node@22.1` the latest 22.1.x and `node@22.1.0` exactly
+  that; a bare `node` installs the latest long-term-support release and says so.
+  The release is chosen from `nodejs.org`'s own release index, never a
+  prerelease, comparing numbers (22.10 is above 22.9). The archive for this
+  platform and architecture is checked against the vendor's SHA-256 list before
+  it is unpacked, and a mismatch installs nothing. It is unpacked into the single
+  folder `toolchains/node`, replacing what was there only once it has fully
+  unpacked, so `node@20` replaces `node@22`. A release the folder already holds
+  is not downloaded again: the command says so and exits 0.
+>>>>>>> refs/remotes/origin/main
 - Several ids may be given. Each prints one line - `hatch: installed dotnet
   10.0.100 to <dir>`, or `hatch: could not install dotnet 10.0.100 - <the
   tool's last line>` - and the exit code is non-zero if any failed.

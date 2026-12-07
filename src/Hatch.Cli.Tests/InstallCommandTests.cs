@@ -297,7 +297,11 @@ public sealed class InstallCommandTests : IDisposable
     }
 
     [Theory]
+<<<<<<< HEAD
     [InlineData("node")]
+=======
+    [InlineData("pwsh")]
+>>>>>>> refs/remotes/origin/main
     [InlineData("playwright-browsers")]
     public async Task The_ones_with_no_recipe_yet_say_so(string id)
     {
