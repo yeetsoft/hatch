@@ -11,7 +11,8 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 /**
  * What one side of a clash holds, as a person reads it on a card. `value` is
  * what Hatch sent: a string for most fields, `{ name }` for who asked, `{ kind,
- * quote }` for where it came from. A field with nothing in it says `empty`.
+ * quote }` for where it came from, true or false
+ * for the client's report. A field with nothing in it says `empty`.
  */
 export function drawField(field: ClashField, value: unknown, zone?: string): string {
   const drawn = draw(field, value, zone);
@@ -36,6 +37,8 @@ function draw(field: ClashField, value: unknown, zone?: string): string {
       if (q !== '' && n !== '') return `${n}: ${q}`;
       return q || n || text(kind);
     }
+    case 'leftOutOfReport':
+      return value === true ? 'Left out' : 'Included';
     case 'state': {
       const state = text(value);
       return STATES[state] ?? state;

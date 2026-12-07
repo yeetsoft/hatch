@@ -63,6 +63,18 @@ describe('<TodoRow>', () => {
     expect(renderToStaticMarkup(<WaitingRow todo={marked} listKey="FERN" />)).not.toContain('peck-row-needs-ticket');
   });
 
+  it('draws a todo left out of the client’s report as it draws any other', () => {
+    const rows = [TodoRow, WaitingRow] as const;
+    for (const Row of rows) {
+      const draw = (leftOutOfReport: boolean) => renderToStaticMarkup(<Row todo={todo({ leftOutOfReport })} now={now} listKey="FERN" />);
+
+      expect(draw(true)).toBe(draw(false));
+    }
+    const done = (leftOutOfReport: boolean) =>
+      renderToStaticMarkup(<DoneRow todo={todo({ leftOutOfReport, state: 'done', closedAt: '2026-12-05T11:30:00Z' })} listKey="FERN" />);
+    expect(done(true)).toBe(done(false));
+  });
+
   it('shows the title and its age', () => {
     const markup = renderToStaticMarkup(<TodoRow todo={todo()} now={now} listKey="FERN" />);
 

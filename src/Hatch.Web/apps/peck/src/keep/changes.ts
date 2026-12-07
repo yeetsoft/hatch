@@ -28,6 +28,7 @@ export type FieldValues = {
   askedBy: AskedByValue;
   source: SourceValue;
   needsTicket: boolean;
+  leftOutOfReport: boolean;
 };
 
 /** The fields of an `edit` as a caller sends them: only what each becomes. */
@@ -55,7 +56,7 @@ export type MakeFields = {
 type State = TodoFull['state'];
 
 /** The fields a clash can hold back, as `api-reference.md#picking-a-side` names them. */
-export const CLASH_FIELDS = ['title', 'description', 'specification', 'dueAt', 'askedBy', 'source', 'state', 'assignee'] as const;
+export const CLASH_FIELDS = ['title', 'description', 'specification', 'dueAt', 'askedBy', 'source', 'leftOutOfReport', 'state', 'assignee'] as const;
 export type ClashField = (typeof CLASH_FIELDS)[number];
 
 /** What every kind carries but those that say what a field held. */

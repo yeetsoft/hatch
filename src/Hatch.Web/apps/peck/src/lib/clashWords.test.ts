@@ -10,6 +10,7 @@ describe('the line over a clash', () => {
     ['dueAt', 'You and Theo both changed the due date'],
     ['askedBy', 'You and Theo both changed who asked'],
     ['source', 'You and Theo both changed where it came from'],
+    ['leftOutOfReport', "You and Theo both changed whether the client's report names it"],
     ['state', 'You and Theo both changed its state'],
     ['assignee', 'You and Theo both changed who has it'],
   ] as const)('says %s as "%s"', (field, heading) => {

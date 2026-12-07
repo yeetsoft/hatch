@@ -64,8 +64,10 @@ const unknownTodo = (key: string) => new Error(`The phone holds no todo ${key}.`
  * phone edits them, so an edit of either says nothing of what was seen.
  */
 function whatWasSeen(fields: EditInput, todo: ShownTodo): EditFields {
-  const { title, description, specification, dueAt, askedBy, source, needsTicket } = fields;
+  const { title, description, specification, dueAt, askedBy, source, needsTicket, leftOutOfReport } = fields;
   const seen = !todo.madeHere;
+  // A copy kept before this flag was sent holds none, so the person saw nothing to hold a change back against.
+  const sawLeftOut = seen && todo.leftOutOfReport !== undefined;
   return {
     ...(title && { title: { ...(seen && { was: todo.title }), to: title.to } }),
     ...(description && { description: { to: description.to } }),
@@ -75,5 +77,7 @@ function whatWasSeen(fields: EditInput, todo: ShownTodo): EditFields {
     ...(source && { source: { ...(seen && { was: todo.source }), to: source.to } }),
     // A flag is never a clash: Hatch ignores a `was` beside it.
     ...(needsTicket && { needsTicket: { to: needsTicket.to } }),
+    // This one is checked like any field, so it says what it held.
+    ...(leftOutOfReport && { leftOutOfReport: { ...(sawLeftOut && { was: todo.leftOutOfReport }), to: leftOutOfReport.to } }),
   };
 }
