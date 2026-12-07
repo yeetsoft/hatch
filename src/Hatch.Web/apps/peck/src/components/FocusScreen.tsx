@@ -16,6 +16,7 @@ import { timeWords } from '../lib/timeWords';
 import { useClosing } from '../lib/useClosing';
 import { useFocusBack } from '../lib/useFocusBack';
 import { useHandOff } from '../lib/useHandOff';
+import { useClockOn } from '../lib/useClockOn';
 import { useHatchIt } from '../lib/useHatchIt';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
@@ -29,6 +30,7 @@ import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
 import { AgentMark } from './AgentMark';
 import { AskAgentSheet } from './AskAgentSheet';
 import { Avatar } from './Avatar';
+import { ClockSwitch } from './ClockSwitch';
 import { HandOffSheet } from './HandOffSheet';
 import { HatchItSheet } from './HatchItSheet';
 import { noticeFor } from './ListScreen';
@@ -480,7 +482,9 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
         setLook(chosen);
         writeLook(chosen);
       }}
-    />
+    >
+      <ClockSwitch />
+    </FocusMenu>
   );
 
   const shape = useMemo(() => (full ? shapeList(full, now, owner?.name) : null), [full, now, owner?.name]);
@@ -539,6 +543,8 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   // A stretch owed an answer blocks the next one opening, until the sheet (mounted in `App`) is answered.
   const owedList = useOwed();
   const owedBlocks = owedList === undefined || owedList.length > 0;
+  // With the clock off, or not yet read, no stretch opens and no card is drawn.
+  const clockOn = useClockOn();
   const [paused, setPaused] = useState<{ todo: string; banked: number } | null>(null);
   const shownList = state.kind === 'found' ? state.list : undefined;
   const mine = todo ? stretchOn(open, shownList, todo.key) : undefined;
@@ -548,7 +554,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   latest.current = { paused: pausedHere !== null, list: shownList };
   const at = useSecond(todo?.state === 'open' && mine !== undefined);
   const clock: Clock | null =
-    todo && todo.state === 'open' && (mine || pausedHere)
+    clockOn === true && todo && todo.state === 'open' && (mine || pausedHere)
       ? readClock({ stretch: mine, banked: mine ? mine.banked : (pausedHere?.banked ?? 0), counted: todo.countedSeconds ?? 0, at })
       : null;
 
@@ -558,7 +564,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
   useEffect(() => {
     if (!todo) return;
     if (todo.state === 'open') {
-      if (!latest.current.paused && !owedBlocks) void keep.openStretch(list, todo.key, 0).catch(() => {});
+      if (!latest.current.paused && !owedBlocks && clockOn === true) void keep.openStretch(list, todo.key, 0).catch(() => {});
       return;
     }
     void (async () => {
@@ -568,7 +574,12 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     })().catch(() => {});
     // Only the key and state matter: `todo` is a fresh object, and the rest is read through `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, todo?.key, todo?.state, owedBlocks]);
+  }, [list, todo?.key, todo?.state, owedBlocks, clockOn]);
+
+  // Turning the clock off leaves nothing paused, so turning it on starts afresh rather than waiting on a Resume.
+  useEffect(() => {
+    if (clockOn === false) setPaused(null);
+  }, [clockOn]);
 
   /** Ends the stretch where focus is left or moved on from. Leaving the app does not: only the ways out do. */
   const endStretch = () => void keep.endStretch().catch(() => {});

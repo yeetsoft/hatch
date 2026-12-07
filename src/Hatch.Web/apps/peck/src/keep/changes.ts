@@ -85,7 +85,9 @@ type Plain =
    */
   | { kind: 'handoff'; todo: string; to: { kind: 'person' | 'key'; id: string }; note?: string; was?: { kind: string; id: string } | null }
   /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
-  | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' };
+  | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' }
+  /** Turns the person's clock on or off, for every device they use. Names no todo; `list` is empty and never sent. */
+  | { kind: 'clock'; on: boolean };
 
 /** What a caller hands to `keep.change`. Peck fills in what each field held. */
 export type ChangeInput =
@@ -138,7 +140,7 @@ function neighboursOf(change: QueuedChange): string[] {
 export function namesAsOwn(change: QueuedChange, id: string): boolean {
   if (change.kind === 'today') return change.after === id;
   if (change.kind === 'make') return change.fields.splitFromKey === id;
-  return change.kind !== 'pick' && change.todo === id;
+  return change.kind !== 'pick' && change.kind !== 'clock' && change.todo === id;
 }
 
 /** Every id `change` names, as the todo it is about or as a neighbour, for rewriting a made id to its key. */
@@ -146,7 +148,7 @@ export function idsNamed(change: QueuedChange): string[] {
   const own =
     change.kind === 'make'
       ? [change.fields.splitFromKey]
-      : change.kind === 'pick'
+      : change.kind === 'pick' || change.kind === 'clock'
         ? []
         : change.kind === 'today'
           ? [change.after]
@@ -176,6 +178,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
     case 'make':
       return { ...change, fields: { ...change.fields, splitFromKey: change.fields.splitFromKey === from ? to : change.fields.splitFromKey } };
     case 'pick':
+    case 'clock':
       return change;
     default:
       return { ...change, todo: change.todo === from ? to : change.todo };
@@ -188,14 +191,14 @@ export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopen
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
 
-/** The todo a change is about; null for a `today`, which is about a list's line, and for a `pick`, which is about a held change. */
+/** The todo a change is about; null for a `today`, which is about a list's line, for a `pick`, which is about a held change, and for a `clock`, which is about the person. */
 export function todoOf(change: QueuedChange): string | null {
   if (change.kind === 'make') return change.id;
-  return change.kind === 'today' || change.kind === 'pick' ? null : change.todo;
+  return change.kind === 'today' || change.kind === 'pick' || change.kind === 'clock' ? null : change.todo;
 }
 
-/** A change that is about a todo: every kind but `today` and `pick`. */
-type OfATodo = Exclude<QueuedChange, { kind: 'today' | 'pick' }>;
+/** A change that is about a todo: every kind but `today`, `pick` and `clock`. */
+type OfATodo = Exclude<QueuedChange, { kind: 'today' | 'pick' | 'clock' }>;
 
 export function whatOf(change: OfATodo): What {
   switch (change.kind) {

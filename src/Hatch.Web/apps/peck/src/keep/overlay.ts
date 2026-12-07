@@ -57,7 +57,8 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
   }
 
   // A pick writes what a held change held back: it is Hatch's to lay, and shows on the next look.
-  if (change.kind === 'pick') return;
+  // A clock change is about the person, not a todo, and the screen already reads the setting.
+  if (change.kind === 'pick' || change.kind === 'clock') return;
 
   const todo = findTodo(shown, change.todo);
   if (!todo) return;

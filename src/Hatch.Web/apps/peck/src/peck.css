@@ -3035,6 +3035,15 @@ a.peck-ticket-card-key {
   outline-offset: 2px;
 }
 
+/* The clock's switch, under the looks: the same row, with a line of what off does. */
+.peck-focus-clock-switch {
+  margin-top: 0.75rem;
+}
+
+.peck-focus-clock-switch p {
+  margin: 0 0 0 2.25rem;
+}
+
 .peck-focus-word {
   margin: 0;
   font-family: var(--mono-label);

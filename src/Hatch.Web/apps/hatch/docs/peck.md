@@ -1042,11 +1042,23 @@ The look stays on that phone, the same for every list. It goes nowhere else, not
 to Hatch and not to another phone, and signing out of Peck leaves it, since it
 says nothing about a todo. A browser that will not keep it shows Night.
 
+**Turn the clock off.** The same menu holds **Keep time on my todos**, a switch
+that is on until you turn it off, in the menu of a todo and in the one with no
+todo. Turned off, Focus draws no clock card and starts no clock, whatever opens
+it, and a todo's page still shows the time already kept. It is yours, not the
+phone's: Peck queues the change like any other, so it holds for every device you
+use the next time each has signal, and nobody else's changes. A clock running
+when you turn it off stops and is kept as it would on **Pause**, or asks first
+where it ran more than two hours. Time already kept stays, and time already
+queued is still sent. Turn it on and Focus starts a clock on the todo it is on.
+
 Focus reads what the phone keeps and writes through the queue, so it works with
 no signal, and the [strip](#the-strip-under-the-masthead) stays under the top. It works at
 390 pixels wide, and every control is at least 44 pixels tall.
 
 ### What focus counts
+
+Only while **Keep time on my todos** is on. Turned off in Focus's menu, nothing below starts, on any device you use.
 
 The clock counts each minute of a person's once, however many devices ran it, and the first stretch to arrive keeps it. Focus left
 running on a phone while you work on another device counts those minutes one time, and a piece shorter than ten seconds is not counted.
@@ -1244,6 +1256,12 @@ Peck looks again:
 Each look sends the mark Peck holds for each list, so a list that has not
 changed costs a short answer. Each list records when Hatch last answered for
 it, on the phone's clock, so a screen can say "as of 09:14".
+
+Each look also reads who you are, and whether you keep a clock. The phone keeps
+that one setting, **Keep time on my todos**, and takes Hatch's answer on each
+look, unless a change of it is still waiting to be sent, when the phone's own
+stands. A look that cannot read it leaves the last value, and a phone that has
+never read it keeps the clock on.
 
 A list you were added to arrives on the next look. A list you left, or that
 was deleted, goes on the next look. Only Hatch's own answer takes a list off the
