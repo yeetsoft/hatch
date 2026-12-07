@@ -71,6 +71,8 @@ public class TodoChangesSentOnceTests
     {
         public string Kind => "writes-then-throws";
 
+        public string KeyRefusal(TodoChange change) => TodoChangeQueue.KeyMayOnlyComment;
+
         public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
         {
             await run.Controller<ListsController>().AddTodo("TODO", new TodoCreateRequest("ghost", null, null, null), ct);

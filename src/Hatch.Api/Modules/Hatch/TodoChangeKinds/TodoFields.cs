@@ -26,7 +26,7 @@ internal readonly record struct Reading(FieldValue? Value, string? Refusal = nul
 internal sealed record TodoSnapshot(
     long Id, string Title, string Description, string Specification, DateTimeOffset? DueAt, bool DueAtHasTime,
     string? AskedByName, Guid? AskedByPersonId, string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName, string State,
-    string? AssigneeKind, Guid? AssigneeId, string? AssigneeName);
+    string? AssigneeKind, Guid? AssigneeId, string? AssigneeName, bool LeftOutOfReport);
 
 /// <summary>
 /// One field of a todo that a change can check: its wire name, the kinds of event that write it, what the todo holds of it and how
@@ -93,6 +93,13 @@ internal static class TodoFields
         was => ReadSourceWas(was),
         (to, _, _) => Task.FromResult(ReadSourceTo(to)));
 
+    /// <summary>Whether a todo is left out of the client's report. A boolean, sent as true or false, and never null.</summary>
+    public static readonly TodoField LeftOutOfReport = new(
+        "leftOutOfReport", [EfHatchIssueEvent.LeftOutOfReportChanged],
+        todo => Flag(todo.LeftOutOfReport),
+        was => ReadFlag(was),
+        (to, _, _) => Task.FromResult(ReadFlag(to)));
+
     /// <summary>A todo's open, done or dropped. Its kind of event is the status change, and the column it was last put in says who and when.</summary>
     public static readonly TodoField State = new(
         "state", [EfHatchIssueEvent.StatusChanged],
@@ -113,7 +120,7 @@ internal static class TodoFields
         ReadAssigneeToAsync);
 
     /// <summary>The fields an <c>edit</c> change can check.</summary>
-    public static readonly IReadOnlyList<TodoField> Editable = [Title, Notes, Specification, DueAt, AskedBy, Source];
+    public static readonly IReadOnlyList<TodoField> Editable = [Title, Notes, Specification, DueAt, AskedBy, Source, LeftOutOfReport];
 
     // ---- Reading what was sent ----
 
@@ -126,6 +133,15 @@ internal static class TodoFields
         var text = value.GetString() ?? "";
         return Reading.Of(Text(trim ? text.Trim() : text));
     }
+
+    private static FieldValue Flag(bool value) => new(value ? "true" : "false", JsonValue.Create(value));
+
+    private static Reading ReadFlag(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.True => Reading.Of(Flag(true)),
+        JsonValueKind.False => Reading.Of(Flag(false)),
+        _ => Reading.Refuse("leftOutOfReport is sent as true or false"),
+    };
 
     private static FieldValue Moment(string? formatted) => formatted is null ? default : new(formatted, JsonValue.Create(formatted));
 
@@ -283,7 +299,7 @@ internal static class TodoFields
             {
                 i.Id, i.Title, i.Description, i.Specification, i.DueAt, i.DueAtHasTime,
                 i.AskedByName, i.AskedByPersonId, i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.StatusId,
-                i.AssigneePersonId, i.AssigneeApiKeyId, i.ProjectId,
+                i.AssigneePersonId, i.AssigneeApiKeyId, i.ProjectId, i.LeftOutOfReport,
             })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
@@ -301,7 +317,7 @@ internal static class TodoFields
             row.Id, row.Title, row.Description, row.Specification, row.DueAt, row.DueAtHasTime,
             row.AskedByName, person, row.SourceKind, row.SourceQuote, row.SourceLink, row.SourceName,
             column is null ? TodoStates.Open : TodoStates.Of(column),
-            assignee?.Kind, assignee?.Id, assignee?.Name);
+            assignee?.Kind, assignee?.Id, assignee?.Name, row.LeftOutOfReport);
     }
 
     /// <summary>

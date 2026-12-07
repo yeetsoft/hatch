@@ -12,7 +12,7 @@ namespace Hatch.Api.Services.Printing;
 /// <c>/api/*</c> included. No credential enters the browser, and the page needs
 /// no address of anyone's to be printed.
 /// </summary>
-internal sealed class PrintSandbox(string bundleDirectory, ILogger logger)
+internal sealed class PrintSandbox(string bundleDirectory, ILogger logger, string mountPrefix = "")
 {
     /// <summary>
     /// The origin the page is opened at. <c>.invalid</c> is reserved and never resolves, so
@@ -44,6 +44,9 @@ internal sealed class PrintSandbox(string bundleDirectory, ILogger logger)
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     private readonly string root = Path.GetFullPath(bundleDirectory);
+
+    /// <summary>The prefix a path must carry to be answered, with no trailing slash; empty for the board, mounted at the root.</summary>
+    private readonly string prefix = mountPrefix.TrimEnd('/');
 
     public bool BundleBuilt => File.Exists(Path.Combine(root, "index.html"));
 
@@ -116,6 +119,14 @@ internal sealed class PrintSandbox(string bundleDirectory, ILogger logger)
     {
         if (path.Equals("/api", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             return null;
+
+        if (prefix.Length > 0)
+        {
+            if (!path.Equals(prefix, StringComparison.Ordinal) && !path.StartsWith(prefix + "/", StringComparison.Ordinal))
+                return null;
+
+            path = path[prefix.Length..];
+        }
 
         var relative = Uri.UnescapeDataString(path).TrimStart('/');
         if (relative.Length > 0)

@@ -63,6 +63,7 @@ public class IssueThreadController(
     /// question would be a session that had already been told to stop.
     /// </remarks>
     [HttpPost("comments")]
+    [KeyMayWriteTodo]
     [TakesLists]
     [TakesHeldTodos]
     public async Task<ActionResult<CommentDto>> AddComment(string key, CommentCreateRequest request, CancellationToken ct)

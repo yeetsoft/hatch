@@ -11,6 +11,9 @@ public sealed class TodayTodoChange : ITodoChangeKind
 {
     public string Kind => "today";
 
+    /// <summary>Names no todo, so a key keeps the queue's old sentence.</summary>
+    public string KeyRefusal(TodoChange change) => TodoChangeQueue.KeyMayOnlyComment;
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         if (!change.TryText("list", out var list, out var problem)) return TodoChangeOutcome.Refuse(problem!);
