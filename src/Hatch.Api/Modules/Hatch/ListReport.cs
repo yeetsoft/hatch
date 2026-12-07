@@ -6,7 +6,7 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// Everything <c>GET /lists/{key}/report</c> answers for one list: what came in and what went out over a
-/// period. A static beside <see cref="ListHeard"/>.
+/// period, and the time its todos had in it. A static beside <see cref="ListHeard"/>.
 /// </summary>
 /// <remarks>
 /// <para>The counts are read from the trail, by <see cref="EfHatchIssueEvent.At"/> - when a thing happened,
@@ -19,7 +19,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// unbroken at the end, with the latest state in it. So done changed to dropped without a reopen is not a
 /// second exit.</para>
 ///
-/// <para>Two reads and the directory's one list, however many todos the list holds.</para>
+/// <para>Time is read from the stretches, not the trail. A stretch covers the time from its start for as long
+/// as it counted, and only the part inside the period is counted, whatever became of the todo.</para>
+///
+/// <para>Three reads and the directory's one list, however many todos the list holds.</para>
 /// </remarks>
 public static class ListReport
 {
@@ -37,11 +40,15 @@ public static class ListReport
         int Number, string Title, string? AskerName, Guid? AskerPersonId, string? SourceKind,
         DateTimeOffset MadeAt, IReadOnlyList<Change> Changes);
 
+    /// <summary>The seconds one stretch put inside the period, with the todo and the person it was for.</summary>
+    private sealed record Stretch(
+        int Number, string Title, string? AskerName, Guid? AskerPersonId, Guid PersonId, long Seconds);
+
     /// <summary>A todo that went out: when its unbroken closed run began, and the latest state in it.</summary>
     private sealed record Exit(Todo Todo, DateTimeOffset At, string State);
 
     /// <param name="db">The request's own context: the query filters are what keep a list to its members.</param>
-    /// <param name="actors">Which people still exist.</param>
+    /// <param name="actors">Which people still exist, and what they are called.</param>
     /// <param name="list">The list, already found for this caller.</param>
     /// <param name="from">The first instant of the period.</param>
     /// <param name="to">The first instant past the period.</param>
@@ -53,7 +60,8 @@ public static class ListReport
         DateTimeOffset from, DateTimeOffset to, int offsetMinutes, DateTimeOffset readAt, CancellationToken ct)
     {
         var todos = await ReadTodosAsync(db, list, ct);
-        var live = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).Select(a => a.Id).ToHashSet();
+        var people = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).ToDictionary(a => a.Id, a => a.Name);
+        var live = people.Keys.ToHashSet();
 
         bool BeforeEnd(DateTimeOffset at) => at < to && at <= readAt;
         bool Counted(DateTimeOffset at) => at >= from && BeforeEnd(at);
@@ -78,11 +86,25 @@ public static class ListReport
         var done = wentOut.Where(x => x.State == TodoStates.Done).ToList();
         var dropped = wentOut.Where(x => x.State == TodoStates.Dropped).ToList();
 
-        AskedByDto? AskedBy(Todo todo) => todo.AskerName is not { } name
+        AskedByDto? AskedBy(string? name, Guid? personId) => name is null
             ? null
-            : new AskedByDto(name, todo.AskerPersonId is { } id && live.Contains(id) ? id : null);
+            : new AskedByDto(name, personId is { } id && live.Contains(id) ? id : null);
 
-        string KeyOf(Todo todo) => IssueKey.Format(list.Key, todo.Number);
+        string KeyOf(int number) => IssueKey.Format(list.Key, number);
+
+        var stretches = await ReadTimeAsync(db, list, from, to < readAt ? to : readAt, ct);
+        var time = new ListReportTimeDto(
+            stretches.Sum(s => s.Seconds),
+            TimeShares.Order(stretches
+                .GroupBy(s => s.PersonId)
+                .Select(g => new TodoTimePersonDto(g.Key, people.GetValueOrDefault(g.Key), g.Sum(s => s.Seconds)))),
+            stretches
+                .GroupBy(s => s.Number)
+                .Select(g => (Todo: g.First(), Seconds: g.Sum(s => s.Seconds)))
+                .OrderByDescending(x => x.Seconds).ThenBy(x => x.Todo.Number)
+                .Select(x => new ListReportTimeTodoDto(
+                    KeyOf(x.Todo.Number), x.Todo.Title, AskedBy(x.Todo.AskerName, x.Todo.AskerPersonId), x.Seconds))
+                .ToList());
 
         return new ListReportDto(
             from,
@@ -97,13 +119,15 @@ public static class ListReport
             Sources(cameIn),
             wentOut
                 .OrderBy(x => x.At).ThenBy(x => x.Todo.Number)
-                .Select(x => new ListReportExitDto(KeyOf(x.Todo), x.Todo.Title, AskedBy(x.Todo), x.State, x.At))
+                .Select(x => new ListReportExitDto(
+                    KeyOf(x.Todo.Number), x.Todo.Title, AskedBy(x.Todo.AskerName, x.Todo.AskerPersonId), x.State, x.At))
                 .ToList(),
             openAtEnd
                 .OrderBy(t => t.MadeAt).ThenBy(t => t.Number)
                 .Take(OldestOpenShown)
-                .Select(t => new ListReportOpenDto(KeyOf(t), t.Title, AskedBy(t), t.MadeAt))
-                .ToList());
+                .Select(t => new ListReportOpenDto(KeyOf(t.Number), t.Title, AskedBy(t.AskerName, t.AskerPersonId), t.MadeAt))
+                .ToList(),
+            time);
     }
 
     /// <summary>The list's todos with their trail. A todo with no <c>created</c> event never came in, and is left out.</summary>
@@ -134,14 +158,48 @@ public static class ListReport
                 .Select(e => new Change(e.Id, e.At, e.State!))
                 .ToList();
 
-            var asker = row.AskedByName?.Trim();
             todos.Add(new Todo(
-                row.Number, row.Title, string.IsNullOrEmpty(asker) ? null : asker, row.AskedByPersonId, row.SourceKind,
+                row.Number, row.Title, AskerOf(row.AskedByName), row.AskedByPersonId, row.SourceKind,
                 made.At, changes));
         }
 
         return todos;
     }
+
+    /// <summary>
+    /// The part of every stretch on the list's todos that falls between <paramref name="from"/> and
+    /// <paramref name="end"/>, in whole seconds; a stretch with none of it there is left out. The todos are the
+    /// stretches' own, not <see cref="ReadTodosAsync"/>'s, so time is counted whatever the trail says.
+    /// </summary>
+    private static async Task<List<Stretch>> ReadTimeAsync(
+        HatchContext db, EfHatchProject list, DateTimeOffset from, DateTimeOffset end, CancellationToken ct)
+    {
+        var rows = await db.TodoTimes.AsNoTracking()
+            .Where(t => t.Issue!.ProjectId == list.Id && t.Issue.Type == EfHatchIssue.Todo
+                && t.StartedAt < end && t.StartedAt.AddSeconds(t.CountedSeconds) > from)
+            .Select(t => new
+            {
+                t.Issue!.Number, t.Issue.Title, t.Issue.AskedByName, t.Issue.AskedByPersonId,
+                t.PersonId, t.StartedAt, t.CountedSeconds,
+            })
+            .ToListAsync(ct);
+
+        return rows
+            .Select(row =>
+            {
+                var starts = row.StartedAt > from ? row.StartedAt : from;
+                var ends = row.StartedAt.AddSeconds(row.CountedSeconds);
+                if (ends > end) ends = end;
+                return new Stretch(
+                    row.Number, row.Title, AskerOf(row.AskedByName), row.AskedByPersonId, row.PersonId,
+                    (ends - starts).Ticks / TimeSpan.TicksPerSecond);
+            })
+            .Where(s => s.Seconds > 0)
+            .ToList();
+    }
+
+    /// <summary>The asker's name without its end spaces, or null where nobody is named.</summary>
+    private static string? AskerOf(string? name) => name?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 
     /// <summary>The state a status change put the todo in, or null where the payload does not say.</summary>
     private static string? StateOf(string? payload)

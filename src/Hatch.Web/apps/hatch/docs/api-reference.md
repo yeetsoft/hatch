@@ -298,7 +298,7 @@ an admin who is not a member and every key read it too.
 ### A list's report
 
 `GET /lists/{key}/report?from=…&to=…&offsetMinutes=…` answers, for a member of the list, what came
-in and what went out over a period. [What it counts](lists-and-todos#the-report) is on the lists page.
+in and what went out over a period, and how much time its todos had. [What it counts](lists-and-todos#the-report) is on the lists page.
 
 | Parameter | What it is |
 |---|---|
@@ -314,7 +314,10 @@ in and what went out over a period. [What it counts](lists-and-todos#the-report)
   "askedBy": [ { "name": "Theo", "personId": null, "cameIn": 2, "done": 1, "dropped": 0 } ],
   "sources": { "meeting": 1, "slack": 2, "email": 0, "other": 0, "none": 1 },
   "wentOut": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "state": "done", "at": "2026-11-24T09:00:00+00:00" } ],
-  "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00" } ] }
+  "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00" } ],
+  "time": { "countedSeconds": 5400,
+    "people": [ { "personId": "00000000-0000-0000-0000-000000000001", "name": "Ruth", "countedSeconds": 5400 } ],
+    "todos": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "countedSeconds": 5400 } ] } }
 ```
 
 | Field | What it holds |
@@ -329,6 +332,9 @@ in and what went out over a period. [What it counts](lists-and-todos#the-report)
 | `sources` | `{ meeting, slack, email, other, none }`: where the todos that came in were asked from |
 | `wentOut` | `{ key, title, askedBy, state, at }` for every todo that went out, oldest first. `state` is `done` or `dropped` |
 | `oldestOpen` | `{ key, title, askedBy, madeAt }` for the five todos still open at the end that were made longest ago |
+| `time.countedSeconds` | Everybody's [time](lists-and-todos#the-report) on the list's todos inside the period, in whole seconds that counted. Two people's time on one todo both count. `0` where nobody kept any |
+| `time.people` | `{ personId, name, countedSeconds }`, one row for each person who kept time in the period, most time first, then by name. A person who has left the list keeps their name; `name` is `null` once the person is gone |
+| `time.todos` | `{ key, title, askedBy, countedSeconds }`, one row for each todo that had time in the period, most time first, then by number |
 
 `askedBy` on a todo is `{ name, personId }` or `null`, with `personId` null once that person is gone.
 

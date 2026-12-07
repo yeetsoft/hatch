@@ -248,6 +248,19 @@ internal sealed class TodoWorld
         return await db.TodoTimes.IgnoreQueryFilters().AsNoTracking().OrderBy(t => t.Id).ToListAsync();
     }
 
+    /// <summary>Keeps a stretch as the queue would have, at any start: the queue itself takes none ahead of the clock.</summary>
+    public async Task KeepTimeAsync(string todoKey, Actor person, DateTimeOffset start, long ran, long counted)
+    {
+        var row = await RowAsync(todoKey);
+        await using var db = new HatchContext(Options);
+        db.TodoTimes.Add(new EfHatchTodoTime
+        {
+            IssueId = row.Id, PersonId = person.Id, StartedAt = start, RanSeconds = ran, CountedSeconds = counted,
+            ChangeId = Guid.NewGuid(), ReceivedAt = TodoTestClock.Now,
+        });
+        await db.SaveChangesAsync();
+    }
+
     public async Task<List<EfHatchTodoChange>> RecordsAsync()
     {
         await using var db = new HatchContext(Options);
