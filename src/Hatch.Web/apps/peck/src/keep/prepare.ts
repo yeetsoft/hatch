@@ -75,8 +75,9 @@ function whatWasSeen(fields: EditInput, todo: ShownTodo): EditFields {
     ...(dueAt && { dueAt: { ...(seen && { was: todo.dueAt }), to: dueAt.to } }),
     ...(askedBy && { askedBy: { ...(seen && { was: todo.askedBy }), to: askedBy.to } }),
     ...(source && { source: { ...(seen && { was: todo.source }), to: source.to } }),
-    // Never a clash: Hatch ignores a `was` beside it.
+    // A flag is never a clash: Hatch ignores a `was` beside it.
     ...(needsTicket && { needsTicket: { to: needsTicket.to } }),
+    // This one is checked like any field, so it says what it held.
     ...(leftOutOfReport && { leftOutOfReport: { ...(sawLeftOut && { was: todo.leftOutOfReport }), to: leftOutOfReport.to } }),
   };
 }
