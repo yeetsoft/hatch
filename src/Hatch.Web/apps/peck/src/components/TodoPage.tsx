@@ -12,6 +12,7 @@ import { formatTime } from '../lib/formatTime';
 import { isPlainClick } from '../lib/plainClick';
 import { focusPath, listPath, todoPath } from '../lib/route';
 import { renderMarkdown } from '../lib/renderMarkdown';
+import { isRepeat, timesAsked } from '../lib/repeatAsk';
 import { resolveTodo } from '../lib/todoRef';
 import { trailWords } from '../lib/trailWords';
 import { go, goBack } from '../lib/useRoute';
@@ -138,6 +139,7 @@ function Talk({ todo }: { todo: ShownTodo }) {
                   {formatDate(comment.createdAt)} {formatTime(Date.parse(comment.createdAt))}
                 </span>
               </p>
+              {isRepeat(comment) && <p className="peck-todo-comment-again">Asked again</p>}
               {/* `renderMarkdown` sanitizes: see `lib/renderMarkdown.ts`. */}
               <div className="peck-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(comment.body) }} />
             </li>
@@ -315,6 +317,7 @@ export function TodoBody({
         <FieldRow label="Asked by" field="askedBy" {...row}>
           <AskedByField askedBy={todo.askedBy} askers={askers} onSave={(to) => onEdit({ askedBy: { to } })} />
           <p className="peck-todo-added">Added {formatDate(todo.createdAt)}</p>
+          {timesAsked(todo) >= 2 && <p className="peck-todo-added">Asked {timesAsked(todo)} times</p>}
         </FieldRow>
         <FieldRow label="Where it came from" field="source" {...row}>
           <SourceEditor source={todo.source} onSave={(to) => onEdit({ source: { to } })} />

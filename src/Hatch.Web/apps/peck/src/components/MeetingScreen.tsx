@@ -46,7 +46,7 @@ export function AskerChips({ people, asking, onAdd, onChoose }: { people: readon
   );
 }
 
-/** One captured line: when it was made, its title and what its marks set. */
+/** One captured line: when it was made, its title and what its marks set. A line counted as asked again says so, and sets nothing. */
 export function NoteLine({ note, title, reading, now }: { note: Note; title: string; reading?: ReturnType<typeof noteReading>; now: Date }) {
   return (
     <li className="peck-meeting-note">
@@ -55,6 +55,7 @@ export function NoteLine({ note, title, reading, now }: { note: Note; title: str
       </time>
       <div className="peck-meeting-note-body">
         <p className="peck-meeting-note-title">{title}</p>
+        {note.again && <p className="peck-meeting-note-again">asked again</p>}
         {reading && <CaptureChips read={reading} now={now} />}
       </div>
     </li>
@@ -233,6 +234,8 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
 
   const chosen = asker(meeting);
   const lineFor = (note: Note) => {
+    // An `again` note made no todo: its id is its comment's, so there is nothing to look up.
+    if (note.again) return <NoteLine key={note.id} note={note} title={note.title} now={now} />;
     const todo = found ? resolveTodo(found, note.id) : undefined;
     return <NoteLine key={note.id} note={note} title={todo?.title ?? note.title} reading={todo ? noteReading(todo, todays.has(todo.key)) : undefined} now={now} />;
   };
