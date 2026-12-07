@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Note } from '../keep/meeting';
 import { noteReading } from '../lib/noteReading';
 import type { ShownTodo } from '../keep';
-import { AddPersonSheet, AskerChips, EndSheet, minutesWords, NoteLine, NOT_KEPT } from './MeetingScreen';
+import { AddPersonSheet, AskerChips, minutesWords, NoteLine } from './MeetingScreen';
 
 const at = new Date(2026, 11, 6, 9, 5).getTime();
 
@@ -99,21 +99,5 @@ describe('<AddPersonSheet>', () => {
 
     expect(markup).not.toContain('Names this list has heard');
     expect(markup).toContain('A new name');
-  });
-});
-
-describe('<EndSheet>', () => {
-  it('asks, says the todos stay, and offers to keep going', () => {
-    const markup = renderToStaticMarkup(<EndSheet name="Fernhill weekly" failed={false} onEnd={() => {}} onClose={() => {}} />);
-
-    expect(markup).toContain('End this meeting?');
-    expect(markup).toContain('Fernhill weekly ends. Its todos stay in the inbox.');
-    expect(markup).toContain('End meeting');
-    expect(markup).toContain('Keep going');
-    expect(markup).not.toContain('role="alert"');
-  });
-
-  it('says so where the meeting could not be ended', () => {
-    expect(renderToStaticMarkup(<EndSheet name="W" failed onEnd={() => {}} onClose={() => {}} />)).toContain(NOT_KEPT);
   });
 });

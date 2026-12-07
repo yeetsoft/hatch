@@ -217,8 +217,24 @@ meeting running. The list shows a banner naming the meeting, and **Back to it**
 returns to it. Closing Peck and opening it again opens the meeting: `/peck/`
 goes to a running meeting, not to a list, and the back arrow is the way out.
 
-**End it.** **End meeting** asks first. After that the meeting is gone, its
-todos stay in the inbox, and the banner goes. There is no review of them yet.
+**End it.** **End meeting** opens a review at `/peck/lists/{key}/meeting/review`.
+Its head names the meeting, how long it ran, how many todos it made and how many
+asks it counted again. Each todo the meeting made is a row with its title and
+chips, and three choices:
+
+- **Keep** leaves the todo where the capture put it: the inbox, or today where
+  `!` placed it there.
+- **Drop** closes it as dropped, the way Drop does anywhere else.
+- **Give** offers the list's people and sets who does it, the same as `>name`.
+
+A row you do not touch is kept, so the review is quick to walk past. Below the
+todos, **Asked again** lists the asks counted again, each with the todo it was
+counted against. They have no choices. **Done** writes every choice, ends the
+meeting, clears it from the phone and goes to the list. Nothing is written
+before Done: the back arrow returns to the meeting, still running. Each choice
+is queued with the time it was made, so a review done with no signal lands on
+the right day once it is sent. If a write fails, the meeting stays running and
+Done can be pressed again.
 
 A meeting lives on the phone, in the same database as the copy of your lists,
 so all of this works with no signal. Its todos are queued and sent like any

@@ -1593,6 +1593,34 @@ describe('the meeting kept on the phone', () => {
     expect(todo.comments.at(-1)).toMatchObject({ kind: 'repeat', body: 'Asked again by Dana in Weekly.' });
   });
 
+  it('queues a review’s drop and give against a todo not yet sent, by the id of its make, stamped when each was written', async () => {
+    const { keep, clock } = await aPhone();
+    await keep.startMeeting('AAA', 'Weekly');
+    const dropped = await keep.makeInMeeting({ title: 'Order seed' });
+    const given = await keep.makeInMeeting({ title: 'Call Omar' });
+    const wrote = clock.at;
+
+    // A review done a day later, with no signal: each change carries the moment it was written, so it lands on its own day.
+    clock.at += 24 * 60 * 60 * 1000;
+    await keep.change({ kind: 'state', todo: dropped.id, state: 'dropped' });
+    await keep.change({ kind: 'assign', todo: given.id, assignee: { kind: 'person', id: 'p2' } });
+
+    const waiting = await keep.readChanges();
+    expect(waiting.map((one) => one.kind)).toEqual(['make', 'make', 'state', 'assign']);
+    expect(waiting[2]).toMatchObject({ kind: 'state', todo: dropped.id, state: 'dropped', madeAt: clock.at });
+    expect(waiting[3]).toMatchObject({ kind: 'assign', todo: given.id, assignee: { kind: 'person', id: 'p2' }, madeAt: clock.at });
+    expect(waiting[0]).toMatchObject({ madeAt: wrote });
+
+    // A drop queued stays at its time, however long it waits to be sent.
+    const at = waiting[2].madeAt;
+    clock.at += 24 * 60 * 60 * 1000;
+    expect((await keep.readChanges())[2].madeAt).toBe(at);
+
+    const todos = (await keep.shownList('AAA'))!.full;
+    expect(todos.closed.find((todo) => todo.key === dropped.id)).toMatchObject({ state: 'dropped' });
+    expect(todos.open.find((todo) => todo.key === given.id)?.assignee).toMatchObject({ kind: 'person', id: 'p2' });
+  });
+
   it('counts nothing where no meeting runs, or the todo is not held', async () => {
     const { keep } = await aPhone();
     await expect(keep.countInMeeting({ todo: 'AAA-1', title: 'x', repeat: {} })).rejects.toThrow();

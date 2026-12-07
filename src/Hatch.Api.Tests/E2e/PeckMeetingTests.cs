@@ -13,8 +13,8 @@ namespace Hatch.Api.Tests.E2e;
 /// line alone; each line is kept in "Your notes" with its time, and the todo it
 /// made says it came from the meeting. The back arrow leaves the meeting
 /// running, the list shows a banner back to it, and opening Peck again returns
-/// to it. End meeting confirms, and after it the meeting and its banner are
-/// gone and its todos stay in the inbox.
+/// to it. End meeting opens the review (<see cref="PeckMeetingReviewTests"/>), and
+/// Done there ends the meeting: it and its banner are gone and its todos stay in the inbox.
 ///
 /// <para>Run at 390px on <see cref="DeviceProfile.IPhone14ProChromium"/>, as
 /// <see cref="PeckCaptureTests"/> is, with signal and without: offline the
@@ -264,16 +264,17 @@ public class PeckMeetingTests(ITestOutputHelper output)
             await deadline.BoundAsync("reading where it came from", () => Assertions.Expect(page.Locator("main")).ToContainTextAsync("From Fernhill weekly"));
             await Shot("10-todo-page");
 
-            // End meeting asks first; after it the meeting and its banner are gone, and its todos stay: four in the inbox with the seeded one, and the one given "!" in today.
+            // End meeting opens the review; Back returns to the meeting, still running; Done, with every row kept, ends it: the meeting and its banner are gone, and its todos stay: four in the inbox with the seeded one, and the one given "!" in today.
             await deadline.BoundAsync("opening the meeting", () => page.GotoAsync($"{baseUrl}/peck/lists/{ListKey}/meeting"));
             await harness.WaitForVisibleAsync(deadline, ".peck-meeting-name");
-            await Click("asking to end", "button:text-is(\"End meeting\")");
-            await Shot("11-end-sheet");
-            await Click("keeping going", "dialog button:text-is(\"Keep going\")");
-            await deadline.BoundAsync("waiting for the sheet to close", () => Assertions.Expect(page.Locator("dialog[open]")).ToHaveCountAsync(0));
+            await Click("opening the review", "button:text-is(\"End meeting\")");
+            await harness.WaitForVisibleAsync(deadline, ".peck-review-row");
+            await Shot("11-review");
+            await Click("going back to the meeting", "button[aria-label=\"Back to the meeting\"]");
+            await harness.WaitForVisibleAsync(deadline, ".peck-meeting-people");
             Assert.Equal(5, (await Read()).GetProperty("notes").GetArrayLength());
-            await Click("asking to end again", "button:text-is(\"End meeting\")");
-            await Click("ending", "dialog button:text-is(\"End meeting\")");
+            await Click("opening the review again", "button:text-is(\"End meeting\")");
+            await Click("pressing Done", "button.peck-review-done");
             await harness.WaitForVisibleAsync(deadline, Today);
             await deadline.BoundAsync("waiting for the banner to go", () => Assertions.Expect(page.Locator(".peck-meeting-banner")).ToHaveCountAsync(0));
             await deadline.BoundAsync("reading the inbox", () => Assertions.Expect(page.Locator(".peck-inbox-banner-count")).ToHaveTextAsync("5"));
