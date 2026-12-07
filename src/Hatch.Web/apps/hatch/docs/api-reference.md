@@ -349,7 +349,7 @@ that todo answers the key `403` with one sentence, which says the act is a perso
 
 The act in front of it changes with the route: handing a todo on, placing it in the rank, sending it to the inbox, changing it
 (its title, notes, due date, who asked, where it came from, and every other field), deleting it, attaching a file to it, making it wait
-on a ticket or stopping the wait, moving it, claiming it, and setting who has it. Every other route that writes and names the issue in its path
+on a ticket or stopping the wait, moving it, claiming it, setting who has it, and saying a draft was sent. Every other route that writes and names the issue in its path
 is refused in the same shape, whatever it is for: a route added later is held without anyone listing it. A refused request writes nothing: no
 field, no event, and the todo's updated time stays. A queue of changes answers each such kind `refused` in the same words. Keeping time and
 splitting a todo keep the sentences they already had.
@@ -374,9 +374,10 @@ A todo answers these issue routes, for a member of its list and nobody else:
 | GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` and `leftOutOfReport` (each false until set) |
 | PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket` and `leftOutOfReport`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`, and one to [`leftOutOfReport`](#left-out-of-the-clients-report) writes `left_out_of_report_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
+| PUT | `/issues/{key}/comments/{id}/sent` | A person on the todo's list says a [draft](#drafts) on it was sent. See [Drafts](#drafts) |
 | GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note, a [`repeat` ask](#repeat-asks), or a key's [`draft`](#drafts). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
 | GET | `/issues/{key}/time` | The [time kept](#time-on-a-todo) on it: `countedSeconds` in all, `people` and `stretches`. A board issue is a `404` |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `drafted` (see [drafts](#drafts)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `drafted` and `draft_sent` (see [drafts](#drafts)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
 | PUT | `/issues/{key}/assignee` | A member of the list, the caller's own agent in the list, or nobody. `400` with a sentence for any other person and for any other key, and a different sentence for another member's agent. A todo moved to the agent keeps its place and is not sent to the inbox. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event. A key is refused `403` for a todo it holds, in a sentence, and for a board issue with `key_not_accepted` |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue. A key is refused `403` with a sentence for a todo it holds |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -393,7 +394,7 @@ A person's phone sends every change it is holding in one request, and Hatch answ
 
 `id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
 with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
-position, `change 3 has no id of its own`). `kind` is one of the thirteen below.
+position, `change 3 has no id of its own`). `kind` is one of the fourteen below.
 
 A change about a todo may also carry `happenedAt`, a time written the way it reads back
 (`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
@@ -401,7 +402,7 @@ form. It is when the change happened, as against when it arrived: every event, c
 change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
 first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
 one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `handoff`, `state`,
-`place`, `wait` and `unwait` clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those eight that
+`place`, `wait`, `unwait` and `sent` clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those nine that
 names a board issue instead is refused `there is no such todo`, the same as one that names a todo that is not
 there; left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
 
@@ -416,6 +417,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `handoff` | `todo`, `to` (`{ "kind": "person", "id" }`, or `"kind": "key"` with the id of the caller's own agent in the list), `note`, optionally `was` (who had it: `{ "kind", "id" }`, or `null` for nobody) | `POST /todos/{key}/handoff` |
 | `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
 | `unwait` | `todo`, `ticket`. No `was`, for the same reason | `DELETE /todos/{key}/waits/{ticketKey}` |
+| `sent` | `todo`, `comment`: the id of the [draft](#drafts), a whole number. No `was`: two people who both say a draft was sent say the same thing, so it is written once and never clashes | `PUT /issues/{key}/comments/{id}/sent` |
 | `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
 | `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
@@ -662,6 +664,7 @@ A key posts what it wrote as a comment of kind `draft`, through `POST /issues/{k
 - **Posting it hands the todo back.** In the same save, who has the todo becomes the person the key belongs to, the todo goes to the top of their inbox (`inboxAt` is now), and `given` names the key, the time and the draft. The key belongs to no one now, or its person is gone: `400`, and nothing is written.
 - **The trail.** One `drafted` event, in place of `commented`, with an `assignee_changed` and an `inbox_changed` event, all at one time. A draft sent to a todo that was done or dropped meanwhile is kept and the todo goes back to the person, but it stays closed and out of the inbox, with no `inbox_changed`: a key never reopens a todo.
 - **After it.** The key no longer has the todo, so its next read of it is `404`. The post answers with the comment, of kind `draft` and author kind `key`. Every read of comments carries `kind`, the one the phone copies included.
+- **Saying it was sent.** A person on the todo's list marks a draft with `PUT /issues/{key}/comments/{id}/sent`, or with a `sent` change in a [queue](#a-queue-of-changes). It records only that the person said so: the comment gains `sentAt` and `sentBy`, and the trail one `draft_sent` event (payload `{ commentId }`). Nothing is sent, and the todo stays as it was - open if it was open. Every read of a comment carries `sentAt` and `sentBy`, both null until somebody says it. Said again, or by another person, it is written once: the draft is answered as it stands, with no second event and the first person's name kept. Only a draft takes it - any other comment, or one on another todo, is `400` (`only a draft can be marked sent`) - and only a person: a key is refused `403` in a sentence for a todo it holds (see [what a key may not do](#what-a-key-may-not-do-to-a-todo)), and finds nothing for one it does not. A person outside the list finds no such todo.
 - **What it does not do.** A plain comment from a key hands nothing back, so a key may leave notes as it works and post one draft at the end. A draft sends nothing to a Slack room, wakes no runner and mails nothing.
 
 ### Needs a ticket

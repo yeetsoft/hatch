@@ -64,6 +64,7 @@ const WORDS: Record<What, string> = {
   stopped: 'Stopped waiting',
   timed: 'Timed',
   handedOff: 'Handed off',
+  sent: 'Draft sent',
 };
 
 /** What was done, as the mark says it, with nothing to follow it but the time. */

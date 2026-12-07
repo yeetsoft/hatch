@@ -1,4 +1,5 @@
 import type { ListMember, TodoComment, TodoFull } from '../keep/types';
+import { formatDate } from './formatDate';
 
 /**
  * An agent's draft: words for the person to read and send themselves. Peck
@@ -35,8 +36,17 @@ export function agentWords(owner: string | null, ownerName: string | undefined):
   return owner === ownerName ? 'your agent' : `${owner}’s agent`;
 }
 
-/** The card's label: "Draft from your agent · not sent". */
-export const draftLabel = (owner: string | null, ownerName: string | undefined): string => `Draft from ${agentWords(owner, ownerName)} · not sent`;
+/**
+ * The card's label: "Draft from your agent · not sent", or, once a person has said it was sent,
+ * "Draft from your agent · sent 7 Dec 2026" - with "by Theo" where it was somebody else who said so.
+ * Hatch sends nothing, so "sent" is only what a person said they did.
+ */
+export function draftLabel(owner: string | null, ownerName: string | undefined, sentAt?: string | null, sentBy?: string | null, zone?: string): string {
+  const from = `Draft from ${agentWords(owner, ownerName)}`;
+  if (!sentAt) return `${from} · not sent`;
+  const by = sentBy && sentBy.trim() && sentBy !== ownerName ? ` by ${sentBy}` : '';
+  return `${from} · sent ${formatDate(sentAt, zone)}${by}`;
+}
 
 /** The draft a todo came back with, and when (ms since the epoch); null where it did not come back with one. */
 export function returnedDraft(todo: Pick<TodoFull, 'given' | 'comments'>): { comment: TodoComment; since: number } | null {

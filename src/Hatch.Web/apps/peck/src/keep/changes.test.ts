@@ -652,6 +652,77 @@ describe('a hand-off', () => {
   });
 });
 
+describe('saying a draft was sent', () => {
+  const draft = { id: 4, author: 'mary-agent', body: 'Hi Dana', kind: 'draft', createdAt: '2026-12-05T09:00:00+00:00' };
+
+  /** An agent's draft is on the first todo of list AAA, as Hatch last said. */
+  async function aDraftOnTheFirst() {
+    const phone = await setup();
+    const aaa = phone.hatch.state.fulls.get('AAA')!;
+    phone.hatch.state.fulls.set('AAA', {
+      ...aaa,
+      mark: 'a2',
+      open: aaa.open.map((one, index) => (index === 0 ? { ...one, comments: [...one.comments, draft] } : one)),
+    });
+    await phone.keep.refresh();
+    phone.hatch.calls.length = 0;
+    return phone;
+  }
+
+  const sent = { kind: 'sent', todo: 'AAA-1', comment: 4 } as const;
+  const theDraft = async (keep: Keep) => (await shown(keep, 'AAA-1')).comments.find((one) => one.id === 4)!;
+
+  it('says sent at once, and queues nothing while it can be undone', async () => {
+    const { keep, hatch } = await aDraftOnTheFirst();
+
+    await keep.sent.hold(sent);
+
+    expect(await theDraft(keep)).toMatchObject({ sentAt: new Date(AT).toISOString() });
+    expect((await shown(keep, 'AAA-1')).state).toBe('open');
+    expect(await keep.readChanges()).toEqual([]);
+    expect(hatch.calls).toEqual([]);
+  });
+
+  it('is taken back by Undo, and nothing is queued, now or when the five seconds would have gone', async () => {
+    const { keep, timers } = await aDraftOnTheFirst();
+    await keep.sent.hold(sent);
+
+    expect(keep.sent.undo()).toBe(true);
+    timers.fire();
+
+    expect(await theDraft(keep)).not.toHaveProperty('sentAt');
+    expect(await keep.readChanges()).toEqual([]);
+  });
+
+  it('is queued when the five seconds are up, and says sent once', async () => {
+    const { keep, timers } = await aDraftOnTheFirst();
+    await keep.sent.hold(sent);
+
+    timers.fire();
+    await vi.waitFor(async () => expect(await keep.readChanges()).toHaveLength(1));
+
+    expect((await keep.readChanges())[0]).toMatchObject({ kind: 'sent', todo: 'AAA-1', comment: 4, list: 'AAA' });
+    expect(keep.sent.current()).toBeNull();
+    expect(await theDraft(keep)).toMatchObject({ sentAt: new Date(AT).toISOString() });
+    expect(await keep.waitingOn('AAA-1')).toEqual({ count: 1, latest: { what: 'sent', at: AT } });
+  });
+
+  it('is queued by leaving', async () => {
+    const { keep } = await aDraftOnTheFirst();
+    await keep.sent.hold(sent);
+
+    expect((await keep.leaving()).waiting).toBe(1);
+    expect(keep.sent.current()).toBeNull();
+  });
+
+  it('is refused for a todo the phone does not hold', async () => {
+    const { keep } = await aDraftOnTheFirst();
+
+    await expect(keep.sent.hold({ ...sent, todo: 'AAA-404' })).rejects.toThrow('The phone holds no todo AAA-404.');
+    expect(keep.sent.current()).toBeNull();
+  });
+});
+
 describe('a split make', () => {
   const split = (splitFromKey: string): Extract<QueuedChange, { kind: 'make' }> => ({ seq: 2, id: 'm2', madeAt: 1, list: 'AAA', kind: 'make', fields: { title: 'Second', splitFromKey } });
 

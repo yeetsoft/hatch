@@ -116,4 +116,8 @@ describe('trailWords, a draft', () => {
   it('says who wrote it', () => {
     expect(trailWords(event({ actor: 'mary-agent', kind: 'drafted' }), ZONE)).toBe('mary-agent wrote a draft · 09:00');
   });
+
+  it('says who said it was sent, and when', () => {
+    expect(trailWords(event({ actor: 'Mary', kind: 'draft_sent', payload: { commentId: 4 } }), ZONE)).toBe('Mary said the draft was sent · 09:00');
+  });
 });

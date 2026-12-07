@@ -53,7 +53,7 @@ const PAIRS: [string, string][] = [
   ['--accent-text', '--background'],
   ['--accent-text', '--card'],
   ['--accent-text', '--accent-wash'],
-  // The words of an agent's draft, on its card.
+  // The words of an agent's draft, on its card, and the ink of its "I sent it" button, which has no fill of its own.
   ['--ink', '--accent-wash'],
 ];
 

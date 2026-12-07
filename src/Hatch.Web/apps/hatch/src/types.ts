@@ -1548,6 +1548,7 @@ export type IssueEventKind =
   | 'asked_by_changed'
   | 'repeat_asked'
   | 'drafted'
+  | 'draft_sent'
   | 'source_changed'
   | 'needs_ticket_changed'
   | 'left_out_of_report_changed'

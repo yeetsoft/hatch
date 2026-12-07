@@ -945,15 +945,28 @@ from your agent · not sent**. To another person on the list the label names
 whose agent it is, as in **Draft from Mary's agent · not sent**. The text is shown
 as markdown, sanitized as a comment's is.
 
-**Copy** is the card's one button. It puts the draft on the clipboard as the agent
-wrote it, markdown and all, and says **Copied** for a moment. Where the browser
-will not let Peck use the clipboard, the card selects the text and says to copy it
-by hand.
+**Copy** puts the draft on the clipboard as the agent wrote it, markdown and all,
+and says **Copied** for a moment. Where the browser will not let Peck use the
+clipboard, the card selects the text and says to copy it by hand.
 
-The draft is part of what the phone keeps, so the card and **Copy** work with no
-signal. **Copy** is at least 44 pixels tall, works by keyboard, and a screen
-reader calls it **Copy draft**. The card holds at 390 pixels wide, in light and in
-dark, and in Focus's three looks; long lines wrap.
+**I sent it** is the card's other button. After you have sent the draft where it
+needed to go, press it: the label changes from **not sent** to **sent** with the
+day, as in **Draft from your agent · sent 7 Dec 2026**, and the button goes. **Copy**
+stays. It records only that you said so: Peck sends nothing, and neither does
+Hatch. The todo stays open, so you tick it when the ask is finished. Peck offers
+**Undo** for five seconds, and until they run out nothing is queued, so **Undo**
+sends nothing. The todo's trail gains a line, `Mary said the draft was sent`,
+with the time. Where somebody else on the list said it, the label names them
+(**sent 7 Dec 2026 by Theo**). Two people who both say it was sent say the same
+thing, so it is written once. Only a person on the list can say it; an agent is
+refused. You cannot change a draft in Peck: copy it and change it where you send it.
+
+The draft is part of what the phone keeps, so the card, **Copy** and **I sent it**
+work with no signal; the mark waits in [the queue of changes](#what-peck-keeps-of-your-changes)
+until Hatch can be told. Both buttons are at least 44 pixels tall, work by keyboard,
+and a screen reader calls them **Copy draft** and **I sent it (this draft)**. The
+card holds at 390 pixels wide, in light and in dark, and in Focus's three looks;
+long lines wrap.
 
 ### Hatch it
 
@@ -1032,7 +1045,7 @@ minute counted on the todo, by anyone. At the right of the card is **Pause**.
 Pressing it stops the clock and the button reads **Resume**; **Resume** starts
 it again, and the time of the pause is left out of the sitting. Under **Progress** it lists the todo's
 comments, oldest first, each with its time, and its day when that is not today.
-An agent's draft is [the card with **Copy**](#a-draft-from-your-agent), under its
+An agent's draft is [the card with **Copy** and **I sent it**](#a-draft-from-your-agent), under its
 time.
 
 **What moved?** and **Log** add a note. A note is a comment on the todo, the same

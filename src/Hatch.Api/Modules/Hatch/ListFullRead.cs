@@ -185,7 +185,7 @@ public static class ListFullRead
                 tickets,
                 ownComments.Select(c => new CommentDto(
                     c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
-                    c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind)).ToList(),
+                    c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy)).ToList(),
                 ownEvents.Select(e => new IssueEventDto(
                     e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
                     e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList(),

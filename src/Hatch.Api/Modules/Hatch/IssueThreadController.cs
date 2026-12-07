@@ -36,12 +36,12 @@ public class IssueThreadController(
             // Oldest first: a comment thread is read downwards.
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
-            .Select(c => new { c.Id, c.Author, c.Body, c.Kind, c.AnswersId, c.Options, c.Level, c.CreatedAt, c.DeliveredAt, c.DeliveredTo, c.AuthorKind })
+            .Select(c => new { c.Id, c.Author, c.Body, c.Kind, c.AnswersId, c.Options, c.Level, c.CreatedAt, c.DeliveredAt, c.DeliveredTo, c.AuthorKind, c.SentAt, c.SentBy })
             .ToListAsync(ct);
 
         return comments
             .Select(c => new CommentDto(c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
-                c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind))
+                c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy))
             .ToList();
     }
 
@@ -296,6 +296,59 @@ public class IssueThreadController(
             comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
             Questions.ReadOptions(comment.Options), comment.CreatedAt,
             AuthorKind: comment.AuthorKind);
+    }
+
+    /// <summary>
+    /// A person says an agent's draft on a todo was sent: the draft takes the day and who said it, and the todo's trail takes one
+    /// <c>draft_sent</c> event, in one save. Nothing is sent, and the todo stays as it was - open if it was open.
+    /// </summary>
+    /// <remarks>
+    /// Saying it twice, or two people saying it, writes once: the draft is answered as it stands, with no second event and no change to
+    /// who said it first. That is why the queue's <c>sent</c> change never clashes. A key is refused by <see cref="TodoKeyRefusalFilter"/>
+    /// when it holds the todo, and here by the person check for one it does not.
+    /// </remarks>
+    [HttpPut("comments/{commentId:long}/sent")]
+    [TodoAct(TodoKeyRefusals.Sent)]
+    [RequirePeck]
+    [TakesLists]
+    public async Task<ActionResult<CommentDto>> PutCommentSent(string key, long commentId, CancellationToken ct)
+    {
+        // Only a test harness builds this controller without a directory; the host always has one.
+        if (actors is null) throw new InvalidOperationException("saying a draft was sent needs the actor directory");
+
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+        var todo = await db.Issues.WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Person } me)
+            return BadRequest("saying a draft was sent is a person's - an agent posts the draft, the person sends it");
+        if (!await db.ProjectMembers.AnyAsync(m => m.ProjectId == todo.ProjectId && m.PersonId == me.Id, ct))
+            return BadRequest("saying a draft was sent is for someone on the todo's list - you are not on it");
+
+        var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == commentId && c.IssueId == todo.Id, ct);
+        if (comment is null || comment.Kind != EfHatchComment.Draft) return BadRequest("only a draft can be marked sent");
+
+        // Said already, by this person or another: the draft stands as it is, and nothing more is written.
+        if (comment.SentAt is null)
+        {
+            var actor = await caller.ActorNameAsync(ct);
+            var now = time.GetUtcNow();
+            comment.SentAt = now;
+            comment.SentBy = actor;
+            todo.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor,
+                Kind = EfHatchIssueEvent.DraftSent,
+                Payload = JsonSerializer.Serialize(new { commentId = comment.Id }),
+                At = now,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return new CommentDto(
+            comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
+            Questions.ReadOptions(comment.Options), comment.CreatedAt,
+            AuthorKind: comment.AuthorKind, SentAt: comment.SentAt, SentBy: comment.SentBy);
     }
 
     /// <summary>

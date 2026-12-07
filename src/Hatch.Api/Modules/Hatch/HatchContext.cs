@@ -105,7 +105,7 @@ public class HatchContext : DbContext, IModuleContext
     /// newly made issue's <see cref="EfHatchIssue.CreatedAt"/> become it outright, so a later change in the same request
     /// clamps against the time it was made rather than the moment it arrived; and an issue whose
     /// <see cref="EfHatchIssue.ClosedAt"/> just became non-null takes it as that too - one already closed keeps its own,
-    /// the same as <see cref="Columns.ClosedAt"/>. Everything else - <c>UpdatedAt</c>, <c>InboxAt</c>, every other payload -
+    /// the same as <see cref="Columns.ClosedAt"/>; and a draft whose <see cref="EfHatchComment.SentAt"/> was just set takes it too. Everything else - <c>UpdatedAt</c>, <c>InboxAt</c>, every other payload -
     /// is the server's, unchanged.
     /// </summary>
     private void ApplyHappenedAt()
@@ -125,6 +125,11 @@ public class HatchContext : DbContext, IModuleContext
                     break;
                 case EfHatchIssue addedIssue when entry.State == EntityState.Added:
                     addedIssue.CreatedAt = happenedAt;
+                    break;
+                case EfHatchComment sentComment when entry.State == EntityState.Modified
+                    && sentComment.SentAt is not null
+                    && entry.OriginalValues.GetValue<DateTimeOffset?>(nameof(EfHatchComment.SentAt)) is null:
+                    sentComment.SentAt = happenedAt;
                     break;
                 case EfHatchIssue modifiedIssue when entry.State == EntityState.Modified
                     && modifiedIssue.ClosedAt is not null

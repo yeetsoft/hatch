@@ -170,7 +170,8 @@ public class PeckDraftTests(ITestOutputHelper output)
             await WaitForTextContentAsync(harness, deadline, ".peck-draft-label", Label);
             Assert.Equal("fence", await page.Locator(".peck-draft-text strong").InnerTextAsync());
             Assert.Equal(0, await page.Locator(".peck-draft script, .peck-draft [onerror]").CountAsync());
-            Assert.Equal(1, await page.Locator(".peck-draft button").CountAsync());
+            // Copy, and "I sent it" (HA-3083): the second is the one that goes once the draft is marked.
+            Assert.Equal(2, await page.Locator(".peck-draft button").CountAsync());
             Assert.Equal(0, await page.Locator(".peck-draft a[href^=\"mailto:\"]").CountAsync());
             Assert.Equal(1, await page.GetByRole(AriaRole.Button, new() { Name = "Copy draft" }).CountAsync());
             await AssertCardFitsAsync(harness, deadline, "page light");

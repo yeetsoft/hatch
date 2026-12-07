@@ -74,6 +74,8 @@ type Plain =
   | { kind: 'wait'; todo: string; ticket: string; shown?: { title: string; column: string } }
   /** Stops a todo waiting on a ticket. */
   | { kind: 'unwait'; todo: string; ticket: string }
+  /** Says a draft on a todo was sent, by a person: `comment` is the draft's id. It sends nothing and leaves the todo open. */
+  | { kind: 'sent'; todo: string; comment: number }
   /**
    * A stretch of time spent on a todo, as it ended. `startedAt` is an ISO time, `ranSeconds` whole. Nothing sets
    * `countedSeconds`: Hatch counts what it is told, and the phone's own count is a stand-in until it answers.
@@ -186,7 +188,7 @@ export function renamed(change: QueuedChange, from: string, to: string): QueuedC
 }
 
 /** What the latest change to a todo did, for the mark beside it. */
-export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'waited' | 'stopped' | 'handedOff' | 'timed';
+export type What = 'added' | 'renamed' | 'edited' | 'done' | 'dropped' | 'reopened' | 'moved' | 'commented' | 'filed' | 'assigned' | 'waited' | 'stopped' | 'handedOff' | 'timed' | 'sent';
 
 /** What waits on this phone for one todo. */
 export type Waiting = { count: number; latest: { what: What; at: number } | null };
@@ -222,6 +224,8 @@ export function whatOf(change: OfATodo): What {
       return 'stopped';
     case 'time':
       return 'timed';
+    case 'sent':
+      return 'sent';
     case 'handoff':
       return 'handedOff';
   }

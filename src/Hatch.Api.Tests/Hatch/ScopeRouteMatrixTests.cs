@@ -389,6 +389,7 @@ public class ScopeRouteMatrixTests
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
         ("IssueThreadController.AddComment", Lookup(t => Post($"/api/issues/{t.Key}/comments", new { body = "a comment" }))),
         ("IssueThreadController.GetEvents", Lookup(t => Get($"/api/issues/{t.Key}/events"))),
+        ("IssueThreadController.PutCommentSent", Lookup(t => Put($"/api/issues/{t.Key}/comments/1/sent", new { }))),
         // Time is kept against a todo, and this matrix's issue is a board issue: it is a 404 for every caller, the visible one too, so it has no twin
         // to differ from. What it shows is that a board issue of a hidden project answers as one nothing has. The list matrix proves the route reaches a todo.
         ("IssueTimeController.GetTime", Lookup(t => Get($"/api/issues/{t.Key}/time")) with { NoTwin = true }),

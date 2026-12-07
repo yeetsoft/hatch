@@ -52,6 +52,7 @@ public class TodoKeyRefusalTests
         ["IssueAttachmentsController.PostIssueAttachment"] = TodoKeyRefusals.Attach,
         ["TodoWaitsController.PutWait"] = TodoKeyRefusals.Wait,
         ["TodoWaitsController.DeleteWait"] = TodoKeyRefusals.Wait,
+        ["IssueThreadController.PutCommentSent"] = TodoKeyRefusals.Sent,
         ["IssueClaimController.TakeClaim"] = TodoKeyRefusals.Claim,
         ["IssueClaimController.Heartbeat"] = TodoKeyRefusals.Claim,
         ["IssueClaimController.ReleaseClaim"] = TodoKeyRefusals.Claim,
@@ -132,6 +133,7 @@ public class TodoKeyRefusalTests
         ["file"] = TodoKeyRefusals.For(TodoKeyRefusals.File),
         ["wait"] = TodoKeyRefusals.For(TodoKeyRefusals.Wait),
         ["unwait"] = TodoKeyRefusals.For(TodoKeyRefusals.Wait),
+        ["sent"] = TodoKeyRefusals.For(TodoKeyRefusals.Sent),
 
         // Time, a split and the assignee write on a board issue keep their own sentences.
         ["time"] = TimeTodoChange.NotAPerson,
