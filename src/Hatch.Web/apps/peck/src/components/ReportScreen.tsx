@@ -13,11 +13,8 @@ import { useReport, type ReportState } from '../lib/useReport';
 import { goBack, replace, useSearch } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { ClientReport } from './ClientReport';
-<<<<<<< HEAD
-import { DownloadPdf } from './DownloadPdf';
-=======
 import { CopyAsText } from './CopyAsText';
->>>>>>> refs/remotes/origin/main
+import { DownloadPdf } from './DownloadPdf';
 import { noticeFor } from './ListScreen';
 import { PeckMark } from './PeckMark';
 import { ReportBody } from './ReportBody';
@@ -155,11 +152,8 @@ function ClientVersion({
   return (
     <div className="peck-client-layout">
       <SendPanel leftOut={report.leftOut} offered={answer.offered} seconds={report.time.countedSeconds} hoursOn={hoursOn} onHours={onHours}>
-<<<<<<< HEAD
-        <DownloadPdf listKey={listKey} period={period} hoursOn={hoursOn} offered={answer.offered} />
-=======
         <CopyAsText text={clientText({ listName, title: periodWords(period, now), answer })} />
->>>>>>> refs/remotes/origin/main
+        <DownloadPdf listKey={listKey} period={period} hoursOn={hoursOn} offered={answer.offered} />
       </SendPanel>
       <ClientReport answer={answer} listKey={listKey} />
     </div>
