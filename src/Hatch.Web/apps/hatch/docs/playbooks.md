@@ -51,9 +51,18 @@ it, and the issue takes the next matching row instead. Hatch does not let a
 playbook skip columns, so a row that tries to is dead weight rather than a
 shortcut.
 
-The Playbooks page marks such a row with a red badge carrying the column a
+An ambition has rows of its own. Its pass, and the rows that answer its
+questions and work out its changes, run from the implementation column to that
+same column. Such a row carries no badge when its types name ambitions or are
+left empty. A row that answers questions or works out changes runs nowhere
+else, so it is marked on any other move, and when its types leave ambitions
+out.
+
+The Playbooks page marks a row that never runs with a red badge carrying the column a
 dispatch actually goes to — or saying that nothing is dispatched from the
-row's from column, when that is the case. The badge appears on board rows, on
+row's from column, when that is the case. On a row that answers questions or
+works out changes, the badge names the one move it runs on instead. The badge
+appears on board rows, on
 a repo-sourced project's file rows merged into the table under its project
 filter, and on the rows in each "Files on the trunk" card.
 
@@ -63,7 +72,10 @@ nobody touched, and after a save it appears on the next read of the page, not
 inside the edit dialog.
 
 To fix a marked row, re-aim it at the column the badge names, or delete it.
-For a file row, either one is a commit to the file on the trunk.
+For a file row, either one is a commit to the file on the trunk. A row that
+answers questions or works out changes cannot be re-aimed, because a save lets
+only the review column name itself. Untick it on a row that moves between two
+columns, or delete the row.
 
 ## Model and effort
 

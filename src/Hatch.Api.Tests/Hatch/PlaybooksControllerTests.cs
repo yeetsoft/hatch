@@ -1381,6 +1381,25 @@ public class PlaybooksControllerTests
         Assert.Null(mended.UnreachableReason);
     }
 
+    [Fact]
+    public async Task AnAmbitionsRows_ReadBackWithNoSentence_AndTheSameRowsWithoutAmbitionsCarryOne()
+    {
+        var h = await NewAsync();
+        var board = await h.FiveColumnsAsync();
+        // Put on the context, as the seed migrations do: a save refuses a self-move outside review.
+        var pass = await h.SeedSelfRowAsync(board.InProgress, "ambition");
+        var answers = await h.SeedSelfRowAsync(board.InProgress, "ambition", answersQuestions: true);
+        var changes = await h.SeedSelfRowAsync(board.InProgress, "", worksOutChanges: true);
+        var epics = await h.SeedSelfRowAsync(board.InProgress, "epic");
+
+        Assert.Null((await h.ReadAsync(pass)).UnreachableReason);
+        Assert.Null((await h.ReadAsync(answers)).UnreachableReason);
+        Assert.Null((await h.ReadAsync(changes)).UnreachableReason);
+        Assert.Equal(
+            "a dispatch from \"in progress\" goes to \"review\", not \"in progress\"" + Never,
+            (await h.ReadAsync(epics)).UnreachableReason);
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
@@ -1437,6 +1456,28 @@ public class PlaybooksControllerTests
         public async Task<PlaybookDto> CreateRowAsync(int from, int to, bool isCheck = false) =>
             Created(await Playbooks.CreatePlaybook(
                 new PlaybookCreateRequest(from, to, [], "do it", "sonnet", "high", IsCheck: isCheck), default));
+
+        public async Task<int> SeedSelfRowAsync(
+            int column, string types, bool answersQuestions = false, bool worksOutChanges = false)
+        {
+            var row = new EfHatchPlaybook
+            {
+                FromStatusId = column,
+                ToStatusId = column,
+                Types = types,
+                Shape = EfHatchPlaybook.DefaultShape,
+                Prompt = "do it",
+                Model = "sonnet",
+                Effort = "high",
+                AnswersQuestions = answersQuestions,
+                WorksOutChanges = worksOutChanges,
+                CreatedAt = Now,
+                UpdatedAt = Now,
+            };
+            Db.Playbooks.Add(row);
+            await Db.SaveChangesAsync();
+            return row.Id;
+        }
 
         /// <summary>Moves a column through the context, the way an operator's reorder does: no playbook row is written.</summary>
         public async Task MoveColumnAsync(int statusId, int sortOrder)
