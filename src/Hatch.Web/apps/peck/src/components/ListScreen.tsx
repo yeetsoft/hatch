@@ -22,7 +22,7 @@ import { shapeList, type ListShape } from '../lib/listShape';
 import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
 import { LINE_ID, rankDrop } from '../lib/rankDrop';
-import { focusPath } from '../lib/route';
+import { focusPath, reportPath } from '../lib/route';
 import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
@@ -328,6 +328,25 @@ export function FocusButton({ shape, listKey, ownerName }: { shape: ListShape; l
   );
 }
 
+/** The way to the list's report, under the masthead's counts. */
+export function ReportLink({ listKey }: { listKey: string }) {
+  const href = reportPath(listKey);
+  return (
+    <a
+      className="peck-list-report"
+      href={href}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (!isPlainClick(event)) return;
+        event.preventDefault();
+        rememberScroll(window.scrollY);
+        go(href);
+      }}
+    >
+      Report
+    </a>
+  );
+}
+
 /**
  * `/peck/lists/{key}`: the egg mark, the list’s name as the switcher between
  * lists, the list’s people, "Today", how today stands, and every placed open
@@ -429,6 +448,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
           )}
           <h1>Today</h1>
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
+          {found && <ReportLink listKey={found.key} />}
         </div>
         {state.kind === 'found' && (
           <ListPeople

@@ -3721,3 +3721,374 @@ a.peck-ticket-card-key {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
+
+/* The report (HA-3091): the period in the masthead, five tiles, then the cards.
+   One column on a phone; from 64rem the table stands wide with who asked and
+   where it came from beside it. Every choice and button is a thumb tall. */
+.peck-list-report {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-block: -0.375rem -0.625rem;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 0.9375rem;
+}
+
+.peck-list-report:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-report-masthead {
+  display: block;
+}
+
+.peck-report-masthead-inner {
+  max-width: 70rem;
+  margin: 0 auto;
+}
+
+.peck-report-masthead-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: -0.5rem;
+}
+
+.peck-masthead.peck-report-masthead h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: clamp(2rem, 7vw, 3.5rem);
+}
+
+.peck-report-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.25rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+}
+
+.peck-report-choice,
+.peck-report-show,
+.peck-report-more {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.625rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+/* Filled and underlined, so the chosen one is not told by colour alone. */
+.peck-report-choice[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--masthead);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.peck-report-choice:focus-visible,
+.peck-report-show:focus-visible,
+.peck-report-more:focus-visible,
+.peck-report-pick input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-report-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.peck-report-pick label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-weight: 800;
+  font-size: 0.875rem;
+}
+
+.peck-report-pick input {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.625rem;
+  font: inherit;
+  font-weight: 400;
+}
+
+.peck-report-show,
+.peck-report-more {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.peck-report-refusal {
+  flex-basis: 100%;
+  margin: 0;
+  font-weight: 800;
+}
+
+.peck-report-page {
+  max-width: 72rem;
+}
+
+.peck-report-waiting,
+.peck-report-empty {
+  margin: 0 0 1rem;
+  font-weight: 800;
+}
+
+.peck-report-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-report-card {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--strong-rule);
+  border-radius: 1rem;
+}
+
+.peck-report-tile-title {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Each person's share of the time on a line of its own. */
+.peck-report-tile .peck-report-note {
+  white-space: pre-line;
+}
+
+.peck-report-tile-value {
+  margin: 0.25rem 0;
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.peck-report-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-report-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.peck-report-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.peck-report-heading {
+  margin: 0 0 0.75rem;
+  font-weight: 800;
+  font-size: 1.0625rem;
+}
+
+.peck-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.peck-report-table th,
+.peck-report-table td {
+  padding: 0.375rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+}
+
+.peck-report-table th:first-child {
+  text-align: left;
+}
+
+.peck-report-table tbody th {
+  font-weight: 400;
+}
+
+.peck-report-table thead th {
+  color: var(--muted);
+}
+
+.peck-report-table tfoot th,
+.peck-report-table tfoot td {
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+  font-weight: 800;
+}
+
+.peck-report-bars,
+.peck-report-figures,
+.peck-report-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-report-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  font-size: 0.875rem;
+}
+
+.peck-report-bar-label {
+  font-weight: 800;
+}
+
+.peck-report-bar {
+  height: 0.75rem;
+}
+
+.peck-report-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.peck-report-bar-words {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.peck-report-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.peck-report-figures li {
+  display: flex;
+  flex-direction: column;
+}
+
+.peck-report-figure {
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.peck-report-figure-words {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-report-figures + .peck-report-rows,
+.peck-report-figures ~ .peck-report-note {
+  margin-top: 0.75rem;
+}
+
+.peck-report-rows li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.peck-report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  text-decoration: none;
+}
+
+.peck-report-row-title {
+  flex: 1 1 10rem;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.peck-report-row-meta {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-report-more {
+  margin-top: 0.75rem;
+}
+
+@media (min-width: 64rem) {
+  /* The headline at the left and the period at the right, on one foot. */
+  .peck-report-masthead-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 1.5rem;
+  }
+
+  .peck-report-masthead-top {
+    grid-column: 1 / -1;
+  }
+
+  .peck-report-period {
+    margin-bottom: 0.75rem;
+  }
+
+  .peck-report-tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .peck-report-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .peck-report-days {
+    grid-column: span 4;
+  }
+
+  .peck-report-side {
+    grid-column: span 2;
+  }
+
+  .peck-report-engineering,
+  .peck-report-oldest {
+    grid-column: span 3;
+    align-self: stretch;
+  }
+
+  .peck-report-times {
+    grid-column: 1 / -1;
+  }
+}

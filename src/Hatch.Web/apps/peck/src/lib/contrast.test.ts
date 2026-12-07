@@ -55,6 +55,8 @@ const PAIRS: [string, string][] = [
   ['--accent-text', '--accent-wash'],
   // The words of an agent's draft, on its card, and the ink of its "I sent it" button, which has no fill of its own.
   ['--ink', '--accent-wash'],
+  // The report's chosen period: the masthead's colour on an ink fill.
+  ['--masthead', '--ink'],
 ];
 
 const night = blockAfter(css, /\[data-look='night'\]\s*\{/);

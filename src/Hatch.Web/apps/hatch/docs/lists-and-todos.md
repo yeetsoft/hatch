@@ -475,7 +475,7 @@ A draft is an agent's answer, kept on the todo. When your agent has finished a t
 
 A list's report says what came in and what went out over any dates, how much time the todos had, and what they sent to engineering. Any member reads it with
 `GET /api/lists/{key}/report?from=…&to=…&offsetMinutes=…`, and nobody else does: no admin outside
-the list, and no key, your agent included. Hatch has no screen for it yet.
+the list, and no key, your agent included. In Peck it is [the report page](peck#the-report).
 
 - **A todo comes in when it is made.**
 - **It goes out once, done or dropped, if it is still closed when the period ends.** It counts on the

@@ -84,6 +84,14 @@ export function scrollToRestore(): number | undefined {
   return isOurs(history.state) ? history.state.scrollY : undefined;
 }
 
+const search = () => location.search;
+const noSearch = () => '';
+
+/** The address's query, `?` and all. `useRoute` answers by path alone, so a screen whose query matters reads it here. */
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, search, noSearch);
+}
+
 /** The route the address bar names, read fresh on every one of this hook's own navigations and on the browser's back and forward. */
 export function useRoute(): Route {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
