@@ -125,7 +125,8 @@ public sealed record InstallCommand(Terminal Say)
         return failed ? 1 : 0;
     }
 
-    private async Task<(bool Ok, string Line)> InstallOneAsync(string arg, CancellationToken ct)
+    /// <summary>One dependency, <c>id@version</c>: whether it was put on this machine and the sentence saying so.</summary>
+    internal async Task<(bool Ok, string Line)> InstallOneAsync(string arg, CancellationToken ct)
     {
         var at = arg.IndexOf('@');
         var id = at < 0 ? arg : arg[..at];
@@ -300,7 +301,7 @@ public sealed record InstallCommand(Terminal Say)
         }
     }
 
-    private static bool InRealContainer() =>
+    internal static bool InRealContainer() =>
         File.Exists(ImageCommand.BakedPath)
         || MachineFacts.InContainer(File.Exists, path =>
         {
