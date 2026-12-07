@@ -4,6 +4,7 @@ import type { ClashField, EditInput } from '../keep/changes';
 import type { ListMember, TodoTicket } from '../keep/types';
 import { askersOf } from '../lib/askers';
 import { givenWords } from '../lib/givenWords';
+import type { MyAgent } from '../lib/myAgent';
 import { useHandOff } from '../lib/useHandOff';
 import { useHatchIt } from '../lib/useHatchIt';
 import { isOverdue } from '../lib/overdue';
@@ -27,6 +28,7 @@ import { waitChange, waitingOn } from '../lib/ticketSearch';
 import { timeOf } from '../lib/timeShares';
 import { useStanding } from '../lib/useStanding';
 import { useTodoActions, type TodoAction } from '../lib/useTodoActions';
+import { AgentMark } from './AgentMark';
 import { AskedByField } from './AskedByField';
 import { Avatar } from './Avatar';
 import { HandOffSheet } from './HandOffSheet';
@@ -168,8 +170,30 @@ function Trail({ todo }: { todo: ShownTodo }) {
   );
 }
 
-function CommentBar({ comment, onChange, onSend }: { comment: string; onChange: (text: string) => void; onSend: () => void }) {
+/**
+ * The bar at the foot: a box and Send, and, where the todo can be asked of the
+ * person's own agent, a second button beside it. The box reads "Comment, or
+ * ask your agent" where that button shows, and "Comment" otherwise - Send
+ * only ever comments, and the agent button alone sends what is typed as the
+ * note. The no-signal line, where it shows, wraps to a row of its own.
+ */
+function CommentBar({
+  comment,
+  agent = null,
+  noSignal = false,
+  onChange,
+  onSend,
+  onAsk,
+}: {
+  comment: string;
+  agent?: MyAgent | null;
+  noSignal?: boolean;
+  onChange: (text: string) => void;
+  onSend: () => void;
+  onAsk: (note: string) => void;
+}) {
   const canSend = comment.trim() !== '';
+  const placeholder = agent ? 'Comment, or ask your agent' : 'Comment';
 
   return (
     <form
@@ -183,13 +207,30 @@ function CommentBar({ comment, onChange, onSend }: { comment: string; onChange: 
         className="peck-comment-input"
         value={comment}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Comment"
-        aria-label="Comment"
+        placeholder={placeholder}
+        aria-label={placeholder}
         rows={1}
       />
       <button type="submit" className="peck-comment-send" disabled={!canSend}>
         Send
       </button>
+      {agent && (
+        <button
+          type="button"
+          className="peck-comment-ask"
+          aria-label="Ask your agent"
+          title="Ask your agent"
+          aria-describedby={noSignal ? 'peck-ask-why' : undefined}
+          onClick={() => onAsk(comment)}
+        >
+          <AgentMark />
+        </button>
+      )}
+      {agent && noSignal && (
+        <p id="peck-ask-why" className="peck-comment-ask-why">
+          No signal. Your agent is told when this phone has signal.
+        </p>
+      )}
     </form>
   );
 }
@@ -214,9 +255,13 @@ export interface TodoBodyProps {
   /** When Hatch last answered for the list (ms since the epoch); a ticket card says so with no signal. */
   asOf?: number;
   noSignal?: boolean;
+  /** The person's own agent in this list; the comment bar's second button shows only where it is given. */
+  agent?: MyAgent | null;
   comment: string;
   onCommentChange: (text: string) => void;
   onSend: () => void;
+  /** Hands the todo to the agent, with what was typed as the note. */
+  onAsk: (note?: string) => void;
   /** One change to the fields named, made as they are chosen. */
   onEdit: (fields: EditInput) => void;
   /** Gives the todo to a person by id, or to nobody. */
@@ -255,9 +300,11 @@ export function TodoBody({
   actions,
   asOf = 0,
   noSignal = false,
+  agent = null,
   comment,
   onCommentChange,
   onSend,
+  onAsk,
   onEdit,
   onAssign,
   onWait,
@@ -289,7 +336,7 @@ export function TodoBody({
         <TodoMenu actions={actions} />
       </header>
       <StatusStrip />
-      <main className="peck-page peck-todo-page">
+      <main className={agent && noSignal ? 'peck-page peck-todo-page peck-todo-page--ask-wraps' : 'peck-page peck-todo-page'}>
         <div className="peck-todo-egg-row">
           {/* Dropped, the egg is off: Reopen, in the menu, is the one way back. */}
           <Tick
@@ -378,7 +425,7 @@ export function TodoBody({
         <Talk todo={todo} />
         <Trail todo={todo} />
       </main>
-      <CommentBar comment={comment} onChange={onCommentChange} onSend={onSend} />
+      <CommentBar comment={comment} agent={agent} noSignal={noSignal} onChange={onCommentChange} onSend={onSend} onAsk={onAsk} />
     </>
   );
 }
@@ -473,12 +520,17 @@ export function TodoPage({ list, todoRef }: { list: string; todoRef: string }) {
         actions={actions}
         asOf={state.kind === 'found' ? state.list.answeredAt : 0}
         noSignal={noSignal}
+        agent={handOff.canAsk ? handOff.agent : null}
         comment={comment}
         onCommentChange={setComment}
         onSend={() => {
           const trimmed = comment.trim();
           if (!trimmed) return;
           void keep.change({ kind: 'comment', todo: todo.key, body: trimmed });
+          setComment('');
+        }}
+        onAsk={(note) => {
+          handOff.ask(note);
           setComment('');
         }}
         onEdit={(fields) => void keep.change({ kind: 'edit', todo: todo.key, fields })}

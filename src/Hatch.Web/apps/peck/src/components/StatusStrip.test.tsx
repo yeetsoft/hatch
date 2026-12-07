@@ -136,7 +136,7 @@ describe('the sheets', () => {
     expect(render(<NoSignalBody copyTime="09:14" />)).toBe(
       [
         'Filing tickets "Hatch it" is saved, and the ticket is filed when you land.',
-        'Your agent It runs on your runner, so asking it waits too.',
+        'Your agent It starts when you run it, so asking it waits for signal.',
         'News from others Others’ changes and moved tickets show when you land. Your copy is from 09:14.',
         'Everything else works here, and each change keeps the time it was made.',
       ].join(' '),

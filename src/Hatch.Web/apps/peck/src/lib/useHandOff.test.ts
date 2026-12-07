@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ListMember } from '../keep/types';
-import { agentHasTodo, handedTo, otherMembers } from './useHandOff';
+import { agentHasTodo, askNote, canAskAgent, handedTo, otherMembers } from './useHandOff';
 import { myAgent } from './myAgent';
 
 const members: ListMember[] = [
@@ -33,6 +33,31 @@ describe('a todo the agent has', () => {
     expect(agentHasTodo({ assignee: null }, agent)).toBe(false);
     expect(agentHasTodo(undefined, agent)).toBe(false);
     expect(agentHasTodo({ assignee: { kind: 'key', id: 'k1', name: 'Barn Helper' } }, null)).toBe(false);
+  });
+});
+
+describe('asking the agent is offered', () => {
+  it('for an open todo the agent does not have, where there is an agent', () => {
+    expect(canAskAgent({ state: 'open', assignee: null }, agent)).toBe(true);
+  });
+
+  it('not for a closed todo, a todo the agent already has, or with no agent', () => {
+    expect(canAskAgent({ state: 'done', assignee: null }, agent)).toBe(false);
+    expect(canAskAgent({ state: 'open', assignee: { kind: 'key', id: 'k1', name: 'Barn Helper' } }, agent)).toBe(false);
+    expect(canAskAgent({ state: 'open', assignee: null }, null)).toBe(false);
+    expect(canAskAgent(undefined, agent)).toBe(false);
+  });
+});
+
+describe('askNote', () => {
+  it('trims what is typed', () => {
+    expect(askNote('  Seed is in the shed \n')).toBe('Seed is in the shed');
+  });
+
+  it('sends no note for nothing typed, or blank spaces', () => {
+    expect(askNote(undefined)).toBeUndefined();
+    expect(askNote('')).toBeUndefined();
+    expect(askNote('   ')).toBeUndefined();
   });
 });
 

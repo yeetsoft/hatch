@@ -52,6 +52,8 @@ export function useHandOff({ full, todo, ownerName }: { full: ShownList['full'] 
     agent,
     /** Somebody besides the person is on the list, or the person has an agent, and the agent does not already have the todo. */
     canHandOff: (members.length > 0 || agent !== null) && !agentHasIt,
+    /** The person has an agent, the todo is open, and the agent does not already have it: the one thing that offers asking it. */
+    canAsk: canAskAgent(todo, agent),
     /** Opens the sheet; `from` is the control pressed. */
     start(from?: HTMLElement | null) {
       opener.current = from ?? null;
@@ -66,6 +68,11 @@ export function useHandOff({ full, todo, ownerName }: { full: ShownList['full'] 
           onHandOff: (to: HandOffTo, note?: string) => handOff(todo, to, note),
         }
       : null,
+    /** Hands the todo to the person's own agent, with the note if there is one, trimmed. Does nothing where there is no agent or no todo. */
+    ask(note?: string) {
+      if (!agent || !todo) return;
+      handOff(todo, { kind: 'key', id: agent.id }, askNote(note));
+    },
     offer,
     /** Takes the held hand-off back, sending nothing. Answers the key of the todo it was, or null where nothing was held to take back. */
     undo: (): string | null => {
@@ -78,6 +85,17 @@ export function useHandOff({ full, todo, ownerName }: { full: ShownList['full'] 
 /** The todo is the person's agent's already. */
 export function agentHasTodo(todo: Pick<ShownTodo, 'assignee'> | undefined, agent: { id: string } | null): boolean {
   return agent !== null && todo?.assignee?.kind === 'key' && todo.assignee.id === agent.id;
+}
+
+/** Asking the agent is offered: there is one, the todo is open, and it is not the agent's already. */
+export function canAskAgent(todo: Pick<ShownTodo, 'state' | 'assignee'> | undefined, agent: { id: string } | null): boolean {
+  return agent !== null && todo?.state === 'open' && !agentHasTodo(todo, agent);
+}
+
+/** The note `ask` sends: trimmed, and left out where it is blank or there is none. */
+export function askNote(note: string | undefined): string | undefined {
+  const trimmed = note?.trim();
+  return trimmed === '' ? undefined : trimmed;
 }
 
 /** The words Undo carries: the person's name, or "your agent" where it went to the person's own agent. Null where the recipient is not on the list. */
