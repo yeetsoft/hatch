@@ -675,6 +675,15 @@ describe('a split', () => {
     });
   });
 
+  it('is left out of the report where the first is, and not where it is not', () => {
+    const base = carrying('AAA-1');
+    const marked: ListFull = { ...base, open: base.open.map((one) => (one.key === 'AAA-1' ? { ...one, leftOutOfReport: true } : one)) };
+    const owner = { kind: 'person' as const, name: 'Mary' };
+
+    expect(lay(marked, queue(splitOf('AAA-1')), [], owner).open[2]).toMatchObject({ title: 'Second half', leftOutOfReport: true });
+    expect(layOver('AAA-1', splitOf('AAA-1')).open[2]).toMatchObject({ title: 'Second half', leftOutOfReport: false });
+  });
+
   it('is in the inbox where the first is', () => {
     const shown = layOver('AAA-4', splitOf('AAA-4'));
 

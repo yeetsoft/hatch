@@ -51,6 +51,31 @@ public class TodoSplitTests
     }
 
     [Fact]
+    public async Task ASplitOfATodoLeftOutOfTheReport_IsLeftOutToo_AndTheFirstStaysSo()
+    {
+        var (w, mary, first) = await WithAFullFirstAsync();
+        await w.EditRowAsync(first.Key, row => row.LeftOutOfReport = true);
+
+        // A session of its own, as a request would have: this one has the first todo cached as it was made.
+        mary = await w.OpenAsync(w.Mary);
+        var second = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Mow the far lawn", null, null, null, SplitFromKey: first.Key), default));
+
+        Assert.True((await w.RowAsync(second.Key)).LeftOutOfReport);
+        Assert.True((await w.RowAsync(first.Key)).LeftOutOfReport);
+    }
+
+    [Fact]
+    public async Task ASplitOfATodoInTheReport_IsInItToo()
+    {
+        var (w, mary, first) = await WithAFullFirstAsync();
+
+        var second = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Mow the far lawn", null, null, null, SplitFromKey: first.Key), default));
+
+        Assert.False((await w.RowAsync(second.Key)).LeftOutOfReport);
+        Assert.False((await w.RowAsync(first.Key)).LeftOutOfReport);
+    }
+
+    [Fact]
     public async Task ASplitOfATodoWithNoHolder_LeavesTheSecondUnassigned()
     {
         var w = await TodoWorld.NewAsync();

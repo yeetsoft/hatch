@@ -37,6 +37,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para>A ticket of a board the reader may not see is counted and never named. <see cref="ReadTicketsAsync"/>
 /// reads past the query filters for what counting needs, and the names come from a second read through them.</para>
 ///
+/// <para>Written for the client, the read leaves out every todo marked <see cref="EfHatchIssue.LeftOutOfReport"/>:
+/// its todo, its stretches and its links are dropped once, as they are read, so every count, row, title, key and
+/// time below is worked out from what is left. <see cref="ListReportLeftOutDto"/> is worked out from the whole and
+/// answered by both readers.</para>
+///
 /// <para>Six reads and the directory's one list, however many todos and tickets the list holds.</para>
 /// </remarks>
 public static class ListReport
@@ -53,17 +58,17 @@ public static class ListReport
     /// <summary>A todo and the part of its trail the report reads.</summary>
     private sealed record Todo(
         int Number, string Title, string? AskerName, Guid? AskerPersonId, string? SourceKind,
-        DateTimeOffset MadeAt, IReadOnlyList<Change> Changes, IReadOnlyList<DateTimeOffset> RepeatedAt);
+        DateTimeOffset MadeAt, IReadOnlyList<Change> Changes, IReadOnlyList<DateTimeOffset> RepeatedAt, bool LeftOut);
 
     /// <summary>The seconds one stretch put inside the period, with the todo and the person it was for.</summary>
     private sealed record Stretch(
-        int Number, string Title, string? AskerName, Guid? AskerPersonId, Guid PersonId, long Seconds);
+        int Number, string Title, string? AskerName, Guid? AskerPersonId, Guid PersonId, long Seconds, bool LeftOut);
 
     /// <summary>A todo that went out: when its unbroken closed run began, and the latest state in it.</summary>
     private sealed record Exit(Todo Todo, DateTimeOffset At, string State);
 
     /// <summary>What a todo's links hang off, whatever its trail says. <paramref name="FiledFromId"/> is the ticket it was made from.</summary>
-    private sealed record TodoRow(long Id, int Number, long? FiledFromId);
+    private sealed record TodoRow(long Id, int Number, long? FiledFromId, bool LeftOut);
 
     /// <summary>One event of one of the list's todos.</summary>
     private sealed record TrailEvent(
@@ -93,17 +98,28 @@ public static class ListReport
     /// <param name="to">The first instant past the period.</param>
     /// <param name="offsetMinutes">The reader's minutes east of UTC, which decides every day.</param>
     /// <param name="readAt">The server's clock, read once: nothing after it is counted.</param>
+    /// <param name="forClient">Whether the read is written for the client: a todo marked left out of the report is then in none of it.</param>
     /// <param name="ct">The request's own.</param>
     public static async Task<ListReportDto> ReadAsync(
         HatchContext db, IActorDirectory actors, EfHatchProject list,
-        DateTimeOffset from, DateTimeOffset to, int offsetMinutes, DateTimeOffset readAt, CancellationToken ct)
+        DateTimeOffset from, DateTimeOffset to, int offsetMinutes, DateTimeOffset readAt, bool forClient, CancellationToken ct)
     {
         var (todos, rows, trail) = await ReadTodosAsync(db, list, ct);
+        var stretches = await ReadTimeAsync(db, list, from, to < readAt ? to : readAt, ct);
         var people = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).ToDictionary(a => a.Id, a => a.Name);
         var live = people.Keys.ToHashSet();
 
         bool BeforeEnd(DateTimeOffset at) => at < to && at <= readAt;
         bool Counted(DateTimeOffset at) => at >= from && BeforeEnd(at);
+
+        // Worked out from every todo, before the client's filter drops the left-out ones, so both readers say the same.
+        var leftOut = LeftOutOf(todos, stretches, Counted, BeforeEnd);
+        if (forClient)
+        {
+            todos = todos.Where(t => !t.LeftOut).ToList();
+            rows = rows.Where(r => !r.LeftOut).ToList();
+            stretches = stretches.Where(s => !s.LeftOut).ToList();
+        }
 
         var cameIn = todos.Where(t => Counted(t.MadeAt)).ToList();
         var wentOut = new List<Exit>();
@@ -131,7 +147,6 @@ public static class ListReport
 
         string KeyOf(int number) => IssueKey.Format(list.Key, number);
 
-        var stretches = await ReadTimeAsync(db, list, from, to < readAt ? to : readAt, ct);
         var time = new ListReportTimeDto(
             stretches.Sum(s => s.Seconds),
             TimeShares.Order(stretches
@@ -193,7 +208,28 @@ public static class ListReport
             shelved,
             cameBack,
             repeatAsks.Count,
-            repeatAsks.Sum());
+            repeatAsks.Sum(),
+            leftOut);
+    }
+
+    /// <summary>
+    /// What the todos marked left out of the report did in the period: how many of them came in, went out or had
+    /// time, each once, and the seconds of time they had.
+    /// </summary>
+    private static ListReportLeftOutDto LeftOutOf(
+        List<Todo> todos, List<Stretch> stretches, Func<DateTimeOffset, bool> counted, Func<DateTimeOffset, bool> beforeEnd)
+    {
+        var numbers = new HashSet<int>();
+        foreach (var todo in todos.Where(t => t.LeftOut))
+        {
+            if (counted(todo.MadeAt)
+                || (beforeEnd(todo.MadeAt) && ClosedRun(todo, beforeEnd) is { } run && counted(run.At)))
+                numbers.Add(todo.Number);
+        }
+
+        var time = stretches.Where(s => s.LeftOut).ToList();
+        numbers.UnionWith(time.Select(s => s.Number));
+        return new ListReportLeftOutDto(numbers.Count, time.Sum(s => s.Seconds));
     }
 
     /// <summary>
@@ -205,7 +241,7 @@ public static class ListReport
     {
         var rows = await db.Issues.AsNoTracking()
             .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo)
-            .Select(i => new { i.Id, i.Number, i.Title, i.AskedByName, i.AskedByPersonId, i.SourceKind, i.FiledFromId })
+            .Select(i => new { i.Id, i.Number, i.Title, i.AskedByName, i.AskedByPersonId, i.SourceKind, i.FiledFromId, i.LeftOutOfReport })
             .ToListAsync(ct);
 
         var events = (await db.IssueEvents.AsNoTracking()
@@ -233,10 +269,11 @@ public static class ListReport
             todos.Add(new Todo(
                 row.Number, row.Title, AskerOf(row.AskedByName), row.AskedByPersonId, row.SourceKind,
                 made.At, changes,
-                trail.Where(e => e.Kind == EfHatchIssueEvent.RepeatAsked).Select(e => e.At).ToList()));
+                trail.Where(e => e.Kind == EfHatchIssueEvent.RepeatAsked).Select(e => e.At).ToList(),
+                row.LeftOutOfReport));
         }
 
-        return (todos, rows.Select(r => new TodoRow(r.Id, r.Number, r.FiledFromId)).ToList(), events);
+        return (todos, rows.Select(r => new TodoRow(r.Id, r.Number, r.FiledFromId, r.LeftOutOfReport)).ToList(), events);
     }
 
     /// <summary>Every ticket a todo of the list has a standing link to, each once.</summary>
@@ -343,7 +380,7 @@ public static class ListReport
             .Select(t => new
             {
                 t.Issue!.Number, t.Issue.Title, t.Issue.AskedByName, t.Issue.AskedByPersonId,
-                t.PersonId, t.StartedAt, t.CountedSeconds,
+                t.PersonId, t.StartedAt, t.CountedSeconds, t.Issue.LeftOutOfReport,
             })
             .ToListAsync(ct);
 
@@ -355,7 +392,7 @@ public static class ListReport
                 if (ends > end) ends = end;
                 return new Stretch(
                     row.Number, row.Title, AskerOf(row.AskedByName), row.AskedByPersonId, row.PersonId,
-                    (ends - starts).Ticks / TimeSpan.TicksPerSecond);
+                    (ends - starts).Ticks / TimeSpan.TicksPerSecond, row.LeftOutOfReport);
             })
             .Where(s => s.Seconds > 0)
             .ToList();

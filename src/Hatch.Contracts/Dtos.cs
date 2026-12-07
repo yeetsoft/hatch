@@ -2004,6 +2004,7 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 /// <param name="CameBack">How many todos were sent back to the inbox in the period because a ticket landed or was shelved.</param>
 /// <param name="AskedAgain">How many todos were asked for again in the period, each once, whatever state it is in.</param>
 /// <param name="RepeatAsks">How many repeat asks the period had in all.</param>
+/// <param name="LeftOut">What the todos marked left out of the report did in the period. The same whoever the read is written for; the client's read holds none of these todos in any other field.</param>
 public record ListReportDto(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -2021,7 +2022,13 @@ public record ListReportDto(
     int Shelved,
     int CameBack,
     int AskedAgain,
-    int RepeatAsks);
+    int RepeatAsks,
+    ListReportLeftOutDto LeftOut);
+
+/// <summary>What the todos marked left out of the report did in its period.</summary>
+/// <param name="Todos">How many of them came in, went out or had time in the period, each counted once.</param>
+/// <param name="CountedSeconds">The time they had inside the period, in whole seconds.</param>
+public record ListReportLeftOutDto(int Todos, long CountedSeconds);
 
 /// <summary>A report's counts over its whole period.</summary>
 /// <param name="CameIn">Todos made in the period.</param>
