@@ -379,6 +379,22 @@ either. The pass still runs and judges again each time, since only a pass
 finds out that the trunk has stopped holding — it carves nothing and comments
 on the ambition that nothing was carved and why.
 
+Once a settled ambition has reached that point, the queue and `hatch queue`
+say so instead of the generic "a pass ran and nothing has opened room since":
+with every capability holding, they say a pass has nothing left to do and a
+person closes it; with its budget spent instead, they say a person raises it
+or clears it before the next pass. An unfinished ambition whose last pass filed
+nothing under it and asked no question is sent back by the board itself, with no
+session: it moves to the column that shapes ambitions, and the board writes a
+comment on it, "Sent back to be shaped again: its last pass, on 2026-12-07, could
+neither carve an epic nor find every capability holding." The epics already under
+it keep running. Once it is shaped again it waits for you to start it. The board
+sends it back only where there is room for another epic and the ambition is not
+waiting on a question or a change. Where no playbook shapes ambitions, or the
+column that does is protected or not left of the implementation column, the board
+holds it for a person instead, and the sentence says to move it back to that
+column, or that a person reshapes it.
+
 An ambition's issue page has a Passes section, after Epics in flight, reading
 `GET /issues/{key}/passes` on the same tolerant terms as Capabilities: a
 failure is a sentence in the section, not the page's error. Every pass is an

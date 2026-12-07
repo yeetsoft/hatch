@@ -129,6 +129,13 @@ public class QueryFilterAuditTests
             + "or clear the ambition differently for two callers. What leaves is an id and the time a pass ended, "
             + "folded into the one sentence every caller is told."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Dispatch.IdlePassesAsync"] = (3, ListRule.LeftOut,
+            "The family gate's read of which settled passes did nothing: the pass rows, then the issues filed and "
+            + "the questions asked under each ambition while it ran. An epic or a question in a project the caller "
+            + "cannot see still means the pass did something, so a read that left it out would hold the ambition for "
+            + "a person for one caller and not for another. What leaves is an id, folded into the one sentence every "
+            + "caller is told."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["ProjectRepositoryBinding.WinnersAsync"] = (1, ListRule.LeftOut,
             "Which project a repository belongs to. The winner is the same project whoever asks, or two callers "
             + "would file the same outage's bug under different projects. What leaves is an id and a key."
