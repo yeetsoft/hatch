@@ -13,6 +13,9 @@ export type Period =
 /** The choices of the period control, in the order it draws them. */
 export type Choice = 'this-week' | 'last-week' | 'this-month' | 'last-month' | 'pick';
 
+/** Who a report is written for: the person reading it, or the client it is sent to. */
+export type Reader = 'person' | 'client';
+
 /** The most days a report covers; Hatch refuses more. */
 export const MOST_DAYS = 366;
 
@@ -103,11 +106,16 @@ export function periodOf(search: string): Period | null {
   return pickRefusal(from, to) === null ? { kind: 'range', first: from, last: to } : null;
 }
 
-/** The query that holds a period, `?` included. It names days, never "this week", so an old link keeps its own. */
-export function periodSearch(period: Period): string {
-  if (period.kind === 'week') return `?week=${period.first}`;
-  if (period.kind === 'month') return `?month=${period.first.slice(0, 7)}`;
-  return `?from=${period.first}&to=${period.last}`;
+/** The reader an address's query names: `?for=client`, and the person where it says nothing else. */
+export function readerOf(search: string): Reader {
+  return new URLSearchParams(search).get('for') === 'client' ? 'client' : 'person';
+}
+
+/** The query that holds a period, `?` included, and the client's version where it is read. It names days, never "this week", so an old link keeps its own. */
+export function periodSearch(period: Period, reader: Reader = 'person'): string {
+  const base =
+    period.kind === 'week' ? `?week=${period.first}` : period.kind === 'month' ? `?month=${period.first.slice(0, 7)}` : `?from=${period.first}&to=${period.last}`;
+  return reader === 'client' ? `${base}&for=client` : base;
 }
 
 /** Which choice reads as pressed: a week or month only where it is this one or the last, a range always Pick dates. */

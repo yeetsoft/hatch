@@ -3773,6 +3773,20 @@ a.peck-ticket-card-key {
   font-size: clamp(2rem, 7vw, 3.5rem);
 }
 
+.peck-report-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.peck-report-switch .peck-report-choice {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .peck-report-choices {
   display: flex;
   flex-wrap: wrap;
@@ -4184,6 +4198,112 @@ a.peck-ticket-card-key {
   margin-top: 0.75rem;
 }
 
+/* The client's version: the panel first in the page, so a phone reads it above the report. */
+.peck-client-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.peck-client-report {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.peck-client-sentences p {
+  margin: 0 0 0.5rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.peck-client-section {
+  min-width: 0;
+}
+
+.peck-client-group + .peck-client-group {
+  margin-top: 1rem;
+}
+
+.peck-client-group-heading {
+  margin: 0 0 0.25rem;
+  font-family: var(--heading);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.peck-client-title {
+  overflow-wrap: anywhere;
+}
+
+.peck-client-line {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+
+.peck-client-panel {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+}
+
+.peck-client-panel-note {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.peck-client-hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-client-hours input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--ink);
+}
+
+.peck-client-hours input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-client-hours-value {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+@media (min-width: 64rem) {
+  .peck-client-layout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .peck-client-panel {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 1rem;
+  }
+
+  .peck-client-report {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
 @media (min-width: 64rem) {
   /* The headline at the left and the period at the right, on one foot. */
   .peck-report-masthead-inner {
@@ -4197,8 +4317,9 @@ a.peck-ticket-card-key {
     grid-column: 1 / -1;
   }
 
-  .peck-report-period {
+  .peck-report-controls {
     margin-bottom: 0.75rem;
+    align-items: flex-end;
   }
 
   .peck-report-tiles {

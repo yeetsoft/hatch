@@ -17,6 +17,11 @@ export const sampleReport = (): ListReport => ({
     { name: null, personId: null, cameIn: 1, done: 0, dropped: 0 },
   ],
   sources: { meeting: 2, slack: 1, email: 0, other: 0, none: 1 },
+  wentOut: [
+    { key: 'PECK-4', title: 'Print the notice', askedBy: { name: 'Theo', personId: null }, state: 'done', at: '2026-12-01T09:00:00+00:00' },
+    { key: 'PECK-5', title: 'Paint the door', askedBy: { name: 'Mary', personId: 'p1' }, state: 'done', at: '2026-12-01T10:00:00+00:00' },
+    { key: 'PECK-6', title: 'Hire a van', askedBy: { name: 'Theo', personId: null }, state: 'dropped', at: '2026-12-01T11:00:00+00:00' },
+  ],
   oldestOpen: [
     { key: 'PECK-1', title: 'Book the hall', askedBy: { name: 'Mary', personId: 'p1' }, madeAt: '2026-12-02T00:00:00+00:00' },
     { key: 'PECK-2', title: 'Mend the gate', askedBy: null, madeAt: '2026-12-05T00:00:00+00:00' },
@@ -39,6 +44,7 @@ export const sampleReport = (): ListReport => ({
   ],
   shelved: 1,
   cameBack: 1,
+  leftOut: { todos: 3, countedSeconds: 7800 },
 });
 
 /** A period nothing happened in. */
@@ -50,10 +56,12 @@ export const emptyReport = (): ListReport => ({
   days: [{ day: '2026-11-30', cameIn: 0, done: 0, dropped: 0 }],
   askedBy: [],
   sources: { meeting: 0, slack: 0, email: 0, other: 0, none: 0 },
+  wentOut: [],
   oldestOpen: [],
   time: { countedSeconds: 0, people: [], todos: [] },
   sent: [],
   shipped: [],
   shelved: 0,
   cameBack: 0,
+  leftOut: { todos: 0, countedSeconds: 0 },
 });

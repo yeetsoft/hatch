@@ -1217,6 +1217,46 @@ in it puts some day edges an hour out.
   phone any more, and its page says so.
 - **Time by todo**: the most first. Ten show, and a button shows the rest.
 
+### The client's version
+
+The masthead has a switch, **Written for**, with two buttons: **For you** and **For** and the list's name. The second reads
+the report as the person you send it to would: what was delivered, who it was for and what engineering shipped, in plain words. The
+address keeps the choice as `&for=client`, so a reload, or a link sent to another member, opens the same version. Changing the period
+keeps it.
+
+It holds:
+
+- **A sentence or two** made from the counts. The first says how many things were done, in words that name the period: "This
+  week", "In the week of 30 Nov", "In November", "From 3 to 14 Nov" or "On 30 Nov". A period with nothing done says
+  "Nothing was delivered", and nothing more. The second says, for the parts that have something to say, how many new asks were taken
+  in, how many went to engineering and how many of those have shipped. A part with nothing in it is left out, and so is a
+  second sentence with no part left.
+- **Delivered**: the todos done in the period, in groups by who asked, the largest group first and ties by name. A group is headed
+  **For** and the name and its count. Each line is the todo's own title, as written. To change a line, change the todo. Each opens
+  [the todo's page](#a-todos-page). A group shows three, and a button shows the rest. Todos asked by nobody, or by you, stand last
+  under **Also done**, however many there are, so the version you send never has a group headed with your own name. A dropped todo is
+  not listed and does not count as done.
+- **Shipped by engineering**: the tickets that shipped in the period, by key and title. Each opens on the board. A ticket you may
+  not see is not named: the list ends "and 1 more", or, where none can be named, says how many tickets shipped. A section with
+  nothing in it is not drawn.
+
+It never holds:
+
+- A todo [left out of the report](#a-todos-page), in any count, line, title or hour. Hatch leaves it out before it adds anything
+  up, so nothing here hides it after the fact. The same goes for a ticket linked only to todos left out.
+- Anything of how fast, how old or how often: no chart, no table, no median, no repeat asks, and no comparison with the week before.
+- Hours, until you choose them.
+
+**Leave a todo out** on its page, with **Client's report**: a tap flips it between **Included** and **Left out**.
+
+**Send it** is a panel beside the report, and above it on a phone. It says this is what you send and that clients never see Peck, and how many todos
+were left out of the period.
+
+**Include hours** is a tick in that panel, off the first time. The hours stand beside it. Ticking it adds how much time went into the
+work to the second sentence, and the panel then says how much time the todos left out had. The hours are the time kept on todos that
+are not left out, cut to the period. Peck keeps the tick for each list on this phone alone. Where no time was kept in the
+period, there is no tick, and time on todos left out does not offer one.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

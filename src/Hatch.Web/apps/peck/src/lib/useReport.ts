@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { keep } from '../keep';
 import type { ListReport, ReportResult } from '../keep/report';
-import { periodBefore, queryOf, type Period } from './reportPeriod';
+import { periodBefore, queryOf, type Period, type Reader } from './reportPeriod';
 import { useSignal } from './useSignal';
 import { useStanding } from './useStanding';
 
@@ -32,21 +32,22 @@ export function settle(held: ReportState, read: ReportResult, before: ReportResu
 
 /**
  * A list's report for a period, read from Hatch: when the period changes, when
- * the signal comes or goes, and when `retry` is asked.
+ * the signal comes or goes, and when `retry` is asked. Written for the client, it
+ * is a different read, and it has no comparison with the period before.
  */
-export function useReport(list: string, period: Period): { state: ReportState; retry: () => void } {
+export function useReport(list: string, period: Period, reader: Reader = 'person'): { state: ReportState; retry: () => void } {
   const online = useSignal();
   const away = useStanding().kind === 'no-signal';
   const [tries, setTries] = useState(0);
   const query = queryOf(period);
-  const previous = periodBefore(period);
+  const previous = reader === 'client' ? null : periodBefore(period);
   const beforeQuery = previous && queryOf(previous);
-  const key = [list, period.kind, query.from, query.to, query.offsetMinutes].join('|');
+  const key = [list, reader, period.kind, query.from, query.to, query.offsetMinutes].join('|');
   const [held, setHeld] = useState<{ key: string; state: ReportState }>({ key, state: LOADING });
 
   useEffect(() => {
     let live = true;
-    void Promise.all([keep.readReport(list, query), beforeQuery ? keep.readReport(list, beforeQuery) : null]).then(([read, before]) => {
+    void Promise.all([keep.readReport(list, query, reader), beforeQuery ? keep.readReport(list, beforeQuery) : null]).then(([read, before]) => {
       if (live) setHeld((was) => ({ key, state: settle(was.key === key ? was.state : LOADING, read, before) }));
     });
     return () => {
