@@ -25,6 +25,13 @@ describe('sortWalk', () => {
     expect(sortWalk(inbox, []).map((one) => one.key)).toEqual(['A', 'B', 'C']);
   });
 
+  it('keeps the inbox’s order, landed todos first, and Skip still sends one to the end', () => {
+    const inbox = [todo('L1'), todo('L2'), todo('N1')];
+
+    expect(sortWalk(inbox, []).map((one) => one.key)).toEqual(['L1', 'L2', 'N1']);
+    expect(sortWalk(inbox, ['L1']).map((one) => one.key)).toEqual(['L2', 'N1', 'L1']);
+  });
+
   it('moves a skipped todo to the end', () => {
     const inbox = [todo('A'), todo('B'), todo('C')];
 

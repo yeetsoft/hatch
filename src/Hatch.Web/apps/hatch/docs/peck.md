@@ -240,11 +240,18 @@ an orange tile, **To sort**, and a **Sort** button. It says nothing of how
 long the list is - only the inbox nags. With an empty inbox there is no
 banner.
 
+While the inbox holds a todo that came back because its ticket landed, the
+banner says so on a line of its own under **To sort**, as in **1 ticket
+landed**, or **2 tickets landed · 1 shelved** where some of them went to a
+deferred column. The count on the tile includes those todos. With none, there
+is no such line. See [a ticket landed](#a-ticket-landed).
+
 **Sort** opens at `/peck/lists/{list key}/sort`, its own address, so the
 phone's own Back leaves it for the list. It shows your inbox one todo at a
-time, oldest first: the title, who asked, where it came from with the
+time: the title, who asked, where it came from with the
 quote, and how old it is, with a line above saying how far along you are,
-as `2 of 5`. Under the todo are four buttons, each at least 44 pixels tall
+as `2 of 5`. A todo whose ticket landed comes first; the new asks follow,
+oldest first. Under the todo are four buttons, each at least 44 pixels tall
 and reachable by keyboard:
 
 - **Today** places it just above your line.
@@ -281,6 +288,35 @@ When the next todo shows, the focus moves to its title, and a screen reader
 hears how far along you are. Sort holds at 390 pixels wide, in light and in
 dark, the same as the list does.
 
+### A ticket landed
+
+A todo that waits on a ticket comes back to the **inbox** when the last ticket
+it waits on lands, or is moved to a deferred column and so shelved. It does not
+go to today: whether to tell whoever asked, and when, is yours to decide, so
+Peck puts it where a new ask would be and leaves the placing to you. It is in
+your inbox by the same rule as any other: it is yours, or nobody's. A todo
+given to somebody else comes back to theirs.
+
+- **First in Sort.** Todos that came back this way come before the new asks,
+  most recently landed first. The new asks keep their order, and **Skip** still
+  sends a todo to the end of the walk.
+- **The mark.** In Sort and on the todo's page the todo carries a mark in
+  words, with the word first: **Landed: HA-12, Mend the gate, Review**, giving
+  the ticket's key, its title and the column it reached. For a ticket in a
+  deferred column the word is **Shelved** instead, as in **Shelved: HA-12, Mend
+  the gate, Parked**. It is never colour alone, and a screen reader hears it
+  before the todo's title in Sort. To somebody who may not see the ticket it
+  says only **A ticket landed**, with no key, title or column.
+- **Sort's four choices are the same.** **Today** places the todo just above
+  your line.
+- **When the mark goes.** The mark is worked out each time, not kept. Once the
+  todo is placed or closed it is out of the inbox and the mark goes; in the rank
+  its row keeps the chip, with the column the ticket reached. If the ticket
+  leaves its landed or deferred column before you sort the todo, the todo is
+  back in **Waiting on Hatch**, out of the inbox, with no mark.
+- **No signal.** Where tickets have moved waits for signal, so nothing arrives
+  while the phone has none. When it next refreshes, the todo is in the inbox.
+
 ### Waiting on Hatch
 
 A todo that waits on a ticket is not yet yours to do, so it steps out of the
@@ -296,7 +332,7 @@ leaves when the ticket lands or when you press **Stop waiting**.
 - The fold is kept as you left it on this phone, shut at first, and is not
   drawn at all when nothing waits.
 - A todo that waits on several tickets stays in the fold until the last has
-  landed, and then leaves it for the rank, at the place it holds.
+  landed, and then leaves it for the inbox, where it is marked (see [a ticket landed](#a-ticket-landed)).
 - A todo that names a ticket and does not wait on it stays in the rank, with
   its chip. A todo made with [Pull in](issues#pull-in), from a board issue's
   own page, is one of these: it starts in the inbox, named from the ticket, and
@@ -602,7 +638,15 @@ text.
 **What happened** is a fold, shut at first, of the todo's trail in plain
 words - who made it, who changed what, who ticked it - newest first. Where a
 change was made at one time and reached Hatch at another, the trail gives
-both.
+both. Where a ticket sent the todo back to the inbox, the trail says so with no
+name: "Its ticket landed, so it came back to the inbox", or "Its ticket was
+shelved, so it came back to the inbox".
+
+For a todo whose ticket has landed, its card under **In Hatch** says what is
+left to do: "Tell Mary it landed." where the todo says who asked, otherwise
+"Tell whoever asked it landed." For a shelved ticket it says "This ticket was
+shelved." The line stays after the todo is placed, and goes when the todo is
+done or dropped, or when you stop waiting on the ticket.
 
 A comment bar sits fixed at the foot of the page, above the on-screen
 keyboard. Sending a comment adds it to Talk at once, and through [the queue
