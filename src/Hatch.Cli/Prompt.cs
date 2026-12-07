@@ -1144,6 +1144,7 @@ public static class Prompt
         $"hatch comment {key} \"...\"     write on the ticket",
         $"hatch ask {key} \"...\"         ask for a decision, and stop",
         $"hatch recuse {key} \"...\"      this runner cannot do this work - say why, and stop",
+        "hatch install <id>[@version]   put a missing tool on this machine",
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             $"hatch depends {key} <waited-on>   {key} cannot start until <waited-on> lands",
@@ -1394,7 +1395,16 @@ public static class Prompt
                 "cannot open it, it leaves the text on the ticket, and another runner does.",
             }
             : Array.Empty<string>()),
-        "Where the work itself needs something this runner lacks, use `hatch recuse`",
+        "Where the work itself needs a tool this runner lacks, run `hatch install <id>@<version>`",
+        "first, using the version in `.hatch/dependencies.json` on the trunk, or `global.json`",
+        "for a .NET pin, then carry on. It names the folder it used: put that folder first on",
+        "your own `PATH` (and `DOTNET_ROOT` for dotnet), since your shell started before the",
+        "tool was there.",
+        "",
+        "Where it refuses, or the id has no recipe, use `hatch recuse` with the reason,",
+        "quoting the sentence it printed - a reason is at most 200 characters, trim the quote.",
+        "",
+        "Where the work needs something else this runner lacks, use `hatch recuse`",
         "with the reason. `hatch ask` stays for a choice between named things.",
         "",
     ];
