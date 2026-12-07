@@ -538,7 +538,7 @@ public sealed class Increment(
     IReadOnlyList<CheckoutEntry> checkouts,
     ReadoutState? readout = null, string? tempDirectory = null, Controls? controls = null,
     Func<string, string?, IWorkspace>? workspace = null, Board? quietBoard = null,
-    TimeProvider? clock = null, TimeSpan? toolCeiling = null)
+    TimeProvider? clock = null, TimeSpan? toolCeiling = null, GlobalJson? pins = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ReadoutState _readout = readout ?? new();
@@ -756,6 +756,9 @@ public sealed class Increment(
                     say.Complain($"hatch: {report.Key} - origin did not answer for {primary.Remote}, so {reference.Path} was not checked - spawning anyway");
                 }
             }
+
+            if (pins is not null && (Prompt.BoundForImplementation(work) || conflict is not null || build is not null))
+                await MeetPinsAsync(pins, report.Key, root, repositories, ct);
 
             var result = await SpawnAsync(work, root, model, effort, quiet, facts, claim, stopping, addDirs, repositories, branches, conflict?.Found, build?.Found, since, signing);
             report.ExitCode = result.ExitCode;
@@ -1505,6 +1508,34 @@ public sealed class Increment(
     /// </summary>
     private const long HardLimitMultiplierNumerator = 3;
     private const long HardLimitMultiplierDenominator = 2;
+
+    /// <summary>
+    /// Before a development session, installs the .NET SDK a checkout's <c>global.json</c> pins where the
+    /// machine lacks it, and says so on the ticket. Whatever comes of it, the session still starts: it
+    /// can recuse as it does today.
+    /// </summary>
+    private async Task MeetPinsAsync(
+        GlobalJson pins, string key, string root, IReadOnlyList<Checkouts.RepositoryLine>? repositories, CancellationToken ct)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var directories = (repositories ?? []).Select(r => r.Path).OfType<string>().Distinct(comparer).ToList();
+        if (directories.Count == 0) directories.Add(root);
+
+        foreach (var directory in directories)
+        {
+            var verdict = await pins.CheckAsync(directory, ct);
+            if (verdict.Comment is not { } comment) continue;
+
+            try
+            {
+                await board.CommentAsync(key, comment, ct);
+            }
+            catch (HatchException e)
+            {
+                say.Complain($"hatch: {key} - could not write the .NET SDK note on the ticket - {e.Message}");
+            }
+        }
+    }
 
     private async Task<SessionResult> SpawnAsync(
         WorkDto work, string root, string model, string effort, bool quiet,

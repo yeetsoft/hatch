@@ -463,6 +463,7 @@ try
             Machine = machine,
             Readout = readoutState,
             Controls = controls,
+            Pins = new GlobalJson(say) { Refusal = GlobalJson.RefusalFor(settings) },
         }.WithGit();
 
         board.Models = () => runtime.AdvertisedModels() ?? [];

@@ -190,6 +190,13 @@ public sealed class PromptTests
         Assert.Contains("`hatch ask` stays for a choice between named things.", text, StringComparison.Ordinal);
         Assert.Equal(opensPullRequest, text.Contains(MachineFaultPullRequestSentence, StringComparison.Ordinal));
         Assert.Equal(opensPullRequest, text.Contains("## Opening a pull request", StringComparison.Ordinal));
+
+        var install = text.IndexOf("hatch install <id>@<version>", StringComparison.Ordinal);
+        var recuse = text.IndexOf("use `hatch recuse`", StringComparison.Ordinal);
+        Assert.True(install >= 0 && install < recuse, "the install sentence comes before the recuse sentence");
+        Assert.Contains(".hatch/dependencies.json", text, StringComparison.Ordinal);
+        Assert.Contains("global.json", text, StringComparison.Ordinal);
+        Assert.Contains("quoting the sentence it printed", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1706,8 +1713,8 @@ public sealed class PromptTests
         var fixedPart = string.Join('\n', Prompt.Tail(
             "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName));
 
-        Assert.True(fixedPart.Length < 7200,
-            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 7,200.");
+        Assert.True(fixedPart.Length < 7800,
+            $"The prompt's fixed part is {fixedPart.Length} characters - trim it back under 7,800.");
     }
 
     [Fact]
@@ -1760,6 +1767,34 @@ public sealed class PromptTests
 
         Assert.Contains("hatch recuse AER-12 \"...\"", prompt, StringComparison.Ordinal);
         Assert.Contains("this runner cannot do this work", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_work_prompt_names_the_install_call_after_recuse_and_inside_the_list()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12"));
+
+        const string InstallLine = "hatch install <id>[@version]   put a missing tool on this machine";
+        var recuse = prompt.IndexOf("hatch recuse AER-12", StringComparison.Ordinal);
+        var install = prompt.IndexOf(InstallLine, StringComparison.Ordinal);
+        var fence = prompt.IndexOf("```", install);
+
+        Assert.True(install > recuse, "The install line comes after the recuse line.");
+        Assert.True(install < fence, "The install line is inside the list.");
+    }
+
+    [Fact]
+    public void A_check_s_prompt_names_the_install_call_too()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", isCheck: true));
+
+        const string InstallLine = "hatch install <id>[@version]   put a missing tool on this machine";
+        var recuse = prompt.IndexOf("hatch recuse AER-12", StringComparison.Ordinal);
+        var install = prompt.IndexOf(InstallLine, StringComparison.Ordinal);
+        var fence = prompt.IndexOf("```", install);
+
+        Assert.True(install > recuse, "The install line comes after the recuse line.");
+        Assert.True(install < fence, "The install line is inside the list.");
     }
 
     [Fact]
