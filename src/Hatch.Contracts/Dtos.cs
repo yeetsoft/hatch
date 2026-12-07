@@ -1978,6 +1978,60 @@ public record AskedByDto(string Name, Guid? PersonId);
 /// </summary>
 public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHeardAt, int Count);
 
+/// <summary>
+/// What came in and what went out of one list over a period. A todo comes in when it is made, and goes out
+/// once, if it is closed at the period's end. Counts go by when a thing happened; titles and names are as
+/// they stand now.
+/// </summary>
+/// <param name="From">The first instant of the period, in UTC and cut to the second.</param>
+/// <param name="To">The first instant past the period, likewise.</param>
+/// <param name="OffsetMinutes">The reader's minutes east of UTC, which decided every day below.</param>
+/// <param name="ReadAt">The server's clock when it read. Nothing after it is counted.</param>
+/// <param name="Totals">The period's counts.</param>
+/// <param name="Days">One row for each day the period touches, oldest first, empty and future days included.</param>
+/// <param name="AskedBy">One row for each name with something counted, most came in first.</param>
+/// <param name="Sources">Where the todos that came in were asked from.</param>
+/// <param name="WentOut">Every todo that went out, oldest exit first.</param>
+/// <param name="OldestOpen">The five todos still open at the end that were made longest ago.</param>
+public record ListReportDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int OffsetMinutes,
+    DateTimeOffset ReadAt,
+    ListReportTotalsDto Totals,
+    IReadOnlyList<ListReportDayDto> Days,
+    IReadOnlyList<ListReportAskerDto> AskedBy,
+    ListReportSourcesDto Sources,
+    IReadOnlyList<ListReportExitDto> WentOut,
+    IReadOnlyList<ListReportOpenDto> OldestOpen);
+
+/// <summary>A report's counts over its whole period.</summary>
+/// <param name="CameIn">Todos made in the period.</param>
+/// <param name="Done">Todos that went out as done.</param>
+/// <param name="Dropped">Todos that went out as dropped.</param>
+/// <param name="OpenAtStart">Todos made before the period and not closed when it began.</param>
+/// <param name="OpenAtEnd">Todos not closed when it ended.</param>
+/// <param name="MedianSecondsToDone">The median time from made to done, over the todos done in the period; null where none was.</param>
+public record ListReportTotalsDto(int CameIn, int Done, int Dropped, int OpenAtStart, int OpenAtEnd, long? MedianSecondsToDone);
+
+/// <summary>One of the reader's days: how many todos came in, were done and were dropped.</summary>
+public record ListReportDayDto(DateOnly Day, int CameIn, int Done, int Dropped);
+
+/// <summary>
+/// What one name asked for. <paramref name="Name"/> is null on the row for the todos nobody is named on;
+/// <paramref name="PersonId"/> is the login behind the name, or null where there is none.
+/// </summary>
+public record ListReportAskerDto(string? Name, Guid? PersonId, int CameIn, int Done, int Dropped);
+
+/// <summary>How many of the todos that came in were asked from each kind of place, <paramref name="None"/> being those that say none.</summary>
+public record ListReportSourcesDto(int Meeting, int Slack, int Email, int Other, int None);
+
+/// <summary>A todo that went out of the list. <paramref name="State"/> is <c>done</c> or <c>dropped</c> and <paramref name="At"/> when it was closed.</summary>
+public record ListReportExitDto(string Key, string Title, AskedByDto? AskedBy, string State, DateTimeOffset At);
+
+/// <summary>A todo still open at the end of a report's period.</summary>
+public record ListReportOpenDto(string Key, string Title, AskedByDto? AskedBy, DateTimeOffset MadeAt);
+
 /// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
 public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);
 
