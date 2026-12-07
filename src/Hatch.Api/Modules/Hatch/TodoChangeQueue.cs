@@ -49,8 +49,9 @@ public sealed class TodoChangeQueue(
         var run = new TodoChangeRun(services, context);
         await NameEarlierMakesAsync(changes, sender, run, ct);
 
-        // A key may comment on a todo it holds and do nothing else here. Judged before a kind is run: the other kinds
-        // call single routes that answer a key 404, and a key is told why instead.
+        // A key may comment on a todo it holds and do nothing else here. Judged before a kind is run, and before the todo
+        // is read: the other kinds call single routes that answer a key 404, and a key is told why instead, in the
+        // kind's own sentence, so a todo the key does not have is answered the same and nothing leaks.
         var isKey = sender.Kind == ActorKind.Key;
 
         var results = new List<TodoChangeResult>(changes.Count);
@@ -77,7 +78,7 @@ public sealed class TodoChangeQueue(
 
             if (isKey && !kind.AcceptsKey)
             {
-                results.Add(Refused(change, KeyMayOnlyComment));
+                results.Add(Refused(change, kind.KeyRefusal(change)));
                 continue;
             }
 

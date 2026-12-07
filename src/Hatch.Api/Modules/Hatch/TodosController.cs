@@ -92,6 +92,7 @@ public class TodosController(
     /// the bottom of the open column unless <c>afterKey</c> and <c>beforeKey</c> name where it was.
     /// </summary>
     [HttpPut("{key}/state")]
+    [TodoAct(TodoKeyRefusals.State)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PutTodoState(string key, TodoStateRequest request, CancellationToken ct)
@@ -163,6 +164,7 @@ public class TodosController(
     /// re-ranked, and nothing is logged. A neighbour must be an open, placed todo of the same list, or nothing is written.
     /// </summary>
     [HttpPut("{key}/place")]
+    [TodoAct(TodoKeyRefusals.Place)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PutTodoPlace(string key, TodoPlaceRequest request, CancellationToken ct)
@@ -198,6 +200,7 @@ public class TodosController(
     /// and a closed one is refused.
     /// </summary>
     [HttpPut("{key}/inbox")]
+    [TodoAct(TodoKeyRefusals.Inbox)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PutTodoInbox(string key, CancellationToken ct)
@@ -233,6 +236,7 @@ public class TodosController(
     /// event payload with <see cref="AssigneeController.PutIssueAssignee"/> so the two routes cannot drift.
     /// </remarks>
     [HttpPost("{key}/handoff")]
+    [TodoAct(TodoKeyRefusals.Handoff)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PostTodoHandoff(string key, TodoHandoffRequest request, CancellationToken ct)

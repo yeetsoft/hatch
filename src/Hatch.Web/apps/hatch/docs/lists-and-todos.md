@@ -198,7 +198,8 @@ A **todo** is one thing to do, on a list. A member adds one, and every member of
 edit it, comment on it and give it to another member. Nobody who is not a member sees it: to an
 admin who is not on the list, and to every key but one, a todo does not exist, and each route that names its
 key answers `404`, the same as for a key nobody minted. The exception is a key a member let in and gave
-the todo to: it reads and comments on that todo while it has it ([Letting a key in](#letting-a-key-in)).
+the todo to: it reads and comments on that todo while it has it ([Letting a key in](#letting-a-key-in)), and every other write
+to it is refused `403` in a sentence saying it is a person's call ([what your agent can and cannot do](peck#what-your-agent-can-and-cannot-do)).
 
 A todo is an issue of its own type, `todo`, so it has a key: the list's key and a number, such as
 `TODO-3`. It is made one way, `POST /api/lists/{key}/todos`:

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Modules.Hatch.TodoChangeKinds;
 using Microsoft.EntityFrameworkCore;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
@@ -149,8 +150,8 @@ public class TodoTimeTests
 
         var result = Assert.Single(await Send(key, Stretch(Guid.NewGuid(), "TODO-1", Now.AddMinutes(-5), 60)));
 
-        // The queue refuses every kind but a comment to a key, before the kind could say that keeping time is a person's own.
-        Refused(result, TodoChangeQueue.KeyMayOnlyComment);
+        // The queue refuses every kind but a comment to a key, before the kind runs, in the sentence the kind keeps for it.
+        Refused(result, TimeTodoChange.NotAPerson);
         Assert.Empty(await w.TimesAsync());
     }
 

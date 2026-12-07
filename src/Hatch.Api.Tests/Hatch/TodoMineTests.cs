@@ -330,10 +330,11 @@ public class TodoMineTests
         Assert.Equal("written", results[0].Outcome);
         Assert.Equal("TODO-1", results[0].Key);
         Assert.Equal("refused", results[1].Outcome);
-        foreach (var refused in results.Skip(2).Take(3))
+        string[] sentences = [TodoKeyRefusals.For(TodoKeyRefusals.State), TodoKeyRefusals.For(TodoKeyRefusals.Edit), TodoChangeQueue.KeyMayOnlyComment];
+        foreach (var (refused, sentence) in results.Skip(2).Take(3).Zip(sentences))
         {
             Assert.Equal("refused", refused.Outcome);
-            Assert.Equal("a key may only comment on a todo it has", refused.Reason);
+            Assert.Equal(sentence, refused.Reason);
         }
 
         // A kind that does not exist is answered as it is for anybody.
