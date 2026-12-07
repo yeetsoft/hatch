@@ -38,6 +38,12 @@ public class QueryFilterAuditTests
             "A wait on a ticket of a board the caller cannot see still shows that the todo waits and whether it "
             + "landed, so a todo that waits on it does not read as free. The read carries no key, title or column "
             + "of it, and narrows to boards, so a list's todo is never read this way."),
+        ["ListReport.ReadTicketsAsync"] = (1, ListRule.LeftOut,
+            "The tickets a list's todos sent to engineering are counted whether or not the reader may see them, so a "
+            + "report does not read short to a member scoped out of a board. The read takes ids, times and the column's "
+            + "two flags, and no key, title, type or column name, which come from a second read through the filters. "
+            + "What leaves of a hidden ticket is a count, a blank row and whether it had landed. It narrows to boards, "
+            + "so a list's todo is never read this way."),
         ["AncestorChains.ForAsync"] = (1, ListRule.LeftOut,
             "A merge-train poll's rows and the issues above them, read a level at a time for the priority and "
             + "one-pull-request walks. A level on an ancestor in a project the caller cannot see still applies, "

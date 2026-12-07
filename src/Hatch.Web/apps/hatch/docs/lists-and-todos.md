@@ -473,7 +473,7 @@ A draft is an agent's answer, kept on the todo. When your agent has finished a t
 
 ## The report
 
-A list's report says what came in and what went out over any dates, and how much time the todos had. Any member reads it with
+A list's report says what came in and what went out over any dates, how much time the todos had, and what they sent to engineering. Any member reads it with
 `GET /api/lists/{key}/report?from=…&to=…&offsetMinutes=…`, and nobody else does: no admin outside
 the list, and no key, your agent included. Hatch has no screen for it yet.
 
@@ -487,9 +487,9 @@ the list, and no key, your agent included. Hatch has no screen for it yet.
 - **A thing counts when it happened**, not when it reached Hatch. A todo closed on a plane three days
   ago counts three days ago.
 - **Titles and names are as they stand now.** Correct a spelling and the past reads corrected.
-- **Only what was done to a todo counts.** Ticking a column **Done** or **Deferred** on the
-  **Statuses** screen is not something done to a todo, so the report does not see it. A deleted todo
-  leaves the report.
+- **Only what was done to a todo says whether it came in or went out.** Ticking a column **Done** or
+  **Deferred** on the **Statuses** screen is not something done to a todo, so those counts do not see
+  it. A deleted todo leaves the report.
 - **Hours are everybody's.** The report adds up the [time](peck#what-focus-counts) every person kept
   on the list's todos, in all, for each person and for each todo, whether the todo is open, done or
   dropped. A stretch that crosses the start or the end of the period gives it only the part inside.
@@ -497,8 +497,28 @@ the list, and no key, your agent included. Hatch has no screen for it yet.
   the list keeps their hours under their name.
 
 It also says how many todos were open at the start and the end, the median time from made to done,
-who asked, where the asks came from, and the five oldest todos still open. Every field is in the
-[API reference](api-reference#a-lists-report).
+who asked, where the asks came from, and the five oldest todos still open.
+
+A ticket is the list's while one of its todos is linked to it: the ticket was filed from the todo,
+the todo [waits on it](#waiting-on-a-ticket), or the todo was [pulled in](#pulled-in-from-a-board-issue)
+from it. Stop a wait and it no longer counts, though a ticket filed from the todo still does.
+
+- **Sent** is each ticket filed from a todo or waited on by one, once, on the first day either
+  happened. It says whether the ticket had shipped by the period's end. Pulling a ticket in does not
+  send it.
+- **Shipped** is each of the list's tickets that entered a done column in the period and still stands
+  in one, a pulled-in ticket included. A ticket reopened since is not shipped.
+- **Shelved** is how many of the list's tickets moved to a deferred column in the period and still
+  stand in one.
+- **Came back** is how many todos were sent back to the inbox in the period because a ticket landed
+  or was shelved.
+
+A ticket on a board you cannot see is still counted, with no key, title or type. Ticking a column
+**Done** or **Deferred** on the **Statuses** screen writes nothing on the tickets standing in it: a
+ticket that became done that way is shipped on the day the column was ticked, and one that became
+shelved counts on the day it was last moved, or made. Reading a report writes nothing on a ticket.
+
+Every field is in the [API reference](api-reference#a-lists-report).
 
 ## Sharing a list
 
