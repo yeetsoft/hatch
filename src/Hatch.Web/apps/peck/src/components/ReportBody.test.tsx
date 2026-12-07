@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyReport, sampleReport } from '../lib/reportSamples';
 import type { Period } from '../lib/reportPeriod';
 import { ReportBody, type ReportBodyProps } from './ReportBody';
@@ -14,10 +14,59 @@ const draw = (overrides: Partial<ReportBodyProps> = {}) =>
 /** The markup's words, as a reader meets them. */
 const words = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
+/** The card as a device that chose a view would draw it. */
+const chosen = (view: string) => vi.stubGlobal('localStorage', { getItem: () => view, setItem: () => undefined });
+
+afterEach(() => vi.unstubAllGlobals());
+
 describe('ReportBody', () => {
-  it('draws the table with a row a day and a totals row', () => {
-    const text = words(draw());
-    expect(text).toContain('Day Came in Done Dropped Mon 30 Nov 3 0 0 Tue 1 Dec 1 2 1 Total 4 2 1');
+  it('opens the card on the chart, with the switch above it and the sentence under it', () => {
+    const markup = draw();
+    expect(markup).toContain('<h2 class="peck-report-heading">In and out, by day</h2>');
+    expect(markup).toContain('role="group" aria-label="In and out, by day"');
+    expect(markup).not.toContain('<table');
+    expect(words(markup)).toContain('In and out, by day Chart Table');
+    expect(words(markup)).toContain('4 came in and 3 went out over 7 days.');
+  });
+
+  it('makes the switch a named group of two buttons with the chosen one pressed', () => {
+    const markup = draw();
+    expect(markup).toContain('role="group" aria-label="View"');
+    expect(markup).toMatch(/aria-pressed="true">Chart</);
+    expect(markup).toMatch(/aria-pressed="false">Table</);
+    expect(markup.match(/aria-pressed="true"/g)).toHaveLength(1);
+  });
+
+  it('draws the table, when it is the one chosen, with a row a day and a totals row, and no chart', () => {
+    chosen('table');
+    const markup = draw();
+    expect(words(markup)).toContain('Day Came in Done Dropped Mon 30 Nov 3 0 0 Tue 1 Dec 1 2 1 Wed 2 Dec 0 0 0');
+    expect(words(markup)).toContain('Sun 6 Dec 0 0 0 Total 4 2 1');
+    expect(markup).toMatch(/aria-pressed="true">Table</);
+    expect(markup).not.toContain('peck-chart');
+  });
+
+  it('keeps the card where it is in the page, whichever is shown', () => {
+    const order = (markup: string) => ['In and out', 'Who asked', 'Where it came from', 'With engineering'].map((title) => markup.indexOf(title));
+    const inOrder = (places: number[]) => places.every((place, at) => at === 0 || place > places[at - 1]);
+    expect(inOrder(order(draw()))).toBe(true);
+    chosen('table');
+    expect(inOrder(order(draw()))).toBe(true);
+  });
+
+  it('draws a long period by week in the table too, headed so, with the same rows as the chart', () => {
+    chosen('table');
+    const long: Period = { kind: 'range', first: '2026-11-02', last: '2026-12-11' };
+    const text = words(draw({ period: long }));
+    expect(text).toContain('In and out, by week');
+    expect(text).toContain('Week Came in Done Dropped Week of 2 Nov');
+    expect(text).toContain('Week of 30 Nov 4 2 1 Week of 7 Dec 0 0 0');
+  });
+
+  it('says an empty period had nothing in or out, in the card, with no axis', () => {
+    const markup = draw({ report: emptyReport() });
+    expect(words(markup)).toContain('In and out, by day Chart Table Nothing came in or went out in this period.');
+    expect(markup).not.toContain('peck-chart-axis');
   });
 
   it('links a shipped ticket to the board in a new tab, and counts one it may not name', () => {

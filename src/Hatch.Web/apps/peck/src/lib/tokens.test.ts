@@ -16,6 +16,9 @@ const LIGHT: Record<string, string> = {
   '--accent-wash': '#ffe4d6',
   '--accent-text': '#b23a0c',
   '--masthead': '#ff5a1f',
+  // The chart of in and out, fixed (HA-3092).
+  '--came-in': '#e2531a',
+  '--went-out': '#2b5fb8',
 };
 
 const DARK: Record<string, string> = {
@@ -31,6 +34,8 @@ const DARK: Record<string, string> = {
   '--accent-text': '#ff7a45',
   '--masthead': '#1e1b17',
   '--masthead-rule': '#ff6a33',
+  '--came-in': '#f26430',
+  '--went-out': '#5b8fe0',
 };
 
 describe('peck.css tokens', () => {
@@ -176,6 +181,44 @@ describe('the orange look', () => {
     const lastDark = css.lastIndexOf('@media (prefers-color-scheme: dark)', css.indexOf("[data-look='night']"));
     for (const look of ['night', 'day', 'orange']) {
       expect(css.indexOf(`[data-look='${look}']`)).toBeGreaterThan(lastDark);
+    }
+  });
+});
+
+describe('the chart of in and out', () => {
+  const rule = (selector: string) => new RegExp(`${selector.replace(/\./g, '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+
+  it('paints the bars and the legend keys from its two tokens, and the numbers in ink, never a bar colour', () => {
+    expect(rule('.peck-chart-bar--came-in')).toContain('fill: var(--came-in)');
+    expect(rule('.peck-chart-bar--went-out')).toContain('fill: var(--went-out)');
+    expect(rule('.peck-chart-key--came-in')).toContain('background: var(--came-in)');
+    expect(rule('.peck-chart-key--went-out')).toContain('background: var(--went-out)');
+    expect(rule('.peck-chart-number')).toContain('fill: var(--ink)');
+  });
+
+  it('draws its labels in the muted token and its baseline in the strong rule', () => {
+    expect(rule('.peck-chart-label')).toContain('fill: var(--muted)');
+    expect(rule('.peck-chart-baseline')).toContain('stroke: var(--strong-rule)');
+  });
+
+  it('scrolls inside its own card, and lets the grid shrink it', () => {
+    const scroll = rule('.peck-chart-scroll');
+    expect(scroll).toContain('overflow-x: auto');
+    expect(scroll).toContain('max-width: 100%');
+    expect(scroll).toContain('min-width: 0');
+    expect(rule('.peck-chart')).toContain('min-width: 0');
+  });
+
+  it('changes nothing of the chart between light and dark but the two tokens', () => {
+    const darkBlocks = css.split('@media (prefers-color-scheme: dark)').slice(1);
+    for (const block of darkBlocks) expect(block.slice(0, block.indexOf('\n}'))).not.toContain('peck-chart');
+  });
+
+  it('names both colours in every look but orange, whose card is not the one they are measured on', () => {
+    for (const look of ['night', 'day']) {
+      const block = blockAfter(css, new RegExp(`\\[data-look='${look}'\\]\\s*\\{`));
+      expect(block['--came-in']).toBe(look === 'night' ? DARK['--came-in'] : LIGHT['--came-in']);
+      expect(block['--went-out']).toBe(look === 'night' ? DARK['--went-out'] : LIGHT['--went-out']);
     }
   });
 });
