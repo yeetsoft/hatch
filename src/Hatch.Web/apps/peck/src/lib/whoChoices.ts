@@ -2,8 +2,12 @@ import type { Choice } from './choice';
 import type { ListMember, TodoFull } from '../keep/types';
 import { NOBODY } from './askedByChoices';
 
-/** "You" for the owner, a name for anyone else, "Nobody yet" for a todo nobody has. */
-export function whoDoesIt(assignee: TodoFull['assignee'], ownerName?: string): string {
+/**
+ * "You" for the owner, "Your agent has it" for the owner's own agent (`agentId`), a name for anyone else,
+ * "Nobody yet" for a todo nobody has.
+ */
+export function whoDoesIt(assignee: TodoFull['assignee'], ownerName?: string, agentId?: string | null): string {
+  if (assignee && agentId && assignee.kind === 'key' && assignee.id === agentId) return 'Your agent has it';
   const name = assignee?.name;
   if (!name) return 'Nobody yet';
   return name === ownerName ? 'You' : name;

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { keep, type ShownList, type ShownTodo } from '../keep';
 import type { ListMember } from '../keep/types';
+import type { HandOffTo } from '../components/HandOffSheet';
+import { myAgent } from './myAgent';
 import { useFocusBack } from './useFocusBack';
 
 /** The offer of Undo that follows a hand-off, in the shape `UndoBar` takes. */
@@ -8,7 +10,8 @@ export type HandOffOffer = { what: string; title: string; /** The todo handed of
 
 /**
  * The people a todo can go to: everybody on the list but the person, by name as
- * Sort reads it. Never a key, never nobody.
+ * Sort reads it. Never a key (the person's agent is `myAgent`'s), and none where
+ * nobody else is on the list.
  */
 export function otherMembers(full: Pick<ShownList['full'], 'members'> | null | undefined, ownerName: string | undefined): ListMember[] {
   return full ? full.members.filter((member) => member.name !== ownerName) : [];
@@ -32,18 +35,23 @@ export function useHandOff({ full, todo, ownerName }: { full: ShownList['full'] 
   useEffect(() => () => void keep.handoff.flush(), []);
 
   const members = otherMembers(full, ownerName);
+  const agent = myAgent(full?.members, ownerName);
+  // A todo the agent already has has nowhere to go: handing it on is not offered.
+  const agentHasIt = agentHasTodo(todo, agent);
 
   let offer: HandOffOffer | null = null;
   if (held && full) {
     const handed = full.open.find((one) => one.key === held.todo);
-    const to = full.members.find((member) => member.personId === held.to.id);
-    if (handed && to) offer = { what: `Handed to ${to.name}`, title: handed.title, key: handed.key };
+    const what = handedTo(held.to, full.members, agent);
+    if (handed && what) offer = { what, title: handed.title, key: handed.key };
   }
 
   return {
     members,
-    /** Somebody besides the person is on the list. */
-    canHandOff: members.length > 0,
+    /** The person's agent in this list, or null. The sheet lists it first; Focus and the comment bar read it too. */
+    agent,
+    /** Somebody besides the person is on the list, or the person has an agent, and the agent does not already have the todo. */
+    canHandOff: (members.length > 0 || agent !== null) && !agentHasIt,
     /** Opens the sheet; `from` is the control pressed. */
     start(from?: HTMLElement | null) {
       opener.current = from ?? null;
@@ -53,8 +61,9 @@ export function useHandOff({ full, todo, ownerName }: { full: ShownList['full'] 
     sheet: open && todo
       ? {
           members,
+          agent,
           onClose: () => setOpen(false),
-          onHandOff: (personId: string, note?: string) => handOff(todo, personId, note),
+          onHandOff: (to: HandOffTo, note?: string) => handOff(todo, to, note),
         }
       : null,
     offer,
@@ -66,8 +75,20 @@ export function useHandOff({ full, todo, ownerName }: { full: ShownList['full'] 
   };
 }
 
-/** Holds a hand-off of `todo` to `personId` for the few seconds Undo lasts. A todo the phone does not hold is refused, and nothing is held. */
-function handOff(todo: ShownTodo, personId: string, note?: string) {
-  const input = { kind: 'handoff' as const, todo: todo.key, to: { kind: 'person' as const, id: personId }, ...(note === undefined ? {} : { note }) };
+/** The todo is the person's agent's already. */
+export function agentHasTodo(todo: Pick<ShownTodo, 'assignee'> | undefined, agent: { id: string } | null): boolean {
+  return agent !== null && todo?.assignee?.kind === 'key' && todo.assignee.id === agent.id;
+}
+
+/** The words Undo carries: the person's name, or "your agent" where it went to the person's own agent. Null where the recipient is not on the list. */
+export function handedTo(to: HandOffTo, members: readonly ListMember[], agent: { id: string } | null): string | null {
+  if (to.kind === 'key') return agent?.id === to.id ? 'Handed to your agent' : null;
+  const person = members.find((member) => member.personId === to.id);
+  return person ? `Handed to ${person.name}` : null;
+}
+
+/** Holds a hand-off of `todo` to `to` for the few seconds Undo lasts. A todo the phone does not hold is refused, and nothing is held. */
+function handOff(todo: ShownTodo, to: HandOffTo, note?: string) {
+  const input = { kind: 'handoff' as const, todo: todo.key, to, ...(note === undefined ? {} : { note }) };
   void keep.handoff.hold(input).catch(() => undefined);
 }

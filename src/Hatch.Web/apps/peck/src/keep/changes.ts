@@ -78,8 +78,11 @@ type Plain =
    * `countedSeconds`: Hatch counts what it is told, and the phone's own count is a stand-in until it answers.
    */
   | { kind: 'time'; todo: string; startedAt: string; ranSeconds: number; countedSeconds?: number }
-  /** Hands a todo to a person, with a note, and says who had it. Unlike an `assign`, it clashes on `assignee`: `was` is who had it when the person last saw it. */
-  | { kind: 'handoff'; todo: string; to: { kind: 'person'; id: string }; note?: string; was?: { kind: string; id: string } | null }
+  /**
+   * Hands a todo to a person, or to the caller's own agent (`to.kind` `key`, the agent's id), with a note, and says who had it.
+   * Unlike an `assign`, it clashes on `assignee`: `was` is who had it when the person last saw it.
+   */
+  | { kind: 'handoff'; todo: string; to: { kind: 'person' | 'key'; id: string }; note?: string; was?: { kind: string; id: string } | null }
   /** The answer to a clash: which side of one field of the held-back change `change` to keep. Names no list and no todo. */
   | { kind: 'pick'; change: string; field: ClashField; keep: 'mine' | 'theirs' };
 

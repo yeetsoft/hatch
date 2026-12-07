@@ -1,5 +1,6 @@
 import type { ListMember, TodoFull } from '../keep/types';
 import { NOBODY } from '../lib/askedByChoices';
+import { myAgent } from '../lib/myAgent';
 import { whoChoices, whoDoesIt } from '../lib/whoChoices';
 import { ChosenField } from './ChosenField';
 
@@ -15,7 +16,7 @@ export function WhoDoesItField({
   ownerName?: string;
   onSave: (personId: string | null) => void;
 }) {
-  const value = whoDoesIt(assignee, ownerName);
+  const value = whoDoesIt(assignee, ownerName, myAgent(members, ownerName)?.id);
 
   return (
     <ChosenField

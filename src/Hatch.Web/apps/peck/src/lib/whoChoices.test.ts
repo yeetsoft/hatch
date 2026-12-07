@@ -29,4 +29,11 @@ describe('whoDoesIt', () => {
     expect(whoDoesIt({ kind: 'person', id: 'p2', name: 'Theo' }, 'Mary')).toBe('Theo');
     expect(whoDoesIt(null, 'Mary')).toBe('Nobody yet');
   });
+
+  it("reads Your agent has it for the owner's own agent, and any other key by its name", () => {
+    expect(whoDoesIt({ kind: 'key', id: 'k1', name: 'Barn Helper' }, 'Mary', 'k1')).toBe('Your agent has it');
+    expect(whoDoesIt({ kind: 'key', id: 'k2', name: 'Shed Helper' }, 'Mary', 'k1')).toBe('Shed Helper');
+    expect(whoDoesIt({ kind: 'key', id: 'k1', name: 'Barn Helper' }, 'Mary')).toBe('Barn Helper');
+    expect(whoDoesIt({ kind: 'person', id: 'k1', name: 'Theo' }, 'Mary', 'k1')).toBe('Theo');
+  });
 });

@@ -2549,6 +2549,14 @@ a.peck-ticket-card-key {
   outline-offset: 2px;
 }
 
+/* The mark of the person's agent, beside the words Your agent: the same size as a small avatar, in the text colour. */
+.peck-agent-mark {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--ink);
+}
+
 .peck-handoff-note {
   display: flex;
   flex-direction: column;

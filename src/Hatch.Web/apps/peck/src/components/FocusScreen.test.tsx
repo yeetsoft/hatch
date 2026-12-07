@@ -212,6 +212,12 @@ describe('<FocusBody> the way out', () => {
     expect(body()).not.toContain('Hand off');
   });
 
+  it('does not show Hand off for a closed todo, though somebody could have it', () => {
+    const actions = todoActions({ todo: todo({ state: 'done' }), copied: false, drop: () => {}, reopen: () => {}, waitOnIt: () => {}, split: () => {}, copy: () => {}, canHandOff: true, handOff: () => {} });
+
+    expect(body({ state: 'done' }, { actions })).not.toContain('Hand off');
+  });
+
   it('shows Reopen in Drop’s place for a closed todo, and says it is Dropped', () => {
     const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true });
 

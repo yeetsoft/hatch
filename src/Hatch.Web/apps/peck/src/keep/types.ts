@@ -4,7 +4,11 @@
  * from the board's code.
  */
 
-export type ListMember = { personId: string; name: string; role: string };
+/**
+ * One person on a list. `agent` is the name of the key they have let in as their agent, and `agentId` its id,
+ * which Hatch gives on the caller's own row alone. A copy kept before agents has neither: it reads as no agent.
+ */
+export type ListMember = { personId: string; name: string; role: string; agent?: string | null; agentId?: string | null };
 
 /** One entry of `GET /api/lists`. */
 export type ListSummary = {
