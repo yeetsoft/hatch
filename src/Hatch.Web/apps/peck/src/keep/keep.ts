@@ -1,4 +1,4 @@
-import { createApi, type SendResult } from './api';
+import { createApi, type FileResult, type SendResult } from './api';
 import { waitingFor, type AskedByValue, type Aside, type ChangeInput, type MakeFields, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb, type MeetingMove, type NewChange, type StretchMove } from './db';
 import { createFindTickets, type FindResult } from './findTickets';
@@ -10,7 +10,7 @@ import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
-import { createReadReport, type ReportResult } from './report';
+import { createDownloadReportPdf, createReadReport, type ReportResult } from './report';
 import type { Reader, ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
@@ -673,6 +673,18 @@ export function createKeep(deps: KeepDeps) {
     return result;
   }
 
+  const pdfFromHatch = createDownloadReportPdf({ api, isOnline });
+
+  /** The client's version of one list's report as a PDF. Needs signal, is never queued and nothing of it is kept. */
+  async function downloadReportPdf(
+    list: string, query: ReportQuery, periodKind: 'week' | 'month' | 'range', includeHours: boolean,
+  ): Promise<FileResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await pdfFromHatch(list, query, periodKind, includeHours);
+    if (result.kind === 'unauthorized') markRefused(true);
+    return result;
+  }
+
   /** Sends what waits, if it is right to, and notes where the sender ended up. */
   async function kickSend(afterSignal = false): Promise<boolean> {
     // The sender asks `allowed` itself, holding the lock, so a window that is not sending asks nothing.
@@ -965,6 +977,7 @@ export function createKeep(deps: KeepDeps) {
     removeAgent,
     findTickets,
     readReport,
+    downloadReportPdf,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
     /** The changes Hatch held back or refused, for the person to choose over. */

@@ -228,6 +228,7 @@ See [Lists and todos](lists-and-todos).
 | GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`; the mark moves when the caller's view of a member's agent does - a key let in, replaced or taken out. `404` as for the GET above |
 | GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
 | GET | `/lists/{key}/report` | key | [What came in and what went out](#a-lists-report) over a period: `from` and `to`, with `offsetMinutes`. Writes nothing. `400` with a sentence for a bad argument; `404` as for the GET above, before any argument is read |
+| GET | `/lists/{key}/report.pdf` | key | The client's version of that report as a Letter-size PDF, as an attachment named for the list and the last day of the period; takes `from`, `to` and `offsetMinutes` as the GET above, and `includeHours` (`false` where left out) and `period` (`week`, `month` or `range`, `range` where left out or where the days do not fit it); a `400` with a sentence for an argument it refuses, and a `503` with a sentence where it cannot print; both bodies are plain text. `404` as for the GET above |
 | PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
 | DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
 | PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent, agentId }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`, and `agentId` is the id of that key - the id `POST /todos/{key}/handoff` names - on the caller's own row alone: `null` on every other row, and where there is no agent. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
@@ -362,6 +363,17 @@ Each of these is a `400` with a sentence: `from` or `to` left out; a bound that 
 366 days; and a `written` that is neither `person` nor `client` (`written is person or client - not "team"`). `404` as for `GET /lists/{key}`, an admin who is not a member and every key included, and it
 is answered before the arguments are read. The read costs the same number of queries however many todos
 the list holds, and writes nothing.
+
+`/lists/{key}/report.pdf` is the client's version of that report, printed: a Letter-size PDF of what
+"Send it" shows, which Peck's own Download PDF fetches. It takes the same `from`, `to` and `offsetMinutes`,
+with the same 400s in the same words, and two of its own: `includeHours`, true or false, `false` where
+left out, which is whether the counted seconds the report held are in the file at all; and `period`,
+`week`, `month` or `range` in any case, which is the page's own idea of what kind of period is on screen,
+so the file's words agree with it - read as `range` where it is left out, or where the days do not fit
+the kind named (a week is a Monday and the six after it; a month is the whole of it). The file is always
+the client's version: there is no `written` here, and nothing a todo's own "Client's report" flag left
+out of the read reaches the page that prints it, because the route never asks for it. `404` as for
+`GET /lists/{key}`, before any argument is read.
 
 ## Todos
 

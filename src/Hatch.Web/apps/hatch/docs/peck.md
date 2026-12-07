@@ -1272,6 +1272,15 @@ todo left out is never in it. The page says **Copied** for a moment. Where the b
 a box, selected, and says to copy it by hand. It copies what is on the screen and makes no call, so it works with no signal once the
 report has been read.
 
+**Download PDF**, in that panel too, saves the client's version for the period on screen as a file, ready to send: the list's
+name and the period, the opening sentences, every delivered todo under its group, and the tickets that shipped, each written
+out in full and never a link or a button - there is nothing on the page to press. Hours are in the file only where **Include
+hours** is ticked, and a todo left out is in none of it. It is in the light look, on Letter paper, with a group's heading
+never the last line of a page; a long report runs on to more pages, numbered in the footer. The file is named for the list and
+the period's last day, `Fern Street report 2026-12-04.pdf`, a character the file system refuses becoming a hyphen. While it is
+made the button says "Preparing…" and cannot be pressed twice; where it cannot be made, the sentence saying why stands under
+it, and with no signal it says so instead of trying.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

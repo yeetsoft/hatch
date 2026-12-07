@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Printing;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -225,14 +226,7 @@ public class ListsController(
         var list = await FindAsync(key, tracked: false, ct);
         if (list is null) return NotFound();
 
-        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
-            return BadRequest("a report needs both from and to - two instants, like 2026-09-12T00:00:00Z");
-        if (!RangeBounds.TryBound(to, default, out var end)) return BadRequest(RangeBounds.NotAnInstant(to));
-        if (!RangeBounds.TryBound(from, default, out var start)) return BadRequest(RangeBounds.NotAnInstant(from));
-        if (start > end) return BadRequest(RangeBounds.EndsBeforeItBegins);
-        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return BadRequest(offsetRefusal);
-        if (end - start > TimeSpan.FromDays(ListReport.MaxDays))
-            return BadRequest($"a report covers at most {ListReport.MaxDays} days");
+        if (RangeRefusal(from, to, offsetMinutes, out var start, out var end) is { } rangeRefusal) return BadRequest(rangeRefusal);
 
         var forClient = string.IsNullOrWhiteSpace(written) ? false
             : written.Trim().Equals("client", StringComparison.OrdinalIgnoreCase) ? true
@@ -242,6 +236,81 @@ public class ListsController(
 
         return Ok(await ListReport.ReadAsync(db, actors, list, start, end, offsetMinutes, time.GetUtcNow(), forClient.Value, ct));
     }
+
+    /// <summary>
+    /// <see cref="GetReport"/>'s answer as a Letter-size PDF: the client's version, ready to send, named
+    /// for the list and the last day of the period. A member's alone, as every other route of this
+    /// list's; to anyone else, an admin included, and to every key, the list is one nothing has.
+    /// </summary>
+    /// <param name="pdfs">What assembles the printed report and prints it.</param>
+    /// <param name="key">The list's key.</param>
+    /// <param name="from">As <see cref="GetReport"/> takes it. Required.</param>
+    /// <param name="to">As <see cref="GetReport"/> takes it. Required, exclusive.</param>
+    /// <param name="offsetMinutes">As <see cref="GetReport"/> takes it. It decides every day in the file and in its name.</param>
+    /// <param name="includeHours">Whether the person chose to include the hours; false where left out.</param>
+    /// <param name="period">
+    /// The page's own period kind, <c>week</c>, <c>month</c> or <c>range</c> in any case, so the file's
+    /// words match the page's; read as <c>range</c> where the days do not fit it, and where left out.
+    /// </param>
+    /// <remarks>
+    /// A refusal of the arguments is the same 400, in <see cref="GetReport"/>'s own words. Where nothing
+    /// can print - no browser, no bundle, a page that did not finish - the answer is a 503 whose body is
+    /// the sentence saying why. The file is always the client's version: there is no <c>written</c> here.
+    /// </remarks>
+    [HttpGet("{key}/report.pdf")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    [Produces("application/pdf")]
+    public async Task<IActionResult> GetReportPdf(
+        [FromServices] ListReportPdf pdfs, string key,
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0,
+        [FromQuery] bool includeHours = false, [FromQuery] string? period = null, CancellationToken ct = default)
+    {
+        var list = await FindAsync(key, tracked: false, ct);
+        if (list is null) return NotFound();
+
+        if (RangeRefusal(from, to, offsetMinutes, out var start, out var end) is { } rangeRefusal)
+            return Refused(StatusCodes.Status400BadRequest, rangeRefusal);
+
+        var printed = await pdfs.RenderAsync(list, start, end, offsetMinutes, includeHours, period, ct);
+        if (!printed.Made)
+        {
+            logger.LogWarning("{ListKey}'s report did not print: {Sentence}", list.Key, printed.Sentence);
+            return Refused(StatusCodes.Status503ServiceUnavailable, printed.Sentence!);
+        }
+
+        return File(printed.Pdf!, "application/pdf", printed.FileName!);
+    }
+
+    /// <summary>
+    /// The <c>from</c>/<c>to</c>/<c>offsetMinutes</c> checks <see cref="GetReport"/> and
+    /// <see cref="GetReportPdf"/> share, in the same order, so a request wrong twice reads the same
+    /// sentence either way; null where they are good.
+    /// </summary>
+    private static string? RangeRefusal(string? from, string? to, int offsetMinutes, out DateTimeOffset start, out DateTimeOffset end)
+    {
+        start = default;
+        end = default;
+
+        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
+            return "a report needs both from and to - two instants, like 2026-09-12T00:00:00Z";
+        if (!RangeBounds.TryBound(to, default, out end)) return RangeBounds.NotAnInstant(to);
+        if (!RangeBounds.TryBound(from, default, out start)) return RangeBounds.NotAnInstant(from);
+        if (start > end) return RangeBounds.EndsBeforeItBegins;
+        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return offsetRefusal;
+        if (end - start > TimeSpan.FromDays(ListReport.MaxDays))
+            return $"a report covers at most {ListReport.MaxDays} days";
+
+        return null;
+    }
+
+    /// <summary>
+    /// A refusal of <see cref="GetReportPdf"/>, as plain text. Not an object result: the route produces
+    /// <c>application/pdf</c>, a string cannot be formatted as that, and the framework would answer 406
+    /// with no body, so the page would have no sentence to show.
+    /// </summary>
+    private static ContentResult Refused(int status, string sentence) =>
+        new() { StatusCode = status, ContentType = "text/plain; charset=utf-8", Content = sentence };
 
     /// <summary>
     /// Makes a list and makes the caller its owner. A person's alone: the owner row

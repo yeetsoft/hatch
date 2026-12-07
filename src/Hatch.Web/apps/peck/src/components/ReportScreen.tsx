@@ -14,6 +14,7 @@ import { goBack, replace, useSearch } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { ClientReport } from './ClientReport';
 import { CopyAsText } from './CopyAsText';
+import { DownloadPdf } from './DownloadPdf';
 import { noticeFor } from './ListScreen';
 import { PeckMark } from './PeckMark';
 import { ReportBody } from './ReportBody';
@@ -152,6 +153,7 @@ function ClientVersion({
     <div className="peck-client-layout">
       <SendPanel leftOut={report.leftOut} offered={answer.offered} seconds={report.time.countedSeconds} hoursOn={hoursOn} onHours={onHours}>
         <CopyAsText text={clientText({ listName, title: periodWords(period, now), answer })} />
+        <DownloadPdf listKey={listKey} period={period} hoursOn={hoursOn} offered={answer.offered} />
       </SendPanel>
       <ClientReport answer={answer} listKey={listKey} />
     </div>

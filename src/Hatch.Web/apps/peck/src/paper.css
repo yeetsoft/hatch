@@ -1,0 +1,56 @@
+/* The client's report on paper: /peck/print/client-report, and the PDF printed from it. The page
+   puts this sheet in the document itself and takes it out when it leaves, so nothing here reaches
+   another screen. It dresses the report's own classes (peck.css, "The client's version") under
+   .peck-paper. */
+
+@page {
+  size: Letter;
+  margin: 0.75in;
+}
+
+html,
+body,
+#root {
+  height: auto;
+  min-height: 0;
+  background: var(--card);
+}
+
+/* The grounds the words stand on, and the marks they name, are printed. */
+.peck-paper,
+.peck-paper * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* The text width of Letter inside its margins. No card around it: no shadow, no rounded corner. */
+.peck-paper {
+  box-sizing: border-box;
+  width: 7in;
+  margin: 0 auto;
+  padding: 0;
+  background: var(--card);
+}
+
+/* On a screen the margins are drawn, so the page reads as the paper will. */
+@media screen {
+  .peck-paper {
+    margin: 0.75in auto;
+  }
+}
+
+/* A group's heading, and the report's own section headings, stay with what they head: a heading is
+   never the last line of a page. A row is never cut across two sheets. A long report runs on to
+   more of them - nothing here holds the whole thing to one page. */
+.peck-paper h2,
+.peck-paper h3 {
+  break-after: avoid;
+}
+
+.peck-paper .peck-report-rows > li {
+  break-inside: avoid;
+}
+
+.peck-paper a {
+  color: inherit;
+}

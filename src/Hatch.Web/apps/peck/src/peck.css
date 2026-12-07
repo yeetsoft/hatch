@@ -4345,6 +4345,29 @@ a.peck-ticket-card-key {
   }
 }
 
+/* The print view of the client's version: /peck/print/client-report. */
+.peck-client-print-sheet {
+  display: block;
+}
+
+.peck-client-print-masthead {
+  margin-bottom: 1rem;
+}
+
+.peck-client-print-list-name {
+  margin: 0 0 0.25rem;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.peck-client-print-masthead h1 {
+  margin: 0;
+}
+
 @media (min-width: 64rem) {
   /* The headline at the left and the period at the right, on one foot. */
   .peck-report-masthead-inner {
