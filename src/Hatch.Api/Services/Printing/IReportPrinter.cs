@@ -15,6 +15,9 @@ public interface IReportPrinter
     /// the offset, so the two must agree); <c>UTC</c> where it is left out.
     /// </summary>
     Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Prints <paramref name="job"/>'s page from the app it names.</summary>
+    Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The PDF's bytes, or one sentence saying why there are none.</summary>

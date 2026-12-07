@@ -32,6 +32,9 @@ public class AmbitionReportPdfControllerTests
 
             return Task.FromResult(sentence is null ? PrintResult.Of(Encoding.ASCII.GetBytes("%PDF-stub")) : PrintResult.Failed(sentence));
         }
+
+        public Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
+            RenderAsync(job.Data as PrintedReport, timeZoneId, cancellationToken);
     }
 
     private sealed record Ran(
