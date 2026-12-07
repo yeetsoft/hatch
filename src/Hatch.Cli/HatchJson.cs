@@ -82,6 +82,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(ChangeDto))]
 [JsonSerializable(typeof(List<ChangeDto>))]
 [JsonSerializable(typeof(ChangeOutcomeDto))]
+[JsonSerializable(typeof(MineTodosDto))]
 
 // What is written.
 [JsonSerializable(typeof(IssueCreateRequest))]

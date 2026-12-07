@@ -65,10 +65,17 @@ public sealed class IssueCommands(Cli cli)
 
     public static readonly string[] CommentUsage =
     [
-        "usage: hatch comment AER-12 \"the body\"",
+        "usage: hatch comment AER-12 \"the body\" [--draft]",
         "",
         "  The ticket is where somebody looks in six months, and a comment naming",
         "  a commit is what makes that search short.",
+        "",
+        "  The body may be \"-\", read from standard input to its end, with or",
+        "  without --draft.",
+        "",
+        "  --draft is a todo's own answer: an agent's draft, handed back to the",
+        "  person who gave the todo. Refused on anything but a todo the calling",
+        "  key has.",
     ];
 
     public static readonly string[] VerdictUsage =
@@ -141,6 +148,8 @@ public sealed class IssueCommands(Cli cli)
             cli.Say.Complain($"hatch: {key} - there is nothing there");
             return 1;
         }
+
+        if (issue.Type == "todo") return await ShowTodoAsync(issue, brief, ct);
 
         var statuses = await cli.Board.StatusesAsync(ct);
 
@@ -258,6 +267,9 @@ public sealed class IssueCommands(Cli cli)
         if (issue.FiledKeys.Count > 0) cli.Say.Line($"filed:    {string.Join(", ", issue.FiledKeys)}");
         if (issue.DependsOnKeys.Count > 0) cli.Say.Line($"depends:  {string.Join(", ", issue.DependsOnKeys)}");
         if (issue.DependentKeys.Count > 0) cli.Say.Line($"blocks:   {string.Join(", ", issue.DependentKeys)}");
+        // Todos is empty on every read but the single issue read, and for a reader outside every list, so a key never prints this.
+        if (issue.Todos.Count > 0)
+            cli.Say.Line($"todos:    {string.Join(", ", issue.Todos.Select(t => $"{t.Key} ({string.Join(", ", t.Links.Select(l => l.Replace('-', ' ')))})"))}");
         if (issue.ReadyAt is { Length: > 0 } ready) cli.Say.Line($"ready:    {ready}");
         if (issue.DueAt is { Length: > 0 } due) cli.Say.Line($"due:      {due}");
         foreach (var landing in issue.Landings ?? [])
@@ -303,6 +315,58 @@ public sealed class IssueCommands(Cli cli)
     }
 
     /// <summary>
+    /// A todo, read as a todo rather than as board work: its state in place of
+    /// a column, who asked and from where, who has it and who gave it, its
+    /// notes, and its comments - none of a runner, a pre-approval, a priority,
+    /// a pull request, a parent, children, depends or a local model, since a
+    /// todo carries none of them.
+    /// </summary>
+    private async Task<int> ShowTodoAsync(IssueDto issue, bool brief, CancellationToken ct)
+    {
+        cli.Say.Line($"{issue.Key}  [{issue.Type}]  {issue.Title}");
+        if (issue.State is { Length: > 0 } state) cli.Say.Line($"state:    {state}");
+        if (issue.AskedBy?.Name is { Length: > 0 } askedBy) cli.Say.Line($"asked by: {askedBy}");
+        if (issue.Source is { } source) cli.Say.Line(Source(source));
+        if (issue.DueAt is { Length: > 0 } due) cli.Say.Line($"due:      {due}");
+        cli.Say.Line($"has it:   {issue.Assignee?.Name ?? "nobody"}");
+        if (issue.Given is { } given)
+            cli.Say.Line($"given:    {given.By.Name}, {Format.Ago(cli.Clock.GetUtcNow() - given.At)}");
+
+        if (brief) return 0;
+
+        cli.Say.Line("");
+        cli.Say.Line("notes:");
+        cli.Say.Line(string.IsNullOrWhiteSpace(issue.Description) ? "(none)" : issue.Description.ReplaceLineEndings("\n"));
+        cli.Say.Line("");
+
+        try
+        {
+            var comments = await cli.Board.CommentsAsync(issue.Key, ct);
+            PrintComments(cli.Say, comments);
+        }
+        catch (HatchException e)
+        {
+            cli.Say.Complain($"hatch: {issue.Key} - its comments could not be read - {e.Message}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// The <c>source:</c> line for a todo: where it came from, built the way
+    /// <see cref="Contribution"/> is - each clause left out where the record
+    /// holds nothing for it.
+    /// </summary>
+    private static string Source(SourceDto source)
+    {
+        var clauses = new List<string> { source.Kind };
+        if (source.Name is { Length: > 0 } name) clauses.Add($"({name})");
+        if (source.Quote is { Length: > 0 } quote) clauses.Add($"\"{quote}\"");
+        if (source.Link is { Length: > 0 } link) clauses.Add(link);
+        return $"source:   {string.Join(" ", clauses)}";
+    }
+
+    /// <summary>
     /// The description's heading. It names a writer only where a person wrote it;
     /// a lower-case label ending in a colon, like the header lines, so a text's
     /// own markdown headings cannot be mistaken for it.
@@ -337,7 +401,11 @@ public sealed class IssueCommands(Cli cli)
                 if (capabilities.Count == 0) return;
 
                 cli.Say.Line("capabilities:");
-                foreach (var capability in capabilities) cli.Say.Line($"  {CapabilityCommands.DrawLine(capability)}");
+                foreach (var capability in capabilities)
+                {
+                    cli.Say.Line($"  {CapabilityCommands.DrawLine(capability)}");
+                    foreach (var detail in CapabilityCommands.DrawDetail(capability)) cli.Say.Line(detail);
+                }
             }
             else if (issue.Type == "epic")
             {
@@ -452,11 +520,14 @@ public sealed class IssueCommands(Cli cli)
     /// and nothing for every other kind, so an ordinary note reads as it always
     /// did.
     /// </summary>
-    private static string Delivery(CommentDto comment) =>
-        comment.Kind != "message" ? ""
-        : comment.DeliveredAt is { } at
+    private static string Delivery(CommentDto comment) => comment.Kind switch
+    {
+        "draft" => " (draft)",
+        "message" => comment.DeliveredAt is { } at
             ? $" (to the agent, read {Format.Stamp(at)}{(comment.DeliveredTo is { Length: > 0 } to ? $" by {to}" : "")})"
-        : " (to the agent, not read yet)";
+            : " (to the agent, not read yet)",
+        _ => "",
+    };
 
     /// <summary><c>start</c>, which is <c>move</c> with the column already named.</summary>
     public Task<int> StartAsync(string[] args, CancellationToken ct)
@@ -538,10 +609,20 @@ public sealed class IssueCommands(Cli cli)
     public async Task<int> CommentAsync(string[] args, CancellationToken ct)
     {
         if (Usage.Wanted(args)) return Usage.Print(cli.Say, CommentUsage);
-        if (args.Length != 2) return Usage.Refuse(cli.Say, "comment takes one issue key and one body", CommentUsage);
 
-        var written = await cli.Board.CommentAsync(args[0], args[1], ct);
-        cli.Say.Line($"commented on {args[0]} as {written?.Author ?? "somebody"}");
+        // In any position, like --contribution on move: it is not a key or a body.
+        var positional = args.Where(a => a != "--draft").ToArray();
+        var draft = positional.Length != args.Length;
+        if (positional.Length != 2)
+            return Usage.Refuse(cli.Say, "comment takes one issue key and one body, and optionally --draft", CommentUsage);
+
+        var key = positional[0];
+        var body = positional[1] == "-" ? cli.In.ReadAll() : positional[1];
+
+        var written = await cli.Board.CommentAsync(key, body, ct, draft ? "draft" : null);
+        cli.Say.Line(draft
+            ? $"commented on {key} as {written?.Author ?? "somebody"} - it went back to its person"
+            : $"commented on {key} as {written?.Author ?? "somebody"}");
         return 0;
     }
 

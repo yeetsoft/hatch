@@ -112,7 +112,7 @@ public sealed class QuestionPresses(
         }
 
         // Read past the query filters, on purpose: see the remarks.
-        var question = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+        var question = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(c => c.Id == questionId && c.Kind == EfHatchComment.Question)
             .Select(c => new
             {
@@ -130,7 +130,7 @@ public sealed class QuestionPresses(
         // A dropped row still counts: its message exists, and was sent.
         var subject = $"comment:{questionId}";
         var kind = ChatOutbox.KindName(ChatMessageKind.Question);
-        var ours = await db.ChatMessages.IgnoreQueryFilters().AsNoTracking().AnyAsync(m =>
+        var ours = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db).AsNoTracking().AnyAsync(m =>
             m.Kind == kind && m.Subject == subject && m.WorkspaceId == workspaceId
             && m.RoomId != null && m.ExternalId == press.MessageId && m.Room!.ExternalId == press.ChannelId, ct);
         if (!ours) return new PressOutcome(PressCase.NotOurs, QuestionId: questionId);
@@ -141,7 +141,7 @@ public sealed class QuestionPresses(
         if (!await PersonScope.SeesAsync(db, auth, link.PersonId, question.ProjectId, ct)) return Outcome(PressCase.CannotSee);
 
         // Every answer, a key's included: not Questions.StandingAsync, which calls a key-answered question a look back.
-        var given = await db.Comments.IgnoreQueryFilters().AsNoTracking()
+        var given = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(a => a.AnswersId == questionId)
             .OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
             .Select(a => new { a.Author, a.AuthorKind, a.Body })

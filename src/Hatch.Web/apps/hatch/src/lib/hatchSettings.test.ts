@@ -12,9 +12,10 @@ import {
   defaultTokensProblem,
   defaultTokensSave,
   nameSave,
+  peckSave,
   SECRETS_BLOCKED_WORDS,
   secretsBlocked,
-  tokenBudgetEditable,
+  adminSettingEditable,
   UNREADABLE_WORDS,
 } from './hatchSettings';
 import type { CredentialField, DefaultTokenField } from './hatchSettings';
@@ -31,6 +32,7 @@ const settings = (over: Partial<HatchSettings> = {}): HatchSettings => {
     defaultMaxTokens: null,
     defaultMaxTokensPerHour: null,
     canSaveSecrets: true,
+    peckEnabled: true,
     ...over,
   };
   const stateOf = (dots: string): SecretState => (dots === '' ? 'unset' : 'set');
@@ -126,21 +128,28 @@ describe('the name field', () => {
   });
 });
 
-describe('tokenBudgetEditable', () => {
+describe('adminSettingEditable', () => {
   it('is permissive while Me has not answered yet', () => {
-    expect(tokenBudgetEditable(null, false)).toBe(true);
+    expect(adminSettingEditable(null, false)).toBe(true);
   });
 
   it('is editable for an admin, whatever Me says the role is', () => {
-    expect(tokenBudgetEditable(me({ role: 'user' }), true)).toBe(true);
+    expect(adminSettingEditable(me({ role: 'user' }), true)).toBe(true);
   });
 
   it('is editable for a local Me with no role to gate on', () => {
-    expect(tokenBudgetEditable(me({ role: null }), false)).toBe(true);
+    expect(adminSettingEditable(me({ role: null }), false)).toBe(true);
   });
 
   it('is closed to a signed-in user who is not an admin', () => {
-    expect(tokenBudgetEditable(me({ role: 'user' }), false)).toBe(false);
+    expect(adminSettingEditable(me({ role: 'user' }), false)).toBe(false);
+  });
+});
+
+describe('peckSave', () => {
+  it('sends the switch as true or false, and nothing else', () => {
+    expect(peckSave(false)).toEqual({ peckEnabled: false });
+    expect(peckSave(true)).toEqual({ peckEnabled: true });
   });
 });
 

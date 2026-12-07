@@ -149,7 +149,7 @@ public static class Rollup
     /// in some other way - a restored backup, a hand-written UPDATE - must make
     /// this return a wrong answer rather than spin forever.
     /// </summary>
-    private static List<long> Descend(Dictionary<long, List<long>> children, long rootId)
+    internal static List<long> Descend(Dictionary<long, List<long>> children, long rootId)
     {
         var seen = new HashSet<long> { rootId };
         var found = new List<long>();

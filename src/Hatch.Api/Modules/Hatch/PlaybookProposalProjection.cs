@@ -86,7 +86,9 @@ internal static class PlaybookProposalProjection
         var afterFromName = statusNames.TryGetValue(p.After.FromStatusId, out var fromName) ? fromName : p.BeforeDto.FromStatusName;
         var afterToName = statusNames.TryGetValue(p.After.ToStatusId, out var toName) ? toName : p.BeforeDto.ToStatusName;
         var (afterProjectKey, afterProjectName) = ProjectOf(p.After.ProjectId, p.BeforeDto, projects);
-        var afterUnreachableReason = Columns.UnreachableReason(statuses, p.After.FromStatusId, p.After.ToStatusId, p.After.IsCheck);
+        var afterUnreachableReason = Columns.UnreachableReason(
+            statuses, p.After.FromStatusId, p.After.ToStatusId, p.After.IsCheck,
+            p.After.Types, p.After.AnswersQuestions, p.After.WorksOutChanges, p.After.ShapesAmbition);
 
         var after = PlaybooksController.From(
             p.BeforeDto.Id, p.After, afterFromName, afterToName, p.BeforeDto.UpdatedAt, afterProjectKey, afterProjectName,

@@ -101,6 +101,15 @@
     <Exec Command="npm run build -w apps/auth" WorkingDirectory="../Hatch.Web" />
   </Target>
 
+  <!-- Peck, served at /peck (see Program.cs). -->
+  <ItemGroup>
+    <PeckSource Include="../Hatch.Web/apps/peck/src/**/*.*;../Hatch.Web/apps/peck/public/**/*.*;../Hatch.Web/apps/peck/index.html;../Hatch.Web/apps/peck/package.json;../Hatch.Web/apps/peck/vite.config.ts;../Hatch.Web/apps/peck/vite-plugin-peck-worker.mts;../Hatch.Web/apps/peck/worker/**/*.*;../Hatch.Web/packages/*/src/**/*.*;../Hatch.Web/packages/*/package.json" />
+  </ItemGroup>
+
+  <Target Name="BuildPeck" BeforeTargets="Build" DependsOnTargets="NpmInstall" Condition="'$(SkipPeckBuild)' != 'true'" Inputs="@(PeckSource)" Outputs="wwwroot/apps/peck/index.html">
+    <Exec Command="npm run build -w apps/peck" WorkingDirectory="../Hatch.Web" />
+  </Target>
+
   <!--
     The shared bar and the stylesheet that dresses Swagger UI from the tokens
     (apps/chrome, loaded by the UseSwaggerUI call in Program.cs). It is a

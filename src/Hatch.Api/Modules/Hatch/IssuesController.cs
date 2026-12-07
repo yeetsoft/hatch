@@ -63,6 +63,8 @@ public class IssuesController(
     // ---- Reading ----
 
     [HttpGet("{key}")]
+    [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct)
     {
         var issue = await LoadAsync(key, ct);
@@ -126,8 +128,8 @@ public class IssuesController(
         [FromQuery] string? originInstance = null,
         [FromQuery] string? originKey = null)
     {
-        if (type is not null && !EfHatchIssue.IsValidType(type))
-            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"{type}\"");
+        if (type is not null && !EfHatchIssue.IsBoardType(type))
+            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
         var query = db.Issues.AsNoTracking().AsQueryable();
 
@@ -160,7 +162,9 @@ public class IssuesController(
             {
                 var source = await LoadAsync(filedFromKey, ct);
                 if (source is null) return BadRequest($"there is no {filedFromKey}");
-                query = query.Where(i => i.FiledFromId == source.Id);
+                // A todo is filed from a ticket at birth (a person pulled it in), and a list's todos are
+                // the list's: the query filters show a member their own list's, so this says board rows only.
+                query = query.Where(i => i.FiledFromId == source.Id && i.Project!.Kind == ProjectKinds.Board);
             }
         }
 
@@ -210,12 +214,20 @@ public class IssuesController(
             query = query.Where(i => i.Title.ToLower().Contains(needle) || (named != null && i.Id == named));
         }
 
+        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number), ct);
+    }
+
+    /// <summary>
+    /// The cards for a query, in the order the query gives them. What a search answers,
+    /// and what a list answers for its todos, so a card reads the same wherever it is drawn.
+    /// </summary>
+    internal async Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct)
+    {
         var rows = await query
-            .OrderBy(i => i.Project!.Key)
-            .ThenBy(i => i.Number)
             .Select(i => new
             {
                 i.Id,
+                i.ProjectId,
                 ProjectKey = i.Project!.Key,
                 i.Number,
                 i.Type,
@@ -230,6 +242,10 @@ public class IssuesController(
                 i.DueAtHasTime,
                 i.AssigneePersonId,
                 i.AssigneeApiKeyId,
+                i.GivenByPersonId,
+                i.GivenByApiKeyId,
+                i.GivenAt,
+                i.GivenCommentId,
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
@@ -243,6 +259,7 @@ public class IssuesController(
                 i.PullRequestRecordedBy,
                 i.PullRequestRecordedByKind,
                 i.ClosedAt,
+                i.InboxAt,
                 i.NoCode,
                 i.CreatedBy,
                 Claim = new ClaimSnapshot(
@@ -256,6 +273,13 @@ public class IssuesController(
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
+            ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
+            : new Dictionary<int, EfHatchStatus>();
+
+        // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
+        var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
+            rows.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
 
         var cards = new List<IssueCardDto>(rows.Count);
         foreach (var i in rows)
@@ -285,7 +309,10 @@ public class IssuesController(
                 // A search result is a card, and a card that read one way here
                 // and another on the board is the divergence IssueCardDto's own
                 // docstring exists to prevent.
-                Assignee: await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct),
+                Assignee: assignees[i.Id],
+                Given: await IssueProjection.ToGivenAsync(
+                    actors, assignees[i.Id] is not null,
+                    i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId, ct),
                 Claim: claims.Project(i.Claim, now),
                 Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,
@@ -329,7 +356,9 @@ public class IssuesController(
                 CreatedBy: i.CreatedBy,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
-                FromBeyondScope: disclosed.FromBeyondScope));
+                FromBeyondScope: disclosed.FromBeyondScope,
+                State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
+                InboxAt: i.InboxAt));
         }
 
         return cards;
@@ -402,9 +431,11 @@ public class IssuesController(
     /// the title itself, and marks the issue (<see cref="EfHatchIssue.TitleStandIn"/>);
     /// it is its own argument because <paramref name="boardWrote"/> speaks of the
     /// Specification and a shaped draft's description is the person's own words.
+    /// <paramref name="filedFromTodoId"/> is the todo the issue is filed from, for the queue's file change: set, it stands in
+    /// for the request's <c>FiledFromKey</c>, which can never name a todo.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -429,7 +460,9 @@ public class IssuesController(
         if (!ReadMoment(request.ReadyAt, "readyAt", out var readyAt, out var momentError)) return BadRequest(momentError);
         if (!ReadMoment(request.DueAt, "dueAt", out var dueAt, out momentError)) return BadRequest(momentError);
 
-        var filedFrom = await ResolveFiledFromAsync(request.FiledFromKey, null, ct);
+        // A todo is never named in a request (ResolveFiledFromAsync refuses it); the queue's file change, which has read
+        // the todo itself, hands over its id instead.
+        var filedFrom = filedFromTodoId is null ? await ResolveFiledFromAsync(db, request.FiledFromKey, null, ct) : (null, null);
         if (filedFrom.Error is { } filedFromError) return BadRequest(filedFromError);
 
         bool? onePr = null;
@@ -520,7 +553,7 @@ public class IssuesController(
                 Specification = specification,
                 StatusId = status.Id,
                 ParentId = parent.Issue?.Id,
-                FiledFromId = filedFrom.Issue?.Id,
+                FiledFromId = filedFromTodoId ?? filedFrom.Issue?.Id,
                 Rank = await ranks.BottomAsync(status.Id, ct),
                 ReadyAt = readyAt?.At,
                 ReadyAtHasTime = readyAt?.HasTime ?? false,
@@ -583,11 +616,24 @@ public class IssuesController(
     /// unchanged. An audit trail that logs a no-op edit is one nobody reads.
     /// </summary>
     [HttpPatch("{key}")]
+    [TodoAct(TodoKeyRefusals.Edit)]
+    [TakesLists]
     public async Task<ActionResult<IssueDto>> PatchIssue(string key, IssuePatchRequest request, CancellationToken ct)
     {
         justClosed.Clear();
         var issue = await LoadAsync(key, ct);
         if (issue is null) return NotFound();
+
+        // A todo has a title, two texts and a due date, and nothing else a card
+        // has: no column, no parent, no pull request. Each field it has not got
+        // is refused by name, before any other check, so none is half applied.
+        if (issue.Type == EfHatchIssue.Todo && TodoPatchRefusal(request) is { } todoRefusal) return BadRequest(todoRefusal);
+        if (issue.Type != EfHatchIssue.Todo && (request.AskedBy is not null || request.Source is not null))
+            return BadRequest(TodoOrigin.OnlyATodo);
+        if (issue.Type != EfHatchIssue.Todo && request.NeedsTicket is not null)
+            return BadRequest(TodoOrigin.OnlyATodoNeedsATicket);
+        if (issue.Type != EfHatchIssue.Todo && request.LeftOutOfReport is not null)
+            return BadRequest(TodoOrigin.OnlyATodoLeftOut);
 
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
@@ -598,6 +644,25 @@ public class IssuesController(
             return BadRequest(invalid);
 
         if (!ReadEdit(request, out var edit, out var editError)) return BadRequest(editError);
+
+        if (request.AskedBy is not null)
+        {
+            var (askedBy, refusal) = await TodoOrigin.ReadAskedByAsync(request.AskedBy, actors, ct);
+            if (refusal is not null) return BadRequest(refusal);
+            edit = edit with { SetAskedBy = true, AskedBy = askedBy };
+        }
+
+        if (request.Source is not null)
+        {
+            if (!TodoOrigin.ReadSource(request.Source, out var source, out var refusal)) return BadRequest(refusal);
+            edit = edit with { SetSource = true, Source = source };
+        }
+
+        if (request.NeedsTicket is { } needsTicket)
+            edit = edit with { SetNeedsTicket = true, NeedsTicket = needsTicket };
+
+        if (request.LeftOutOfReport is { } leftOut)
+            edit = edit with { SetLeftOutOfReport = true, LeftOutOfReport = leftOut };
 
         var actor = await caller.ActorNameAsync(ct);
         var who = await SetterAuthority.CallerAsync(actors, ct);
@@ -871,7 +936,9 @@ public class IssuesController(
         EfHatchProject? targetProject = null;
         if (edit.ProjectId is { } targetProjectId)
         {
-            var found = await db.Projects.FirstOrDefaultAsync(p => p.Id == targetProjectId, ct);
+            // A board only: this route takes lists, so a member's own list is in view here, and an
+            // issue is never moved onto one - a list holds todos and nothing else.
+            var found = await db.Projects.FirstOrDefaultAsync(p => p.Id == targetProjectId && p.Kind == ProjectKinds.Board, ct);
             if (found is null) return (false, $"there is no project {targetProjectId}", null, null, [], null);
             if (found.Id != issue.ProjectId) targetProject = found;
         }
@@ -961,7 +1028,7 @@ public class IssuesController(
         (EfHatchIssue? Issue, string? Error) filedFrom = (null, null);
         if (edit.FiledFromKey is not null)
         {
-            filedFrom = await ResolveFiledFromAsync(edit.FiledFromKey, issue.Id, ct);
+            filedFrom = await ResolveFiledFromAsync(db, edit.FiledFromKey, issue.Id, ct);
             if (filedFrom.Error is { } filedFromError) return (false, filedFromError, null, null, [], null);
         }
 
@@ -1072,6 +1139,9 @@ public class IssuesController(
             // indefinitely, and they are told on their own tickets.
             if (status.IsDeferred && from?.IsDeferred != true)
                 await Deferrals.NoteAsync(db, [issue.Id], status, actor, now, ct);
+
+            // Landing - terminal or deferred - sends back every todo that was waiting on this one, in this save.
+            await TodoReturns.StageAsync(db, [(issue.Id, from, status)], actor, now, ct);
         }
 
         // Both dates read present-but-empty as the clear, the same way ParentKey
@@ -1103,6 +1173,49 @@ public class IssuesController(
                 issue.DueAt = edit.DueAt?.At;
                 issue.DueAtHasTime = edit.DueAt?.HasTime ?? false;
             }
+        }
+
+        if (edit.SetAskedBy)
+        {
+            // A person since deleted is no part of what the todo reads as holding,
+            // so sending back the name alone is not a change - see IssueProjection.
+            var heldPerson = (await actors.ResolveAsync(ActorKind.Person, issue.AskedByPersonId, ct))?.Id;
+
+            if (edit.AskedBy?.Name != issue.AskedByName || edit.AskedBy?.PersonId != heldPerson)
+            {
+                var from = TodoOrigin.AskedByPayload(issue.AskedByName is { } was ? new(was, issue.AskedByPersonId) : null);
+                events.Add(Event(actor, EfHatchIssueEvent.AskedByChanged, new { from, to = TodoOrigin.AskedByPayload(edit.AskedBy) }, now));
+                issue.AskedByName = edit.AskedBy?.Name;
+                issue.AskedByPersonId = edit.AskedBy?.PersonId;
+            }
+        }
+
+        if (edit.SetSource)
+        {
+            var held = issue.SourceKind is { } kind ? new SourceDto(kind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null;
+
+            if (edit.Source != held)
+            {
+                events.Add(Event(
+                    actor, EfHatchIssueEvent.SourceChanged,
+                    new { from = TodoOrigin.SourcePayload(held), to = TodoOrigin.SourcePayload(edit.Source) }, now));
+                issue.SourceKind = edit.Source?.Kind;
+                issue.SourceQuote = edit.Source?.Quote;
+                issue.SourceLink = edit.Source?.Link;
+                issue.SourceName = edit.Source?.Name;
+            }
+        }
+
+        if (edit.SetNeedsTicket && edit.NeedsTicket != issue.NeedsTicket)
+        {
+            events.Add(Event(actor, EfHatchIssueEvent.NeedsTicketChanged, new { from = issue.NeedsTicket, to = edit.NeedsTicket }, now));
+            issue.NeedsTicket = edit.NeedsTicket;
+        }
+
+        if (edit.SetLeftOutOfReport && edit.LeftOutOfReport != issue.LeftOutOfReport)
+        {
+            events.Add(Event(actor, EfHatchIssueEvent.LeftOutOfReportChanged, new { from = issue.LeftOutOfReport, to = edit.LeftOutOfReport }, now));
+            issue.LeftOutOfReport = edit.LeftOutOfReport;
         }
 
         // Present-but-empty clears, the same as the dates. The event is what
@@ -1244,6 +1357,8 @@ public class IssuesController(
     /// board.
     /// </summary>
     [HttpDelete("{key}")]
+    [TodoAct(TodoKeyRefusals.Delete)]
+    [TakesLists]
     public async Task<IActionResult> DeleteIssue(string key, CancellationToken ct)
     {
         var issue = await LoadAsync(key, ct);
@@ -1286,6 +1401,7 @@ public class IssuesController(
     /// undo names the column it is taking the card out of.
     /// </remarks>
     [HttpPost("{key}/move")]
+    [TodoAct(TodoKeyRefusals.Move)]
     public async Task<ActionResult<IssueDto>> MoveIssue(string key, IssueMoveRequest request, CancellationToken ct)
     {
         justClosed.Clear();
@@ -1344,6 +1460,9 @@ public class IssuesController(
             // the move came in through a different door. Same call, same rule.
             if (status.IsDeferred && from?.IsDeferred != true)
                 await Deferrals.NoteAsync(db, [issue.Id], status, actor, now, ct);
+
+            // Same door-independent rule: landing sends back the todos that waited on this ticket.
+            await TodoReturns.StageAsync(db, [(issue.Id, from, status)], actor, now, ct);
         }
 
         // The rank is computed after the column is set, and both are saved in
@@ -1389,8 +1508,8 @@ public class IssuesController(
     /// </summary>
     /// <param name="key">Null for "no opinion", empty for "filed from nothing".</param>
     /// <param name="selfId">The issue being edited, when it already exists.</param>
-    private async Task<(EfHatchIssue? Issue, string? Error)> ResolveFiledFromAsync(
-        string? key, long? selfId, CancellationToken ct)
+    internal static async Task<(EfHatchIssue? Issue, string? Error)> ResolveFiledFromAsync(
+        HatchContext db, string? key, long? selfId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(key)) return (null, null);
         if (!IssueKey.TryParse(key, out var projectKeyPart, out var number))
@@ -1398,7 +1517,9 @@ public class IssuesController(
 
         var source = await db.Issues.Include(i => i.Project)
             .WithKey(projectKeyPart, number).FirstOrDefaultAsync(ct);
-        if (source is null) return (null, $"there is no {key}");
+        // A todo is none of the board's: this route takes lists, so it is in view, and reads as absent.
+        // So is anything that stands in a list.
+        if (source is null || source.Type == EfHatchIssue.Todo || source.Project!.Kind != ProjectKinds.Board) return (null, $"there is no {key}");
         if (source.Id == selfId) return (null, "an issue cannot be filed from itself");
         return (source, null);
     }
@@ -1836,6 +1957,10 @@ public class IssuesController(
     /// </summary>
     /// <param name="SetReady">Whether the body mentioned <c>readyAt</c> at all. False leaves the date alone; true with a null <paramref name="ReadyAt"/> clears it.</param>
     /// <param name="SetPullRequest">The same flag for <c>pullRequestUrl</c>, read the same way.</param>
+    /// <param name="SetAskedBy">The same flag for <c>askedBy</c>: true with a null <paramref name="AskedBy"/> clears it.</param>
+    /// <param name="SetSource">The same flag for <c>source</c>.</param>
+    /// <param name="SetNeedsTicket">The same flag for <c>needsTicket</c>, which has no clear: a boolean is set to true or to false.</param>
+    /// <param name="SetLeftOutOfReport">The same flag for <c>leftOutOfReport</c>, which has no clear either.</param>
     private sealed record IssueEdit(
         string? Title,
         string? Description,
@@ -1852,12 +1977,21 @@ public class IssuesController(
         bool? MoveDescendants,
         string? FiledFromKey,
         string? Specification = null,
-        bool? OpenedWaitingPullRequest = null)
+        bool? OpenedWaitingPullRequest = null,
+        bool SetAskedBy = false,
+        AskedByDto? AskedBy = null,
+        bool SetSource = false,
+        SourceDto? Source = null,
+        bool SetNeedsTicket = false,
+        bool NeedsTicket = false,
+        bool SetLeftOutOfReport = false,
+        bool LeftOutOfReport = false)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
-            && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null;
+            && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
+            && !SetAskedBy && !SetSource && !SetNeedsTicket && !SetLeftOutOfReport;
     }
 
     /// <summary>
@@ -1925,8 +2059,7 @@ public class IssuesController(
             return false;
         }
 
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var parsed)
-            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+        if (!IsWebAddress(trimmed))
         {
             error = $"\"{trimmed}\" is not a pull request url - give {ExpectedPullRequestUrl}";
             return false;
@@ -1935,6 +2068,11 @@ public class IssuesController(
         url = trimmed;
         return true;
     }
+
+    /// <summary>Whether this is an absolute <c>http</c> or <c>https</c> address, which is what a link that is only there to be opened has to be.</summary>
+    internal static bool IsWebAddress(string text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var parsed)
+        && (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>
     /// Reads one of the two dates off a request body. Absent and empty both
@@ -1946,7 +2084,7 @@ public class IssuesController(
     /// fact, not a mistake, and a ready date after a due date is a mix-up worth
     /// seeing on the card rather than one worth refusing the whole edit for.
     /// </summary>
-    private static bool ReadMoment(string? text, string field, out IssueMoment? moment, out string? error)
+    internal static bool ReadMoment(string? text, string field, out IssueMoment? moment, out string? error)
     {
         moment = null;
         error = null;
@@ -1964,6 +2102,30 @@ public class IssuesController(
     }
 
     /// <summary>
+    /// Why a patch cannot be applied to a todo, or null when it names only what
+    /// a todo has: <c>title</c>, <c>description</c>, <c>specification</c>,
+    /// <c>dueAt</c>, <c>askedBy</c> and <c>source</c>. The first field it names
+    /// that a todo has not got is the one told.
+    /// </summary>
+    private static string? TodoPatchRefusal(IssuePatchRequest request)
+    {
+        if (request.Type is not null) return "a todo stays a todo - its type is not changed";
+        if (request.ParentKey is not null) return "a todo takes no parent - it is one item on its list";
+        if (request.ProjectId is not null) return "a todo stays on its list - it is not moved to another project";
+        if (request.StatusId is not null) return "a todo has no column - it is open until it is done";
+        if (request.ReadyAt is not null) return "a todo is never held back - it has no ready date";
+        if (request.PullRequestUrl is not null) return "a todo has no pull request";
+        if (request.FiledFromKey is not null) return "a todo is not filed from another issue";
+        if (request.MoveDescendants is not null) return "a todo has no descendants to move";
+        if (request.WipOverride) return "a todo is not held to a work-in-progress limit, so there is nothing to override";
+        if (request.OpenedWaitingPullRequest is not null) return "a todo has no pull request to wait on";
+        return null;
+    }
+
+    /// <summary>What a request that files or retypes an issue as a todo is told: a todo is made one way.</summary>
+    internal const string TodoIsAddedToAList = "a todo is added to a list, with POST /api/lists/{key}/todos - it is not filed or retyped as an issue";
+
+    /// <summary>
     /// The field rules, shared by create and patch. <paramref name="required"/>
     /// is what separates them: a create needs a title and a type, a patch may
     /// mention neither.
@@ -1977,9 +2139,10 @@ public class IssuesController(
             return $"a description is at most {EfHatchIssue.MaxDescriptionLength} characters";
         if (specification is { Length: > EfHatchIssue.MaxSpecificationLength })
             return $"a specification is at most {EfHatchIssue.MaxSpecificationLength} characters";
+        if (type == EfHatchIssue.Todo) return TodoIsAddedToAList;
         if (required || type is not null)
-            if (!EfHatchIssue.IsValidType(type))
-                return $"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"{type}\"";
+            if (!EfHatchIssue.IsBoardType(type))
+                return $"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"";
         return null;
     }
 }

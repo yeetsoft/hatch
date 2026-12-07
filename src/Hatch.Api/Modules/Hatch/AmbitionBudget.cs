@@ -52,23 +52,39 @@ public static class AmbitionBudget
     /// many are asked about. Every id asked for has an entry, and asking about
     /// none reads nothing.
     /// </summary>
+    /// <param name="children">
+    /// The tree a caller has already read, to skip <see cref="SpentAsync"/>'s
+    /// own: <see cref="FamilyGate"/> hands in the unfiltered, boards-only tree
+    /// it already built, which is exactly what this method's own read would
+    /// have built, so the figure is the same. Left null, this reads its own.
+    /// </param>
     public static async Task<Dictionary<long, (decimal Spent, int Unpriced)>> SpentAsync(
-        HatchContext db, IReadOnlyCollection<long> ambitionIds, CancellationToken ct)
+        HatchContext db, IReadOnlyCollection<long> ambitionIds, CancellationToken ct,
+        Dictionary<long, List<long>>? children = null)
     {
         if (ambitionIds.Count == 0) return [];
 
-        var tree = Rollup.ShapeOf(
-            (await db.Issues.IgnoreQueryFilters().AsNoTracking()
-                .OrderBy(i => i.Rank).ThenBy(i => i.Id)
-                .Select(i => new { i.Id, i.ParentId, i.StatusId })
-                .ToListAsync(ct))
-            .Select(i => new Rollup.Node(i.Id, i.ParentId, i.StatusId))
-            .ToList());
+        Func<long, IReadOnlyList<long>> descendantsOf;
+        if (children is { } given)
+        {
+            descendantsOf = id => Rollup.Descend(given, id);
+        }
+        else
+        {
+            var tree = Rollup.ShapeOf(
+                (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                    .OrderBy(i => i.Rank).ThenBy(i => i.Id)
+                    .Select(i => new { i.Id, i.ParentId, i.StatusId })
+                    .ToListAsync(ct))
+                .Select(i => new Rollup.Node(i.Id, i.ParentId, i.StatusId))
+                .ToList());
+            descendantsOf = tree.DescendantIds;
+        }
 
-        var under = ambitionIds.Distinct().ToDictionary(id => id, id => tree.DescendantIds(id).Append(id).ToList());
+        var under = ambitionIds.Distinct().ToDictionary(id => id, id => descendantsOf(id).Append(id).ToList());
         var ids = under.Values.SelectMany(v => v).Distinct().ToList();
 
-        var costs = (await db.WorkLog.IgnoreQueryFilters().AsNoTracking()
+        var costs = (await db.WorkLog.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(w => ids.Contains(w.IssueId))
                 .Select(w => new { w.IssueId, w.CostUsd })
                 .ToListAsync(ct))

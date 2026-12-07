@@ -271,7 +271,7 @@ public class SearchControllerTests
         var h = await NewAsync();
 
         Assert.Equal(
-            $"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"chore\"",
+            $"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"chore\"",
             await h.RefusalAsync(type: "chore"));
     }
 

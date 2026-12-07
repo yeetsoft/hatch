@@ -301,7 +301,7 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     {
         // The tracked rows cover what this unit of work has added and the query
         // covers the rest; a row in both is the one instance.
-        var rows = await db.ChatMessages.IgnoreQueryFilters()
+        var rows = await db.ChatMessages.IgnoreQueryFilters().BoardsOnly(db)
             .Where(m => m.Kind == kindName && m.Subject == subject)
             .ToListAsync(ct);
         foreach (var added in db.ChatMessages.Local.Where(m => m.Kind == kindName && m.Subject == subject))
@@ -356,13 +356,13 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
 
         var ids = projectIds.Distinct().OrderBy(id => id).ToArray();
 
-        var bound = (await db.ChatWorkspaceProjects.IgnoreQueryFilters()
+        var bound = (await db.ChatWorkspaceProjects.IgnoreQueryFilters().BoardsOnly()
             .Where(w => ids.Contains(w.ProjectId))
             .Select(w => new { w.WorkspaceId, w.ProjectId })
             .ToListAsync(ct)).Select(w => (w.WorkspaceId, w.ProjectId)).ToHashSet();
         var boundWorkspaces = bound.Select(b => b.WorkspaceId).Distinct().ToArray();
 
-        var chosen = (await db.ChatRoomProjects.IgnoreQueryFilters()
+        var chosen = (await db.ChatRoomProjects.IgnoreQueryFilters().BoardsOnly(db)
             .Where(p => ids.Contains(p.ProjectId))
             .Select(p => new { p.RoomId, p.ProjectId })
             .ToListAsync(ct)).Select(p => (p.RoomId, p.ProjectId)).ToHashSet();

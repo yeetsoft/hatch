@@ -24,10 +24,15 @@ public static class IssueProjection
     /// issue and the scan that hands out a hundred should not be able to
     /// disagree about what an issue looks like.
     /// </summary>
+    /// <remarks>
+    /// The one read that carries <see cref="IssueDto.Todos"/>: a card, the work scan and the dispatch prompt go through
+    /// <see cref="ToDtosAsync"/> and never name a todo.
+    /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
         CancellationToken ct) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id];
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id]
+        with { Todos = await LinkedTodos.ForAsync(db, issue, ct) };
 
     /// <summary>
     /// A batch of issues, in a fixed number of queries rather than a fixed
@@ -90,7 +95,8 @@ public static class IssueProjection
         var parentIds = issues.Select(i => i.ParentId).Concat(issues.Select(i => i.FiledFromId))
             .Concat(issues.Select(i => i.StopgapCauseId))
             .OfType<long>().Distinct().ToList();
-        var parentRows = await db.Issues.AsNoTracking()
+        // Board rows only, as filedRows below: a ticket filed from a todo has a filed-from, and it never names the todo.
+        var parentRows = await db.Issues.AsNoTracking().BoardsOnly()
             .Where(i => parentIds.Contains(i.Id))
             .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
             .ToListAsync(ct);
@@ -109,7 +115,8 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g
                 .Select(r => IssueKey.Format(r.ProjectKey, r.Number)).ToList());
 
-        var filedRows = await db.Issues.AsNoTracking()
+        // Board rows only: a todo pulled in from a ticket is filed from it, and a ticket never names one.
+        var filedRows = await db.Issues.AsNoTracking().BoardsOnly()
             .Where(i => i.FiledFromId != null && ids.Contains(i.FiledFromId!.Value))
             .OrderBy(i => i.Project!.Key).ThenBy(i => i.Number)
             .Select(i => new { FiledFromId = i.FiledFromId!.Value, ProjectKey = i.Project!.Key, i.Number })
@@ -124,8 +131,10 @@ public static class IssueProjection
         // batch and each ordered by the *other* end's key, so the two lists a
         // page draws are stable between reads and a scan of the board does not
         // become two queries a row.
+        // The far end must be a board's, never a list's: a todo reads what it waits on here, and what waits on a
+        // todo is its own to say. The near end is left alone, since it is a todo's own read that carries the wait.
         var dependsOnRows = await db.Dependencies.AsNoTracking()
-            .Where(d => ids.Contains(d.IssueId))
+            .Where(d => ids.Contains(d.IssueId) && d.DependsOn!.Project!.Kind == global::Hatch.Contracts.ProjectKinds.Board)
             .OrderBy(d => d.DependsOn!.Project!.Key).ThenBy(d => d.DependsOn!.Number)
             .Select(d => new { d.IssueId, ProjectKey = d.DependsOn!.Project!.Key, d.DependsOn!.Number })
             .ToListAsync(ct);
@@ -135,8 +144,9 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g
                 .Select(r => IssueKey.Format(r.ProjectKey, r.Number)).ToList());
 
+        // A todo never blocks on a board page: what a list's todo waits on a ticket for is the list's, and is read as its own field.
         var dependentRows = await db.Dependencies.AsNoTracking()
-            .Where(d => ids.Contains(d.DependsOnId))
+            .Where(d => ids.Contains(d.DependsOnId) && d.Issue!.Type != EfHatchIssue.Todo)
             .OrderBy(d => d.Issue!.Project!.Key).ThenBy(d => d.Issue!.Number)
             .Select(d => new { d.DependsOnId, ProjectKey = d.Issue!.Project!.Key, d.Issue!.Number })
             .ToListAsync(ct);
@@ -192,9 +202,7 @@ public static class IssueProjection
         // as one - and an id naming somebody deleted or a key since revoked
         // resolves to null here, which is how "unassigned" arrives without a
         // sweeper ever having run.
-        var assignees = new Dictionary<long, AssigneeDto?>();
-        foreach (var issue in issues)
-            assignees[issue.Id] = await ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct);
+        var assignees = await AssigneesOfAsync(db, actors, issues.Select(AssigneeRow.Of), ct);
 
         // Who started each issue, by name - resolved here for the same reason
         // the assignee is: the ToDictionary lambda below cannot await. Cached
@@ -213,6 +221,26 @@ public static class IssueProjection
 
             startedByNames[issue.Id] = name;
         }
+
+        // Who asked, for the todos that name a person: one who has since been
+        // deleted resolves to nobody, and the read keeps the name alone. Only a
+        // todo ever holds an id here, so a board scan asks nothing.
+        var askedBy = new Dictionary<long, AskedByDto>();
+        foreach (var issue in issues)
+        {
+            if (issue.AskedByName is not { } askedByName) continue;
+            var person = await actors.ResolveAsync(ActorKind.Person, issue.AskedByPersonId, ct);
+            askedBy[issue.Id] = new AskedByDto(askedByName, person?.Id);
+        }
+
+        // Who gave each issue to whoever has it now: null where there is nobody to
+        // have been given it to, or the giver no longer resolves. Resolved from the
+        // assignees already read above, for the same reason the assignee itself is
+        // cached rather than joined.
+        var given = new Dictionary<long, GivenDto?>();
+        foreach (var issue in issues)
+            given[issue.Id] = await ToGivenAsync(
+                actors, assignees[issue.Id] is not null, issue.GivenByPersonId, issue.GivenByApiKeyId, issue.GivenAt, issue.GivenCommentId, ct);
 
         return issues.ToDictionary(issue => issue.Id, issue =>
         {
@@ -337,7 +365,16 @@ public static class IssueProjection
                 LeftWholeReason: issue.LeftWholeReason,
                 LeftWholeName: issue.LeftWholeName,
                 Stopgap: issue.Stopgap,
-                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null);
+                StopgapCauseKey: issue.StopgapCauseId is { } causeId && parentKeys.TryGetValue(causeId, out var causeKey) ? causeKey : null,
+                // A todo's state is its column's, read off the same two flags a write picks by; a board issue has none.
+                State: issue.Type == EfHatchIssue.Todo && statuses.FirstOrDefault(s => s.Id == issue.StatusId) is { } column
+                    ? TodoStates.Of(column) : null,
+                AskedBy: askedBy.GetValueOrDefault(issue.Id),
+                Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null,
+                InboxAt: issue.InboxAt,
+                Given: given[issue.Id],
+                NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null,
+                LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null);
         });
     }
 
@@ -363,6 +400,80 @@ public static class IssueProjection
                 : null;
 
         return actor is null ? null : new AssigneeDto(actor.Kind, actor.Id, actor.Name);
+    }
+
+    /// <summary>The columns that say who holds an issue, with what is needed to judge a todo's key: its list and whether it is one.</summary>
+    public readonly record struct AssigneeRow(long Id, int ProjectId, bool IsTodo, Guid? PersonId, Guid? KeyId)
+    {
+        public static AssigneeRow Of(EfHatchIssue issue) =>
+            new(issue.Id, issue.ProjectId, issue.Type == EfHatchIssue.Todo, issue.AssigneePersonId, issue.AssigneeApiKeyId);
+    }
+
+    /// <summary>
+    /// The assignee of each row, as <see cref="ToAssigneeAsync"/> reads it - except that a todo held by a key
+    /// reads as nobody's unless that key still reaches the todo's list (<see cref="ListAgents.ReachingAsync"/>).
+    /// A board issue holding a key is read as before, and so is a todo held by a person.
+    /// </summary>
+    /// <remarks>
+    /// The reach is asked once for every list in the batch, and not at all when no todo in it holds a key. It
+    /// applies to a done todo the same as an open one: the rule is about the key and the list, not the state.
+    /// </remarks>
+    public static async Task<Dictionary<long, AssigneeDto?>> AssigneesOfAsync(
+        HatchContext db, IActorDirectory actors, IEnumerable<AssigneeRow> rows, CancellationToken ct)
+    {
+        var all = rows.ToList();
+        var heldByKey = all.Where(NeedsReach).ToList();
+
+        var reaching = new HashSet<(int ListId, Guid KeyId)>();
+        if (heldByKey.Count > 0)
+        {
+            var lists = heldByKey.Select(r => r.ProjectId).Distinct().ToList();
+            foreach (var reach in await ListAgents.ReachingAsync(db, actors, lists, ct))
+                reaching.Add((reach.ListId, reach.KeyId));
+        }
+
+        var assignees = new Dictionary<long, AssigneeDto?>(all.Count);
+        foreach (var row in all)
+        {
+            var reached = !NeedsReach(row) || reaching.Contains((row.ProjectId, row.KeyId!.Value));
+            assignees[row.Id] = reached ? await ToAssigneeAsync(actors, row.PersonId, row.KeyId, ct) : null;
+        }
+
+        return assignees;
+    }
+
+    /// <summary>A todo held by a key: the one row whose assignee depends on whether the key still reaches the list.</summary>
+    private static bool NeedsReach(AssigneeRow row) => row.IsTodo && row.PersonId is null && row.KeyId is not null;
+
+    /// <summary>One issue's assignee, the single-row form of <see cref="AssigneesOfAsync"/>.</summary>
+    public static async Task<AssigneeDto?> AssigneeOfAsync(
+        HatchContext db, IActorDirectory actors, EfHatchIssue issue, CancellationToken ct) =>
+        (await AssigneesOfAsync(db, actors, [AssigneeRow.Of(issue)], ct))[issue.Id];
+
+    /// <summary>
+    /// A todo's assignee where the keys that reach its list are already known: null for a key not among
+    /// <paramref name="reachingKeys"/>. For the reader that has read the list's agents for another reason.
+    /// </summary>
+    internal static async Task<AssigneeDto?> ToTodoAssigneeAsync(
+        IActorDirectory actors, Guid? personId, Guid? apiKeyId, IReadOnlySet<Guid> reachingKeys, CancellationToken ct)
+    {
+        if (personId is null && apiKeyId is { } keyId && !reachingKeys.Contains(keyId)) return null;
+        return await ToAssigneeAsync(actors, personId, apiKeyId, ct);
+    }
+
+    /// <summary>
+    /// How a todo reached whoever has it, or null - see <see cref="GivenDto"/>. Null where
+    /// <paramref name="hasAssignee"/> is false (there is nobody to have been given the todo to) or the
+    /// giver named by <paramref name="byPersonId"/>/<paramref name="byApiKeyId"/> no longer resolves.
+    /// </summary>
+    public static async Task<GivenDto?> ToGivenAsync(
+        IActorDirectory actors, bool hasAssignee, Guid? byPersonId, Guid? byApiKeyId, DateTimeOffset? at, long? commentId,
+        CancellationToken ct)
+    {
+        if (!hasAssignee || (byPersonId is null && byApiKeyId is null)) return null;
+
+        var by = await ToAssigneeAsync(actors, byPersonId, byApiKeyId, ct);
+        return by is null || at is null ? null : new GivenDto(by, at.Value, commentId);
     }
 
     /// <summary>The display key of an issue named by id, or null if it has gone.</summary>

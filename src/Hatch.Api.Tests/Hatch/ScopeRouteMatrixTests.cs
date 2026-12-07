@@ -40,7 +40,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// host and database: a twin can change A, and a delete would break the next
 /// caller's twin. A caller scoped to nothing cannot see A either, so it has no
 /// visible twin: A is asked of it as a second hidden project, and the twin is
-/// the other caller's. Two twins are not asked to differ, each with the reason
+/// the other caller's. A few twins are not asked to differ, each with the reason
 /// at its entry (<c>NoTwin</c>).</para>
 ///
 /// <para><b>Where the criteria are narrowed.</b> The role gate refuses a key
@@ -89,12 +89,13 @@ public class ScopeRouteMatrixTests
     private const string RunnerAdmin = "runner administration and heartbeats; the claims a runner holds are HA-2389's";
     private const string NamesTheCaller = "names the caller and nothing else";
     private const string Ha2388 = "HA-2388";
+    private const string ListsAreNoScopes = "a list is no part of any scope; the routes that take one are held in ScopeListMatrixTests and ListsControllerTests";
 
     /// <summary>
     /// The routes that name no project and return none of one's rows, each with
     /// why. Attachments and images wait on their own story, HA-2388.
     /// </summary>
-    private static readonly (string Name, string Reason)[] ProjectFree =
+    internal static readonly (string Name, string Reason)[] ProjectFree =
     [
         // A run holds what was seen in every project and carries none of one's
         // rows: the routes answer empty and not found unless the caller's scope
@@ -126,6 +127,33 @@ public class ScopeRouteMatrixTests
         ("LocalModelsController.CreateLocalModel", LocalModelsAreTheHouses),
         ("LocalModelsController.DeleteLocalModel", LocalModelsAreTheHouses),
         ("LocalModelsController.GetLocalModels", LocalModelsAreTheHouses),
+        ("ListsController.AddTodo", ListsAreNoScopes),
+        ("ListsController.CreateList", ListsAreNoScopes),
+        ("ListsController.DeleteList", ListsAreNoScopes),
+        ("ListsController.DeleteAgent", ListsAreNoScopes),
+        ("ListsController.DeleteMember", ListsAreNoScopes),
+        ("ListsController.GetList", ListsAreNoScopes),
+        ("ListsController.GetListFull", ListsAreNoScopes),
+        ("ListsController.GetHeard", ListsAreNoScopes),
+        ("ListsController.GetReport", ListsAreNoScopes),
+        ("ListsController.GetReportPdf", ListsAreNoScopes),
+        ("ListsController.GetAllLists", ListsAreNoScopes),
+        ("ListsController.HandListOver", ListsAreNoScopes),
+        ("ListsController.DeleteListForAdmin", ListsAreNoScopes),
+        ("ListsController.GetLists", ListsAreNoScopes),
+        ("ListsController.GetTodos", ListsAreNoScopes),
+        ("ListsController.PutToday", ListsAreNoScopes),
+        ("ListsController.PatchList", ListsAreNoScopes),
+        ("ListsController.PutAgent", ListsAreNoScopes),
+        ("ListsController.PutMember", ListsAreNoScopes),
+        ("TodosController.GetMine", ListsAreNoScopes),
+        ("TodosController.PutTodoInbox", ListsAreNoScopes),
+        ("TodosController.PutTodoPlace", ListsAreNoScopes),
+        ("TodosController.PutTodoState", ListsAreNoScopes),
+        ("TodosController.PostTodoHandoff", ListsAreNoScopes),
+        ("TodoWaitsController.DeleteWait", ListsAreNoScopes),
+        ("TodoWaitsController.PutWait", ListsAreNoScopes),
+        ("TodoChangesController.PostChanges", ListsAreNoScopes),
         ("MeController.GetMe", NamesTheCaller),
         ("MeChatController.ConfirmLink", MeChatNamesNoProject),
         ("MeChatController.DeleteLink", MeChatNamesNoProject),
@@ -134,6 +162,7 @@ public class ScopeRouteMatrixTests
         ("MeChatController.GetSuggestion", MeChatNamesNoProject),
         ("MeChatController.PostLink", MeChatNamesNoProject),
         ("MeChatController.PutLink", MeChatNamesNoProject),
+        ("MeClockController.PutClock", "turns the caller's own Peck clock on or off; it names no project and returns none"),
         ("MeHomeController.PutHome", "sets the caller's own home screen; it names no project and returns none"),
         ("MeVisitController.PutAmbitions", "records the caller's own last visit to the Ambitions page; it names no project and returns none"),
         ("ProjectsController.CreateProject", "names no project; it makes one"),
@@ -164,6 +193,7 @@ public class ScopeRouteMatrixTests
         ("ScopesController.GetScope", ScopeWriting),
         ("ScopesController.GetScopes", ScopeWriting),
         ("ScopesController.PutScope", ScopeWriting),
+        ("PeckController.GetPeck", "whether Peck is on; no project"),
         ("SettingsController.GetClaudeToken", HouseSettings),
         ("SettingsController.GetCredential", HouseSettings),
         ("SettingsController.GetHatchSettings", HouseSettings),
@@ -183,25 +213,25 @@ public class ScopeRouteMatrixTests
         ("WipController.PutWip", WipIsTheHouses),
     ];
 
-    private enum Kind { Lookup, List }
+    internal enum Kind { Lookup, List }
 
-    private enum Who { Hidden, Visible, Missing }
+    internal enum Who { Hidden, Visible, Missing }
 
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
-    private sealed record Target(
+    internal sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
-        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId)
+        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default)
     {
         public string Key => $"{ProjectKey}-1";
     }
 
-    private sealed record Req(HttpMethod Method, string Path, string? Json = null, byte[]? Raw = null, byte[]? File = null);
+    internal sealed record Req(HttpMethod Method, string Path, string? Json = null, byte[]? Raw = null, byte[]? File = null);
 
     /// <summary>
     /// What to send, and what is special about it. A lookup has one builder; a
     /// list may have several (unfiltered, then filtered at the hidden project).
     /// </summary>
-    private sealed record Probe(Kind Kind, Func<Target, Req>[] Builds)
+    internal sealed record Probe(Kind Kind, Func<Target, Req>[] Builds)
     {
         /// <summary>Deletes, and anything else that would break a later twin, run last.</summary>
         public bool Destructive { get; init; }
@@ -238,17 +268,17 @@ public class ScopeRouteMatrixTests
 
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
-    private static Req Send(HttpMethod method, string path, object? body = null) =>
+    internal static Req Send(HttpMethod method, string path, object? body = null) =>
         new(method, path, body is null ? null : JsonSerializer.Serialize(body, Json));
 
-    private static Req Get(string path) => new(HttpMethod.Get, path);
-    private static Req Post(string path, object? body = null) => Send(HttpMethod.Post, path, body);
-    private static Req Put(string path, object? body = null) => Send(HttpMethod.Put, path, body);
-    private static Req Patch(string path, object? body = null) => Send(HttpMethod.Patch, path, body);
-    private static Req Delete(string path) => new(HttpMethod.Delete, path);
+    internal static Req Get(string path) => new(HttpMethod.Get, path);
+    internal static Req Post(string path, object? body = null) => Send(HttpMethod.Post, path, body);
+    internal static Req Put(string path, object? body = null) => Send(HttpMethod.Put, path, body);
+    internal static Req Patch(string path, object? body = null) => Send(HttpMethod.Patch, path, body);
+    internal static Req Delete(string path) => new(HttpMethod.Delete, path);
 
     /// <summary>The JSON property paths of a body, values ignored, sorted; a body that is not JSON has none.</summary>
-    private static List<string> BodyShape(string body)
+    internal static List<string> BodyShape(string body)
     {
         var paths = new SortedSet<string>(StringComparer.Ordinal);
         try
@@ -280,19 +310,19 @@ public class ScopeRouteMatrixTests
         }
     }
 
-    private static Probe Lookup(Func<Target, Req> build) => new(Kind.Lookup, [build]);
+    internal static Probe Lookup(Func<Target, Req> build) => new(Kind.Lookup, [build]);
 
-    private static Probe Rows(bool listsText, params Func<Target, Req>[] builds) => new(Kind.List, builds) { ListsText = listsText };
+    internal static Probe Rows(bool listsText, params Func<Target, Req>[] builds) => new(Kind.List, builds) { ListsText = listsText };
 
     /// <summary>The first eight bytes of a PNG, which is all the logo upload reads to tell what it was sent.</summary>
-    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    internal static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>
     /// Every route that names or returns something of a project, by
     /// <c>Controller.Action</c>. Written once; the code is held to it by
     /// <see cref="EveryHatchActionIsOnExactlyOneList"/>.
     /// </summary>
-    private static readonly (string Name, Probe Probe)[] ProjectBearing =
+    internal static readonly (string Name, Probe Probe)[] ProjectBearing =
     [
         // ---- Reads of the whole house, filtered by the caller's scope ----
         ("ActivityController.GetActivity", Rows(false, t => Get("/api/activity"), t => Get($"/api/activity?projectId={t.ProjectId}"))),
@@ -361,6 +391,12 @@ public class ScopeRouteMatrixTests
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
         ("IssueThreadController.AddComment", Lookup(t => Post($"/api/issues/{t.Key}/comments", new { body = "a comment" }))),
         ("IssueThreadController.GetEvents", Lookup(t => Get($"/api/issues/{t.Key}/events"))),
+        // Only a todo's draft is marked sent, so this board issue is a 404 for the visible project too: no twin, as for the time read below. The list
+        // matrix proves the route reaches a todo.
+        ("IssueThreadController.PutCommentSent", Lookup(t => Put($"/api/issues/{t.Key}/comments/1/sent", new { })) with { NoTwin = true }),
+        // Time is kept against a todo, and this matrix's issue is a board issue: it is a 404 for every caller, the visible one too, so it has no twin
+        // to differ from. What it shows is that a board issue of a hidden project answers as one nothing has. The list matrix proves the route reaches a todo.
+        ("IssueTimeController.GetTime", Lookup(t => Get($"/api/issues/{t.Key}/time")) with { NoTwin = true }),
         ("QuestionOverturnController.Overturn", Lookup(t => Post($"/api/issues/{t.Key}/questions/1/overturn", new { answer = "no" }))),
         ("QuestionsController.GetIssueQuestions", Lookup(t => Get($"/api/issues/{t.Key}/questions?open=false"))),
         ("PlanController.GetIssuePlan", Lookup(t => Get($"/api/plan/{t.Key}"))),
@@ -561,7 +597,7 @@ public class ScopeRouteMatrixTests
     /// person or key it has authenticated through - so it is a route a scoped
     /// caller reaches, and it is held to the matrix like the rest.
     /// </summary>
-    private static IReadOnlyDictionary<string, bool> HatchActions() =>
+    internal static IReadOnlyDictionary<string, bool> HatchActions() =>
         typeof(Program).Assembly.GetTypes()
             .Where(t => t is { IsAbstract: false, IsPublic: true } && typeof(ControllerBase).IsAssignableFrom(t))
             .SelectMany(t => t

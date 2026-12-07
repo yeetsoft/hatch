@@ -237,6 +237,33 @@ public class PlaybookProposalReadsTests
     }
 
     [Fact]
+    public async Task AChangeToAnAmbitionsPassRow_CarriesNoSentenceOnAfter()
+    {
+        var h = await NewAsync();
+        var proposal = await h.ProposeAsync(
+            patch: new PlaybookPatchRequest(h.InProgress, h.InProgress, ["ambition"], null, "opus", null));
+
+        var change = Assert.Single((await h.ReadAsync(proposal.Id)).Changes);
+
+        Assert.Null(change.After.UnreachableReason);
+    }
+
+    [Fact]
+    public async Task AChangeFlaggingARowOnTheWrongEdge_CarriesTheSentenceOnAfter()
+    {
+        var h = await NewAsync();
+        var proposal = await h.ProposeAsync(
+            patch: new PlaybookPatchRequest(null, null, null, null, null, null, AnswersQuestions: true));
+
+        var change = Assert.Single((await h.ReadAsync(proposal.Id)).Changes);
+
+        Assert.Equal(
+            "a row that answers questions runs only on an ambition, from \"in progress\" back to itself - this row can never run",
+            change.After.UnreachableReason);
+        Assert.Null(change.Before.UnreachableReason);
+    }
+
+    [Fact]
     public async Task AProposalWithAnIssue_CarriesItsKey()
     {
         var h = await NewAsync();

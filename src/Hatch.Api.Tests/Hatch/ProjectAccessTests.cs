@@ -1,5 +1,6 @@
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -145,6 +146,35 @@ public class ProjectAccessTests
         var column = new EfHatchStatus { Name = "Done", SortOrder = 40, IsProtected = true };
 
         Assert.False(await h.Access.CanMoveIntoAsync(h.ProjectId, column, default));
+    }
+
+    /// <summary>A list's plain member holds neither power: not an owner, and no approver.</summary>
+    [Fact]
+    public async Task APlainMember_IsNeitherOwnerNorApprover()
+    {
+        var h = await NewAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        h.Actors.Me = ada;
+        await h.AddMemberAsync(ada.Id, ProjectMemberRole.Member);
+
+        Assert.False(await h.Access.IsOwnerAsync(h.ProjectId, default));
+        Assert.False(await h.Access.CanApproveAsync(h.ProjectId, default));
+    }
+
+    [Fact]
+    public async Task APreApproval_IsNotHonoured_ForASetterWhoHoldsOnlyMember()
+    {
+        var h = await NewAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        var bea = h.Actors.AddPerson("Bea");
+        await h.AddMemberAsync(ada.Id, ProjectMemberRole.Member);
+        await h.AddMemberAsync(bea.Id, ProjectMemberRole.Owner);
+
+        var authority = await SetterAuthority.ReadAsync(h.Db, h.Actors, [], default);
+
+        Assert.False(authority.HonoursPreApproval(PreApprovalLevels.PreApproved, ada.Id, h.ProjectId));
+        Assert.True(authority.HonoursPreApproval(PreApprovalLevels.PreApproved, bea.Id, h.ProjectId));
+        Assert.False(authority.MayPull(ada.Id, h.ProjectId, new EfHatchStatus { Name = "Done", SortOrder = 40, IsProtected = true }));
     }
 
     // ---- Harness ----

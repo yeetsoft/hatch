@@ -21,24 +21,27 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class IssueThreadController(
     HatchContext db, ICallerIdentity caller, TimeProvider time,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, IActorDirectory? actors = null) : ControllerBase
 {
     [HttpGet("comments")]
+    [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IReadOnlyList<CommentDto>>> GetComments(string key, CancellationToken ct)
     {
-        if (await IssueIdAsync(key, ct) is not { } issueId) return NotFound();
+        if (await IssueAsync(key, ct) is not { } found) return NotFound();
+        var issueId = found.Id;
 
         var comments = await db.Comments.AsNoTracking()
             .Where(c => c.IssueId == issueId)
             // Oldest first: a comment thread is read downwards.
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
-            .Select(c => new { c.Id, c.Author, c.Body, c.Kind, c.AnswersId, c.Options, c.Level, c.CreatedAt, c.DeliveredAt, c.DeliveredTo, c.AuthorKind })
+            .Select(c => new { c.Id, c.Author, c.Body, c.Kind, c.AnswersId, c.Options, c.Level, c.CreatedAt, c.DeliveredAt, c.DeliveredTo, c.AuthorKind, c.SentAt, c.SentBy })
             .ToListAsync(ct);
 
         return comments
             .Select(c => new CommentDto(c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
-                c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind))
+                c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy))
             .ToList();
     }
 
@@ -60,9 +63,13 @@ public class IssueThreadController(
     /// question would be a session that had already been told to stop.
     /// </remarks>
     [HttpPost("comments")]
+    [KeyMayWriteTodo]
+    [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<CommentDto>> AddComment(string key, CommentCreateRequest request, CancellationToken ct)
     {
-        if (await IssueIdAsync(key, ct) is not { } issueId) return NotFound();
+        if (await IssueAsync(key, ct) is not { } found) return NotFound();
+        var issueId = found.Id;
 
         var body = request.Body?.Trim();
         if (string.IsNullOrEmpty(body)) return BadRequest("a comment needs something in it");
@@ -76,7 +83,29 @@ public class IssueThreadController(
 
         var kind = request.Kind?.Trim() ?? EfHatchComment.Note;
         if (!EfHatchComment.IsValidKind(kind))
-            return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", or nothing at all");
+            return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", \"{EfHatchComment.Repeat}\", \"{EfHatchComment.Draft}\", or nothing at all");
+
+        // A todo is a person's own list item. A question is the loop's - it blocks dispatch
+        // and is announced to a room - and so are an answer and a message, so a todo
+        // takes the plain note, a repeat ask or an agent's draft and nothing else, before anything is written.
+        if (kind == EfHatchComment.Draft && found.Type != EfHatchIssue.Todo)
+            return BadRequest("a draft is an answer to a todo - a board issue takes a plain comment");
+
+        if (found.Type == EfHatchIssue.Todo && kind is not (EfHatchComment.Note or EfHatchComment.Repeat or EfHatchComment.Draft))
+            return BadRequest($"a comment on a todo is a plain note or a repeat ask, or an agent's draft - a {kind} belongs to the work on a board issue");
+
+        // A draft is what an agent answers with. A person writes a comment, so a person's draft is refused rather than let
+        // through to hand somebody's own todo to somebody else.
+        if (kind == EfHatchComment.Draft && !await caller.IsProgramAsync(ct))
+            return BadRequest("a draft is an agent's - a person writes a comment");
+
+        // The reverse: asking again is a todo's own thing, and a board issue has no one asking for it.
+        if (kind == EfHatchComment.Repeat && found.Type != EfHatchIssue.Todo)
+            return BadRequest("only a todo can be asked for again");
+
+        // Who asked and where belong to the repeat ask, as an answersId belongs to an answer.
+        if (kind != EfHatchComment.Repeat && (request.AskedBy is not null || request.Meeting is not null))
+            return BadRequest($"only a \"{EfHatchComment.Repeat}\" says who asked again and in which meeting - leave askedBy and meeting out");
 
         // An answer names its question; nothing else may. Checked rather than
         // ignored, because a client that sent both a note and an answersId has
@@ -91,6 +120,8 @@ public class IssueThreadController(
             return BadRequest($"only a \"{EfHatchComment.Question}\" offers options");
 
         if (InvalidOptions(request.Options) is { } optionError) return BadRequest(optionError);
+
+        if (kind == EfHatchComment.Draft) return await PostDraftAsync(key, body, ct);
 
         if (kind == EfHatchComment.Answer)
         {
@@ -111,6 +142,25 @@ public class IssueThreadController(
                 answer.Id, answer.Author, answer.Body, answer.Kind, answer.AnswersId,
                 Questions.ReadOptions(answer.Options), answer.CreatedAt,
                 AuthorKind: answer.AuthorKind);
+        }
+
+        AskedByDto? askedBy = null;
+        string? meeting = null;
+        if (kind == EfHatchComment.Repeat)
+        {
+            meeting = string.IsNullOrWhiteSpace(request.Meeting) ? null : request.Meeting.Trim();
+            if (meeting is { Length: > EfHatchIssue.MaxSourceNameLength })
+                return BadRequest($"meeting is at most {EfHatchIssue.MaxSourceNameLength} characters");
+
+            if (request.AskedBy is { } asked)
+            {
+                // Only a test harness builds this controller without a directory; the host always has one.
+                if (actors is null) throw new InvalidOperationException("a repeat ask that names who asked needs the actor directory");
+
+                var (read, error) = await TodoOrigin.ReadAskedByAsync(asked, actors, ct);
+                if (error is not null) return BadRequest(error);
+                askedBy = read;
+            }
         }
 
         var actor = await caller.ActorNameAsync(ct);
@@ -142,9 +192,12 @@ public class IssueThreadController(
             {
                 EfHatchComment.Question => EfHatchIssueEvent.Asked,
                 EfHatchComment.Message => EfHatchIssueEvent.Messaged,
+                EfHatchComment.Repeat => EfHatchIssueEvent.RepeatAsked,
                 _ => EfHatchIssueEvent.Commented,
             },
-            Payload = null,
+            Payload = kind == EfHatchComment.Repeat
+                ? JsonSerializer.Serialize(new { askedBy = TodoOrigin.AskedByPayload(askedBy), meeting })
+                : null,
             At = now,
         });
 
@@ -180,6 +233,122 @@ public class IssueThreadController(
             Questions.ReadOptions(comment.Options), comment.CreatedAt,
             Level: kind == EfHatchComment.Question ? QuestionLevels.Normalise(comment.Level) : null,
             AuthorKind: comment.AuthorKind);
+    }
+
+    /// <summary>
+    /// A key's draft on a todo it has: the comment, a <c>drafted</c> event, and the todo handed back to the person the key
+    /// belongs to, all in one save. A plain note from the key hands nothing back; the draft is what ends its turn.
+    /// </summary>
+    /// <remarks>
+    /// The todo goes back to the top of the owner's inbox (<see cref="TodoHandBack"/>, the code a person's hand-off runs) - unless
+    /// it was done or dropped while the key had it. Then the draft is kept and the owner holds the todo, but it stays in its
+    /// column and out of the inbox: a key never reopens a todo. Nothing here reaches a chat room or wakes a runner, and
+    /// nothing mails the draft - Hatch keeps it and the person sends it.
+    /// </remarks>
+    private async Task<ActionResult<CommentDto>> PostDraftAsync(string key, string body, CancellationToken ct)
+    {
+        // Only a test harness builds this controller without a directory; the host always has one.
+        if (actors is null) throw new InvalidOperationException("a draft hands the todo back, which needs the actor directory");
+
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+        var todo = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Key } me) return BadRequest("a draft is an agent's - a person writes a comment");
+        if (todo.AssigneeApiKeyId != me.Id)
+            return BadRequest($"{key} is not yours to draft on - a draft answers a todo you have");
+
+        // Only the owner gives an agent a todo, so the owner is who asked. A key with none, or whose owner is gone, has nobody to answer.
+        if (me.OwnerId is not { } ownerId || await actors.ResolveAsync(ActorKind.Person, ownerId, ct) is not { } owner)
+            return BadRequest("this key belongs to no one now, so there is no one to hand the todo back to");
+
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
+        var open = !await TodoStates.IsClosedAsync(db, todo, ct);
+
+        var comment = new EfHatchComment
+        {
+            IssueId = todo.Id,
+            Author = actor,
+            AuthorKind = ActorKind.Key,
+            Body = body,
+            Kind = EfHatchComment.Draft,
+            CreatedAt = now,
+        };
+        db.Comments.Add(comment);
+        todo.Events.Add(new EfHatchIssueEvent { Actor = actor, Kind = EfHatchIssueEvent.Drafted, Payload = null, At = now });
+
+        // A closed todo goes back to its person and stays closed: no inbox time, no event for it, its column untouched.
+        await TodoHandBack.HandBackAsync(db, actors, todo, owner, actor, now, inbox: open, ct);
+        todo.UpdatedAt = now;
+
+        // Sent through the queue the batch is already in one transaction (and a draft is refused there), so this joins one only if open.
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        await db.SaveChangesAsync(ct);
+
+        // The draft has an id only after the save above; the giver is recorded with it in the same transaction.
+        TodoGiving.Give(todo, me, now, comment.Id);
+        await db.SaveChangesAsync(ct);
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return new CommentDto(
+            comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
+            Questions.ReadOptions(comment.Options), comment.CreatedAt,
+            AuthorKind: comment.AuthorKind);
+    }
+
+    /// <summary>
+    /// A person says an agent's draft on a todo was sent: the draft takes the day and who said it, and the todo's trail takes one
+    /// <c>draft_sent</c> event, in one save. Nothing is sent, and the todo stays as it was - open if it was open.
+    /// </summary>
+    /// <remarks>
+    /// Saying it twice, or two people saying it, writes once: the draft is answered as it stands, with no second event and no change to
+    /// who said it first. That is why the queue's <c>sent</c> change never clashes. A key is refused by <see cref="TodoKeyRefusalFilter"/>
+    /// when it holds the todo, and here by the person check for one it does not.
+    /// </remarks>
+    [HttpPut("comments/{commentId:long}/sent")]
+    [TodoAct(TodoKeyRefusals.Sent)]
+    [RequirePeck]
+    [TakesLists]
+    public async Task<ActionResult<CommentDto>> PutCommentSent(string key, long commentId, CancellationToken ct)
+    {
+        // Only a test harness builds this controller without a directory; the host always has one.
+        if (actors is null) throw new InvalidOperationException("saying a draft was sent needs the actor directory");
+
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+        var todo = await db.Issues.WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Person } me)
+            return BadRequest("saying a draft was sent is a person's - an agent posts the draft, the person sends it");
+        if (!await db.ProjectMembers.AnyAsync(m => m.ProjectId == todo.ProjectId && m.PersonId == me.Id, ct))
+            return BadRequest("saying a draft was sent is for someone on the todo's list - you are not on it");
+
+        var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == commentId && c.IssueId == todo.Id, ct);
+        if (comment is null || comment.Kind != EfHatchComment.Draft) return BadRequest("only a draft can be marked sent");
+
+        // Said already, by this person or another: the draft stands as it is, and nothing more is written.
+        if (comment.SentAt is null)
+        {
+            var actor = await caller.ActorNameAsync(ct);
+            var now = time.GetUtcNow();
+            comment.SentAt = now;
+            comment.SentBy = actor;
+            todo.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = actor,
+                Kind = EfHatchIssueEvent.DraftSent,
+                Payload = JsonSerializer.Serialize(new { commentId = comment.Id }),
+                At = now,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return new CommentDto(
+            comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
+            Questions.ReadOptions(comment.Options), comment.CreatedAt,
+            AuthorKind: comment.AuthorKind, SentAt: comment.SentAt, SentBy: comment.SentBy);
     }
 
     /// <summary>
@@ -241,9 +410,12 @@ public class IssueThreadController(
     /// question is almost always "what just happened to this".
     /// </summary>
     [HttpGet("events")]
+    [TakesLists]
+    [TakesHeldTodos]
     public async Task<ActionResult<IReadOnlyList<IssueEventDto>>> GetEvents(string key, CancellationToken ct)
     {
-        if (await IssueIdAsync(key, ct) is not { } issueId) return NotFound();
+        if (await IssueAsync(key, ct) is not { } found) return NotFound();
+        var issueId = found.Id;
 
         var events = await db.IssueEvents.AsNoTracking()
             .Where(e => e.IssueId == issueId)
@@ -251,13 +423,16 @@ public class IssueThreadController(
             .ThenByDescending(e => e.Id)
             .ToListAsync(ct);
 
-        return events.Select(e => new IssueEventDto(e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At)).ToList();
+        return events.Select(e => new IssueEventDto(
+            e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
+            e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList();
     }
 
-    private async Task<long?> IssueIdAsync(string key, CancellationToken ct)
+    private async Task<(long Id, string Type)?> IssueAsync(string key, CancellationToken ct)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return null;
 
-        return await db.Issues.WithKey(projectKey, number).Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
+        var row = await db.Issues.WithKey(projectKey, number).Select(i => new { i.Id, i.Type }).FirstOrDefaultAsync(ct);
+        return row is null ? null : (row.Id, row.Type);
     }
 }

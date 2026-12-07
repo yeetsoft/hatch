@@ -196,6 +196,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public static string BundleIndex() =>
         Path.Combine(WebRoot(), "apps", "hatch", "index.html");
 
+    /// <summary>Peck's page; absent until `npm run build -w apps/peck` has run.</summary>
+    public static string PeckBundleIndex() =>
+        Path.Combine(WebRoot(), "apps", "peck", "index.html");
+
     /// <summary>The standalone bar apps/chrome builds for Swagger UI; absent until `npm run build -w apps/chrome` has run.</summary>
     public static string ChromeBundle() =>
         Path.Combine(WebRoot(), "apps", "chrome", "topbar.js");
@@ -232,16 +236,18 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// address it is listening on. <paramref name="services"/> replaces services
     /// the host registered, for a case that needs a fake of something it reaches
     /// out to. <paramref name="secretKey"/> is the host's <c>Hatch:SecretKey</c>;
-    /// left out, the host has none.
+    /// left out, the host has none. <paramref name="walled"/> puts the wall up, so a browser
+    /// has to sign in; a case that does so makes its own people and invites through
+    /// <see cref="Services"/>.
     /// </summary>
-    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null)
+    public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
     {
         // Quartz keeps its logging provider in a static bound to whichever
         // host built a scheduler first; see MinimalStartupTests for why it is
         // cleared on the way in and again on the way out.
         QuartzLogProvider.SetCurrentLogProvider(null);
 
-        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), services: services, secretKey: secretKey);
+        factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
 
         // StartServer blocks, so Task.Run is what gives Deadline something to race.
@@ -376,6 +382,21 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         deadline.BoundAsync("opening a CDP session", () => context!.NewCDPSessionAsync(page!));
 
     /// <summary>
+    /// One touch event on a <see cref="NewCdpSessionAsync"/> session: <c>touchStart</c>,
+    /// <c>touchMove</c> or <c>touchEnd</c> at a point of the page, for the one finger
+    /// (id 1). Playwright's mouse cannot press and hold, so a case that lifts
+    /// something by a long press sends these.
+    /// </summary>
+    public static Task TouchAsync(Deadline deadline, ICDPSession cdp, string type, (double X, double Y) at) =>
+        deadline.BoundAsync($"sending {type}", () => cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = type,
+            ["touchPoints"] = type == "touchEnd"
+                ? Array.Empty<object>()
+                : new object[] { new Dictionary<string, object> { ["x"] = at.X, ["y"] = at.Y, ["id"] = 1 } },
+        }));
+
+    /// <summary>
     /// Runs <paramref name="script"/> in the page against the first element matching
     /// <paramref name="selector"/> - found by Playwright's own selector engine, which
     /// knows <c>:has()</c> and <c>:text-is()</c> where a page script's own
@@ -385,9 +406,55 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public Task<T> EvaluateOnAsync<T>(Deadline deadline, string phase, string selector, string script, object? arg = null) =>
         deadline.BoundAsync(phase, () => page!.Locator(selector).First.EvaluateAsync<T>(script, arg));
 
-    /// <summary>Polls <paramref name="script"/> in the page until it answers truthy.</summary>
+    /// <summary>
+    /// Polls <paramref name="script"/> in the page until it answers truthy, within
+    /// the case's deadline. Polled from here rather than by Playwright's own
+    /// <c>WaitForFunctionAsync</c>, which treats the promise an <c>async</c>
+    /// function returns as true and so returns on the first answer, even
+    /// <c>false</c>. The script may be sync or <c>async</c>; <paramref name="arg"/>
+    /// goes through unchanged. A navigation that destroys the page's context
+    /// between two polls is "not yet".
+    /// </summary>
     public Task WaitForFunctionAsync(Deadline deadline, string phase, string script, object? arg = null) =>
-        deadline.BoundAsync(phase, () => page!.WaitForFunctionAsync(script, arg));
+        deadline.BoundAsync(phase, async () =>
+        {
+            // Cancelled when this wait ends however it ends, so a wait the
+            // deadline gave up on does not keep polling the page.
+            using var own = CancellationTokenSource.CreateLinkedTokenSource(waitCts.Token);
+            var token = own.Token;
+            var wrapped = "async (arg) => !!(await (" + script + ")(arg))";
+
+            try
+            {
+                while (true)
+                {
+                    token.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        if (await page!.EvaluateAsync<bool>(wrapped, arg)) return;
+                    }
+                    catch (PlaywrightException e) when (ContextWentAway(e))
+                    {
+                    }
+
+                    await Task.Delay(WaitPollInterval, token);
+                }
+            }
+            finally
+            {
+                own.Cancel();
+            }
+        });
+
+    private static readonly TimeSpan WaitPollInterval = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>Stops every wait still polling; cancelled when the harness is disposed.</summary>
+    private readonly CancellationTokenSource waitCts = new();
+
+    private bool ContextWentAway(PlaywrightException e) =>
+        e.Message.Contains("Execution context was destroyed", StringComparison.Ordinal)
+        || (e.Message.Contains("Target page, context or browser has been closed", StringComparison.Ordinal) && !(page?.IsClosed ?? true));
 
     /// <summary>Drops every route a case installed, so the next load meets the real host: one context goes from a stubbed state to the state at rest.</summary>
     public Task UnrouteAllAsync(Deadline deadline) =>
@@ -600,6 +667,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         var deadline = new Deadline(CleanupBudget, LogsSoFar);
+
+        waitCts.Cancel();
+        waitCts.Dispose();
 
         try
         {

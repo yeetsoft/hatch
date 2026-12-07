@@ -1,6 +1,7 @@
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -106,6 +107,10 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
 
         if (request.SortOrder is { } sortOrder) status.SortOrder = sortOrder;
 
+        // Read before either flag changes: a column that already held one of the two has landed its tickets already.
+        var wasLanded = TodoReturns.IsLanded(status);
+        var landedAt = time.GetUtcNow();
+
         if (request.IsTerminal is { } terminal)
         {
             if (terminal && status.MergesPullRequest)
@@ -116,11 +121,19 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
             if (terminal != status.IsTerminal)
             {
                 var now = time.GetUtcNow();
-                var affected = await db.Issues.Where(i => i.StatusId == id).ToListAsync(ct);
+                var affected = await db.Issues.Where(i => i.StatusId == id && i.Project!.Kind == ProjectKinds.Board).ToListAsync(ct);
                 foreach (var i in affected) i.ClosedAt = terminal ? now : null;
 
                 // Every parentless issue standing in the column has just closed.
                 if (terminal) closedByTick = affected.Where(i => i.ParentId == null).ToList();
+
+                // A list's issue stands in the column too, and the read above leaves it out.
+                // It closes and reopens with the column, and is never added to closedByTick:
+                // nothing is announced or filed for it.
+                var listIssues = await db.Issues.IgnoreQueryFilters()
+                    .Where(i => i.StatusId == id && i.Project!.Kind == ProjectKinds.List)
+                    .ToListAsync(ct);
+                foreach (var i in listIssues) i.ClosedAt = terminal ? now : null;
             }
 
             status.IsTerminal = terminal;
@@ -134,6 +147,9 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
                 return BadRequest($"\"{status.Name}\" is protected - untick that before making it deferred");
             status.IsDeferred = deferred;
         }
+
+        // Ticking either flag lands every ticket standing in the column, whichever route the move took.
+        await TodoReturns.StageForColumnAsync(db, status, wasLanded, await caller.ActorNameAsync(ct), landedAt, ct);
 
         if (chat is not null) await chat.QueueClosedAsync(closedByTick, ct);
         await db.SaveChangesAsync(ct);
@@ -366,7 +382,11 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
         var status = await db.Statuses.FirstOrDefaultAsync(s => s.Id == id, ct);
         if (status is null) return NotFound();
 
-        var count = await db.Issues.CountAsync(i => i.StatusId == id, ct);
+        // A list's issue holds a column as much as a board's does, and the filter hides it
+        // from a caller whose scope does not name the list - the foreign key would then
+        // answer a 500. It is counted, never named.
+        var count = await db.Issues.CountAsync(i => i.StatusId == id && i.Project!.Kind == ProjectKinds.Board, ct)
+            + await db.Issues.IgnoreQueryFilters().CountAsync(i => i.StatusId == id && i.Project!.Kind == ProjectKinds.List, ct);
         if (count > 0)
             return Conflict($"\"{status.Name}\" still holds {count} issue{(count == 1 ? "" : "s")}");
 

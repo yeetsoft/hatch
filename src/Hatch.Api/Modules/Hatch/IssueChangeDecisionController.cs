@@ -114,10 +114,12 @@ public class IssueChangeDecisionController(
 
         var bottoms = new ColumnBottoms(ranks);
         var shelved = new List<long>();
+        var moves = new List<(long IssueId, EfHatchStatus? From, EfHatchStatus To)>();
 
         foreach (var issue in moving)
         {
             var from = byId.GetValueOrDefault(issue.StatusId);
+            moves.Add((issue.Id, from, target));
             issue.Events.Add(Event(actor, EfHatchIssueEvent.StatusChanged, IssueEventPayload.StatusChanged(from, target), now));
 
             Starts.Record(issue, from is not null && Columns.CrossesStart(statuses, from.Id, target.Id), who, now);
@@ -135,6 +137,9 @@ public class IssueChangeDecisionController(
         // As a move into a deferred column does it: whoever is waiting on one
         // of these is told once, on their own ticket.
         await Deferrals.NoteAsync(db, shelved, target, actor, now, ct);
+
+        // Landing sends back the todos that waited on any of these, once each, in this save.
+        await TodoReturns.StageAsync(db, moves, actor, now, ct);
 
         Record(row, epic, key, decision, actor, now);
         await db.SaveChangesAsync(ct);

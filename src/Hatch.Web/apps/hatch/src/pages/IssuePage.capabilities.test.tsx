@@ -150,7 +150,10 @@ describe('Capabilities', () => {
   });
 });
 
-const renderEditable = (caps: Capability[] | null, opts: { canEdit?: boolean; running?: boolean } = {}): string =>
+const renderEditable = (
+  caps: Capability[] | null,
+  opts: { canEdit?: boolean; running?: boolean; specification?: string | null; shapingColumn?: string | null } = {},
+): string =>
   renderToStaticMarkup(
     <MemoryRouter>
       <Capabilities
@@ -160,6 +163,8 @@ const renderEditable = (caps: Capability[] | null, opts: { canEdit?: boolean; ru
         error={null}
         canEdit={opts.canEdit}
         running={opts.running}
+        specification={opts.specification}
+        shapingColumn={opts.shapingColumn}
       />
     </MemoryRouter>,
   );
@@ -230,6 +235,39 @@ describe('Capabilities, editable', () => {
   it('says nothing about a session for a key or a browser nobody signed into, even running', () => {
     const html = renderEditable([capability({ id: 1 })], { canEdit: false, running: true });
     expect(html).not.toContain('A session will work out');
+  });
+});
+
+describe('Capabilities, the stale Specification table note', () => {
+  it('shows the note and names the column given, with a heading in the Specification', () => {
+    const html = renderEditable([capability({ id: 1 })], {
+      specification: '## Capabilities\n\n| a | b |\n',
+      shapingColumn: 'Zarnathor',
+    });
+    expect(html).toContain('Passes judge the capabilities listed in this section, not the table in the Specification.');
+    expect(html).toContain('Or move this ambition back to Zarnathor.');
+  });
+
+  it('names only the first way with no shaping column', () => {
+    const html = renderEditable([capability({ id: 1 })], {
+      specification: '## Capabilities\n',
+      shapingColumn: null,
+    });
+    expect(html).toContain('To clear it, delete the table from the Specification.');
+    expect(html).not.toContain('Or move this ambition back to');
+  });
+
+  it('shows no note with no heading in the Specification', () => {
+    const html = renderEditable([capability({ id: 1 })], {
+      specification: 'no heading here, just prose',
+      shapingColumn: 'Zarnathor',
+    });
+    expect(html).not.toContain('Passes judge the capabilities listed in this section');
+  });
+
+  it('shows no note with no Specification given', () => {
+    const html = renderEditable([capability({ id: 1 })], { specification: null, shapingColumn: 'Zarnathor' });
+    expect(html).not.toContain('Passes judge the capabilities listed in this section');
   });
 });
 

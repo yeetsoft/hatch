@@ -387,10 +387,10 @@ public class PlaybookFileControllerTests
 
     private const string Never = " - this row can never run";
 
-    private static string RowYaml(string from, string to, bool isCheck = false) => $"""
+    private static string RowYaml(string from, string to, bool isCheck = false, string types = "epic") => $"""
           - from: {from}
             to: {to}
-            types: [epic]
+            types: [{types}]
             shape: any
             model: fable
             effort: max
@@ -467,6 +467,26 @@ public class PlaybookFileControllerTests
         var stored = await h.Db.PlaybookFiles.SingleAsync();
         Assert.Equal("parsed", stored.State);
         Assert.NotNull(stored.Rows);
+    }
+
+    [Fact]
+    public async Task ARowFromTheImplementationColumnToItself_IsClearForAmbitionsAndMarkedWithoutThem()
+    {
+        var h = await NewAsync();
+        await h.FullBoardAsync();
+        var file = FileOf(RowYaml("Review", "Review", types: "ambition"), RowYaml("Review", "Review"));
+        await h.PutAsync(Request(Content(file), Sha1));
+
+        // A file may only name the review column twice, so the column becomes the one code is written in
+        // afterwards: ticked, with "Approved" taking over as the column that awaits review.
+        (await h.Db.Statuses.SingleAsync(s => s.Name == "Review")).IsImplementation = true;
+        (await h.Db.Statuses.SingleAsync(s => s.Name == "Approved")).IsProtected = false;
+        (await h.Db.Statuses.SingleAsync(s => s.Name == "Approved")).MergesPullRequest = false;
+        await h.Db.SaveChangesAsync();
+        var rows = Assert.Single(Value(await h.GetAsync()).Files).Rows;
+
+        Assert.Null(rows[0].UnreachableReason);
+        Assert.Equal("a dispatch from \"Review\" goes to \"Approved\", not \"Review\"" + Never, rows[1].UnreachableReason);
     }
 
     private static string Reason(ActionResult<PlaybookFileDto> result) => ReasonOf(result.Result);

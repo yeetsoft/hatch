@@ -253,6 +253,19 @@ export function describe(event: IssueEvent): string {
     return 'both texts were put back as they stood before the split, since part of the history was written under "operator"';
   }
 
+  /* A todo asked for again: { askedBy: { name, personId } | null, meeting: string | null }.
+     Said as "by Dana in Fernhill weekly", either half alone, or nothing where the ask
+     named neither. It has no from and to, so it never reaches the arrow below. */
+  if (event.kind === 'repeat_asked') {
+    const askedBy = event.payload?.askedBy;
+    const name =
+      typeof askedBy === 'object' && askedBy !== null && typeof (askedBy as { name?: unknown }).name === 'string'
+        ? (askedBy as { name: string }).name.trim()
+        : '';
+    const meeting = typeof event.payload?.meeting === 'string' ? event.payload.meeting.trim() : '';
+    return [name !== '' ? `by ${name}` : '', meeting !== '' ? `in ${meeting}` : ''].filter((part) => part !== '').join(' ');
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }

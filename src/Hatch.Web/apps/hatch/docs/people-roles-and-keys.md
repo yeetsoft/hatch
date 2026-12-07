@@ -44,7 +44,10 @@ Users**: `pending`, `user` or `admin`.
   people, sessions and the core settings. With the wall up, an admin also
   controls every runner, not only the ones that work for them, may create a
   runner for any person or for nobody, and may change a runner's owner. A user
-  creates, rotates and revokes only their own runners.
+  creates, rotates and revokes only their own runners. An admin also sees which
+  [lists](lists-and-todos#what-an-admin-can-see) exist, through `GET /lists/all`,
+  and nothing inside one, and [cleans up](lists-and-todos#what-an-admin-can-do) a
+  list that has no live owner or no live member without reading it.
 
 The first `admin` is the first new Google identity to sign in while no admin
 exists. The `migrate` log says so, so that you sign in yourself before you
@@ -96,7 +99,16 @@ project rather than globally.
 - **An admin is not an owner.** The check a project runs reads only its own
   membership, never the signed-in person's role, so an `admin` who is not a
   member of a project cannot move its work into a Protected column either,
-  and has to be added by one of the project's owners like anybody else.
+  and has to be added by one of the project's owners like anybody else. The
+  same holds for a list: an admin who is not a member sees that it exists, in
+  `GET /lists/all`, and nothing inside it. An admin may hand one that has no
+  live owner to a live member, or delete one that has no live member, and
+  never touches a list that still has an owner.
+- **A key's owner may let it into a list, and nobody else.** A member of a list
+  can let one of their own keys into it as their
+  [agent](lists-and-todos#letting-a-key-in), with `PUT /lists/{key}/agent`. Not
+  an admin, for a key that is somebody else's, and not a key, for itself. Doing
+  so gives the key nothing to read; it still meets a `404` on every list route.
 - **Owner or approver.** The one permission membership grants: moving an
   issue into a [Protected](the-board-and-its-columns#column-flags) column by
   hand, and setting [pre-approval](issues#pre-approval) to or from
@@ -272,7 +284,7 @@ name, that HA-1937 retires.
   browser specifically, not merely a signed-in session with no UI; a
   column's settings; a project's repositories, logo, report note, landing and
   auto-heal settings, playbook source and members; Hatch's own settings; a runner's
-  record; attachment delete; choosing a home screen; linking and unlinking a
+  record; attachment delete; choosing a home screen; turning the Peck clock on or off; linking and unlinking a
   Slack account, which only the person it speaks for may do; running a backup.
   Answering a question from a Slack button is a write only a person makes, too:
   it is made as the person whose confirmed Slack link the press came from, and

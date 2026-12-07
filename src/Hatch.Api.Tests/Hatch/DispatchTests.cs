@@ -3311,9 +3311,11 @@ public class DispatchTests
 
         // An empty set is not an answer: the two members that needed what was not read refuse.
         Assert.Throws<InvalidOperationException>(() => structure.IsChangelogTask(openTask.Id));
-        Assert.Throws<InvalidOperationException>(() => structure.PassFold(ambition.Id, null, statuses, Now));
+        Assert.Throws<InvalidOperationException>(() => structure.PassFold(ambition.Id, null, statuses, Now, null));
+        Assert.Throws<InvalidOperationException>(() => structure.IdlePass(ambition.Id, null, statuses));
         Assert.False(full.IsChangelogTask(openTask.Id));
-        Assert.Null(full.PassFold(ambition.Id, 2, statuses, Now));
+        Assert.Null(full.PassFold(ambition.Id, 2, statuses, Now, null));
+        Assert.Null(full.IdlePass(ambition.Id, 2, statuses));
         Assert.NotNull(doneTask);
     }
 
@@ -3764,11 +3766,53 @@ public class DispatchTests
     // ---- An ambition's pass runs once on the same room ----
 
     private const string Settled = "a pass ran on it 2 hours ago and nothing has opened room since - the next runs when an epic under it closes or a person changes it";
+    private const string Complete = "every capability holds, so a pass has nothing left to do - a person closes it";
+    private const string BudgetSpentFold = "its budget is spent - a person raises it or clears it before the next pass";
 
-    /// <summary>A pass's work log row, written straight to the table: the ambition's playbook from the implementation column to itself.</summary>
+    /// <summary>A capability on the ambition, written straight to the table, with an optional newest verdict.</summary>
+    private static async Task<EfHatchCapability> CapabilityAsync(Harness h, EfHatchIssue ambition, int position, string? verdict = null)
+    {
+        var capability = new EfHatchCapability
+        {
+            IssueId = ambition.Id,
+            Position = position,
+            Statement = $"capability {position}",
+            HowToTell = "look",
+            CreatedBy = "operator",
+            CreatedAt = Now,
+            UpdatedAt = Now,
+        };
+        h.Db.Capabilities.Add(capability);
+        await h.Db.SaveChangesAsync();
+
+        if (verdict is not null) await VerdictAsync(h, capability, verdict);
+
+        return capability;
+    }
+
+    private static async Task VerdictAsync(Harness h, EfHatchCapability capability, string verdict, DateTimeOffset? at = null)
+    {
+        h.Db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
+        {
+            CapabilityId = capability.Id,
+            Verdict = verdict,
+            LookedAt = "the page",
+            Sha = "abc1234",
+            Author = "hatch-agent",
+            CreatedAt = at ?? Now,
+        });
+
+        await h.Db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// A pass's work log row, written straight to the table: the ambition's playbook from the implementation column to itself.
+    /// Where it <paramref name="didSomething"/> it also asked a question on the ambition, since answered, so it does not read as idle.
+    /// </summary>
     private static async Task PassRowAsync(
         Harness h, EfHatchIssue ambition, string? outcome = ClaimOutcomes.Worked, TimeSpan? ago = null,
-        string type = "ambition", int? from = null, int? to = null, long? questionId = null, long? changeEventId = null)
+        string type = "ambition", int? from = null, int? to = null, long? questionId = null, long? changeEventId = null,
+        bool didSomething = true)
     {
         var ended = Now - (ago ?? TimeSpan.FromHours(2));
         h.Db.WorkLog.Add(new EfHatchWorkLogEntry
@@ -3778,6 +3822,9 @@ public class DispatchTests
             QuestionId = questionId, ChangeEventId = changeEventId,
         });
         await h.Db.SaveChangesAsync();
+
+        if (didSomething && questionId is null && changeEventId is null)
+            await QuestionAsync(h, ambition, QuestionLevels.HoldName, answered: true, ago: Now - ended.AddMinutes(-5));
     }
 
     private static async Task<long> EventAsync(Harness h, EfHatchIssue issue, string kind, string? payload = null, TimeSpan? ago = null)
@@ -3930,6 +3977,77 @@ public class DispatchTests
         Assert.Equal(Settled, (await PassRowForAsync(h, ambition)).Blocked);
     }
 
+    // ---- A settled pass folds on why a finished ambition waits (HA-3166) ----
+
+    [Fact]
+    public async Task ScanAsync_EveryCapabilityHoldsAsItsNewestVerdict_FoldsAsComplete()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition);
+        var capability = await CapabilityAsync(h, ambition, 1);
+        await VerdictAsync(h, capability, EfHatchCapabilityVerdict.DoesNotHold, at: Now.AddHours(-3));
+        await VerdictAsync(h, capability, EfHatchCapabilityVerdict.Holds);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal(Complete, row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+        Assert.Equal(1, row.WaitsOn?.Count ?? 0);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ABudgetSpentAndEveryCapabilityHolds_FoldsOnTheBudgetFirst()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition);
+        await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.Holds);
+        await SpendBudgetAsync(h, ambition);
+
+        Assert.Equal(BudgetSpentFold, (await PassRowForAsync(h, ambition)).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ABudgetSpentWithNoCapabilities_FoldsOnTheBudget()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition);
+        await SpendBudgetAsync(h, ambition);
+
+        Assert.Equal(BudgetSpentFold, (await PassRowForAsync(h, ambition)).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ACapabilityThatDoesNotHoldWithBudgetLeft_KeepsTodaysSentence()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition);
+        await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.DoesNotHold);
+
+        Assert.Equal(Settled, (await PassRowForAsync(h, ambition)).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AFullRoomWithEveryCapabilityHolding_KeepsTheRoomSentence()
+    {
+        var (h, ambition) = await PassAsync(1, 1);
+        await PassRowAsync(h, ambition);
+        await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.Holds);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal("1 of its epics is open, and it runs 1 at once - the next pass runs when one closes", row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_EveryCapabilityHoldsWithNoSettledPass_IsNotFolded()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.Holds);
+
+        Assert.Null((await PassRowForAsync(h, ambition)).Blocked);
+    }
+
     [Theory]
     [InlineData(0, "less than a minute ago")]
     [InlineData(61, "1 minute ago")]
@@ -3940,6 +4058,229 @@ public class DispatchTests
     [InlineData(3 * 24 * 3600, "3 days ago")]
     public void Ago_SaysHowLongAgoInTheLargestWholeUnit(int seconds, string expected) =>
         Assert.Equal(expected, Dispatch.Ago(TimeSpan.FromSeconds(seconds)));
+
+    // ---- A pass that did nothing is a person's (HA-3167) ----
+
+    private const string Idle = "its last pass, 2 hours ago, could neither carve an epic nor find every capability holding";
+    private const string IdleNoRow = Idle + " - no row shapes ambitions here, so a person reshapes it";
+
+    /// <summary>The pass of <see cref="PassRowAsync"/>'s default runs from here to ten minutes later.</summary>
+    private static readonly DateTimeOffset PassStarted = Now.AddHours(-2).AddMinutes(-10);
+
+    private static async Task CreatedAtAsync(Harness h, EfHatchIssue issue, DateTimeOffset at)
+    {
+        issue.CreatedAt = at;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ScanAsync_APassThatDidNothing_IsAHopBackToTheShapingColumn(int openEpics)
+    {
+        var (h, ambition) = await PassAsync(2, openEpics);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Null(row.Blocked);
+        Assert.True(row.Hop);
+        Assert.Equal(HopKinds.SendBack, row.HopKind);
+        Assert.Equal(h.Inbox, row.To!.Id);
+        Assert.Null(row.WaitsOn);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingWithAProtectedShapingColumn_StaysHeldForAPerson()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+        var inbox = await h.Db.Statuses.SingleAsync(s => s.Id == h.Inbox);
+        inbox.IsProtected = true;
+        await h.Db.SaveChangesAsync();
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal($"{Idle} - move it back to \"{inbox.Name}\" to be shaped again", row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+        Assert.False(row.Hop);
+        Assert.Null(row.HopKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingWithAShapingColumnAtTheImplementationColumn_StaysHeldForAPerson()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Review, h.Done, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.False(row.Hop);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+        Assert.Contains("to be shaped again", row.Blocked);
+        Assert.DoesNotContain("the board sends it back", row.Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingInAFullRoom_IsNotAHop()
+    {
+        var (h, ambition) = await PassAsync(1, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.False(row.Hop);
+        Assert.Equal("1 of its epics is open, and it runs 1 at once - the next pass runs when one closes", row.Blocked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ScanAsync_AFinishedAmbitionWhosePassDidNothing_IsNotSentBack(bool spent)
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+        if (spent) await SpendBudgetAsync(h, ambition);
+        else await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.Holds);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.False(row.Hop);
+        Assert.Equal(spent ? BudgetSpentFold : Complete, row.Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnAmbitionSentBack_IsNotSentBackAgainUntilAPassHasRunAgain()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, types: "ambition", shapes: true);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        Assert.Equal(HopKinds.SendBack, (await PassRowForAsync(h, ambition)).HopKind);
+
+        // The board carries it back and a person starts it again: the hop's own
+        // event is newer than the pass, so that pass no longer stands.
+        await EventAsync(h, ambition, EfHatchIssueEvent.StatusChanged, MovedTo(h.Inbox), ago: TimeSpan.FromMinutes(30));
+        await EventAsync(h, ambition, EfHatchIssueEvent.StatusChanged, MovedTo(h.InProgress), ago: TimeSpan.FromMinutes(10));
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.NotEqual(HopKinds.SendBack, row.HopKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APassThatDidNothingWhereNoRowShapesAmbitions_SaysAPersonReshapesIt()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal(IdleNoRow, row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(10)]
+    public async Task ScanAsync_APassThatFiledAnEpic_KeepsTheSettledSentence(int minutesIn)
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        var epic = await h.Db.Issues.SingleAsync(i => i.ParentId == ambition.Id);
+        await CreatedAtAsync(h, epic, PassStarted.AddMinutes(minutesIn));
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal(Settled, row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScanAsync_APassThatAskedAQuestion_KeepsTheSettledSentence(bool onTheEpic)
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        var epic = await h.Db.Issues.SingleAsync(i => i.ParentId == ambition.Id);
+        await PassRowAsync(h, ambition, didSomething: false);
+        await QuestionAsync(h, onTheEpic ? epic : ambition, QuestionLevels.HoldName, answered: true, ago: Now - PassStarted.AddMinutes(5));
+
+        Assert.Equal(Settled, (await PassRowForAsync(h, ambition)).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_WorkOutsideThePassOrTwoLevelsDown_LeavesItIdle()
+    {
+        var (h, ambition) = await PassAsync(3, 2);
+        var epics = await h.Db.Issues.Where(i => i.ParentId == ambition.Id).OrderBy(i => i.Id).ToListAsync();
+        var story = await h.FileAsync("story", "S", h.Todo, parentId: epics[0].Id);
+        await CreatedAtAsync(h, epics[0], PassStarted.AddMinutes(-1));
+        await CreatedAtAsync(h, epics[1], PassStarted.AddMinutes(11));
+        await PassRowAsync(h, ambition, didSomething: false);
+        await QuestionAsync(h, story, QuestionLevels.HoldName, answered: true, ago: Now - PassStarted.AddMinutes(5));
+        await QuestionAsync(h, ambition, QuestionLevels.HoldName, answered: true, ago: Now - PassStarted.AddMinutes(-1));
+        await QuestionAsync(h, epics[0], QuestionLevels.HoldName, answered: true, ago: Now - PassStarted.AddMinutes(11));
+
+        Assert.Equal(IdleNoRow, (await PassRowForAsync(h, ambition)).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnOlderPassThatFiled_DoesNotSpeakForTheNewestOne()
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition, ago: TimeSpan.FromHours(5));
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        Assert.Equal(IdleNoRow, (await PassRowForAsync(h, ambition)).Blocked);
+    }
+
+    [Theory]
+    [InlineData(true, BudgetSpentFold)]
+    [InlineData(false, Complete)]
+    public async Task ScanAsync_AFinishedAmbitionWhosePassDidNothing_KeepsItsOwnSentence(bool spent, string sentence)
+    {
+        var (h, ambition) = await PassAsync(2, 1);
+        await PassRowAsync(h, ambition, didSomething: false);
+        if (spent) await SpendBudgetAsync(h, ambition);
+        else await CapabilityAsync(h, ambition, 1, EfHatchCapabilityVerdict.Holds);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal(sentence, row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AFullRoomWhosePassDidNothing_KeepsTheFullRoomSentence()
+    {
+        var (h, ambition) = await PassAsync(1, 1);
+        await PassRowAsync(h, ambition, didSomething: false);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Equal("1 of its epics is open, and it runs 1 at once - the next pass runs when one closes", row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnIdleAmbitionWithAQuestionBeneathIt_StillAnswersIt()
+    {
+        var (h, ambition, _, story) = await AnswerAsync();
+        await PassRowAsync(h, ambition, didSomething: false);
+        var question = await QuestionAsync(h, story, QuestionLevels.BuildName);
+
+        var row = await PassRowForAsync(h, ambition);
+
+        Assert.Null(row.Blocked);
+        Assert.Equal(question.Id, row.Answering!.QuestionId);
+    }
 
     [Fact]
     public async Task ScanAsync_AnEpicInTheImplementationColumnWithOpenStories_KeepsTheEpicFold()

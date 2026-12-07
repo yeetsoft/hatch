@@ -15,7 +15,7 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { Button, Callout, EmptyState } from '@hatch/ui';
 import { deleteIssue, getAssignees, moveIssue } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
-import { useLiftGuard } from '../lib/useLiftGuard';
+import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { BoardFilters } from '../components/BoardFilters';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
@@ -110,16 +110,6 @@ const PROJECT = 'project';
  *  closed: long enough to see where the eye was sent, short enough not to look
  *  like the card is selected. */
 export const FOUND_LINGER_MS = 2000;
-
-/** How long a touch has to hold still before it lifts a card. A deliberate
- *  press-and-hold, long enough that the first frames of a real scroll exceed
- *  TOUCH_LIFT_TOLERANCE_PX and cancel it. */
-const TOUCH_LIFT_DELAY_MS = 300;
-
-/** How far a touch may wander while holding still and still count as the
- *  hold. Loose enough for a finger's natural wobble, tight enough that a
- *  scroll gesture clears it almost immediately. */
-const TOUCH_LIFT_TOLERANCE_PX = 8;
 
 /** The plus the phone's New button and the desktop's New issue button share. */
 function PlusGlyph() {

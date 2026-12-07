@@ -464,7 +464,7 @@ public class ProjectsController(
             return BadRequest("there is no such person");
 
         var role = request.Role?.Trim();
-        if (!ProjectMemberRole.IsKnown(role))
+        if (!ProjectMemberRole.IsBoardRole(role))
             return BadRequest($"a role is \"owner\" or \"approver\" - not \"{request.Role}\"");
 
         var members = await LiveMembersAsync(id, ct);
@@ -1302,7 +1302,8 @@ public class ProjectsController(
             project.FilesContributions, project.FilesContributionsBy, project.FilesContributionsAt,
             project.AllowsUnsignedCommits, project.AllowsUnsignedCommitsBy, project.AllowsUnsignedCommitsAt,
             project.NextIssueNumber - 1,
-            trainDriver);
+            trainDriver,
+            project.Kind);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique

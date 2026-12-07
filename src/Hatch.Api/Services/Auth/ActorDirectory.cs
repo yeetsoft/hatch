@@ -18,7 +18,13 @@ namespace Hatch.Api.Services.Auth;
 /// <c>person:…</c> and <c>key:…</c> two different things rather than one
 /// ambiguous guid.
 /// </remarks>
-public record Actor(string Kind, Guid Id, string Name);
+/// <param name="OwnerId">
+/// The person a key belongs to, filled by <see cref="ActorDirectory.LiveAsync"/> and
+/// <see cref="ActorDirectory.MeAsync"/> for a key, and null for a person and for a key that has no owner. It is
+/// what lets the rule that says which keys reach a list (<c>ListAgents.ReachingAsync</c>) be asked from a
+/// directory alone, and a key's draft find who to hand the todo back to.
+/// </param>
+public record Actor(string Kind, Guid Id, string Name, Guid? OwnerId = null);
 
 /// <summary>The two kinds of actor, as they are written on the wire.</summary>
 public static class ActorKind
@@ -148,7 +154,7 @@ public class ActorDirectory(
         [
             .. me,
             .. people,
-            .. keys.Where(k => k.IsLive(now)).Select(k => new Actor(ActorKind.Key, k.Id, k.Name)),
+            .. keys.Where(k => k.IsLive(now)).Select(k => new Actor(ActorKind.Key, k.Id, k.Name, k.OwnerPersonId)),
         ];
     }
 
@@ -170,7 +176,7 @@ public class ActorDirectory(
             return new Actor(ActorKind.Person, person.Id, person.Name);
 
         if (await caller.ApiKeyAsync(ct) is { } key)
-            return new Actor(ActorKind.Key, key.Id, key.Name);
+            return new Actor(ActorKind.Key, key.Id, key.Name, key.OwnerPersonId);
 
         return await caller.LocalAsync(ct);
     }

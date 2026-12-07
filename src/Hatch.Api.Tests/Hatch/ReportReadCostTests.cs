@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Npgsql;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -88,49 +89,49 @@ public class ReportReadCostTests
         // The rows in the range, off the end-time index (HA-2782), and the two bounds. The small
         // board reads its whole table, for the reason in the summary above.
         ["GET /api/reports/consumption"] = (
-            new(5, 2, 312, 97, "Issues=406;Projects=2;WorkLogEntries=550"),
-            new(5, 2, 312, 97, "Issues=406;Projects=2;WorkLogEntries=350")),
+            new(5, 2, 312, 97, "Issues=433;Projects=7;WorkLogEntries=550"),
+            new(5, 2, 312, 97, "Issues=433;Projects=7;WorkLogEntries=350")),
         ["GET /api/reports/consumption.csv"] = (
-            new(3, 2, 262, 47, "Issues=406;Projects=2;WorkLogEntries=500"),
-            new(3, 2, 262, 47, "Issues=406;Projects=2;WorkLogEntries=300")),
+            new(3, 2, 262, 47, "Issues=406;Projects=4;WorkLogEntries=500"),
+            new(3, 2, 262, 47, "Issues=406;Projects=4;WorkLogEntries=300")),
         // Summed by the database: a row per bucket that holds a session, and the
         // two bounds. Reads the window and one row off each end of the end-time index.
         ["GET /api/work-log/history"] = (
-            new(3, 0, 32, 32, "Issues=203;WorkLogEntries=502"),
-            new(3, 0, 32, 32, "Issues=203;WorkLogEntries=302")),
+            new(3, 0, 32, 32, "Issues=205;Projects=5;WorkLogEntries=502"),
+            new(3, 0, 32, 32, "Issues=205;Projects=5;WorkLogEntries=302")),
         // The totals, the page, the paths read and the two bounds: at most
         // twenty rows of page, one of totals, one per distinct path, two bounds.
         ["GET /api/work-log/sessions"] = (
-            new(5, 0, 24, 24, "Issues=609;Projects=1;WorkLogEntries=1502"),
-            new(5, 0, 24, 24, "Issues=609;Projects=1;WorkLogEntries=902")),
+            new(5, 0, 24, 24, "Issues=611;Projects=9;WorkLogEntries=1502"),
+            new(5, 0, 24, 24, "Issues=611;Projects=9;WorkLogEntries=902")),
         // The same, and the heaviest five: one more read, five more rows, and
         // still the totals, the paths and the bounds once - what the
         // leaderboard asks instead of the line above twice.
         ["GET /api/work-log/sessions?top"] = (
-            new(6, 0, 29, 29, "Issues=812;Projects=2;WorkLogEntries=2002"),
-            new(6, 0, 29, 29, "Issues=812;Projects=2;WorkLogEntries=1202")),
+            new(6, 0, 29, 29, "Issues=814;Projects=11;WorkLogEntries=2002"),
+            new(6, 0, 29, 29, "Issues=814;Projects=11;WorkLogEntries=1202")),
         ["GET /api/work-log/by-playbook"] = (
-            new(2, 0, 306, 306, "Issues=203;Statuses=6;WorkLogEntries=500"),
-            new(2, 0, 306, 306, "Issues=203;Statuses=6;WorkLogEntries=300")),
+            new(2, 0, 306, 306, "Issues=203;Projects=2;Statuses=6;WorkLogEntries=500"),
+            new(2, 0, 306, 306, "Issues=203;Projects=2;Statuses=6;WorkLogEntries=300")),
         // The health poll's own trail reads (HA-2783): the window off the event indexes, and for each
         // issue and kind one probe of (IssueId, Kind, At) for the newest earlier event. The same rows
         // at both sizes, and the large board reads no more of any table than the small one.
         ["BoardHealthTrail.MovesAsync"] = (
-            new(3, 1, 907, 704, "IssueEvents=704;Issues=609"),
-            new(3, 1, 907, 704, "IssueEvents=704;Issues=609")),
+            new(3, 1, 907, 704, "IssueEvents=704;Issues=609;Projects=4"),
+            new(3, 1, 907, 704, "IssueEvents=704;Issues=609;Projects=4")),
         ["BoardHealthTrail.ReadAsync (claims)"] = (
-            new(3, 2, 556, 150, "IssueEvents=150;Issues=609"),
-            new(3, 2, 556, 150, "IssueEvents=150;Issues=609")),
+            new(3, 2, 556, 150, "IssueEvents=150;Issues=609;Projects=2"),
+            new(3, 2, 556, 150, "IssueEvents=150;Issues=609;Projects=2")),
         // The trail's reads of levels and pull request records, each of the thirty days' changes and one probe
         // per issue: the same rows at both sizes. Postgres reads Issues the same number of times at both now
         // that the pre-approval column is nullable and the seed leaves it unset, where it scanned it a time
         // more at the large size before. A planner choice on few rows; see the note above the other list.
         ["BoardHealthTrail.LevelsAsync"] = (
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=609"),
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=609")),
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609;Projects=4"),
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609;Projects=4")),
         ["BoardHealthTrail.RecordsAsync"] = (
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=609"),
-            new(3, 1, 453, 250, "IssueEvents=250;Issues=609")),
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609;Projects=4"),
+            new(3, 1, 453, 250, "IssueEvents=250;Issues=609;Projects=4")),
         ["BoardHealthTrail.RunnerStatesAsync"] = (
             new(4, 0, 21, 21, "RunnerStates=96"),
             new(4, 0, 21, 21, "RunnerStates=21")),
@@ -138,8 +139,8 @@ public class ReportReadCostTests
         // it per issue, and for an issue that has not moved by its end the first one after. Two loads
         // of Issues: the report's rows, and BoardHealthTrail's probe, one row per issue each.
         ["GET /api/reports/cumulative-flow"] = (
-            new(5, 2, 1116, 710, "IssueEvents=704;Issues=812;Projects=2;Statuses=6"),
-            new(5, 2, 1116, 710, "IssueEvents=704;Issues=812;Projects=2;Statuses=6")),
+            new(5, 2, 1116, 710, "IssueEvents=704;Issues=812;Projects=6;Statuses=6"),
+            new(5, 2, 1116, 710, "IssueEvents=704;Issues=812;Projects=6;Statuses=6")),
         // Read for its window alone (HA-2785): the moves the window needs, the questions asked in it or
         // answered in it, and the drops and the sessions as counts, a row for each of the two. Rows
         // returned are the same at both sizes, and so is what Postgres reads of every table but the
@@ -149,14 +150,15 @@ public class ReportReadCostTests
         // a few hundred rows, not the read's, so the test below keeps holding apart what the report
         // is meant to keep equal. Two loads of Issues: the report's rows and the trail's probe.
         ["GET /api/reports/flow"] = (
-            new(10, 2, 1242, 836, "Comments=568;IssueEvents=704;Issues=1421;Projects=2;Statuses=6;WorkLogEntries=500"),
-            new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1421;Projects=2;Statuses=6;WorkLogEntries=300")),
+            new(10, 2, 1242, 836, "Comments=568;IssueEvents=704;Issues=1424;Projects=14;Statuses=6;WorkLogEntries=500"),
+            new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1424;Projects=14;Statuses=6;WorkLogEntries=300")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
-        // report, the read opts out of the query filters, so no join to Issues changes the plan.
+        // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
+        // the issue and its project, which reads Issues and Projects once more.
         ["ColumnNormals.ForAsync"] = (
-            new(4, 2, 928, 563, "IssueEvents=704;Issues=406;Projects=2"),
-            new(4, 2, 928, 563, "IssueEvents=664;Issues=406;Projects=2")),
+            new(4, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8"),
+            new(4, 2, 928, 563, "IssueEvents=664;Issues=812;Projects=8")),
     };
 
     /// <summary>
@@ -183,8 +185,8 @@ public class ReportReadCostTests
     /// Reads that still grow with history: the small cost, then the large.
     ///
     /// The operator chose to keep them listed (HA-2816, HA-2820), so this list is not empty on
-    /// purpose. What grows in each is Comments, and in two of them Issues, read whole at the large
-    /// size. The cost seed holds 720 comments and 200 issues, too few for Postgres to prefer an
+    /// purpose. What grows in each is Comments, CapabilityVerdicts in the last, and Projects in the two
+    /// health lines, read whole at the large size. The cost seed holds 720 comments and 200 issues, too few for Postgres to prefer an
     /// index to a scan, so no change to a read can make it read the same rows at both sizes: a
     /// trial partial index on Comments (IssueId) where Kind = 'question' moved neither health line.
     /// Do not edit a line out of this list unless it is measured the same at both sizes; to settle
@@ -197,30 +199,30 @@ public class ReportReadCostTests
         // priority tree, which reads Issues, both with no range. Four loads of Issues: the report's
         // rows, BoardHealthTrail's probe, the cards and the priority tree.
         ["GET /api/reports/timeline"] = (
-            new(13, 4, 1509, 717, "Comments=223;IssueEvents=704;Issues=1624;Projects=8;Statuses=24"),
-            new(13, 4, 1509, 717, "Comments=723;IssueEvents=704;Issues=1624;Projects=8;Statuses=24")),
+            new(13, 4, 1509, 717, "Comments=223;IssueEvents=704;Issues=1624;Projects=13;Statuses=24"),
+            new(13, 4, 1509, 717, "Comments=723;IssueEvents=704;Issues=1624;Projects=13;Statuses=24")),
         // The cards' read of waiting questions, with no range (HA-2816): the card load goes through the
         // priority tree to Questions.WaitingLevelsAsync, and the changelog's rollup reads
         // Questions.WaitingCountsAsync, which both join Comments to Issues and Statuses. The changelog does
         // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
         // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(20, 6, 636, 22, "Comments=956;Issues=2051;Projects=5;Statuses=54"),
-            new(20, 6, 636, 22, "Comments=2356;Issues=2051;Projects=5;Statuses=54")),
+            new(20, 6, 636, 22, "Comments=956;Issues=2113;Projects=21;Statuses=54"),
+            new(20, 6, 636, 22, "Comments=2295;Issues=2113;Projects=21;Statuses=54")),
         ["GET /api/reports/changelog (story level)"] = (
-            new(22, 8, 843, 22, "Comments=956;Issues=2072;Projects=5;Statuses=60"),
-            new(22, 8, 843, 22, "Comments=2356;Issues=2072;Projects=5;Statuses=60")),
+            new(22, 8, 843, 22, "Comments=956;Issues=2337;Projects=26;Statuses=60"),
+            new(22, 8, 843, 22, "Comments=2295;Issues=2337;Projects=26;Statuses=60")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(22, 8, 640, 22, "Comments=956;Issues=2478;Projects=6;Statuses=60"),
-            new(22, 8, 640, 22, "Comments=2356;Issues=2478;Projects=6;Statuses=60")),
+            new(22, 8, 640, 22, "Comments=956;Issues=2339;Projects=26;Statuses=60"),
+            new(22, 8, 640, 22, "Comments=2295;Issues=2339;Projects=26;Statuses=60")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question
         // read as the lines above (HA-2816). The first-event read is held equal to MIN(At) by
         // ActivityFirstEventTests.
         ["GET /api/reports/activity"] = (
-            new(12, 3, 1876, 1287, "Comments=223;IssueEvents=2309;Issues=1421;Projects=8;Statuses=18"),
-            new(12, 3, 1876, 1287, "Comments=723;IssueEvents=1280;Issues=1421;Projects=8;Statuses=18")),
+            new(12, 3, 1876, 1287, "Comments=223;IssueEvents=2309;Issues=1422;Projects=15;Statuses=18"),
+            new(12, 3, 1876, 1287, "Comments=723;IssueEvents=1280;Issues=1422;Projects=15;Statuses=18")),
         // The poll sends the same statements and returns the same rows at both sizes, and whatever stands
         // in review: BoardHealthReadCostTests holds that apart. It loads Issues end to end once, in the
         // priority tree (HA-2790); the strip's rows, the column normals and the wait history are cut
@@ -228,19 +230,19 @@ public class ReportReadCostTests
         // levels and records, the kept thirty days' moves, levels and records, and the normals' moves),
         // which read an id and a time per issue, and the partial reads for the titles and the cards
         // with children. It stays in this list because Postgres still reads more of two tables at the
-        // large size: Comments (1,782 against 1,923) and Issues (4,802 against 5,402). Neither comes
-        // from the trail's reads. Measured alone at the large size, the priority tree's read of the waiting
+        // large size: Comments, and Projects, which the query filters join to ask each row's project its
+        // kind (HA-3084). Neither comes from the trail's reads. Measured alone at the large size, the priority tree's read of the waiting
         // questions (Questions.WaitingLevelsAsync) has Postgres read 720 rows of Comments against 220,
         // and 400 of Issues against 201, because it joins Issues and Statuses with no index that
         // answers it. The attention panel's Questions.Waiting also joins Issues through the query
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=5887;LegacyRunners=3;Projects=15;RunnerStates=27;Statuses=30"),
-            new(57, 14, 5137, 2648, "Comments=2002;IssueEvents=2607;Issues=5887;LegacyRunners=3;Projects=15;RunnerStates=3;Statuses=30")),
+            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=6834;LegacyRunners=3;Projects=57;RunnerStates=27;Statuses=30"),
+            new(57, 14, 5137, 2648, "Comments=1941;IssueEvents=2607;Issues=6834;LegacyRunners=3;Projects=205;RunnerStates=3;Statuses=30")),
         ["GET /api/board/health?project"] = (
-            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=6092;LegacyRunners=3;Projects=21;RunnerStates=27;Statuses=30"),
-            new(61, 15, 5101, 2598, "Comments=2002;IssueEvents=2651;Issues=6295;LegacyRunners=3;Projects=21;RunnerStates=3;Statuses=30")),
+            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=7241;LegacyRunners=3;Projects=63;RunnerStates=27;Statuses=30"),
+            new(61, 15, 5101, 2598, "Comments=1941;IssueEvents=2651;Issues=7241;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=30")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -248,8 +250,8 @@ public class ReportReadCostTests
         // answer is one row per capability either way. Comments reads less at the large size, and is no growth.
         // Do not move it to Same unless it is measured the same at both sizes.
         ["GET /api/ambitions/changes"] = (
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=2427;Projects=7;Statuses=8"),
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=557;IssueEvents=3;Issues=2225;Projects=7;Statuses=3")),
+            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=4522;Projects=41;Statuses=8"),
+            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=254;IssueEvents=3;Issues=4522;Projects=40;Statuses=3")),
     };
 
     private sealed record Read(string Name, Func<Harness, Task> Call);
@@ -589,19 +591,113 @@ public class ReportReadCostTests
         Assert.Equal("Projects=3", measured.Cost.Read);
     }
 
+    /// <summary>
+    /// A second connection reads the table while the call is being measured, and publishes what it
+    /// read before the call ends. Those rows are not the call's (HA-3098).
+    /// </summary>
+    [SkippableFact]
+    public async Task TheCounter_IgnoresWhatAnotherConnectionReads()
+    {
+        var connectionString = await PrepareThreeProjectsAsync();
+
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            await db.Projects.AsNoTracking().ToListAsync();
+
+            await using var other = new NpgsqlConnection(connectionString);
+            await other.OpenAsync();
+            await SendAsync(other, ReadEveryProject);
+            await SendAsync(other, "SELECT pg_stat_force_next_flush()");
+        });
+
+        Assert.Equal("Projects=3", measured.Cost.Read);
+        Assert.Equal(1, measured.Cost.Statements);
+    }
+
+    /// <summary>
+    /// The measured connection read the table itself, just before the call. Postgres publishes a
+    /// connection's reads at most once a second, so the connection still holds those rows as
+    /// unpublished when the call begins. They are not the call's either (HA-3098).
+    ///
+    /// <para>On a machine that stalls for a second between the read and the call, Postgres
+    /// publishes the read first and the call starts from nothing: the test then passes without
+    /// having shown anything, and is never red for it.</para>
+    /// </summary>
+    [SkippableFact]
+    public async Task TheCounter_IgnoresWhatItsOwnConnectionReadBeforeTheCall()
+    {
+        // A connection string nothing else uses has a pool of its own, which holds one connection
+        // by the time the call is measured: the one that read first.
+        var connectionString = await PrepareThreeProjectsAsync() + ";Application Name=the connection that read first";
+
+        int readFirst;
+        await using (var earlier = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options))
+        {
+            await earlier.Database.OpenConnectionAsync();
+            var connection = (NpgsqlConnection)earlier.Database.GetDbConnection();
+            readFirst = connection.ProcessID;
+
+            // Published now, so nothing this connection reads is published for the next second.
+            // The read is sent raw, with nothing for Entity Framework to compile in that second.
+            await SendAsync(connection, "SELECT pg_stat_force_next_flush()");
+            await SendAsync(connection, ReadEveryProject);
+        }
+
+        var measuredOn = 0;
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            measuredOn = ((NpgsqlConnection)db.Database.GetDbConnection()).ProcessID;
+            await db.Projects.AsNoTracking().ToListAsync();
+        });
+
+        Assert.True(
+            readFirst == measuredOn,
+            $"the call was measured on backend {measuredOn} and the earlier read was made on backend {readFirst} - " +
+            "the pool did not hand the same connection back, so this run shows nothing about the counter");
+        Assert.Equal("Projects=3", measured.Cost.Read);
+    }
+
+    /// <summary>
+    /// Postgres is told to run the read in a parallel worker, which counts the rows it reads in a
+    /// backend of its own. The counter keeps workers off while it measures, so the rows are read,
+    /// and counted, on the measured connection all the same.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheCounter_CountsAReadPostgresWouldHaveHandedToAWorker()
+    {
+        var connectionString = await PrepareThreeProjectsAsync();
+
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            await SendAsync((NpgsqlConnection)db.Database.GetDbConnection(), "SET LOCAL debug_parallel_query = on");
+            await db.Projects.AsNoTracking().ToListAsync();
+        });
+
+        Assert.Equal("Projects=3", measured.Cost.Read);
+    }
+
+    /// <summary>A statement that reads every row of <c>Projects</c>.</summary>
+    private static readonly string ReadEveryProject = $"SELECT count(*) FROM \"{HatchContext.Schema}\".\"Projects\"";
+
+    /// <summary>One statement on a connection, sent outside Entity Framework, so the counter's interceptor does not see it.</summary>
+    private static async Task SendAsync(NpgsqlConnection connection, string sql)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteScalarAsync();
+    }
+
     private static async Task<string> PrepareThreeProjectsAsync()
     {
         Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres.");
 
         var connectionString = await HatchDatabase.PrepareAsync();
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
-        await db.Database.OpenConnectionAsync();
         db.Projects.AddRange(
             new EfHatchProject { Key = "ONE", Name = "one", CreatedAt = Now },
             new EfHatchProject { Key = "TWO", Name = "two", CreatedAt = Now },
             new EfHatchProject { Key = "THR", Name = "three", CreatedAt = Now });
         await db.SaveChangesAsync();
-        await ReadCounter.FlushAsync(db.Database.GetDbConnection());
         return connectionString;
     }
 

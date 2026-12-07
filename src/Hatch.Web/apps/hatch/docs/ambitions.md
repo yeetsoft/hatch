@@ -83,8 +83,8 @@ What follows is the whole of how an ambition works, one part at a time: its capa
 
 A capability is one thing an ambition says has to be true, written as a
 statement and a line saying how anyone would tell. An ambition holds an
-ordered list of them. Each is a row of its own, not text in the description, so
-it can be counted and, later, judged.
+ordered list of them. Each is a row of its own, not text in the description or the
+Specification, so it can be counted and, later, judged.
 
 Only an ambition takes capabilities. Any other type refuses with a sentence
 naming it. Both lines are one line each, up to 300 characters, and neither may
@@ -107,6 +107,17 @@ named, moved or removed. Naming a capability, or clearing its name, is not a
 change to what the ambition asks for, so it sends no session to work out what it
 does to the epics in flight. An ambition that holds capabilities cannot be retyped to
 anything else until they are removed, and deleting the ambition deletes them.
+
+An ambition shaped before the capability rows existed may still carry a
+`## Capabilities` heading in its Specification, with a table of its own under
+it. That table is never read: passes judge the capability rows above, not
+prose in the Specification. Where the heading is still there, a note says so
+at the top of the section, naming two ways to clear it - delete the table
+from the Specification, or move the ambition back to the column that shapes a
+draft into capabilities, where the project has one. A table in the
+description is never flagged: the description is the person's, never read
+for this. Saving the Specification without the heading removes the note at
+once, with no reload.
 
 A session records whether a capability holds, with what was looked at and a
 sha, as one of three words: holds, does not hold, or cannot tell. A capability
@@ -365,6 +376,12 @@ each epic saying which capabilities it serves, and leaves the ambition
 standing where it is — an ambition is never carried on by a pass, only by the
 operator.
 
+A pass that is cut short — it runs out of usage, loses its lease, is stopped
+for going quiet or for running too long, or crosses the hard token limit — is
+not counted as a pass, even if it recorded verdicts first. The ambition is not
+folded, so the next free runner takes it; the verdicts stay in the Passes
+section. A pass that carved an epic before it was cut short still counts.
+
 Carving stops on its own once every capability's newest verdict is holds: a
 key filing or moving an epic under that ambition is refused, with a sentence
 saying every capability holds and nothing is left to carve. A person is never
@@ -372,6 +389,22 @@ refused this way, and an ambition with no capabilities yet is never refused
 either. The pass still runs and judges again each time, since only a pass
 finds out that the trunk has stopped holding — it carves nothing and comments
 on the ambition that nothing was carved and why.
+
+Once a settled ambition has reached that point, the queue and `hatch queue`
+say so instead of the generic "a pass ran and nothing has opened room since":
+with every capability holding, they say a pass has nothing left to do and a
+person closes it; with its budget spent instead, they say a person raises it
+or clears it before the next pass. An unfinished ambition whose last pass filed
+nothing under it and asked no question is sent back by the board itself, with no
+session: it moves to the column that shapes ambitions, and the board writes a
+comment on it, "Sent back to be shaped again: its last pass, on 2026-12-07, could
+neither carve an epic nor find every capability holding." The epics already under
+it keep running. Once it is shaped again it waits for you to start it. The board
+sends it back only where there is room for another epic and the ambition is not
+waiting on a question or a change. Where no playbook shapes ambitions, or the
+column that does is protected or not left of the implementation column, the board
+holds it for a person instead, and the sentence says to move it back to that
+column, or that a person reshapes it.
 
 An ambition's issue page has a Passes section, after Epics in flight, reading
 `GET /issues/{key}/passes` on the same tolerant terms as Capabilities: a

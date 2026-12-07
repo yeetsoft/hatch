@@ -350,6 +350,19 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task AListsKey_IsTaken_ThoughNoReadShowsTheList()
+    {
+        var h = await NewAsync();
+        h.Db.Projects.Add(new EfHatchProject { Key = "LLL", Name = "A list", Kind = ProjectKinds.List, CreatedAt = Now });
+        await h.Db.SaveChangesAsync();
+
+        var result = await h.Projects.CreateProject(new ProjectCreateRequest("LLL", "Another"), default);
+
+        Assert.Equal("409: LLL is already taken", Reason(result.Result));
+        Assert.DoesNotContain(Value(await h.Projects.GetProjects(default)), p => p.Key == "LLL");
+    }
+
+    [Fact]
     public async Task GetProjects_CarriesTheListInOrder()
     {
         var h = await NewAsync();
@@ -822,6 +835,19 @@ public class ProjectsControllerTests
         var members = Value(await h.Projects.GetMembers(created.Id, default));
         var member = Assert.Single(members);
         Assert.Equal(ProjectMemberRole.Owner, member.Role);
+    }
+
+    [Fact]
+    public async Task AMemberRole_IsRefusedOnABoard_WhoseRolesAreOwnerAndApprover()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var alice = h.Actors.AddPerson("Alice");
+
+        var result = await h.Projects.PutMember(created.Id, alice.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Member), default);
+
+        Assert.Equal("a role is \"owner\" or \"approver\" - not \"member\"", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Single(Value(await h.Projects.GetMembers(created.Id, default)));
     }
 
     [Fact]

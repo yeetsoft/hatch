@@ -16,7 +16,9 @@ export type ProjectPriority = 'paused' | 'normal' | 'expedited';
 
 export type IssueType = 'ambition' | 'epic' | 'reflection' | 'story' | 'task' | 'bug';
 
-/** The six types, in the order a picker offers them. Mirrors EfHatchIssue.Types. */
+/** The six types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+    server has a seventh, the todo, which is added to a list and is never filed, retyped or
+    picked on the board - so it is in no type here, and no picker offers it. */
 export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
@@ -186,6 +188,10 @@ export interface ProjectMember {
   personId: string;
   name: string;
   role: string;
+  /** On a list: the name of the key the member let in as their agent, or null. Boards never carry one. */
+  agent?: string | null;
+  /** The id of that key, on your own row alone; every other row says null. It is the id a hand-off names. */
+  agentId?: string | null;
 }
 
 /** One entry in the ordered list a PUT replaces the whole set with - the first is the primary. */
@@ -827,8 +833,47 @@ export interface WaitingPullRequest {
   at: string;
 }
 
+/** Who asked for a todo. Mirrors AskedByDto. */
+export interface AskedBy {
+  name: string;
+  /** Null where no person was picked, or the one picked has since been deleted. */
+  personId: string | null;
+}
+
+/** Where a todo's ask came from. Mirrors SourceDto. */
+export interface TodoSource {
+  kind: 'meeting' | 'slack' | 'email' | 'other';
+  /** Plain text, as typed. */
+  quote: string | null;
+  /** An http(s) URL, or null. */
+  link: string | null;
+  /** The meeting, channel or thread it came from, as typed, or null. */
+  name: string | null;
+}
+
+/** How a todo is tied to an issue. See TodoLinkNames in Hatch.Contracts. */
+export type TodoLink = 'pulled-in' | 'filed' | 'waits';
+
+/** A todo tied to the issue being read, and how. See LinkedTodoDto. */
+export interface LinkedTodo {
+  key: string;
+  title: string;
+  state: 'open' | 'done' | 'dropped';
+  listKey: string;
+  listName: string;
+  links: TodoLink[];
+}
+
 export interface Issue {
   key: string;
+  /** A todo's alone, and absent or null where it does not say. */
+  askedBy?: AskedBy | null;
+  /** The same, for where the ask came from. */
+  source?: TodoSource | null;
+  /** A todo's alone: whether it is marked as needing a ticket. Null on a board issue, and absent from a server older than the field. */
+  needsTicket?: boolean | null;
+  /** A todo's alone: whether it is left out of the client's report. Null on a board issue, and absent from a server older than the field. */
+  leftOutOfReport?: boolean | null;
   projectId: number;
   projectKey: string;
   type: IssueType;
@@ -990,6 +1035,8 @@ export interface Issue {
   contribution?: ContributionRecord | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
   filedKeys?: string[];
+  /** The todos tied to this issue in the lists the caller is in. Only the single issue read carries them. See IssueDto.Todos. */
+  todos?: LinkedTodo[];
   /** See IssueDto.ReleaseNote. */
   releaseNote: string | null;
   /** When an increment last left this ticket where it found it, or null.
@@ -1055,7 +1102,7 @@ export type IssueWriterKind = 'person' | 'key';
 /** An ordinary note, a question that needs deciding, the answer to one, or a
     message to whichever session is working the issue. Mirrors
     EfHatchComment.Kind; the empty string is a note. */
-export type CommentKind = '' | 'question' | 'answer' | 'message';
+export type CommentKind = '' | 'question' | 'answer' | 'message' | 'repeat' | 'draft';
 
 /** One answer a question offers up front. Mirrors QuestionOptionDto. */
 export interface QuestionOption {
@@ -1498,6 +1545,13 @@ export type IssueEventKind =
   | 'project_changed'
   | 'ready_changed'
   | 'due_changed'
+  | 'asked_by_changed'
+  | 'repeat_asked'
+  | 'drafted'
+  | 'draft_sent'
+  | 'source_changed'
+  | 'needs_ticket_changed'
+  | 'left_out_of_report_changed'
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'
@@ -1558,6 +1612,8 @@ export interface IssueEvent {
   /** `{ from, to }` for an edit, a filename for an import, absent for a comment. */
   payload: { from?: unknown; to?: unknown; [key: string]: unknown } | null;
   at: string;
+  /** The server's own clock when this was written, present only where a timed todo change made it differ from `at`. */
+  arrivedAt?: string;
 }
 
 /** One row of the event trail read across every issue - the same shape as
@@ -2086,6 +2142,23 @@ export interface Dream {
   wovenInto: string[];
   /** The keys of the issues this dream was remanded from, the root first. Never null. */
   remandedFrom: string[];
+}
+
+// ---- Lists ----
+
+/** One of the caller's lists, as `GET /api/lists` answers it. Mirrors ListDto. */
+export interface List {
+  key: string;
+  name: string;
+  createdAt: string;
+  members: ProjectMember[];
+  myRole: string;
+}
+
+/** `POST /api/lists/{key}/todos`, the fields Pull in sends. */
+export interface PullInRequest {
+  title: string;
+  filedFromKey: string;
 }
 
 // ---- Capabilities ----
@@ -3418,6 +3491,11 @@ export interface Me {
   home?: 'board' | 'ambitions';
 }
 
+/** Whether Peck, the app at `/peck/`, is on. Mirrors what `GET /api/peck` answers. */
+export interface PeckState {
+  enabled: boolean;
+}
+
 /** `none` is a scope with no project in it; `all` does not list the projects
     (`/api/projects` does), and `some` lists their ids, ascending. */
 export interface MeScope {
@@ -3448,6 +3526,8 @@ export interface HatchSettings {
   canSaveSecrets: boolean;
   /** Which of the three secrets is set, unset, or stored but unreadable. The dotted fields above keep their meaning: dots when set and readable, empty otherwise. */
   secretStates: Record<'claudeSubscriptionToken' | 'codexApiKey' | 'xaiApiKey', SecretState>;
+  /** Whether Peck, the app at `/peck/`, is served. True where nobody has chosen. */
+  peckEnabled: boolean;
 }
 
 /** What the server says of a stored secret: nothing stored, stored and opens, or stored and this Hatch cannot open it. */
@@ -3462,6 +3542,8 @@ export interface HatchSettingsWriteRequest {
   localPersonName?: string;
   defaultMaxTokens?: string;
   defaultMaxTokensPerHour?: string;
+  /** Turns Peck on or off. An admin's to send. */
+  peckEnabled?: boolean;
 }
 
 // ---- Backups ----

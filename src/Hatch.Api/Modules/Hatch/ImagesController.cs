@@ -31,6 +31,8 @@ public class ImagesController(HatchContext db) : ControllerBase
 
     [HttpGet("{id:guid}")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    [TakesHeldTodos]
     public async Task<IActionResult> GetImage(Guid id, CancellationToken ct)
     {
         var image = await db.Attachments.AsNoTracking()

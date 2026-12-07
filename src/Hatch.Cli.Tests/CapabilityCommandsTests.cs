@@ -501,8 +501,39 @@ public sealed class CapabilityCommandsTests : RepoFixture
         Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-1"], default));
 
         Assert.Contains(
-            "children: AER-5\ncapabilities:\n  1  #7  holds  It starts\n  2  #9  not_checked  It stops\n",
+            "children: AER-5\ncapabilities:\n  1  #7  holds  It starts\n    how to tell: Run it\n" +
+            "  2  #9  not_checked  It stops\n    how to tell: Run it\n",
             h.Said);
+    }
+
+    [Fact]
+    public async Task Show_of_an_ambition_prints_a_name_between_the_line_and_how_to_tell()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-1", Fixtures.Issue("AER-1", "ambition"));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "To Do") });
+        h.Wire.Json("GET", "/api/issues/AER-1/comments", Array.Empty<CommentDto>());
+        h.Wire.Json("GET", Caps, new[] { Cap(7, 1, "It starts", name: "Starts") });
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-1"], default));
+
+        Assert.Contains(
+            "capabilities:\n  1  #7  not_checked  It starts\n    name: Starts\n    how to tell: Run it\n",
+            h.Said);
+    }
+
+    [Fact]
+    public async Task Show_of_an_ambition_folds_a_multi_line_how_to_tell_to_one_line()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-1", Fixtures.Issue("AER-1", "ambition"));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "To Do") });
+        h.Wire.Json("GET", "/api/issues/AER-1/comments", Array.Empty<CommentDto>());
+        h.Wire.Json("GET", Caps, new[] { Cap(7, 1, "It starts", "Run it\nthen look") });
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-1"], default));
+
+        Assert.Contains("    how to tell: Run it then look\n", h.Said);
     }
 
     [Fact]

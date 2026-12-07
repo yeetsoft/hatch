@@ -11,4 +11,7 @@ internal sealed class SerializingReportPrinter : IReportPrinter
 {
     public Task<PrintResult> RenderAsync(PrintedReport report, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(PrintResult.Of(Encoding.UTF8.GetBytes(ReportPrinter.Serialize(report))));
+
+    public Task<PrintResult> RenderAsync(PrintJob job, string? timeZoneId = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult(PrintResult.Of(Encoding.UTF8.GetBytes(ReportPrinter.Serialize(job.Data))));
 }

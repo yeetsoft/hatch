@@ -190,7 +190,7 @@ public static class Wip
 
         var runsChildren = IssueTypeKinds.RunsChildrenTypes;
         // An epic's limit is the same number whoever asks.
-        var rows = await db.Issues.IgnoreQueryFilters().AsNoTracking()
+        var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .Where(i => ids.Contains(i.Id) && runsChildren.Contains(i.Type) && i.WipLimit != null)
             .Select(i => new { i.Id, i.Project!.Key, i.Number, i.WipLimit })
             .ToListAsync(ct);

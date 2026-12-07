@@ -133,8 +133,8 @@ internal static class ReadCostSeed
         await using var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
 
-        // One connection for all of it, so the flush at the end publishes
-        // every counter the seed moved before a read is measured.
+        // One connection for all of it, kept open: the look at which pages
+        // VACUUM left unmarked, at the end, is a raw command and needs it open.
         await db.Database.OpenConnectionAsync();
 
         var windowStart = now.AddDays(-WindowDays);
@@ -388,15 +388,20 @@ internal static class ReadCostSeed
             await db.SaveChangesAsync();
         }
 
+        // The database is emptied with a TRUNCATE, which keeps the column
+        // statistics, and ANALYZE writes none over them for a table left empty.
+        // So a table this seed fills nothing into would be planned on whatever
+        // an earlier test put in it, and a read's cost would follow the order
+        // the tests ran in.
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM pg_statistic WHERE starelid IN (SELECT c.oid FROM pg_class c " +
+            $"JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{HatchContext.Schema}')");
+
         // Statistics for the planner, and the visibility map for index-only
         // scans, both settled now. Left to autovacuum, the second is set
         // whenever it gets round to it, and an index-only scan counts fewer
         // rows once it has - so the numbers would move between runs.
         await SettleVisibilityAsync(db);
-
-        // The seed's own counters, published now and not in the middle of the
-        // first read.
-        await ReadCounter.FlushAsync(db.Database.GetDbConnection());
 
         return (connectionString, board);
     }

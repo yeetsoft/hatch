@@ -68,6 +68,7 @@ the next heading of the same level and stop.
     how would anyone tell?
   - [Issue event](#issue-event) - What has happened to an issue, and what
     kinds of event record it?
+  - [Todo change](#todo-change) - How is a change sent twice written once?
   - [Playbook](#playbook) - What is an agent told when an issue moves from
     one column to the next?
   - [Playbook proposal](#playbook-proposal) - What does a session propose
@@ -323,10 +324,21 @@ query string intact (`Program.cs`).
 whole origin, `/`, and starts there too, because sign-in lives outside it
 (`/auth/`) and because a ticket link copied out of the installed app
 carries no prefix at all — a narrower scope would open behind a browser bar
-instead of staying in the installed app's own window. There is no service worker: Hatch's deploy story
-depends on the browser revalidating `index.html` on every load, and a
-service worker's cache is exactly the layer that turns a deploy into a stale
-app until somebody clears it by hand. The manifest's own `<link>`, in
+instead of staying in the installed app's own window. The board has no service
+worker: Hatch's deploy story depends on the browser revalidating `index.html`
+on every load, and a service worker's cache is exactly the layer that turns a deploy into a stale
+app until somebody clears it by hand. Peck has one, for `/peck/` only
+(`src/Hatch.Web/apps/peck/worker/sw.js`), so that it opens with no signal. It
+asks Hatch for the page first and answers with its own copy only when nothing
+carrying `Hatch-Revision` comes back, so a deploy still shows at once. A new
+version waits behind the one in use: it calls `skipWaiting` only when the page
+sends `peck:take-over`, and the page does that at a quiet moment (when Peck is
+opened with one waiting, or goes to the background with nothing busy;
+`src/lib/newVersion.ts`, `quiet.ts`, `busy.ts`) and reloads at the same
+address once the old files are gone. It leaves `/api/` and the device's database alone, and removes itself and the
+files it kept when Hatch answers that Peck is not there for this person. The
+build writes it (`apps/peck/vite-plugin-peck-worker.mts`), and its bytes change
+only when the worker or a kept file does. The manifest's own `<link>`, in
 `index.html`, carries `crossorigin="use-credentials"` because the wall
 answers a cookieless fetch with a 401, and a 401 on the manifest is an app
 that silently never offers to install. `GET /.well-known/assetlinks.json`
@@ -397,6 +409,9 @@ context's live model and its stored snapshot disagree, the same way HA-150's
 ### Project
 
 `EfHatchProject` — `Key` (unique, `^[A-Z][A-Z0-9]{1,5}$`), `Name`,
+`Kind` (`"board"` default, or `"list"`, from `ProjectKinds` - `POST /projects`
+always makes a board and no route changes a kind; a list is left out of every
+filtered read, as [How scope is enforced](#how-scope-is-enforced) says),
 `NextIssueNumber`, `CreatedAt`, `Color` (`#rrggbb`, nullable - no default and no
 backfill, so the browser paints `--muted` when none is set), `Icon` (a slug
 into a closed set the browser owns, not the server, nullable the same way),
@@ -706,7 +721,9 @@ rather than a foreign key, for the reason `EfHatchIssue.AssigneePersonId`
 is one: Hatch owns its own schema and migration history, and a
 constraint into `public.People` is the compile-time coupling
 `Modules/README.md` exists to prevent), `Role`
-(`ProjectMemberRole.Owner` or `.Approver`, nothing else), `CreatedAt`.
+(`ProjectMemberRole.Owner`, `.Approver` or `.Member`), `CreatedAt`. A board allows
+`owner` and `approver` and refuses `member`; a list allows `owner` and
+`member` and refuses `approver`.
 Unique on `(ProjectId, PersonId)`.
 
 One row is one person's role on one project — who may own it, or approve
@@ -735,6 +752,15 @@ owner** — every guard above exists to keep from reaching that state any
 other way, and this is the one door back out of it: whoever calls it
 becomes an owner, refused with `409` ("{key} already has an owner") the
 moment one already exists.
+
+**A list's members are written by `PUT` and `DELETE /lists/{key}/members/{personId}`**,
+the same checks as the board's, in the same order: the lookup first, so a `403` never
+says the list is there, then the owner check, then the person, the role (`owner` or
+`member`) and the last-owner `409`. `member` is a list's plain member: it reads the
+list and its members and changes nothing. It counts for nothing in
+`SetterAuthority`, which asks for owner or approver alone, and a list has no
+`claim` route. The row is read on every request, so a person added sees the list at
+their next request and a person taken off gets `404` for it at their next.
 
 ### Person scope
 
@@ -779,7 +805,7 @@ read what it answers: see [How scope is enforced](#how-scope-is-enforced).
 
 No row that belongs to a project leaves `HatchContext` for a caller whose scope
 does not hold that project. It is one place, `HatchContext.OnModelCreating`,
-and two tests that keep it whole. A project outside the scope reads as one that
+and three tests that keep it whole. A project outside the scope reads as one that
 does not exist: a lookup by id or key finds nothing, so its existence is not
 told.
 
@@ -800,21 +826,64 @@ go through the same context with `RequestScope.Resolving` up, so they see every
 project and need no opt-out. A table with no filter (below) is not guarded, so
 a query on it does not throw.
 
-**What carries a filter.** Every predicate opens with `Unbounded ||`, so a
-caller with everything reads exactly what it did before.
+**The rule on a project.** Every filter asks the same thing of the project a
+row reaches, by its kind and id. A `board` is read by a caller who is
+`Unbounded` or whose scope holds it. A `list` is read only where
+`RequestScope.AllowedLists` names it. That holds for every caller, an
+`Unbounded` one included: scoped `all`, `some` or `none`, no scope row, the
+wall off, a key, or a context with no request behind it. A scope cannot name a
+list, since `PUT /api/scopes/{personId}` reads through the same filter and
+answers `400`, and a list is read through `AllowedLists` whatever the scope
+says, `none` included. Nothing fills `AllowedLists` yet, so no read shows a
+list. A list's key is still taken: `POST /projects` answers `409` for it.
+
+**What a key holds.** A key reads one thing of a list, and only on a route that
+carries `[TakesHeldTodos]`: the todos assigned to it, in lists it still reaches
+(`ListAgents`, below). `ScopeResolutionFilter` fills `RequestScope.HeldTodos`,
+`HeldLists` and `HeldFiles` for a key on such a route, and for nobody else, and
+the filters add one clause to the list branch: `|| HeldTodos.Contains(id)` on an
+issue, a comment, an event and a dependency (by their issue), `HeldLists` on a
+project, so the held todo's own project survives an `Include`, and `HeldFiles`
+on an attachment, the files its description or Specification links. No other
+table, and no list read: `GET /lists`, a list's key, its todos and its members
+carry no marker and stay `404`. The marker is on `GET /issues/{key}`, the
+comments, the comment write and the events, the two file reads,
+`POST /todos/changes` and `GET /todos/mine`, and a test
+(`ScopeListMatrixTests`) holds it to exactly those. A route without the marker
+leaves all three sets empty, which is what keeps a key's todo out of the board,
+the search, the plan, the changelog and every answer the loop gives:
+`ListDispatchTests` runs the dispatcher again with the set filled.
+
+**The one exception.** `TrunkBuilds`, `PlaybookFiles`, `DependencyFiles` and
+`ChangelogFiles` are keyed on a repository, and an `Unbounded` caller reads all
+of them, a repository no project binds included. So such a caller would also
+read these four for a repository only a list binds. No route can bind one:
+`PUT /projects/{id}/repositories` answers `404` for a list.
+
+**What carries a filter.**
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
-  `ProjectMembers`, `ProjectLogos`; and `Playbooks`, `Dreams` and
-  `Attachments` where `ProjectId` is set. A global playbook, a dream with no
-  project and an unlinked attachment stay visible to everyone.
+  `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
+  `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
+  `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
+  a dream with no project, an unlinked attachment and a message about no project
+  stay visible to everyone. `GooseSightings` and `GooseFindings` with no project
+  are the reverse: only an unbounded caller reads them.
+- Beside a list, by what a key holds (above): `Projects` by `HeldLists`, `Issues`,
+  `Comments`, `IssueEvents` and `Dependencies` by `HeldTodos`, `Attachments` by
+  `HeldFiles`. Filled for a key on the routes marked `[TakesHeldTodos]` only.
 - Through an issue: `Comments`, `IssueEvents`, `WorkLog`, `MergeChecks`,
   `BuildChecks`, `Landings`, `Verdicts`, `Contributions`, `RunnerOmissions`,
-  `Dependencies` (by `IssueId`), `DreamThreads`, `DreamRemands` and
-  `ChangelogTasks`. `PlaybookProposals` and `PlaybookProposalChanges` read
-  their issue, else the playbook they edit; a proposal with neither is
-  nobody's and only an unbounded caller reads it.
+  `IssueBreakdowns`, `RunnerFailureIssues`, `Dependencies` (by `IssueId`),
+  `DreamThreads`, `DreamRemands`, `Capabilities`, `CapabilityLinks`,
+  `CapabilityVerdicts`, `ChangeOutcomes` and `ChangelogTasks`.
+  `PlaybookProposals` and `PlaybookProposalChanges` read their issue, else the
+  playbook they edit; a proposal with neither is nobody's and only an unbounded
+  caller reads it. A proposal with a change that edits a list's playbook is
+  hidden whole, whether or not it names an issue.
 - Through a repository: `TrunkBuilds`, `PlaybookFiles`, `DependencyFiles` and
-  `ChangelogFiles`, visible when any visible project binds that `Canonical`.
+  `ChangelogFiles`, visible when a project the caller reads binds that
+  `Canonical`, and to an `Unbounded` caller whatever binds it.
 
 **What does not.** `Statuses`, `WipLimits`, the runner tables, `PersonScopes` and
 `PersonScopeProjects` (the resolver reads them), and everything in the core
@@ -849,6 +918,81 @@ every project to answer correctly and returns no content:
 6. Whether a project key is taken, in `ProjectsController.KeyTakenAsync`: a key
    is unique across the house, so a hidden project's key is taken too. It
    returns one bool, no row.
+7. The todos a key holds, in `ListAgents.HeldByAsync`: the read that decides
+   which todos the filters show a key, so it cannot be filtered by the answer
+   it is finding. It is keyed on the calling key's own id and on the lists its
+   agent rows still reach, and what it returns is ids: the key's todos, their
+   lists and the files they link.
+8. The tickets of a list's report, in `ListReport.ReadTicketsAsync`: a ticket
+   a todo of the list sent to engineering is counted whether or not the reader
+   may see it. The read takes ids, times and the column's two flags, never a
+   key, title, type or column name; those come from a second read through the
+   filters. Of a hidden ticket only a count, a blank row and `landed` leave.
+
+**What each opt-out does about lists.** A list is a project of its own kind
+(see [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md)), and an opt-out reads past the very
+filter that hides a list from every caller whose scope does not name it. So each
+one says what it does about a list's rows, and `QueryFilterAuditTests` makes it
+say so:
+
+- **Leaves lists out**, with `BoardRows.BoardsOnly` on the read. Everything
+  that decides what Hatch does or says leaves a list out: the dispatcher, the
+  priority tree and its gates, the work-in-progress and column-normal counts,
+  the ambition budget and the question reads, the repository winner, the
+  tickets of a list's report (read for a list, of board rows only), the
+  changelog file (its repositories, closed issues and tree), the chat outbox
+  (queued rows and the rooms that carry a project), the trunk-build and
+  finding messages, the goose's
+  filed-from-a-finding check and its retention sweep, and the changelog
+  message, which queues nothing for a list's issue. A list's issue is never
+  offered, counted, announced or filed for.
+- **Reads lists on purpose**, and says what of a list leaves: the rooms'
+  carried project ids in the report poster and the report schedule rows (a room
+  that carries only a list must read as one the caller cannot see, not as one
+  that carries nothing, and the report is composed in a context that hides the
+  list), rank placement
+  (a list's todo holds a rank in its column, so a rank placed without it could
+  collide), the two key-taken checks (a list's key is taken for a board too),
+  the caller's own list ids, the keys let into lists (`ListAgents`: a key's id
+  and name, to a caller who holds the list or the key), the todos a key holds (`ListAgents.HeldByAsync`: ids only,
+  the key's own todos in lists it reaches), the scope and member rows read once per tree, the
+  trunk-build, playbook-file and dependency-file puts (an id only), and the two
+  on the Statuses page. Deleting a column counts a list's issues so a column
+  that holds one answers `409` with the count and no key, never a foreign-key
+  `500`. Ticking a column terminal sets `ClosedAt` on a list's issue in it, and
+  unticking clears it; the issue is left out of the announcement and the
+  changelog task a board's issue gets. A ticket landing sends back the open
+  todos that wait on it (`TodoReturns`, with `TodayLines.StepUpAsync` moving
+  a today line off each): the mover need not be in the list, so both read the
+  list's dependency edges, todos and lines past the filters. They set the
+  todo's own inbox time and write its own `inbox_changed` event, which names
+  no title and no ticket key; nothing of the list leaves, and the route answers
+  what it did before. `TodoReturnsAuditTests` fails a method that lands an
+  issue without the call.
+
+**Which keys reach a list.** A member lets one of their own keys into a list,
+and the row (`ListAgents` table) is only their say-so. `ListAgents`, the scoped
+service beside `ListMemberships`, is the one predicate that says whether it
+still counts: the row exists, the key is live, the key's owner is still the
+person who let it in, and that person is still a member. Revoking the key,
+handing it to another person, taking the member off the list or deleting the
+row each end the reach with no other write. It reads the rows past the filters
+and returns a key's id and name to a caller who holds the list or the key.
+Reaching a list is not reading it: `ListMemberships` still answers nothing for
+a key, so a key let in still meets a `404` on every list route. It reads the todos
+assigned to it and nothing else of the list, through `ListAgents.HeldByAsync` on
+the routes that carry `[TakesHeldTodos]` (**What a key holds**, above).
+
+The predicate is asked in two shapes over one function (`ListAgents.Reaching`,
+which holds the four conditions): the instance, for the routes that hold a
+`ListAgents`, and the static `ListAgents.ReachingAsync(db, actors, listIds)`,
+which needs only a context and the actor directory (`Actor.OwnerId` carries a
+key's owner for it). The second is for `IssueProjection`, which is static with
+too many callers to be handed a new argument. `IssueProjection.AssigneesOfAsync`
+uses it, once for the lists in a batch: a todo held by a key reads
+`assignee: null` and `given: null` unless the key still reaches the todo's list,
+open or done, with no write. A member gives a todo to their own agent through
+the hand-off and the assignee route, by the same test.
 
 **The reader tree.** A projection reads that same whole tree - a level that came
 from a hidden ancestor still applies, since the loop acts on it - and lays the
@@ -863,19 +1007,26 @@ the dispatcher's own sentences use them. What leaves is a level or a flag,
 never a hidden key. `IssueRunnerOmissionsController` still reads scoped: its
 `404` sentence names the ancestor.
 
-A seventh sits inside the model, in the playbook proposal filter, to break a loop:
+One more sits inside the model, in the playbook proposal filter, to break a loop:
 a change's filter reads its proposal and the proposal's filter reads its changes,
-and EF overflows the stack applying each. Merge-train driver election is not
+and EF overflows the stack applying each. EF applies that opt-out to the whole
+query, so an `Include` of a proposal's changes loads all of them, which is why
+the list rule is on the proposal. Merge-train driver election is not
 an opt-out: a key scoped out of a project does not drive its train.
 
 **The two audits.** `QueryFilterAuditTests` lists every `IgnoreQueryFilters()`
-call site by `File.Method`, with a count and a sentence saying why; an unlisted
-site fails the build. `QueryFilterModelAuditTests` walks the model and fails on
+call site by `File.Method`, with a count, a list rule and a sentence saying why;
+an unlisted site fails the build. The list rule is `LeftOut` (the method's body
+holds `.BoardsOnly(`) or `Reads` (the sentence names the list), and a site with
+neither fails it too. The check is per method, not per call. `QueryFilterModelAuditTests` walks the model and fails on
 any table with a foreign-key path to `Projects`, or a `Canonical` column, that
 has no filter and is not on its named list — `PersonScopeProjects` is, for the
 reason above. `ScopeEnforcementTests` (in-memory) and
 `ScopeEnforcementDatabaseTests` (Postgres) read every filtered table as a
-`some`, a `none`, an `all` and an unbounded caller.
+`some`, a `none`, an `all` and an unbounded caller. The seed holds two boards
+and a list, with a row in every table the filters cover; no caller counts the
+list's rows, an unbounded one included, until `RequestScope.AllowedLists` names
+it, and a case in each class proves the way through.
 
 **The matrix.** The filters are held at the data; `ScopeRouteMatrixTests` holds
 the routes. It runs on the wall-up host, `WalledHost`: the real server over
@@ -900,6 +1051,26 @@ and by a `some` person, each on its own database. A key refused by the role gate
 (`key_not_accepted`) is refused for all three targets before scope is read, and
 the probe says so. A probe known to fail is listed with its ticket and not sent.
 It runs in the Postgres lane: `make test-api-db`.
+
+**The list matrix.** `ScopeListMatrixTests` is the matrix's twin for a project of
+kind `list`, which no scope names. It runs on the same host, with the list's
+rows marked `list-marker` and its key `LLL`. Every action is on exactly one of
+two lists, `ListTaking` (a probe each; empty, since no route takes a list yet) and
+`ListFree` (every other action, written out by name and not derived from the
+matrix's lists, so a new route cannot classify itself). An action on neither
+fails the build, and needs no database. In the Postgres lane it sends every
+route in the matrix's `ProjectBearing` the list's id or key and then an id
+nothing has, as three callers on a host each: the list's owner, an admin who is
+not a member, and a key the owner holds. Both people have no scope row, which
+reads as `all`, the widest scope. A lookup of the list answers what the missing
+id answers, never a 2xx and never a 403; a caller the role gate refuses before
+scope is read gets a 403 for both. A list read holds neither the marker nor the
+key as a word, and a write held to an unbound remote answers what one gets, in
+status and body shape. A control reads a board's issue as the admin and finds
+neither the list's issue nor the list among the projects. `KnownLeaks` lists the
+routes not sent because they read past the filters (`IgnoreQueryFilters`,
+`CanSeeProject`, `ScopeUnbounded`), each with the ticket that fixes it, HA-3043;
+that table is for HA-3043 to empty.
 
 ### Logo
 
@@ -1217,8 +1388,12 @@ through the gate that was supposed to stop it.
 `WaitingPrTitle`/`WaitingPrBody`/`WaitingPrBranch`/`WaitingPrSha`/`WaitingPrRemote`/`WaitingPrRunner`/`WaitingPrWhy`/`WaitingPrAt`
 (one [waiting pull request](#a-pull-request-waiting-to-be-opened), flat nullable columns, all set or all null),
 `ClosedAt`, `ModelOverride`, `EffortOverride`, `AssigneePersonId`/`AssigneeApiKeyId`,
+`GivenByPersonId`/`GivenByApiKeyId`/`GivenAt`/`GivenCommentId` (who gave a todo to
+whoever has it, beside the assignee, set and cleared by `TodoGiving`),
 `CreatedBy`, `CreatedAt`, `UpdatedAt`, `TitleLevel`, `TitleStandIn`,
-`LeftWholeReason`, `LeftWholeName`.
+`LeftWholeReason`, `LeftWholeName`, `AskedByName`/`AskedByPersonId`,
+`SourceKind`/`SourceQuote`/`SourceLink`/`SourceName` (a todo's alone, all nullable:
+[who asked and where from](#issue)).
 
 **An issue carries a title level - how far a session may change its title.**
 `TitleLevel` is an integer column on the issue, one of three
@@ -1279,7 +1454,65 @@ The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of
 two copies disagreeing after a rename.
 
-Types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
+**A todo is the seventh type, and the only one that lives on a list.** `todo` is in
+`EfHatchIssue.Types`, which is every type a row can hold, and not in
+`EfHatchIssue.BoardTypes`, the six a picker offers and the six "every type" means: a playbook
+of all six still reads as any type, and the board's own type picker (`ISSUE_TYPES` in
+`types.ts`) has no `todo`. It hangs under nothing (`LegalParentTypes["todo"]` is empty) and no
+type lists it as a parent, so a board issue that names a todo as its parent is refused by name.
+A todo is made one way, `POST /api/lists/{key}/todos`, which takes the list's next number and
+puts it at the bottom of the leftmost column that is neither done nor deferred, with a `created`
+event. `POST /api/issues` and the bulk edit refuse `type: "todo"` with a sentence, and a list's
+id is no project to file on. A todo answers only the issue routes that carry `TakesLists`
+(read, patch, delete, the thread, the assignee write, an attachment upload and the reads that
+serve a file or an image), for a member of its list and nobody else: to every other caller, an
+admin included, it is a key nobody minted. A key is the one other reader, and only of a todo
+assigned to it in a list it reaches: the reads, the comments and the events, through the routes
+that also carry `[TakesHeldTodos]`. Every other issue route - the move,
+the bulk edit, the claim, pre-approval, the playbook, questions, dependencies, human work -
+does not carry the attribute, so a todo's key is `404` there. A patch to a todo may name `title`,
+`description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket` and `leftOutOfReport` and nothing else: `type`, `parentKey`, `projectId`,
+`statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and
+`openedWaitingPullRequest` are each `400` with a sentence, before any other check. A comment on a
+todo is a plain note, a repeat ask or a key's `draft`; a question, an answer or a message is `400`, since those are the loop's. A `draft` is an
+agent's answer: only a key posts one, only on a todo it has, and posting it hands the todo back to the key's owner at the top of their inbox. A
+todo is given only to a member of its list, never to a key, and taking a person off the list
+clears their open todos' assignee in the same save, each with an `assignee_changed` event.
+Nothing done to a todo queues a chat message, and a todo carries no playbook, column of its own or
+pull request. See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md).
+
+**A todo says who asked for it and where from.** Six nullable columns, set by the add and the
+patch through one rule (`TodoOrigin`). `AskedByName` is the name as written (`PersonName.MaxChars`),
+because most people who ask have no login, and `AskedByPersonId` is optional beside it: a live
+person, member of the list or not, whose name is taken where none is given. It is a bare `Guid`,
+never a foreign key, so a person since deleted leaves the name and the read drops the id, and it
+grants nothing - only membership shows a todo. `SourceKind` is `meeting`, `slack`, `email` or
+`other`, and `SourceQuote` (2,000, plain text), `SourceLink` (500, `http` or `https`) and
+`SourceName` (200, plain text - the meeting, channel or thread it came from) are set only beside
+it. On the wire they are `askedBy`, `{ name, personId }`, and `source`,
+`{ kind, quote, link, name }`, optional on `IssueDto` and not on the list's cards; a request with
+nothing in either object clears it. A patch naming either on an issue that is not a todo is `400`.
+A change writes `asked_by_changed` or `source_changed`; the add writes neither.
+
+**A todo can be marked as needing a ticket.** `NeedsTicket` is a non-null boolean column on the todo, false
+by default so every existing row reads false, and it is a todo's alone. On the wire it is `needsTicket`: a
+`bool` on `TodoFullDto`, `bool?` on `IssueDto` (null on a board issue) and on the add and the patch, where
+null means not mentioned. A patch that changes it writes one `needs_ticket_changed` event, payload `{ from, to }`
+as booleans, and one that re-sends the held value writes nothing. A patch naming it on an issue that is not a
+todo is `400` before any other check. It files nothing and nothing clears it; filing clears it in a later
+increment. The queue's `edit` and `make` take it with no `TodoFields` row of its own, so a `was` sent beside it is
+ignored and it can never clash.
+
+**A todo can be left out of the client's report.** `LeftOutOfReport` is a non-null boolean column on the todo,
+false by default so every existing row reads false, and a todo's alone. On the wire it is `leftOutOfReport`: a
+`bool` on `TodoFullDto` (after `Description`), `bool?` on `IssueDto` (null on a board issue) and on the patch, where
+null means not mentioned. The add does not take it. A patch that changes it writes one `left_out_of_report_changed`
+event, payload `{ from, to }` as booleans; one that re-sends the held value writes nothing and leaves `UpdatedAt`
+alone. A patch naming it on an issue that is not a todo is `400` (`TodoOrigin.OnlyATodoLeftOut`) before any other
+check. Unlike `needsTicket` it has a `TodoFields` row, so the queue's `edit` checks a `was` sent beside it, a `was`
+that is not a boolean is refused, and a clash can be picked.
+
+The six board types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
 validated server-side: the parent must exist, form no
 cycle, and be a legal type — ambition→none, epic→epic, reflection or ambition,
 reflection→epic, story→epic or reflection, task→story, bug, epic or reflection,
@@ -1301,11 +1534,32 @@ runs 2 at once - the next pass runs when one closes*, and an ambition with no
 epics is clear. A pass that ran is not repeated on the same room: an ambition
 whose newest `worked` pass is newer than anything that opened room since is
 folded with *a pass ran on it 2 hours ago and nothing has opened room since -
-the next runs when an epic under it closes or a person changes it*. A child epic
+the next runs when an epic under it closes or a person changes it*, unless that
+settled ambition's own capabilities say a pass has nothing left to do: with its
+budget spent, it is folded with *its budget is spent - a person raises it or
+clears it before the next pass*; with every capability holding instead (budget
+spent is said first, where both are true), it is folded with *every capability
+holds, so a pass has nothing left to do - a person closes it*. An unfinished
+ambition whose settled pass did nothing - between that work log row's start and
+end no issue was filed directly under the ambition, and no question was asked on
+it or on one of those issues - is carried back by the board itself, with no
+session: a [`sendback` hop](#the-hop) to the from-column of the row that shapes
+ambitions, with a comment, *Sent back to be shaped again: its last pass, on
+2026-12-07, could neither carve an epic nor find every capability holding* (the
+pass's end, as `yyyy-MM-dd` in UTC), and the epics already under it keep running.
+It goes only where there is room for another epic, the ambition is not aimed at a
+question or a change, and that column is one the board may send it to: not
+protected, not terminal, not deferred, and left of the implementation column.
+Where there is no such column it is held for a person instead, with *its last
+pass, 2 hours ago, could neither carve an epic nor find every capability holding
+- move it back to "Backlog" to be shaped again* for a column that is not safe,
+or ending *- no row shapes ambitions here, so a person reshapes it* where no row
+shapes ambitions. Shaped again, it waits for a person to start it, and a second
+send-back needs a pass that has run since. A child epic
 closing or being deferred, or a person changing the ambition's limit, column or
 capabilities, opens room again; the pass's own writes (a verdict, a comment, a
 new epic) do not. A pass released `dropped` is not counted - the stall path
-retries it - and an ambition that has never had a pass is clear.
+retries it - and neither is a pass cut short (usage ran out, the lease was lost, it was stopped for going quiet or for its time, or crossed the hard limit), which is released with no outcome so the next free runner gets the ambition; its verdicts still show under Passes. An ambition that has never had a pass is clear.
 
 A parent may stand in another project. The one refusal that keeps a line is
 [one pull request](#one-pull-request): a task cannot be filed, moved or
@@ -2361,6 +2615,20 @@ rather than listing what it passed over; off by default.
 one waited on), `CreatedBy`, `CreatedAt`. Unique on the pair, and indexed on
 `DependsOnId` alone for the reverse direction, which the **Blocks** list and the
 dispatcher both read.
+
+**A todo may wait on a ticket, and no issue waits on a todo.** A member of a
+list makes one of its todos wait on a board ticket with
+`PUT /api/todos/{key}/waits/{ticketKey}`, and the wait is a row of this same
+table: the todo is `IssueId`, the ticket is `DependsOnId`. Nothing else about the
+table changes, and nothing on the board reads it. `BoardsOnly` on a dependency
+wants both ends on a board, so the dispatcher's gate, the counts and every move
+of the ticket are what they were; the **Blocks** list, `dependentKeys` and the
+deferral note skip an edge whose waiting end is a todo, so a person who is not on
+the list learns nothing of it from the ticket. The event, `dependency_added` or
+`dependency_removed`, is written on the todo and never on the ticket. A board
+route takes no lists, so a todo's key is no issue to `POST
+/api/issues/{key}/dependencies`, whoever asks. Both ends' foreign keys cascade:
+deleting either takes the row.
 
 **An edge is what serialises work — not shared parentage.** The board used to
 guess: no unattended run started an issue while a sibling of it was awaiting
@@ -4169,9 +4437,21 @@ dispatcher reads the same thing `GET /issues/{key}/changes` does.
 
 ### Issue event
 
-`EfHatchIssueEvent` — `IssueId`, `Actor`, `Kind`, `Payload` (`jsonb`), `At`.
-Append-only, written by every mutating endpoint, never edited and never deleted
-except with its issue.
+`EfHatchIssueEvent` — `IssueId`, `Actor`, `Kind`, `Payload` (`jsonb`), `At`,
+`ArrivedAt` (nullable). Append-only, written by every mutating endpoint, never
+edited and never deleted except with its issue.
+
+**`At` is when this happened; `ArrivedAt` is when it reached the server.**
+They are the same moment for every event written outside a timed [todo
+change](#todo-change) - which is every event today, and every one a board
+issue's own route ever writes - and `ArrivedAt` stays null. A todo change that
+named `happenedAt` ([see below](#todo-change)) moves the server's own clock
+there instead and writes the time it named as `At`. **Every read that counts
+by time - the [Timeline](#the-timeline), both flow reports, the health poll -
+counts by `At`**, so a todo closed three days late is counted on the day it
+closed, not the day the close arrived; none of them had to change to get that.
+`GET /issues/{key}/events` answers `arrivedAt` on a row only where it differs
+from `at`; left out where the two are the same moment.
 
 Kinds: `created`, `retitled`, `redescribed`, `retyped`, `status_changed` (payload `{ from, to, fromId, toId }` - the column
 ids written beside the names, because columns are renamed (the `TheFlow`
@@ -4196,6 +4476,17 @@ already split it - same payload shape, both texts as they stood before the
 split and as they stand now, written once by the actor `the board` beside the
 `texts_split` event it answers, which stays - see [Put back](#issue)),
 `ready_changed`, `due_changed`,
+`repeat_asked` (a [todo](#issue) was asked for again - written with a `repeat` comment in place of `commented`; payload
+`{ askedBy: { name, personId } | null, meeting: string | null }`),
+`drafted` (a key posted a `draft` comment on a [todo](#issue) it had, and the todo went back to the key's owner - written in place of
+`commented`, beside `assignee_changed` and `inbox_changed`, all at one time; no payload),
+`asked_by_changed` (who asked for a [todo](#issue) was set, changed or cleared - payload `{ from, to }`,
+each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
+or cleared - payload `{ from, to }`, each side `{ kind, quote, link, name }` or null),
+`needs_ticket_changed` (a [todo](#issue) was marked as needing a ticket, or the mark taken off - payload `{ from, to }`,
+each side a boolean),
+`left_out_of_report_changed` (a [todo](#issue) was left out of the client's report, or put back in - payload `{ from, to }`,
+each side a boolean),
 `pull_request_changed`,
 `no_code_changed` (an issue's [no-code declaration](#finished-with-no-code) was
 set, cleared by hand, or cleared by a move left of review - payload `{ from, to }`,
@@ -4304,6 +4595,78 @@ per field would be a migration every time a new verb is logged.
 **Rank-only moves are deliberately not events.** Dragging a card up its column
 is board hygiene, not work, and logging it would bury the status changes that
 matter under a hundred lines of tidying.
+
+### Todo change
+
+`EfHatchTodoChange` (`hatch.TodoChanges`) — `SenderKind` (an `ActorKind`, at most 8), `SenderId`, `ChangeId`, `Kind` (at
+most 32), `Key` (at most 32), `ReceivedAt`, `HappenedAt` (nullable), `Answer` (nullable text). One row for each change a queue of changes
+(`POST /todos/changes`) has **written**, so that the same change sent again is answered and not written twice.
+Unique on `(SenderKind, SenderId, ChangeId)`: the sender and the id together name a change, so the same id from
+another sender is another change. A sender is the person, or the key where a key sends (`IActorDirectory.MeAsync`).
+
+- **A change about a todo may say when it happened.** `happenedAt`, a time
+  written the way it reads back (`"2026-03-05T14:00:00Z"`, or with its own UTC
+  offset) - anything else refuses the change, naming the form. `ReceivedAt` is
+  always the server's own clock, when the change arrived; `HappenedAt` is the
+  time the sender named, clamped, or null where none was named - the two are
+  the same moment for an ordinary change. Every event, comment and made todo
+  the change writes carries `HappenedAt` as its own time (`At` on an
+  [event](#issue-event), `CreatedAt` on a comment or a made todo), with the
+  server's clock moved aside to `ArrivedAt`; a close takes it as `ClosedAt`
+  too, unless the todo was already closed. `UpdatedAt` is always the server's
+  clock, so a reader asking what changed since it last looked never misses a
+  late change. **Only a change to a todo takes a time.** `make` and `today`
+  name no todo and clamp against nothing; `edit`, `comment`, `state` and
+  `place` name one, and a timed one that names a board issue instead is
+  refused the same way a todo that is not there is - `there is no such todo` -
+  so an untimed `edit` or `comment` still reaches a board issue exactly as it
+  always has. A time at or after the server's own clock is taken as the
+  clock; one before the todo was made is taken as the time it was made. A
+  repeat answers from the first record, `HappenedAt` included - a change sent
+  again never gets a second time.
+- **The row is the first answer.** Only a written change has one, so `Key` is the whole answer: the new todo's for a
+
+- **The row is the first answer.** Only a written change has one, so `Key` is the whole answer: the new todo's for a
+  `make`, the new ticket's for a `file`, the todo's for the kinds that name one, and the list's for a `today`. A repeat is answered
+  `already_written` with that `key`.
+- **A held field is part of the answer.** An `edit` or a `state` may carry `was` beside `to`, and `FieldCheck.Judge(seen, there,
+  wanted)` says what each such field comes to: `Same` (there already is the new value, tested first: nothing written, no
+  event, no clash), `Write` (there is what was seen) or `Clash` (anything else: the field is held and nothing is written to
+  it). `TodoFields` has one row for each field - `title`, `description`, `specification`, `dueAt`, `askedBy`, `source`,
+  the state and the assignee - with the kinds of event that write it, a reader of what the todo holds and a normaliser for
+  `was` and `to`, so values compare the way the write stores them. A clash is as wide as an event. A change with a held
+  field is answered `clash` with `held: [ { field, sent, now, by, at } ]`, `by` and `at` read from the newest event of the
+  field's kinds by event id, not time, with the `created` event as the fallback. The held list is kept as JSON in `Answer`,
+  null where nothing was held, so a repeat is answered `clash` again and is not judged a second time. A held field is not
+  validated for its value; one the route refuses that is written refuses the whole change and no row is kept. A place in
+  the rank and a today line are never checked. The assignee is checked only by `handoff`'s own `was`, not by `edit`
+  (`Assignee` is left out of `TodoFields.Editable`) - and a clash there holds back the whole hand-off, not the field alone,
+  since `Candidate.Sent` is the hand-off's `{ to, note }` together.
+- **One transaction.** `TodoChangeQueue` wraps the kind and the row in one explicit transaction. A refused change, and
+  one that throws, roll back and leave no row, and anything the route had half-written goes with it, so sent again it is
+  judged again. A written change commits the row with the write.
+- **One after the other.** On Postgres the queue takes `pg_advisory_xact_lock` for the sender and the id before it reads
+  the row, so two requests that carry one change run in turn, and the second reads the first's row. The unique index
+  is the backstop where no lock is taken: a save that loses it rolls back and answers from the row that won. A change
+  with a `was` also takes `pg_advisory_xact_lock` on the todo (`TodoChangeRun.LockTodoAsync`), after the change's own lock
+  and before it reads the todo, so two changes to one field are judged in turn and the second sees what the first wrote. The
+  in-memory provider has neither transactions nor locks.
+- **No foreign key.** A row stores the key as text and points at no todo or list. It outlives the todo, so deleting a
+  todo does not let the change that made it make a second one. Keys are never reused.
+- **Nothing prunes the rows.** A phone's queue survives any number of launches while it is signed out, so a change can be
+  sent again weeks later.
+- **Naming a todo from an earlier request.** Before the loop the queue reads every id in the request that names a
+  `make` of this sender's, and the run knows those as it knows the makes of its own request. Another sender's `make` names
+  nothing: `no change of yours that makes a todo has that id`.
+- **A `pick` answers a held field.** It carries `change` (the id of the held-back change), `field` and `keep` (`mine` or
+  `theirs`); no `todo`, since the held change's own row names it. The row is found by sender and `change` together, so
+  only the sender who was held back may pick, and a `field` that row did not hold is refused the same sentence as a
+  `change` naming no row at all - neither leaks whose the other change was. Keeping `mine` writes the value through the
+  same route the held change's own kind would have, as long as the field still holds what was there when it clashed;
+  otherwise nothing is written and the pick is itself answered `clash`, with a fresh `held` that can in turn be picked, by
+  this pick's own `id`. Keeping `theirs` writes nothing. Either way, a comment names the value not kept, whose it was and
+  when, and the row's `Answer` holds `{ "picked", "field" }` rather than a held list - told apart by the first character,
+  `[` or `{` - so a second pick of the same field, under a new `id`, reads `already_written` with no second comment.
 
 ### Playbook
 
@@ -4826,6 +5189,10 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/logo` | GET | The bytes, sniffed type and an ETag from `UpdatedAt` — see [Logo](#logo). 404 with none uploaded |
 | `/projects/{id}/logo` | PUT | **Person only** — plain `[RequireRole(User)]`. The body is the image itself, not multipart; refused with a sentence on an unsupported format, an empty body, or one over `PersonPhoto.MaxBytes` |
 | `/projects/{id}/logo` | DELETE | **Person only** — plain `[RequireRole(User)]`. 404 with none uploaded |
+| `/lists` | GET, POST | The first routes that ask for lists (`[TakesLists]`: the filter lets the request through to the lists the caller is a member of, read by `ListMemberships`, and no others). GET answers the caller's lists with members and `myRole`; POST `{ key, name }` makes a project of kind `list` and an owner row for the caller, with a project's key and name rules and sentences saying "list", `409` for a key any project holds, and `403` for a key or a program with no key. To a non-member, an admin included, and to every key, a list does not exist: `GET` is `[]` |
+| `/lists/{key}` | GET, PATCH, DELETE | `404` for a list the caller is not a member of, before any other check, so a `403` never says a list is there; PATCH and DELETE are an owner's alone (`403` otherwise). PATCH renames and/or rekeys; DELETE `409`s while the list holds an issue. See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md) |
+| `/lists/{key}/members/{personId}` | PUT, DELETE | An owner's alone, after the same `404` lookup. PUT `{ role }` adds a person or changes their role: a list role is `owner` or `member`, `400` for `approver` and for a person who does not exist; DELETE takes them off, `404` for a person with no row. Both answer with the live members, and `409` where the list would be left with no owner. A list has no `claim` route |
+| `/todos/changes` | POST | A person's phone's whole queue in one request (`[TakesLists]`, a key let in so that it reads every todo as absent). `{ changes: [ { id, kind, ...fields } ] }`, at most 500, each `id` a UUID the sender made. A `kind` is one handler behind `ITodoChangeKind`, and each calls the existing action of the single route for that write, so its refusals and events are the route's own: `make` (`POST /lists/{key}/todos`: `list`, `fields`), `edit` (`PATCH /issues/{key}`: `todo`, `fields` as `{ to }` or `{ was, to }`), `state` (`PUT /todos/{key}/state`: `todo`, `state`, `was?`, `afterKey?`, `beforeKey?`), `place` (`PUT /todos/{key}/place`: `todo`, `above[]`, `below[]`, five each at most, the nearest still ranked on each side used, the top of the rank where none is left), `comment` (`todo`, `body`), `today` (`PUT /lists/{key}/today`: `list`, `after`), `file` (`POST /issues` through `IssuesController.CreateIssueAsync`: `todo`, `project`, `type`, `title?`, `description?`; files a board ticket with the title and description sent, or the todo's where they are absent or null, filed from the todo, then makes the todo wait on it through `TodoWaitsController.AddWaitAsync` and clears its `needsTicket` through `PATCH /issues/{key}`, and answers the ticket's key; a list as `project` and a done or dropped todo are refused, and nothing but the title and description reaches the board) and `pick` (no single route: `change`, `field`, `keep` - `mine` or `theirs` - answers a held field of the sender's own clash; see [Todo change](#todo-change)). A todo is a key or the `id` of a `make` of the sender's, in this request or an earlier one. Applied in order, each saved on its own (one transaction around the kind and its [Todo change](#todo-change) record, `ChangeTracker.Clear()` between them); a change the same sender has sent before under the same id writes nothing. Answers `200 { results: [ { id, outcome: "written"|"already_written"|"clash"|"refused", key?, reason?, held? } ] }`, one entry for each change in the order sent. `already_written` carries the key the first answer carried. `clash` carries the key and the `held` fields of a change that had a `was` and found a field holding something else (see [Todo change](#todo-change)); its other fields were written. A refused change, a change that throws and an unknown kind are entries, and leave nothing behind\|"refused", key?, reason? } ] }`, one entry for each change in the order sent. A refused change, a change that throws and an unknown kind are entries. The whole request is refused only for a caller not let in (`401`), a body that cannot be read, or a change with no UUID `id` (`400`), and over 500 changes (`400` naming the limit). See [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md) |
 | `/statuses` | GET, POST | |
 | `/statuses/{id}` | PATCH, DELETE | DELETE 409s while any issue holds it |
 | `/statuses/{id}/express-skips` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ expressSkips }` — which columns an [express](#pre-approval) issue is carried past with no session. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
@@ -4840,7 +5207,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
-| `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
+| `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
 | `/issues/{key}/events` | GET | Newest first |
@@ -4880,7 +5247,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work/next` | GET | See [the dispatcher](#the-dispatcher). `?heldToken=` names a [claim](#claim) of one's own, so it is not folded past as somebody else's. `?remote=` (repeatable), `?standing=` and `?clones=` declare what the runner has; absent is undeclared and folds nothing. `?tag=` (repeatable) declares which [runner tags](#project) it advertises; absent is advertising none, and a tag that breaks `RunnerTags`'s own rule is a `400` naming it. `?dangerous=false` declares that it refuses dangerous work, folding an issue [flagged dangerous](#the-dispatcher); absent or `true` folds nothing. `?model=` (repeatable) and `?agent=` declare which models and which agent the runner offers, folding a move whose model it cannot spawn — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?has=` (repeatable, `id` or `id@version`) declares the development dependencies the runner has, folding a move that runs the issue's code whose project's bound repositories declare a dependency none of these satisfies, or whose `.hatch/dependencies.json` is invalid — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?mine=true` narrows the pass to the caller's own tickets — see [one more, on `next` alone](#one-more-on-next-alone); `400` when the calling key belongs to nobody. `?runner=<name>` names the caller's own runner, so a ticket that runner let go of last is folded for it while another live runner could take it — see [what a pass skipped](#what-a-pass-skipped); absent folds nothing. The same `?runner=` also folds a ticket that runner is [omitted](#omitted-runners) from, its own or an ancestor's — see [the dispatcher](#the-dispatcher) — and a clear row left for a runner marked [preferred](#runners-on-the-board) that is free to take it. Carries `letGo`, the count of this issue's trailing dropped releases — `0` on a client too old to read it. Also carries `nextBriefLimit`, the next row's brief limit — see the paragraph below `WorkDto.FailStatusName`'s for what it is and when it is null |
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |
 | `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of seven kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
-| `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
+| `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back, or an ambition whose last pass did nothing, sent back to the column that shapes ambitions; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
 | `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
 | `/work/{key}/pushback` | POST | Carries an issue in the merge column back to the review column, with no claim and no session — judged by `MergeWork` itself, off the issue's own stored merge and build checks, not by the caller. `{ url, runner }` — `runner` rides the body unused, for shape parity. `409` for a column that does not merge the pull request, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for a judged kind other than `pushback` (carrying the judge's own sentence), for no review column on the board or one that is the merge column itself, and for a claimed issue; `404` on an unknown key |
@@ -4895,7 +5262,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/dependency-files` | GET | Every stored [dependency file](#dependency-file), ordered by canonical then trunk, with the path itself alongside them, each entry's id resolved to its current label |
 | `/dependency-files` | PUT | Keeps a runner's [dependency file](#dependency-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Hashes and parses the content itself rather than trusting a client-sent verdict via `DependencyDeclaration.Parse`. The same refusals the trunk build's write takes, naming the trunk, plus content that is not valid base64 or over the parser's own size limit. No event and no question — there is no issue to write either on |
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
-| `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column, files one. `404` for a remote no project elects. No event and no question |
+| `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
@@ -6959,13 +7326,28 @@ in for every later close: it will write the whole file when it is picked up.
 Once it has moved in, or is done, the next close files another. Closing a
 changelog task itself files nothing.
 
+**A stuck one stops standing.** A recorded task still left of that column an
+hour after it was filed (`ChangelogTasks.StuckAfter`), neither terminal nor
+deferred, no longer stands in (`ChangelogTasks.Stuck`): the next close files a
+task of its own, under its own issue. Whatever holds the first - a hold it
+inherited from the issue above it, a person's name on it, a runner that never
+comes - costs an hour of the file, never the rest of it. The stuck task is left
+where it is; when it is picked up, the file is already current, and it
+finishes with no code. A task that is only slow, waiting its turn behind other
+work, may get a sibling the same way; whichever runs second finishes with no
+code. A deferred task is never stuck, since a person parked it
+on purpose; one at or past the implementation column is being worked.
+
 **Where it is born.** The column that feeds the implementation column
 (`Columns.SendBack`), else the column an agent files into, else the leftmost.
 Titled `Record <KEY> in the changelog`, it is a task under the closed issue,
 or parentless where the closed issue is itself a task (a task cannot hang
 under a task), and in both cases `FiledFromId` names the closed issue. A task
 under the closed issue inherits its pre-approval; a parentless one takes the
-closed issue's effective level on its own row. The description is one fixed
+closed issue's effective level on its own row. Either is agent work on its own
+row (`HumanWork = false`), so the walk stops there: a task under an issue a
+person kept for themselves would otherwise inherit that, wait where no runner
+takes it, and stand in for every close after it. The description is one fixed
 template naming the remote, the closed issue and the day it shipped, and
 telling the session to run `hatch changelog --file` in that remote's checkout,
 commit `.hatch/changelog.yml` alone, open a pull request, and declare the task
@@ -6988,7 +7370,13 @@ empty projection files nothing, and a `foreign` or `current` file files
 nothing. Unlike the close, the poll is held by a recorded task standing in *any*
 non-terminal column, deferred ones included, since a task somebody parked on
 purpose must not be refiled every poll; a done or cancelled one does not hold
-it. Known limits: two runners putting the same canonical in the same instant can
+it, and neither does a [stuck](#the-changelog-task) one. Where one is stuck,
+the poll never files from an issue whose own recorded task is still open,
+stuck or not, so a hold inherited from that issue is not inherited again: from
+the newest entry the file lacks with no open task of its own, or where it lacks
+none, the newest such entry at all, and nothing where every entry it lacks has
+one. A stuck task so costs at most one more task an hour, and never more than
+one for each entry the file lacks. Known limits: two runners putting the same canonical in the same instant can
 file two tasks (the close has the same window), and a gap whose task is
 cancelled with no commit heals at the next trunk move, since the runner puts
 once per sha.
@@ -7794,6 +8182,19 @@ runners, the epic's story limit and the local-model level still cross.
    issue already stands in that column, or left of it, this is not a hop:
    going further would cross the Backlog threshold and re-require
    prioritisation, and the twenty-fifth condition below folds the move instead.
+   An **ambition** is the second case this kind carries (HA-3168): one standing
+   in the implementation column whose last pass did nothing, with room for
+   another epic (`FamilyGate.IdlePass`; null for a finished ambition, whose
+   budget is spent or whose capabilities all hold), is sent back to the
+   from-column of the row that shapes ambitions (`Dispatch.IdleSendBack`). That
+   column must not be protected, terminal or deferred, and must stand left of
+   the implementation column; otherwise nothing hops and the pass fold's hold
+   for a person stands. It is asked of an ambition not aimed at a question or a
+   change, so one the scan would answer is never hopped, and it reads neither the
+   brief-length rule nor the send-back streak: the hop's own `status_changed`
+   event is newer than the pass, so that pass no longer settles the ambition and
+   a second hop needs a person's start in between. Epics already under it keep
+   running; the epic fold does not hold the hop.
 6. **approve** — a [pre-approved](#pre-approval) issue standing in the
    review column with a pull request recorded, whose branch
    `MergeWork.Judge` says would merge cleanly or merely needs bringing
@@ -7889,7 +8290,11 @@ seven shapes depending on which kind carried it: `{ from, to, express: true }`,
 `{ from, to, epic: true }`, `{ from, to, under: "<epicKey>" }`,
 `{ from, to, pulled: true }` for a parent pull, `{ from, to, sendback: true,
 length, limit }` naming the brief's own length and its playbook's own
-limit, `{ from, to, preapproved: true }` — shared by the sixth kind and
+limit, or `{ from, to, sendback: true, passEndedAt }` for an ambition sent back
+to be shaped again (`passEndedAt` is the end of the pass it read, ISO 8601, and
+the hop writes one comment as the caller: *Sent back to be shaped again: its last
+pass, on 2026-12-07, could neither carve an epic nor find every capability
+holding.*), `{ from, to, preapproved: true }` — shared by the sixth kind and
 a pre-approved seventh — the same shape `IssuesController.MoveIssue`
 writes, with one more field, so a card that passed a gate with nobody
 present says so on its own trail, or, for a seventh-kind close carried by a
@@ -8174,6 +8579,13 @@ Review`, shape `parent`) never fires for one, since the ambition's own column
 never advances past where the operator put it. Only the operator moves an
 ambition on. The two sentences a pass's own fold speaks are under [the
 dispatcher](#the-dispatcher).
+
+A pass that carves nothing, asks nothing and leaves a capability not holding
+names what stopped it in its pass comment, and the next shaping reads it. The
+board then sends the ambition back itself, to the column that shapes ambitions,
+with no session and a comment of its own (HA-3168): an operator no longer has to
+move it. Once the shaping row has run it waits in its to-column for a person to
+start it again.
 
 ### A night-mode board
 
@@ -9362,13 +9774,25 @@ done`, `its only child is not done` for exactly one, or `nothing is filed under
 it` for none at all — each closing with "an epic is verified once its stories
 are".
 
-**An ambition's own pass has its own two sentences, from `FamilyGate.PassFold`.**
+**An ambition's own pass has its own five sentences, from `FamilyGate.PassFold`.**
 Where fewer epics are open than the ambition's own limit allows, it is clear;
 at the limit, *"{N} of its epics {is/are} open, and it runs {M} at once - the
 next pass runs when one closes"*. Where room is open but a pass already ran
-and nothing has reopened it, *"a pass ran on it {N} {unit}s ago and nothing
-has opened room since - the next runs when an epic under it closes or a
-person changes it"* instead. See [the eighteenth condition](#what-makes-an-issue-actionable)
+and nothing has reopened it: if its budget is spent, *"its budget is spent -
+a person raises it or clears it before the next pass"*; else if every
+capability it has holds as its newest verdict, *"every capability holds, so a
+pass has nothing left to do - a person closes it"*; else if that pass filed
+nothing under it and asked nothing, *"its last pass, {N} {unit}s ago, could
+neither carve an epic nor find every capability holding - the board sends it
+back to "{column}" to be shaped again"* where the board will (the queue shows a
+`sendback` hop, so the sentence is the Ambitions page's alone), or *"- move it
+back to "{column}" to be shaped again"* where that column is not one a hop may
+send it to (protected, terminal, deferred, or not left of the implementation
+column), or *"- no row shapes ambitions here, so a person reshapes it"*; the last
+two are a person's hold rather than the family's; else
+*"a pass ran on it {N} {unit}s ago and nothing has opened room since - the next
+runs when an epic under it closes or a person changes it"*. See
+[the eighteenth condition](#what-makes-an-issue-actionable)
 and [running a pass](#running-a-pass).
 
 **A hop is marked, not merely clear.** `QueueEntryDto.Hop` is true on a row

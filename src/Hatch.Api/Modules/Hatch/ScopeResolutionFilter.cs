@@ -1,3 +1,5 @@
+using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Settings;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -25,8 +27,33 @@ public sealed class ScopeResolutionFilter : IAsyncActionFilter
     {
         if (context.ActionDescriptor is ControllerActionDescriptor { ControllerTypeInfo.Namespace: { } ns }
             && ns == ModuleNamespace)
-            await context.HttpContext.RequestServices.GetRequiredService<ICallerScope>()
-                .ResolveAsync(context.HttpContext.RequestAborted);
+        {
+            var services = context.HttpContext.RequestServices;
+            var ct = context.HttpContext.RequestAborted;
+            await services.GetRequiredService<ICallerScope>().ResolveAsync(ct);
+
+            // A route that asks for lists is let through to the caller's own, and
+            // to no other. Read after the scope, and never from it.
+            if (context.ActionDescriptor.EndpointMetadata.OfType<TakesListsAttribute>().Any())
+            {
+                var scope = services.GetRequiredService<RequestScope>();
+                scope.AllowedLists = await services.GetRequiredService<ListMemberships>().IdsAsync(ct);
+                // Cached by the settings service, so asking once per request costs nothing.
+                scope.PeckOn = (await services.GetRequiredService<ISiteSettingsService>().GetAsync(ct)).PeckEnabled;
+            }
+
+            // A route that reads the todos a key holds fills them for a key, after the rest. A person gets none.
+            if (context.ActionDescriptor.EndpointMetadata.OfType<TakesHeldTodosAttribute>().Any()
+                && await services.GetRequiredService<IActorDirectory>().MeAsync(ct) is { Kind: ActorKind.Key } key)
+            {
+                var scope = services.GetRequiredService<RequestScope>();
+                var held = await ListAgents.HeldByAsync(
+                    services.GetRequiredService<HatchContext>(), services.GetRequiredService<IActorDirectory>(), key.Id, ct);
+                scope.HeldTodos = held.Todos;
+                scope.HeldLists = held.Lists;
+                scope.HeldFiles = held.Files;
+            }
+        }
 
         await next();
     }

@@ -1,0 +1,4415 @@
+/* Peck's own look: cream, ink and orange, in its own two typefaces. Light by
+   default and dark when the device asks - there is no switch, and Hatch's
+   stored theme choice does not reach this page. It loads none of
+   @hatch/ui's tokens or base styles, so no blue and no Manrope come with it.
+
+   The token names say what a colour is, not where it is first used: every
+   screen Peck gets later is built from them. */
+
+/* Bricolage Grotesque's weight axis alone (200-800), used at 400 and 800. */
+@import '@fontsource-variable/bricolage-grotesque';
+/* IBM Plex Mono at the one weight the labels use, every subset. */
+@import '@fontsource/ibm-plex-mono/500.css';
+
+:root {
+  color-scheme: light dark;
+
+  --background: #faf7f2;
+  --card: #fffdf9;
+  --ink: #14120f;
+  --muted: #635d54;
+  --rule: #e3dcd0;
+  --strong-rule: #d2c9b9;
+  --accent: #ff5a1f;
+  --on-accent: #14120f;
+  --accent-wash: #ffe4d6;
+  --accent-text: #b23a0c;
+  --masthead: #ff5a1f;
+  /* The chart of in and out (HA-3092): fixed, so a bar means the same thing every day. Contrast.test.ts holds each to 3:1 on the card. */
+  --came-in: #e2531a;
+  --went-out: #2b5fb8;
+  /* What a screen's main button is painted: the accent and its ink, except in orange, where it is ink and light. */
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+
+  --heading: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --mono-label: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #14120f;
+    --card: #1e1b17;
+    --ink: #faf7f2;
+    --muted: #b3aa9c;
+    --rule: #2e2a24;
+    --strong-rule: #433d35;
+    --accent: #ff6a33;
+    --on-accent: #14120f;
+    --accent-wash: rgba(255, 106, 51, 0.14);
+    --accent-text: #ff7a45;
+    --masthead: #1e1b17;
+    /* Light's masthead has no rule, so only dark has one to name. */
+    --masthead-rule: #ff6a33;
+    --came-in: #f26430;
+    --went-out: #5b8fe0;
+    --primary: var(--accent);
+    --on-primary: var(--on-accent);
+  }
+}
+
+/* Focus's looks (HA-3034, HA-3037): token blocks for a screen that wears one
+   whatever the device says, named by `data-look`. Focus carries it on its own
+   root and, while it is open, on the page's root, so the body behind it and the
+   overscroll wear it too. Night is the dark block's tokens and day the light
+   block's, each held equal by tokens.test.ts. Orange is its own: the accent
+   behind everything with ink on it. Muted is ink there, since the table's muted
+   fails on orange, so muted lines are told apart by size. `#e8531c`, the card,
+   is the one colour outside HA-2993's table. All three follow the dark block, so
+   they win on specificity ties. */
+[data-look='day'] {
+  color-scheme: light;
+
+  --background: #faf7f2;
+  --card: #fffdf9;
+  --ink: #14120f;
+  --muted: #635d54;
+  --rule: #e3dcd0;
+  --strong-rule: #d2c9b9;
+  --accent: #ff5a1f;
+  --on-accent: #14120f;
+  --accent-wash: #ffe4d6;
+  --accent-text: #b23a0c;
+  --masthead: #ff5a1f;
+  /* The chart of in and out (HA-3092): fixed, so a bar means the same thing every day. Contrast.test.ts holds each to 3:1 on the card. */
+  --came-in: #e2531a;
+  --went-out: #2b5fb8;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+
+  background: var(--background);
+  color: var(--ink);
+}
+
+[data-look='orange'] {
+  color-scheme: light;
+
+  --background: #ff5a1f;
+  --card: #e8531c;
+  --ink: #14120f;
+  --muted: #14120f;
+  --rule: #14120f;
+  --strong-rule: #14120f;
+  --accent: #ff5a1f;
+  --on-accent: #14120f;
+  --accent-wash: #e8531c;
+  --accent-text: #14120f;
+  --masthead: #ff5a1f;
+  --primary: #14120f;
+  --on-primary: #faf7f2;
+
+  background: var(--background);
+  color: var(--ink);
+}
+
+[data-look='night'] {
+  color-scheme: dark;
+
+  --background: #14120f;
+  --card: #1e1b17;
+  --ink: #faf7f2;
+  --muted: #b3aa9c;
+  --rule: #2e2a24;
+  --strong-rule: #433d35;
+  --accent: #ff6a33;
+  --on-accent: #14120f;
+  --accent-wash: rgba(255, 106, 51, 0.14);
+  --accent-text: #ff7a45;
+  --masthead: #1e1b17;
+  --masthead-rule: #ff6a33;
+  --came-in: #f26430;
+  --went-out: #5b8fe0;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+
+  /* `body` reads the root's tokens, so a screen that sets the look sets its own paint. */
+  background: var(--background);
+  color: var(--ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--ink);
+  font-family: var(--heading);
+  font-weight: 400;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.peck-masthead {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 1rem;
+  background: var(--masthead);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .peck-masthead {
+    border-bottom: 3px solid var(--masthead-rule);
+  }
+}
+
+.peck-masthead h1 {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.peck-mark {
+  flex: none;
+}
+
+/* The way into the sign-out sheet: a thumb wide and tall around the circle.
+   The negative margins keep the masthead as tall, and the circle where it sat. */
+.peck-avatar-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block: -0.375rem;
+  margin-inline: auto -0.375rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.peck-avatar-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+
+/* Readable to a screen reader, and out of the way: a full name, a state said aloud. */
+.peck-name,
+.peck-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.peck-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 2rem;
+}
+
+.peck-headline {
+  margin: 0 0 1.5rem;
+  font-weight: 800;
+  font-size: clamp(2rem, 8vw, 3rem);
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.peck-label {
+  margin: 0 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-card {
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.125rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1rem;
+}
+
+.peck-card p {
+  margin: 0;
+}
+
+.peck-card .peck-muted {
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+
+.peck-button {
+  display: inline-block;
+  padding: 0.75rem 1.25rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The second choice beside a main one: the same shape, with no fill. */
+.peck-button--quiet {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.peck-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* A sheet's choices, and the stranger block's: side by side where there is room, stacked where there is not. */
+.peck-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.peck-stranger p {
+  margin: 0 0 0.75rem;
+}
+
+.peck-button:focus-visible,
+.peck-page a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.peck-page a:not(.peck-button) {
+  color: var(--accent-text);
+}
+
+/* The strip under the masthead: one button as wide as the page and never
+   shorter than a thumb. Counts are in the label face; nothing here is wider
+   than the screen, so text wraps rather than push the row. */
+.peck-strip {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
+}
+
+.peck-strip--no-signal,
+.peck-strip--signed-out,
+.peck-strip--needs-you {
+  background: var(--ink);
+  color: var(--background);
+}
+
+.peck-strip--sending {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.peck-strip--no-signal:focus-visible,
+.peck-strip--signed-out:focus-visible,
+.peck-strip--needs-you:focus-visible {
+  outline: 3px solid var(--background);
+  outline-offset: -6px;
+}
+
+.peck-strip--sending:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -6px;
+}
+
+.peck-count {
+  font-family: var(--mono-label);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+/* The message wraps rather than push the row; the count never breaks. */
+.peck-strip-message {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-strip-count {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Under the sending strip: ink on the accent, filled as far as it has sent. */
+.peck-strip-rule {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(20, 18, 15, 0.25);
+}
+
+.peck-strip-fill {
+  display: block;
+  height: 100%;
+  background: var(--on-accent);
+}
+
+/* A sheet rises from the bottom, as wide as the page. Its padding is on what is
+   inside, so a tap on the dialog itself is a tap on the backdrop. */
+.peck-sheet {
+  width: 100%;
+  max-width: 40rem;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: auto;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+}
+
+.peck-sheet::backdrop {
+  background: rgba(20, 18, 15, 0.55);
+}
+
+.peck-sheet-body {
+  padding: 1rem 1.125rem 1.5rem;
+}
+
+.peck-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.peck-sheet h2 {
+  min-width: 0;
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.375rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.peck-sheet-close {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-sheet-close:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-sheet p {
+  margin: 0 0 1rem;
+}
+
+.peck-sheet-point h3 {
+  margin: 0 0 0.25rem;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-sheet-lines {
+  margin: 0 0 1rem;
+  padding-inline-start: 1.25rem;
+}
+
+/* Who is signed in and what the phone holds, each under its label. */
+.peck-sheet-facts {
+  margin: 0 0 1.25rem;
+}
+
+.peck-sheet-facts > div {
+  margin-bottom: 0.75rem;
+}
+
+.peck-sheet-facts dt {
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-sheet-facts dd {
+  margin: 0;
+}
+
+/* The sheet's choices: the safe one filled, the one that loses changes outlined. */
+.peck-sheet-actions .peck-button,
+.peck-sheet-choice {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.peck-sheet-choice {
+  padding: 0.5rem 1.25rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.peck-sheet-actions .peck-button:focus-visible,
+.peck-sheet-choice:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* A question in the needs-you sheet: two cards, one per side, each a button that
+   keeps it. Values wrap, and a long one scrolls inside its card rather than push
+   the sheet past the screen. */
+.peck-clash h3 {
+  margin: 0 0 0.25rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.peck-clash-left {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-sheet p.peck-clash-todo,
+.peck-sheet p.peck-clash-reason {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.peck-clash-todo {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-clash-cards {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.peck-clash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.peck-clash-card:focus-visible,
+.peck-clash-button:focus-visible,
+.peck-todo-mark-open:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-clash-whose {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-clash-value {
+  max-height: 10rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-weight: 600;
+}
+
+.peck-clash-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.peck-sheet .peck-clash-kept p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.peck-clash-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.peck-clash-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* A mark that can be tapped: the button is only a frame round it. */
+.peck-todo-mark-open {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Where one todo stands: a pill that says it in words, and beside it what was
+   done and when. It wraps rather than push a narrow row wider than the screen. */
+.peck-todo-mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  max-width: 100%;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.peck-pill {
+  padding: 0.125rem 0.5rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border-radius: 999px;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+.peck-todo-mark--needs-you .peck-pill {
+  background: var(--ink);
+  color: var(--background);
+}
+
+.peck-todo-mark-latest {
+  color: var(--muted);
+}
+
+/* A ticket beside a todo: one asked for, or the one it is linked to. */
+.peck-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.125rem 0.625rem;
+  color: var(--ink);
+  border: 1px solid var(--strong-rule);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.peck-chip--filing {
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+
+/* A ticket a todo is tied to, on the todo's page: bordered like the chip, and
+   as plain. The key is a link, never smaller than 44px to the touch. */
+.peck-ticket-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-ticket-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.25rem 0.875rem 0.625rem;
+  border: 1px solid var(--strong-rule);
+  border-radius: 0.75rem;
+}
+
+.peck-ticket-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  min-height: 2.75rem;
+}
+
+.peck-ticket-card-key {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a.peck-ticket-card-key {
+  text-decoration: underline;
+}
+
+.peck-ticket-card-title {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* How far a ticket has come: one segment for each column, filled up to its own.
+   The segments share the card's width, so a board of many columns makes them
+   thinner rather than the card wider. The words are the label; the fill says
+   nothing a screen reader would miss. */
+.peck-ticket-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.peck-ticket-bar {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+
+.peck-ticket-bar-segment {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
+  background: var(--strong-rule);
+}
+
+.peck-ticket-bar-segment--filled {
+  background: var(--accent);
+}
+
+.peck-ticket-bar-shelved {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-ticket-card-asof {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* What a card says under a ticket the todo waits on, and the one button a card
+   offers: Stop waiting, or Wait on it. The button is never under 44px to touch. */
+.peck-ticket-card-waits {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-ticket-card-action {
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.peck-ticket-card-action:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The list screen's own masthead: the list's name above the headline, and the
+   counts below it. Text sits on the same orange as the plain masthead's. */
+.peck-list-masthead {
+  align-items: flex-start;
+}
+
+.peck-list-masthead-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.peck-list-masthead-name {
+  margin: 0;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The name is the button that opens the switcher. It shortens with an ellipsis
+   before anything wraps or spills past the people at its right. */
+.peck-list-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.peck-list-switcher:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.peck-list-switcher-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peck-list-switcher-chevron {
+  flex: none;
+}
+
+/* The list's people: the person's own first, the rest overlapping it. */
+.peck-list-people {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.peck-list-people .peck-avatar-button {
+  margin-inline: 0 -0.625rem;
+}
+
+.peck-list-person {
+  flex: none;
+}
+
+.peck-list-person + .peck-list-person {
+  margin-inline-start: -0.5rem;
+}
+
+.peck-list-people-more {
+  flex: none;
+  margin-inline-start: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.peck-switcher-lists {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.peck-switcher-row:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-switcher-row[aria-current='page'] {
+  font-weight: 700;
+}
+
+.peck-switcher-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-switcher-row-count {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.peck-switcher-row-tick {
+  flex: none;
+  width: 1rem;
+  text-align: center;
+}
+
+.peck-list-count {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.peck-list-page {
+  padding-top: 1rem;
+  /* Room under the last row for the capture bar and the Undo offer above it. */
+  padding-bottom: 10rem;
+}
+
+.peck-list-notice {
+  margin: 0 0 1rem;
+}
+
+.peck-list-clear {
+  margin: 1.5rem 0;
+  font-weight: 800;
+  font-size: 1.25rem;
+}
+
+/* Above the list, while the inbox holds anything: the count on an accent
+   tile, "To sort", and the Sort button. Gone whole with an empty inbox. */
+.peck-inbox-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--accent-wash);
+  border-radius: 1rem;
+}
+
+.peck-inbox-banner-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.375rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 0.5rem;
+  font-weight: 700;
+}
+
+.peck-inbox-banner-text {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.peck-inbox-banner-button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+}
+
+.peck-list-section {
+  margin: 0 0 1.5rem;
+}
+
+.peck-list-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.peck-list-section-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Between the two sections: a dashed rule in the accent colour, reading what it is. */
+.peck-today-line {
+  margin: 0 0 1rem;
+  padding-top: 0.5rem;
+  border-top: 2px dashed var(--accent);
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The line is dragged by a press-and-hold, the same as a row (see .peck-row
+   below): touch-action stays pan-y, never none, so a swipe along it still
+   scrolls the page. */
+.peck-today-line {
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  .peck-today-line {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+}
+
+.peck-today-line:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+/* The line under the finger: lifted off the list on the card colour, with a
+   shadow, the same as a lifted row. */
+.peck-today-line--lifted {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  border-top-color: transparent;
+  padding-inline: 0.5rem;
+  margin-inline: -0.5rem;
+  box-shadow: 0 0.5rem 1.25rem -0.25rem color-mix(in srgb, var(--ink) 35%, transparent);
+  cursor: grabbing;
+}
+
+.peck-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A todo in rank order: the empty egg, the title and what sits under it. The
+   whole row wraps rather than scroll sideways at the narrowest phone. */
+.peck-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* A row is dragged by a press-and-hold (components/ListScreen.tsx), so a swipe
+   along it must still scroll the page: touch-action stays pan-y, never none.
+   A held finger on iOS would otherwise open a link menu and start selecting
+   text, taking the touch from the drag; a mouse keeps selecting. */
+.peck-row {
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  .peck-row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+}
+
+.peck-row:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+
+/* The row under the finger: lifted off the list on the card colour, with a
+   shadow, so it reads as picked up. Where it was is the gap it leaves. */
+.peck-row--lifted {
+  position: relative;
+  z-index: 2;
+  background: var(--card);
+  border-bottom-color: transparent;
+  padding-inline: 0.5rem;
+  margin-inline: -0.5rem;
+  box-shadow: 0 0.5rem 1.25rem -0.25rem color-mix(in srgb, var(--ink) 35%, transparent);
+  cursor: grabbing;
+}
+
+/* The egg as a checkbox: the button is the tap area, 44px square, with the egg
+   in its middle. The margins give back all but the egg's own 12px, so the row
+   is no taller or wider than when the egg was only a drawing; the rest of the
+   area hangs over the page's own margin and the air between rows. */
+.peck-tick {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.75rem -1rem;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.peck-tick:focus-visible,
+.peck-fold-button:focus-visible,
+.peck-undo-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-row-egg {
+  flex: none;
+  color: var(--muted);
+}
+
+/* Done is said by the filled egg, and by the title struck through as well: never by this colour alone. */
+.peck-row-egg--done {
+  color: var(--accent-text);
+}
+
+.peck-row-title--done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* A row that arrives fades in. Nothing here moves for a person who asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .peck-row {
+    animation: peck-row-in 150ms ease-out;
+  }
+}
+
+@keyframes peck-row-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A heading that is a button, closing the list: shut, it shows its count. */
+.peck-fold {
+  margin: 0 0 1.5rem;
+}
+
+.peck-fold-head {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.peck-fold-button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-align: start;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.peck-fold-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-fold-body {
+  padding-top: 1rem;
+}
+
+.peck-fold-body[hidden] {
+  display: none;
+}
+
+/* What follows a tick for a few seconds, fixed at the foot above the safe area.
+   Empty between offers, so it takes no room and catches no tap. */
+.peck-undo-region {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  pointer-events: none;
+}
+
+/* On a todo's page the comment bar is fixed to the foot, so the offer sits above
+   it: the keyboard's height plus the bar's own. The bar is its 2px top border, its
+   2 x 10px padding and a one-row input 48px tall, which scrolls inside itself
+   as a draft grows: 70px, as measured in the driver at 390px with a three-line
+   draft typed. */
+.peck-undo-region--page {
+  bottom: calc(var(--peck-keyboard, 0px) + 4.375rem);
+}
+
+/* On a list the capture bar is fixed to the foot: its 2px top border, its 2 x 10px
+   padding and a one-row field 44px tall, 66px, and the bar's own foot padding where a
+   phone has a home indicator. The offer sits above that. */
+.peck-undo-region--capture {
+  bottom: calc(var(--peck-keyboard, 0px) + 4.125rem + env(safe-area-inset-bottom, 0px));
+}
+
+.peck-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 40rem;
+  margin-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.375rem 0.375rem 0.375rem 1rem;
+  background: var(--ink);
+  color: var(--background);
+  border-radius: 0.875rem;
+  pointer-events: auto;
+}
+
+.peck-undo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.peck-undo-button {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-radius: 0.625rem;
+  box-shadow: inset 0 0 0 2px currentColor;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-undo-button:focus-visible {
+  outline-color: var(--accent);
+}
+
+.peck-row-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.peck-row-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.peck-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-row-asker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.peck-avatar--small {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+}
+
+.peck-avatar-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.peck-row-source,
+.peck-row-comments-mark {
+  flex: none;
+  color: var(--muted);
+}
+
+.peck-row-age {
+  flex: none;
+}
+
+.peck-row-needs-ticket {
+  flex: none;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+}
+
+.peck-row-due {
+  flex: none;
+  color: var(--ink);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+}
+
+.peck-row-comments {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.peck-row-has-it {
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+
+/* A button under the card's sentence, as in the screen of a person in no list. */
+.peck-card .peck-button {
+  margin-top: 0.75rem;
+  min-height: 2.75rem;
+}
+
+/* The list's other people: a thumb-sized button around their avatars, or around a dashed "+" where the owner is alone.
+   It touches the person's own avatar as the avatars did, and opens the sheet of who is in the list. */
+.peck-list-others {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-block: -0.375rem;
+  padding: 0 0.5rem 0 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 1rem;
+  cursor: pointer;
+}
+
+.peck-list-others:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 0;
+}
+
+.peck-list-others--add {
+  justify-content: center;
+  padding: 0;
+}
+
+.peck-list-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px dashed var(--ink);
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+/* A form in a sheet: a label over its field, what Hatch said under the field it is about. */
+.peck-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.peck-field {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.peck-field-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: inherit;
+  /* Sixteen pixels, so a phone's browser does not zoom the page in to type. */
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.peck-input::placeholder {
+  color: var(--muted);
+}
+
+.peck-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-input[aria-invalid='true'] {
+  border-color: var(--accent-text);
+}
+
+.peck-input--key {
+  font-family: var(--mono-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-sheet .peck-field-error,
+.peck-sheet .peck-field-note {
+  margin: -0.5rem 0 1rem;
+}
+
+.peck-sheet .peck-field-error {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.peck-sheet .peck-field-note {
+  color: var(--muted);
+}
+
+/* The list's people: a row each, with the owner marked and, for the owner, a Remove on the others. */
+.peck-people-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-people-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-people-row .peck-avatar-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-people-role {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.peck-sheet .peck-people-button {
+  flex: none;
+  padding: 0.25rem 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.peck-sheet .peck-people-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.peck-people-add {
+  margin-top: 1.25rem;
+}
+
+/* Wait on it: one box, a line saying what the search is doing, and a button for each ticket found. */
+.peck-wait-line {
+  min-height: 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.peck-wait-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-sheet .peck-wait-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: left;
+}
+
+.peck-wait-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.peck-wait-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.peck-wait-column {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The row itself is the link now (HA-3028): the body keeps its own layout, and
+   carries no underline or colour of its own - the row still reads as a row. */
+.peck-row-link {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.peck-row-link:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* The list masthead's own button, pushed to the far end: opens the top todo
+   above the line, until HA-2997 gives Focus a page of its own. */
+.peck-focus-button {
+  flex: none;
+  margin-inline-start: auto;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.peck-focus-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.peck-focus-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Sort (HA-3027): one inbox todo at a time, its card, the four choices and
+   Skip, with room at the foot for the undo bar. */
+.peck-sort-page {
+  padding-top: 1rem;
+  padding-bottom: 6rem;
+}
+
+.peck-sort-progress {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+.peck-sort-title {
+  margin: 0 0 0.5rem;
+  font-weight: 800;
+  font-size: 1.375rem;
+}
+
+.peck-sort-title:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.peck-sort-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-sort-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-sort-quote {
+  overflow-wrap: anywhere;
+  font-style: italic;
+}
+
+/* Who handed the todo over, and the note it came with, under who asked and how old. */
+.peck-sort-given {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.peck-sort-note {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--strong-rule);
+  color: var(--ink);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* An agent's draft in Sort: its first three lines, to know it by. The card is on the todo's page. */
+.peck-sort-note--draft {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-style: normal;
+}
+
+.peck-sort-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.peck-sort-choice {
+  flex: 1 1 calc(50% - 0.375rem);
+  min-height: 2.75rem;
+  text-align: center;
+}
+
+.peck-sort-skip {
+  display: block;
+  margin: 1.25rem auto 0;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  font-family: var(--heading);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.peck-sort-skip:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A todo's page (HA-3028): its own masthead - Back, the list's name and the
+   todo's key - then the egg, the title, one row per field, Talk and the trail,
+   with the comment bar fixed to the foot. */
+.peck-todo-masthead {
+  align-items: center;
+}
+
+.peck-todo-back {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-end: 0.25rem;
+  padding: 0 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-todo-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-todo-masthead-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.peck-todo-key {
+  margin: 0;
+}
+
+/* The comment bar is fixed, so the page needs room at its foot the bar never covers. */
+.peck-todo-page {
+  padding-bottom: 6rem;
+}
+
+/* The egg on the page is the row's checkbox at 32px: the button is the 44px tap
+   area, the egg in its middle, and the margin gives the 6px of air back so the
+   egg stands on the page's own edge. Needs you, where there is one, sits beside it. */
+.peck-todo-egg-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.peck-tick--large {
+  margin: 0 0 0 -0.375rem;
+  align-self: center;
+}
+
+/* A dropped todo's egg is off: Reopen, in the menu, is the one way back. */
+.peck-tick:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The menu button, at the far end of the page's top bar: three dots in a 44px target. */
+.peck-todo-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-start: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.peck-todo-more:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-todo-menu {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.peck-todo-menu-why {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-sheet-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.peck-todo-closed {
+  display: inline-block;
+  margin: -0.5rem 0 1.25rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.peck-todo-field {
+  margin: 0 0 1.25rem;
+}
+
+.peck-todo-field p {
+  margin: 0;
+}
+
+.peck-todo-asked-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-todo-quote {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 0.875rem;
+  border-inline-start: 3px solid var(--strong-rule);
+  color: var(--muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+/* A date that has passed says so in words (just above); this is the colour on top of that, never instead of it. */
+.peck-todo-overdue {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.peck-todo-talk {
+  margin: 0 0 1.25rem;
+}
+
+.peck-todo-talk-empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.peck-todo-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-todo-comment {
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-todo-comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0.375rem;
+  color: var(--muted);
+}
+
+.peck-markdown {
+  overflow-wrap: anywhere;
+}
+
+.peck-markdown > :first-child {
+  margin-top: 0;
+}
+
+.peck-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.peck-markdown pre {
+  overflow-x: auto;
+}
+
+.peck-markdown img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* An agent's draft (HA-3082), on a todo's page and in Focus: words to read, copy and send. The label and the
+   mark say what it is; the colour only goes with them. Nothing in it is wider than the card. */
+.peck-todo-comment--draft {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.peck-draft {
+  min-width: 0;
+  padding: 0.875rem 1rem;
+  background: var(--accent-wash);
+  color: var(--ink);
+  border: 2px solid var(--accent);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* In orange the accent is the page behind the card, so the edge is ink. */
+[data-look='orange'] .peck-draft {
+  border-color: var(--ink);
+}
+
+.peck-draft-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.625rem;
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.peck-draft-mark {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.peck-draft .peck-markdown pre {
+  white-space: pre-wrap;
+}
+
+.peck-draft .peck-markdown table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.peck-draft .peck-markdown a {
+  color: var(--accent-text);
+}
+
+/* Copy and "I sent it" side by side, wrapping onto a second line rather than widen the card. */
+.peck-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+}
+
+.peck-draft-copy,
+.peck-draft-sent {
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 2px solid var(--primary);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* The second thing to do, so it is the outline of the first: the ink on the card, as Focus's own button is. */
+.peck-draft-sent {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.peck-draft-copy:focus-visible,
+.peck-draft-sent:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-draft-by-hand {
+  margin: 0.625rem 0 0;
+  font-weight: 600;
+}
+
+.peck-todo-trail {
+  margin: 0 0 1.25rem;
+}
+
+.peck-todo-trail summary {
+  cursor: pointer;
+}
+
+.peck-todo-trail-list {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-todo-trail-list li {
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-todo-trail-list li:last-child {
+  border-bottom: 0;
+}
+
+/* The time counted on a todo: the total alone, or a summary opening to each
+   person's share. 44px tall like the other controls; the number never breaks. */
+.peck-todo-time {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
+
+/* A list item, not a flex box, so the disclosure marker stays. */
+.peck-todo-time-shares summary {
+  display: list-item;
+  line-height: 2.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.peck-todo-time-shares ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-todo-time-shares li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.peck-todo-time-shares li:last-child {
+  border-bottom: 0;
+}
+
+.peck-todo-time-shares li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-todo-time-shares li .peck-count {
+  flex: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Fixed to the foot, above the on-screen keyboard: `--peck-keyboard` is
+   `useKeyboardInset.ts`'s, 0 where the browser never sets it. */
+/* `flex-wrap` and the no-signal line's own full-width row (below) let that line drop beneath
+   the box and the buttons rather than squeeze them; `.peck-todo-page--ask-wraps` gives the
+   page the extra room at its foot so the last card is never covered. */
+.peck-comment-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--peck-keyboard, 0px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  background: var(--card);
+  border-top: 2px solid var(--ink);
+}
+
+.peck-comment-input {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  max-height: 6rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: none;
+}
+
+/* "Comment, or ask your agent" is too long to wrap inside the one-line box at a phone's
+   width: an ellipsis keeps it inside the border rather than spilling past it. */
+.peck-comment-input::placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.peck-comment-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-comment-send {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-comment-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.peck-comment-send:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Beside Send: the same 44px square, with the agent's mark alone - the name is its
+   aria-label and title, not drawn. */
+.peck-comment-ask {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  cursor: pointer;
+}
+
+.peck-comment-ask:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* Forced onto its own row by `flex-wrap` above, since its basis is the bar's full width. */
+.peck-comment-ask-why {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.8125rem;
+}
+
+/* While the no-signal line shows, the bar grows by a row: the page needs that much more room at its foot. */
+.peck-todo-page--ask-wraps {
+  padding-bottom: 8.5rem;
+}
+
+/* The capture bar at the foot of a list, above the keyboard like the comment
+   bar (`--peck-keyboard`). The field's border itself turns orange while it has
+   focus. */
+.peck-capture-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--peck-keyboard, 0px);
+  z-index: 11;
+  padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom, 0px));
+  background: var(--card);
+  border-top: 2px solid var(--ink);
+}
+
+/* The names the list has heard from, above the line while a word begins with @, > or → (HA-3134).
+   One row that scrolls sideways rather than wraps, so the bar does not grow by the name. */
+.peck-capture-names {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin: 0 auto 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.peck-capture-names::-webkit-scrollbar {
+  display: none;
+}
+
+.peck-capture-name {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem 0 0.625rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1.375rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.peck-capture-name:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The marks a line can carry, above the field while it has focus. Mono, small, wrapping. */
+.peck-capture-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  max-width: 40rem;
+  margin: 0 auto 0.5rem;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.peck-capture-legend-item {
+  white-space: nowrap;
+}
+
+.peck-capture-legend b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* What the line sets, one chip each under the field. They wrap; they never scroll. */
+.peck-capture-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  max-width: 40rem;
+  margin: 0.5rem auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-capture-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.peck-capture-mark {
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-weight: 600;
+}
+
+.peck-capture-chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.peck-capture-row {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.peck-capture-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+}
+
+.peck-capture-input:focus-visible {
+  border-color: var(--accent-text);
+  outline: 2px solid var(--accent-text);
+  outline-offset: 0;
+}
+
+.peck-capture-button {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 50%;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.peck-capture-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-capture-error {
+  max-width: 40rem;
+  margin: 0.5rem auto 0;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* A line that is already on the list (HA-3153): the match, above the names and the legend, on the
+   accent wash so it reads as a question and not a todo. Tokens only, so light and dark both hold. */
+.peck-repeat {
+  max-width: 40rem;
+  margin: 0 auto 0.625rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--accent-wash);
+  border: 1px solid var(--accent);
+  border-radius: 0.875rem;
+}
+
+.peck-repeat p {
+  margin: 0;
+}
+
+.peck-repeat-label {
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.peck-repeat-title {
+  margin-top: 0.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.peck-repeat-asked {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-repeat-question {
+  margin-top: 0.5rem;
+}
+
+.peck-repeat-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.peck-repeat-button {
+  min-height: 44px;
+  padding-block: 0.5rem;
+}
+
+/* What was just counted, under the bar for a few seconds. */
+.peck-capture-status {
+  max-width: 40rem;
+  margin: 0.5rem auto 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Meeting mode (HA-3006): the head, who is asking, and the lines captured, above the
+   capture bar. Built from the same tokens as the list, so dark follows the device. */
+.peck-meeting-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.25rem;
+}
+
+.peck-meeting-minutes {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+/* The back arrow is the way out of the meeting, so it is drawn large enough to hit and to see. */
+.peck-meeting-masthead .peck-todo-back {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.peck-meeting-end {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
+}
+
+/* The page's bottom padding leaves room for the capture bar, its chips and its legend. */
+.peck-meeting-page {
+  padding-bottom: 12rem;
+}
+
+.peck-meeting-label {
+  margin-top: 0;
+}
+
+.peck-meeting-people,
+.peck-meeting-offered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-meeting-offered {
+  margin-bottom: 1rem;
+}
+
+.peck-meeting-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem 0 0.625rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1.375rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.peck-meeting-person--add {
+  padding-inline: 0.875rem;
+  background: transparent;
+  border-style: dashed;
+  font-weight: 800;
+}
+
+/* The one asking: a dark fill, light writing. */
+.peck-meeting-person[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--background);
+}
+
+/* The name has its own ink; on the dark fill it takes the chip's light one. */
+.peck-meeting-person[aria-pressed='true'] .peck-avatar-name {
+  color: inherit;
+}
+
+.peck-meeting-person:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-meeting-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-meeting-note {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.75rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--strong-rule);
+  border-radius: 0.875rem;
+}
+
+.peck-meeting-time {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+.peck-meeting-note-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-meeting-note-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A line counted as asked again: a small mono mark under its title. */
+.peck-meeting-note-again {
+  margin: 0.25rem 0 0;
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* The chips under a line are the capture bar's own, but sit under the title rather than centred under a field. */
+.peck-meeting-note-body .peck-capture-chips {
+  margin: 0.5rem 0 0;
+}
+
+/* A running meeting on a list: an accent banner, and the way back to it. */
+.peck-meeting-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--accent-wash);
+  border-radius: 1rem;
+}
+
+.peck-meeting-banner-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  color: var(--accent-text);
+}
+
+.peck-meeting-banner-label {
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.peck-meeting-banner-name {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.peck-meeting-banner-button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+}
+
+.peck-meeting-start {
+  margin: 0 0 1rem;
+}
+
+/* The review that ends a meeting (HA-3008): rows are the meeting's own, with Keep, Drop and Give under the chips. */
+.peck-review-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.peck-review-choice {
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1.375rem;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* The one chosen: a dark fill, light writing, as the person chips are. */
+.peck-review-choice[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--background);
+}
+
+.peck-review-choice:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-review-against {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+/* Done stays in reach at the foot of the page, over whatever scrolls under it. */
+.peck-review-page {
+  padding-bottom: 7rem;
+}
+
+.peck-review-foot {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: stretch;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--background);
+  border-top: 1px solid var(--strong-rule);
+}
+
+.peck-review-foot .peck-field-error {
+  margin: 0;
+}
+
+.peck-review-done {
+  min-height: 2.75rem;
+}
+
+/* After the list's people, the button sits beside them rather than taking half of the free space. */
+.peck-list-people + .peck-focus-button {
+  margin-inline-start: 0.75rem;
+}
+
+/* A todo's fields, changed where they stand (HA-3127). Every control is at
+   least a thumb tall, shows a focus ring, and wraps rather than push the page
+   wider than a phone. */
+.peck-todo-title {
+  margin: 0 0 1.5rem;
+}
+
+.peck-todo-title .peck-headline {
+  margin: 0;
+}
+
+.peck-title-button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.peck-title-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.25rem 0.625rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.peck-title-button:focus-visible,
+.peck-title-input:focus-visible,
+.peck-field-button:focus-visible,
+.peck-field-clear:focus-visible,
+.peck-field-input:focus-visible,
+.peck-kind:focus-visible,
+.peck-choice:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-field-error {
+  display: block;
+  margin: 0.375rem 0 0;
+  color: var(--accent-text);
+  font-family: var(--body, inherit);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.3;
+}
+
+.peck-todo-field p.peck-field-error {
+  margin: 0.375rem 0 0;
+}
+
+.peck-field-button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.peck-field-clear {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline-start: 0.75rem;
+  padding: 0 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.peck-due {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Hidden to the eye, and still there to be focused and to be shown as the phone's own picker. */
+.peck-due-input {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}
+
+.peck-todo-added {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* A comment that counts the todo as asked again: a mono mark over its body (HA-3153). */
+.peck-todo-comment-again {
+  margin: 0 0 0.25rem;
+  color: var(--accent-text);
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Who handed the todo over and when, beneath the name in Who does it. */
+.peck-todo-given {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The hand-off sheet: the people as thumb-tall radio rows, then a note, then the button. */
+.peck-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.peck-handoff-people {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.peck-handoff-people legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.peck-handoff-person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-handoff-person input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.peck-handoff-person input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* The mark of the person's agent, beside the words Your agent: the same size as a small avatar, in the text colour. */
+.peck-agent-mark {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--ink);
+}
+
+.peck-handoff-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.peck-handoff-note-input {
+  width: 100%;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.625rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.peck-handoff-note-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.peck-handoff-note-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-handoff-button {
+  align-self: stretch;
+}
+
+/* The Ask your agent sheet: the agent's mark and name, then an optional note, then the button, always on. */
+.peck-ask-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.peck-ask-agent-who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-weight: 800;
+}
+
+.peck-ask-agent-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.peck-ask-agent-note-input {
+  width: 100%;
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.625rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.peck-ask-agent-note-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.peck-ask-agent-note-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-ask-agent-no-signal {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-ask-agent-button {
+  align-self: stretch;
+}
+
+.peck-needs-you {
+  margin: -0.5rem 0 0.5rem;
+}
+
+.peck-field-name {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-field-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.peck-field-input[aria-invalid='true'] {
+  border-color: var(--accent-text);
+}
+
+.peck-quote-input {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.peck-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.peck-kind {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.peck-kind[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--background);
+  border-color: var(--ink);
+}
+
+.peck-source-sentence {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The names and the people in a field's sheet: one tap each. */
+.peck-choices {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-choice {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.375rem 0.25rem;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.peck-choice[aria-current='true'] {
+  font-weight: 700;
+}
+
+.peck-choice-now {
+  margin-inline-start: 0.25rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.peck-add-name {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.peck-add-name .peck-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Focus (HA-3034): one todo on a screen of its own, in the night look. Every
+   control is at least a thumb tall, and what is long wraps rather than push the
+   page wider than a phone. */
+.peck-focus {
+  min-height: 100dvh;
+}
+
+.peck-focus-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem 0.5rem 0.25rem;
+}
+
+.peck-focus-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.peck-focus-close {
+  justify-self: start;
+}
+
+.peck-focus-close:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+/* The menu's button sits in the bar's right-hand cell: three dots in a 44px target. */
+.peck-focus-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.peck-focus-more:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+/* The looks: a radio and its name, each row a thumb tall. */
+.peck-focus-looks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.peck-focus-looks legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.peck-focus-look {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-focus-look input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.peck-focus-look input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The clock's switch, under the looks: the same row, with a line of what off does. */
+.peck-focus-clock-switch {
+  margin-top: 0.75rem;
+}
+
+.peck-focus-clock-switch p {
+  margin: 0 0 0 2.25rem;
+}
+
+.peck-focus-word {
+  margin: 0;
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.peck-focus-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem 1rem calc(9rem + var(--peck-keyboard, 0px) + env(safe-area-inset-bottom, 0px));
+}
+
+.peck-focus-asked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.peck-focus-source {
+  flex: none;
+}
+
+.peck-focus-title {
+  margin: 0 0 1rem;
+  font-weight: 800;
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.peck-focus-closed {
+  margin: 0 0 1rem;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.peck-focus-quote {
+  margin: 0 0 1.75rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+/* The clock (HA-3147): this sitting in large type, the time on the todo in all under it, and the
+   pause button at the right. It sits on the look's own card colour, so night, day and orange all read. */
+.peck-focus-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--card);
+  border-radius: 1.25rem;
+}
+
+.peck-focus-clock-read {
+  min-width: 0;
+}
+
+.peck-focus-clock-time {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(2.5rem, 14vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  /* The digits keep their width, so the time does not shiver as it runs. */
+  font-variant-numeric: tabular-nums;
+}
+
+.peck-focus-clock-total {
+  margin: 0.375rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.peck-focus-clock-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.5rem;
+  min-height: 3.5rem;
+  padding: 0 1rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 1rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-focus-clock-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-focus-progress {
+  margin: 0 0 1rem;
+}
+
+.peck-focus-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-focus-note {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.75rem;
+}
+
+.peck-focus-note-when {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.peck-focus-note-text {
+  min-width: 0;
+}
+
+/* A draft takes the whole width, with its time on a line above it. */
+.peck-focus-note--draft {
+  display: block;
+}
+
+.peck-focus-note--draft .peck-focus-note-when {
+  flex-direction: row;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.peck-focus-log {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.peck-focus-log-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  max-height: 6rem;
+  padding: 0.625rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font: inherit;
+  resize: none;
+}
+
+/* The browser fades a placeholder to a grey that fails on orange: it is the muted token, whole. */
+.peck-focus-log-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.peck-focus-log-input:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* The box offering to ask the agent, between the note and the row of ways out: a dashed
+   border, on the card colour like the clock, so it stands apart without a fill of its own. */
+.peck-focus-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 2px dashed var(--strong-rule);
+  border-radius: 1.25rem;
+}
+
+.peck-focus-agent-mark {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.peck-focus-agent-heading {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1.0625rem;
+}
+
+.peck-focus-agent-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.peck-focus-agent-why {
+  margin: 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-focus-agent-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 0;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.peck-focus-agent-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-focus-log-button,
+.peck-focus-way,
+.peck-focus-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.peck-focus-log-button:disabled,
+.peck-focus-way:disabled {
+  /* Off is a dashed border, not a fade, so the text keeps its contrast in every look. */
+  border-style: dashed;
+  cursor: default;
+}
+
+.peck-focus-log-button:focus-visible,
+.peck-focus-way:focus-visible,
+.peck-focus-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-focus-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.peck-focus-why {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-focus-nothing {
+  margin: 0 0 1.25rem;
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+/* The bar's right-hand cell: which one this is, then the menu. The bar's outer columns are equal,
+   so the word stays centred whether or not there is a count. */
+.peck-focus-end {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+}
+
+.peck-focus-count {
+  margin: 0;
+  padding-right: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+/* The foot, fixed above the keyboard like the capture bar: a line naming the next
+   todo, then Done, wide and in the accent, with Not now beside it. */
+.peck-focus-foot {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--peck-keyboard, 0px);
+  z-index: 11;
+  padding: 0.625rem 1rem calc(0.625rem + env(safe-area-inset-bottom, 0px));
+  background: var(--card);
+  border-top: 2px solid var(--ink);
+}
+
+.peck-focus-next {
+  max-width: 40rem;
+  margin: 0 auto 0.5rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peck-focus-foot-row {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.peck-focus-done,
+.peck-focus-notnow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  border-radius: 0.875rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.0625rem;
+  cursor: pointer;
+}
+
+.peck-focus-done {
+  flex: 1 1 auto;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 2px solid var(--primary);
+}
+
+.peck-focus-notnow {
+  flex: none;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--strong-rule);
+}
+
+.peck-focus-done:focus-visible,
+.peck-focus-notnow:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The offer of Undo sits above the foot: its 2px border, 2 x 10px padding, the
+   next line (21px and an 8px gap) and a button 44px tall, about 6.1rem. */
+.peck-undo-region--foot {
+  bottom: calc(var(--peck-keyboard, 0px) + 6.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* What the list says on arriving from Focus, at the top of the page. */
+.peck-list-focus-line {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The split sheet: two single-line titles, each as wide as the sheet and no wider, so a long
+   title wraps in the error line and never pushes the sheet past a 390px screen. */
+.peck-split {
+  min-width: 0;
+}
+
+.peck-split .peck-field {
+  min-width: 0;
+}
+
+.peck-split .peck-input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Hatch it: a form in a sheet. The project and type choices are native selects, as tall as an input,
+   and the description is a box that grows by hand and never past the sheet. */
+.peck-hatchit {
+  min-width: 0;
+}
+
+.peck-hatchit .peck-field {
+  min-width: 0;
+}
+
+.peck-hatchit .peck-input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.peck-hatchit-description {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+/* "Hatch another", under the tickets a todo already has. */
+.peck-hatchit-another {
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-hatchit-another:disabled {
+  color: var(--muted);
+  border-color: var(--strong-rule);
+  cursor: default;
+}
+
+.peck-hatchit-another:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-todo-field p.peck-hatchit-another-why {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The range a long stretch is trimmed with: a thumb-tall track, the chosen
+   time and what it counts under it, then the button that answers. */
+.peck-owed-range {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.peck-owed-slider {
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.peck-owed-chosen {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* A todo in the inbox because its ticket landed or was shelved (HA-3069): a
+   pill of words, the word first. The shelved one differs by its word and by a
+   dashed border, never by colour alone. */
+.peck-landed-mark {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0 0 0.5rem;
+  padding: 0.125rem 0.625rem;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.peck-landed-mark--shelved {
+  border-style: dashed;
+  border-color: var(--strong-rule);
+}
+
+.peck-landed-word {
+  margin-right: 0.0625rem;
+  font-weight: 800;
+}
+
+.peck-inbox-banner-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-inbox-banner-landed {
+  margin: 0.125rem 0 0;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+
+.peck-ticket-card-tell {
+  margin: 0.25rem 0 0;
+  font-weight: 700;
+}
+
+/* A todo the reader's own agent has: the title and its age in a link, and "Take it back" beside it, outside the link as the egg is. At the narrowest phone the button wraps under the title. */
+.peck-row--agent {
+  align-items: flex-start;
+}
+
+.peck-row-take-back {
+  flex: none;
+  align-self: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.peck-row-take-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Said once, above the rows of the agent's fold. */
+.peck-fold-note {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The todo's own page: "Take it back" beside the Who does it button, while the agent has the todo. */
+.peck-who-take-back {
+  min-height: 2.75rem;
+  margin: 0.25rem 0 0.25rem 0.5rem;
+  padding: 0.5rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.peck-who-take-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* The report (HA-3091): the period in the masthead, five tiles, then the cards.
+   One column on a phone; from 64rem the table stands wide with who asked and
+   where it came from beside it. Every choice and button is a thumb tall. */
+.peck-list-report {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-block: -0.375rem -0.625rem;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 0.9375rem;
+}
+
+.peck-list-report:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.peck-report-masthead {
+  display: block;
+}
+
+.peck-report-masthead-inner {
+  max-width: 70rem;
+  margin: 0 auto;
+}
+
+.peck-report-masthead-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: -0.5rem;
+}
+
+.peck-masthead.peck-report-masthead h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: clamp(2rem, 7vw, 3.5rem);
+}
+
+.peck-report-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.peck-report-switch .peck-report-choice {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-report-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.25rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+}
+
+.peck-report-choice,
+.peck-report-show,
+.peck-report-more {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.625rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+/* Filled and underlined, so the chosen one is not told by colour alone. */
+.peck-report-choice[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--masthead);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.peck-report-choice:focus-visible,
+.peck-report-show:focus-visible,
+.peck-report-more:focus-visible,
+.peck-report-pick input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-report-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.peck-report-pick label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-weight: 800;
+  font-size: 0.875rem;
+}
+
+.peck-report-pick input {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.625rem;
+  font: inherit;
+  font-weight: 400;
+}
+
+.peck-report-show,
+.peck-report-more {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.peck-report-refusal {
+  flex-basis: 100%;
+  margin: 0;
+  font-weight: 800;
+}
+
+.peck-report-page {
+  max-width: 72rem;
+}
+
+.peck-report-waiting,
+.peck-report-empty {
+  margin: 0 0 1rem;
+  font-weight: 800;
+}
+
+.peck-report-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-report-card {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--strong-rule);
+  border-radius: 1rem;
+}
+
+.peck-report-tile-title {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Each person's share of the time on a line of its own. */
+.peck-report-tile .peck-report-note {
+  white-space: pre-line;
+}
+
+.peck-report-tile-value {
+  margin: 0.25rem 0;
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.peck-report-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-report-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.peck-report-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.peck-report-heading {
+  margin: 0 0 0.75rem;
+  font-weight: 800;
+  font-size: 1.0625rem;
+}
+
+.peck-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.peck-report-table th,
+.peck-report-table td {
+  padding: 0.375rem 0.25rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+}
+
+.peck-report-table th:first-child {
+  text-align: left;
+}
+
+.peck-report-table tbody th {
+  font-weight: 400;
+}
+
+.peck-report-table thead th {
+  color: var(--muted);
+}
+
+.peck-report-table tfoot th,
+.peck-report-table tfoot td {
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+  font-weight: 800;
+}
+
+/* The switch between the chart and the table, above whichever is shown. */
+.peck-report-view {
+  margin-bottom: 0.75rem;
+}
+
+/* The chart of in and out: a fixed axis beside a plot that scrolls inside its own card, never the page. */
+.peck-chart {
+  min-width: 0;
+}
+
+.peck-chart-frame {
+  display: flex;
+  min-width: 0;
+}
+
+.peck-chart-axis {
+  flex: none;
+}
+
+.peck-chart-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.peck-chart-plot {
+  display: block;
+  overflow: visible;
+}
+
+.peck-chart-tick,
+.peck-chart-label {
+  fill: var(--muted);
+  font-family: var(--heading);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.peck-chart-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.peck-chart-baseline {
+  stroke: var(--strong-rule);
+  stroke-width: 2;
+}
+
+.peck-chart-bar--came-in {
+  fill: var(--came-in);
+}
+
+.peck-chart-bar--went-out {
+  fill: var(--went-out);
+}
+
+/* The figure above a bar is ink, never the bar's colour: the number says what the colour cannot. */
+.peck-chart-number {
+  fill: var(--ink);
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.peck-chart-pair {
+  cursor: default;
+  outline: none;
+}
+
+.peck-chart-slot {
+  fill: transparent;
+  stroke: none;
+}
+
+.peck-chart-pair[data-active] .peck-chart-slot {
+  fill: var(--rule);
+  opacity: 0.5;
+}
+
+.peck-chart-pair:focus-visible .peck-chart-slot {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.peck-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.peck-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.peck-chart-key {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.125rem;
+}
+
+.peck-chart-key--came-in {
+  background: var(--came-in);
+}
+
+.peck-chart-key--went-out {
+  background: var(--went-out);
+}
+
+.peck-chart-sentence {
+  margin-top: 0.5rem;
+}
+
+.peck-report-bars,
+.peck-report-figures,
+.peck-report-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-report-bar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  font-size: 0.875rem;
+}
+
+.peck-report-bar-label {
+  font-weight: 800;
+}
+
+.peck-report-bar {
+  height: 0.75rem;
+}
+
+.peck-report-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.peck-report-bar-words {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.peck-report-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.peck-report-figures li {
+  display: flex;
+  flex-direction: column;
+}
+
+.peck-report-figure {
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.peck-report-figure-words {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-report-figures + .peck-report-rows,
+.peck-report-figures ~ .peck-report-note {
+  margin-top: 0.75rem;
+}
+
+.peck-report-rows li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.peck-report-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  text-decoration: none;
+}
+
+.peck-report-row-title {
+  flex: 1 1 10rem;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.peck-report-row-meta {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.peck-report-more {
+  margin-top: 0.75rem;
+}
+
+/* The client's version: the panel first in the page, so a phone reads it above the report. */
+.peck-client-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.peck-client-report {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.peck-client-sentences p {
+  margin: 0 0 0.5rem;
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.peck-client-section {
+  min-width: 0;
+}
+
+.peck-client-group + .peck-client-group {
+  margin-top: 1rem;
+}
+
+.peck-client-group-heading {
+  margin: 0 0 0.25rem;
+  font-family: var(--heading);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.peck-client-title {
+  overflow-wrap: anywhere;
+}
+
+.peck-client-line {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+
+.peck-client-panel {
+  min-width: 0;
+  padding: 1rem;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+}
+
+.peck-client-panel-note {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.peck-client-hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-client-hours input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--ink);
+}
+
+.peck-client-hours input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-client-hours-value {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* "Copy as text": as wide as the panel and never shorter than a thumb. */
+.peck-copy {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+}
+
+.peck-copy:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* "Copied" has its room kept, so the panel does not jump when it comes and goes. */
+.peck-copy-status {
+  min-height: 1.5rem;
+  margin: 0.5rem 0 0;
+  font-weight: 800;
+}
+
+/* Where the browser refused the clipboard: the text, to copy by hand. Tokens only, so dark follows the device. */
+.peck-copy-box {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 10rem;
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.5rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.peck-copy-box:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (min-width: 64rem) {
+  .peck-client-layout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .peck-client-panel {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 1rem;
+  }
+
+  .peck-client-report {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* The print view of the client's version: /peck/print/client-report. */
+.peck-client-print-sheet {
+  display: block;
+}
+
+.peck-client-print-masthead {
+  margin-bottom: 1rem;
+}
+
+.peck-client-print-list-name {
+  margin: 0 0 0.25rem;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.peck-client-print-masthead h1 {
+  margin: 0;
+}
+
+@media (min-width: 64rem) {
+  /* The headline at the left and the period at the right, on one foot. */
+  .peck-report-masthead-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: 1.5rem;
+  }
+
+  .peck-report-masthead-top {
+    grid-column: 1 / -1;
+  }
+
+  .peck-report-controls {
+    margin-bottom: 0.75rem;
+    align-items: flex-end;
+  }
+
+  .peck-report-tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .peck-report-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .peck-report-days {
+    grid-column: span 4;
+  }
+
+  .peck-report-side {
+    grid-column: span 2;
+  }
+
+  .peck-report-engineering,
+  .peck-report-oldest {
+    grid-column: span 3;
+    align-self: stretch;
+  }
+
+  .peck-report-times {
+    grid-column: 1 / -1;
+  }
+}

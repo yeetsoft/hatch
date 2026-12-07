@@ -43,7 +43,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/projects` | key | Every project, with issue count, `lastIssueNumber` (the highest number handed out, 0 for none), repositories, logo timestamp, members, `canApprove`/`canAdminister` for the caller, `trainDriver` (the merge train's last driver act, or null) |
+| GET | `/projects` | key | Every project but a list, with `kind` (so always `board`), issue count, `lastIssueNumber` (the highest number handed out, 0 for none), repositories, logo timestamp, members, `canApprove`/`canAdminister` for the caller, `trainDriver` (the merge train's last driver act, or null) |
 | POST | `/projects` | key | Creates one; the creating person (if any) becomes owner |
 | PATCH | `/projects/{id}` | key | Renames and/or rekeys; both optional, null leaves each alone |
 | DELETE | `/projects/{id}` | key | Deletes an empty project |
@@ -198,6 +198,612 @@ it. A key reads through its owner, and a key with no owner is unbounded.
 A runner's `Under` is checked the same way: it must name an issue the caller
 can see, so a hidden issue and a missing one both answer `404`.
 `ScopeRouteMatrixTests` asks every Hatch route this, as a person and as a key.
+
+## Lists
+
+While [Peck](peck#turn-it-off-and-on) is off, these routes refuse with a `403`
+that says an admin can turn Peck on in Settings. See [which routes refuse](#peck).
+
+A list is a project of kind `list`, made by a person who becomes its owner. Only
+its members see it, and an owner shares it. The table below has fifteen routes that ask for
+lists. Twelve let the caller through to the lists they are a member of and to
+no others. Scope does not reach a list: a person scoped to `none` still sees
+their own, and a person scoped to `all` sees nobody else's. To a person who is
+not a member, an admin included, and to every key, a list does not exist: each
+`/lists/{key}` route answers `404`, the same as for a key no list has, and
+`GET /lists` answers `[]`. The other three are an admin's alone: `GET /lists/all`
+says only that a list exists, never what is in it, and the hand-over and the
+delete under `/lists/all/{key}` clean up a list nobody is looking after without
+reading it. Everything else hides a list, from its owner too:
+`/projects`, `/board`, `/search` and `/plan` name none, and the routes under
+`/projects/{id}` answer `404` for a list's id.
+See [Lists and todos](lists-and-todos).
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/lists` | key | The lists the caller is a member of, A to Z by key: `[{ key, name, createdAt, members, myRole }]`, `members` being `[{ personId, name, role, agent, agentId }]`. A key, and a person with no list, get `[]` |
+| GET | `/lists/all` | **admin** | Every list on the installation, A to Z by key: `[{ key, name, createdAt, members, hasLiveOwner }]`, `members` being `[{ personId, name, role, agent, agentId }]`, where an admin who is in a list sees their own agent's `agentId` and every other row says `null`. Nothing from inside a list: no todo, title or count. `hasLiveOwner` is `false` when no owner's person is left, and a member whose person is gone is left out. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key. With the wall off the local person gets the same answer an admin does. It reads nothing but that a list exists: `/lists/{key}` still answers `404` to an admin who is not a member |
+| POST | `/lists` | **person** | `{ key, name }` makes a list and makes the caller its owner; `201` with the list. The key and the name follow a project's rules, with the same sentences saying "list": `400` for a bad key, a missing name or one over 120 characters, or for the key `ALL`, which is kept for `/lists/all`; `409` where a list or a board project holds the key. A key, and a program with no key, are refused with `403`; with the wall off the local person makes one |
+| GET | `/lists/{key}` | key | One list; `404` for a key no list has and for a list the caller is not a member of |
+| GET | `/lists/{key}/full` | key | [Everything the list holds](#a-whole-list) in one call, with a mark a later call can send back for a short `304`; the mark moves when the caller's view of a member's agent does - a key let in, replaced or taken out. `404` as for the GET above |
+| GET | `/lists/{key}/heard` | key | [The names the list has heard](#the-names-a-list-has-heard) from, `[{ name, personId, lastHeardAt, count }]`. `404` as for the GET above |
+| GET | `/lists/{key}/report` | key | [What came in and what went out](#a-lists-report) over a period: `from` and `to`, with `offsetMinutes`. Writes nothing. `400` with a sentence for a bad argument; `404` as for the GET above, before any argument is read |
+| GET | `/lists/{key}/report.pdf` | key | The client's version of that report as a Letter-size PDF, as an attachment named for the list and the last day of the period; takes `from`, `to` and `offsetMinutes` as the GET above, and `includeHours` (`false` where left out) and `period` (`week`, `month` or `range`, `range` where left out or where the days do not fit it); a `400` with a sentence for an argument it refuses, and a `503` with a sentence where it cannot print; both bodies are plain text. `404` as for the GET above |
+| PATCH | `/lists/{key}` | key | Renames and/or rekeys, an owner's alone; both optional, null leaves each alone, and the key and name follow the same rules as a create, `ALL` included. `404` before anything else for a list the caller cannot see, `403` for a member who is not an owner |
+| DELETE | `/lists/{key}` | key | Deletes an empty list, an owner's alone; `409` while the list holds an issue, as a board project does. `404` and `403` as for the PATCH |
+| PUT | `/lists/{key}/members/{personId}` | key | `{ role }` adds a person to a list or changes their role, an owner's alone; answers with the list's members, `[{ personId, name, role, agent, agentId }]`, where `agent` is the name of the key the member let in that still reaches the list, or `null`, and `agentId` is the id of that key - the id `POST /todos/{key}/handoff` names - on the caller's own row alone: `null` on every other row, and where there is no agent. A list role is `owner` or `member`: `400` for `approver` or anything else. `400` for a person who does not exist. `409` where it would leave the list with no owner. A PUT that changes nothing writes nothing. `404` before anything else for a list the caller cannot see, and for every key; `403` with a sentence for a member who is not an owner |
+| DELETE | `/lists/{key}/members/{personId}` | key | Takes a person off a list, an owner's alone; answers with the list's members. `404` for a person with no row. `409` for the last owner. An owner may take themselves off while another owner remains. The person's agent row goes with them, and the open todos their agent held are unassigned with their own, each with an `assignee_changed` event. `404` and `403` as for the PUT |
+| PUT | `/lists/{key}/agent` | key | `{ apiKeyId }` lets one of the caller's own keys into the list as their [agent](lists-and-todos#letting-a-key-in); a second key replaces the first, and the open todos the first held go back to the caller, each with an `assignee_changed` event. Any member may, an owner or not, and only a person, for themselves; answers with the list's members as the members PUT does. `400` with a sentence for a missing or unknown `apiKeyId`, and for a key that is revoked, somebody else's or has no owner. `404` before anything else for a list the caller cannot see, and for every key, a key that was let in included |
+| DELETE | `/lists/{key}/agent` | key | Takes the caller's agent out of the list and gives the open todos it held back to the caller; answers with the list's members. Changes nothing when there is no agent. `404` as for the PUT |
+| PUT | `/lists/all/{key}/owner` | **admin** | `{ key, personId }` hands a list that has no live owner to one of its live members, who becomes its owner, whatever role they held; `200` with the list as `/lists/all` reads it. `400` where the body key is missing or is not the path's key, or `personId` is missing. `404` for a key no list has and for a board's key. `409` with a sentence while an owner is live, and for a person who is not a live member. A person's `403 not_admin`, a key's `403 key_not_accepted`; with the wall off the local person may. Never answers a todo |
+| DELETE | `/lists/all/{key}` | **admin** | `{ key }` deletes a list that has no live member, with its todos, their comments and events, its attachments and its member rows: the audit trail of every todo goes with it. `204`. `400` and `404` as for the hand-over; `409` with a sentence while any member is live, pointing at the hand-over when there is no owner, and while a playbook names the list. `403` as for the hand-over. Never answers a todo |
+
+### A whole list
+
+A phone keeping several lists asks for one in a single call rather than the comments and events of
+every todo one at a time. `GET /lists/{key}/full` answers, for a member of the list:
+
+```json
+{ "key": "TODO", "name": "Chores", "members": [ { "personId", "name", "role", "agent", "agentId" } ], "todayAfterKey": "TODO-3",
+  "open": [ TodoFullDto, ... ], "closed": [ TodoFullDto, ... ], "askedByNames": [ "Mary", "Theo" ],
+  "mark": "…", "asOf": "2026-12-05T12:00:00+00:00" }
+```
+
+`open` is every open todo, inbox and placed alike, one flat list in rank order - unlike
+`GET /lists/{key}/todos`, which splits the inbox from the rest. `closed` is every todo closed in
+the last 28 days, done or dropped, newest first. Each is a `TodoFullDto`: `key`, `title`, `state`,
+`inInbox`, `askedBy`, `source`, `needsTicket`, `leftOutOfReport`, `description` (the todo's notes, `""` where it has none; a
+copy kept before it was sent has none, which reads as not known, not as empty; the specification is not in the list), `dueAt`, `assignee`, `createdAt`, `closedAt` (null for a dropped
+todo), `tickets` (the board tickets it names, below), `comments`
+(as `GET /issues/{key}/comments` answers them) and `events` (as `GET /issues/{key}/events` answers
+them), then `countedSeconds` (every counted second kept on the todo, 0 for none) and `countedByPerson` (each person's share: see
+[Time on a todo](#time-on-a-todo)). `askedByNames` is every name that has ever asked for a todo in the list, not only the window.
+
+`tickets` is a list, empty where the todo names none. Each entry is `{ key, title, column, landed, waits, linked, place, places }`.
+A todo names a ticket it was filed from (its own `filedFromKey`), a ticket filed from it, or a ticket it
+waits on; one ticket is named once, and `waits` is true where the todo waits on it. `linked` is true where the todo was filed from the ticket or the ticket was filed from the todo, and false where the wait is the only link, so a reader can keep a linked ticket after the wait ends. A ticket that is both waited on and filed from reads both true. `landed` is true where
+the ticket stands in a terminal or a deferred column. The server fixes the order: not landed before landed,
+then a wait before a plain link, then the oldest ticket first. A ticket of a board the caller's scope does
+not hold is left out where it is only a link, as the board leaves it out. Where the todo waits on it, the
+entry is `{ key: "", title: "", column: "", landed, waits: true }`: the todo still shows that it waits, and
+whether that has landed, and nothing more.
+
+`places` is how many columns the board draws, that is every column that is not deferred, and `place` is the
+1-based position of the ticket's column among them, so a phone can draw how far the ticket has come. A
+terminal column reports `place == places`. A deferred column reports `place: 0` with `places` still set,
+which reads as shelved. A ticket the caller cannot see reports `0` and `0`.
+
+`mark` is also sent as the response's `ETag`. A later call that sends it back as `If-None-Match`
+and finds the answer unchanged gets `304` with no body, the pattern `GET /people/{id}/photo` uses
+for its own "nothing changed". The mark moves whenever the answer would: a todo, a comment, a
+member, the caller's own today line, a stretch of time kept (it touches no todo's own time either), the order the open todos stand in (a re-rank touches no
+todo's own time), a wait added or removed, a named ticket's column or deletion, a ticket filed from a
+todo, a column added, removed, reordered or flagged deferred (it moves a ticket's `place` and `places`), or a closed todo passing out of the 28 days. `asOf` is when the server made the read. `404` as for
+`GET /lists/{key}`, and the read
+costs the same fixed number of queries for two hundred todos as for two.
+
+### The names a list has heard
+
+`GET /lists/{key}/heard` answers, for a member of the list, `[{ name, personId, lastHeardAt, count }]`:
+one entry for every distinct name a todo of the list was asked for by, open, done or dropped, however
+old. Names are compared as stored, trimmed, so `mary` and `Mary` are two entries; a blank name is left
+out. `lastHeardAt` is the newest `createdAt` of a todo that name asked for and `count` is how many it
+asked for. The entries run most recent first, ties A to Z. `personId` is the login behind the name: that
+of the newest todo the name asked for whose person still exists, else `null`.
+
+After them come the list's members who have asked for nothing, A to Z, as `{ name, personId,
+lastHeardAt: null, count: 0 }`. A member whose name (ignoring case) or login an entry above already holds
+is not listed twice. A list with no todos answers its members alone. `404` as for `GET /lists/{key}`:
+an admin who is not a member and every key read it too.
+
+### A list's report
+
+`GET /lists/{key}/report?from=…&to=…&offsetMinutes=…&written=…` answers, for a member of the list, what came
+in and what went out over a period, how much time its todos had, and which tickets they sent to engineering. [What it counts](lists-and-todos#the-report) is on the lists page.
+
+| Parameter | What it is |
+|---|---|
+| `from` | Required. The first instant of the period: `2026-11-23T00:00:00Z`, with an offset, or a bare date, which is that day's midnight UTC. A time without an offset is UTC, and fractions of a second are cut |
+| `to` | Required. The first instant past the period, written the same way. For whole days, send the midnight after the last one |
+| `offsetMinutes` | The reader's minutes east of UTC, `-1440` to `1440`, `0` where left out. It decides which day each thing happened on. One offset covers the whole period |
+| `written` | Who the read is written for: `person`, the default, or `client`, in any case. The client's read leaves out every todo marked [left out of the report](lists-and-todos#the-report). Any other value is a `400` |
+
+```json
+{ "from": "2026-11-23T00:00:00+00:00", "to": "2026-11-30T00:00:00+00:00", "offsetMinutes": 0,
+  "readAt": "2026-12-05T12:00:00+00:00",
+  "totals": { "cameIn": 4, "done": 2, "dropped": 1, "openAtStart": 3, "openAtEnd": 4, "medianSecondsToDone": 86400 },
+  "days": [ { "day": "2026-11-23", "cameIn": 1, "done": 0, "dropped": 0 } ],
+  "askedBy": [ { "name": "Theo", "personId": null, "cameIn": 2, "done": 1, "dropped": 0 } ],
+  "sources": { "meeting": 1, "slack": 2, "email": 0, "other": 0, "none": 1 },
+  "wentOut": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "state": "done", "at": "2026-11-24T09:00:00+00:00" } ],
+  "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00", "timesAsked": 3 } ],
+  "time": { "countedSeconds": 5400,
+    "people": [ { "personId": "00000000-0000-0000-0000-000000000001", "name": "Ruth", "countedSeconds": 5400 } ],
+    "todos": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "countedSeconds": 5400 } ] },
+  "sent": [ { "key": "AER-12", "title": "Mend the latch", "type": "task", "todoKeys": [ "TODO-1" ], "landed": false } ],
+  "shipped": [ { "key": "", "title": "", "type": "", "todoKeys": [ "TODO-2", "TODO-4" ] } ],
+  "shelved": 0,
+  "cameBack": 1,
+  "askedAgain": 1,
+  "repeatAsks": 2,
+  "leftOut": { "todos": 2, "countedSeconds": 1800 } }
+```
+
+| Field | What it holds |
+|---|---|
+| `from`, `to`, `offsetMinutes` | The period and offset as they were read, the instants in UTC |
+| `readAt` | The server's clock when it read. Nothing after it is counted |
+| `totals.cameIn`, `totals.done`, `totals.dropped` | Todos that came in, and todos that went out as each |
+| `totals.openAtStart`, `totals.openAtEnd` | Todos made and not closed when the period began, and when it ended |
+| `totals.medianSecondsToDone` | The median time from made to done, over the todos done in the period, in whole seconds; for an even count, the mean of the middle two. `null` where none was done |
+| `days` | `{ day, cameIn, done, dropped }` for every day of the reader's that the period touches, oldest first, with zeros on empty and future days. Empty where `from` equals `to` |
+| `askedBy` | `{ name, personId, cameIn, done, dropped }`, one row for each name with something counted, ignoring case and spaces at the ends. The spelling is the newest todo's. `personId` is the login of the newest todo of that name whose person still exists, else `null`. Todos with nobody named share the row whose `name` is `null`. Most came in first, then by name, the nameless row last among equals |
+| `sources` | `{ meeting, slack, email, other, none }`: where the todos that came in were asked from |
+| `wentOut` | `{ key, title, askedBy, state, at }` for every todo that went out, oldest first. `state` is `done` or `dropped` |
+| `oldestOpen` | `{ key, title, askedBy, madeAt, timesAsked }` for the five todos still open at the end that were made longest ago. `timesAsked` is one, plus every repeat ask up to the period's end, earlier periods included |
+| `time.countedSeconds` | Everybody's [time](lists-and-todos#the-report) on the list's todos inside the period, in whole seconds that counted. Two people's time on one todo both count. `0` where nobody kept any |
+| `time.people` | `{ personId, name, countedSeconds }`, one row for each person who kept time in the period, most time first, then by name. A person who has left the list keeps their name; `name` is `null` once the person is gone |
+| `time.todos` | `{ key, title, askedBy, countedSeconds }`, one row for each todo that had time in the period, most time first, then by number |
+| `sent` | `{ key, title, type, todoKeys, landed }` for each ticket [first sent](lists-and-todos#the-report) in the period, once, earliest first and then by key. `landed` is whether it had shipped by the period's end |
+| `shipped` | `{ key, title, type, todoKeys }` for each of the list's tickets that entered a done column in the period and still stands in one, earliest first and then by key |
+| `shelved` | How many of the list's tickets moved to a deferred column in the period and still stand in one |
+| `cameBack` | How many todos were sent back to the inbox in the period because a ticket landed or was shelved. A todo sent back twice counts once |
+| `askedAgain` | How many todos were [asked for again](lists-and-todos#the-report) in the period, open, done or dropped. A todo asked for again twice counts once |
+| `repeatAsks` | How many repeat asks the period had in all |
+| `leftOut` | `{ todos, countedSeconds }`: what the todos marked left out of the report did in the period. `todos` is how many came in, went out or had time in it, each once; one that did none of those is not counted. `countedSeconds` is the time they had inside the period. It is the same whichever way the read is written, so with `written=client` it says how much that read left out; every other field then holds none of it |
+
+`askedBy` on a todo is `{ name, personId }` or `null`, with `personId` null once that person is gone.
+
+`todoKeys` on a ticket is the list's todos linked to it, by number. A ticket of a board the reader may not
+see is still counted: its `key`, `title` and `type` are `""`, its `todoKeys` are not, and it comes after
+every named ticket, by its first todo.
+
+Each of these is a `400` with a sentence: `from` or `to` left out; a bound that is no instant; a
+`from` after `to` (`a range ends before it begins`); an offset outside a day; a period longer than
+366 days; and a `written` that is neither `person` nor `client` (`written is person or client - not "team"`). `404` as for `GET /lists/{key}`, an admin who is not a member and every key included, and it
+is answered before the arguments are read. The read costs the same number of queries however many todos
+the list holds, and writes nothing.
+
+`/lists/{key}/report.pdf` is the client's version of that report, printed: a Letter-size PDF of what
+"Send it" shows, which Peck's own Download PDF fetches. It takes the same `from`, `to` and `offsetMinutes`,
+with the same 400s in the same words, and two of its own: `includeHours`, true or false, `false` where
+left out, which is whether the counted seconds the report held are in the file at all; and `period`,
+`week`, `month` or `range` in any case, which is the page's own idea of what kind of period is on screen,
+so the file's words agree with it - read as `range` where it is left out, or where the days do not fit
+the kind named (a week is a Monday and the six after it; a month is the whole of it). The file is always
+the client's version: there is no `written` here, and nothing a todo's own "Client's report" flag left
+out of the read reaches the page that prints it, because the route never asks for it. `404` as for
+`GET /lists/{key}`, before any argument is read.
+
+## Todos
+
+While [Peck](peck#turn-it-off-and-on) is off, these routes refuse with a `403`
+that says an admin can turn Peck on in Settings. The issue routes a todo
+answers, further down, stay open. See [which routes refuse](#peck).
+
+A todo is an issue of type `todo` that lives on a list. These three routes are the only ones that make,
+list or close them, and all take lists: they let the caller through to the lists they are a member of and
+to no others. To a person who is not a member, an admin included, a todo does not
+exist. To a key it does not exist either, with one exception: a key that a member let into a list
+reads and comments on the todos **assigned to it**, through `GET /todos/mine` and the issue routes
+named under [a key's todos](#a-keys-todos), and no other todo in the list. For a todo it holds, every other route below
+answers a key `403` with a sentence saying the act is a person's ([what a key may not do](#what-a-key-may-not-do-to-a-todo)),
+and for any other todo, as for a key nobody minted, `404`. A list the
+caller is not a member of answers `404` for `/lists/{key}/todos`.
+See [Lists and todos](lists-and-todos#todos).
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/todos/mine` | key | `{ todos, reachesAnyList }`: the caller's open todos, the longest held first, each as `{ key, title, listKey, listName, askedBy, source, dueAt, given, description }`. For a person, those assigned to them in every list they are in, and `reachesAnyList` is always true. For a key, those assigned to it in the lists it reaches (see [Letting a key in](lists-and-todos#letting-a-key-in)), and nothing else in them; `reachesAnyList` is false only where `todos` is empty because the key is let into no list at all - a key let into a list with nothing open in it still reads true. Open is any column that is neither done nor deferred. Held is counted from the todo's latest `assignee_changed` event, and from when it was made where it has none. An empty answer is `{ todos: [], reachesAnyList }`. It is Peck's: it refuses with the same `403` as the lists when Peck is off. `askedBy`, `source`, `given` and `description` are the card's own, `description` the todo's notes, an empty string where it has none |
+| POST | `/lists/{key}/todos` | key | `{ title, description?, dueAt?, assignee?, askedBy?, source?, filedFromKey?, needsTicket?, splitFromKey? }` adds a todo and answers `201` with the `IssueDto`. `title` is required and at most 240 characters, `description` at most an issue's own limit, `dueAt` a date or a date and time as an issue's is, and `assignee` is `{ kind: "person", id }` of a member of the list. `askedBy` and `source` are [who asked and where from](#who-asked-and-where-from), and one given here writes no change event. `filedFromKey` is "Pull in": it names a board issue the caller can see, and the todo is made filed from it, never a todo or another list's. Given it with no `assignee`, and the caller is a person, the todo is theirs - a key, or a wall-off local caller, leaves it unassigned, since `GET /me` carries no person for the dialog to send. Nothing is written on the issue: no event, and its updated time does not move. `needsTicket` is a [yes-or-no flag](#needs-a-ticket), false where it is left out, and the add writes no event for it either. `splitFromKey` is [splitting a todo](#splitting-a-todo): it takes the first's asker, source, due date and holder, so none of `description`, `dueAt`, `assignee`, `askedBy`, `source`, `needsTicket` or `filedFromKey` may be sent beside it. It takes the list's next number, so its key is the list's key and a number (`TODO-3`), writes a `created` event (and an `assignee_changed` one where it was given to somebody), and stands at the bottom of the leftmost column that is neither done nor deferred, in the list's inbox (no `inbox_changed` event) - or, for a split, right after the first, placed or in the inbox as the first is. `400` for a missing or long title, a bad date, a person who does not exist or is not on the list, a key's id, a bad `askedBy` or `source`, a `filedFromKey` that names a todo, a list's issue or nothing the caller can see ("there is no {key}"), a `splitFromKey` sent beside any of the fields it takes from the first, and one naming another list's todo, a board issue or nothing ("{key} is not a todo in {list}"). `403` for a `splitFromKey` sent by a key. `409` for a `splitFromKey` naming a closed todo. Any member may add one, an owner or not. `404` for a list the caller cannot see, and for every key |
+| GET | `/lists/{key}/todos` | key | `{ inbox, ranked, todayAfterKey }`, each a list of cards (`IssueCardDto`, as `GET /issues` answers), each with its `state` and `inboxAt`, and each in `ranked` with `today`: true where it is at or above the caller's [today line](lists-and-todos#the-today-line), false for every todo in the inbox and every todo below the line. `todayAfterKey` is the key of the todo the caller's line sits under, null where it is at the top. `?state=open` (the default) answers the open todos still in the inbox as `inbox`, newest first, and the rest as `ranked` in rank order, all of them unless `limit` is sent (`limit` and `offset` page `ranked` alone). For a closed state `inbox` is empty and `ranked` holds the page. `?state=done` and `?state=dropped` answer the closed ones, newest first: a done todo by its closed time, a dropped one (no closed time) by its latest `status_changed` event, or its updated time where it has none. `limit` is 50 unless sent and at most 200 for a closed state, and `offset` skips that many. `400` for another `state`, a `limit` under 1 or an `offset` under 0. `404` as for the POST |
+| PUT | `/lists/{key}/today` | key | `{ afterKey? }` puts the caller's own [today line](lists-and-todos#the-today-line) just under that todo, and answers `200` with `{ todayAfterKey }`. An empty or missing `afterKey` puts it at the top, which means nothing is today. `400` with a sentence for a key that is not an open, placed todo of the list (one in the inbox, a closed one, another list's, or none), and nothing is written. It writes no event and leaves every todo's `updatedAt` alone. Any member may, for their own line only. `404` for a list the caller cannot see, and for every key |
+| PUT | `/todos/{key}/place` | key | `{ afterKey?, beforeKey? }` places an open todo in its list's rank between the two named todos, or at the top, the bottom or after or before one alone, and answers `200` with the `IssueDto`. A todo in the inbox leaves it (`inboxAt` cleared, one `inbox_changed` event); one already placed is only re-ranked, and nothing is logged. `400` with a sentence for a neighbour that is not a todo of the same list, is closed, is still in the inbox or is the todo itself, and nothing is written. `409` for a closed todo. Any member may. `404` for a todo the caller is not a member of, a board issue's key and every key that does not hold the todo. A key that holds it is answered `403` with a sentence, and nothing is written ([a key's todos](#a-keys-todos)) |
+| PUT | `/todos/{key}/inbox` | key | Sends an open todo back to its list's inbox, keeping its rank, and answers `200` with the `IssueDto` (`inboxAt` set, one `inbox_changed` event). A todo already in the inbox is answered unchanged and nothing is written. The `inbox_changed` event it writes is `{ from, to }`; a todo that goes back to the inbox because the ticket it waits on landed gets the same event with a `reason` too, `landed` or `shelved` (see [waiting on a ticket](lists-and-todos#waiting-on-a-ticket)), from the move of the ticket and not from this route. `409` for a closed todo. Any member may. `404` as for `PUT /todos/{key}/place` |
+| PUT | `/todos/{key}/state` | key | `{ state, afterKey?, beforeKey? }` sets the todo to `open`, `done` or `dropped` and answers `200` with the `IssueDto`. The server picks the column: open is the leftmost column the board draws that is not terminal, done the leftmost terminal one that is not deferred, dropped the leftmost deferred one that is not terminal. Done sets `closedAt`, dropped leaves it empty, and reopening clears it. A change writes one `status_changed` event, carrying `state` (the state `to` reads as) and `fromState` (likewise for `from`, null where there was none) beside the usual `from`/`to`/`fromId`/`toId`; setting the state the todo already has writes nothing, and the updated time stays. A closed todo goes to the bottom of its column and leaves the inbox; a reopened one to the bottom of the open column and into the inbox, or, where `afterKey` or `beforeKey` names an open, placed todo of the list, between them, placed. A neighbour that no longer qualifies counts as absent. The board's gates never refuse it (a protected column, a full WIP section, a claim), and it announces nothing: no Slack message, no changelog task, no deferral note. `400` for another state or none. `409` with a sentence naming the missing kind where the board has no such column, and nothing changes. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| POST | `/todos/{key}/handoff` | key | `{ to, note? }` hands an open todo to another member, or to the caller's own agent in the list, and answers `200` with the `IssueDto`. `to` is `{ kind: "person", id }` of a member of the list, never the caller, or `{ kind: "key", id }` of the caller's own agent in that list (see `PUT /lists/{key}/agent`) - and never any other key. One save: the assignee becomes `to` (its own `assignee_changed` event, sharing `PUT /issues/{key}/assignee`'s payload shape), `note`, where sent, is added as a plain comment (`commented` event), the todo goes to its list's inbox (`inbox_changed`, `inboxAt` set to now even if it was already there, so it lands newest first) - unless `to` is the agent, which does not look at an inbox, so the todo stays where it was, in the rank or in the inbox - and the todo's `given` records who gave it and, where there was a note, the comment's id. Where the todo is already `to`'s, only the note is written - no `assignee_changed`, no move to the inbox, and `given` is left as it was. `400` with a sentence for a `to` that is not `{ kind, id }`, that names a key that is not the caller's agent in the list ("a todo is given to a person on its list - not to a key", or, for another member's agent, that only its member gives it a todo), a person who does not exist, one not on the list, or the caller; and for a note over a comment's own character limit. `409` for a closed todo. Any member may hand one off. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| PUT | `/todos/{key}/waits/{ticketKey}` | key | Makes the todo wait on a board ticket and answers `200` with the todo's `IssueDto`, whose `dependsOnKeys` names it. The wait is a row of the table a board's dependencies are, the todo the one that waits: no table and no kind of link of its own. One `dependency_added` event on the todo, shaped as a board's (`{ from: null, to: "AER-12" }`); the ticket gets no event and its updated time stays. A todo may wait on several tickets. A wait that is already there writes nothing. `400` with `there is no {ticketKey}` where the key names no board issue the caller can see: a ticket outside their scope, a todo of any list and a key that is no key all read this way. `409` where the ticket stands in a terminal or a deferred column (it has already landed), and where the todo is done or dropped. Every refusal writes nothing. Any member may, an owner or not. `404` for a todo the caller is not a member of, a board issue's key and every key |
+| DELETE | `/todos/{key}/waits/{ticketKey}` | key | Stops the todo waiting on the ticket and answers `200` with the `IssueDto`. One `dependency_removed` event on the todo (`{ from: "AER-12", to: null }`) and none on the ticket. Stopping a wait that is not there writes nothing, whether the ticket is one the todo never waited on or one the caller cannot see. Allowed where the ticket has landed. `409` for a todo that is done or dropped. Any member may. `404` as for `PUT /todos/{key}/waits/{ticketKey}` |
+| POST | `/todos/changes` | key | `{ changes }` applies a [queue of changes](#a-queue-of-changes) in the order sent, each through the route that makes that write on its own and each saved on its own, and answers `200` with `{ results }`: one entry for each change, in the order sent, under the change's id. A change the same sender has sent before under the same id is not written again: it is answered `already_written`, or `clash` again where it held fields back. An `edit` or a `state` that says what a field held (`was`) is checked, and a field that holds something else is held back and answered `clash`: see [Fields that clash](#fields-that-clash). `401` for a caller who is not let in, `400` for a body that cannot be read, a change with no UUID for an `id`, and more than 500 changes, and in each of those nothing is written. A refused change is an entry, never a status. It takes lists as its siblings do: a change about a todo in a list the caller is not a member of is refused in the words of a todo that does not exist. A key may send a `comment` on a todo it has, and it is written as the single route writes it. Any other kind from a key is answered `refused` with that kind's own sentence - `closing, dropping or reopening a todo is a person's call, not an agent's - comment on it, or post a draft and it goes back to them` for a `state`, and so on for `edit`, `pick`, `place`, `assign`, `handoff`, `file`, `wait` and `unwait`; `time` and a split `make` keep their own, and `make`, `today` and `clock` name no todo and say "a key may only comment on a todo it has". The sentence is the same whether or not the key has the todo, and the rest of the queue goes through. A `comment` on a todo the key does not have is answered in the words of a todo that does not exist |
+
+### A key's todos
+
+A key that was let into a list reads the todos assigned to it, and nothing else of the list. A key has a todo
+while the todo is assigned to the key and the key reaches the list, in any state: the moment either stops, the todo
+is `404` to it again. For a todo it has, these answer a key as they answer a member:
+
+- `GET /issues/{key}`;
+- `GET /issues/{key}/comments`, and `POST /issues/{key}/comments` for a plain note, written under the key's name and marked as a key's;
+  a question, an answer or a message on a todo is still `400`, and a [`draft`](#drafts) is the one comment that hands the todo back;
+- `GET /issues/{key}/events`;
+- `GET /attachments/{id}` and `GET /images/{id}` for a file the todo's description or Specification links.
+
+Every other todo in the list is `404` to the key, and so is the list: `GET /lists` answers `[]`, and `/lists/{key}`, its todos and its members answer `404`. Every
+other write answers the key `403` with one sentence, and nothing is written: see [what a key may not do](#what-a-key-may-not-do-to-a-todo). The board's reads (`GET /board`, `GET /issues`, `GET /search`, `GET /plan`, `GET /changelog`) and every route the loop calls never show a key's todo.
+
+#### What a key may not do to a todo
+
+A key may read a todo it holds, read its comments and its trail, comment on it, and post a [draft](#drafts). Nothing else. Any other write to
+that todo answers the key `403` with one sentence, which says the act is a person's and what the key can do instead:
+
+`closing, dropping or reopening a todo is a person's call, not an agent's - comment on it, or post a draft and it goes back to them`
+
+The act in front of it changes with the route: handing a todo on, placing it in the rank, sending it to the inbox, changing it
+(its title, notes, due date, who asked, where it came from, and every other field), deleting it, attaching a file to it, making it wait
+on a ticket or stopping the wait, moving it, claiming it, setting who has it, and saying a draft was sent. Every other route that writes and names the issue in its path
+is refused in the same shape, whatever it is for: a route added later is held without anyone listing it. A refused request writes nothing: no
+field, no event, and the todo's updated time stays. A queue of changes answers each such kind `refused` in the same words. Keeping time and
+splitting a todo keep the sentences they already had.
+
+The answer is the same only for a todo the key holds. A todo it does not hold, a list, and a board issue are answered as they were: `404`
+for what the key cannot see, and each board route's own answer for a board issue. The key learns nothing about what it cannot see.
+
+`POST /issues` and the bulk edit refuse `type: "todo"` with `400` and a sentence saying a todo is added
+to a list, and a list's id is no `projectId` to file on: it answers `404`, the same as for a project
+nobody has. `GET /issues` and the other searches take no `todo` for `type`.
+
+Every read of a todo carries a `state` (`open`, `done` or `dropped`), which its column's flags decide: a deferred column is `dropped`, a terminal one that is not deferred is `done`, any other is `open`. A board issue's `state` is null, and `IssueDto` and `IssueCardDto` both end with it, followed by `inboxAt`: when a todo entered its list's inbox, null once it is placed and always null on a board issue.
+
+Every read also carries `given`: how the todo reached whoever has it now, `{ by, at, commentId }` where `by` is an assignee (`{ kind, id, name }`), `at` when, and `commentId` the note's comment, or null where there was none. It is null where the todo has no live assignee (see below), or the giver no longer resolves. It is set by every write that gives a todo to a person other than the giver - a hand-off, `PUT /issues/{key}/assignee`, the `assign` change in the queue, and the assignee named at birth (`POST /lists/{key}/todos`) - and cleared when a person takes a todo for themselves or it is set to nobody's. A todo given to the giver's own agent records the giver as a person, and `given` names that member.
+
+A todo whose assignee is a key reads as nobody's - `assignee: null` and `given: null` on every read, with the todo open or done - once the key no longer reaches the todo's list: revoked, given to another person, its member off the list, or its agent row deleted. Nothing is written when that happens, so the row still names the key, the event trail still says who held it, and the key holds the todo again if it reaches again.
+
+A todo answers these issue routes, for a member of its list and nobody else:
+
+| Method | Path | For a todo |
+|---|---|---|
+| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` and `leftOutOfReport` (each false until set) |
+| PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket` and `leftOutOfReport`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`, and one to [`leftOutOfReport`](#left-out-of-the-clients-report) writes `left_out_of_report_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
+| DELETE | `/issues/{key}` | Deletes it, with its comments and events |
+| PUT | `/issues/{key}/comments/{id}/sent` | A person on the todo's list says a [draft](#drafts) on it was sent. See [Drafts](#drafts) |
+| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note, a [`repeat` ask](#repeat-asks), or a key's [`draft`](#drafts). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
+| GET | `/issues/{key}/time` | The [time kept](#time-on-a-todo) on it: `countedSeconds` in all, `people` and `stretches`. A board issue is a `404` |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `drafted` and `draft_sent` (see [drafts](#drafts)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
+| PUT | `/issues/{key}/assignee` | A member of the list, the caller's own agent in the list, or nobody. `400` with a sentence for any other person and for any other key, and a different sentence for another member's agent. A todo moved to the agent keeps its place and is not sent to the inbox. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event. A key is refused `403` for a todo it holds, in a sentence, and for a board issue with `key_not_accepted` |
+| POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue. A key is refused `403` with a sentence for a todo it holds |
+| GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
+
+Every other issue route answers a todo's key with `404`: the move, the bulk edit, the claim, pre-approval,
+the playbook, questions, dependencies and human work. No issue can be retyped to `todo`, and none can name
+a todo as its `parentKey`, its `filedFromKey` or its `projectId`'s project. Nothing a member does to a todo
+sends a message to a Slack room or wakes a runner.
+
+### A queue of changes
+
+A person's phone sends every change it is holding in one request, and Hatch answers each one. The body is
+`{ "changes": [ ... ] }`, at most 500 of them, and each change is an object: `{ "id", "kind", ...fields }`.
+
+`id` is a UUID the sender makes, one for each change, and the answer to the change is under it. A change
+with no id of its own that is a UUID cannot be answered, so it refuses the whole request (`400`, naming its
+position, `change 3 has no id of its own`). `kind` is one of the fourteen below.
+
+A change about a todo may also carry `happenedAt`, a time written the way it reads back
+(`"2026-03-05T14:00:00Z"`, or with its own UTC offset) - anything else refuses the change, naming the
+form. It is when the change happened, as against when it arrived: every event, comment or made todo the
+change writes carries it as its own time, a close takes it as `closedAt` too, and a repeat answers from the
+first `happenedAt` rather than taking a second. A time at or after Hatch's own clock is taken as the clock;
+one before the todo was made is taken as the time it was made. Only `edit`, `comment`, `assign`, `handoff`, `state`,
+`place`, `wait`, `unwait` and `sent` clamp against a todo this way - `make`, `today` and `pick` name none - and a timed one of those nine that
+names a board issue instead is refused `there is no such todo`, the same as one that names a todo that is not
+there; left out, or sent on a board issue with no time, a change reaches one exactly as it always has.
+
+| `kind` | Fields | The single route it is |
+|---|---|---|
+| `make` | `list`, `fields`: `title`, `description`, `dueAt`, `assignee`, `askedBy`, `source`, `needsTicket`, `splitFromKey`, as the body of the add | `POST /lists/{key}/todos` |
+| `edit` | `todo`, `fields`: each field as `{ "to": value }`, or `{ "was": value, "to": value }` to check it (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket`, `leftOutOfReport`; a `was` sent with `needsTicket` is ignored, since a flag is last write wins, while one sent with `leftOutOfReport` is checked and must be `true` or `false`) | `PATCH /issues/{key}` |
+| `state` | `todo`, `state` (`open`, `done` or `dropped`), optionally `was` (the state it was in), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
+| `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
+| `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused. A change that carries `draft` or `commentKind` is refused too, and so is a change of kind `draft`: a [draft](#drafts) is posted through the single route, and a phone never posts one | `POST /issues/{key}/comments` |
+| `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
+| `handoff` | `todo`, `to` (`{ "kind": "person", "id" }`, or `"kind": "key"` with the id of the caller's own agent in the list), `note`, optionally `was` (who had it: `{ "kind", "id" }`, or `null` for nobody) | `POST /todos/{key}/handoff` |
+| `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
+| `unwait` | `todo`, `ticket`. No `was`, for the same reason | `DELETE /todos/{key}/waits/{ticketKey}` |
+| `sent` | `todo`, `comment`: the id of the [draft](#drafts), a whole number. No `was`: two people who both say a draft was sent say the same thing, so it is written once and never clashes | `PUT /issues/{key}/comments/{id}/sent` |
+| `today` | `list`, `after`: a todo, or empty for the top | `PUT /lists/{key}/today` |
+| `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
+| `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
+| `time` | `todo`, `startedAt`, `ranSeconds`, optionally `countedSeconds` | Keeps a stretch of the caller's time. No single route - see [Time on a todo](#time-on-a-todo) |
+| `clock` | `on`: `true` or `false`. No `todo`, and no `was`: it names a setting of the sender's own, never a todo | `PUT /me/clock`. A key is refused with the queue's own sentence, `a key may only comment on a todo it has`, as for every kind but `comment`. Its answer's `key` is the empty text |
+
+A change runs the same code as its route. It refuses what the route refuses, in the route's words, and writes
+the events the route writes: a test for each kind sends one write through both doors and compares them. So who
+may do what is the routes' own, and a key is refused every change but a `comment`, in the sentence its kind keeps (see [what a key may not do](#what-a-key-may-not-do-to-a-todo)). `pick` and `time`
+have no route of their own and are described under their own headings.
+
+A `file` files a ticket from a todo, once, when the change arrives, and makes the todo wait on it. The ticket takes the
+`title` and `description` the change carries, and the todo's own where it carries none: a text that is sent is used, even
+if empty, and one that is absent or `null` is the todo's. The ticket is filed from the todo and lands where
+`POST /issues` puts a ticket, with every rule that route has, so a blank title is refused. The todo then waits on the new
+ticket, as `PUT /todos/{key}/waits/{ticketKey}` makes it wait, except that a ticket just filed is never refused as already
+landed. Last, where the todo's `needsTicket` is set it is cleared, and writes one `needs_ticket_changed` event; where it was
+not set, no event is written. A todo may be filed from more than once: each `file` files a ticket, and the todo waits on each.
+The same change sent again files nothing, adds no wait, and answers the same key.
+
+It is refused, and nothing is written, where the project is a list, where the person may not file into it, where the todo
+is gone, or where the todo is done or dropped: its sentence says to reopen it first. Only the title and the description
+reach the board. A reader outside the todo's list sees the ticket with no filed-from, and no asker, quote, link, list name
+or todo key anywhere on it or its events.
+
+A todo is named by its key (`TODO-3`) or, for a todo made earlier in the same request, by the `id` of the
+change that made it. A key never parses as a UUID, so one field serves for both. An `edit` sends each field
+as `{ "to": value }`, and may add `"was"` beside it, what the field held when the sender last saw it (see
+[Fields that clash](#fields-that-clash)); a `to` of `null` is refused, and a field that a todo has not got is refused by name.
+
+A `place` names the todos it was put between, because by the time it arrives the rank has moved on. Hatch uses the
+nearest one above that is still an open, placed todo of the list as `afterKey`, and the nearest one below as
+`beforeKey`. A name that no longer qualifies, or that names a todo never made, is passed over. With none left on
+either side the todo goes to the top of the list's rank. Naming more than five on a side is refused. The rank is
+never compared, so two people who place the same todo never clash: the change that arrives last stands.
+
+The answer is `{ "results": [ { "id", "outcome", "key"?, "reason"?, "held"?, "keptSeconds"? } ] }`, one entry for each change, in the order sent.
+
+| `outcome` | Carries | Meaning |
+|---|---|---|
+| `written` | `key`, `keptSeconds` for a `time` | The change was written. `key` is the todo's, the new todo's for a `make`, the list's for a `today`, and the new ticket's for a `file` |
+| `already_written` | `key`, `keptSeconds` for a `time` | The same sender sent this change before, under the same id, and it was written then. Nothing is written now. `key` is the one the first answer carried, the list's for a `today`, the ticket's for a `file`. A client treats it as it treats `written`. A `time` change answers with the `keptSeconds` its first answer carried |
+| `clash` | `key`, `held` | Some fields of the change were held back because they held something other than what the sender saw, and the rest were written. `held` lists the fields held, each with the value sent, the value there now, who put it there and when. A client treats it as `written` for the fields that are not in `held`. See [Fields that clash](#fields-that-clash) |
+| `refused` | `reason` | Nothing was written for this change, and nothing is left behind, so sent again it is judged again. `reason` is a sentence |
+
+Each change is saved on its own. A change that is refused, or that fails, leaves every change before it written and
+does not stop the ones after it. One that throws is answered `refused` with `that change could not be written - send
+it again`, and is logged. An unknown `kind`, a change with none, and an `id` an earlier change in the request already
+used are each a `refused` entry. A change that names a todo by the id of a `make` that was refused is refused too,
+with `that todo was never made`; one that names an id that none of the sender's makes has is refused with `no change
+of yours that makes a todo has that id`. A todo that does not exist, and one in a list the caller is not a member of,
+are refused in the same words: `there is no such todo`, and for a list `there is no such list`. A new todo and a comment
+are never refused because somebody else changed something.
+
+The whole request is refused in three cases only, and nothing is written: the caller is not let in (`401`), the body
+cannot be read (`400`), and it carries more than 500 changes (`400`, and the sentence names the limit).
+
+#### Sending a change again
+
+A phone whose signal drops in the middle of sending can send the same queue again, and nothing is doubled. The sender
+and the `id` together name a change: the same `id` from a different sender, a person or a key, is a different change and
+is written. Hatch keeps a record of every change it has written, for good, because a phone keeps its queue through any
+number of launches and may send it again weeks later. A todo that a change made may be named by that change's `id` in any
+later request from the same sender, and deleting the todo does not let the change that made it make a second one: the
+repeat is still `already_written`. Two requests that carry one change at the same moment end with one write, and the
+other is answered `already_written`. An `id` used twice in one request is still a refused entry.
+
+#### Fields that clash
+
+Two people who change different things on one todo both keep their change. Only a change to the very same field is held
+back for a person to decide.
+
+An `edit` or a `state` may say, for each field it names, what the field held when the sender last saw it. It is
+`"was"`, beside `"to"`: `{ "was": "Sweep", "to": "Sweep the hall" }` for a field of an `edit`, and a top-level
+`"was": "open"` for a `state`. A `was` of `null` says the field held nothing. No `was` says not to check, and the field
+is written as it always was.
+
+For each field with a `was`, Hatch does one of three things:
+
+| The field holds | What Hatch does |
+|---|---|
+| the `was` | Writes the new value, with its event |
+| the new value already | Writes nothing and adds no event. It is not a clash, since nobody was overwritten |
+| anything else | Holds that field back, and writes nothing to it |
+
+The other fields of the same change are written, each with its event. A change with any held field is answered
+`clash`, with its `key` and the fields held; any other change is answered as before.
+
+```json
+{ "id": "…", "outcome": "clash", "key": "TODO-1",
+  "held": [ { "field": "title", "sent": "Sweep the hall", "now": "Sweep the church", "by": "Mary", "at": "2026-12-05T12:00:00+00:00" } ] }
+```
+
+| Member of a held field | Meaning |
+|---|---|
+| `field` | `title`, `description` (the notes), `specification`, `dueAt`, `askedBy`, `source`, `state` or `assignee` |
+| `sent` | The value the change would have written, as it was sent. Present when `null` |
+| `now` | What the field holds, in the form the todo reads it. Present when `null`, which says it holds nothing |
+| `by`, `at` | Who made the change that put `now` there, and when it happened |
+
+`by` and `at` are those of the newest event that wrote the field, found by the event's id and not by its time: a change
+made offline can arrive late and carry an old `at`. For a field nobody has changed they are those of the change that made
+the todo.
+
+A place in the rank and a today line are never checked: two people who place one todo never clash. An `assign` carries
+the assignee too, and it never holds back, so two people who assign one todo never clash. A `handoff`'s own `was` is the one place the assignee is checked: a clash there holds back the whole hand-off, not
+just the field, since a note with no todo to go with it, or a todo moved to the inbox with no note, would be worse than
+neither. Values compare the way the write stores them. A title and a specification
+ignore the spacing around them; a due date written two ways is one date; `askedBy` and `source` compare trimmed, and an
+empty object is the same as none. The notes are stored as sent, so they compare whole, spacing included. A `was` of `null`
+for the notes or the specification is the same as an empty text. The `was` of a `state` is `open`, `done` or `dropped`,
+and never `null`.
+
+A `was` that cannot be read refuses the whole change, in a sentence naming the field, and so does a `to` that is a due date or
+a source that cannot be read. A held field is not checked for its value: only the fields that will be written go to the
+route, so one it refuses refuses the whole change, held fields and all, and no clash is kept. A blank `title` is not
+judged, as the route ignores it.
+
+Two changes to one field of one todo that arrive at the same moment end with one written and the other held back, never
+both written. A change that was held and is sent again is answered `clash` again with the same fields, and is not judged a
+second time. A `PATCH` or a `PUT` through a single route takes no `was` and stays as it is, the last write standing, so a
+direct edit and a queued one can still cross.
+
+#### Picking a side
+
+A person asked about a `clash` answers it with `pick`: `{ "id", "kind": "pick", "change", "field", "keep": "mine" | "theirs" }`.
+`change` is the `id` of the change that was held, exactly as it clashed - no `todo` is sent, since the held change's own
+record names it. `field` is one of the fields it held - `title`, `description`, `specification`, `dueAt`, `askedBy`,
+`source`, `leftOutOfReport`, `state` or `assignee` - and `keep` is `"mine"`, the sender's own value, or `"theirs"`, the one there now. Only
+the sender of the held-back change may pick it, and a `change` or `field` that names no held change of that sender's is
+refused in one sentence, the same for both, so a pick cannot be used to learn whose change it was.
+
+Keeping `"theirs"` leaves the field alone. Keeping `"mine"` writes the sender's value, the same way the clash's own kind
+would have, as long as the field still holds what the clash named as there; where it has changed again since, nothing is
+written and the pick is answered `clash` itself, with a fresh `held` naming the value there now - which can in turn be
+picked, by this pick's own `id`. Where the field already holds the value being kept, nothing is written, but the pick still
+counts as answered - except `assignee`, where the todo already being the sender's recipient still posts the hand-off
+again, so its note still arrives.
+
+Keeping `"mine"` on `assignee` posts the whole hand-off again - the `to` and the `note` the original `handoff` change
+carried - through `POST /todos/{key}/handoff`, so the note that clashed alongside it still arrives.
+
+Either way, once a side is kept, Hatch adds a comment on the todo naming the value not kept, whose it was and when it was
+made: `Mary's title, set 5 Dec 2026 at 12:00 UTC, was not kept:`, a blank line, then the value. A value with nothing in it
+reads `nothing`. The comment's author is whoever picked. A value too long for one comment (over the 100,000 characters a
+comment takes) runs on into further comments that open `(continued)`, cut only between whole characters and never inside
+one; the route trims each comment, so whitespace right at a cut is dropped. The field's write, where there is one, and the
+comment are saved together - either both land or neither does.
+
+Picking the same field of the same held change a second time, under the same `id` or a new one, writes nothing and is
+answered `already_written`. A `pick` names no `todo`, so a `happenedAt` it carries is not clamped against one.
+
+### Time on a todo
+
+A person's time on a todo is kept by Hatch, and whoever can read the todo can read how much time it has had. The
+phone keeps the clock and sends each stretch as a `time` change in [the queue](#a-queue-of-changes):
+
+```json
+{ "id": "…", "kind": "time", "todo": "TODO-3", "startedAt": "2026-12-05T11:00:00Z", "ranSeconds": 1500, "countedSeconds": 1200 }
+```
+
+| Field | Meaning |
+|---|---|
+| `todo` | The todo, by its key or by the `id` of the change that made it earlier in the queue, as every change names a todo |
+| `startedAt` | When the stretch started, written as a time reads back (`"2026-12-05T11:00:00Z"`, or with its own UTC offset). It is the time of the stretch: a `happenedAt` sent with it has no effect |
+| `ranSeconds` | How many whole seconds the clock ran. A whole number, at least 1 |
+| `countedSeconds` | How many of those seconds count. A whole number, at least 1 and never more than `ranSeconds`. Left out, it is `ranSeconds` |
+
+The answer is `written`, or `already_written` for a change sent again under the same `id`: a stretch is written once.
+Time never clashes, so it is never `clash`. Each of a person's minutes is kept once: a stretch covers the time from its
+`startedAt` for as long as it counted, and where that is time already kept for the same person, on any todo in any list, that part is cut out and
+only the rest is kept, so the first stretch to arrive keeps the minutes and one that arrives later never changes it. The answer, and the answer to
+its resend, carries `keptSeconds`: how many seconds were kept, 0 where the stretch lay wholly inside kept time. A piece under ten seconds is
+not kept, and two people's time is never cut against each other. The change has no field for a person: the time is always the caller's. It
+is refused, with its sentence in `reason` and nothing written, and the rest of the queue goes through, where:
+
+- the caller is a key, or a runner with no key that names itself: `keeping time is a person's own, not an agent's`;
+- the todo is not there, or is in a list the caller is not a member of: `there is no such todo`;
+- the issue is not a todo: `only a todo takes time`;
+- `ranSeconds` or `countedSeconds` is not a whole number, is zero or less, or `countedSeconds` is more than
+  `ranSeconds`, judged on the numbers as sent;
+- the stretch has not happened yet, once cut to the clock: `that stretch has not happened yet`.
+
+A `startedAt` ahead of Hatch's own clock is taken as the clock, and a stretch that would end after the clock is cut
+to end at it, `countedSeconds` with it. A todo that is done or dropped still takes time. A stretch is not an event
+of the todo and does not change the todo's `updatedAt`; nothing built for the board reads it. While
+[Peck](peck#turn-it-off-and-on) is off the change is refused with the sentence the other routes use.
+
+`GET /issues/{key}/time` reads it, for a member of the todo's list:
+
+```json
+{ "countedSeconds": 2700,
+  "people": [ { "personId", "name", "countedSeconds": 1500 } ],
+  "stretches": [ { "personId", "name", "startedAt", "ranSeconds", "countedSeconds" } ] }
+```
+
+`countedSeconds` is every counted second on the todo. `people` is each person's share, the most first and then by
+name. `stretches` is every stretch, newest `startedAt` first, not paged. `name` is null where the person is gone.
+It is a bare `404` for an issue that is not a todo, a todo that is not there, a todo in a list the caller is not a
+member of, and every key. While Peck is off it answers `403`. `GET /lists/{key}/full` carries the same totals on each
+todo, as `countedSeconds` and `countedByPerson` (a list of `{ personId, name, countedSeconds }`, ordered as `people`
+is), and its `mark` moves when a stretch is kept.
+
+### Who asked, and where from
+
+Two fields only a todo has. A `PATCH /issues/{key}` that names either on any other issue is `400` with a
+sentence, and nothing is written.
+
+| Field | Shape | Rules |
+|---|---|---|
+| `askedBy` | `{ name?, personId? }` | `name` is trimmed, otherwise kept as written, and at most 240 characters. `personId` names a live person, who need not be on the list; with no `name`, theirs at the time is taken. Naming a person shows them nothing |
+| `source` | `{ kind, quote?, link?, name? }` | `kind` is `meeting`, `slack`, `email` or `other`, and is required beside a quote, a link or a name. `quote` is plain text of at most 2,000 characters, trimmed and otherwise stored as typed. `link` is an absolute `http` or `https` address of at most 500 characters. `name` is the meeting, channel or thread it came from, trimmed and otherwise stored as typed, at most 200 characters |
+
+A field left out is left alone. One sent with nothing in it, `{}` or every member blank, clears it, and
+each object is written whole. An unknown `kind`, a `personId` that names nobody, a link of any other
+scheme and a value over its length are each `400` with a sentence, and nothing is written.
+
+Both are on the `IssueDto` that `GET`, `PATCH`, the add and the state write answer, and are `null` or absent where the
+todo does not say. The cards of `GET /lists/{key}/todos` do not carry them. The read drops the
+`personId` of a person since deleted and keeps the name.
+
+A patch that changes one writes one event, `asked_by_changed` or `source_changed`, with payload
+`{ from, to }`, each side the object or `null`. Sending the value a todo already reads as writes nothing.
+
+### Repeat asks
+
+A todo that somebody asks for again takes a comment of kind `repeat`, through `POST /issues/{key}/comments` or as
+a `comment` change with a `repeat` object in [the queue](#a-queue-of-changes). It takes `askedBy`
+(`{ name, personId }`, read as it is [above](#who-asked-and-where-from)) and `meeting`, the meeting's name, trimmed,
+at most 200 characters, and blank is none. Both are optional: an ask of nobody in no meeting is valid. The route
+writes one `repeat_asked` event, in place of `commented`, with payload `{ askedBy: { name, personId } | null,
+meeting: string | null }`. A key may write one. On a board issue the kind is `400` ("only a todo can be asked for
+again"), and so are `askedBy` or `meeting` beside any other kind; nothing is written. `happenedAt` on a queued
+change is when it was asked, and stamps the comment and the event.
+
+**The number of times a todo was asked is one plus its `repeat` comments.** The first ask is the todo's making and
+has no comment of its own.
+
+### Drafts
+
+A key posts what it wrote as a comment of kind `draft`, through `POST /issues/{key}/comments` with `"kind": "draft"`. A draft is an agent's answer, kept on the todo: Hatch never sends it anywhere.
+
+- **Who and where.** Only a key posts one, and only on a todo it has ([a key's todos](#a-keys-todos)). A person is `400` ("a draft is an agent's - a person writes a comment"), a draft on a board issue is `400`, and a key that does not have the todo gets the `404` it gets for any other write. A draft needs words and is held to the length a comment is. `askedBy`, `meeting`, `answersId` and `options` beside it are `400`, as they are beside any plain note.
+- **Posting it hands the todo back.** In the same save, who has the todo becomes the person the key belongs to, the todo goes to the top of their inbox (`inboxAt` is now), and `given` names the key, the time and the draft. The key belongs to no one now, or its person is gone: `400`, and nothing is written.
+- **The trail.** One `drafted` event, in place of `commented`, with an `assignee_changed` and an `inbox_changed` event, all at one time. A draft sent to a todo that was done or dropped meanwhile is kept and the todo goes back to the person, but it stays closed and out of the inbox, with no `inbox_changed`: a key never reopens a todo.
+- **After it.** The key no longer has the todo, so its next read of it is `404`. The post answers with the comment, of kind `draft` and author kind `key`. Every read of comments carries `kind`, the one the phone copies included.
+- **Saying it was sent.** A person on the todo's list marks a draft with `PUT /issues/{key}/comments/{id}/sent`, or with a `sent` change in a [queue](#a-queue-of-changes). It records only that the person said so: the comment gains `sentAt` and `sentBy`, and the trail one `draft_sent` event (payload `{ commentId }`). Nothing is sent, and the todo stays as it was - open if it was open. Every read of a comment carries `sentAt` and `sentBy`, both null until somebody says it. Said again, or by another person, it is written once: the draft is answered as it stands, with no second event and the first person's name kept. Only a draft takes it - any other comment, or one on another todo, is `400` (`only a draft can be marked sent`) - and only a person: a key is refused `403` in a sentence for a todo it holds (see [what a key may not do](#what-a-key-may-not-do-to-a-todo)), and finds nothing for one it does not. A person outside the list finds no such todo.
+- **What it does not do.** A plain comment from a key hands nothing back, so a key may leave notes as it works and post one draft at the end. A draft sends nothing to a Slack room, wakes no runner and mails nothing.
+
+### Needs a ticket
+
+A todo also carries a yes-or-no flag, `needsTicket`, that says a person wants a ticket filed for it. It is a
+todo's alone, and setting it files nothing: it is only read, by the screens and by Hatch itself.
+
+`GET /lists/{key}/full`, the `IssueDto` of a todo and the add all carry it, `false` until it is set. On any
+issue that is not a todo the `IssueDto` shows it as `null`. The add takes it as `needsTicket`, and
+`PATCH /issues/{key}` sets it to `true` or to `false`; a field left out is left alone, and there is nothing to
+clear. Filing a ticket from the todo through the queue's `file` change sets it to `false`. A patch that changes it writes one `needs_ticket_changed` event with payload `{ from, to }`, each side a
+boolean, and sending the value the todo already holds writes nothing. A patch naming it on an issue that is not a
+todo is `400` with a sentence, before any other check, and nothing is written.
+
+The queue's `make` and `edit` changes take it too, with no other change to that route. Since a flag is last write
+wins, a `was` sent beside it is ignored, as it is for any field with no row of its own: no change to it is ever a
+clash.
+
+### Left out of the client's report
+
+A todo also carries a yes-or-no flag, `leftOutOfReport`, that says it is left out of the report a person sends a
+client. It is a todo's alone, and setting it hides the todo from nothing: it is only read, by the screens and by
+whatever builds a report.
+
+`GET /lists/{key}/full` and the `IssueDto` of a todo carry it, `false` until it is set. On any issue that is not a
+todo the `IssueDto` shows it as `null`. `PATCH /issues/{key}` sets it to `true` or to `false`; a field left out is
+left alone, and there is nothing to clear. The add does not take it: a todo is left out later, from its own page, and a
+new todo always reads `false`.
+
+A patch that changes it writes one `left_out_of_report_changed` event with payload `{ from, to }`, each side a boolean.
+Sending the value the todo already holds writes nothing, no event, and does not move the todo's `updatedAt`. A patch
+naming it on an issue that is not a todo is `400` with the sentence `only a todo can be left out of a report - leave
+leftOutOfReport out`, before any other check, and nothing is written. A key does not reach a todo at all, so a key's
+patch is `404`, as for every other field of one.
+
+The queue's `edit` change takes it, and unlike `needsTicket` it is checked for a [clash](#fields-that-clash): a `was`
+sent beside it must be `true` or `false`, and any other value, `null` included, is `refused` in a sentence naming the
+field. Two people who flip it at once are not both written, and a person who is held back can [pick a side](#picking-a-side).
+
+### Splitting a todo
+
+`POST /lists/{key}/todos` and the queue's `make` take `splitFromKey`, the key of an open todo of the same list (or,
+in the queue, the id of a `make` that made one earlier in the request). It makes a second todo, a peer of the
+first: the second takes the first's asker, source, due date and holder, and the request sends only a title - any
+of `description`, `dueAt`, `assignee`, `askedBy`, `source`, `needsTicket` or `filedFromKey` sent beside it is `400`
+with a sentence, and nothing is written. The second's own description and `needsTicket` are empty, and its
+`given` is null: it is carried from the first, not given to whoever holds it.
+
+The second stands right after the first in the list's rank - placed where the first is placed, in the inbox
+where the first is - and a member's [today line](lists-and-todos#the-today-line) that sat under the first now
+sits under the second, so it is not carried above a todo the line had already passed. One save writes a `split`
+event on each: `{ from: "<first key>" }` on the second and `{ into: "<second key>" }` on the first, and the
+first's updated time moves. The first's own title, description and every other field are untouched - splitting
+writes no edit on it.
+
+`splitFromKey` is a person's own: a key is `403` with `splitting a todo is a person's own, not an agent's`,
+checked before anything is read. A key that names no todo of the list - another list's, a board issue's, or
+none - is `400` with `{key} is not a todo in {list}`; one that names a closed todo of the list is `409`.
 
 ## Chat
 
@@ -378,8 +984,9 @@ All eight are a key's. `GET /issues` takes a repeatable `projectId`, `type`, `st
 `parentKey` (`""` means "no parent at all" - the one filter with no other way
 to write it), `ancestorKey` (anything below at any depth, not the issue
 itself), `text` (a substring of the title, plus an exact key match) and
-`filedFromKey` (the issues filed from one issue; `""` means "filed from
-nothing"), `pullRequestUrl` (exact match on the pull request an issue holds,
+`filedFromKey` (the board issues filed from one issue - a todo pulled in from it
+never answers here, the same as `filedKeys` and `filedFromKey` on `GET /issues/{key}` never name one;
+`""` means "filed from nothing"), `pullRequestUrl` (exact match on the pull request an issue holds,
 whether recorded with `hatch pr` or by a contribution record), `originInstance`
 and `originKey` (exact match on a contribution record's origin; a trailing `/`
 on the instance is ignored, and an issue with no record matches neither), all
@@ -390,6 +997,20 @@ from `GET /work/review` carries `branch`, the head branch a contribution
 recorded, null on the board's own rows. `docs/hatch-planning.md` has these filters in
 full, the bulk endpoint's own filters, and the `/plan` reads' arithmetic -
 none of that is re-derived here.
+
+**`todos` on a board issue.** `GET /issues/{key}` for a board issue carries `todos`, one entry for
+each todo tied to it in a list the caller is a member of: `key`, `title`, `state` (`open`, `done` or
+`dropped`), `listKey`, `listName` and `links`. `links` holds each of `pulled-in` (the todo was made
+from this ticket), `filed` (this ticket was filed from the todo) and `waits` (the todo waits on this
+ticket) that applies, in that order, so a hatched todo holds `filed` and `waits`. The entries stand
+open first, then by list key and number. `todos` is empty for every other caller: a person who is not in
+the list, an admin outside it, and every key, a list's owner's key included, since a key is no member.
+Nothing else says one exists, no count and no flag. It is empty, too, while Peck is turned off, on a todo's own
+read, and on every read that is not this one: a card, `GET /board`, the plan, the queue, search, and the
+two dispatch reads (`GET /work/{key}` and `GET /work/next`) carry none. `filedFromKey`, `filedKeys`,
+`dependsOnKeys` and `dependentKeys` never name a todo on a board issue's read, whoever asks: a ticket
+filed from a todo reads `filedFromKey: null`, and its todo is in `todos`. A todo's own read still says
+what it waits on in `dependsOnKeys` and the ticket it was pulled from in `filedFromKey`.
 
 `IssueCreateRequest` is `ProjectId`, `Type`, `Title`, an optional
 `Description`, `ParentKey`, `ReadyAt`, `DueAt`, `OnePr`, `Priority`,
@@ -467,7 +1088,7 @@ not mint an issue number - try again".
 
 | Field | Method | Path | Who | What it does |
 |---|---|---|---|---|
-| assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to |
+| assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to. A key is refused `403 key_not_accepted` for a board issue, and reads `404` for a todo, except one the key holds, which is refused `403` in a sentence. A todo is given only to a member of its list or to the caller's own agent in it: another person, or any other key, is `400` |
 | priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope |
 | expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`inherit`) |
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
@@ -734,8 +1355,8 @@ one; `404` for no such key.
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/issues/{key}/comments` | key | The thread, oldest first |
-| POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message |
-| GET | `/issues/{key}/events` | key | The audit trail, newest first. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }`. When the upgrade splits an old issue's texts, `the board` writes one `texts_split` event on it, payload `{ from: { description, specification }, to: { description, specification } }`, both texts as they were and as they are, in place of a `redescribed` and a `respecified`. Where a board upgraded before HA-2972 had already split such a ticket under `operator`, `the board` writes one `texts_put_back` event beside the `texts_split` event, same payload shape, putting both texts back as they stood before the split |
+| POST | `/issues/{key}/comments` | key | A note, a question, an answer, or a message; on a todo, a note or a [repeat ask](#repeat-asks) |
+| GET | `/issues/{key}/events` | key | The audit trail, newest first by `at`. Each row carries `at`, when it happened, and `arrivedAt`, when it reached the server, left out where the two are the same moment - which they are for every event a board issue's own route writes, since only [a timed todo change](#a-queue-of-changes) can make them differ. A person's edit of the description writes `redescribed` (a key's is refused); an edit of the specification writes `respecified`, each with payload `{ from, to }`. When the upgrade splits an old issue's texts, `the board` writes one `texts_split` event on it, payload `{ from: { description, specification }, to: { description, specification } }`, both texts as they were and as they are, in place of a `redescribed` and a `respecified`. Where a board upgraded before HA-2972 had already split such a ticket under `operator`, `the board` writes one `texts_put_back` event beside the `texts_split` event, same payload shape, putting both texts back as they stood before the split |
 | GET | `/questions` | key | Every question in the house, oldest first |
 | GET | `/issues/{key}/questions` | key | The same, for one issue |
 | GET | `/ballot` | key | Every waiting question, each under the chain of issues that encloses it |
@@ -887,6 +1508,13 @@ parent tree (it could never be satisfied), and a blocker that already -
 directly or through a chain - waits on this issue, the cycle the new edge
 would close. Adding an edge that is already there, or deleting one that is
 not, writes nothing and answers the issue unchanged - no error either way.
+
+**A board issue never waits on a todo.** A `dependsOnKey` that names a todo is
+answered `there is no {key}`, whoever asks and whether or not they belong to
+the todo's list, and a todo's own key as the waiting one is a `404`. A todo
+waits on a ticket through [its own route](#lists) instead, and the ticket's
+`dependentKeys` never names the todo: the **Blocks** list of the issue page and
+the `blocks:` line of `hatch show` read as they did before.
 
 ## Search, the plan and assignees
 
@@ -2040,7 +2668,10 @@ limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a r
 `UnreachableReason`.
 `UnreachableReason` is read-only and null wherever the dispatcher could pick
 the row; otherwise it is one sentence saying that a dispatch from the row's
-from-column goes to another column, or nowhere. It is derived from the live
+from-column goes to another column, or nowhere. A row from the implementation
+column to itself whose `Types` cover ambitions can be picked, and a row that
+answers questions or works out changes can be picked nowhere else; its sentence
+says so. It is derived from the live
 board on every read and never stored, so a column reorder changes it with no
 write to the row, and a proposal's `after` carries it too, judged against the
 row as the proposal would leave it. Saving such a row is not refused.
@@ -2155,7 +2786,9 @@ elects for a changelog, naming the Projects page. It writes no event and asks
 no question. Where the stored state is `behind` or `absent` and no recorded
 changelog task for that canonical is open in any column, a deferred one
 included, it files one task, from the newest entry the file lacks; a `foreign`
-file files none.
+file files none. A task that has waited an hour left of the column where code
+gets written, never started and never deferred, no longer counts as open here,
+and the new task is filed from the newest entry with no open task of its own.
 
 ### Playbook proposals
 
@@ -2197,14 +2830,15 @@ A session that found a playbook's prompt, model, effort or shape wrong can propo
 | POST | `/runners/{name}/stop-all` | **person** | Stops every live `loop` session under this key at once |
 | GET | `/runner` | key | What platforms this image can hand out, the commit they and it were built from, and each build's `sha256` - lowercase hex of the exact bytes its download serves |
 | GET | `/runner/download/{rid}` | key | One platform's `hatch` binary |
-| GET | `/settings` | **person** | Hatch's own settings: the Claude subscription token, the agents' API keys, the local person's name, the site's default token caps (`defaultMaxTokens`, `defaultMaxTokensPerHour`), `canSaveSecrets`: whether a secret can be saved, which is whether `HATCH_SECRET_KEY` is set, and `secretStates`: an object keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `"unset"`, `"set"` or `"unreadable"` (stored, but this Hatch cannot open it). The three fields themselves are dots when set and readable, empty otherwise |
-| PUT | `/settings` | **person** | Edits them - the two default token caps only for an admin, or for anyone at the keyboard with the wall off. A secret is stored sealed under `HATCH_SECRET_KEY`. With no key set, a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` and writes nothing, the other fields of the body with it; `""` still clears a secret, and a body with no secret in it is not refused |
+| GET | `/settings` | **person** | Hatch's own settings: the Claude subscription token, the agents' API keys, the local person's name, the site's default token caps (`defaultMaxTokens`, `defaultMaxTokensPerHour`), `canSaveSecrets`: whether a secret can be saved, which is whether `HATCH_SECRET_KEY` is set, and `secretStates`: an object keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `"unset"`, `"set"` or `"unreadable"` (stored, but this Hatch cannot open it). The three fields themselves are dots when set and readable, empty otherwise. `peckEnabled` says whether [Peck](peck#turn-it-off-and-on) is on, and is `true` where nobody has chosen |
+| PUT | `/settings` | **person** | Edits them - the two default token caps and `peckEnabled`, which turns [Peck](peck#turn-it-off-and-on) on or off, only for an admin, or for anyone at the keyboard with the wall off. A secret is stored sealed under `HATCH_SECRET_KEY`. With no key set, a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` and writes nothing, the other fields of the body with it; `""` still clears a secret, and a body with no secret in it is not refused |
 | GET | `/settings/credentials/{agent}` | key | One agent's credential, unprotected, for the container runner to start it with |
 | GET | `/settings/claude-token` | key | The same, kept for an older container; `credentials/claude` is its successor |
 | GET | `/backup` | key | The backup folder's truth and the last attempt's: configured, path, keep-days, copies, and the last outcome |
 | POST | `/backup/run` | **person** | Runs one backup attempt, capped at two minutes, and answers the same shape `GET /backup` does |
 | GET | `/me` | key | Who, or what, is calling - a browser or a key or a runner - for the nav strip |
 | PUT | `/me/home` | **person** | Sets the caller's own home screen, `board` or `ambitions`, and answers the fresh `/me` |
+| PUT | `/me/clock` | **person** | Turns the caller's own Peck clock on or off with `{ "on": true }` or `{ "on": false }`, and answers the fresh `/me`. A second write of the same value changes only its time. `403` for a key, a keyless runner, nobody signed in, and while Peck is off; `400` for a body with no boolean `on` |
 | PUT | `/me/visits/ambitions` | **person** | Records that the caller opened the Ambitions page just now, no body, and answers `PersonVisitDto(Page, VisitedAt)`; a second write moves the same row |
 | GET | `/me/chat` | **person** | The caller's own Slack links, `{ linksOn, workspaces: [{ id, name, link }] }`. `linksOn` is whether `HATCH_PUBLIC_URL` is set. `link` is `null`, or `{ id, state, memberName, expiresAt, runnerFailures, lastRefusal, lastRefusalAt }` with `state` `waiting` or `linked`, and `expiresAt` null once linked. `runnerFailures` is whether a failing runner is told to the caller through the link; `lastRefusal` and `lastRefusalAt` are what Slack last said when it refused a direct message to them, and when, null until one is refused and again after the next is sent. A workspace is listed when the caller sees every project, or a project they can see is bound to it, or they hold a link there |
 | GET | `/me/chat/workspaces/{id}/suggestion` | **person** | `{ member }`: the Slack member whose email is one the caller has signed in with, newest sign-in first, stopping at the first match; `member` is `{ id, name, displayName }` or `null`. The local person has no sign-in email, so is answered `null` without a call to Slack. `404` for a workspace the caller may not see, `409` if the token cannot be read, `502` with Slack's sentence for a refusal |
@@ -2520,15 +3154,16 @@ and [cli-reference](cli-reference). Both refuse outright wherever the wall
 is up - a credential that crosses a network Hatch does not own is a
 different question from one handed to a container on the same laptop.
 
-The two defaults, `defaultMaxTokens` and `defaultMaxTokensPerHour`, are the one
-write on `/settings` that is **admin-only** inside a person-only route: with the
-wall up a person who is not an admin is a 403, with the wall off anyone at the
-keyboard may set them, and a key never may. A `PUT` that
-carries only the name or the credentials is unaffected, so a person who is not
-an admin still writes those. On the wire they are strings in the runner
-`PATCH`'s notation - a whole number, or `500k`, `2M` - where absent leaves the
-default alone, `""` clears it, and zero or anything unreadable is a 400. `GET`
-answers each as a number, or null while unset. The page does not draw them yet.
+The two defaults, `defaultMaxTokens` and `defaultMaxTokensPerHour`, and the
+Peck switch, `peckEnabled`, are the writes on `/settings` that are
+**admin-only** inside a person-only route: with the wall up a person who is not
+an admin is a 403, with the wall off anyone at the keyboard may set them, and a
+key never may. A `PUT` that carries only the name or the credentials is
+unaffected, so a person who is not an admin still writes those. On the wire the
+defaults are strings in the runner `PATCH`'s notation - a whole number, or
+`500k`, `2M` - where absent leaves the default alone, `""` clears it, and zero
+or anything unreadable is a 400. `GET` answers each as a number, or null while
+unset. `peckEnabled` is `true` or `false`, and absent leaves it alone.
 
 `/backup` answers a `BackupStatusDto`: `configured` and `path` (the
 operator's own setting, or `false`/`null` when there is none), `keepDays`,
@@ -2544,7 +3179,7 @@ folder configured, `409`s while another run already holds the gate, and
 `403`s for an API key, the same as a program reaching `PUT /me/home`.
 
 `/me` answers a `MeDto(Kind, Name, Role, Configured, CanSignOut, CanSignIn,
-Owner, Scope, Home)` - `kind: key` for an API key, naming its own name, its
+Owner, Scope, Home, Clock)` - `kind: key` for an API key, naming its own name, its
 owner's name (`Owner`, null with no owner) and its owner's role lowercased (`Role`, null with no
 owner); `kind: person` when a grant holds a person;
 `kind: local` with the wall off and the machine's own person speaking;
@@ -2569,6 +3204,20 @@ predates it - reads `board`. A person sets it with `PUT /me/home`, a body of
 `{ "home": "board" }` or `{ "home": "ambitions" }`, which answers the same
 body `GET /me` would now give. Any other word is a `400` naming the two, and a
 key, a keyless runner, or nobody signed in is a `403` with a sentence.
+
+`Clock` is whether the caller's Peck clock is on, `true` or `false`. It is read
+from a row of the caller's own, a key reading its owner's, and it is `true` with
+no row, no owner, or nobody at all: a person who has never touched it has the
+clock, as everybody did before it existed. A client that finds no `clock` - a
+server that predates it - reads on. A person sets it with `PUT /me/clock`, a
+body of `{ "on": true }` or `{ "on": false }`, which answers the same body
+`GET /me` would now give; a second write of the same value changes nothing but
+the time it was saved. A key, a keyless runner, or nobody signed in is a `403`
+with a sentence, checked before the body, so a key never learns what is valid;
+a body with no boolean `on` is a `400` naming both forms. While Peck is off
+the route is a `403` saying so, as Peck's other routes are. Turning the
+clock off stops nothing on the server: a `time` change from a person whose
+clock is off is still written.
 
 `PUT /me/visits/ambitions` keeps when the caller last opened the Ambitions page,
 on the server and for the person, so a phone and a desk agree. It takes no
@@ -2599,7 +3248,25 @@ takes a token count, like 500k or 2M - not "x"`, or `the default max tokens per
 hour ...` for the other - and writes nothing, not even a name sent in the same
 request. When either default is present it also 403s a caller who is not an
 admin with the wall up (`the default token budget is an admin's to set`), and
-a key.
+a key. When `peckEnabled` is present it 403s the same callers (`turning Peck on
+or off is an admin's to do`) and writes nothing. With the wall up a key is
+refused `key_not_accepted` before either sentence.
+
+### Peck
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/peck` | key | Whether [Peck](peck#turn-it-off-and-on) is on, as `{ "enabled": true }` or `false`, to any signed-in person or key; it answers the same way on or off. Changing it is `PUT /settings` with `peckEnabled` |
+
+**Refusals worth naming.** None of its own. While Peck is off, a route that
+exists only for Peck answers `403` with `Peck is off; an admin can turn it on in
+Settings`: every route under `/lists`, an admin's three under `/lists/all`
+included, and every route under `/todos`. The wall and the role gate answer
+first, so a caller they refuse reads their refusal, as before. `GET /peck` does
+not refuse, so a caller can ask. Nor do the issue routes the board also calls,
+even when the key they name is a todo's: `/issues/{key}` and its comments,
+events, assignee and attachments, and `/attachments/{id}` and `/images/{id}`.
+Who reaches a todo through them is decided by [the list's members](lists-and-todos#who-sees-a-list).
 
 ### What a night left behind
 
@@ -2909,7 +3576,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **58** person-only paths on this page,
+on this page with both) - there are **59** person-only paths on this page,
 across both halves together:
 
 ```
@@ -2943,7 +3610,6 @@ PUT    /statuses/{id}/runner-tags
 PUT    /wip
 PATCH  /issues/{key}/wip
 PATCH  /issues/{key}/budget
-PUT    /issues/{key}/assignee
 PUT    /issues/{key}/priority
 PUT    /issues/{key}/expedite
 PUT    /issues/{key}/pre-approval
@@ -2960,6 +3626,7 @@ DELETE /runners/{name}/order
 GET    /settings
 PUT    /settings
 PUT    /me/home
+PUT    /me/clock
 PUT    /me/visits/ambitions
 GET    /me/chat
 GET    /me/chat/workspaces/{id}/suggestion
@@ -2975,20 +3642,21 @@ DELETE /playbooks/{id}
 ```
 
 Forty belong to a project, a column, the WIP section, a ticket's own
-fields, or attachment delete; the other eighteen are a runner's own record (now
+fields, or attachment delete; the other nineteen are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
-Hatch's settings on both verbs, the home screen, the last visit to Ambitions,
+Hatch's settings on both verbs, the home screen, the clock, the last visit to Ambitions,
 a person's own Slack links (seven), running a backup, and the
 three playbook writes.
 
-Two writes that look like the same shape are deliberately **not** on this
+Three writes that look like the same shape are deliberately **not** on this
 list, because the attribute itself does not narrow them - the narrowing is
 in the action body, against whether the caller is a program at all, the
 same guard `work-log`'s own refusal (above, inverted) uses: the tokenless
-`DELETE /issues/{key}/claim` (Claims, above) and `wipOverride`/a
+`DELETE /issues/{key}/claim` (Claims, above), `wipOverride`/a
 cross-project `ProjectId` on `PATCH /issues/{key}` (the Issues table,
-earlier on this page). A reader scanning only `[RequireRole]` attributes
-would miss both; this page does not, by calling each out in its own group's
+earlier on this page) and `PUT /issues/{key}/assignee`, which the gate lets a key reach only so that a key
+reads `404` for a todo, and which the action then refuses with `403 key_not_accepted` for every issue a key can see. A reader scanning only `[RequireRole]` attributes
+would miss all three; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
 

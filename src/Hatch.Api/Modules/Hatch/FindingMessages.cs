@@ -71,7 +71,7 @@ public sealed class FindingMessages(ChatOutbox outbox, ChatLinks links, HatchCon
 
         if (finding.ProjectId is { } projectId)
         {
-            var projectKey = await db.Projects.IgnoreQueryFilters()
+            var projectKey = await db.Projects.IgnoreQueryFilters().BoardsOnly()
                 .Where(p => p.Id == projectId)
                 .Select(p => p.Key)
                 .FirstOrDefaultAsync(ct);

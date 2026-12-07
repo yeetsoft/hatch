@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -21,7 +22,8 @@ internal sealed record WalledKey(string Name, Guid? OwnerId, string Secret);
 /// <summary>
 /// Ids the seed does not hand back and a probe needs: a playbook and the
 /// proposals on each side, a trunk build and a finding on each side, and two columns a
-/// playbook can run between.
+/// playbook can run between. The list's own playbook, proposals, finding and a
+/// room bound to it alone sit beside them.
 /// </summary>
 /// <param name="ProposalsA">
 /// Every pending proposal a caller scoped to project A reads. Deciding
@@ -30,7 +32,8 @@ internal sealed record WalledKey(string Name, Guid? OwnerId, string Secret);
 /// </param>
 internal sealed record WalledIds(
     int PlaybookA, int PlaybookB, int[] ProposalsA, int[] ProposalsB, long TrunkBuildA, long TrunkBuildB,
-    long FindingA, long FindingB, int Todo, int Done, int ChatWorkspaceId, int ChatRoomId, int ChatRoomOnlyA, int ChatRoomOnlyB);
+    long FindingA, long FindingB, int Todo, int Done, int ChatWorkspaceId, int ChatRoomId, int ChatRoomOnlyA, int ChatRoomOnlyB,
+    int PlaybookList, int[] ProposalsList, long FindingList, int ChatRoomOnlyList);
 
 /// <summary>
 /// The real host with the wall up, over a migrated scratch database that holds
@@ -53,11 +56,15 @@ internal sealed class WalledHost : IAsyncDisposable
     public const string HiddenMarker = "hidden-marker";
     public const string VisibleMarker = "visible-marker";
 
+    /// <summary>On the list's issue, comment and dream: a body that holds it says a list's text got out.</summary>
+    public const string ListMarker = "list-marker";
+
     private readonly string hatch;
     private readonly string quartz;
     private readonly MinimalFactory factory;
     private readonly Deadline deadline;
     private readonly List<HttpClient> clients = [];
+    private bool started;
 
     private WalledHost(
         string hatch, string quartz, MinimalFactory factory, Deadline deadline, ScopeSeed seed, WalledIds ids,
@@ -74,6 +81,9 @@ internal sealed class WalledHost : IAsyncDisposable
         All = all;
     }
 
+    /// <summary>The scratch database the host runs over, for a case that reads or writes a row the routes do not.</summary>
+    public string ConnectionString => hatch;
+
     public ScopeSeed Seed { get; }
 
     public WalledIds Ids { get; }
@@ -87,7 +97,10 @@ internal sealed class WalledHost : IAsyncDisposable
     /// <summary>A user whose scope is <c>all</c>.</summary>
     public WalledPerson All { get; }
 
-    public static async Task<WalledHost> StartAsync(Deadline deadline, CapturedLogs logs)
+    /// <param name="webRoot">The directory the host serves bundles out of, for a case about a page rather than a route. Left out, it serves none.</param>
+    /// <param name="services">Applied after the host's own registrations, for a case that needs something more than the host that ships - a controller of its own, say.</param>
+    public static async Task<WalledHost> StartAsync(
+        Deadline deadline, CapturedLogs logs, string? webRoot = null, Action<IServiceCollection>? services = null)
     {
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
 
@@ -105,10 +118,11 @@ internal sealed class WalledHost : IAsyncDisposable
 
             // The report PDF route would need a browser, which not every machine has; its file is
             // answered as the text of the report it would print, so a body check reads what a file carries.
-            factory = new MinimalFactory(hatch, quartz, logs, walled: true, services: services =>
+            factory = new MinimalFactory(hatch, quartz, logs, webRoot, walled: true, services: registrations =>
             {
-                services.RemoveAll<IReportPrinter>();
-                services.AddSingleton<IReportPrinter, SerializingReportPrinter>();
+                registrations.RemoveAll<IReportPrinter>();
+                registrations.AddSingleton<IReportPrinter, SerializingReportPrinter>();
+                services?.Invoke(registrations);
             });
             return new WalledHost(hatch, quartz, factory, deadline, seed, ids, none, some, all);
         }
@@ -123,10 +137,14 @@ internal sealed class WalledHost : IAsyncDisposable
 
     /// <summary>
     /// The seed through an unscoped context, then the people. B's issue, comment
-    /// and dream carry <see cref="HiddenMarker"/> and A's carry
-    /// <see cref="VisibleMarker"/>, so a body that holds one says whose text it
-    /// is.
+    /// and dream carry <see cref="HiddenMarker"/>, A's carry
+    /// <see cref="VisibleMarker"/> and the list's carry <see cref="ListMarker"/>,
+    /// so a body that holds one says whose text it is.
     /// </summary>
+    /// <remarks>
+    /// The list's rows are read and written through a context let through to
+    /// the list: a list ignores scope, so a plain context cannot see them.
+    /// </remarks>
     private static async Task<(ScopeSeed, WalledIds, WalledPerson, WalledPerson, WalledPerson)> SeedAsync(string hatch)
     {
         var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
@@ -134,24 +152,28 @@ internal sealed class WalledHost : IAsyncDisposable
 
         var seed = await ScopeSeed.SeedAsync(db);
 
+        // Let through to the list, so the markers can be written onto its rows.
+        await using var inList = ScopeSeed.Request(options, VisibleProjects.Everything, [seed.List.Project]);
+
         foreach (var (issueId, dreamId, marker) in new[]
         {
             (seed.IssueA, seed.DreamA, VisibleMarker),
             (seed.IssueB, seed.DreamB, HiddenMarker),
+            (seed.List.Issue, seed.List.Dream, ListMarker),
         })
         {
-            var issue = await db.Issues.SingleAsync(i => i.Id == issueId);
+            var issue = await inList.Issues.SingleAsync(i => i.Id == issueId);
             issue.Title = $"{issue.Title} {marker}";
             issue.Description = $"{marker} description";
 
-            var comment = await db.Comments.FirstAsync(c => c.IssueId == issueId);
+            var comment = await inList.Comments.FirstAsync(c => c.IssueId == issueId);
             comment.Body = $"{marker} comment";
 
-            var dream = await db.Dreams.SingleAsync(d => d.Id == dreamId);
+            var dream = await inList.Dreams.SingleAsync(d => d.Id == dreamId);
             dream.Body = $"{marker} dream";
         }
 
-        await db.SaveChangesAsync();
+        await inList.SaveChangesAsync();
 
         var todo = await db.Statuses.SingleAsync(s => s.Name == "todo");
         var done = await db.Statuses.SingleAsync(s => s.Name == "done");
@@ -213,7 +235,12 @@ internal sealed class WalledHost : IAsyncDisposable
             WorkspaceId = chatWorkspace.Id, ExternalId = "C-MATRIX-B", Name = "matrix-room-b", AllProjects = false,
             CreatedAt = chatNow, UpdatedAt = chatNow,
         };
-        db.ChatRooms.AddRange(roomOnlyA, roomOnlyB);
+        var roomOnlyList = new EfHatchChatRoom
+        {
+            WorkspaceId = chatWorkspace.Id, ExternalId = "C-MATRIX-L", Name = "matrix-room-l", AllProjects = false,
+            CreatedAt = chatNow, UpdatedAt = chatNow,
+        };
+        db.ChatRooms.AddRange(roomOnlyA, roomOnlyB, roomOnlyList);
         await db.SaveChangesAsync();
 
         db.ChatRoomProjects.AddRange(
@@ -221,13 +248,25 @@ internal sealed class WalledHost : IAsyncDisposable
             new EfHatchChatRoomProject { RoomId = roomOnlyB.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.ProjectB });
         await db.SaveChangesAsync();
 
+        // The list's workspace binding and its room are written through the
+        // list's own context: a binding to a list reads as absent to every
+        // other. The workspace binding comes first, which the room's rests on.
+        inList.ChatWorkspaceProjects.Add(
+            new EfHatchChatWorkspaceProject { WorkspaceId = chatWorkspace.Id, ProjectId = seed.List.Project, CreatedAt = chatNow });
+        await inList.SaveChangesAsync();
+
+        inList.ChatRoomProjects.Add(
+            new EfHatchChatRoomProject { RoomId = roomOnlyList.Id, WorkspaceId = chatWorkspace.Id, ProjectId = seed.List.Project });
+        await inList.SaveChangesAsync();
+
         var ids = new WalledIds(
             playbookA.Id, playbookB.Id, proposalsA, proposalsB,
             trunkBuilds.Single(t => t.Canonical == ScopeSeed.CanonicalA).Id,
             trunkBuilds.Single(t => t.Canonical == ScopeSeed.CanonicalB).Id,
             findings.Single(f => f.ProjectId == seed.ProjectA).Id,
             findings.Single(f => f.ProjectId == seed.ProjectB).Id,
-            todo.Id, done.Id, chatWorkspace.Id, chatRoom.Id, roomOnlyA.Id, roomOnlyB.Id);
+            todo.Id, done.Id, chatWorkspace.Id, chatRoom.Id, roomOnlyA.Id, roomOnlyB.Id,
+            seed.List.Playbook, seed.List.Proposals, seed.List.Finding, roomOnlyList.Id);
 
         // People straight in the database. A grant and a key are made later,
         // through the services, once the host is up.
@@ -287,6 +326,9 @@ internal sealed class WalledHost : IAsyncDisposable
         return client;
     }
 
+    /// <summary>A client that presents nothing at all: a browser nobody has signed in.</summary>
+    public Task<HttpClient> AsNobodyAsync() => NewClientAsync();
+
     /// <summary>Mints a key, owned by <paramref name="owner"/> or by nobody.</summary>
     public async Task<WalledKey> MintKeyAsync(string name, WalledPerson? owner)
     {
@@ -323,6 +365,124 @@ internal sealed class WalledHost : IAsyncDisposable
 
             return new WalledPerson(person.Id, person.Name, PersonScopeMode.All, person.Role);
         });
+    }
+
+    /// <summary>
+    /// Makes <paramref name="person"/> an owner of the list - the most privileged
+    /// membership a list has, and so the one a later increment would first let
+    /// through to it.
+    /// </summary>
+    public Task MakeOwnerOfListAsync(WalledPerson person) => AddToListAsync(person, ProjectMemberRole.Owner);
+
+    /// <summary>Makes <paramref name="person"/> a plain member of the list: one who reads it and changes nothing.</summary>
+    public Task MakeMemberOfListAsync(WalledPerson person) => AddToListAsync(person, ProjectMemberRole.Member);
+
+    private async Task AddToListAsync(WalledPerson person, string role)
+    {
+        await EnsureStartedAsync();
+
+        await deadline.BoundAsync($"making {person.Name} a {role} of the list", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            db.ProjectMembers.Add(new EfHatchProjectMember
+            {
+                ProjectId = Seed.List.Project, PersonId = person.Id, Role = role, CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>
+    /// Lets <paramref name="key"/> into the list as <paramref name="person"/>'s agent, by writing the row the route writes. The key
+    /// then reaches the list in the sense <see cref="ListAgents"/> means, and still reads nothing.
+    /// </summary>
+    public async Task LetKeyIntoListAsync(WalledKey key, WalledPerson person)
+    {
+        await EnsureStartedAsync();
+        var keyId = (await KeyRowAsync(key)).Id;
+
+        await deadline.BoundAsync($"letting {key.Name} into the list", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            db.ListAgents.Add(new EfHatchListAgent
+            {
+                ProjectId = Seed.List.Project, PersonId = person.Id, ApiKeyId = keyId, CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>The text <see cref="GiveListTodoToKeyAsync"/> writes into the todo's title, so a body that holds it says it is that todo's.</summary>
+    public const string HeldMarker = "held-marker";
+
+    /// <summary>
+    /// Gives the list's todo number <paramref name="number"/> to <paramref name="key"/> and marks its title with <see cref="HeldMarker"/>. Its
+    /// description links the list's file, so the one attachment is the todo's to read. The key must already be let in for the todo to be its own.
+    /// </summary>
+    public async Task GiveListTodoToKeyAsync(WalledKey key, int number)
+    {
+        await EnsureStartedAsync();
+        var keyId = (await KeyRowAsync(key)).Id;
+
+        await deadline.BoundAsync($"giving the list's todo {number} to {key.Name}", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            var todo = await db.Issues.SingleAsync(i => i.ProjectId == Seed.List.Project && i.Number == number);
+            todo.Title = $"{todo.Title} {HeldMarker}";
+            todo.Description = $"{HeldMarker} description ![f](/api/images/{Seed.List.Attachment})";
+            todo.AssigneePersonId = null;
+            todo.AssigneeApiKeyId = keyId;
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>Takes the list's todo number <paramref name="number"/> back from whoever holds it, as an assign to nobody does.</summary>
+    public async Task TakeListTodoBackAsync(int number)
+    {
+        await EnsureStartedAsync();
+
+        await deadline.BoundAsync($"taking the list's todo {number} back", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            var todo = await db.Issues.SingleAsync(i => i.ProjectId == Seed.List.Project && i.Number == number);
+            todo.AssigneePersonId = null;
+            todo.AssigneeApiKeyId = null;
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>Takes <paramref name="person"/> off the list, or takes away the agent row they let a key in with.</summary>
+    public async Task RemoveFromListAsync(WalledPerson person, bool agentOnly)
+    {
+        await EnsureStartedAsync();
+
+        await deadline.BoundAsync($"removing {person.Name} from the list", async () =>
+        {
+            var options = new DbContextOptionsBuilder<HatchContext>().UseNpgsql(hatch).Options;
+            await using var db = ScopeSeed.Request(options, VisibleProjects.Everything, [Seed.List.Project]);
+
+            if (agentOnly)
+                db.ListAgents.RemoveRange(await db.ListAgents.Where(a => a.ProjectId == Seed.List.Project && a.PersonId == person.Id).ToListAsync());
+            else
+                db.ProjectMembers.RemoveRange(await db.ProjectMembers.Where(m => m.ProjectId == Seed.List.Project && m.PersonId == person.Id).ToListAsync());
+            await db.SaveChangesAsync();
+        });
+    }
+
+    /// <summary>A key minted for <paramref name="owner"/> and then let into the list as their agent: still a key, and answered as any other.</summary>
+    public async Task<WalledKey> MintKeyLetIntoListAsync(string name, WalledPerson owner)
+    {
+        var key = await MintKeyAsync(name, owner);
+        await LetKeyIntoListAsync(key, owner);
+        return key;
     }
 
     /// <summary>A minted key's row as the database holds it now, read without tracking.</summary>
@@ -373,8 +533,11 @@ internal sealed class WalledHost : IAsyncDisposable
     /// blocks rather than awaiting, so Task.Run is what gives the deadline
     /// something to race - and nothing may touch <c>factory.Services</c> first.
     /// </summary>
-    private Task EnsureStartedAsync() =>
-        deadline.BoundAsync("starting the host", () => Task.Run(() => factory.Server));
+    private async Task EnsureStartedAsync()
+    {
+        await deadline.BoundAsync("starting the host", () => Task.Run(() => factory.Server));
+        started = true;
+    }
 
     private async Task<HttpClient> NewClientAsync()
     {
@@ -390,7 +553,10 @@ internal sealed class WalledHost : IAsyncDisposable
     /// torn down, and a spent one would skip the drop and leave the pair on
     /// the server. A minute and a half, since each drop waits on a checkpoint
     /// and queues behind every other test's drops on one lock; thirty seconds
-    /// was not enough on a slow disk.
+    /// was not enough on a slow disk. A host that started is not stopped until
+    /// its jobs' first firings are over (<see cref="FirstFirings"/>): a case
+    /// short enough to catch one left Quartz's shutdown stalled for the whole
+    /// budget.
     /// </summary>
     public async ValueTask DisposeAsync()
     {
@@ -399,6 +565,9 @@ internal sealed class WalledHost : IAsyncDisposable
         var teardown = new Deadline(TimeSpan.FromSeconds(90), () => "");
         try
         {
+            if (started)
+                await teardown.BoundAsync(
+                    "letting the jobs' first firings finish", () => FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>()));
             await teardown.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
         }
         finally

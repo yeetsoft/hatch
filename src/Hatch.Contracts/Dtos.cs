@@ -58,6 +58,7 @@ namespace Hatch.Contracts;
 /// <param name="AllowsUnsignedCommitsAt">When <paramref name="AllowsUnsignedCommits"/> was last changed, or null until the first change - see <see cref="EfHatchProject.AllowsUnsignedCommitsAt"/>.</param>
 /// <param name="LastIssueNumber">The highest issue number this project has handed out, or 0 for none. Never lowered when an issue is deleted - see <see cref="EfHatchProject.NextIssueNumber"/>.</param>
 /// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
+/// <param name="Kind">What the project is - see <see cref="ProjectKinds"/> and <see cref="EfHatchProject.Kind"/>. A board by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -79,7 +80,8 @@ public record ProjectDto(
     bool FilesContributions = false, string? FilesContributionsBy = null, DateTimeOffset? FilesContributionsAt = null,
     bool AllowsUnsignedCommits = true, string? AllowsUnsignedCommitsBy = null, DateTimeOffset? AllowsUnsignedCommitsAt = null,
     int LastIssueNumber = 0,
-    ProjectTrainActDto? TrainDriver = null)
+    ProjectTrainActDto? TrainDriver = null,
+    string Kind = ProjectKinds.Board)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -131,10 +133,45 @@ public record ProjectRepositoryDto(string Remote, string Canonical, string? Base
 public record ProjectRepositoryWriteRequest(string Remote, string? BaseBranch, bool Changelog = false);
 
 /// <summary>One person's role on a project, as every client reads it back.</summary>
-public record ProjectMemberDto(Guid PersonId, string Name, string Role);
+/// <param name="Agent">On a list: the name of the key this member has let in as their agent and that still reaches the list, or null. A board's members never carry one.</param>
+/// <param name="AgentId">The id of that key, on the caller's own row alone: every other row says null, so no key id of somebody else's goes on the wire. It is the id a hand-off names.</param>
+public record ProjectMemberDto(Guid PersonId, string Name, string Role, string? Agent = null, Guid? AgentId = null);
+
+/// <summary>
+/// A list, as its members read it back: a project of kind <see cref="ProjectKinds.List"/>.
+/// </summary>
+/// <param name="Key">The list's key, upper case, in the same namespace as a board project's.</param>
+/// <param name="MyRole">The caller's own role on the list - <c>owner</c> until others can be added.</param>
+public record ListDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOnlyList<ProjectMemberDto> Members, string MyRole);
+
+/// <summary>
+/// A list as an admin sees that it exists: its key, its name, when it was made, who is
+/// in it, and whether an owner is left. Nothing from inside it - no todo, no title, no
+/// count - and no time that moves when a todo does.
+/// </summary>
+/// <param name="HasLiveOwner">False when every owner's person is gone, so nobody is left who may change the list.</param>
+public record ListSummaryDto(string Key, string Name, DateTimeOffset CreatedAt, IReadOnlyList<ProjectMemberDto> Members, bool HasLiveOwner);
+
+/// <summary>
+/// An admin's hand-over of a list nobody is looking after: the list's key, which must match
+/// the path, and the person who becomes its owner, who must be one of its live members.
+/// </summary>
+public record ListHandOverRequest(string? Key, Guid? PersonId);
+
+/// <summary>An admin's delete of a list with no live member: the list's key, which must match the path, so a wrong id deletes nothing.</summary>
+public record ListCleanupRequest(string? Key);
+
+/// <summary>A new list: its key and its name, both required, under the rules a project's follow.</summary>
+public record ListCreateRequest(string? Key, string? Name);
+
+/// <summary>A rename, a rekey, or both. A field left out is left alone.</summary>
+public record ListPatchRequest(string? Name = null, string? Key = null);
 
 /// <summary>A role to set a member to - <c>"owner"</c> or <c>"approver"</c>, nothing else.</summary>
 public record ProjectMemberWriteRequest(string Role);
+
+/// <summary>The key a member lets into a list as their agent: one of their own, by id.</summary>
+public record ListAgentWriteRequest(Guid? ApiKeyId);
 
 /// <summary>
 /// What one person may see of the projects: <c>none</c>, <c>all</c>, or <c>some</c>, with the
@@ -542,6 +579,16 @@ public record StatusRunnerTagsWriteRequest(IReadOnlyList<string> Tags);
 public record AssigneeDto(string Kind, Guid Id, string Name);
 
 /// <summary>
+/// How a todo reached whoever has it: who gave it, when, and the comment that
+/// carried the note, if any. Null wherever nobody gave it - there is no
+/// assignee to have been given it to, or the giver no longer resolves.
+/// </summary>
+/// <param name="By">The giver, in the shape an assignee is - see <see cref="AssigneeDto"/>.</param>
+/// <param name="At">When it was given.</param>
+/// <param name="CommentId">The note's own comment, or null where there was none.</param>
+public record GivenDto(AssigneeDto By, DateTimeOffset At, long? CommentId);
+
+/// <summary>
 /// One contributor to an issue's effective runner tags - the project's own,
 /// or one ancestor's own - see <see cref="RunnerTagSourceKinds"/>.
 /// </summary>
@@ -802,7 +849,11 @@ public record IssueCardDto(
     string? PullRequestRecordedBy = null,
     string? PullRequestRecordedByKind = null,
     DateTimeOffset? EnteredColumnAt = null,
-    bool Aged = false)
+    bool Aged = false,
+    string? State = null,
+    DateTimeOffset? InboxAt = null,
+    bool Today = false,
+    GivenDto? Given = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1153,6 +1204,18 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="Stopgap">Why this issue's plan only buys time, or null where it is not marked a stopgap - see <see cref="EfHatchIssue.Stopgap"/>. Trailing and defaulted for the reason <paramref name="OpenQuestions"/> is.</param>
 /// <param name="StopgapCauseKey">The key of the issue that fixes the cause this stopgap covers, or null where none is linked - see <see cref="EfHatchIssue.StopgapCauseId"/>.</param>
+/// <param name="AskedBy">
+/// Who asked for a todo, or null where it does not say and on every issue that is
+/// not a todo. Last and defaulted so a client older than the board still reads
+/// the answer.
+/// </param>
+/// <param name="Source">Where a todo's ask came from, null as <paramref name="AskedBy"/> is.</param>
+/// <param name="NeedsTicket">Whether a todo is marked as needing a ticket: false until set, and null on every issue that is not a todo.</param>
+/// <param name="LeftOutOfReport">Whether a todo is left out of the client's report: false until set, and null on every issue that is not a todo.</param>
+/// <param name="Todos">
+/// The todos tied to this ticket, one for each in a list the reader is a member of: empty for every other reader, for a todo's own read, with Peck off, and on
+/// every read that is not the single issue read. Last and defaulted, null read as empty, for the reason <paramref name="FiledKeys"/> is. See <see cref="LinkedTodoDto"/>.
+/// </param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1246,7 +1309,15 @@ public record IssueDto(
     string? LeftWholeReason = null,
     string? LeftWholeName = null,
     string? Stopgap = null,
-    string? StopgapCauseKey = null)
+    string? StopgapCauseKey = null,
+    string? State = null,
+    AskedByDto? AskedBy = null,
+    SourceDto? Source = null,
+    DateTimeOffset? InboxAt = null,
+    GivenDto? Given = null,
+    bool? NeedsTicket = null,
+    bool? LeftOutOfReport = null,
+    IReadOnlyList<LinkedTodoDto> Todos = null!)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1258,7 +1329,33 @@ public record IssueDto(
     public IReadOnlyList<RunnerOmissionDto> OmittedRunners { get; init; } = OmittedRunners ?? [];
     public IReadOnlyList<string> FromBeyondScope { get; init; } = FromBeyondScope ?? [];
     public IReadOnlyList<string> FiledKeys { get; init; } = FiledKeys ?? [];
+    public IReadOnlyList<LinkedTodoDto> Todos { get; init; } = Todos ?? [];
 }
+
+/// <summary>The names of the ways a todo is tied to a ticket, as <see cref="LinkedTodoDto.Links"/> carries them.</summary>
+public static class TodoLinkNames
+{
+    /// <summary>The todo was made from this ticket.</summary>
+    public const string PulledIn = "pulled-in";
+
+    /// <summary>This ticket was filed from the todo.</summary>
+    public const string Filed = "filed";
+
+    /// <summary>The todo waits on this ticket.</summary>
+    public const string Waits = "waits";
+
+    /// <summary>Every link name, in the order <see cref="LinkedTodoDto.Links"/> holds those that apply.</summary>
+    public static readonly IReadOnlyList<string> All = [PulledIn, Filed, Waits];
+}
+
+/// <summary>A todo tied to the ticket being read, and how.</summary>
+/// <param name="Key">The todo's key.</param>
+/// <param name="Title">The todo's title.</param>
+/// <param name="State"><c>open</c>, <c>done</c> or <c>dropped</c>, as a todo's own read says it.</param>
+/// <param name="ListKey">The key of the list the todo is in.</param>
+/// <param name="ListName">The name of that list.</param>
+/// <param name="Links">Each of <see cref="TodoLinkNames"/> that applies, in that order: a todo that was hatched into this ticket holds <c>filed</c> and <c>waits</c>.</param>
+public record LinkedTodoDto(string Key, string Title, string State, string ListKey, string ListName, IReadOnlyList<string> Links);
 
 /// <summary>Taking the lease: who is asking is the credential's to say, so the body names only where from.</summary>
 /// <param name="Runner">The checkout holding it - <c>host:/path/to/checkout</c>, as the runner names itself.</param>
@@ -1826,6 +1923,323 @@ public record ClaimHeartbeatRequest(
     string? UsageProbeOff = null);
 
 /// <summary>
+/// A todo to add to a list. Only the title is needed.
+/// </summary>
+/// <param name="Title">What is to be done. Required.</param>
+/// <param name="Description">More about it, in the person's own words. Optional.</param>
+/// <param name="DueAt">When it is due, a date or a date and time as an issue's is. Optional.</param>
+/// <param name="Assignee">
+/// Who it is given to, in the shape <c>PUT /api/issues/{key}/assignee</c> takes:
+/// <c>{ "kind": "person", "id": "..." }</c>. Optional, and always a member of the list.
+/// </param>
+/// <param name="AskedBy">Who asked for it. Optional.</param>
+/// <param name="Source">Where the ask came from. Optional.</param>
+/// <param name="FiledFromKey">
+/// The board issue the todo is pulled in from. Optional, and made at birth: a todo's own edit refuses it. It must name
+/// an issue on a board the caller can see, never a todo. The todo is then the caller's when no assignee is sent and
+/// the caller is a person, and it writes nothing on the issue.
+/// </param>
+/// <param name="NeedsTicket">Whether it needs a ticket. Optional; absent is false.</param>
+/// <param name="SplitFromKey">
+/// The open todo of this list that this one is split from. Optional, and made at birth: a todo's own edit refuses
+/// it. The second takes the first's asker, source, due date and holder, so a request naming it sends only a
+/// title - <paramref name="Description"/>, <paramref name="DueAt"/>, <paramref name="Assignee"/>,
+/// <paramref name="AskedBy"/>, <paramref name="Source"/>, <paramref name="NeedsTicket"/> and
+/// <paramref name="FiledFromKey"/> are each refused beside it. A person only - a key is refused.
+/// </param>
+public record TodoCreateRequest(
+    string? Title, string? Description, string? DueAt, AssigneeRequest? Assignee,
+    AskedByRequest? AskedBy = null, SourceRequest? Source = null, string? FiledFromKey = null, bool? NeedsTicket = null,
+    string? SplitFromKey = null);
+
+/// <summary>
+/// Who asked for a todo. Sent with nothing in it - <c>{}</c>, or both members
+/// absent or blank - it clears what the todo holds.
+/// </summary>
+/// <param name="Name">The name, kept as written. Absent beside a <paramref name="PersonId"/>, it is that person's name at the time.</param>
+/// <param name="PersonId">A person who has a Hatch login, or null. They need not be on the list, and naming them shows them nothing.</param>
+public record AskedByRequest(string? Name = null, Guid? PersonId = null);
+
+/// <summary>
+/// Where a todo's ask came from. Sent with nothing in it - <c>{}</c>, or every
+/// member absent or blank - it clears what the todo holds.
+/// </summary>
+/// <param name="Kind"><c>meeting</c>, <c>slack</c>, <c>email</c> or <c>other</c>. Required beside a quote, a link or a name.</param>
+/// <param name="Quote">What was said, as plain text. Optional.</param>
+/// <param name="Link">An <c>http</c> or <c>https</c> address to go back to. Optional.</param>
+/// <param name="Name">The meeting, channel or thread it came from, as plain text, at most 200 characters. Optional.</param>
+public record SourceRequest(string? Kind = null, string? Quote = null, string? Link = null, string? Name = null);
+
+/// <summary>Who asked for a todo. <paramref name="PersonId"/> is null where none was picked, or the one picked has since been deleted.</summary>
+public record AskedByDto(string Name, Guid? PersonId);
+
+/// <summary>
+/// A name a list has heard: someone a todo was asked for by. <paramref name="LastHeardAt"/> is the newest
+/// todo that name asked for and <paramref name="Count"/> how many; both are null and 0 for a member who has
+/// asked for nothing. <paramref name="PersonId"/> is the login behind the name, or null where there is none.
+/// </summary>
+public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHeardAt, int Count);
+
+/// <summary>
+/// What came in and what went out of one list over a period, the time its todos had in it, and the tickets its
+/// todos sent to engineering. A todo comes in when it is made, and goes out once, if it is closed at the period's
+/// end. A ticket is the list's while a todo of the list has a standing link to it: it was filed from the todo,
+/// the todo waits on it, or the todo was made from it. Counts go by when a thing happened; titles and names are
+/// as they stand now.
+/// </summary>
+/// <param name="From">The first instant of the period, in UTC and cut to the second.</param>
+/// <param name="To">The first instant past the period, likewise.</param>
+/// <param name="OffsetMinutes">The reader's minutes east of UTC, which decided every day below.</param>
+/// <param name="ReadAt">The server's clock when it read. Nothing after it is counted.</param>
+/// <param name="Totals">The period's counts.</param>
+/// <param name="Days">One row for each day the period touches, oldest first, empty and future days included.</param>
+/// <param name="AskedBy">One row for each name with something counted, most came in first.</param>
+/// <param name="Sources">Where the todos that came in were asked from.</param>
+/// <param name="WentOut">Every todo that went out, oldest exit first.</param>
+/// <param name="OldestOpen">The five todos still open at the end that were made longest ago.</param>
+/// <param name="Time">The time everybody kept on the list's todos inside the period.</param>
+/// <param name="Sent">The tickets first sent in the period: filed from a todo or waited on by one.</param>
+/// <param name="Shipped">The list's tickets that entered a done column in the period and still stand in one.</param>
+/// <param name="Shelved">How many of the list's tickets moved to a deferred column in the period and still stand in one.</param>
+/// <param name="CameBack">How many todos were sent back to the inbox in the period because a ticket landed or was shelved.</param>
+/// <param name="AskedAgain">How many todos were asked for again in the period, each once, whatever state it is in.</param>
+/// <param name="RepeatAsks">How many repeat asks the period had in all.</param>
+/// <param name="LeftOut">What the todos marked left out of the report did in the period. The same whoever the read is written for; the client's read holds none of these todos in any other field.</param>
+public record ListReportDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int OffsetMinutes,
+    DateTimeOffset ReadAt,
+    ListReportTotalsDto Totals,
+    IReadOnlyList<ListReportDayDto> Days,
+    IReadOnlyList<ListReportAskerDto> AskedBy,
+    ListReportSourcesDto Sources,
+    IReadOnlyList<ListReportExitDto> WentOut,
+    IReadOnlyList<ListReportOpenDto> OldestOpen,
+    ListReportTimeDto Time,
+    IReadOnlyList<ListReportSentDto> Sent,
+    IReadOnlyList<ListReportTicketDto> Shipped,
+    int Shelved,
+    int CameBack,
+    int AskedAgain,
+    int RepeatAsks,
+    ListReportLeftOutDto LeftOut);
+
+/// <summary>What the todos marked left out of the report did in its period.</summary>
+/// <param name="Todos">How many of them came in, went out or had time in the period, each counted once.</param>
+/// <param name="CountedSeconds">The time they had inside the period, in whole seconds.</param>
+public record ListReportLeftOutDto(int Todos, long CountedSeconds);
+
+/// <summary>A report's counts over its whole period.</summary>
+/// <param name="CameIn">Todos made in the period.</param>
+/// <param name="Done">Todos that went out as done.</param>
+/// <param name="Dropped">Todos that went out as dropped.</param>
+/// <param name="OpenAtStart">Todos made before the period and not closed when it began.</param>
+/// <param name="OpenAtEnd">Todos not closed when it ended.</param>
+/// <param name="MedianSecondsToDone">The median time from made to done, over the todos done in the period; null where none was.</param>
+public record ListReportTotalsDto(int CameIn, int Done, int Dropped, int OpenAtStart, int OpenAtEnd, long? MedianSecondsToDone);
+
+/// <summary>One of the reader's days: how many todos came in, were done and were dropped.</summary>
+public record ListReportDayDto(DateOnly Day, int CameIn, int Done, int Dropped);
+
+/// <summary>
+/// What one name asked for. <paramref name="Name"/> is null on the row for the todos nobody is named on;
+/// <paramref name="PersonId"/> is the login behind the name, or null where there is none.
+/// </summary>
+public record ListReportAskerDto(string? Name, Guid? PersonId, int CameIn, int Done, int Dropped);
+
+/// <summary>How many of the todos that came in were asked from each kind of place, <paramref name="None"/> being those that say none.</summary>
+public record ListReportSourcesDto(int Meeting, int Slack, int Email, int Other, int None);
+
+/// <summary>A todo that went out of the list. <paramref name="State"/> is <c>done</c> or <c>dropped</c> and <paramref name="At"/> when it was closed.</summary>
+public record ListReportExitDto(string Key, string Title, AskedByDto? AskedBy, string State, DateTimeOffset At);
+
+/// <summary>
+/// A todo still open at the end of a report's period. <paramref name="TimesAsked"/> is one, plus every repeat
+/// ask up to the period's end, earlier periods included.
+/// </summary>
+public record ListReportOpenDto(string Key, string Title, AskedByDto? AskedBy, DateTimeOffset MadeAt, int TimesAsked);
+
+/// <summary>The time a list's todos had inside a report's period, in whole seconds that counted.</summary>
+/// <param name="CountedSeconds">Everybody's time added up: two people on one todo both count.</param>
+/// <param name="People">One row for each person who kept time in the period, the most first, then by name.</param>
+/// <param name="Todos">One row for each todo that had time in the period, the most first, then by number.</param>
+public record ListReportTimeDto(
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> People, IReadOnlyList<ListReportTimeTodoDto> Todos);
+
+/// <summary>The time one todo had inside a report's period, everybody's together.</summary>
+public record ListReportTimeTodoDto(string Key, string Title, AskedByDto? AskedBy, long CountedSeconds);
+
+/// <summary>
+/// A ticket of a list's. <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Type"/> are all
+/// empty for a ticket the reader may not see; <paramref name="TodoKeys"/>, the list's todos linked to it, is not.
+/// </summary>
+public record ListReportTicketDto(string Key, string Title, string Type, IReadOnlyList<string> TodoKeys);
+
+/// <summary>
+/// A ticket first sent in a report's period, blank as a <see cref="ListReportTicketDto"/> is.
+/// <paramref name="Landed"/> says whether it had shipped by the period's end; a shelved ticket has not.
+/// </summary>
+public record ListReportSentDto(string Key, string Title, string Type, IReadOnlyList<string> TodoKeys, bool Landed);
+
+/// <summary>Where a todo's ask came from - see <see cref="SourceRequest"/>.</summary>
+public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);
+
+/// <summary>
+/// One open todo the caller has, as <c>GET /api/todos/mine</c> answers it: what a session needs to start. <paramref name="ListKey"/>
+/// and <paramref name="ListName"/> name the list it is in; <paramref name="AskedBy"/>, <paramref name="Source"/> and
+/// <paramref name="Given"/> are the card's own, and <paramref name="DueAt"/> is the todo's due date as the card writes it.
+/// <paramref name="Description"/> is the todo's notes, an empty string where it has none.
+/// </summary>
+public record MineTodoDto(
+    string Key, string Title, string ListKey, string ListName, AskedByDto? AskedBy, SourceDto? Source, string? DueAt, GivenDto? Given,
+    string Description = "");
+
+/// <summary>
+/// <c>GET /api/todos/mine</c>'s whole answer: the open todos the caller has, and whether the caller - a key - reaches
+/// any list at all. <paramref name="ReachesAnyList"/> is what tells "reaches no list" apart from "reaches a list with
+/// nothing open in it", which an empty <paramref name="Todos"/> alone cannot; it is always true for a person, who is
+/// never let into a list and so always has the run of every one they are a member of.
+/// </summary>
+public record MineTodosDto(IReadOnlyList<MineTodoDto> Todos, bool ReachesAnyList);
+
+/// <summary>
+/// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.
+/// <paramref name="AfterKey"/> and <paramref name="BeforeKey"/> name the neighbours a reopened todo is put
+/// back between - what an undo sends; a closed todo always goes to the bottom of its column.
+/// </summary>
+public record TodoStateRequest(string? State, string? AfterKey = null, string? BeforeKey = null);
+
+/// <summary>
+/// Places an open todo in its list's rank, between two neighbours. Either key may be left out: with neither the
+/// todo goes to the bottom, with only <paramref name="AfterKey"/> just after it, with only <paramref name="BeforeKey"/> just before it.
+/// </summary>
+public record TodoPlaceRequest(string? AfterKey = null, string? BeforeKey = null);
+
+/// <summary>
+/// A list's open todos as <c>GET /api/lists/{key}/todos</c> answers them: <paramref name="Inbox"/> holds the ones not yet
+/// placed, newest first, and <paramref name="Ranked"/> the rest in rank order. For a closed state the inbox is empty. <paramref name="TodayAfterKey"/> is the todo the caller's
+/// today line sits under, or null where it is at the top; each ranked card says whether it is <c>today</c> for the caller.
+/// </summary>
+public record TodoListDto(IReadOnlyList<IssueCardDto> Inbox, IReadOnlyList<IssueCardDto> Ranked, string? TodayAfterKey = null);
+
+/// <summary>
+/// Puts the caller's today line in a list's rank, just under the todo <paramref name="AfterKey"/> names. Left empty it
+/// goes to the top, which means nothing is today. The todo must be an open one of the list that has been placed.
+/// </summary>
+public record TodoTodayRequest(string? AfterKey = null);
+
+/// <summary>Where the caller's today line stands: under <paramref name="TodayAfterKey"/>, or at the top where that is null.</summary>
+public record TodoTodayDto(string? TodayAfterKey);
+
+/// <summary>
+/// A board ticket a todo names, as <c>GET /lists/{key}/full</c> answers each entry of
+/// <see cref="TodoFullDto.Tickets"/>. A todo names a ticket it was filed from, a ticket filed from it, or a
+/// ticket it waits on; <paramref name="Waits"/> is true where it waits on it. <paramref name="Linked"/> is true
+/// where the todo was filed from the ticket or the ticket was filed from the todo, and false where the wait is the
+/// only link, so a reader can keep the ticket after the wait ends. A ticket both waited on and filed from reads
+/// both true, once. A wait on a ticket of a board the caller cannot see reads <c>Linked</c> false. <paramref name="Landed"/> is true
+/// where the ticket stands in a terminal or a deferred column. Where the todo waits on a ticket of a board the
+/// caller cannot see, <paramref name="Key"/>, <paramref name="Title"/> and <paramref name="Column"/> are empty
+/// and the other two still say what is true.
+///
+/// <para><paramref name="Places"/> is how many columns the board draws (every column that is not deferred) and
+/// <paramref name="Place"/> is the 1-based position of the ticket's column among them, so a reader can draw how far
+/// the ticket has come. A terminal column reports <c>Place == Places</c>. A deferred column reports
+/// <c>Place == 0</c> with <paramref name="Places"/> still set, which a reader takes as shelved. A ticket the caller
+/// cannot see reports <c>0</c> and <c>0</c>, so there is nothing to draw.</para>
+/// </summary>
+public record TodoTicketDto(string Key, string Title, string Column, bool Landed, bool Waits, int Place = 0, int Places = 0, bool Linked = false);
+
+/// <summary>
+/// One todo, every field it has, as <c>GET /lists/{key}/full</c> answers each entry of
+/// <see cref="ListFullDto.Open"/> and <see cref="ListFullDto.Closed"/> - unlike the card
+/// <see cref="IssueCardDto"/> is. <paramref name="InInbox"/> says whether it is still in the
+/// list's inbox; for a closed todo it is always false. <paramref name="ClosedAt"/> is null for
+/// a dropped todo, as it is everywhere else: dropping is not a terminal column. <paramref name="Description"/> is the
+/// todo's notes, an empty string where it has none; the specification is not part of a whole list.
+/// </summary>
+public record TodoFullDto(
+    string Key, string Title, string State, bool InInbox, AskedByDto? AskedBy, SourceDto? Source,
+    string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
+    IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
+    long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false,
+    string Description = "", bool LeftOutOfReport = false);
+
+/// <summary>
+/// Hands a todo to another member of its list, with an optional note - <c>POST /api/todos/{key}/handoff</c>.
+/// <paramref name="To"/> is a person on the list, never the caller and never a key. The note, where
+/// there is one, is added as a plain comment. Where the todo is already <paramref name="To"/>'s, only
+/// the note is written.
+/// </summary>
+public record TodoHandoffRequest(AssigneeRequest? To, string? Note);
+
+/// <summary>
+/// One person's share of a todo's time, in whole seconds that counted. <paramref name="Name"/> is null where the person is gone.
+/// </summary>
+public record TodoTimePersonDto(Guid PersonId, string? Name, long CountedSeconds);
+
+/// <summary>
+/// One stretch of a person's time on a todo. <paramref name="RanSeconds"/> is how long the clock ran and
+/// <paramref name="CountedSeconds"/> how much of it counted, never more. <paramref name="Name"/> is null where the person is gone.
+/// </summary>
+public record TodoTimeStretchDto(Guid PersonId, string? Name, DateTimeOffset StartedAt, long RanSeconds, long CountedSeconds);
+
+/// <summary>
+/// A todo's time, as <c>GET /issues/{key}/time</c> answers it: the counted seconds in all, the counted seconds for each person - the
+/// most first, then by name - and every stretch, newest first.
+/// </summary>
+public record TodoTimeDto(long CountedSeconds, IReadOnlyList<TodoTimePersonDto> People, IReadOnlyList<TodoTimeStretchDto> Stretches);
+
+/// <summary>
+/// A whole list, as <c>GET /lists/{key}/full</c> answers it: its name and key, its members, the
+/// caller's own today line, every open todo in rank order and every todo closed in the last 28
+/// days, done or dropped, and the names of everyone who has asked for a todo in the list.
+/// <paramref name="Mark"/> is the value the response also sends as its <c>ETag</c>; a caller that
+/// sends it back as <c>If-None-Match</c> and finds it unchanged is answered <c>304</c> with no
+/// body. <paramref name="AsOf"/> is when the server made the read.
+/// </summary>
+public record ListFullDto(
+    string Key, string Name, IReadOnlyList<ProjectMemberDto> Members, string? TodayAfterKey,
+    IReadOnlyList<TodoFullDto> Open, IReadOnlyList<TodoFullDto> Closed, IReadOnlyList<string> AskedByNames,
+    string Mark, DateTimeOffset AsOf);
+
+/// <summary>
+/// A queue of changes, as <c>POST /api/todos/changes</c> takes it: every change a phone is holding, in the order they were
+/// made. Each is a raw JSON object - <c>{ id, kind, ...fields }</c> - so that a new kind adds fields without the request
+/// changing shape. At most 500.
+/// </summary>
+public record TodoChangesRequest(IReadOnlyList<JsonElement>? Changes);
+
+/// <summary>
+/// What became of one change. <paramref name="Outcome"/> is <c>written</c>, <c>already_written</c>, <c>clash</c> or <c>refused</c>. A written
+/// change carries the <paramref name="Key"/> of the todo it was about - the list's for a today line, and the new todo's for a
+/// make. <c>already_written</c> is the answer to a change the same sender has sent before under the same id: nothing is written
+/// again, and the key is the one the first answer carried. A client treats it as it treats <c>written</c>. A <c>clash</c> is a change some of whose fields were held back: it carries the <paramref name="Key"/> and
+/// the <paramref name="Held"/> fields, and the rest of its fields were written. A refused change
+/// carries a <paramref name="Reason"/>, a sentence, and has left nothing behind, so sent again it is judged again.
+/// </summary>
+public record TodoChangeResult(
+    Guid Id,
+    string Outcome,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Key = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeldField>? Held = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? KeptSeconds = null);
+
+/// <summary>
+/// One field of a todo that a change did not write, because it no longer held what the sender last saw. <paramref name="Field"/> is
+/// <c>title</c>, <c>description</c>, <c>specification</c>, <c>dueAt</c>, <c>askedBy</c>, <c>source</c> or <c>state</c>.
+/// <paramref name="Sent"/> is the value the change would have written and <paramref name="Now"/> the value the field holds; each stays
+/// in the answer when it is null, since null says the field holds nothing. <paramref name="By"/> and <paramref name="At"/> say who made
+/// the change that put <paramref name="Now"/> there, and when it happened.
+/// </summary>
+public record HeldField(string Field, System.Text.Json.JsonElement? Sent, System.Text.Json.JsonElement? Now, string? By, DateTimeOffset? At);
+
+/// <summary>One <see cref="TodoChangeResult"/> for each change sent, in the order sent.</summary>
+public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
+
+/// <summary>
 /// A new issue. It lands in the leftmost status and at the bottom of that
 /// column - the server decides both, so no client has to know what "the inbox"
 /// is called this week.
@@ -1935,6 +2349,21 @@ public record IssueCreateRequest(
 /// waiting pull request at the moment this patch lands. See
 /// <see cref="TrainActKinds.OpenedPullRequest"/>.
 /// </param>
+/// <param name="AskedBy">
+/// Who asked for a todo. Null leaves it alone, and one with nothing in it clears
+/// it. Refused for an issue that is not a todo.
+/// </param>
+/// <param name="Source">
+/// Where a todo's ask came from, read the same way as <paramref name="AskedBy"/>.
+/// </param>
+/// <param name="NeedsTicket">
+/// Whether a todo needs a ticket. Null leaves it alone; true or false sets it.
+/// Refused for an issue that is not a todo.
+/// </param>
+/// <param name="LeftOutOfReport">
+/// Whether a todo is left out of the client's report. Null leaves it alone; true or false sets it.
+/// Refused for an issue that is not a todo.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -1949,7 +2378,11 @@ public record IssuePatchRequest(
     bool WipOverride = false,
     string? FiledFromKey = null,
     string? Specification = null,
-    bool? OpenedWaitingPullRequest = null);
+    bool? OpenedWaitingPullRequest = null,
+    AskedByRequest? AskedBy = null,
+    SourceRequest? Source = null,
+    bool? NeedsTicket = null,
+    bool? LeftOutOfReport = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The
@@ -2087,6 +2520,8 @@ public record IssueBulkEditRequest(
 /// comment the board wrote in its own voice, and on one written before the
 /// column existed. See <see cref="EfHatchComment.AuthorKind"/>.
 /// </param>
+/// <param name="SentAt">When a person said this draft was sent. Null on everything else, and on a draft nobody has marked.</param>
+/// <param name="SentBy">Who said so. Null whenever <paramref name="SentAt"/> is.</param>
 public record CommentDto(
     long Id,
     string Author,
@@ -2099,7 +2534,9 @@ public record CommentDto(
     string? DeliveredTo = null,
     string? Level = null,
     bool AnsweredAfter = false,
-    string? AuthorKind = null);
+    string? AuthorKind = null,
+    DateTimeOffset? SentAt = null,
+    string? SentBy = null);
 
 /// <summary>One dream: a line somebody wanted said, leaning toward a project or loose.</summary>
 /// <param name="WovenInto">The keys of the issues that drew on this dream, ordered by project key then issue number. Never null.</param>
@@ -2189,12 +2626,20 @@ public record QuestionOptionDto(string Label, string? Detail = null, bool Recomm
 /// since an unknown JSON property is otherwise dropped without a word: a level
 /// is set by a person after the question is asked.
 /// </param>
+/// <param name="AskedBy">
+/// Who asked again, on a <c>repeat</c> comment on a todo only. Omitted when nobody is named.
+/// </param>
+/// <param name="Meeting">
+/// The name of the meeting the todo was asked for again in, on a <c>repeat</c> comment only. Trimmed; blank is none.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
     long? AnswersId = null,
     IReadOnlyList<QuestionOptionDto>? Options = null,
-    string? Level = null);
+    string? Level = null,
+    AskedByRequest? AskedBy = null,
+    string? Meeting = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks
@@ -2350,7 +2795,12 @@ public record BallotNodeDto(
 /// import - served as JSON rather than as a string of JSON, so a client reads
 /// it without a second parse.
 /// </param>
-public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At);
+/// <param name="At">When this happened - a todo change may say so, and every read counts by this.</param>
+/// <param name="ArrivedAt">
+/// The server's own clock when this was written, present only where it differs from <paramref name="At"/>: a todo
+/// change named an earlier time. Absent where the two are the same moment, as they are outside a timed todo change.
+/// </param>
+public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At, DateTimeOffset? ArrivedAt = null);
 
 /// <summary>One row of <see cref="ActivityPageDto"/> - the same shape as <see cref="IssueEventDto"/>, naming the issue it belongs to.</summary>
 /// <param name="ViaKey">
@@ -5953,6 +6403,18 @@ public static class ProjectPriorities
     public static readonly IReadOnlyList<string> All = [Paused, Normal, Expedited];
 }
 
+/// <summary>What a project is (<see cref="EfHatchProject.Kind"/>).</summary>
+public static class ProjectKinds
+{
+    /// <summary>A board of work, seen by whoever's scope holds it.</summary>
+    public const string Board = "board";
+
+    /// <summary>A list, left out of every read that has not been let through to it.</summary>
+    public const string List = "list";
+
+    public static readonly IReadOnlyList<string> All = [Board, List];
+}
+
 /// <summary>
 /// How a project expects its work to reach the trunk - the two shapes a
 /// project can require of a finished issue.
@@ -7646,9 +8108,20 @@ public record CredentialDto(string ProtectedToken);
 /// reads its owner's. <c>board</c> when there is no row. Absent from a server
 /// that predates it, which a client reads as <c>board</c>.
 /// </param>
+/// <param name="Clock">
+/// Whether the caller's Peck clock is on - a key reads its owner's. True when
+/// there is no row. Absent from a server that predates it, which a client
+/// reads as on.
+/// </param>
 public record MeDto(
     string Kind, string Name, string? Role, bool Configured, bool CanSignOut, bool CanSignIn,
-    string? Owner = null, MeScopeDto? Scope = null, string Home = "board");
+    string? Owner = null, MeScopeDto? Scope = null, string Home = "board", bool Clock = true);
+
+/// <summary>The body of <c>PUT /api/me/clock</c>.</summary>
+/// <param name="On">
+/// <c>true</c> or <c>false</c>. Anything else, or nothing, is a 400.
+/// </param>
+public record PutClockRequest(bool? On);
 
 /// <summary>The body of <c>PUT /api/me/home</c>.</summary>
 /// <param name="Home">

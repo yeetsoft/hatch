@@ -27,6 +27,13 @@ namespace Hatch.Api.Modules.Hatch;
 /// another. The file is regenerated whole, so one task stands for all earlier
 /// history.</para>
 ///
+/// <para>A task that waits unstarted for <see cref="StuckAfter"/> stops standing
+/// in (<see cref="Stuck"/>). Whatever holds it - a hold it inherited, a person's
+/// name on it, a runner that never comes - the next close files a task of its
+/// own, so one stuck task never stops the file for good. The task the board
+/// files is always agent work, whatever the closed issue above it says, since
+/// it is the board's own bookkeeping and no person's.</para>
+///
 /// <para>A recorded task is never in the file (<c>GET /api/changelog/file</c>),
 /// and closing one files nothing, or each task's close would file the next.</para>
 /// </summary>
@@ -36,6 +43,29 @@ public static class ChangelogTasks
 
     /// <summary>Same bound as <c>ReflectionCadenceJob</c>'s, for the same reason.</summary>
     private const int MintAttempts = 5;
+
+    /// <summary>
+    /// How long a recorded task may wait left of the implementation column
+    /// before it stops standing in for later closes and stops holding the poll.
+    /// An hour: past the minutes a runner normally takes to pick one up, and
+    /// short enough that a stuck one costs an hour of the file, not the rest of
+    /// it. A task that is only slow, waiting its turn behind other work, may get
+    /// a sibling; whichever runs second finds the file current and finishes with
+    /// no code.
+    /// </summary>
+    public static readonly TimeSpan StuckAfter = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Whether a recorded task filed at <paramref name="filedAt"/>, standing in
+    /// <paramref name="statusId"/>, has waited past <see cref="StuckAfter"/>
+    /// without being started: still left of the implementation column, not
+    /// deferred and not terminal. A deferred task was parked by a person on
+    /// purpose, so it is never stuck; one that has moved in is being worked.
+    /// </summary>
+    public static bool Stuck(List<EfHatchStatus> statuses, int statusId, DateTimeOffset filedAt, DateTimeOffset now) =>
+        statuses.FirstOrDefault(s => s.Id == statusId) is { IsTerminal: false, IsDeferred: false }
+        && !Columns.AtOrPastImplementation(statuses, statusId)
+        && now - filedAt >= StuckAfter;
 
     /// <summary>
     /// What the task says, filled with the remote, the closed issue's key and
@@ -116,7 +146,7 @@ public static class ChangelogTasks
         HatchContext db, IActorDirectory actors, RankService ranks, TimeProvider time, List<EfHatchStatus> statuses,
         EfHatchIssue closed, string canonical, ILogger? log, CancellationToken ct)
     {
-        if (await StandsAsync(db, statuses, canonical, ct)) return;
+        if (await StandsAsync(db, statuses, canonical, time.GetUtcNow(), ct)) return;
 
         await MintAsync(db, actors, ranks, time, statuses, closed, canonical, log, ct);
     }
@@ -133,12 +163,16 @@ public static class ChangelogTasks
     /// </summary>
     /// <remarks>
     /// Held by a recorded task standing in <em>any</em> non-terminal column,
-    /// deferred ones included (<see cref="OpenAsync"/>), unlike the close's own
+    /// deferred ones included (<see cref="HeldAsync"/>), unlike the close's own
     /// <see cref="StandsAsync"/>: a close may file another once the first has
     /// moved into implementation, but a poll runs every interval, and a task
-    /// somebody parked on purpose must not be refiled each time. Two runners
-    /// putting the same canonical in the same instant can still file two; the
-    /// close has the same window.
+    /// somebody parked on purpose must not be refiled each time. The one
+    /// exception is a <see cref="Stuck"/> task, which holds nothing. Never filed
+    /// from an issue whose own task is still open, stuck or not, so a hold that
+    /// task inherited from the issue is not inherited again: a stuck task costs
+    /// at most one more task an hour, and never more than one for each entry the
+    /// file lacks. Two runners putting the same canonical
+    /// in the same instant can still file two; the close has the same window.
     /// </remarks>
     public static async Task FileForGapAsync(
         HatchContext db, IActorDirectory actors, RankService ranks, TimeProvider time, string canonical,
@@ -147,12 +181,24 @@ public static class ChangelogTasks
         if (projection.Count == 0) return;
 
         var statuses = await LoadStatusesAsync(db, ct);
-        if (await OpenAsync(db, canonical, ct)) return;
+        if (await HeldAsync(db, statuses, canonical, time.GetUtcNow(), ct)) return;
 
-        var newest = projection
-            .Where(e => lacking.Contains(IssueKey.Format(e.ProjectKey, e.Number)))
-            .DefaultIfEmpty(projection.MaxBy(e => (e.ClosedAt, e.IssueId)))
-            .MaxBy(e => (e.ClosedAt, e.IssueId));
+        var covered = (await db.ChangelogTasks.AsNoTracking()
+                .Where(t => t.Canonical == canonical && t.SourceIssueId != null && !t.Issue!.Status!.IsTerminal)
+                .Select(t => t.SourceIssueId!.Value)
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        bool Lacks(Changelog.Entry e) => lacking.Contains(IssueKey.Format(e.ProjectKey, e.Number));
+
+        // The newest entry the file lacks that has no task of its own, or, where
+        // it lacks none (an absent file, or a gap of extras only), the newest
+        // such entry at all. Where everything it lacks already has one, nothing.
+        var free = projection.Where(e => !covered.Contains(e.IssueId)).ToList();
+        var candidates = projection.Any(Lacks) ? free.Where(Lacks).ToList() : free;
+        if (candidates.Count == 0) return;
+
+        var newest = candidates.MaxBy(e => (e.ClosedAt, e.IssueId));
 
         var closed = await db.Issues.FirstOrDefaultAsync(i => i.Id == newest.IssueId, ct);
         if (closed is null) return;
@@ -208,6 +254,11 @@ public static class ChangelogTasks
                 FiledFromId = closed.Id,
                 Rank = await ranks.BottomAsync(column.Id, ct),
                 PreApproval = preApproval,
+                // Agent work, said on its own row so the walk stops here: a
+                // task under a closed issue a person kept for themselves would
+                // otherwise inherit that, sit where no runner takes it, and
+                // stand in for every close after it.
+                HumanWork = false,
                 CreatedBy = Actor,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -264,24 +315,37 @@ public static class ChangelogTasks
 
     /// <summary>
     /// Whether a recorded task for this remote is still to be picked up: left
-    /// of the implementation column, and neither done nor shelved.
+    /// of the implementation column, neither done nor shelved, and not
+    /// <see cref="Stuck"/>.
     /// </summary>
-    private static async Task<bool> StandsAsync(HatchContext db, List<EfHatchStatus> statuses, string canonical, CancellationToken ct)
+    private static async Task<bool> StandsAsync(HatchContext db, List<EfHatchStatus> statuses, string canonical, DateTimeOffset now, CancellationToken ct)
     {
         var standing = await db.ChangelogTasks.AsNoTracking()
             .Where(t => t.Canonical == canonical)
-            .Select(t => t.Issue!.StatusId)
+            .Select(t => new { t.Issue!.StatusId, t.CreatedAt })
             .ToListAsync(ct);
 
         var byId = statuses.ToDictionary(s => s.Id);
-        return standing.Any(id =>
-            byId.TryGetValue(id, out var s) && !s.IsTerminal && !s.IsDeferred && !Columns.AtOrPastImplementation(statuses, id));
+        return standing.Any(t =>
+            byId.TryGetValue(t.StatusId, out var s) && !s.IsTerminal && !s.IsDeferred
+            && !Columns.AtOrPastImplementation(statuses, t.StatusId)
+            && !Stuck(statuses, t.StatusId, t.CreatedAt, now));
     }
 
-    /// <summary>Whether a recorded task for this remote stands in any column that is not terminal - deferred ones too.</summary>
-    private static Task<bool> OpenAsync(HatchContext db, string canonical, CancellationToken ct) =>
-        db.ChangelogTasks.AsNoTracking()
-            .AnyAsync(t => t.Canonical == canonical && !t.Issue!.Status!.IsTerminal, ct);
+    /// <summary>
+    /// Whether a recorded task for this remote holds the poll: one in any
+    /// column that is not terminal, deferred ones too, unless it is
+    /// <see cref="Stuck"/>.
+    /// </summary>
+    private static async Task<bool> HeldAsync(HatchContext db, List<EfHatchStatus> statuses, string canonical, DateTimeOffset now, CancellationToken ct)
+    {
+        var open = await db.ChangelogTasks.AsNoTracking()
+            .Where(t => t.Canonical == canonical && !t.Issue!.Status!.IsTerminal)
+            .Select(t => new { t.Issue!.StatusId, t.CreatedAt })
+            .ToListAsync(ct);
+
+        return open.Any(t => !Stuck(statuses, t.StatusId, t.CreatedAt, now));
+    }
 
     private static EfHatchIssueEvent Event(string actor, string kind, object? payload, DateTimeOffset at) => new()
     {

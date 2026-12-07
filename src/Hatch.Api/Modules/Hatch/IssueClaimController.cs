@@ -47,6 +47,7 @@ public class IssueClaimController(
     /// feature exists to catch, which is two checkouts on one box under one key.
     /// </remarks>
     [HttpPost]
+    [TodoAct(TodoKeyRefusals.Claim)]
     public async Task<ActionResult<ClaimTakenDto>> TakeClaim(string key, ClaimRequest request, CancellationToken ct)
     {
         if (await LoadAsync(key, ct) is not { } issue) return NotFound();
@@ -167,6 +168,7 @@ public class IssueClaimController(
     /// carried on the beat write one - see <see cref="WriteUsageAsync"/>.
     /// </remarks>
     [HttpPost("heartbeat")]
+    [TodoAct(TodoKeyRefusals.Claim)]
     public async Task<ActionResult<ClaimPreemptedDto>> Heartbeat(
         string key, ClaimHeartbeatRequest request, CancellationToken ct)
     {
@@ -277,6 +279,7 @@ public class IssueClaimController(
     /// </param>
     /// <param name="failureWhy">What the tool said, cut to <see cref="EfHatchRunnerFailure.MaxWhyLength"/>. Rides with a valid <paramref name="failure"/> only.</param>
     [HttpDelete]
+    [TodoAct(TodoKeyRefusals.Claim)]
     public async Task<IActionResult> ReleaseClaim(
         string key, [FromQuery] Guid? token, [FromQuery] string? outcome, [FromQuery] string? reason = null,
         [FromQuery] string? sessionId = null, [FromQuery] string? failure = null, [FromQuery] string? failureWhy = null,

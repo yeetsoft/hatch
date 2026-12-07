@@ -12,7 +12,7 @@ describe('handledRefusal', () => {
     vi.stubGlobal('location', { pathname: '/', search: '', replace });
   });
 
-  const load = async () => (await import('./signIn')).handledRefusal;
+  const load = async () => (await import('@hatch/ui/signIn')).handledRefusal;
 
   it('sends a 401 to sign in', async () => {
     expect(await (await load())(refusal(401, ''))).toBe(true);
@@ -53,7 +53,7 @@ describe('signInHref', () => {
   });
 
   it('carries where the browser is now, so redemption lands back here', async () => {
-    const { signInHref } = await import('./signIn');
+    const { signInHref } = await import('@hatch/ui/signIn');
 
     expect(signInHref()).toBe('/auth/?r=%2Fboard%3Fx%3D1');
   });

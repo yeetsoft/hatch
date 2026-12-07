@@ -129,6 +129,8 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
     /// </summary>
     [HttpGet("{id:guid}")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
+    [TakesHeldTodos]
     public async Task<IActionResult> GetAttachment(Guid id, CancellationToken ct)
     {
         var attachment = await db.Attachments.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);

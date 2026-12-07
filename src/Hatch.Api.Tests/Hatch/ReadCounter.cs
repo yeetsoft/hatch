@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Hatch.Api.Modules.Hatch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -14,9 +15,10 @@ namespace Hatch.Api.Tests.Hatch;
 ///
 /// <para>Two pieces make it. <see cref="ReadCounter"/> is an Entity Framework
 /// command interceptor and sees what the application sees. The third number is
-/// Postgres's own, taken from <c>pg_stat_user_tables</c> before and after, and
-/// is the only one that notices a scan whose rows never reach the application
-/// because a <c>WHERE</c> threw them away.</para>
+/// Postgres's own, taken from the measuring connection's own counters
+/// (<c>pg_stat_xact_user_tables</c>) before and after, and is the only one that
+/// notices a scan whose rows never reach the application because a
+/// <c>WHERE</c> threw them away.</para>
 ///
 /// <para>No production code changes for any of it. A test measures a call by
 /// giving the context <see cref="Options"/>, then <see cref="MeasureAsync"/>.</para>
@@ -184,38 +186,65 @@ internal sealed class ReadCounter : DbCommandInterceptor
         counting = true;
     }
 
-    /// <summary>Stops counting, so what is sent afterwards (the stats flush) is not part of the call.</summary>
+    /// <summary>Stops counting, so nothing sent after the call is counted as part of it.</summary>
     public void Stop() => counting = false;
 
     // ---- Rows Postgres read ----
 
     /// <summary>
-    /// Runs <paramref name="call"/> on a fresh context whose every command rides
-    /// one connection, and says what it cost.
+    /// Runs <paramref name="call"/> on a fresh context, on one connection and
+    /// inside one transaction, and says what it cost.
     ///
-    /// <para>Postgres keeps its table counters in the backend that did the work
-    /// and publishes them when the transaction ends, at most once a second. So
-    /// the call runs on a single pinned connection, which is told to publish
-    /// (<c>pg_stat_force_next_flush</c>) once the call is over, and the counters
-    /// are read from a second connection. No sleeps. The flush is sent as a raw
-    /// command, which the interceptor never sees.</para>
+    /// <para>The rows are the measuring connection's own. Postgres counts the
+    /// rows a connection reads in that connection's backend, and adds them to
+    /// the database-wide <c>pg_stat_user_tables</c> later: when the backend is
+    /// idle outside a transaction, and at most once a second, so a read can be
+    /// seconds old by the time it is published. The database-wide view
+    /// therefore moves during a call by whatever any other connection read
+    /// earlier and had not yet published, and a call measured there was charged
+    /// for it (HA-3098: a scan of three projects, in a database holding nothing
+    /// else, came out as 5,502 rows of <c>IssueEvents</c> that an earlier test
+    /// had read).</para>
+    ///
+    /// <para><c>pg_stat_xact_user_tables</c> is the same counts before they are
+    /// published, and so this backend's alone. Nothing is published while a
+    /// transaction is open, so inside one the view moves only by what this
+    /// connection reads. It is read at the start of the transaction and again
+    /// after the call, and the difference is the call's. The first reading is
+    /// needed because the view does not start at zero: a pooled connection
+    /// brings whatever it has read and not yet published into its next
+    /// transaction.</para>
+    ///
+    /// <para>Parallel query is switched off for the transaction
+    /// (<c>max_parallel_workers_per_gather</c>). A parallel worker is a backend
+    /// of its own and counts what it reads there, so with workers the view
+    /// would hold only the part of a scan this backend happened to read.</para>
+    ///
+    /// <para>No sleeps, and nothing is told to publish. The setting and both
+    /// readings are raw commands, which the interceptor never sees, and they
+    /// read the catalog alone. <c>BEGIN</c> and <c>COMMIT</c> are not commands
+    /// and are not counted. The transaction is committed, so a call that writes
+    /// keeps what it wrote. A call that begins a transaction of its own cannot
+    /// be measured: Entity Framework refuses a second one on the connection.</para>
     /// </summary>
     public static async Task<Measured> MeasureAsync(string connectionString, Func<HatchContext, Task> call)
     {
         var counter = new ReadCounter();
         await using var db = new HatchContext(counter.Options(connectionString));
         await db.Database.OpenConnectionAsync();
-        var pinned = db.Database.GetDbConnection();
+        await using var transaction = await db.Database.BeginTransactionAsync();
 
-        await FlushAsync(pinned);
-        var before = await ReadStatsAsync(connectionString);
+        await using (var serial = Raw(db, transaction, "SET LOCAL max_parallel_workers_per_gather = 0"))
+            await serial.ExecuteNonQueryAsync();
+
+        var before = await ReadOwnAsync(db, transaction);
 
         counter.Reset();
         await call(db);
         counter.Stop();
 
-        await FlushAsync(pinned);
-        var after = await ReadStatsAsync(connectionString);
+        var after = await ReadOwnAsync(db, transaction);
+        await transaction.CommitAsync();
 
         var statements = counter.Statements;
         var read = after
@@ -231,33 +260,30 @@ internal sealed class ReadCounter : DbCommandInterceptor
             statements);
     }
 
-    /// <summary>Makes the connection publish its table counters now: one statement to set the flag, one to end a transaction under it.</summary>
-    internal static async Task FlushAsync(DbConnection connection)
-    {
-        foreach (var sql in new[] { "SELECT pg_stat_force_next_flush()", "SELECT 1" })
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await command.ExecuteScalarAsync();
-        }
-    }
-
     /// <summary>
-    /// Rows read per table so far: sequential rows plus index-fetched rows,
-    /// the two ways Postgres reads a row for a query. Read on a connection of
-    /// its own, so the read does not disturb the one being measured.
+    /// Rows the context's connection has read per table and not yet published:
+    /// sequential rows plus index-fetched rows, the two ways Postgres reads a
+    /// row for a query. The index-fetched number is a sum over the table's
+    /// indexes, and is null for a table that has none.
     /// </summary>
-    internal static async Task<Dictionary<string, long>> ReadStatsAsync(string connectionString)
+    private static async Task<Dictionary<string, long>> ReadOwnAsync(HatchContext db, IDbContextTransaction transaction)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            "SELECT relname, COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_user_tables";
+        await using var command = Raw(
+            db, transaction,
+            "SELECT relname, COALESCE(seq_tup_read, 0) + COALESCE(idx_tup_fetch, 0) FROM pg_stat_xact_user_tables");
 
         var rows = new Dictionary<string, long>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) rows[reader.GetString(0)] = reader.GetInt64(1);
         return rows;
+    }
+
+    /// <summary>A command on the measured connection, inside its transaction, that Entity Framework does not send and the interceptor does not see.</summary>
+    private static DbCommand Raw(HatchContext db, IDbContextTransaction transaction, string sql)
+    {
+        var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = transaction.GetDbTransaction();
+        command.CommandText = sql;
+        return command;
     }
 }

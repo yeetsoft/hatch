@@ -236,6 +236,34 @@ a line says the tree goes on. In a tab scoped to projects its own Project picker
 as the board's: see
 [Scoping a tab to projects](the-board-and-its-columns#scoping-a-tab-to-projects).
 
+## Todos
+
+An issue's page shows a **Todos** section, with a count, for the todos tied to it in the lists the
+reader is in. Each row gives the todo's key, its title, the name of its list, whether it is open, done or
+dropped, and how it is tied, in words:
+
+- **Pulled in from this ticket** - the todo was made from this ticket with [Pull in](#pull-in).
+- **This ticket was filed from it** - the todo is the source this ticket was filed from.
+- **Waits on this ticket** - the todo cannot start until this ticket lands.
+
+A todo can be tied in more than one way, and then its row says each. A row opens the todo in
+[Peck](peck). The section only reads: nothing in it changes a todo or the ticket. It is drawn only when
+there is something to show, so a reader who is in none of those lists, or on an install where Peck is
+off, sees no section at all - the same page, the same ticket, with nothing about the todos. The
+same todos print on a `todos:` line in `hatch show`.
+A todo's own key answers `hatch show` and `hatch comment` for the agent that holds it, and refuses `hatch move` and every other
+change in a sentence: see [what your agent can and cannot do](peck#what-your-agent-can-and-cannot-do).
+
+## Pull in
+
+The issue page carries a **Pull in** button, beside **Delete**, drawn only where [Peck](peck) is on.
+It opens a dialog offering the caller's own lists and a title, which starts as the issue's own title
+and may be changed, and **Add** makes a todo from it, filed from this issue - see [Pulled in from a
+board issue](lists-and-todos#pulled-in-from-a-board-issue) for what that link does and does not do.
+The dialog says where it landed, with a link to the todo's own page in Peck; pulling the same issue in
+again makes another todo. A caller in no list is told so, with a link to Peck instead of a list to
+choose. Any type, in any column, a landed one included, may be pulled in.
+
 ## The changelog task
 
 When a top-level issue closes in a project with a repository that keeps a

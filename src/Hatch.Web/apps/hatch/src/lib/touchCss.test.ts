@@ -6,13 +6,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const withoutComments = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = withoutComments('../App.css');
+/* The lifted-page rules are shared with Peck, so they live in the UI package. */
+const liftCss = withoutComments('../../../../packages/ui/src/liftGuard.css');
 
 /** The declarations of every rule whose selector list names `selector` on its
     own - `.a` but not `.a-b`, and not `.a .b` - merged, later winning. */
-function declarationsOf(selector: string): Record<string, string> {
+function declarationsOf(selector: string, source: string = css): Record<string, string> {
   const props: Record<string, string> = {};
-  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  for (const [, selectors, body] of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!selectors.split(',').some((s) => s.trim() === selector)) continue;
     for (const statement of body.split(';')) {
       const colon = statement.indexOf(':');
@@ -72,6 +75,6 @@ describe('a card on a touch screen', () => {
   });
 
   it('still lets the page stand still under a lifted card', () => {
-    expect(declarationsOf('.hatch-lifting')['overscroll-behavior']).toBe('none');
+    expect(declarationsOf('.hatch-lifting', liftCss)['overscroll-behavior']).toBe('none');
   });
 });

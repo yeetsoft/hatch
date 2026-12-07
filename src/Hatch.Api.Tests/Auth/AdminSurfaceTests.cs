@@ -122,6 +122,8 @@ public class AdminSurfaceTests
         "IssueThreadController.GetComments",
         "IssueThreadController.AddComment",
         "IssueThreadController.GetEvents",
+        "IssueThreadController.PutCommentSent",
+        "IssueTimeController.GetTime",
 
         // The look-back answer that files its rework: whoever may answer may
         // overturn, so it takes a key as AddComment does.
@@ -238,6 +240,10 @@ public class AdminSurfaceTests
         // key holder asking "what is left under this epic" is entitled to.
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
+
+        // Whether Peck is on, for any signed-in person or key. A read of one
+        // switch; changing it is SettingsController's, and an admin's.
+        "PeckController.GetPeck",
 
         // Closed top-level epics, bucketed over a range rather than split by
         // day; key-accepting and open to a person, like GetTimeline.
@@ -360,7 +366,8 @@ public class AdminSurfaceTests
         "DreamsController.DeleteDream",
 
         // Choosing a home screen is a person's own, never a key's - see
-        // MeHomeController.PutHome.
+        // MeHomeController.PutHome. So is the clock: MeClockController.PutClock.
+        "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
 
@@ -493,6 +500,34 @@ public class AdminSurfaceTests
         // the verdict above: a fact about a sha any caller computes the same
         // way, not a statement about an agent's budget. See LandingController.
         "LandingController.PutLanding",
+        // Lists: a key is let in so that it reads a 404 for a list, as it does for a key no list has, and not a 403
+        // that says the list is there. POST refuses it in the action. See ListsController.
+        "ListsController.AddTodo",
+        "ListsController.CreateList",
+        "ListsController.DeleteAgent",
+        "ListsController.DeleteList",
+        "ListsController.DeleteMember",
+        "ListsController.GetHeard",
+        "ListsController.GetList",
+        "ListsController.GetListFull",
+        "ListsController.GetLists",
+        "ListsController.GetReport",
+        "ListsController.GetReportPdf",
+        "ListsController.GetTodos",
+        "ListsController.PatchList",
+        "ListsController.PutAgent",
+        "ListsController.PutMember",
+        "ListsController.PutToday",
+        // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
+        "TodosController.GetMine",
+        "TodosController.PostTodoHandoff",
+        "TodosController.PutTodoInbox",
+        "TodosController.PutTodoPlace",
+        "TodosController.PutTodoState",
+        "TodoWaitsController.DeleteWait",
+        "TodoWaitsController.PutWait",
+        // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
+        "TodoChangesController.PostChanges",
 
         // The same for the build on the branch's tip: a fact about a sha that
         // every runner reads the same way, and a wrong one costs a stall,
@@ -614,9 +649,13 @@ public class AdminSurfaceTests
         // A related edge, cut the same way and for a different reason: under
         // the loop's "people only" rule an assignee is a dispatch gate, so a
         // key that could write one could clear a person's name off a ticket and
-        // hand itself work that was reserved. The directory read beside it is
-        // Key-accepting - it is a list of names, and an agent has to be able to
-        // say whose ticket it is declining to take. See AssigneeController.
+        // hand itself work that was reserved. The write is Key-accepting, so
+        // a key reads the same 404 a todo gives any route in this list for a
+        // caller who is not a member, but the action itself refuses a key's
+        // write with the same 403 on anything but a todo. The directory read
+        // beside it is Key-accepting too - it is a list of names, and an
+        // agent has to be able to say whose ticket it is declining to take.
+        // See AssigneeController.
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",
 
@@ -827,6 +866,12 @@ public class AdminSurfaceTests
         // runner's own key, checking its build's sha256. See RunnerController.
         "RunnerController.Get",
         "RunnerController.Download",
+
+        // Every list that exists, for an admin alone: it reads past the filters and carries no TakesLists, so
+        // a key is refused. See ListsController.GetAllLists and PersonOnly. The hand-over and the delete are an admin's too.
+        "ListsController.GetAllLists",
+        "ListsController.HandListOver",
+        "ListsController.DeleteListForAdmin",
     ];
 
     /// <summary>
@@ -926,7 +971,9 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.PostReport",
 
         // Choosing a home screen is a person's own, never a key's or a
-        // keyless runner's. See MeHomeController.PutHome.
+        // keyless runner's. See MeHomeController.PutHome. So is the clock:
+        // MeClockController.PutClock.
+        "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
 
@@ -943,7 +990,9 @@ public class AdminSurfaceTests
         // keyless runner's. See BackupController.PostBackupRun.
         "BackupController.PostBackupRun",
         "WipController.PutWip",
-        "AssigneeController.PutIssueAssignee",
+        // The assignee write left this list for the lists: it accepts a key only so that a key reads 404 for
+        // a todo, and refuses one itself - 403 key_not_accepted - for every issue a key can see. See
+        // AssigneeController.PutIssueAssignee and TheWrite_RefusesAKey_InTheActionRatherThanTheGate.
         "IssueExpediteController.PutIssuePriority",
         "IssueExpediteController.PutIssueExpedite",
 
@@ -1017,6 +1066,10 @@ public class AdminSurfaceTests
         "AttachmentsController.DeleteAttachment",
         "SettingsController.GetHatchSettings",
         "SettingsController.PutHatchSettings",
+        // An admin's read of which lists exist: no key's, since a key has no business knowing a list is there.
+        "ListsController.GetAllLists",
+        "ListsController.HandListOver",
+        "ListsController.DeleteListForAdmin",
     ];
 
     /// <summary>
@@ -1029,6 +1082,7 @@ public class AdminSurfaceTests
     [
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
+        "AssigneeController.PutIssueAssignee",
         "AttachmentsController.GetAttachment",
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",
@@ -1097,6 +1151,8 @@ public class AdminSurfaceTests
         "IssueThreadController.AddComment",
         "IssueThreadController.GetComments",
         "IssueThreadController.GetEvents",
+        "IssueThreadController.PutCommentSent",
+        "IssueTimeController.GetTime",
         "IssueWorkLogController.GetWorkLog",
         "IssueWorkLogController.PostEntry",
         "IssuesController.BulkEdit",
@@ -1107,9 +1163,38 @@ public class AdminSurfaceTests
         "IssuesController.PatchIssue",
         "IssuesController.SearchIssues",
         "LandingController.PutLanding",
+        // Lists: a key is let in so that it reads a 404 for a list, as it does for a key no list has, and not a 403
+        // that says the list is there. POST refuses it in the action. See ListsController.
+        "ListsController.AddTodo",
+        "ListsController.CreateList",
+        "ListsController.DeleteAgent",
+        "ListsController.DeleteList",
+        "ListsController.DeleteMember",
+        "ListsController.GetHeard",
+        "ListsController.GetList",
+        "ListsController.GetListFull",
+        "ListsController.GetLists",
+        "ListsController.GetReport",
+        "ListsController.GetReportPdf",
+        "ListsController.GetTodos",
+        "ListsController.PatchList",
+        "ListsController.PutAgent",
+        "ListsController.PutMember",
+        "ListsController.PutToday",
+        // A todo's state: a key is let in so that it reads a 404 for a todo, which does not exist to it. See TodosController.
+        "TodosController.GetMine",
+        "TodosController.PostTodoHandoff",
+        "TodosController.PutTodoInbox",
+        "TodosController.PutTodoPlace",
+        "TodosController.PutTodoState",
+        "TodoWaitsController.DeleteWait",
+        "TodoWaitsController.PutWait",
+        // A queue of todo changes: a key is let in for the same reason, and reads each change as one about a todo that does not exist. See TodoChangesController.
+        "TodoChangesController.PostChanges",
         "LocalModelsController.GetLocalModels",
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
+        "PeckController.GetPeck",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",
@@ -1205,6 +1290,9 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.DeleteReportSchedule",
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
+        "ListsController.GetAllLists",
+        "ListsController.HandListOver",
+        "ListsController.DeleteListForAdmin",
     ];
 
     private static readonly string[] UserOutsideHatch =

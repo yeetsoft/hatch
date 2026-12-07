@@ -37,6 +37,33 @@ public class ScopeEnforcementDatabaseTests
     }
 
     [SkippableFact]
+    public async Task AList_IsInTheSql_OnlyForARequestLetThroughToIt_WhateverTheScope()
+    {
+        var h = await NewAsync();
+        var list = new[] { h.Seed.List.Project };
+
+        foreach (var (name, visible, withoutList, withList) in new (string, VisibleProjects, Func<ScopeSeed.Probe, int>, Func<ScopeSeed.Probe, int>)[]
+        {
+            ("everything", VisibleProjects.Everything, p => p.All, p => p.All + p.OfList),
+            ("none", VisibleProjects.Nothing, p => p.OfNone, p => p.OfNone + p.OfList),
+        })
+        {
+            await using var closed = ScopeSeed.Request(h.Options, visible);
+            await using var open = ScopeSeed.Request(h.Options, visible, list);
+
+            foreach (var probe in ScopeSeed.Probes)
+            {
+                Assert.True(
+                    await probe.Count(closed) == withoutList(probe),
+                    $"{probe.Name} for {name}, list not let through: expected {withoutList(probe)}");
+                Assert.True(
+                    await probe.Count(open) == withList(probe),
+                    $"{probe.Name} for {name}, list let through: expected {withList(probe)}");
+            }
+        }
+    }
+
+    [SkippableFact]
     public async Task TheFilterIsInTheSql_AsAParameter_NotBakedIntoTheCachedQuery()
     {
         var h = await NewAsync();

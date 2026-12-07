@@ -67,8 +67,8 @@ public class SearchController(
         [FromQuery] int offset = 0,
         CancellationToken ct = default)
     {
-        if (type is not null && !EfHatchIssue.IsValidType(type))
-            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.Types)} - not \"{type}\"");
+        if (type is not null && !EfHatchIssue.IsBoardType(type))
+            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
         if (limit is < 1 or > MaxLimit)
             return BadRequest($"a limit is between 1 and {MaxLimit} - not {limit}");
@@ -134,6 +134,7 @@ public class SearchController(
             ? page.Select(i => new
             {
                 i.Id,
+                i.ProjectId,
                 ProjectKey = i.Project!.Key,
                 i.Number,
                 i.Type,
@@ -179,6 +180,7 @@ public class SearchController(
             : page.Select(i => new
             {
                 i.Id,
+                i.ProjectId,
                 ProjectKey = i.Project!.Key,
                 i.Number,
                 i.Type,
@@ -232,6 +234,10 @@ public class SearchController(
         var now = time.GetUtcNow();
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
+        // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
+        var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
+            rows.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
+
         var hits = new List<SearchHitDto>(rows.Count);
         foreach (var i in rows)
         {
@@ -260,7 +266,7 @@ public class SearchController(
                 i.ParentNumber is { } n ? IssueKey.Format(i.ParentProjectKey!, n) : null,
                 IssueMoment.Format(i.ReadyAt, i.ReadyAtHasTime),
                 IssueMoment.Format(i.DueAt, i.DueAtHasTime),
-                Assignee: await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct),
+                Assignee: assignees[i.Id],
                 Claim: claims.Project(i.Claim, now),
                 Expedited: effective >= PriorityLevels.Expedited,
                 Express: effectivePreApproval >= PreApprovalLevels.Express,

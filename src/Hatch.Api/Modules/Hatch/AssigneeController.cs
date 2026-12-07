@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Models.Auth;
 using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para>Its own controller for the same reason
 /// <see cref="IssuePlaybookController"/> is, and cut the same way: no
 /// class-level attribute, so the write below inherits no key acceptance from anything.
+/// The write does accept a key at the gate - only so that a key reads 404 for a todo, which
+/// does not exist to it - and then refuses every key itself, with the gate's own answer, for
+/// any issue it can see.
 /// <see cref="IssuesController"/> accepts a key on every route
 /// it holds, so two more fields on <c>IssuePatchRequest</c> would have made this
 /// a key's write - and under the loop's <c>people only</c> rule an assignee is a
@@ -80,7 +84,9 @@ public class AssigneeController(
     /// so an assignee this route accepts is one the board will draw.
     /// </remarks>
     [HttpPut("issues/{key}/assignee")]
-    [RequireRole(PersonRole.User)]
+    [TodoAct(TodoKeyRefusals.Assignee)]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    [TakesLists]
     public async Task<ActionResult<IssueDto>> PutIssueAssignee(
         string key, AssigneeRequest request, CancellationToken ct)
     {
@@ -88,6 +94,12 @@ public class AssigneeController(
 
         var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
+
+        // A key is let in by the role gate so that it reads 404 where a todo is concerned (a todo
+        // does not exist to a key, and the lookup above has already said so), and is refused
+        // here, exactly as the gate would, for every issue it can see: an assignee is a person's.
+        if (await caller.IsProgramAsync(ct))
+            return new ObjectResult(new AuthErrorDto(RoleDecision.KeyNotAccepted)) { StatusCode = StatusCodes.Status403Forbidden };
 
         var kind = request.Kind?.Trim();
         var wantsNobody = string.IsNullOrEmpty(kind) && request.Id is null;
@@ -101,6 +113,19 @@ public class AssigneeController(
         Actor? actor = null;
         if (!wantsNobody)
         {
+            // A todo is given to a member of its list, or to that member's own agent in it - the caller
+            // is a person here, the program check above having refused every key. Any other key is refused,
+            // and so is one that does not exist, with the same sentence.
+            if (issue.Type == EfHatchIssue.Todo && kind == ActorKind.Key)
+            {
+                var asking = await actors.MeAsync(ct);
+                var reach = await ListAgents.ReachingAsync(db, actors, [issue.ProjectId], ct);
+                if (!(asking is { Kind: ActorKind.Person } && reach.Any(r => r.PersonId == asking.Id && r.KeyId == request.Id)))
+                    return BadRequest(reach.Any(r => r.KeyId == request.Id)
+                        ? "that key is another member's agent on this list - only its member gives it a todo"
+                        : "a todo is given to a person on its list - not to a key");
+            }
+
             if (!ActorKind.IsKnown(kind))
                 return BadRequest($"an assignee is a \"{ActorKind.Person}\" or a \"{ActorKind.Key}\"");
 
@@ -111,6 +136,10 @@ public class AssigneeController(
             // what they read as everywhere else the moment after this.
             if (actor is null)
                 return BadRequest(kind == ActorKind.Person ? "there is no such person" : "there is no such key");
+
+            if (issue.Type == EfHatchIssue.Todo && actor.Kind == ActorKind.Person &&
+                !await db.ProjectMembers.AnyAsync(m => m.ProjectId == issue.ProjectId && m.PersonId == actor.Id, ct))
+                return BadRequest("a todo is given to a member of its list - that person is not on it");
         }
 
         // Setting one clears the other, which is where the check constraint's
@@ -141,6 +170,20 @@ public class AssigneeController(
             issue.AssigneePersonId = personId;
             issue.AssigneeApiKeyId = apiKeyId;
             issue.UpdatedAt = now;
+
+            // A board issue has no giver to record - given sits beside the
+            // assignee only on a todo. The caller is never a program here (the
+            // program check above already refused one), so the giver is always
+            // a person.
+            if (issue.Type == EfHatchIssue.Todo)
+            {
+                var me = await actors.MeAsync(ct);
+                if (actor is not null && me is { Kind: ActorKind.Person } giver && !(giver.Kind == actor.Kind && giver.Id == actor.Id))
+                    TodoGiving.Give(issue, giver, now);
+                else
+                    TodoGiving.Clear(issue);
+            }
+
             await db.SaveChangesAsync(ct);
         }
 
@@ -160,10 +203,10 @@ public class AssigneeController(
     /// would then be a property of a setting somewhere else. Every other event
     /// kind in this module names its fields the same way.
     /// </remarks>
-    private static object? Side(Actor? actor) =>
+    internal static object? Side(Actor? actor) =>
         actor is null ? null : new { kind = actor.Kind, id = actor.Id, name = actor.Name };
 
     /// <summary>The same, for an assignee already rendered by the projection.</summary>
-    private static object? Side(AssigneeDto? assignee) =>
+    internal static object? Side(AssigneeDto? assignee) =>
         assignee is null ? null : new { kind = assignee.Kind, id = assignee.Id, name = assignee.Name };
 }

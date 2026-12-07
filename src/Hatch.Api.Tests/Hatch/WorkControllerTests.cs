@@ -632,7 +632,7 @@ public class WorkControllerTests
         var h = await NewAsync();
         var filed = new Dictionary<string, string>();
         var rank = 1024L;
-        foreach (var type in EfHatchIssue.Types)
+        foreach (var type in EfHatchIssue.BoardTypes)
             filed[type] = Key(await h.FileAsync(type, $"an ordinary {type}", h.Todo, rank: rank += 1024));
 
         var queue = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key, e => e.Blocked);
@@ -690,7 +690,8 @@ public class WorkControllerTests
         await h.Db.SaveChangesAsync();
         var ambition = await h.FileAsync("ambition", "A", h.InProgress);
         await h.SetEpicLimitAsync(ambition, 2);
-        await h.FileAsync("epic", "open", h.Todo, parentId: ambition.Id);
+        var epic = await h.FileAsync("epic", "open", h.Todo, parentId: ambition.Id);
+        epic.CreatedAt = Now.AddHours(-2).AddMinutes(-5); // the pass filed it
         h.Db.WorkLog.Add(new EfHatchWorkLogEntry
         {
             IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
@@ -708,6 +709,137 @@ public class WorkControllerTests
         Assert.Equal(sentence, named.Blocked);
         Assert.Equal(named.Blocked, queue.Blocked);
         if (!roomOpened) Assert.Equal(BlockedKinds.Family, queue.BlockedKind);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Work_AnAmbitionWhosePassDidNothing_AnswersAsTheQueueDoes(bool shapingRow)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        h.Db.Playbooks.Add(Playbook(h.InProgress, h.InProgress, "ambition", "sonnet"));
+        if (shapingRow)
+        {
+            var shaping = Playbook(h.Todo, h.InProgress, "ambition", "opus");
+            shaping.ShapesAmbition = true;
+            h.Db.Playbooks.Add(shaping);
+        }
+        await h.Db.SaveChangesAsync();
+        var ambition = await h.FileAsync("ambition", "A", h.InProgress);
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var named = Value(await h.Work.GetWork(Key(ambition), null, default));
+        var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(ambition));
+
+        if (shapingRow)
+        {
+            // The board sends it back itself: a hop to the column that shapes it.
+            Assert.Null(named.Blocked);
+            Assert.Null(queue.Blocked);
+            Assert.True(named.Hop);
+            Assert.True(queue.Hop);
+            Assert.Equal(HopKinds.SendBack, queue.HopKind);
+            Assert.Equal(h.Todo, named.ToStatus!.Id);
+            Assert.Equal(h.Todo, queue.ToStatus!.Id);
+            return;
+        }
+
+        Assert.Equal(
+            "its last pass, 2 hours ago, could neither carve an epic nor find every capability holding - no row shapes ambitions here, so a person reshapes it",
+            named.Blocked);
+        Assert.Equal(named.Blocked, queue.Blocked);
+        Assert.Equal(BlockedKinds.Person, queue.BlockedKind);
+    }
+
+    /// <summary>An ambition in the implementation column whose pass ended two hours ago having done nothing, and a row that shapes it.</summary>
+    private static async Task<(Harness H, EfHatchIssue Ambition)> IdleAmbitionAsync(int open = 1)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        h.Db.Playbooks.Add(Playbook(h.InProgress, h.InProgress, "ambition", "sonnet"));
+        var shaping = Playbook(h.Todo, h.InProgress, "ambition", "opus");
+        shaping.ShapesAmbition = true;
+        h.Db.Playbooks.Add(shaping);
+        await h.Db.SaveChangesAsync();
+        var ambition = await h.FileAsync("ambition", "A", h.InProgress);
+        await h.SetEpicLimitAsync(ambition, 3);
+        for (var i = 0; i < open; i++) await h.FileAsync("epic", $"open {i}", h.Todo, parentId: ambition.Id);
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+        return (h, ambition);
+    }
+
+    [Fact]
+    public async Task HopWork_AnAmbitionWhosePassDidNothing_IsCarriedBackToTheShapingColumnWithOneComment()
+    {
+        var (h, ambition) = await IdleAmbitionAsync();
+
+        var moved = Value(await h.Work.HopWork(Key(ambition), null, null, null, default));
+
+        Assert.Equal(h.Todo, moved.StatusId);
+        Assert.Equal(h.Todo, (await h.Db.Issues.SingleAsync(i => i.Id == ambition.Id)).StatusId);
+
+        var change = await h.Db.IssueEvents.Where(e => e.IssueId == ambition.Id && e.Kind == EfHatchIssueEvent.StatusChanged)
+            .OrderByDescending(e => e.Id).FirstAsync();
+        using var payload = JsonDocument.Parse(change.Payload!);
+        Assert.True(payload.RootElement.GetProperty("sendback").GetBoolean());
+        Assert.Equal(Now.AddHours(-2), payload.RootElement.GetProperty("passEndedAt").GetDateTimeOffset());
+        Assert.Equal(h.Todo, payload.RootElement.GetProperty("toId").GetInt32());
+        Assert.False(payload.RootElement.TryGetProperty("length", out _));
+
+        var comment = await h.Db.Comments.SingleAsync(c => c.IssueId == ambition.Id);
+        Assert.Equal(
+            $"Sent back to be shaped again: its last pass, on {Now.AddHours(-2).UtcDateTime:yyyy-MM-dd}, could neither carve an epic nor find every capability holding.",
+            comment.Body);
+        Assert.False(string.IsNullOrWhiteSpace(comment.Author));
+    }
+
+    [Fact]
+    public async Task HopWork_AnAmbitionWhosePassDidNothing_KeepsItsOpenEpicsRunning()
+    {
+        var (h, ambition) = await IdleAmbitionAsync(open: 2);
+        var epics = await h.Db.Issues.Where(i => i.ParentId == ambition.Id).ToListAsync();
+        foreach (var epic in epics) { epic.StatusId = h.InProgress; }
+        await h.Db.SaveChangesAsync();
+
+        Value(await h.Work.HopWork(Key(ambition), null, null, null, default));
+
+        Assert.All(await h.Db.Issues.Where(i => i.ParentId == ambition.Id).ToListAsync(), e => Assert.Equal(h.InProgress, e.StatusId));
+    }
+
+    [Fact]
+    public async Task HopWork_AnAmbitionWithAnOpenQuestionBeneathIt_IsAnsweredNotSentBack()
+    {
+        var (h, ambition, _, _, _) = await AskedAsync();
+        var shaping = Playbook(h.Todo, h.InProgress, "ambition", "opus");
+        shaping.ShapesAmbition = true;
+        h.Db.Playbooks.Add(shaping);
+        h.Db.WorkLog.Add(new EfHatchWorkLogEntry
+        {
+            IssueId = ambition.Id, SessionId = "pass", StartedAt = Now.AddHours(-2).AddMinutes(-10), EndedAt = Now.AddHours(-2), DurationMs = 600_000, CreatedAt = Now.AddHours(-2),
+            IssueType = "ambition", PlaybookFromStatusId = h.InProgress, PlaybookToStatusId = h.InProgress, Outcome = ClaimOutcomes.Worked,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(ambition));
+        Assert.False(queue.Hop);
+        Assert.Equal(WorkKinds.Answer, queue.Kind);
+
+        var result = await h.Work.HopWork(Key(ambition), null, null, null, default);
+
+        Assert.NotEqual(StatusCodes.Status200OK, (result.Result as ObjectResult)?.StatusCode ?? StatusCodes.Status200OK);
+        Assert.Equal(h.InProgress, (await h.Db.Issues.SingleAsync(i => i.Id == ambition.Id)).StatusId);
+        Assert.Empty(await h.Db.Comments.Where(c => c.IssueId == ambition.Id).ToListAsync());
     }
 
     // ---- An ambition aimed at a change ----
@@ -18280,6 +18412,117 @@ public class WorkControllerTests
         // for it; the Todo-to-InProgress case in DispatchTests covers that one.
         if (hop != AcrossHop.Epic)
             Assert.Equal("OTH-1 is in progress, but the person who started it has no say in AER, so a person moves it", entry.Blocked);
+    }
+
+    // ---- The todos that waited on a ticket come back as it lands (HA-3064) ----
+
+    [Fact]
+    public async Task HopWork_ClosingAnIssue_SendsBackTheTodoThatWaitedOnIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "needed no change", h.Review);
+        var other = await h.FileAsync("task", "still going", h.InProgress);
+        await h.PreApprovedAsync(issue);
+        await h.DeclareNoCodeAsync(issue, "the setting was already right");
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id]);
+        var onBoth = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id, other.Id]);
+
+        Value(await h.Work.HopWork(Key(issue), null, null, null, default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onBoth);
+    }
+
+    [Fact]
+    public async Task HopWork_AMoveThatDoesNotLand_LeavesTheTodoWhereItWas()
+    {
+        var (h, draft, _) = await DraftAsync(x => x.Inbox);
+        await h.PreApprovedAsync(draft);
+        await h.TickExpressSkipsAsync(h.Inbox);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [draft.Id]);
+
+        Assert.Equal(h.Todo, Value(await h.Work.HopWork(Key(draft), null, null, null, default)).StatusId);
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, todo);
+    }
+
+    [Fact]
+    public async Task MergedWork_SendsBackTheTodoThatWaitedOnTheIssue()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id]);
+
+        Value(await h.Work.MergedWork(Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+    }
+
+    [Fact]
+    public async Task MergedWork_OfAStory_SendsBackTodosWaitingOnItsTasksToo_OnceEach()
+    {
+        var h = await NewAsync();
+        var (story, waiting) = await OnePrParentAsync(h, "story");
+        story.StatusId = h.Review;
+        await h.SetPullRequestAsync(story, StoryPr);
+        var elsewhere = await h.FileAsync("task", "not under the story", h.InProgress);
+        var onTask = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [waiting.Id]);
+        var onStoryAndTask = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [story.Id, waiting.Id]);
+        var onElsewhere = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [elsewhere.Id]);
+
+        Value(await h.Work.MergedWork(Key(story), new PullRequestMergedRequest(StoryPr, "somewhere:/checkouts/one"), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onTask, Now);
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, onStoryAndTask, Now);
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, onElsewhere);
+    }
+
+    [Fact]
+    public async Task LandedWork_SendsBackTheTodoThatWaitedOnTheIssue()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        var issue = await h.FileAsync("story", "direct", h.Review);
+        await h.LandingAsync(issue, Landed, containedBy: Landed);
+        await h.TrunkBuildAsync("main", Landed, BuildVerdicts.Passed);
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [issue.Id]);
+
+        Value(await h.Work.LandedWork(Key(issue), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+    }
+
+    [Fact]
+    public async Task VerdictWork_APassThatCarriesTheIssueIntoADoneColumn_SendsBackTheTodo_AndAFailDoesNot()
+    {
+        var h = await NewAsync();
+
+        // A check column the dispatcher reads as straight before Done: protected, so it is not the review column.
+        var review = await h.Db.Statuses.SingleAsync(s => s.Id == h.Review);
+        review.IsProtected = true;
+        var playbook = Playbook(h.Review, h.Done, "", "sonnet", isCheck: true);
+        h.Db.Playbooks.Add(playbook);
+        await h.Db.SaveChangesAsync();
+
+        var passing = await h.FileAsync("task", "being checked", h.Review);
+        var token = await h.ClaimAsync(passing, playbookId: playbook.Id);
+        await h.RecordVerdictAsync(passing, playbook.Id, token, CheckVerdicts.Pass, findings: "looks right");
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [passing.Id]);
+
+        var moved = Value(await h.Work.VerdictWork(Key(passing), token, ct: default));
+
+        Assert.Equal(h.Done, moved.StatusId);
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now);
+
+        var failing = await h.FileAsync("task", "failing its check", h.Review);
+        var failToken = await h.ClaimAsync(failing, playbookId: playbook.Id);
+        await h.RecordVerdictAsync(failing, playbook.Id, failToken, CheckVerdicts.Fail, findings: "not right");
+        var waitingOnFail = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Todo, [failing.Id]);
+
+        Value(await h.Work.VerdictWork(Key(failing), failToken, ct: default));
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, waitingOnFail);
     }
 
     // ---- Harness ----

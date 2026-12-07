@@ -131,6 +131,26 @@ public class EventAndWorkLogIndexPlanTests
     }
 
     [SkippableFact]
+    public async Task IdlePasses_MatchThePassRowByItsEndingOnPostgres()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the read has to translate for a real Postgres.");
+        var seeded = await SeedAsync();
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(seeded.ConnectionString).Options);
+
+        // The newest seeded pass of the first ambition ran from Now to two minutes later.
+        var child = seeded.AmbitionId + 5;
+        var candidates = new Dictionary<long, DateTimeOffset> { [seeded.AmbitionId] = Now.AddMinutes(2) };
+        var children = new Dictionary<long, List<long>> { [seeded.AmbitionId] = [child] };
+
+        Assert.Contains(seeded.AmbitionId, await FamilyGate.IdlePassesAsync(db, [seeded.Implementation], candidates, children, default));
+
+        db.Comments.Add(new EfHatchComment { IssueId = child, Author = "bo", Body = "Which?", Kind = EfHatchComment.Question, CreatedAt = Now.AddMinutes(1) });
+        await db.SaveChangesAsync();
+
+        Assert.Empty(await FamilyGate.IdlePassesAsync(db, [seeded.Implementation], candidates, children, default));
+    }
+
+    [SkippableFact]
     public async Task SendBackStreak_AsksForStatusChangesOnly_AndUsesAnIndexOfTheTrail()
     {
         Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");

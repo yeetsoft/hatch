@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// Two projects with a row in every table the scope filters, shared by the
-/// in-memory and the Postgres lane so both read one set of expectations.
+/// Two boards and a list, with a row in every table the scope filters, shared
+/// by the in-memory and the Postgres lane so both read one set of expectations.
 /// </summary>
 /// <remarks>
 /// Project A and project B each own two issues and one of everything that hangs
@@ -14,12 +14,25 @@ namespace Hatch.Api.Tests.Hatch;
 /// beside them, and so do three repositories: one bound by A, one by B, and
 /// one bound by both. The second issue of each project hangs under the first
 /// of the other, so each has a parent and a child the other cannot see.
+///
+/// <para>The list (<see cref="ListSeed"/>) is a project of kind <c>list</c>, made
+/// last so it has the highest id. It gets the same rows a board does, and its
+/// own playbook, dream, attachment, finding and two proposals. A list ignores
+/// scope, so no caller counts any of them until
+/// <see cref="RequestScope.AllowedLists"/> names it: that is what
+/// <see cref="Probe.OfList"/> counts.</para>
 /// </remarks>
-internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB)
+internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, ScopeSeed.ListSeed List)
 {
     public const string CanonicalA = "host/a";
     public const string CanonicalB = "host/b";
     public const string CanonicalShared = "host/shared";
+
+    /// <summary>The one repository the list binds. No board binds it.</summary>
+    public const string CanonicalList = "host/list";
+
+    /// <summary>What the list holds that a probe or a route needs to name.</summary>
+    public sealed record ListSeed(int Project, long Issue, long Dream, int Playbook, int[] Proposals, long Finding, Guid Attachment);
 
     private static readonly DateTimeOffset At = DateTimeOffset.UnixEpoch;
 
@@ -31,6 +44,13 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         /// row that belongs to nobody, which only an unbounded caller reads.
         /// </summary>
         public int OfBoth { get; init; } = All;
+
+        /// <summary>
+        /// The list's own rows, which no caller counts until the request is let
+        /// through to it - an unbounded caller included, and so not in
+        /// <see cref="All"/>.
+        /// </summary>
+        public int OfList { get; init; } = 1;
     }
 
     /// <summary>
@@ -41,7 +61,8 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
     public static readonly IReadOnlyList<Probe> Probes =
     [
         new("Projects", db => db.Projects.CountAsync(), 2, 1, 0),
-        new("Issues", db => db.Issues.CountAsync(), 4, 2, 0),
+        // Two issues each, the list's included.
+        new("Issues", db => db.Issues.CountAsync(), 4, 2, 0) { OfList = 2 },
         new("ProjectRepositories", db => db.ProjectRepositories.CountAsync(), 4, 2, 0),
         new("ProjectMembers", db => db.ProjectMembers.CountAsync(), 2, 1, 0),
         new("ProjectLogos", db => db.ProjectLogos.CountAsync(), 2, 1, 0),
@@ -70,24 +91,38 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         // Five proposals: one on each project's issue, two with no issue that
         // edit a project playbook and a global one, and one with neither - nobody's,
         // so a bounded caller never reads it.
-        new("PlaybookProposals", db => db.PlaybookProposals.CountAsync(), 5, 3, 1) { OfBoth = 4 },
-        new("PlaybookProposalChanges", db => db.PlaybookProposalChanges.CountAsync(), 4, 3, 1),
+        //
+        // The list adds two: one on its issue and one on its playbook, each
+        // carrying a change.
+        new("PlaybookProposals", db => db.PlaybookProposals.CountAsync(), 5, 3, 1) { OfBoth = 4, OfList = 2 },
+        new("PlaybookProposalChanges", db => db.PlaybookProposalChanges.CountAsync(), 4, 3, 1) { OfList = 2 },
 
-        // Three canonicals: A's, B's and one both bind.
-        new("TrunkBuilds", db => db.TrunkBuilds.CountAsync(), 3, 2, 0),
+        // Three canonicals: A's, B's and one both bind. The list has no row in
+        // this table or the three below: an unbounded caller reads them for a
+        // repository only a list binds (the filter keeps Unbounded outside its
+        // Any), so a row here would count in All and not in OfList.
+        new("TrunkBuilds", db => db.TrunkBuilds.CountAsync(), 3, 2, 0) { OfList = 0 },
 
         // One open finding per project. A finding that names no project is
         // nobody's, and the seed holds none.
         new("GooseFindings", db => db.GooseFindings.CountAsync(), 2, 1, 0),
-        new("PlaybookFiles", db => db.PlaybookFiles.CountAsync(), 3, 2, 0),
-        new("DependencyFiles", db => db.DependencyFiles.CountAsync(), 3, 2, 0),
-        new("ChangelogFiles", db => db.ChangelogFiles.CountAsync(), 3, 2, 0),
+        new("PlaybookFiles", db => db.PlaybookFiles.CountAsync(), 3, 2, 0) { OfList = 0 },
+        new("DependencyFiles", db => db.DependencyFiles.CountAsync(), 3, 2, 0) { OfList = 0 },
+        new("ChangelogFiles", db => db.ChangelogFiles.CountAsync(), 3, 2, 0) { OfList = 0 },
     ];
 
-    /// <summary>A context that belongs to a request whose scope resolved to <paramref name="visible"/>.</summary>
-    public static HatchContext Request(DbContextOptions<HatchContext> options, VisibleProjects? visible)
+    /// <summary>A context that belongs to a request whose scope resolved to <paramref name="visible"/>, and that no list reaches.</summary>
+    public static HatchContext Request(DbContextOptions<HatchContext> options, VisibleProjects? visible) =>
+        Request(options, visible, []);
+
+    /// <summary>The same, let through to <paramref name="lists"/>.</summary>
+    public static HatchContext Request(DbContextOptions<HatchContext> options, VisibleProjects? visible, IEnumerable<int> lists)
     {
-        var request = new RequestScope(new FixedAccessor(new DefaultHttpContext())) { Current = visible };
+        var request = new RequestScope(new FixedAccessor(new DefaultHttpContext()))
+        {
+            Current = visible,
+            AllowedLists = lists.ToHashSet(),
+        };
         return new HatchContext(options, request);
     }
 
@@ -104,27 +139,40 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         db.AddRange(a, b);
         await db.SaveChangesAsync();
 
+        // The list is made after both boards so it has the highest id.
+        var list = new EfHatchProject { Key = "LLL", Name = "L", Kind = global::Hatch.Contracts.ProjectKinds.List, CreatedAt = At };
+        db.Projects.Add(list);
+        await db.SaveChangesAsync();
+
         var playbookA = Playbook(todo, done, a.Id);
         var playbookB = Playbook(todo, done, b.Id);
         var playbookGlobal = Playbook(todo, done, null);
-        db.AddRange(playbookA, playbookB, playbookGlobal);
+        var playbookList = Playbook(todo, done, list.Id);
+        db.AddRange(playbookA, playbookB, playbookGlobal, playbookList);
 
         var dreamA = new EfHatchDream { Body = "dream a", Author = "test", CreatedAt = At, UpdatedAt = At, ProjectId = a.Id };
         var dreamB = new EfHatchDream { Body = "dream b", Author = "test", CreatedAt = At, UpdatedAt = At, ProjectId = b.Id };
         var dreamGlobal = new EfHatchDream { Body = "dream", Author = "test", CreatedAt = At, UpdatedAt = At };
-        db.AddRange(dreamA, dreamB, dreamGlobal);
+        var dreamList = new EfHatchDream { Body = "dream l", Author = "test", CreatedAt = At, UpdatedAt = At, ProjectId = list.Id };
+        db.AddRange(dreamA, dreamB, dreamGlobal, dreamList);
 
         var attachmentA = Attachment(a.Id);
         var attachmentB = Attachment(b.Id);
         var attachmentGlobal = Attachment(null);
-        db.AddRange(attachmentA, attachmentB, attachmentGlobal);
+        // The list's is a picture, so the one row serves both the file route and the image route.
+        var attachmentList = Attachment(list.Id);
+        attachmentList.ContentType = "image/png";
+        db.AddRange(attachmentA, attachmentB, attachmentGlobal, attachmentList);
         await db.SaveChangesAsync();
 
         var issues = new Dictionary<int, (EfHatchIssue One, EfHatchIssue Two)>();
-        foreach (var project in new[] { a, b })
+        foreach (var project in new[] { a, b, list })
         {
             var one = Issue(project.Id, 1, todo);
             var two = Issue(project.Id, 2, todo);
+
+            // What a list holds is a todo, and nothing else: it is made on a list and no other way.
+            if (project.Id == list.Id) one.Type = two.Type = EfHatchIssue.Todo;
             db.AddRange(one, two);
             issues[project.Id] = (one, two);
         }
@@ -132,7 +180,9 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         await db.SaveChangesAsync();
 
         // A link with a hidden side from each project's point of view: the
-        // second issue of each hangs under the first of the other. Data only,
+        // second issue of each board hangs under the first of the other. The
+        // list's hangs under nothing, so no board's parent or child is a list's.
+        // Data only,
         // so no probe count moves; but every list a caller of one project reads
         // now holds a visible child of a hidden parent, and a visible parent of
         // a hidden child.
@@ -140,18 +190,21 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         issues[b.Id].Two.ParentId = issues[a.Id].One.Id;
         await db.SaveChangesAsync();
 
-        foreach (var (project, playbook, dream, canonical) in new[]
+        foreach (var (project, playbook, dream, canonical, bindsShared) in new[]
         {
-            (a, playbookA, dreamA, CanonicalA),
-            (b, playbookB, dreamB, CanonicalB),
+            (a, playbookA, dreamA, CanonicalA, true),
+            (b, playbookB, dreamB, CanonicalB, true),
+            (list, playbookList, dreamList, CanonicalList, false),
         })
         {
             var one = issues[project.Id].One;
             var two = issues[project.Id].Two;
 
-            db.ProjectRepositories.AddRange(
-                new EfHatchProjectRepository { ProjectId = project.Id, Remote = canonical, Canonical = canonical, CreatedAt = At },
-                new EfHatchProjectRepository { ProjectId = project.Id, Remote = CanonicalShared, Canonical = CanonicalShared, CreatedAt = At });
+            db.ProjectRepositories.Add(
+                new EfHatchProjectRepository { ProjectId = project.Id, Remote = canonical, Canonical = canonical, CreatedAt = At });
+            if (bindsShared)
+                db.ProjectRepositories.Add(
+                    new EfHatchProjectRepository { ProjectId = project.Id, Remote = CanonicalShared, Canonical = CanonicalShared, CreatedAt = At });
             db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = project.Id, PersonId = Guid.NewGuid(), Role = "member", CreatedAt = At });
             db.ProjectLogos.Add(new EfHatchProjectLogo { ProjectId = project.Id, Bytes = [1], ContentType = "image/png", UpdatedAt = At });
             db.ProjectReportNotes.Add(new EfHatchProjectReportNote { ProjectId = project.Id, Note = "a note", WrittenBy = "test", WrittenAt = At });
@@ -231,13 +284,16 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
             });
         }
 
-        foreach (var project in new[] { a, b })
+        var findings = new Dictionary<int, EfHatchGooseFinding>();
+        foreach (var project in new[] { a, b, list })
         {
-            db.GooseFindings.Add(new EfHatchGooseFinding
+            var finding = new EfHatchGooseFinding
             {
                 Check = "ready-unclaimed", Subject = project.Key, Token = project.Key, ProjectId = project.Id,
                 BeganAt = At, OpenedAt = At, Sentence = "Ready work is waiting.", Evidence = "[]",
-            });
+            };
+            findings[project.Id] = finding;
+            db.GooseFindings.Add(finding);
         }
 
         await db.SaveChangesAsync();
@@ -248,10 +304,15 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var onPlaybookA = Proposal(null, playbookA);
         var onPlaybookGlobal = Proposal(null, playbookGlobal);
         var nobodys = Proposal(null, null);
-        db.AddRange(onIssueA, onIssueB, onPlaybookA, onPlaybookGlobal, nobodys);
+        var onIssueList = Proposal(issues[list.Id].One.Id, playbookList);
+        var onPlaybookList = Proposal(null, playbookList);
+        db.AddRange(onIssueA, onIssueB, onPlaybookA, onPlaybookGlobal, nobodys, onIssueList, onPlaybookList);
         await db.SaveChangesAsync();
 
-        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id);
+        var listSeed = new ListSeed(
+            list.Id, issues[list.Id].One.Id, dreamList.Id, playbookList.Id, [onIssueList.Id, onPlaybookList.Id], findings[list.Id].Id, attachmentList.Id);
+
+        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, listSeed);
     }
 
     private static EfHatchPlaybook Playbook(EfHatchStatus from, EfHatchStatus to, int? projectId) => new()

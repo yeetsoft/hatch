@@ -56,6 +56,14 @@ public class EfHatchProject
     public required string Name { get; set; }
 
     /// <summary>
+    /// What the project is - one of <see cref="ProjectKinds"/>. A board unless
+    /// made otherwise, and no route changes it. <see cref="HatchContext"/>'s
+    /// query filters leave a list, and every row that reaches one, out of every
+    /// read whose <see cref="RequestScope.AllowedLists"/> does not name it.
+    /// </summary>
+    public string Kind { get; set; } = ProjectKinds.Board;
+
+    /// <summary>
     /// The number the next issue in this project will take. Kept as a column
     /// rather than derived from <c>MAX(Number) + 1</c> because a deleted issue
     /// must not hand its number to the next one: <c>AER-12</c> in an old chat
@@ -559,7 +567,16 @@ public static class ProjectMemberRole
     public const string Owner = "owner";
     public const string Approver = "approver";
 
-    public static bool IsKnown(string? role) => role is Owner or Approver;
+    /// <summary>A list's plain member: reads the list and changes nothing about it. Never held on a board.</summary>
+    public const string Member = "member";
+
+    public static bool IsKnown(string? role) => role is Owner or Approver or Member;
+
+    /// <summary>The roles a board project allows. A board's roles are these two and no others.</summary>
+    public static bool IsBoardRole(string? role) => role is Owner or Approver;
+
+    /// <summary>The roles a list allows: its owner, and a member who only reads.</summary>
+    public static bool IsListRole(string? role) => role is Owner or Member;
 }
 
 /// <summary>
@@ -589,6 +606,152 @@ public class EfHatchProjectMember
     public required string Role { get; set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// The one key a member of a list has let into it, as their agent. A row says the member meant it and
+/// does not say the key reaches: <see cref="ListAgents"/> keeps a row only while the key is live, still
+/// its owner's, and its owner is still a member. Letting a key in gives it nothing to read.
+/// </summary>
+[Table("ListAgents")]
+[Index(nameof(ProjectId), nameof(PersonId), IsUnique = true)]
+[Index(nameof(ApiKeyId))]
+public class EfHatchListAgent
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The member who let the key in. A bare <see cref="Guid"/>, for the reason <see cref="EfHatchProjectMember.PersonId"/> is one.</summary>
+    public Guid PersonId { get; set; }
+
+    /// <summary>The key let in. A bare <see cref="Guid"/>, as <see cref="EfHatchIssue.AssigneeApiKeyId"/> is: a module never points a foreign key into <c>public</c>.</summary>
+    public Guid ApiKeyId { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// One member's today line in one list's rank: it sits just under <see cref="AfterTodoId"/>, and every todo at or above that
+/// one is what the member means to do today. A row exists only while the line sits under a todo - the top is no row. It is
+/// stored as the todo and not as a rank number, so a renumber of the column never leaves it stale; see <c>TodayLines</c>.
+/// </summary>
+[Table("ListTodayLines")]
+[Index(nameof(ProjectId), nameof(PersonId), IsUnique = true)]
+public class EfHatchListTodayLine
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>A bare <see cref="Guid"/> and not a foreign key, for the reason <see cref="EfHatchProjectMember.PersonId"/> is one.</summary>
+    public Guid PersonId { get; set; }
+
+    /// <summary>The todo the line sits under.</summary>
+    public long AfterTodoId { get; set; }
+
+    public EfHatchIssue? AfterTodo { get; set; }
+}
+
+/// <summary>
+/// A stretch of a person's time against a todo: when it started, how many seconds the clock ran and how many of those counted. Kept by
+/// the <c>time</c> change of the queue (<see cref="TodoChangeKinds.TimeTodoChange"/>) and read by <c>GET /issues/{key}/time</c>, the
+/// whole-list read and a list's report (<see cref="ListReport"/>).
+/// </summary>
+/// <remarks>
+/// Not an issue event: a stretch writes no event and does not touch the todo's <see cref="EfHatchIssue.UpdatedAt"/>, so nothing built for
+/// the board - the board, the plan, the reports, the changelog, search, a chat room - reads this table. The person is always the caller
+/// who kept it, and is a bare <see cref="Guid"/> for the reason <see cref="EfHatchProjectMember.PersonId"/> is one. The person's own
+/// <see cref="ChangeId"/> is unique with the person and the start, so a resend is the same rows even where the queue's own record is not there to say so.
+/// A person's stretches never overlap: what a stretch covers of time already kept is cut out where it arrives.
+/// </remarks>
+[Table("TodoTimes")]
+// The todo's page: this todo's stretches, newest first.
+[Index(nameof(IssueId), nameof(StartedAt))]
+// What a person has kept over a period, across todos: the reads that come after this one go by person and time.
+[Index(nameof(PersonId), nameof(StartedAt))]
+// A resend is one row per piece: a stretch cut in two is kept as two, and pieces of one change cannot share a start.
+[Index(nameof(PersonId), nameof(ChangeId), nameof(StartedAt), IsUnique = true)]
+public class EfHatchTodoTime
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The person whose time it is: the caller who sent it, never another.</summary>
+    public Guid PersonId { get; set; }
+
+    /// <summary>When the stretch started, taken as the server's time where the phone's was ahead of it.</summary>
+    public DateTimeOffset StartedAt { get; set; }
+
+    /// <summary>How many whole seconds the clock ran. At least 1, and never past the server's clock.</summary>
+    public long RanSeconds { get; set; }
+
+    /// <summary>How many whole seconds counted. At least 1 and never more than <see cref="RanSeconds"/>.</summary>
+    public long CountedSeconds { get; set; }
+
+    /// <summary>The id the phone gave the change that kept this stretch.</summary>
+    public Guid ChangeId { get; set; }
+
+    public DateTimeOffset ReceivedAt { get; set; }
+}
+
+/// <summary>
+/// A change a queue has written, kept so that the same change sent again is answered and not written twice. The sender and the
+/// change's id together name it: the same id from another sender is another change.
+/// </summary>
+/// <remarks>
+/// Only a written change has a row, so <see cref="Key"/> is the whole answer. A row has no foreign key to the todo or the list it
+/// was about, on purpose: it must outlive the todo, so a change that made a todo that was later deleted cannot make a second one.
+/// Nothing prunes the rows, because a phone keeps its queue through any number of launches. Keys are never reused.
+/// </remarks>
+[Table("TodoChanges")]
+[Index(nameof(SenderKind), nameof(SenderId), nameof(ChangeId), IsUnique = true)]
+public class EfHatchTodoChange
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>An <c>ActorKind</c>: a person, or a key where a key sends.</summary>
+    [MaxLength(8)]
+    public string SenderKind { get; set; } = "";
+
+    /// <summary>A bare <see cref="Guid"/> and not a foreign key, for the reason <see cref="EfHatchProjectMember.PersonId"/> is one.</summary>
+    public Guid SenderId { get; set; }
+
+    /// <summary>The id the sender gave the change.</summary>
+    public Guid ChangeId { get; set; }
+
+    /// <summary>The kind the change carried.</summary>
+    [MaxLength(32)]
+    public string Kind { get; set; } = "";
+
+    /// <summary>The key the first answer carried: the new todo's for a make, the list's for a today line.</summary>
+    [MaxLength(32)]
+    public string Key { get; set; } = "";
+
+    public DateTimeOffset ReceivedAt { get; set; }
+
+    /// <summary>
+    /// When the sender said this change happened, clamped by <see cref="TodoChangeQueue"/>. Null where the
+    /// change named none: the server's clock is the only time it has, the same as <see cref="ReceivedAt"/>.
+    /// </summary>
+    public DateTimeOffset? HappenedAt { get; set; }
+
+    /// <summary>
+    /// What the change answered, besides its key: the JSON list of fields a <c>clash</c> held back, so a change sent again is
+    /// answered the same and a person's <c>pick</c> can read what was held; or, for a <c>pick</c> itself, the JSON object naming
+    /// the held change and field it picked, so a later pick of the same one reads as already written. Told apart by their first
+    /// character, <c>[</c> or <c>{</c>. Null where nothing of either kind was written. Plain text and not <c>jsonb</c>: it is read
+    /// whole and never queried.
+    /// </summary>
+    public string? Answer { get; set; }
 }
 
 /// <summary>The three things a person's scope can be, and nothing else.</summary>
@@ -675,6 +838,26 @@ public class EfHatchPersonHome
     /// <summary>One of <see cref="PersonHomeValue"/>.</summary>
     [MaxLength(10)]
     public required string Home { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Whether one person's Peck clock is on. A person with no row has it on, which is
+/// what makes the table safe to add to an installation that has people already.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonClocks")]
+public class EfHatchPersonClock
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    public required bool ClockOn { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
 }
@@ -1078,6 +1261,20 @@ public class EfHatchIssue
     /// </summary>
     public const int MaxPullRequestUrlLength = 500;
 
+    /// <summary>Room for the longest of <see cref="SourceKinds"/> and for one added later.</summary>
+    public const int MaxSourceKindLength = 20;
+
+    /// <summary>A few paragraphs of what was said: enough to recognise the ask, and no place to keep a transcript.</summary>
+    public const int MaxSourceQuoteLength = 2_000;
+
+    public const int MaxSourceLinkLength = 500;
+
+    /// <summary>The meeting, channel or thread it came from: a name, not a transcript.</summary>
+    public const int MaxSourceNameLength = 200;
+
+    /// <summary>Where a todo's ask can have come from, as written on the wire.</summary>
+    public static readonly string[] SourceKinds = ["meeting", "slack", "email", "other"];
+
     /// <summary>
     /// Room for <c>host:/path/to/checkout</c>, which is how a runner names
     /// itself. The same 240 a person's name takes, because it is the same kind
@@ -1092,8 +1289,23 @@ public class EfHatchIssue
     /// </summary>
     public const int MaxClaimChatterLength = ClaimRequest.MaxChatterLength;
 
-    /// <summary>The types, in the order a picker should offer them.</summary>
-    public static readonly string[] Types = ["ambition", "epic", "reflection", "story", "task", "bug"];
+    /// <summary>
+    /// The types, in the order a picker should offer them: every type but the
+    /// todo, which is added to a list and is never filed, retyped or picked.
+    /// Where "every type" is meant - a playbook that speaks for all of them, a
+    /// report's filter - it is this set that is meant. Declared before
+    /// <see cref="Types"/>, which is built from it.
+    /// </summary>
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "story", "task", "bug"];
+
+    /// <summary>The type of an issue that lives on a list and never on a board.</summary>
+    public const string Todo = "todo";
+
+    /// <summary>Every type an issue row can hold: the board's own and the todo.</summary>
+    public static readonly string[] Types = [.. BoardTypes, Todo];
+
+    /// <summary>Whether this is one of <see cref="BoardTypes"/>.</summary>
+    public static bool IsBoardType(string? type) => type is not null && BoardTypes.Contains(type);
 
     /// <summary>
     /// Which parents each type may take. Advisory shape rather than a
@@ -1111,6 +1323,8 @@ public class EfHatchIssue
             ["story"] = ["epic", "reflection"],
             ["task"] = ["story", "bug", "epic", "reflection"],
             ["bug"] = ["epic", "story", "reflection"],
+            // A todo hangs under nothing, and no type lists it as a parent.
+            ["todo"] = [],
         };
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
@@ -1202,6 +1416,13 @@ public class EfHatchIssue
     /// the search's fast answer.
     /// </summary>
     public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>
+    /// When a todo entered its list's inbox, null once it is placed in the rank (and always null on a board issue).
+    /// A time, not a column: the todo stays in its open column and keeps its <see cref="Rank"/>, so the board and
+    /// the list never disturb each other's order.
+    /// </summary>
+    public DateTimeOffset? InboxAt { get; set; }
 
     /// <summary>
     /// Titles this issue once had and no longer does, oldest first, one per
@@ -1964,6 +2185,57 @@ public class EfHatchIssue
     public Guid? AssigneePersonId { get; set; }
 
     /// <summary>
+    /// Who asked for a todo, as written, or null where it does not say. Only a
+    /// todo holds one. A name rather than a reference, because most people who
+    /// ask have no Hatch login.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? AskedByName { get; set; }
+
+    /// <summary>
+    /// The person <see cref="AskedByName"/> names, where one was picked, or null.
+    /// A bare <see cref="Guid"/> and not a foreign key, for the reason
+    /// <see cref="AssigneePersonId"/> is: an id that no longer resolves to a live
+    /// person is left out of the read, and the name stays. It shows that person
+    /// nothing - only membership of the list does.
+    /// </summary>
+    public Guid? AskedByPersonId { get; set; }
+
+    /// <summary>
+    /// Whether a person has said this todo needs a ticket filed for it. Only a
+    /// todo holds one; false everywhere else and for a todo nobody has flagged.
+    /// It files nothing and nothing here clears it.
+    /// </summary>
+    public bool NeedsTicket { get; set; }
+
+    /// <summary>
+    /// Whether a person has said this todo is left out of the client's report.
+    /// Only a todo holds one; false everywhere else and for a todo nobody has
+    /// flagged. It hides nothing from the list and nothing here clears it.
+    /// </summary>
+    public bool LeftOutOfReport { get; set; }
+
+    /// <summary>
+    /// Where a todo's ask came from, one of <see cref="SourceKinds"/>, or null
+    /// where it does not say. <see cref="SourceQuote"/> and
+    /// <see cref="SourceLink"/> are set only beside it.
+    /// </summary>
+    [MaxLength(MaxSourceKindLength)]
+    public string? SourceKind { get; set; }
+
+    /// <summary>What was said, as plain text stored as typed, or null. Nothing renders it as markdown.</summary>
+    [MaxLength(MaxSourceQuoteLength)]
+    public string? SourceQuote { get; set; }
+
+    /// <summary>An <c>http</c> or <c>https</c> address to go back to, or null.</summary>
+    [MaxLength(MaxSourceLinkLength)]
+    public string? SourceLink { get; set; }
+
+    /// <summary>The meeting, channel or thread it came from, as plain text, or null.</summary>
+    [MaxLength(MaxSourceNameLength)]
+    public string? SourceName { get; set; }
+
+    /// <summary>
     /// The API key this issue belongs to, or null - the same column for the
     /// other kind of actor, and mutually exclusive with
     /// <see cref="AssigneePersonId"/>.
@@ -1973,6 +2245,34 @@ public class EfHatchIssue
     /// unassigned, and the <c>assignee_changed</c> event still names who it was.
     /// </summary>
     public Guid? AssigneeApiKeyId { get; set; }
+
+    /// <summary>
+    /// The person who gave this todo to whoever holds it now, or null - see
+    /// <see cref="TodoGiving"/>. Set by every write that gives a todo to a
+    /// person other than the giver, and cleared when a person takes a todo
+    /// for themselves or it is set to nobody's. Mutually exclusive with
+    /// <see cref="GivenByApiKeyId"/>, and null wherever <see cref="AssigneePersonId"/>
+    /// and <see cref="AssigneeApiKeyId"/> are both null: there is nobody to have
+    /// been given it to.
+    /// </summary>
+    public Guid? GivenByPersonId { get; set; }
+
+    /// <summary>
+    /// The same, for a key - mutually exclusive with <see cref="GivenByPersonId"/>.
+    /// Nothing writes this column today: only a person caller is recorded as a
+    /// giver, and a key giving a todo away leaves it cleared instead.
+    /// </summary>
+    public Guid? GivenByApiKeyId { get; set; }
+
+    /// <summary>When it was given, the server's clock - null wherever the giver is.</summary>
+    public DateTimeOffset? GivenAt { get; set; }
+
+    /// <summary>
+    /// The note that came with the hand-off, as a comment's id, or null where
+    /// there was none. Set once, beside <see cref="GivenByPersonId"/> or
+    /// <see cref="GivenByApiKeyId"/>, and never pointed at a later comment.
+    /// </summary>
+    public long? GivenCommentId { get; set; }
 
     /// <summary>
     /// Who filed it, as a name rather than a foreign key. The audit trail wants
@@ -2086,7 +2386,20 @@ public class EfHatchComment
     /// </summary>
     public const string Verdict = "verdict";
 
-    public static bool IsValidKind(string kind) => kind is Note or Question or Answer or Message or Verdict;
+    /// <summary>
+    /// Somebody asked for a todo again. Only a todo takes one; it carries who asked and the meeting's name on the
+    /// <see cref="EfHatchIssueEvent.RepeatAsked"/> event it writes.
+    /// </summary>
+    public const string Repeat = "repeat";
+
+    /// <summary>
+    /// What an agent wrote for a person, kept on a todo and never sent anywhere by Hatch. Only a key posts one, only on a todo it has,
+    /// and posting it hands the todo back to the key's owner - see <see cref="TodoHandBack"/> and
+    /// <see cref="EfHatchIssueEvent.Drafted"/>.
+    /// </summary>
+    public const string Draft = "draft";
+
+    public static bool IsValidKind(string kind) => kind is Note or Question or Answer or Message or Verdict or Repeat or Draft;
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
@@ -2131,6 +2444,17 @@ public class EfHatchComment
     /// </summary>
     [MaxLength(MaxAuthorKindLength)]
     public string? AuthorKind { get; set; }
+
+    /// <summary>
+    /// When a person said this draft was sent, and <see cref="SentBy"/> who. Null on everything but a <see cref="Draft"/> that was
+    /// marked, and on a draft nobody has marked. Written once: marking again changes neither. Hatch sends nothing - this is only what
+    /// a person said they did.
+    /// </summary>
+    public DateTimeOffset? SentAt { get; set; }
+
+    /// <summary>The person who said this draft was sent. Set with <see cref="SentAt"/>, and never alone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? SentBy { get; set; }
 
     /// <summary>
     /// The question this answers, on the same issue. Null on everything else.
@@ -3174,6 +3498,9 @@ public class EfHatchIssueEvent
     public const string Retyped = "retyped";
     public const string StatusChanged = "status_changed";
 
+    /// <summary>A todo entered or left its list's inbox. Payload <c>{ from, to }</c>, each a time or null. Creation writes none.</summary>
+    public const string InboxChanged = "inbox_changed";
+
     /// <summary>The merge train brought the branch current - see <see cref="EfHatchIssue.BroughtCurrentAt"/>. Written on every call: the train only reports a real update.</summary>
     public const string BroughtCurrent = "brought_current";
 
@@ -3241,6 +3568,18 @@ public class EfHatchIssueEvent
 
     public const string ReadyChanged = "ready_changed";
     public const string DueChanged = "due_changed";
+
+    /// <summary>Who asked for a todo was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ name, personId }</c> or null.</summary>
+    public const string AskedByChanged = "asked_by_changed";
+
+    /// <summary>A todo was marked as needing a ticket, or the mark was taken off. Payload <c>{ from, to }</c>, each side a boolean.</summary>
+    public const string NeedsTicketChanged = "needs_ticket_changed";
+
+    /// <summary>A todo was left out of the client's report, or put back in. Payload <c>{ from, to }</c>, each side a boolean.</summary>
+    public const string LeftOutOfReportChanged = "left_out_of_report_changed";
+
+    /// <summary>Where a todo's ask came from was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ kind, quote, link }</c> or null.</summary>
+    public const string SourceChanged = "source_changed";
 
     /// <summary>
     /// The issue was pointed at a pull request, or taken off one. The field
@@ -3710,6 +4049,31 @@ public class EfHatchIssueEvent
 
     public const string Imported = "imported";
 
+    /// <summary>
+    /// A todo was split into two. Written on the first with payload <c>{ into }</c>,
+    /// the new todo's display key, and on the second with payload <c>{ from }</c>,
+    /// the first's - see <c>POST /api/lists/{key}/todos</c>'s <c>splitFromKey</c>.
+    /// </summary>
+    public const string Split = "split";
+
+    /// <summary>
+    /// A todo was asked for again. Written with a <c>repeat</c> comment, in place of <see cref="Commented"/>. Payload
+    /// <c>{ askedBy: { name, personId } | null, meeting: string | null }</c>.
+    /// </summary>
+    public const string RepeatAsked = "repeat_asked";
+
+    /// <summary>
+    /// A key posted a draft on a todo it had, and the todo went back to its owner. Written with the <c>draft</c> comment, in place of
+    /// <see cref="Commented"/>, beside <see cref="AssigneeChanged"/> and <see cref="InboxChanged"/>, all at one time. No payload.
+    /// </summary>
+    public const string Drafted = "drafted";
+
+    /// <summary>
+    /// A person said a draft on a todo was sent. Payload <c>{ commentId }</c>, the draft's id. Written once for a draft, however many
+    /// people say it; the todo stays as it was.
+    /// </summary>
+    public const string DraftSent = "draft_sent";
+
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
@@ -3731,7 +4095,18 @@ public class EfHatchIssueEvent
     /// </summary>
     public string? Payload { get; set; }
 
+    /// <summary>
+    /// When this happened, by the sender's own account where a todo change named one - see
+    /// <see cref="HatchContext.HappenedAt"/>. Every read that counts by a time counts by this one.
+    /// </summary>
     public required DateTimeOffset At { get; set; }
+
+    /// <summary>
+    /// The server's clock when this was written, kept beside <see cref="At"/> only where a todo change named
+    /// a time that differs from it. Null where the two are the same moment, as they are for every event
+    /// written outside a timed todo change.
+    /// </summary>
+    public DateTimeOffset? ArrivedAt { get; set; }
 }
 
 /// <summary>
@@ -3941,7 +4316,7 @@ public class EfHatchPlaybook
     public required DateTimeOffset UpdatedAt { get; set; }
 
     /// <summary>
-    /// Lower case, de-duplicated, in the order <see cref="EfHatchIssue.Types"/>
+    /// Lower case, de-duplicated, in the order <see cref="EfHatchIssue.BoardTypes"/>
     /// declares them, joined with commas. One set of types has exactly one
     /// spelling, so the unique index can do its job.
     /// </summary>
@@ -3956,9 +4331,9 @@ public class EfHatchPlaybook
 
         // Every type named is the same as none named - both mean "any issue" -
         // and storing it as the empty set keeps one meaning to one row.
-        if (wanted.Count == 0 || EfHatchIssue.Types.All(wanted.Contains)) return "";
+        if (wanted.Count == 0 || EfHatchIssue.BoardTypes.All(wanted.Contains)) return "";
 
-        return string.Join(",", EfHatchIssue.Types.Where(wanted.Contains));
+        return string.Join(",", EfHatchIssue.BoardTypes.Where(wanted.Contains));
     }
 
     /// <summary>The stored string back as a list. Empty stays empty.</summary>

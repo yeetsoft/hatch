@@ -1,6 +1,7 @@
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Jobs;
+using Hatch.Api.Modules.Hatch.TodoChangeKinds;
 using Hatch.Api.Services.Chat;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,6 +31,26 @@ public static class HatchModule
         // context - a renumbered column and the card that caused it have to
         // land in one SaveChanges.
         services.AddScoped<RankService>();
+
+        // The queue of todo changes and the kind of change it takes. Scoped, since the queue holds the request's own context
+        // and builds the controllers whose routes each kind writes through. A kind is one class here: adding one adds a line,
+        // and the queue does not change.
+        services.AddScoped<TodoChangeQueue>();
+        services.AddScoped<ITodoChangeKind, MakeTodoChange>();
+        services.AddScoped<ITodoChangeKind, EditTodoChange>();
+        services.AddScoped<ITodoChangeKind, StateTodoChange>();
+        services.AddScoped<ITodoChangeKind, PlaceTodoChange>();
+        services.AddScoped<ITodoChangeKind, CommentTodoChange>();
+        services.AddScoped<ITodoChangeKind, AssignTodoChange>();
+        services.AddScoped<ITodoChangeKind, HandoffTodoChange>();
+        services.AddScoped<ITodoChangeKind, PickTodoChange>();
+        services.AddScoped<ITodoChangeKind, TimeTodoChange>();
+        services.AddScoped<ITodoChangeKind, ClockTodoChange>();
+        services.AddScoped<ITodoChangeKind, TodayTodoChange>();
+        services.AddScoped<ITodoChangeKind, FileTodoChange>();
+        services.AddScoped<ITodoChangeKind, WaitTodoChange>();
+        services.AddScoped<ITodoChangeKind, UnwaitTodoChange>();
+        services.AddScoped<ITodoChangeKind, SentTodoChange>();
 
         // Scoped for the same reason: it holds a scoped HatchContext. Not for
         // WorkController's sake - it builds its own from its own primary-ctor
@@ -134,7 +155,12 @@ public static class HatchModule
         // the same holder and finds it empty with no HTTP context, which is
         // unbounded - that is how a job reads everything.
         services.AddScoped<RequestScope>();
+        services.AddScoped<ListMemberships>();
+        services.AddScoped<ListAgents>();
         services.Configure<MvcOptions>(o => o.Filters.Add<ScopeResolutionFilter>());
+
+        // A key that writes to a todo it holds is told why it may not, before the route can answer it 404 or 400.
+        services.Configure<MvcOptions>(o => o.Filters.Add<TodoKeyRefusalFilter>());
 
         // The loser of a race to move an issue (StatusId is a concurrency
         // token) is answered with a 409 rather than a 500.

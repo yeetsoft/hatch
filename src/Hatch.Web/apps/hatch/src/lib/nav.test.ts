@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import appSource from '../App.tsx?raw';
-import { BOARD, HOME, HOME_LABEL, NAV, PHONE_ONLY, activeGroup, homeAddress, homeLabel, isHomeCurrent, navFor, navRows } from './nav';
+import { BOARD, HOME, HOME_LABEL, NAV, PECK_ROW, PHONE_ONLY, activeGroup, homeAddress, homeLabel, isHomeCurrent, navFor, navRows } from './nav';
 import type { NavEntry } from './nav';
 
 // Excluded on purpose: /issues/:key is reached from a card, and
@@ -283,5 +283,36 @@ describe('navRows', () => {
   it('flattens to exactly one row per link and per group row plus the phone-only ones, with none dropped or duplicated', () => {
     expect(navRows(false)).toHaveLength(flatLength(navFor(false)) + PHONE_ONLY.length);
     expect(navRows(true)).toHaveLength(flatLength(navFor(true)) + PHONE_ONLY.length);
+  });
+});
+
+describe('the Peck link', () => {
+  it('points at the Peck app, which is not a route of the board', () => {
+    expect(PECK_ROW).toEqual({ to: '/peck/', label: 'Peck' });
+    const tos = NAV.flatMap((entry) => (entry.kind === 'link' ? [entry.to] : entry.rows.map((row) => row.to)));
+    expect(tos).not.toContain(PECK_ROW.to);
+    expect(PHONE_ONLY.map((row) => row.to)).not.toContain(PECK_ROW.to);
+  });
+
+  it('is the last entry of the bar, after Manage, only with peck on', () => {
+    for (const isAdmin of [false, true]) {
+      const on = navFor(isAdmin, undefined, true);
+      expect(on[on.length - 1]).toEqual({ kind: 'link', ...PECK_ROW });
+      expect(on.slice(0, -1)).toEqual(navFor(isAdmin));
+      expect(navFor(isAdmin, undefined, false)).toEqual(navFor(isAdmin));
+      expect(navFor(isAdmin).map((entry) => (entry.kind === 'link' ? entry.to : entry.label))).not.toContain(PECK_ROW.to);
+    }
+  });
+
+  it('is on the phone list just before Docs, with no group label, only with peck on', () => {
+    for (const isAdmin of [false, true]) {
+      const rows = navRows(isAdmin, undefined, true);
+      expect(rows.slice(-2)).toEqual([
+        { to: '/peck/', label: 'Peck', end: undefined, groupLabel: null },
+        { to: '/docs', label: 'Docs', end: undefined, groupLabel: null },
+      ]);
+      expect(rows).toHaveLength(navRows(isAdmin).length + 1);
+      expect(navRows(isAdmin).map((row) => row.to)).not.toContain(PECK_ROW.to);
+    }
   });
 });

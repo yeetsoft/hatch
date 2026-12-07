@@ -2,7 +2,7 @@ import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/cons
 import { HttpError, refusalSentence } from '../lib/errors';
 import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
-import { handledRefusal } from '../lib/signIn';
+import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
   ActivityReport,
@@ -43,7 +43,9 @@ import type {
   ImportRequest,
   ImportResult,
   Issue,
+  List,
   LocalModel,
+  PullInRequest,
   TitleLevel,
   IssueBulkEditRequest,
   IssueBulkResult,
@@ -60,6 +62,7 @@ import type {
   IssueRunnerTagsWriteRequest,
   IssueSearch,
   Me,
+  PeckState,
   AuthMe,
   ParsedEpic,
   PastedPlan,
@@ -827,6 +830,14 @@ export const patchDream = (id: number, request: DreamPatchRequest) =>
 export const deleteDream = (id: number) =>
   fetchJson<void>(`/api/dreams/${id}`, { method: 'DELETE' });
 export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/${seg(key)}/dreams`);
+
+// ---- Lists ----
+
+/** The caller's lists, for Pull in's choice of where a todo lands. */
+export const getLists = () => fetchJson<List[]>('/api/lists');
+/** Makes a todo in the named list, filed from a board issue. */
+export const addTodo = (listKey: string, request: PullInRequest) =>
+  fetchJson<Issue>(`/api/lists/${seg(listKey)}/todos`, { method: 'POST', ...asJson(request) });
 /** An ambition's capabilities, each with its state, its newest verdict and the
     epics serving it. 400 off an ambition - see IssueCapabilitiesController. */
 export const getIssueCapabilities = (key: string) => fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities`);
@@ -983,6 +994,10 @@ export const fileGooseFindingBug = (id: number, request?: GooseFindingBugRequest
  * shape `getUtilization` takes and for the same reason.
  */
 export const getMe = () => fetchJson<Me | undefined>('/api/me').then((me) => me ?? null);
+
+/** Whether Peck is on. Any signed-in person may read it; the bar asks once per
+    page load to decide whether to draw its link. */
+export const getPeck = () => fetchJson<PeckState>('/api/peck');
 
 /** Ends the grant and clears the cookie; the caller navigates to sign in. */
 export const signOut = () => fetchJson<void>('/api/auth/sign-out', { method: 'POST' });

@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Models.Auth;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -408,7 +410,7 @@ public class AssigneeControllerTests
     // ---- The one property the design rests on ----
 
     [Fact]
-    public void TheWrite_AcceptsNoKey_SoAKeyIsRefused()
+    public void TheWrite_AcceptsAKey_OnlySoThatAKeyReadsNotFoundForATodo()
     {
         var guard = typeof(AssigneeController)
             .GetMethod(nameof(AssigneeController.PutIssueAssignee))!
@@ -416,14 +418,33 @@ public class AssigneeControllerTests
             .Cast<RequireRoleAttribute>()
             .SingleOrDefault();
 
-        // No key accepted, and no class-level attribute to inherit one from:
-        // under "people only" an assignee is a dispatch gate, and a key that
-        // could write one could hand itself work somebody had reserved.
+        // The role gate lets a key through so that a todo, which does not exist to a key, reads as
+        // one nobody minted. The action itself turns a key away from every issue it can see: see
+        // TheWrite_RefusesAKey_InTheActionRatherThanTheGate. No class-level attribute to inherit from.
         Assert.NotNull(guard);
-        Assert.False(guard.AcceptKey);
+        Assert.True(guard.AcceptKey);
+        Assert.NotNull(typeof(AssigneeController).GetMethod(nameof(AssigneeController.PutIssueAssignee))!
+            .GetCustomAttributes(typeof(TakesListsAttribute), inherit: false).SingleOrDefault());
 
         Assert.Empty(typeof(AssigneeController)
             .GetCustomAttributes(typeof(RequireRoleAttribute), inherit: false));
+    }
+
+    [Fact]
+    public async Task TheWrite_RefusesAKey_InTheActionRatherThanTheGate()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        h.Caller.Key = new EfApiKey { Name = "a-key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+        h.Caller.Person = null;
+
+        var result = await h.Assignee.PutIssueAssignee(issue.Key, new AssigneeRequest(ActorKind.Person, ada.Id), default);
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal(RoleDecision.KeyNotAccepted, Assert.IsType<AuthErrorDto>(refused.Value).Error);
+        Assert.Null((await h.ReadAsync(issue.Key)).Assignee);
     }
 
     [Fact]
@@ -466,6 +487,7 @@ public class AssigneeControllerTests
         public required BoardController Board { get; init; }
         public required IssueThreadController Thread { get; init; }
         public required FakeTimeProvider Time { get; init; }
+        public required StubCallerIdentity Caller { get; init; }
         public required int ProjectId { get; init; }
 
         public async Task<IssueDto> FileAsync(string type = "task", string title = "a thing") =>
@@ -521,6 +543,7 @@ public class AssigneeControllerTests
             Board = new BoardController(db, actors, TestClaims.With(), time, TestClaims.DoneHorizon()),
             Thread = new IssueThreadController(db, caller, time),
             Time = time,
+            Caller = caller,
             ProjectId = hatch.Id,
         };
     }

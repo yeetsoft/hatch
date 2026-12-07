@@ -57,6 +57,8 @@ import { ClearClaimDialog } from '../components/ClearClaimDialog';
 import { Choice } from '../components/Choice';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
+import { PullInDialog } from '../components/PullInDialog';
+import { linkWords, peckTodoHref } from '../lib/linkedTodos';
 import { Command } from '../components/Command';
 import { AddDescription } from '../components/AddDescription';
 import { DescriptionEditor } from '../components/DescriptionEditor';
@@ -98,7 +100,7 @@ import { releaseFailureWords } from '../lib/runners';
 import { childTypes } from '../lib/childTypes';
 import { parentCandidates, parentEmptyMessage, parentHint, parentLookupFilter } from '../lib/parents';
 import { repoSourcedOverrideHint, shortSha } from '../lib/playbookFiles';
-import { capabilityStateLabel, capabilityStateTone } from '../lib/capabilities';
+import { capabilityStateLabel, capabilityStateTone, listsCapabilities, specificationTableNote } from '../lib/capabilities';
 import { submitOmission } from '../lib/runnerOmissions';
 import { joinTags, runnerTagsDraft, runnerTagsFromLabel, runnerTagsRequest, sameTags } from '../lib/runnerTags';
 import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
@@ -148,6 +150,8 @@ import { moneyPhrase } from '../lib/workLog';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
 import { remandOffer } from '../lib/remand';
+import { usePullIn } from '../lib/usePullIn';
+import { usePeck } from '../lib/usePeck';
 import { cardFromIssue } from '../lib/peekCard';
 import { useConsoleMoves } from '../lib/useConsole';
 import type { MoveResult } from '../lib/useConsole';
@@ -180,6 +184,7 @@ import type {
   IssueEvent,
   IssueRollup,
   IssueType,
+  LinkedTodo,
   LocalModel,
   TitleLevel,
   HumanWork,
@@ -938,6 +943,11 @@ export function IssuePage() {
   // so the page shows where the dream went; there is no chicklet to raise here.
   const remanding = useRemand(load);
 
+  // The dialog "Pull in" raises, making a todo from this issue. Declared
+  // with the other hooks for the same reason remanding is.
+  const pullIn = usePullIn();
+  const peck = usePeck();
+
   // The dialog a status-bar press into a full WIP section raises. No
   // `onLeave`: `moveStatus`'s own catch has already re-read the issue before asking.
   const wip = useWipOverride();
@@ -1056,9 +1066,7 @@ export function IssuePage() {
         title={<InlineTitle issue={issue} onSave={(title) => void save({ title })} />}
         description={<IssueSubheader issue={issue} project={project} stopped={stopped} />}
         actions={
-          <Button variant="danger" onClick={() => void remove()}>
-            Delete
-          </Button>
+          <IssueActions peck={peck} onPullIn={() => pullIn.start(issue.key, issue.title)} onDelete={() => void remove()} />
         }
       />
 
@@ -1369,6 +1377,8 @@ export function IssuePage() {
         error={capabilitiesError}
         canEdit={homeCardApplies(me)}
         running={issue.statusId === implementation(board.statuses)?.id}
+        specification={issue.specification}
+        shapingColumn={ambitionRow?.shapingStatusName ?? null}
         onChanged={load}
       />
 
@@ -1423,6 +1433,8 @@ export function IssuePage() {
 
       <FiledSection issue={issue} board={board} />
 
+      <TodosSection todos={issue.todos ?? []} />
+
       <Dependencies
         issue={issue}
         board={board}
@@ -1476,6 +1488,8 @@ export function IssuePage() {
         onClose={remanding.close}
       />
 
+      <PullInDialog issueKey={issue.key} pullIn={pullIn} />
+
       <WipOverrideDialog
         asking={wip.asking}
         busy={wip.busy}
@@ -1494,6 +1508,30 @@ export function IssuePage() {
 
       <MoveProjectDialog move={move} projects={projects} />
     </div>
+  );
+}
+
+/**
+ * The page header's row of buttons. Pull in is drawn only with Peck on - off,
+ * the board has no queue of its own to add the todo to, and a key pulling it
+ * open with no Peck is sent nowhere useful.
+ */
+export function IssueActions({
+  peck,
+  onPullIn,
+  onDelete,
+}: {
+  peck: boolean;
+  onPullIn: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      {peck && <Button onClick={onPullIn}>Pull in</Button>}
+      <Button variant="danger" onClick={onDelete}>
+        Delete
+      </Button>
+    </>
   );
 }
 
@@ -1534,6 +1572,40 @@ function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
         )}
       </IssueSection>
     </>
+  );
+}
+
+/**
+ * The todos tied to this issue, in the lists the reader is in: pulled in from
+ * it, filed it, or waiting on it. Read only - a row opens its todo in Peck and
+ * nothing here changes anything.
+ *
+ * Drawn only when the read has any. The API answers with none while Peck is
+ * off and none for a reader outside every list, so this does not ask `usePeck`
+ * again: one source of truth is enough.
+ *
+ * A plain `<a href>`, not a router link, as PullInDialog does: Peck is a
+ * separate app served beside the board.
+ */
+export function TodosSection({ todos }: { todos: LinkedTodo[] }) {
+  if (todos.length === 0) return null;
+
+  return (
+    <IssueSection id="todos" domId="todos" title="Todos" count={todos.length}>
+      <ul className="hatch-progress-list">
+        {todos.map((todo) => (
+          <li key={todo.key} className="hatch-progress-row">
+            <a href={peckTodoHref(todo.listKey, todo.key)} className="hatch-plan-key">
+              {todo.key}
+            </a>
+            <span className="hatch-progress-title">{todo.title}</span>
+            <span className="text-muted">{todo.listName}</span>
+            <span className="text-muted">{todo.state}</span>
+            <span className="text-muted">{todo.links.map(linkWords).join('; ')}</span>
+          </li>
+        ))}
+      </ul>
+    </IssueSection>
   );
 }
 
@@ -1894,6 +1966,8 @@ export function Capabilities({
   error,
   canEdit = false,
   running = false,
+  specification = null,
+  shapingColumn = null,
   onChanged = async () => {},
 }: {
   issue: Issue;
@@ -1904,6 +1978,12 @@ export function Capabilities({
   /** Whether this ambition has reached the implementation column, where a
       write here is a session's to work out the consequences of. */
   running?: boolean;
+  /** The ambition's Specification, read for a stale `## Capabilities`
+      heading. */
+  specification?: string | null;
+  /** The column that shapes a draft into capabilities, or null where the
+      ambition's project has no such row. */
+  shapingColumn?: string | null;
   onChanged?: () => Promise<void>;
 }) {
   const [removing, setRemoving] = useState<Capability | null>(null);
@@ -1933,6 +2013,10 @@ export function Capabilities({
     <IssueSection id="capabilities" title="Capabilities" count={capabilities ? capabilities.length : undefined} className="hatch-ambition-section">
       {error && <SectionNote kind="failed">{error}</SectionNote>}
       {!capabilities && !error && <SectionNote kind="loading">Loading…</SectionNote>}
+
+      {listsCapabilities(specification) && (
+        <p className="text-muted hatch-ambition-note">{specificationTableNote(shapingColumn)}</p>
+      )}
 
       {canEdit && running && <p className="text-muted hatch-ambition-note">{implementationNote}</p>}
 
@@ -3034,6 +3118,7 @@ export function Comments({
               {comment.kind === 'question' && <Badge>asked</Badge>}
               {comment.kind === 'answer' && <Badge>answered</Badge>}
               {comment.kind === 'message' && <Badge>to the agent</Badge>}
+              {comment.kind === 'repeat' && <Badge>asked again</Badge>}
               <span className="text-muted">{new Date(comment.createdAt).toLocaleString()}</span>
               <MessageState status={messageState(comment, claim, issueKey, now)} />
             </div>

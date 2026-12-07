@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
@@ -551,7 +552,7 @@ public class WorkController(
         // builds no tree.
         var projects = (await db.Projects.AsNoTracking()
                 .Include(p => p.Repositories)
-                .Where(p => db.Issues.Any(i => i.ProjectId == p.Id && ids.Contains(i.StatusId)))
+                .Where(p => p.Kind == ProjectKinds.Board && db.Issues.Any(i => i.ProjectId == p.Id && ids.Contains(i.StatusId)))
                 .ToListAsync(ct))
             .Where(p => Dispatch.HoldsCheckout(p.Repositories, repos))
             .ToDictionary(p => p.Id);
@@ -567,7 +568,7 @@ public class WorkController(
         // a poll that loaded whole issues would carry every word of each one
         // across the wire every few seconds.
         var projectIds = projects.Keys.ToList();
-        var rows = (await db.Issues.AsNoTracking()
+        var rows = (await db.Issues.BoardsOnly().AsNoTracking()
                 .Where(i => ids.Contains(i.StatusId) && projectIds.Contains(i.ProjectId))
                 .OrderBy(i => i.Rank).ThenBy(i => i.Id)
                 .Select(i => new
@@ -784,7 +785,7 @@ public class WorkController(
         var (refusal, tags) = await CallerTagsAsync(tag, dangerous, ct);
         if (refusal is not null) return BadRequest(refusal);
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
@@ -859,7 +860,7 @@ public class WorkController(
         var (refusal, tags) = await CallerTagsAsync(tag, null, ct);
         if (refusal is not null) return BadRequest(refusal);
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
@@ -896,11 +897,18 @@ public class WorkController(
             : 0;
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var (preApprovalLevel, preApprovalFromKey) = gate.EffectivePreApproval(issue.Id);
+        // The column a pass that did nothing sends its ambition back to - null unless it did.
+        // Handed to HopKind only where the ambition is not aimed at a question or a change,
+        // so a stale runner cannot hop one the scan would answer.
+        var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
+        var aimed = idleShaping is not null && await AimedAtQuestionOrChangeAsync(issue, from, family, gate, statuses, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, parent, playbook, sendBackStreak, claims.StallResumeLimit, preApprovalLevel, merged, built, now,
-            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct));
+            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
+            aimed ? null : idleShaping);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
+            : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? idleShaping
             : to;
         var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
         var drivers = keys is not null
@@ -922,12 +930,17 @@ public class WorkController(
             driver: driver,
             landing: landing,
             tags: tags,
-            asking: Asking(runner));
+            asking: Asking(runner),
+            shaping: idleShaping);
 
         if (blocked is not null) return Conflict(blocked);
         if (!hop) return Conflict($"{key} is not a hop - a session moves this issue, and a hop does not");
 
-        var target = hopKind == HopKinds.SendBack ? Columns.SendBack(statuses)! : rowTo!;
+        // An ambition's send-back goes to the column that shapes it; any other
+        // send-back goes to the one that feeds implementation.
+        var sentBackAmbition = hopKind == HopKinds.SendBack && issue.Type == "ambition";
+        var target = hopKind == HopKinds.SendBack && !sentBackAmbition ? Columns.SendBack(statuses)! : rowTo!;
+        var passEndedAt = sentBackAmbition ? family.IdlePass(issue.Id, issue.WipLimit, statuses) : null;
         var actor = await caller.ActorNameAsync(ct);
 
         var preApproved = preApprovalLevel == PreApprovalLevels.PreApproved;
@@ -939,6 +952,8 @@ public class WorkController(
             HopKinds.Parent => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("pulled", true))),
             HopKinds.Epic => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("epic", true))),
             HopKinds.Under => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(from, target, ("under", parent?.Key))),
+            HopKinds.SendBack when passEndedAt is { } endedAt => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(
+                from, target, ("sendback", true), ("passEndedAt", endedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)))),
             HopKinds.SendBack => JsonSerializer.Serialize(IssueEventPayload.StatusChanged(
                 from, target, ("sendback", true),
                 ("length", IssueBrief.Length(issue)), ("limit", playbook?.BriefLimit))),
@@ -971,6 +986,18 @@ public class WorkController(
                 Body = preApprovalFromKey is null
                     ? $"Approved by its pre-approval on its own row: {sentence}."
                     : $"Approved by its pre-approval from {preApprovalFromKey}: {sentence}.",
+                CreatedAt = now,
+            });
+        }
+
+        if (passEndedAt is { } passEnded)
+        {
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id,
+                Author = actor,
+                Body = $"Sent back to be shaped again: its last pass, on {passEnded.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}, " +
+                       "could neither carve an epic nor find every capability holding.",
                 CreatedAt = now,
             });
         }
@@ -1017,6 +1044,7 @@ public class WorkController(
         if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
         issue.UpdatedAt = now;
+        await TodoReturns.StageAsync(db, [(issue.Id, from, target)], actor, now, ct);
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);
         await db.SaveChangesAsync(ct);
         if (closedNow) await ChangelogTasks.FileForAsync(db, actors, ranks, time, [issue], ct);
@@ -1053,7 +1081,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1139,6 +1167,7 @@ public class WorkController(
                 issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
                 if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                     issue.Events.Add(cleared);
+                await TodoReturns.StageAsync(db, [(issue.Id, from, target)], actor, now, ct);
             }
         }
         else if (priorFails == 0)
@@ -1267,7 +1296,7 @@ public class WorkController(
     private async Task<ActionResult<IssueDto>?> MergeOnceAsync(
         string projectKey, int number, PullRequestMergedRequest request, CancellationToken ct)
     {
-        var issue = await db.Issues.Include(i => i.Project)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1306,6 +1335,10 @@ public class WorkController(
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
         issue.UpdatedAt = now;
+
+        // The story and every task it carries in with it land in this one save, so the todos waiting on any of them
+        // come back together, once.
+        var landedHere = new List<(long IssueId, EfHatchStatus? From, EfHatchStatus To)> { (issue.Id, from, to) };
 
         // A story or bug that shares one pull request takes its waiting tasks with it:
         // their work was pushed to the branch this pull request just merged, and
@@ -1349,9 +1382,12 @@ public class WorkController(
                     if (NoCode.ClearOnMove(task, to, statuses, actor, now) is { } taskCleared)
                         task.Events.Add(taskCleared);
                     task.UpdatedAt = now;
+                    landedHere.Add((task.Id, taskFrom, to));
                 }
             }
         }
+
+        await TodoReturns.StageAsync(db, landedHere, actor, now, ct);
 
         // Queued with the close, so the message lands or fails with it. The
         // story's waiting tasks that close here are children and post nothing.
@@ -1397,7 +1433,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
@@ -1491,7 +1527,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).ThenInclude(p => p!.Repositories)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1549,6 +1585,7 @@ public class WorkController(
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
         issue.UpdatedAt = now;
+        await TodoReturns.StageAsync(db, [(issue.Id, from, to)], actor, now, ct);
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);
         await db.SaveChangesAsync(ct);
         if (closedNow) await ChangelogTasks.FileForAsync(db, actors, ranks, time, [issue], ct);
@@ -1576,7 +1613,7 @@ public class WorkController(
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project)
+        var issue = await db.Issues.BoardsOnly().Include(i => i.Project)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
@@ -1614,6 +1651,37 @@ public class WorkController(
     }
 
     // ---- Resolution ----
+
+    /// <summary>
+    /// The column an ambition is shaped in, read only where its last pass did
+    /// nothing - the one sentence that names it.
+    /// </summary>
+    private async Task<EfHatchStatus?> IdleShapingColumnAsync(
+        EfHatchIssue issue, FamilyGate family, List<EfHatchStatus> statuses, CancellationToken ct) =>
+        family.IdlePass(issue.Id, issue.WipLimit, statuses) is null
+            ? null
+            : await _dispatch.ShapingColumnAsync(issue.Project!, statuses, ct);
+
+    /// <summary>
+    /// Whether an ambition standing in the implementation column is aimed at a
+    /// question beneath it or a change to work out, as the scan reads it: such an
+    /// ambition is answered, never sent back, whatever its last pass did. Reads
+    /// the same candidates and the same matching rows the scan does.
+    /// </summary>
+    private async Task<bool> AimedAtQuestionOrChangeAsync(
+        EfHatchIssue issue, EfHatchStatus from, FamilyGate family, DependencyGate gate,
+        List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        if (!Dispatch.PassStands(issue, from, Columns.Implementation(statuses))) return false;
+
+        var hasChildren = family.Children(issue.Id).Count > 0;
+        if ((await WorkOutChanges.ForAsync(db, family, statuses, [issue.Id], ct)).ContainsKey(issue.Id)
+            && await _dispatch.MatchWorkingOutAsync(from.Id, issue.Type, hasChildren, issue.ProjectId, ct) is { Playbook: not null })
+            return true;
+
+        return (await AnswerQuestions.ForAsync(db, gate, [issue.Id], ct)).ContainsKey(issue.Id)
+            && await _dispatch.MatchAnsweringAsync(from.Id, issue.Type, hasChildren, issue.ProjectId, ct) is { Playbook: not null };
+    }
 
     /// <summary>
     /// One issue, rendered as a dispatch: the playbook, the children and the
@@ -1862,11 +1930,16 @@ public class WorkController(
                 ? await MostRecentVerdictFindingsAsync(issue.Id, ct)
                 : null;
         var (branchKey, branchTitle) = await BranchOfAsync(issue, gate, ct);
+        // The column a pass that did nothing sends its ambition back to, handed to HopKind
+        // only where the ambition is not aimed at a question or a change - as the scan does.
+        var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
-            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct));
+            await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
+            answering is not null || changing is not null ? null : idleShaping);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
+            : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? idleShaping
             : to;
         var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
         var sentBack = await SentBack.ForIssueAsync(db, issue.Id, ct);
@@ -1887,7 +1960,7 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge);
+            signing: signing, forge: forge, shaping: idleShaping);
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.
