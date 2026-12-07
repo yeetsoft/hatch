@@ -1,0 +1,457 @@
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// HA-3086: <c>GET /lists/{key}/report</c>, on the same ground <see cref="ListHeardTests"/> runs on. The
+/// period under test is the week of 23 November; the server's clock is <see cref="TodoTestClock.Now"/>, 5 December.
+/// A time is set by moving the event the route wrote, since the report reads nothing but the trail.
+/// </summary>
+public class ListReportTests
+{
+    private const string From = "2026-11-23T00:00:00Z";
+    private const string To = "2026-11-30T00:00:00Z";
+
+    // ---- Who may read it, and what is refused ----
+
+    [Fact]
+    public async Task ANonMember_AnAdmin_AndAKey_Read404_BeforeAnyArgumentIsRead()
+    {
+        var w = await TodoWorld.NewAsync();
+        var joe = await w.OpenAsync(w.Joe);
+        var admin = await w.OpenAsync(w.Admin);
+        var key = await w.OpenKeyAsync();
+
+        foreach (var session in new[] { joe, admin, key })
+        {
+            Assert.IsType<NotFoundResult>((await session.Lists.GetReport("TODO", From, To)).Result);
+            Assert.IsType<NotFoundResult>((await session.Lists.GetReport("TODO", null, null)).Result);
+        }
+
+        Assert.IsType<NotFoundResult>((await joe.Lists.GetReport("ZZZZZ", From, To)).Result);
+    }
+
+    [Fact]
+    public async Task AMember_WhoIsNotTheOwner_ReadsIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddMemberAsync(w.Joe);
+
+        var report = await ReadAsync(await w.OpenAsync(w.Joe));
+
+        Assert.Equal(TodoTestClock.Now, report.ReadAt);
+    }
+
+    [Theory]
+    [InlineData(null, To, 0, "a report needs both from and to")]
+    [InlineData(From, null, 0, "a report needs both from and to")]
+    [InlineData("  ", To, 0, "a report needs both from and to")]
+    [InlineData("last week", To, 0, "not \"last week\"")]
+    [InlineData(From, "11/30/2026", 0, "not \"11/30/2026\"")]
+    [InlineData(To, From, 0, RangeBounds.EndsBeforeItBegins)]
+    [InlineData(From, To, 1441, "not 1441")]
+    [InlineData(From, To, -1441, "not -1441")]
+    [InlineData("2025-01-01", "2026-01-03", 0, "a report covers at most 366 days")]
+    [InlineData("2025-01-01T00:00:00Z", "2026-01-02T00:00:01Z", 0, "a report covers at most 366 days")]
+    public async Task ABadArgument_IsA400_WithASentence(string? from, string? to, int offsetMinutes, string sentence)
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var refused = Assert.IsType<BadRequestObjectResult>((await mary.Lists.GetReport("TODO", from, to, offsetMinutes)).Result);
+
+        Assert.Contains(sentence, Assert.IsType<string>(refused.Value));
+    }
+
+    [Fact]
+    public async Task APeriodOfExactly366Days_IsRead()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var report = await ReadAsync(mary, "2025-01-01", "2026-01-02");
+
+        Assert.Equal(366, report.Days.Count);
+    }
+
+    // ---- The days ----
+
+    [Fact]
+    public async Task AnEmptyList_HasARowOfZerosForEveryDay_AndNothingElse()
+    {
+        var w = await TodoWorld.NewAsync();
+        var report = await ReadAsync(await w.OpenAsync(w.Mary));
+
+        Assert.Equal(
+            Enumerable.Range(23, 7).Select(day => new ListReportDayDto(new DateOnly(2026, 11, day), 0, 0, 0)),
+            report.Days);
+        Assert.Equal(new ListReportTotalsDto(0, 0, 0, 0, 0, null), report.Totals);
+        Assert.Equal(new ListReportSourcesDto(0, 0, 0, 0, 0), report.Sources);
+        Assert.Empty(report.AskedBy);
+        Assert.Empty(report.WentOut);
+        Assert.Empty(report.OldestOpen);
+    }
+
+    [Fact]
+    public async Task FutureDays_AreThereWithZeros_AndAPeriodOfNoLength_HasNoDays()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var ahead = await ReadAsync(mary, "2026-12-04", "2026-12-08");
+        Assert.Equal(4, ahead.Days.Count);
+        Assert.Equal(new DateOnly(2026, 12, 7), ahead.Days[^1].Day);
+
+        Assert.Empty((await ReadAsync(mary, "2026-11-23T12:00:00Z", "2026-11-23T12:00:00Z")).Days);
+    }
+
+    [Fact]
+    public async Task ATodoMadeAt2330_AtPlus600_IsOnTheReadersNextDay()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await AddAsync(w, mary, "Late", new DateTimeOffset(2026, 11, 24, 23, 30, 0, TimeSpan.Zero));
+
+        // The reader's 25th starts at 14:00 UTC on the 24th.
+        var east = await ReadAsync(mary, "2026-11-23T14:00:00Z", "2026-11-26T14:00:00Z", 600);
+        Assert.Equal(new DateOnly(2026, 11, 24), east.Days[0].Day);
+        Assert.Equal(new DateOnly(2026, 11, 25), Assert.Single(east.Days, d => d.CameIn == 1).Day);
+        Assert.Equal(3, east.Days.Count);
+        Assert.Equal(600, east.OffsetMinutes);
+
+        var utc = await ReadAsync(mary);
+        Assert.Equal(new DateOnly(2026, 11, 24), Assert.Single(utc.Days, d => d.CameIn == 1).Day);
+    }
+
+    // ---- What went out ----
+
+    [Fact]
+    public async Task ATodoClosedAndReopenedInThePeriod_AndOpenAtItsEnd_IsNeitherDoneNorDropped()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Back again", Nov(23));
+        await StateAsync(w, mary, key, TodoStates.Done, Nov(24));
+        await StateAsync(w, mary, key, TodoStates.Open, Nov(25));
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal(new ListReportTotalsDto(1, 0, 0, 0, 1, null), report.Totals);
+        Assert.Empty(report.WentOut);
+        Assert.Equal(key, Assert.Single(report.OldestOpen).Key);
+    }
+
+    [Fact]
+    public async Task ATodoClosedBefore_Reopened_AndClosedAgainInside_GoesOutOnce_OnTheLaterDay()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Twice", Nov(16));
+        await StateAsync(w, mary, key, TodoStates.Done, Nov(17));
+        await StateAsync(w, mary, key, TodoStates.Open, Nov(24));
+        await StateAsync(w, mary, key, TodoStates.Done, Nov(26));
+
+        var report = await ReadAsync(mary);
+
+        // It was closed when the period began, so it was not open then.
+        Assert.Equal((0, 1, 0, 0), (report.Totals.CameIn, report.Totals.Done, report.Totals.OpenAtStart, report.Totals.OpenAtEnd));
+        Assert.Equal(Nov(26), Assert.Single(report.WentOut).At);
+        Assert.Equal(new DateOnly(2026, 11, 26), Assert.Single(report.Days, d => d.Done > 0).Day);
+    }
+
+    [Fact]
+    public async Task ATodoClosedInThePeriod_AndReopenedAfterIt_StillCounts()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Undone later", Nov(20));
+        await StateAsync(w, mary, key, TodoStates.Done, Nov(24));
+        var before = await ReadAsync(mary);
+
+        await StateAsync(w, mary, key, TodoStates.Open, Nov(30));
+        var after = await ReadAsync(mary);
+
+        Assert.Equal(new ListReportTotalsDto(0, 1, 0, 1, 0, 4 * 86400), after.Totals);
+        Assert.Equal(before.Totals, after.Totals);
+        Assert.Equal(before.Days, after.Days);
+        Assert.Equal(before.WentOut, after.WentOut);
+    }
+
+    [Fact]
+    public async Task DoneChangedToDropped_IsOneExit_AtTheFirstClose_WithTheLatestState()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = await AddAsync(w, mary, "Not after all", Nov(23));
+        await StateAsync(w, mary, key, TodoStates.Done, Nov(24));
+        await StateAsync(w, mary, key, TodoStates.Dropped, Nov(26));
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal((0, 1), (report.Totals.Done, report.Totals.Dropped));
+        Assert.Null(report.Totals.MedianSecondsToDone);
+        var exit = Assert.Single(report.WentOut);
+        Assert.Equal((key, TodoStates.Dropped, Nov(24)), (exit.Key, exit.State, exit.At));
+
+        // A period that ends before the change still reads it as done.
+        var early = await ReadAsync(mary, From, "2026-11-25");
+        Assert.Equal((1, 0), (early.Totals.Done, early.Totals.Dropped));
+
+        // And one that begins after the first close has no second exit to count.
+        var late = await ReadAsync(mary, "2026-11-25", To);
+        Assert.Empty(late.WentOut);
+        Assert.Equal(0, late.Totals.OpenAtStart);
+    }
+
+    [Fact]
+    public async Task ThePeriod_TakesItsFirstInstant_AndNotItsLast()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var first = new DateTimeOffset(2026, 11, 23, 0, 0, 0, TimeSpan.Zero);
+        var past = new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero);
+        await AddAsync(w, mary, "At the start", first);
+        await AddAsync(w, mary, "At the end", past);
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal((1, 0, 1), (report.Totals.CameIn, report.Totals.OpenAtStart, report.Totals.OpenAtEnd));
+        Assert.Equal("At the start", Assert.Single(report.OldestOpen).Title);
+    }
+
+    [Fact]
+    public async Task AnEventAtTheClocksOwnInstant_Counts_AndOneAfterItDoesNot()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        // The routes stamp the clock itself.
+        var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Just now", null, null, null), default)).Key;
+        await mary.Todos.PutTodoState(key, new TodoStateRequest(TodoStates.Done), default);
+        await AddAsync(w, mary, "Not yet", TodoTestClock.Now.AddSeconds(1));
+
+        var report = await ReadAsync(mary, "2026-12-01", "2026-12-08");
+
+        Assert.Equal(new ListReportTotalsDto(1, 1, 0, 0, 0, 0), report.Totals);
+        Assert.Equal(key, Assert.Single(report.WentOut).Key);
+    }
+
+    [Fact]
+    public async Task ACloseSentLate_CountsOnTheDayItHappened()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await TodoChangesControllerTests.Send(mary.Changes,
+        [
+            new { id = Guid.NewGuid(), kind = "make", list = "TODO", fields = new { title = "Sweep" }, happenedAt = TodoTestClock.Now.AddDays(-10).ToString("O") },
+        ]);
+
+        var results = await TodoChangesControllerTests.Send(mary.Changes,
+        [
+            new { id = Guid.NewGuid(), kind = "state", todo = "TODO-1", state = "done", happenedAt = TodoTestClock.Now.AddDays(-3).ToString("O") },
+        ]);
+        Assert.Equal("written", Assert.Single(results).Outcome);
+
+        var report = await ReadAsync(mary, "2026-11-25", "2026-12-06");
+
+        Assert.Equal(new DateOnly(2026, 12, 2), Assert.Single(report.Days, d => d.Done == 1).Day);
+        Assert.Equal(TodoTestClock.Now.AddDays(-3), Assert.Single(report.WentOut).At);
+    }
+
+    [Fact]
+    public async Task AColumnFlagTickedLater_WritesNoEvent_SoTheReportDoesNotSeeIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await AddAsync(w, mary, "Standing", Nov(23));
+        await w.EditStatusAsync(w.Inbox.Id, s => s.IsTerminal = true);
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal((0, 1), (report.Totals.Done, report.Totals.OpenAtEnd));
+    }
+
+    // ---- Totals, askers, sources and the two lists ----
+
+    [Fact]
+    public async Task TheMedian_OfAnEvenCount_IsTheMeanOfTheMiddleTwo_InWholeSeconds()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        foreach (var seconds in new[] { 10, 100, 201, 5000 })
+        {
+            var key = await AddAsync(w, mary, $"Took {seconds}", Nov(23));
+            await StateAsync(w, mary, key, TodoStates.Done, Nov(23).AddSeconds(seconds));
+        }
+
+        // A dropped one is no part of the time to done.
+        var dropped = await AddAsync(w, mary, "Dropped", Nov(23));
+        await StateAsync(w, mary, dropped, TodoStates.Dropped, Nov(24));
+
+        Assert.Equal(150, (await ReadAsync(mary)).Totals.MedianSecondsToDone);
+    }
+
+    [Fact]
+    public async Task Askers_AreOneRowAName_IgnoringCaseAndEndSpaces_MostCameInFirst()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        await AddAsync(w, mary, "a", Nov(23), "theo", w.Joe.Id);
+        var done = await AddAsync(w, mary, "b", Nov(24), "Theo");
+        await w.EditRowAsync(done, row => row.AskedByName = " Theo ");
+        await StateAsync(w, mary, done, TodoStates.Done, Nov(25));
+        await AddAsync(w, mary, "c", Nov(23), "Zed");
+        await AddAsync(w, mary, "d", Nov(23), "abe");
+        await AddAsync(w, mary, "e", Nov(23));
+
+        // Asked for before the period and dropped inside it: nothing came in, and it still has a row.
+        var old = await AddAsync(w, mary, "f", Nov(2), "Ruth");
+        await StateAsync(w, mary, old, TodoStates.Dropped, Nov(24));
+
+        // Nothing counted: no row.
+        await AddAsync(w, mary, "g", Nov(2), "Quiet");
+
+        var rows = (await ReadAsync(mary)).AskedBy;
+
+        Assert.Equal(
+            [
+                new ListReportAskerDto("Theo", w.Joe.Id, 2, 1, 0),
+                new ListReportAskerDto("abe", null, 1, 0, 0),
+                new ListReportAskerDto("Zed", null, 1, 0, 0),
+                new ListReportAskerDto(null, null, 1, 0, 0),
+                new ListReportAskerDto("Ruth", null, 0, 0, 1),
+            ],
+            rows);
+    }
+
+    [Fact]
+    public async Task ADeletedPerson_IsNoLogin_OnARowOrATodo()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        await AddAsync(w, mary, "a", Nov(23), "Joey", w.Joe.Id);
+        w.Deleted.Add(w.Joe.Id);
+
+        var report = await ReadAsync(await w.OpenAsync(w.Mary));
+
+        Assert.Null(Assert.Single(report.AskedBy).PersonId);
+        Assert.Equal(new AskedByDto("Joey", null), Assert.Single(report.OldestOpen).AskedBy);
+    }
+
+    [Fact]
+    public async Task Sources_CountTheTodosThatCameIn()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        foreach (var kind in new[] { "meeting", "slack", "slack", "email", "other", null })
+            await AddAsync(w, mary, kind ?? "nowhere", Nov(24), source: kind);
+        var old = await AddAsync(w, mary, "before", Nov(2), source: "meeting");
+        await StateAsync(w, mary, old, TodoStates.Done, Nov(24));
+
+        Assert.Equal(new ListReportSourcesDto(1, 2, 1, 1, 1), (await ReadAsync(mary)).Sources);
+    }
+
+    [Fact]
+    public async Task WentOut_IsOldestFirst_AndOldestOpen_IsTheFiveMadeLongestAgo()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var keys = new List<string>();
+        foreach (var day in new[] { 20, 14, 18, 16, 14, 26 })
+            keys.Add(await AddAsync(w, mary, $"made on the {day}th", Nov(day)));
+        var later = await AddAsync(w, mary, "closed later", Nov(23));
+        var sooner = await AddAsync(w, mary, "closed sooner", Nov(23));
+        await StateAsync(w, mary, later, TodoStates.Done, Nov(27));
+        await StateAsync(w, mary, sooner, TodoStates.Dropped, Nov(24));
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal([sooner, later], report.WentOut.Select(x => x.Key));
+        // The two made on the 14th tie, and go by number; the newest of the six is left off.
+        Assert.Equal([keys[1], keys[4], keys[3], keys[2], keys[0]], report.OldestOpen.Select(t => t.Key));
+        Assert.Equal(Nov(14), report.OldestOpen[0].MadeAt);
+        Assert.Equal(6, report.Totals.OpenAtEnd);
+    }
+
+    [Fact]
+    public async Task ATitle_IsReadAsItStandsNow_AndADeletedTodoLeaves()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var kept = await AddAsync(w, mary, "As first typed", Nov(23));
+        var gone = await AddAsync(w, mary, "Thrown away", Nov(23));
+        await StateAsync(w, mary, kept, TodoStates.Done, Nov(24));
+        await w.EditRowAsync(kept, row => row.Title = "As it reads now");
+        await mary.Issues.DeleteIssue(gone, default);
+
+        var report = await ReadAsync(mary);
+
+        Assert.Equal("As it reads now", Assert.Single(report.WentOut).Title);
+        Assert.Equal(1, report.Totals.CameIn);
+    }
+
+    [Fact]
+    public async Task AnotherListsTodos_NeverAppear_AndNothingIsWritten()
+    {
+        var w = await TodoWorld.NewAsync();
+        await w.AddListAsync("OTHER", w.Mary);
+        var mary = await w.OpenAsync(w.Mary);
+        var key = Created(await mary.Lists.AddTodo("OTHER", new TodoCreateRequest("Elsewhere", null, null, null), default)).Key;
+        var before = (await w.EventsAsync(key)).Count;
+        var updated = (await w.RowAsync(key)).UpdatedAt;
+
+        var report = await ReadAsync(mary, "2026-12-01", "2026-12-08");
+
+        Assert.Equal(0, report.Totals.CameIn);
+        Assert.Empty(report.OldestOpen);
+        Assert.Equal(before, (await w.EventsAsync(key)).Count);
+        Assert.Equal(updated, (await w.RowAsync(key)).UpdatedAt);
+        Assert.False(mary.Db.ChangeTracker.HasChanges());
+    }
+
+    // ---- Helpers ----
+
+    /// <summary>Noon on a day of November, the month the periods here are in.</summary>
+    private static DateTimeOffset Nov(int day) => new(2026, 11, day, 12, 0, 0, TimeSpan.Zero);
+
+    private static async Task<ListReportDto> ReadAsync(TodoSession s, string from = From, string to = To, int offsetMinutes = 0)
+    {
+        var result = await s.Lists.GetReport("TODO", from, to, offsetMinutes);
+        return Assert.IsType<ListReportDto>(Assert.IsType<OkObjectResult>(result.Result).Value);
+    }
+
+    private static IssueDto Created(ActionResult<IssueDto> result) =>
+        Assert.IsType<IssueDto>(Assert.IsType<CreatedResult>(result.Result).Value);
+
+    private static async Task<string> AddAsync(
+        TodoWorld w, TodoSession s, string title, DateTimeOffset at, string? asker = null, Guid? personId = null, string? source = null)
+    {
+        var key = Created(await s.Lists.AddTodo("TODO", new TodoCreateRequest(
+            title, null, null, null,
+            asker is null ? null : new AskedByRequest(asker, personId),
+            source is null ? null : new SourceRequest(source)), default)).Key;
+        await MoveLastAsync(w, key, EfHatchIssueEvent.Created, at);
+        return key;
+    }
+
+    private static async Task StateAsync(TodoWorld w, TodoSession s, string key, string state, DateTimeOffset at)
+    {
+        Assert.NotNull((await s.Todos.PutTodoState(key, new TodoStateRequest(state), default)).Value);
+        await MoveLastAsync(w, key, EfHatchIssueEvent.StatusChanged, at);
+    }
+
+    /// <summary>Moves the event of <paramref name="kind"/> a route has just written to <paramref name="at"/>.</summary>
+    private static async Task MoveLastAsync(TodoWorld w, string key, string kind, DateTimeOffset at)
+    {
+        var id = (await w.EventsAsync(key)).Last(e => e.Kind == kind).Id;
+        await using var db = new HatchContext(w.Options);
+        (await db.IssueEvents.IgnoreQueryFilters().SingleAsync(e => e.Id == id)).At = at;
+        await db.SaveChangesAsync();
+    }
+}

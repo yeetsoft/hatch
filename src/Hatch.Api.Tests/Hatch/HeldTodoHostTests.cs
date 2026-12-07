@@ -123,6 +123,7 @@ public class HeldTodoHostTests
         await ExpectAsync("its todos", HttpMethod.Get, $"/api/lists/{ListKey}/todos", NotFound);
         await ExpectAsync("its whole read", HttpMethod.Get, $"/api/lists/{ListKey}/full", NotFound);
         await ExpectAsync("who asked", HttpMethod.Get, $"/api/lists/{ListKey}/heard", NotFound);
+        await ExpectAsync("its report", HttpMethod.Get, $"/api/lists/{ListKey}/report?from=2026-01-01&to=2026-02-01", NotFound);
         await ExpectAsync("its members", HttpMethod.Put, $"/api/lists/{ListKey}/members/{member.Id}", NotFound, new { role = "owner" });
 
         // Every write but the comment is refused for the todo it holds, in a sentence saying whose act it is, and answers 404 for any other.
