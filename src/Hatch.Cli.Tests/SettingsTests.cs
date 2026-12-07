@@ -475,6 +475,57 @@ public sealed class SettingsTests : IDisposable
         Assert.False(Settings.IsBoardBound("HATCH_DANGEROUS"));
     }
 
+    // ---- HATCH_INSTALL ----
+
+    private Settings LoadWithInstall(string? value)
+    {
+        var env = value is null
+            ? Env(("HATCH_BASE", "https://somewhere"))
+            : Env(("HATCH_BASE", "https://somewhere"), ("HATCH_INSTALL", value));
+        Assert.True(Settings.TryLoad(null, env, out var settings, out _, Path.Combine(_temp, "does-not-exist")));
+        return settings;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("on")]
+    [InlineData(" On ")]
+    public void HATCH_INSTALL_unset_blank_or_on_allows_installing(string? value) =>
+        Assert.False(LoadWithInstall(value).RefusesInstall);
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("OFF")]
+    [InlineData(" Off ")]
+    public void HATCH_INSTALL_off_refuses_installing(string value) =>
+        Assert.True(LoadWithInstall(value).RefusesInstall);
+
+    [Fact]
+    public void HATCH_INSTALL_anything_else_is_refused_with_a_sentence_and_the_fix()
+    {
+        Assert.False(Settings.TryLoad(
+            null, Env(("HATCH_BASE", "https://somewhere"), ("HATCH_INSTALL", "maybe")), out _, out var refusal,
+            Path.Combine(_temp, "does-not-exist")));
+
+        Assert.Contains("hatch: HATCH_INSTALL - \"maybe\" is not on or off", refusal, StringComparison.Ordinal);
+        Assert.Contains("hatch config --install on|off", refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HATCH_INSTALL_is_a_settings_file_name_and_machine_bound()
+    {
+        var user = Write("user.config", "HATCH_BASE=https://mine", "HATCH_INSTALL=off");
+
+        Assert.True(Settings.TryLoad(null, Env(), out var settings, out _, user));
+
+        Assert.True(settings.RefusesInstall);
+        Assert.Equal(Settings.Layer.User, settings.SourceOf("HATCH_INSTALL"));
+        Assert.Contains("HATCH_INSTALL", Settings.FileNames);
+        Assert.False(Settings.IsBoardBound("HATCH_INSTALL"));
+    }
+
     // ---- HATCH_MODELS ----
 
     private bool TryLoadWithModels(string? value, out Settings settings, out string refusal, string? agent = null)
