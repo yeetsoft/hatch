@@ -405,10 +405,14 @@ public class IssuesController(
         if (request.LocalModel is { } localModelName && !LocalModelLevels.TryParse(localModelName, out localModel))
             return BadRequest(IssueLocalModelController.UnknownLevel(localModelName));
 
+        var titleLevel = TitleLevels.Tidy;
+        if (request.TitleLevel is { } titleLevelName && !TitleLevels.TryParse(titleLevelName, out titleLevel))
+            return BadRequest(IssueTitleLevelController.UnknownLevel(titleLevelName));
+
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -435,7 +439,7 @@ public class IssuesController(
     /// for the request's <c>FiledFromKey</c>, which can never name a todo.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -562,6 +566,7 @@ public class IssuesController(
                 PreApproval = preApproval,
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
+                TitleLevel = titleLevel,
                 OnePullRequest = onePr,
                 Priority = priority,
                 PrioritySetBy = priority is null ? null : setBy,
@@ -1875,13 +1880,13 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c> or <c>localModel</c>, even as
-    /// <c>normal</c> or <c>none</c>, before either is parsed or the project is looked up, so an
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c> or <c>titleLevel</c>, even as
+    /// <c>normal</c>, <c>none</c> or <c>tidy</c>, before either is parsed or the project is looked up, so an
     /// agent learns nothing from the answer.
     /// </summary>
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct) =>
-        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null) && await caller.IsProgramAsync(ct)
-            ? new ObjectResult("choosing an issue's priority, pre-approval or local-model level is a person's call, not an agent's")
+        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null) && await caller.IsProgramAsync(ct)
+            ? new ObjectResult("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's")
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             }
