@@ -838,6 +838,13 @@ straight back to Focus on that todo, once each time Peck is opened, with the tim
 A todo closed from somewhere else stops the clock at the time it was closed. A clock with no signal runs and is counted the same,
 and is sent when the signal comes back. Pausing and then reloading starts a fresh sitting, since only a running clock is kept.
 
+A stretch that ran more than two hours is not sent as it is: a sheet asks whether all of it counted before any of it is kept, on
+**Pause**, **Close**, **Done**, **Not now**, **Next**, **Drop**, **Hand off** and signing out alike. Two hours or less never asks.
+The sheet offers three answers: **All of it**, **None of it**, or **It ended earlier**, which opens a range from the stretch's
+start to its end to say when, starting at the last note, pause or split on it. Nothing in the sheet can say more time than the
+clock ran, and none of it is typed in by hand. The next todo's clock does not start, and the sheet comes back at every launch of
+Peck, until it is answered.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with

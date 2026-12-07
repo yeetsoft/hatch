@@ -99,6 +99,8 @@ export function SplitSheet({ todo, list, onClose }: { todo: ShownTodo; list: str
     try {
       await keep.change({ kind: 'make', list, fields: { title: outcome.second, splitFromKey: todo.key } });
       if (outcome.rename !== null) await keep.change({ kind: 'edit', todo: todo.key, fields: { title: { to: outcome.rename } } });
+      // A split is itself a moment the person did something in focus (HA-3040).
+      void keep.touchStretch().catch(() => {});
       onClose();
     } catch {
       // The phone no longer holds the todo (the list was left): there is nothing to split.

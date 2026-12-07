@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's
 // component styles with it.
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
 import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
+import { LongStretchSheet } from './components/LongStretchSheet';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
@@ -21,6 +22,7 @@ import { focusPath } from './lib/route';
 import { settleSignedOut } from './lib/settleSignedOut';
 import { useMeeting } from './lib/useMeeting';
 import { replace, useRoute } from './lib/useRoute';
+import { useOwed } from './lib/useOwed';
 import { useSession } from './lib/useSession';
 import { useShownLists } from './lib/useShownLists';
 import { useStranger } from './lib/useStranger';
@@ -36,6 +38,19 @@ export function App() {
   const [lookedForStretch, setLookedForStretch] = useState(false);
   const atHome = route.kind === 'home' && marker === 'none' && !stranger && shownLists.ready;
   const heldLists = shownLists.ready ? shownLists.lists : null;
+  // The oldest stretch owed an answer, on every route: the sheet comes before anything else, so a launch shows it at once.
+  const owed = useOwed();
+  const oldestOwed = owed?.[0] ?? null;
+
+  /** `node`, with the sheet for the oldest owed stretch over it, where one is owed. Every route draws through this. */
+  function withOwed(node: ReactNode): ReactNode {
+    return (
+      <>
+        {node}
+        {oldestOwed && <LongStretchSheet owed={oldestOwed} onAnswer={(answer) => void keep.answerOwed(oldestOwed.id, answer).catch(() => {})} />}
+      </>
+    );
+  }
 
   useEffect(() => {
     let live = true;
@@ -106,26 +121,26 @@ export function App() {
   // sign-in to read. Signing out and another person's lists still take the plain page and the stranger block,
   // whichever route this is.
   if (route.kind === 'todo' && marker === 'none' && !stranger) {
-    return <TodoPage list={route.list} todoRef={route.ref} />;
+    return withOwed(<TodoPage list={route.list} todoRef={route.ref} />);
   }
   if (route.kind === 'list' && marker === 'none' && !stranger) {
-    return <ListScreen listKey={route.key} />;
+    return withOwed(<ListScreen listKey={route.key} />);
   }
   if (route.kind === 'sort' && marker === 'none' && !stranger) {
-    return <SortScreen listKey={route.key} />;
+    return withOwed(<SortScreen listKey={route.key} />);
   }
   if (route.kind === 'meeting' && marker === 'none' && !stranger) {
     return <MeetingScreen listKey={route.list} />;
   }
   if (route.kind === 'focus' && marker === 'none' && !stranger) {
     // Keyed by the list alone: Done and Not now move from one todo to the next within one screen, which keeps the todos passed over.
-    return <FocusScreen key={route.list} list={route.list} todoRef={route.ref} />;
+    return withOwed(<FocusScreen key={route.list} list={route.list} todoRef={route.ref} />);
   }
 
   // `/peck/` opens a list: the one used last, else the first by name. It waits for the phone's own answer, not for Hatch's,
   // so it opens with no signal, and the wrong list is never drawn first. A meeting running on the phone opens instead:
   // the back arrow is the way out of it, and the banner on the list the way back.
-  if (atHome && (!lookedForStretch || !running.ready)) return null;
+  if (atHome && (!lookedForStretch || !running.ready)) return withOwed(null);
   const meeting = running.ready ? running.meeting : undefined;
   const meetingOpens = meeting !== undefined && heldLists !== null && heldLists.some((list) => list.key === meeting.list);
   if (route.kind === 'home' && atHome && meetingOpens && meeting) {
@@ -133,10 +148,10 @@ export function App() {
   }
   const opening = atHome ? listToOpen(shownLists.lists, shownLists.last) : undefined;
   if (route.kind === 'home' && opening !== undefined) {
-    return <ListScreen listKey={opening} />;
+    return withOwed(<ListScreen listKey={opening} />);
   }
 
-  return (
+  return withOwed(
     <>
       <header className="peck-masthead">
         <PeckMark className="peck-mark" size={28} />
@@ -189,6 +204,6 @@ export function App() {
           </>
         )}
       </main>
-    </>
+    </>,
   );
 }
