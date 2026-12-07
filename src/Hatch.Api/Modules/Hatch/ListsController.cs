@@ -1167,8 +1167,11 @@ public class ListsController(
             StatusCode = StatusCodes.Status403Forbidden,
         };
 
+    /// <summary>What a key is refused with for a split, through the route and through a queue's <c>make</c>.</summary>
+    public const string NotAPersonSplit = "splitting a todo is a person's own, not an agent's";
+
     private static ObjectResult NotAPersonSplitResult() =>
-        new("splitting a todo is a person's own, not an agent's")
+        new(NotAPersonSplit)
         {
             StatusCode = StatusCodes.Status403Forbidden,
         };

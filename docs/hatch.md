@@ -1465,7 +1465,7 @@ assigned to it in a list it reaches: the reads, the comments and the events, thr
 that also carry `[TakesHeldTodos]`. Every other issue route - the move,
 the bulk edit, the claim, pre-approval, the playbook, questions, dependencies, human work -
 does not carry the attribute, so a todo's key is `404` there. A patch to a todo may name `title`,
-`description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket` and nothing else: `type`, `parentKey`, `projectId`,
+`description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket` and `leftOutOfReport` and nothing else: `type`, `parentKey`, `projectId`,
 `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and
 `openedWaitingPullRequest` are each `400` with a sentence, before any other check. A comment on a
 todo is a plain note, a repeat ask or a key's `draft`; a question, an answer or a message is `400`, since those are the loop's. A `draft` is an
@@ -1496,6 +1496,15 @@ as booleans, and one that re-sends the held value writes nothing. A patch naming
 todo is `400` before any other check. It files nothing and nothing clears it; filing clears it in a later
 increment. The queue's `edit` and `make` take it with no `TodoFields` row of its own, so a `was` sent beside it is
 ignored and it can never clash.
+
+**A todo can be left out of the client's report.** `LeftOutOfReport` is a non-null boolean column on the todo,
+false by default so every existing row reads false, and a todo's alone. On the wire it is `leftOutOfReport`: a
+`bool` on `TodoFullDto` (after `Description`), `bool?` on `IssueDto` (null on a board issue) and on the patch, where
+null means not mentioned. The add does not take it. A patch that changes it writes one `left_out_of_report_changed`
+event, payload `{ from, to }` as booleans; one that re-sends the held value writes nothing and leaves `UpdatedAt`
+alone. A patch naming it on an issue that is not a todo is `400` (`TodoOrigin.OnlyATodoLeftOut`) before any other
+check. Unlike `needsTicket` it has a `TodoFields` row, so the queue's `edit` checks a `was` sent beside it, a `was`
+that is not a boolean is refused, and a clash can be picked.
 
 The six board types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
 validated server-side: the parent must exist, form no
@@ -4448,6 +4457,8 @@ split and as they stand now, written once by the actor `the board` beside the
 each side `{ name, personId }` or null), `source_changed` (where a todo's ask came from was set, changed
 or cleared - payload `{ from, to }`, each side `{ kind, quote, link, name }` or null),
 `needs_ticket_changed` (a [todo](#issue) was marked as needing a ticket, or the mark taken off - payload `{ from, to }`,
+each side a boolean),
+`left_out_of_report_changed` (a [todo](#issue) was left out of the client's report, or put back in - payload `{ from, to }`,
 each side a boolean),
 `pull_request_changed`,
 `no_code_changed` (an issue's [no-code declaration](#finished-with-no-code) was

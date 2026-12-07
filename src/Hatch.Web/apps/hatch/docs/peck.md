@@ -538,6 +538,28 @@ asks for, and posts it with `hatch comment <key> --draft -`. The session never
 sends a todo anywhere else and never closes one itself: a draft hands the todo
 straight back to the top of your own inbox, for you to read and send on.
 
+### What your agent can and cannot do
+
+Your agent can do four things with a todo it holds - one assigned to it, in a
+list you let it into:
+
+- **Read it**, with its notes, who asked and where it came from.
+- **Read its comments and its trail**, to see what has happened to it.
+- **Comment on it**, to say what it found or what it needs from you.
+- **Post a draft**, an answer that hands the todo back to you.
+
+Everything else stays with you. Your agent cannot close a todo, drop it or
+reopen it; hand it on or say who has it; place it in the rank or send it to the
+inbox; change its title, notes, due date, who asked or where it came from;
+delete it or attach a file to it; file a ticket from it, make it wait on one or
+stop a wait; split it or keep time on it; or claim it, start it or move it.
+
+When a session tries, it is told why in one sentence - *closing a todo is a
+person's call, not an agent's - comment on it, or post a draft and it goes back
+to them* - and nothing is changed. A todo the agent does not hold is not there
+to it at all. See [what a key may not do](api-reference#what-a-key-may-not-do-to-a-todo)
+for the routes.
+
 ## Rank a todo
 
 Drag a row up or down the list to say what comes first. The row is the whole

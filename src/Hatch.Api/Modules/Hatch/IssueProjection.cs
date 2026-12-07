@@ -373,7 +373,8 @@ public static class IssueProjection
                 Source: issue.SourceKind is { } sourceKind ? new SourceDto(sourceKind, issue.SourceQuote, issue.SourceLink, issue.SourceName) : null,
                 InboxAt: issue.InboxAt,
                 Given: given[issue.Id],
-                NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null);
+                NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null,
+                LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null);
         });
     }
 

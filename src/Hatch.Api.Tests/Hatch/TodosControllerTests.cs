@@ -749,6 +749,99 @@ public class TodosControllerTests
         Assert.Null(Value(await mary.Issues.GetIssue(w.BoardIssueKey, default)).NeedsTicket);
     }
 
+    // ---- Left out of the client's report ----
+
+    [Fact]
+    public async Task ANewTodo_ReadsLeftOutOfReportFalse_InTheFullList_AndInTheIssue()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+
+        var plain = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("plain", null, null, null), default));
+
+        Assert.False((await w.RowAsync(plain.Key)).LeftOutOfReport);
+        Assert.Equal(false, Value(await mary.Issues.GetIssue(plain.Key, default)).LeftOutOfReport);
+        Assert.Empty((await w.EventsAsync(plain.Key)).Where(e => e.Kind == EfHatchIssueEvent.LeftOutOfReportChanged));
+
+        var full = Assert.IsType<ListFullDto>(Assert.IsType<OkObjectResult>(await mary.Lists.GetListFull("TODO", default)).Value);
+        Assert.False(Assert.Single(full.Open).LeftOutOfReport);
+
+        // Once set, the full list shows it.
+        Value(await mary.Issues.PatchIssue(plain.Key, Patch(leftOutOfReport: true), default));
+        full = Assert.IsType<ListFullDto>(Assert.IsType<OkObjectResult>(await mary.Lists.GetListFull("TODO", default)).Value);
+        Assert.True(Assert.Single(full.Open).LeftOutOfReport);
+    }
+
+    [Fact]
+    public async Task LeftOutOfReport_IsSetAndCleared_OneEventEach_AndNothingForAResend()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var key = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("a", null, null, null), default)).Key;
+        var earlier = Now.AddDays(-1);
+        await w.TouchAsync(key, earlier);
+        mary = await w.OpenAsync(w.Mary);
+
+        // Sending false to a todo that holds false is no change.
+        Assert.Equal(false, Value(await mary.Issues.PatchIssue(key, Patch(leftOutOfReport: false), default)).LeftOutOfReport);
+        Assert.Empty((await w.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.LeftOutOfReportChanged));
+        Assert.Equal(earlier, (await w.RowAsync(key)).UpdatedAt);
+
+        Assert.Equal(true, Value(await mary.Issues.PatchIssue(key, Patch(leftOutOfReport: true), default)).LeftOutOfReport);
+        var afterSet = (await w.RowAsync(key)).UpdatedAt;
+        Assert.NotEqual(earlier, afterSet);
+
+        // A resend writes no second event and does not move UpdatedAt.
+        Assert.Equal(true, Value(await mary.Issues.PatchIssue(key, Patch(leftOutOfReport: true), default)).LeftOutOfReport);
+        Assert.Single((await w.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.LeftOutOfReportChanged));
+        Assert.Equal(afterSet, (await w.RowAsync(key)).UpdatedAt);
+
+        // A patch of something else leaves it alone, and needsTicket is a flag of its own.
+        Assert.Equal(true, Value(await mary.Issues.PatchIssue(key, new IssuePatchRequest("renamed", null, null, null, null, null, null, null, null, null), default)).LeftOutOfReport);
+        var flagged = Value(await mary.Issues.PatchIssue(key, Patch(needsTicket: true), default));
+        Assert.Equal((true, true), (flagged.NeedsTicket, flagged.LeftOutOfReport));
+
+        Assert.Equal(false, Value(await mary.Issues.PatchIssue(key, Patch(leftOutOfReport: false), default)).LeftOutOfReport);
+        Assert.False((await w.RowAsync(key)).LeftOutOfReport);
+
+        var events = (await w.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.LeftOutOfReportChanged).ToList();
+        Assert.Equal(["Mary", "Mary"], events.Select(e => e.Actor));
+        Assert.Equal("""{"from":false,"to":true}""", events[0].Payload);
+        Assert.Equal("""{"from":true,"to":false}""", events[1].Payload);
+    }
+
+    [Fact]
+    public async Task LeftOutOfReport_OnAnIssueThatIsNotATodo_IsRefusedWithASentence_AndNothingIsWritten()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var before = (await w.RowAsync(w.BoardIssueKey)).UpdatedAt;
+
+        foreach (var wanted in new[] { true, false })
+            Assert.Equal(
+                "only a todo can be left out of a report - leave leftOutOfReport out",
+                Refusal(await mary.Issues.PatchIssue(w.BoardIssueKey, Patch(leftOutOfReport: wanted) with { Title = "renamed" }, default)));
+
+        var row = await w.RowAsync(w.BoardIssueKey);
+        Assert.Equal(("a board story", before, false), (row.Title, row.UpdatedAt, row.LeftOutOfReport));
+        Assert.Empty(await w.EventsAsync(w.BoardIssueKey));
+
+        // A board issue shows it as null, where a todo shows false.
+        Assert.Null(Value(await mary.Issues.GetIssue(w.BoardIssueKey, default)).LeftOutOfReport);
+    }
+
+    [Fact]
+    public async Task LeftOutOfReport_ToAKey_IsRefused_AsATodoDoesNotExistToIt()
+    {
+        var w = await TodoWorld.NewAsync();
+        var mary = await w.OpenAsync(w.Mary);
+        var todo = Created(await mary.Lists.AddTodo("TODO", new TodoCreateRequest("Sweep", null, null, null), default));
+
+        var key = await w.OpenKeyAsync();
+        Assert.IsType<NotFoundResult>((await key.Issues.PatchIssue(todo.Key, Patch(leftOutOfReport: true), default)).Result);
+        Assert.False((await w.RowAsync(todo.Key)).LeftOutOfReport);
+    }
+
     [Fact]
     public async Task APersonWhoIsDeleted_LeavesTheirName_AndTheReadDropsTheirId()
     {
@@ -804,8 +897,8 @@ public class TodosControllerTests
         Assert.Equal((new AskedByRequest(), new SourceRequest()), (emptied.AskedBy, emptied.Source));
     }
 
-    private static IssuePatchRequest Patch(AskedByRequest? askedBy = null, SourceRequest? source = null, bool? needsTicket = null) =>
-        new(null, null, null, null, null, null, null, null, null, null, AskedBy: askedBy, Source: source, NeedsTicket: needsTicket);
+    private static IssuePatchRequest Patch(AskedByRequest? askedBy = null, SourceRequest? source = null, bool? needsTicket = null, bool? leftOutOfReport = null) =>
+        new(null, null, null, null, null, null, null, null, null, null, AskedBy: askedBy, Source: source, NeedsTicket: needsTicket, LeftOutOfReport: leftOutOfReport);
 
     // ---- Every other route ----
 

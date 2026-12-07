@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,6 +21,13 @@ public sealed class MakeTodoChange : ITodoChangeKind
     public string Kind => Name;
 
     public bool MakesATodo => true;
+
+    /// <summary>A split names a todo and is a person's own, in the split's sentence. Any other make names none, and a key is told it may only comment.</summary>
+    public string KeyRefusal(TodoChange change) =>
+        change.TryObject("fields", out var fields, out _) && fields is { ValueKind: JsonValueKind.Object } given
+        && given.TryGetProperty("splitFromKey", out var split) && split.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(split.GetString())
+            ? ListsController.NotAPersonSplit
+            : TodoChangeQueue.KeyMayOnlyComment;
 
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {

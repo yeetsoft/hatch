@@ -31,6 +31,9 @@ public sealed class PickTodoChange : ITodoChangeKind
 
     public string Kind => Name;
 
+    /// <summary>The sentence a key is refused with for this kind, said before the todo is read, so a todo the key does not have is answered the same.</summary>
+    public string KeyRefusal(TodoChange change) => TodoKeyRefusals.For(TodoKeyRefusals.Edit);
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         if (!change.TryText("change", out var changeText, out var problem)) return TodoChangeOutcome.Refuse(problem!);
@@ -120,7 +123,7 @@ public sealed class PickTodoChange : ITodoChangeKind
         return false;
     }
 
-    /// <summary>Writes the sender's value to the field: a <c>PATCH</c> for the six edit fields, or the state route for <c>state</c>.</summary>
+    /// <summary>Writes the sender's value to the field: a <c>PATCH</c> for the seven edit fields, or the state route for <c>state</c>.</summary>
     private static async Task<TodoChangeOutcome> WriteAsync(TodoChangeRun run, string key, string field, JsonElement? sent, CancellationToken ct)
     {
         if (field == TodoFields.State.Name)

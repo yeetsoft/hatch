@@ -26,6 +26,7 @@ public class TodoChangeClashTests
             "{\"kind\":\"email\",\"quote\":\"hi\",\"link\":null,\"name\":null}", EfHatchIssueEvent.SourceChanged),
         new("source", null, new { kind = "meeting", name = "Fernhill weekly" }, new { kind = "meeting", name = "Standup" },
             "{\"kind\":\"meeting\",\"quote\":null,\"link\":null,\"name\":\"Fernhill weekly\"}", EfHatchIssueEvent.SourceChanged),
+        new("leftOutOfReport", false, true, false, "true", EfHatchIssueEvent.LeftOutOfReportChanged),
     ];
 
     [Fact]
@@ -387,7 +388,10 @@ public class TodoChangeClashTests
             Edit("title", 5, "x"),
             Edit("askedBy", "Ann", new { name = "Bob" }),
             Edit("source", "mail", new { kind = "email" }),
-            Edit("source", null, new { kind = "carrier pigeon" }));
+            Edit("source", null, new { kind = "carrier pigeon" }),
+            Edit("leftOutOfReport", "no", true),
+            Edit("leftOutOfReport", null, true),
+            Edit("leftOutOfReport", false, "yes"));
 
         Assert.All(results, r => Assert.Equal("refused", r.Outcome));
         Assert.Contains("dueAt", results[0].Reason);
@@ -396,6 +400,8 @@ public class TodoChangeClashTests
         Assert.Contains("askedBy", results[3].Reason);
         Assert.Contains("source", results[4].Reason);
         Assert.Contains("source", results[5].Reason);
+        // A was that is not a boolean, and a null one, are refused in the field's own words; a to that is not one never reaches the check.
+        Assert.All(results.Skip(6).Take(2), r => Assert.Contains("leftOutOfReport is sent as true or false", r.Reason));
         Assert.Empty((await w.RecordsAsync()).Where(r => r.Kind == "edit"));
     }
 

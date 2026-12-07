@@ -36,6 +36,7 @@ public class TodoWaitsController(
     /// there writes nothing. A ticket in a terminal or a deferred column has landed, and a closed todo waits on nothing.
     /// </summary>
     [HttpPut("{ticketKey}")]
+    [TodoAct(TodoKeyRefusals.Wait)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> PutWait(string key, string ticketKey, CancellationToken ct)
@@ -88,6 +89,7 @@ public class TodoWaitsController(
     /// ticket is one the todo never waited on or one the caller cannot see. A closed todo is refused, as it is for a wait.
     /// </summary>
     [HttpDelete("{ticketKey}")]
+    [TodoAct(TodoKeyRefusals.Wait)]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     [TakesLists]
     public async Task<ActionResult<IssueDto>> DeleteWait(string key, string ticketKey, CancellationToken ct)

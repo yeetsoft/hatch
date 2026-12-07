@@ -720,11 +720,11 @@ public class TodoChangesControllerTests
             Assert.All(real, r => Assert.Equal("refused", r.Outcome));
             Assert.Equal(gone.Select(r => r.Reason), real.Select(r => r.Reason));
 
-            // A key is refused every kind but a comment in a sentence of its own, and a comment as a todo it has not got reads: absent.
+            // A key is refused every kind but a comment in the kind's own sentence, and a comment as a todo it has not got reads: absent.
             var key = TodoChangeQueue.KeyMayOnlyComment;
             Assert.Equal(
                 who == "a key"
-                    ? [key, key, key, key, ActionOutcome.NoSuchTodo, key]
+                    ? [key, TodoKeyRefusals.For(TodoKeyRefusals.Edit), TodoKeyRefusals.For(TodoKeyRefusals.State), TodoKeyRefusals.For(TodoKeyRefusals.Place), ActionOutcome.NoSuchTodo, key]
                     : [ActionOutcome.NoSuchList, ActionOutcome.NoSuchTodo, ActionOutcome.NoSuchTodo, ActionOutcome.NoSuchTodo, ActionOutcome.NoSuchTodo, ActionOutcome.NoSuchList],
                 real.Select(r => r.Reason));
             Assert.True(real.All(r => !r.Reason!.Contains("TODO")), who);
@@ -1045,6 +1045,8 @@ public class TodoChangesControllerTests
     {
         public string Kind => "boom";
 
+        public string KeyRefusal(TodoChange change) => TodoChangeQueue.KeyMayOnlyComment;
+
         public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
         {
             var db = run.Service<HatchContext>();
@@ -1065,6 +1067,8 @@ public class TodoChangesControllerTests
         public string Kind => "echo";
 
         public bool AcceptsKey => true;
+
+        public string KeyRefusal(TodoChange change) => TodoChangeQueue.KeyMayOnlyComment;
 
         public Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct) =>
             Task.FromResult(TodoChangeOutcome.Wrote("ECHO"));

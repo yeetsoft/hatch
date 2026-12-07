@@ -22,6 +22,9 @@ public sealed class PlaceTodoChange : ITodoChangeKind
 
     public string Kind => "place";
 
+    /// <summary>The sentence a key is refused with for this kind, said before the todo is read, so a todo the key does not have is answered the same.</summary>
+    public string KeyRefusal(TodoChange change) => TodoKeyRefusals.For(TodoKeyRefusals.Place);
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         var named = Fields.Todo(change, run);

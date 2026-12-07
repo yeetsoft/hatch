@@ -22,7 +22,7 @@ public static class ListFullRead
         Guid? AssigneePersonId, Guid? AssigneeApiKeyId, Guid? GivenByPersonId, Guid? GivenByApiKeyId,
         DateTimeOffset? GivenAt, long? GivenCommentId, string? AskedByName, Guid? AskedByPersonId,
         string? SourceKind, string? SourceQuote, string? SourceLink, string? SourceName,
-        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket, string Description);
+        DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? ClosedAt, long? FiledFromId, bool NeedsTicket, bool LeftOutOfReport, string Description);
 
     /// <summary>What one person has counted on one todo, and in how many stretches. A stretch writes no event and no <c>UpdatedAt</c>, so the mark is built from these.</summary>
     private sealed record TimeRow(long TodoId, Guid PersonId, long CountedSeconds, int Stretches);
@@ -195,7 +195,8 @@ public static class ListFullRead
                     actors, assignee is not null,
                     row.GivenByPersonId, row.GivenByApiKeyId, row.GivenAt, row.GivenCommentId, ct),
                 row.NeedsTicket,
-                row.Description);
+                row.Description,
+                row.LeftOutOfReport);
         }
 
         var openDtos = new List<TodoFullDto>(open.Count);
@@ -316,7 +317,7 @@ public static class ListFullRead
             i.Id, i.Number, i.Title, i.InboxAt, i.DueAt, i.DueAtHasTime,
             i.AssigneePersonId, i.AssigneeApiKeyId, i.GivenByPersonId, i.GivenByApiKeyId, i.GivenAt, i.GivenCommentId,
             i.AskedByName, i.AskedByPersonId,
-            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket, i.Description));
+            i.SourceKind, i.SourceQuote, i.SourceLink, i.SourceName, i.CreatedAt, i.UpdatedAt, i.ClosedAt, i.FiledFromId, i.NeedsTicket, i.LeftOutOfReport, i.Description));
 
     /// <summary>
     /// A SHA-256 digest of everything already read for the body, in a fixed order: the members - each with the agent the
