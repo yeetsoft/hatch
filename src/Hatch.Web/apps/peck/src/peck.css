@@ -2201,6 +2201,176 @@ a.peck-ticket-card-key {
   font-weight: 600;
 }
 
+/* Meeting mode (HA-3006): the head, who is asking, and the lines captured, above the
+   capture bar. Built from the same tokens as the list, so dark follows the device. */
+.peck-meeting-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.25rem;
+}
+
+.peck-meeting-minutes {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+/* The back arrow is the way out of the meeting, so it is drawn large enough to hit and to see. */
+.peck-meeting-masthead .peck-todo-back {
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.peck-meeting-end {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
+}
+
+/* The page's bottom padding leaves room for the capture bar, its chips and its legend. */
+.peck-meeting-page {
+  padding-bottom: 12rem;
+}
+
+.peck-meeting-label {
+  margin-top: 0;
+}
+
+.peck-meeting-people,
+.peck-meeting-offered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-meeting-offered {
+  margin-bottom: 1rem;
+}
+
+.peck-meeting-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem 0 0.625rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1.375rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.peck-meeting-person--add {
+  padding-inline: 0.875rem;
+  background: transparent;
+  border-style: dashed;
+  font-weight: 800;
+}
+
+/* The one asking: a dark fill, light writing. */
+.peck-meeting-person[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--background);
+}
+
+/* The name has its own ink; on the dark fill it takes the chip's light one. */
+.peck-meeting-person[aria-pressed='true'] .peck-avatar-name {
+  color: inherit;
+}
+
+.peck-meeting-person:focus-visible {
+  outline: 3px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-meeting-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-meeting-note {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.75rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--strong-rule);
+  border-radius: 0.875rem;
+}
+
+.peck-meeting-time {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--mono-label);
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+.peck-meeting-note-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.peck-meeting-note-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The chips under a line are the capture bar's own, but sit under the title rather than centred under a field. */
+.peck-meeting-note-body .peck-capture-chips {
+  margin: 0.5rem 0 0;
+}
+
+/* A running meeting on a list: an accent banner, and the way back to it. */
+.peck-meeting-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--accent-wash);
+  border-radius: 1rem;
+}
+
+.peck-meeting-banner-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  color: var(--accent-text);
+}
+
+.peck-meeting-banner-label {
+  font-family: var(--mono-label);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.peck-meeting-banner-name {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.peck-meeting-banner-button {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+}
+
+.peck-meeting-start {
+  margin: 0 0 1rem;
+}
+
 /* After the list's people, the button sits beside them rather than taking half of the free space. */
 .peck-list-people + .peck-focus-button {
   margin-inline-start: 0.75rem;

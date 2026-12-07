@@ -75,3 +75,32 @@ describe('a todo made from the bar', () => {
     expect(CAPTURE_SOURCE).toEqual({ kind: 'other' });
   });
 });
+
+describe('captureOutcome in a meeting', () => {
+  const source = { kind: 'meeting', name: 'Fernhill weekly' };
+
+  it('says the todo came from the meeting, by kind and name', () => {
+    expect(captureOutcome('x', reading(), { source })).toMatchObject({ fields: { source } });
+  });
+
+  it('is asked by the chosen person where the line names nobody', () => {
+    expect(captureOutcome('x', reading(), { source, askedBy: { name: 'Dana', personId: 'u-dana' } })).toMatchObject({ fields: { askedBy: { name: 'Dana', personId: 'u-dana' } } });
+  });
+
+  it('takes an @name in the line over the chosen person, for that line alone', () => {
+    const named = reading({ askedBy: { name: 'Theo' } });
+
+    expect(captureOutcome('x', named, { source, askedBy: { name: 'Dana' } })).toMatchObject({ fields: { askedBy: { name: 'Theo' } } });
+    expect(captureOutcome('x', reading(), { source, askedBy: { name: 'Dana' } })).toMatchObject({ fields: { askedBy: { name: 'Dana' } } });
+  });
+
+  it('has nobody asking where nobody is chosen and the line names nobody', () => {
+    const made = captureOutcome('x', reading(), { source });
+
+    expect(made.kind === 'make' && made.fields).not.toHaveProperty('askedBy');
+  });
+
+  it('keeps the other source where none is given', () => {
+    expect(captureOutcome('x', reading())).toMatchObject({ fields: { source: CAPTURE_SOURCE } });
+  });
+});
