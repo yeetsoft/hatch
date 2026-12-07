@@ -387,6 +387,13 @@ as `needs_ticket_changed`; sending the value the todo already holds is not a cha
 and `GET /api/lists/{key}/full` answer it, and a board issue answers `null`. A queued `make` or `edit` takes it
 like any other field, and since a flag is last write wins, a `was` sent beside it is ignored.
 
+**`leftOutOfReport` says a todo is left out of the client's report.** It is a yes-or-no flag, `false` until somebody
+sets it, and it hides the todo from nothing: it is a mark for the screens and the reports that read it. Set it later
+with `PATCH /api/issues/{key}` as `true` or `false`; the add does not take it. A change is noted in the todo's history
+as `left_out_of_report_changed`, and sending the value the todo already holds is not a change. `GET /api/issues/{key}`
+and `GET /api/lists/{key}/full` answer it, and a board issue answers `null`. A queued `edit` takes it, and a `was` sent
+beside it is checked: two people who change it at once do not both win.
+
 ### Pulled in from a board issue
 
 A board issue's own page offers **Pull in** - [see the issue page](issues#pull-in) - which makes a todo
@@ -408,7 +415,7 @@ once, at birth, the same as every other field a todo's patch refuses - see
 ### What a member does with one
 
 - **Read and edit it.** `GET`, `PATCH` and `DELETE /api/issues/{key}` take a todo. A patch may change
-  its `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`.
+  its `title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket` and `leftOutOfReport`.
 - **Comment on it.** A comment on a todo is a plain note. A question, an answer or a message is refused
   with `400`: those belong to the loop's work on a board issue, and a question is announced to a Slack
   room.

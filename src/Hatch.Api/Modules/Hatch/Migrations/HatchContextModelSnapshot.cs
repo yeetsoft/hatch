@@ -1498,6 +1498,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("InboxAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("LeftOutOfReport")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LeftWholeName")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");

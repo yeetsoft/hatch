@@ -250,7 +250,7 @@ every todo one at a time. `GET /lists/{key}/full` answers, for a member of the l
 `open` is every open todo, inbox and placed alike, one flat list in rank order - unlike
 `GET /lists/{key}/todos`, which splits the inbox from the rest. `closed` is every todo closed in
 the last 28 days, done or dropped, newest first. Each is a `TodoFullDto`: `key`, `title`, `state`,
-`inInbox`, `askedBy`, `source`, `needsTicket`, `description` (the todo's notes, `""` where it has none; a
+`inInbox`, `askedBy`, `source`, `needsTicket`, `leftOutOfReport`, `description` (the todo's notes, `""` where it has none; a
 copy kept before it was sent has none, which reads as not known, not as empty; the specification is not in the list), `dueAt`, `assignee`, `createdAt`, `closedAt` (null for a dropped
 todo), `tickets` (the board tickets it names, below), `comments`
 (as `GET /issues/{key}/comments` answers them) and `events` (as `GET /issues/{key}/events` answers
@@ -353,8 +353,8 @@ A todo answers these issue routes, for a member of its list and nobody else:
 
 | Method | Path | For a todo |
 |---|---|---|
-| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` (false until set) |
-| PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, and one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
+| GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` and `leftOutOfReport` (each false until set) |
+| PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket` and `leftOutOfReport`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`, and one to [`leftOutOfReport`](#left-out-of-the-clients-report) writes `left_out_of_report_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
 | GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note, a [`repeat` ask](#repeat-asks), or a key's [`draft`](#drafts). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
 | GET | `/issues/{key}/time` | The [time kept](#time-on-a-todo) on it: `countedSeconds` in all, `people` and `stretches`. A board issue is a `404` |
@@ -390,7 +390,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `kind` | Fields | The single route it is |
 |---|---|---|
 | `make` | `list`, `fields`: `title`, `description`, `dueAt`, `assignee`, `askedBy`, `source`, `needsTicket`, `splitFromKey`, as the body of the add | `POST /lists/{key}/todos` |
-| `edit` | `todo`, `fields`: each field as `{ "to": value }`, or `{ "was": value, "to": value }` to check it (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket`; a `was` sent with `needsTicket` is ignored, since a flag is last write wins) | `PATCH /issues/{key}` |
+| `edit` | `todo`, `fields`: each field as `{ "to": value }`, or `{ "was": value, "to": value }` to check it (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket`, `leftOutOfReport`; a `was` sent with `needsTicket` is ignored, since a flag is last write wins, while one sent with `leftOutOfReport` is checked and must be `true` or `false`) | `PATCH /issues/{key}` |
 | `state` | `todo`, `state` (`open`, `done` or `dropped`), optionally `was` (the state it was in), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
 | `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused. A change that carries `draft` or `commentKind` is refused too, and so is a change of kind `draft`: a [draft](#drafts) is posted through the single route, and a phone never posts one | `POST /issues/{key}/comments` |
@@ -526,7 +526,7 @@ direct edit and a queued one can still cross.
 A person asked about a `clash` answers it with `pick`: `{ "id", "kind": "pick", "change", "field", "keep": "mine" | "theirs" }`.
 `change` is the `id` of the change that was held, exactly as it clashed - no `todo` is sent, since the held change's own
 record names it. `field` is one of the fields it held - `title`, `description`, `specification`, `dueAt`, `askedBy`,
-`source`, `state` or `assignee` - and `keep` is `"mine"`, the sender's own value, or `"theirs"`, the one there now. Only
+`source`, `leftOutOfReport`, `state` or `assignee` - and `keep` is `"mine"`, the sender's own value, or `"theirs"`, the one there now. Only
 the sender of the held-back change may pick it, and a `change` or `field` that names no held change of that sender's is
 refused in one sentence, the same for both, so a pick cannot be used to learn whose change it was.
 
@@ -661,6 +661,27 @@ todo is `400` with a sentence, before any other check, and nothing is written.
 The queue's `make` and `edit` changes take it too, with no other change to that route. Since a flag is last write
 wins, a `was` sent beside it is ignored, as it is for any field with no row of its own: no change to it is ever a
 clash.
+
+### Left out of the client's report
+
+A todo also carries a yes-or-no flag, `leftOutOfReport`, that says it is left out of the report a person sends a
+client. It is a todo's alone, and setting it hides the todo from nothing: it is only read, by the screens and by
+whatever builds a report.
+
+`GET /lists/{key}/full` and the `IssueDto` of a todo carry it, `false` until it is set. On any issue that is not a
+todo the `IssueDto` shows it as `null`. `PATCH /issues/{key}` sets it to `true` or to `false`; a field left out is
+left alone, and there is nothing to clear. The add does not take it: a todo is left out later, from its own page, and a
+new todo always reads `false`.
+
+A patch that changes it writes one `left_out_of_report_changed` event with payload `{ from, to }`, each side a boolean.
+Sending the value the todo already holds writes nothing, no event, and does not move the todo's `updatedAt`. A patch
+naming it on an issue that is not a todo is `400` with the sentence `only a todo can be left out of a report - leave
+leftOutOfReport out`, before any other check, and nothing is written. A key does not reach a todo at all, so a key's
+patch is `404`, as for every other field of one.
+
+The queue's `edit` change takes it, and unlike `needsTicket` it is checked for a [clash](#fields-that-clash): a `was`
+sent beside it must be `true` or `false`, and any other value, `null` included, is `refused` in a sentence naming the
+field. Two people who flip it at once are not both written, and a person who is held back can [pick a side](#picking-a-side).
 
 ### Splitting a todo
 

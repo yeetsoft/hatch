@@ -631,6 +631,8 @@ public class IssuesController(
             return BadRequest(TodoOrigin.OnlyATodo);
         if (issue.Type != EfHatchIssue.Todo && request.NeedsTicket is not null)
             return BadRequest(TodoOrigin.OnlyATodoNeedsATicket);
+        if (issue.Type != EfHatchIssue.Todo && request.LeftOutOfReport is not null)
+            return BadRequest(TodoOrigin.OnlyATodoLeftOut);
 
         if (await OverrideRefusal(request.WipOverride, ct) is { } notAPerson) return notAPerson;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
@@ -657,6 +659,9 @@ public class IssuesController(
 
         if (request.NeedsTicket is { } needsTicket)
             edit = edit with { SetNeedsTicket = true, NeedsTicket = needsTicket };
+
+        if (request.LeftOutOfReport is { } leftOut)
+            edit = edit with { SetLeftOutOfReport = true, LeftOutOfReport = leftOut };
 
         var actor = await caller.ActorNameAsync(ct);
         var who = await SetterAuthority.CallerAsync(actors, ct);
@@ -1204,6 +1209,12 @@ public class IssuesController(
         {
             events.Add(Event(actor, EfHatchIssueEvent.NeedsTicketChanged, new { from = issue.NeedsTicket, to = edit.NeedsTicket }, now));
             issue.NeedsTicket = edit.NeedsTicket;
+        }
+
+        if (edit.SetLeftOutOfReport && edit.LeftOutOfReport != issue.LeftOutOfReport)
+        {
+            events.Add(Event(actor, EfHatchIssueEvent.LeftOutOfReportChanged, new { from = issue.LeftOutOfReport, to = edit.LeftOutOfReport }, now));
+            issue.LeftOutOfReport = edit.LeftOutOfReport;
         }
 
         // Present-but-empty clears, the same as the dates. The event is what
@@ -1946,6 +1957,7 @@ public class IssuesController(
     /// <param name="SetAskedBy">The same flag for <c>askedBy</c>: true with a null <paramref name="AskedBy"/> clears it.</param>
     /// <param name="SetSource">The same flag for <c>source</c>.</param>
     /// <param name="SetNeedsTicket">The same flag for <c>needsTicket</c>, which has no clear: a boolean is set to true or to false.</param>
+    /// <param name="SetLeftOutOfReport">The same flag for <c>leftOutOfReport</c>, which has no clear either.</param>
     private sealed record IssueEdit(
         string? Title,
         string? Description,
@@ -1968,13 +1980,15 @@ public class IssuesController(
         bool SetSource = false,
         SourceDto? Source = null,
         bool SetNeedsTicket = false,
-        bool NeedsTicket = false)
+        bool NeedsTicket = false,
+        bool SetLeftOutOfReport = false,
+        bool LeftOutOfReport = false)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
             && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
-            && !SetAskedBy && !SetSource && !SetNeedsTicket;
+            && !SetAskedBy && !SetSource && !SetNeedsTicket && !SetLeftOutOfReport;
     }
 
     /// <summary>
