@@ -4285,6 +4285,47 @@ a.peck-ticket-card-key {
   font-weight: 400;
 }
 
+/* "Copy as text": as wide as the panel and never shorter than a thumb. */
+.peck-copy {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+}
+
+.peck-copy:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* "Copied" has its room kept, so the panel does not jump when it comes and goes. */
+.peck-copy-status {
+  min-height: 1.5rem;
+  margin: 0.5rem 0 0;
+  font-weight: 800;
+}
+
+/* Where the browser refused the clipboard: the text, to copy by hand. Tokens only, so dark follows the device. */
+.peck-copy-box {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 10rem;
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  background: var(--background);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.5rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.peck-copy-box:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 @media (min-width: 64rem) {
   .peck-client-layout {
     grid-template-columns: minmax(0, 1fr) 20rem;
