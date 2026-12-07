@@ -191,3 +191,32 @@ describe('queueCapture', () => {
     await expect(run(q, true)).rejects.toThrow('no');
   });
 });
+
+describe('queueCapture in a meeting', () => {
+  const fields = { title: 'Buy seed', source: { kind: 'meeting', name: 'Fernhill weekly' } };
+
+  it('makes the todo with the function it is given, and not a plain make', async () => {
+    const change = vi.fn(async () => ({ id: 'plain' }));
+    const make = vi.fn(async () => ({ id: 'in-meeting' }));
+
+    await queueCapture({ change, shownList: vi.fn() } as unknown as Parameters<typeof queueCapture>[0], 'FERN', { fields, placeToday: false }, make);
+
+    expect(make).toHaveBeenCalledWith(fields);
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('places by the id the meeting’s make answered with', async () => {
+    const sent: ChangeInput[] = [];
+    const queue = {
+      change: vi.fn(async (input: ChangeInput) => {
+        sent.push(input);
+        return { id: 'x' };
+      }),
+      shownList: vi.fn(async () => ({ full: { key: 'FERN', todayAfterKey: null, open: [] } })),
+    };
+
+    await queueCapture(queue as unknown as Parameters<typeof queueCapture>[0], 'FERN', { fields, placeToday: true }, async () => ({ id: 'in-meeting' }));
+
+    expect(sent).toEqual([expect.objectContaining({ kind: 'place', todo: 'in-meeting' }), expect.objectContaining({ kind: 'today', after: 'in-meeting' })]);
+  });
+});

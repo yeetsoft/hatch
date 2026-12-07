@@ -141,6 +141,47 @@ A line of nothing but spaces makes nothing, and the field stays as it was
 typed. A title can be at most 300 characters: a longer line is refused with a
 sentence under the bar and the text stays, for you to shorten.
 
+### Meeting mode
+
+For an hour of asks, a meeting has a screen of its own. It is the capture bar
+with a record of who is asking, and a running tally of what was captured.
+
+**Start one.** A list offers **Start a meeting**, above its inbox banner. It
+asks for a name, offered as the list's name and today's date ("Fernhill 6
+Dec"), and opens the meeting. A blank name is not started, and a name can be
+at most 200 characters. Only one meeting runs on a phone at a time: starting
+another asks whether to **End it and start**, or **Keep it going**.
+
+**Tap who is asking.** Under the head, **Who's asking?** shows a chip for each
+person. The first chip, **Add person**, offers the names the list has heard
+from, most recent first, or takes a new name typed; the person joins the chips
+and is the one asking at once. Tap a chip and that person is who asked, for
+every line, until you tap another. Tap the chosen chip again and nobody is
+chosen. A name in the line overrides the chip for that line only:
+`@theo` makes the line Theo's and leaves the chip where it was. After `@`, the
+people at the meeting are offered first.
+
+**Type.** Under the chips, **Your notes** counts the lines captured, oldest
+first. Each shows the time it was made, in the mono label face, its title and
+its chips. The legend and the capture bar sit at the foot, and every mark
+works as it does on the list. Each todo made here says it came from a
+**meeting**, with the meeting's name, and its page reads "From Fernhill
+weekly". It lands in the list's inbox as any capture does.
+
+**Leave and come back.** The back arrow returns to the list and leaves the
+meeting running. The list shows a banner naming the meeting, and **Back to it**
+returns to it. Closing Peck and opening it again opens the meeting: `/peck/`
+goes to a running meeting, not to a list, and the back arrow is the way out.
+
+**End it.** **End meeting** asks first. After that the meeting is gone, its
+todos stay in the inbox, and the banner goes. There is no review of them yet.
+
+A meeting lives on the phone, in the same database as the copy of your lists,
+so all of this works with no signal. Its todos are queued and sent like any
+other. Hatch does not know a meeting is running: only the todos it made, each
+carrying where it came from. Signing out of Peck on the phone clears the
+meeting with the rest.
+
 ### The inbox and Sort
 
 A new ask lands in the **inbox**: nobody has placed it in the rank yet, so
@@ -928,7 +969,7 @@ holds everything Hatch has for it: the members, your [today
 line](lists-and-todos#the-today-line), every open todo, every todo closed in the
 last four weeks, and each todo's fields, tickets, the time counted on it, in
 all and for each person, comments and events,
-with the names of the people who ask. It also keeps your role in the list. This
+with the names of the people who ask. It also keeps your role in the list, and the [meeting](#meeting-mode) running, if one is. This
 is [the whole-list read](api-reference#a-whole-list), one call for each list.
 
 Peck looks again:
