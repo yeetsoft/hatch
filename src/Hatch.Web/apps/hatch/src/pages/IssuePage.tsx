@@ -100,7 +100,7 @@ import { releaseFailureWords } from '../lib/runners';
 import { childTypes } from '../lib/childTypes';
 import { parentCandidates, parentEmptyMessage, parentHint, parentLookupFilter } from '../lib/parents';
 import { repoSourcedOverrideHint, shortSha } from '../lib/playbookFiles';
-import { capabilityStateLabel, capabilityStateTone } from '../lib/capabilities';
+import { capabilityStateLabel, capabilityStateTone, listsCapabilities, specificationTableNote } from '../lib/capabilities';
 import { submitOmission } from '../lib/runnerOmissions';
 import { joinTags, runnerTagsDraft, runnerTagsFromLabel, runnerTagsRequest, sameTags } from '../lib/runnerTags';
 import { dangerousDraft, dangerousRequest } from '../lib/dangerous';
@@ -1377,6 +1377,8 @@ export function IssuePage() {
         error={capabilitiesError}
         canEdit={homeCardApplies(me)}
         running={issue.statusId === implementation(board.statuses)?.id}
+        specification={issue.specification}
+        shapingColumn={ambitionRow?.shapingStatusName ?? null}
         onChanged={load}
       />
 
@@ -1964,6 +1966,8 @@ export function Capabilities({
   error,
   canEdit = false,
   running = false,
+  specification = null,
+  shapingColumn = null,
   onChanged = async () => {},
 }: {
   issue: Issue;
@@ -1974,6 +1978,12 @@ export function Capabilities({
   /** Whether this ambition has reached the implementation column, where a
       write here is a session's to work out the consequences of. */
   running?: boolean;
+  /** The ambition's Specification, read for a stale `## Capabilities`
+      heading. */
+  specification?: string | null;
+  /** The column that shapes a draft into capabilities, or null where the
+      ambition's project has no such row. */
+  shapingColumn?: string | null;
   onChanged?: () => Promise<void>;
 }) {
   const [removing, setRemoving] = useState<Capability | null>(null);
@@ -2003,6 +2013,10 @@ export function Capabilities({
     <IssueSection id="capabilities" title="Capabilities" count={capabilities ? capabilities.length : undefined} className="hatch-ambition-section">
       {error && <SectionNote kind="failed">{error}</SectionNote>}
       {!capabilities && !error && <SectionNote kind="loading">Loading…</SectionNote>}
+
+      {listsCapabilities(specification) && (
+        <p className="text-muted hatch-ambition-note">{specificationTableNote(shapingColumn)}</p>
+      )}
 
       {canEdit && running && <p className="text-muted hatch-ambition-note">{implementationNote}</p>}
 
