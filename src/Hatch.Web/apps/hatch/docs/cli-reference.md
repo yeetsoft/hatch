@@ -839,7 +839,10 @@ even where a person once wrote it, then the Specification. A ticket with no Spec
 it always has.
 
 An ambition also prints a `capabilities:` block after its `children:` line, one
-line each in the shape `  <position>  #<id>  <state>  <statement>`, and an epic
+line each in the shape `  <position>  #<id>  <state>  <statement>`. Under each
+line, indented and on a line of its own, comes `name:` where one was written
+and then `how to tell:`. The verdict and served-by lines stay with
+`hatch capability list`. An epic
 prints a `serves:` line such as `serves:   AER-1 #7 (holds), AER-1 #9
 (not_checked)`. Neither prints when there is nothing to say, and a Hatch that
 does not have the routes shows the ticket without them.
