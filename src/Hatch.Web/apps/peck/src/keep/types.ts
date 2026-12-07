@@ -4,7 +4,13 @@
  * from the board's code.
  */
 
-export type ListMember = { personId: string; name: string; role: string };
+export type ListMember = {
+  personId: string;
+  name: string;
+  role: string;
+  /** The name of the key that is this member's agent on the list, where they have one let in. A copy kept before Hatch sent this has none. */
+  agent?: string | null;
+};
 
 /** One entry of `GET /api/lists`. */
 export type ListSummary = {

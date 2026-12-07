@@ -159,6 +159,72 @@ describe('shapeList', () => {
     });
   });
 
+  describe('with your agent', () => {
+    const members = [
+      { personId: 'p1', name: 'Mary Peck', role: 'owner', agent: 'mary-agent' },
+      { personId: 'p2', name: 'Sam', role: 'member', agent: 'sam-agent' },
+    ];
+    const mine = { kind: 'key', id: 'k1', name: 'mary-agent' };
+    const sams = { kind: 'key', id: 'k2', name: 'sam-agent' };
+    const withMembers = (open: ShownTodo[], todayAfterKey: string | null = null): ShownList['full'] => ({ ...list(open, [], todayAfterKey), members });
+
+    it('takes the reader’s own agent’s placed and inbox todos into the fold alone, placed first, then the inbox oldest first', () => {
+      const a = todo('A');
+      const placed = todo('P', { assignee: mine });
+      const newer = todo('N', { assignee: mine, inInbox: true, createdAt: '2026-12-03T09:00:00Z' });
+      const older = todo('O', { assignee: mine, inInbox: true, createdAt: '2026-12-02T09:00:00Z' });
+      const shape = shapeList(withMembers([a, newer, placed, older], 'P'), now, 'Mary Peck');
+
+      expect(shape.agent).toEqual([placed, older, newer]);
+      expect(shape.before).toEqual([a]);
+      expect(shape.next).toEqual([]);
+      expect(shape.waiting).toEqual([]);
+    });
+
+    it('leaves them out of the count of what is left to go', () => {
+      const shape = shapeList(withMembers([todo('A'), todo('P', { assignee: mine })], 'P'), now, 'Mary Peck');
+
+      expect(shape.toGo).toBe(1);
+    });
+
+    it('leaves another member’s agent’s todo where it is, for the reader', () => {
+      const other = todo('S', { assignee: sams });
+      const shape = shapeList(withMembers([other], 'S'), now, 'Mary Peck');
+
+      expect(shape.before).toEqual([other]);
+      expect(shape.agent).toEqual([]);
+    });
+
+    it('folds nothing before the reader is known', () => {
+      const held = todo('P', { assignee: mine });
+      const shape = shapeList(withMembers([held], 'P'), now);
+
+      expect(shape.before).toEqual([held]);
+      expect(shape.agent).toEqual([]);
+    });
+
+    it('puts a todo that is with the agent and waits on a ticket in the agent’s fold alone', () => {
+      const waits = [{ key: 'HA-1', title: 'T', column: 'To Do', landed: false, waits: true }];
+      const both = todo('B', { assignee: mine, tickets: waits });
+      const shape = shapeList(withMembers([both], null), now, 'Mary Peck');
+
+      expect(shape.agent).toEqual([both]);
+      expect(shape.waiting).toEqual([]);
+      expect(shape.before).toEqual([]);
+      expect(shape.next).toEqual([]);
+    });
+
+    it('does not fold a done todo, and still splits at a line under a todo that is out', () => {
+      const [a, p, c] = [todo('A'), todo('P', { assignee: mine }), todo('C')];
+      const closed = todo('D', { assignee: mine, state: 'done', closedAt: '2026-12-04T09:00:00Z' });
+      const shape = shapeList({ ...withMembers([a, p, c], 'P'), closed: [closed] }, now, 'Mary Peck');
+
+      expect(shape.agent).toEqual([p]);
+      expect(shape.before).toEqual([a]);
+      expect(shape.next).toEqual([c]);
+    });
+  });
+
   it('counts a todo done since local midnight, whoever ticked it, and leaves a dropped one out', () => {
     const today = new Date(2026, 11, 5, 9, 0, 0);
     const done = todo('D', { state: 'done', closedAt: new Date(2026, 11, 5, 6, 0, 0).toISOString() });

@@ -2,6 +2,8 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { MouseEvent, ReactNode } from 'react';
 import type { ShownTodo } from '../keep';
+import type { ListMember } from '../keep/types';
+import { agentHolder, agentWords, heldSince } from '../lib/agentOf';
 import { ageWords } from '../lib/ageWords';
 import { dueWords } from '../lib/dueWords';
 import { formatTime } from '../lib/formatTime';
@@ -60,6 +62,7 @@ export function TodoRow({
   todo,
   now,
   ownerName,
+  members,
   listKey,
   asOf = 0,
   noSignal = false,
@@ -68,6 +71,8 @@ export function TodoRow({
   todo: ShownTodo;
   now: Date;
   ownerName?: string;
+  /** The list's members, which say whose agent a key-held todo is. */
+  members?: readonly ListMember[];
   listKey: string;
   /** When Hatch last answered for the list (ms since the epoch); read only with no signal. */
   asOf?: number;
@@ -76,6 +81,7 @@ export function TodoRow({
 }) {
   const asker = todo.askedBy?.name;
   const holder = todo.assignee?.name;
+  const agentOwner = members ? agentHolder(todo, members) : undefined;
   const hasIt = holder && holder !== ownerName;
   const href = todoPath(listKey, todo.key);
 
@@ -112,7 +118,7 @@ export function TodoRow({
           {todo.dueAt && <span className="peck-row-due">^ {dueWords(todo.dueAt, now)}</span>}
           <TicketChip tickets={ticketsOf(todo)} filing={todo.filing} asOf={asOf} noSignal={noSignal} />
         </div>
-        {hasIt && <p className="peck-row-has-it">{holder} has it</p>}
+        {hasIt && <p className="peck-row-has-it">{agentOwner ? `${agentWords(agentOwner, ownerName)} has it` : `${holder} has it`}</p>}
       </RowLink>
     </li>
   );
@@ -189,6 +195,51 @@ export function WaitingRow({
           <TicketChip tickets={ticketsOf(todo)} filing={todo.filing} asOf={asOf} noSignal={noSignal} />
         </div>
       </RowLink>
+    </li>
+  );
+}
+
+/**
+ * One todo the reader's own agent has: a `WaitingRow` with no egg, since there
+ * is nothing for the person to do until the draft comes back. The title, who
+ * asked and how long the agent has had it, in a link to the todo's page; and
+ * outside the link, as the egg is, "Take it back", which is asked for with the
+ * todo's key.
+ */
+export function AgentRow({
+  todo,
+  now,
+  listKey,
+  onTakeBack,
+}: {
+  todo: ShownTodo;
+  now: Date;
+  listKey: string;
+  onTakeBack?: (key: string) => void;
+}) {
+  const asker = todo.askedBy?.name;
+
+  return (
+    <li className="peck-row peck-row--agent" data-agent={todo.key}>
+      <RowLink href={todoPath(listKey, todo.key)}>
+        <p className="peck-row-title">{todo.title}</p>
+        <div className="peck-row-meta">
+          {asker && (
+            <span className="peck-row-asker">
+              <Avatar name={asker} showName small />
+            </span>
+          )}
+          <span className="peck-row-age peck-count">{ageWords(heldSince(todo), now)}</span>
+        </div>
+      </RowLink>
+      <button
+        type="button"
+        className="peck-row-take-back"
+        aria-label={`Take back ${todo.title} from your agent`}
+        onClick={() => onTakeBack?.(todo.key)}
+      >
+        Take it back
+      </button>
     </li>
   );
 }
