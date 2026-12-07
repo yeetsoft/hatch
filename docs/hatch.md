@@ -1523,7 +1523,7 @@ the next runs when an epic under it closes or a person changes it*. A child epic
 closing or being deferred, or a person changing the ambition's limit, column or
 capabilities, opens room again; the pass's own writes (a verdict, a comment, a
 new epic) do not. A pass released `dropped` is not counted - the stall path
-retries it - and an ambition that has never had a pass is clear.
+retries it - and neither is a pass cut short (usage ran out, the lease was lost, it was stopped for going quiet or for its time, or crossed the hard limit), which is released with no outcome so the next free runner gets the ambition; its verdicts still show under Passes. An ambition that has never had a pass is clear.
 
 A parent may stand in another project. The one refusal that keeps a line is
 [one pull request](#one-pull-request): a task cannot be filed, moved or
