@@ -366,6 +366,24 @@ describe('describe, an answer', () => {
   });
 });
 
+describe('describe, a repeat ask', () => {
+  const asked = (payload: Record<string, unknown> | null) => describeEvent(event({ kind: 'repeat_asked', payload }));
+
+  it('names who asked and the meeting', () => {
+    expect(asked({ askedBy: { name: 'Dana', personId: null }, meeting: 'Fernhill weekly' })).toBe('by Dana in Fernhill weekly');
+  });
+
+  it('names either half alone', () => {
+    expect(asked({ askedBy: { name: 'Dana', personId: null }, meeting: null })).toBe('by Dana');
+    expect(asked({ askedBy: null, meeting: 'Fernhill weekly' })).toBe('in Fernhill weekly');
+  });
+
+  it('says nothing where the ask named neither, or has no payload', () => {
+    expect(asked({ askedBy: null, meeting: null })).toBe('');
+    expect(asked(null)).toBe('');
+  });
+});
+
 describe('short', () => {
   it('reads null and undefined as none', () => {
     expect(short(null)).toBe('none');
