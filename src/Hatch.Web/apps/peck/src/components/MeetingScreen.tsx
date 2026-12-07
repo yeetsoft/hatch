@@ -7,12 +7,12 @@ import { heardNames } from '../lib/heardNames';
 import { shapeList } from '../lib/listShape';
 import { noteReading } from '../lib/noteReading';
 import { isPlainClick } from '../lib/plainClick';
-import { listPath, meetingPath } from '../lib/route';
+import { listPath, meetingPath, meetingReviewPath } from '../lib/route';
 import { resolveTodo } from '../lib/todoRef';
 import { useBusy } from '../lib/useBusy';
 import { useMeeting } from '../lib/useMeeting';
 import { useNow } from '../lib/useNow';
-import { go, goBack, replace } from '../lib/useRoute';
+import { go, goBack } from '../lib/useRoute';
 import { useShownList } from '../lib/useShownList';
 import { Avatar } from './Avatar';
 import { CaptureBar } from './CaptureBar';
@@ -100,28 +100,6 @@ export function AddPersonSheet({ offered, onAdd, onClose }: { offered: readonly 
   );
 }
 
-/** Asks before the meeting is ended: its todos stay in the inbox. */
-export function EndSheet({ name, onEnd, onClose, failed }: { name: string; onEnd: () => void; onClose: () => void; failed: boolean }) {
-  return (
-    <Sheet title="End this meeting?" onClose={onClose}>
-      <p>{`${name} ends. Its todos stay in the inbox.`}</p>
-      {failed && (
-        <p role="alert" className="peck-field-error">
-          {NOT_KEPT}
-        </p>
-      )}
-      <div className="peck-sheet-actions">
-        <button type="button" className="peck-button" onClick={onEnd}>
-          End meeting
-        </button>
-        <button type="button" className="peck-button peck-button--quiet" onClick={onClose}>
-          Keep going
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
 /**
  * `/peck/lists/{key}/meeting`: a screen for a meeting. The head has the back
  * arrow, the meeting's name, how long it has run and End meeting; under it
@@ -130,14 +108,13 @@ export function EndSheet({ name, onEnd, onClose, failed }: { name: string; onEnd
  * capture bar at the foot. Every todo made here says it came from the meeting.
  * The meeting is the phone's own (`keep.meeting`), so it works with no signal
  * and is still there when Peck is closed and opened again. The back arrow
- * leaves it running; only End meeting, once confirmed, ends it.
+ * leaves it running; End meeting opens the review (`MeetingReview`), and Done there ends it.
  */
 export function MeetingScreen({ listKey }: { listKey: string }) {
   const running = useMeeting();
   const state = useShownList(listKey);
   const now = useNow();
   const [adding, setAdding] = useState(false);
-  const [ending, setEnding] = useState(false);
   const [failed, setFailed] = useState(false);
   // The reader, so that a todo their own agent has is not counted among today's.
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
@@ -180,7 +157,7 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
         {meeting && <p className="peck-count peck-meeting-minutes">{minutesWords(minutesIn(meeting, now.getTime()))}</p>}
       </div>
       {meeting && (
-        <button type="button" className="peck-button peck-button--quiet peck-meeting-end" onClick={() => setEnding(true)}>
+        <button type="button" className="peck-button peck-button--quiet peck-meeting-end" onClick={() => go(meetingReviewPath(listKey))}>
           End meeting
         </button>
       )}
@@ -253,7 +230,7 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
         <section>
           <h2 className="peck-label peck-meeting-label">Who's asking?</h2>
           <AskerChips people={meeting.people} asking={meeting.asking} onAdd={() => setAdding(true)} onChoose={(name) => void move(() => keep.chooseAsker(name))} />
-          {failed && !ending && (
+          {failed && (
             <p role="alert" className="peck-field-error">
               {NOT_KEPT}
             </p>
@@ -279,20 +256,6 @@ export function MeetingScreen({ listKey }: { listKey: string }) {
             setAdding(false);
             void move(() => keep.addPerson(person));
           }}
-        />
-      )}
-      {ending && (
-        <EndSheet
-          name={meeting.name}
-          failed={failed}
-          onClose={() => setEnding(false)}
-          onEnd={() =>
-            void move(() => keep.endMeeting()).then((ended) => {
-              if (!ended) return;
-              setEnding(false);
-              replace(listPath(listKey));
-            })
-          }
         />
       )}
       <CaptureBar listKey={listKey} meeting={{ name: meeting.name, asker: chosen, people: meeting.people }} />
