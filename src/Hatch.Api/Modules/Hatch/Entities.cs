@@ -2209,6 +2209,13 @@ public class EfHatchIssue
     public bool NeedsTicket { get; set; }
 
     /// <summary>
+    /// Whether a person has said this todo is left out of the client's report.
+    /// Only a todo holds one; false everywhere else and for a todo nobody has
+    /// flagged. It hides nothing from the list and nothing here clears it.
+    /// </summary>
+    public bool LeftOutOfReport { get; set; }
+
+    /// <summary>
     /// Where a todo's ask came from, one of <see cref="SourceKinds"/>, or null
     /// where it does not say. <see cref="SourceQuote"/> and
     /// <see cref="SourceLink"/> are set only beside it.
@@ -3556,6 +3563,9 @@ public class EfHatchIssueEvent
 
     /// <summary>A todo was marked as needing a ticket, or the mark was taken off. Payload <c>{ from, to }</c>, each side a boolean.</summary>
     public const string NeedsTicketChanged = "needs_ticket_changed";
+
+    /// <summary>A todo was left out of the client's report, or put back in. Payload <c>{ from, to }</c>, each side a boolean.</summary>
+    public const string LeftOutOfReportChanged = "left_out_of_report_changed";
 
     /// <summary>Where a todo's ask came from was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ kind, quote, link }</c> or null.</summary>
     public const string SourceChanged = "source_changed";

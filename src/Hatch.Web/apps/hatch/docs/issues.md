@@ -251,6 +251,8 @@ A todo can be tied in more than one way, and then its row says each. A row opens
 there is something to show, so a reader who is in none of those lists, or on an install where Peck is
 off, sees no section at all - the same page, the same ticket, with nothing about the todos. The
 same todos print on a `todos:` line in `hatch show`.
+A todo's own key answers `hatch show` and `hatch comment` for the agent that holds it, and refuses `hatch move` and every other
+change in a sentence: see [what your agent can and cannot do](peck#what-your-agent-can-and-cannot-do).
 
 ## Pull in
 

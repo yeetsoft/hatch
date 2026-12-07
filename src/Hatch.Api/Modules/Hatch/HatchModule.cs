@@ -158,6 +158,9 @@ public static class HatchModule
         services.AddScoped<ListAgents>();
         services.Configure<MvcOptions>(o => o.Filters.Add<ScopeResolutionFilter>());
 
+        // A key that writes to a todo it holds is told why it may not, before the route can answer it 404 or 400.
+        services.Configure<MvcOptions>(o => o.Filters.Add<TodoKeyRefusalFilter>());
+
         // The loser of a race to move an issue (StatusId is a concurrency
         // token) is answered with a 409 rather than a 500.
         services.Configure<MvcOptions>(o => o.Filters.Add<ConcurrentMoveFilter>());

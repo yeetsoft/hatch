@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -104,7 +105,7 @@ public class HeldTodoHostTests
             var results = doc.RootElement.GetProperty("results");
             string Outcome(int i) => results[i].GetProperty("outcome").GetString()!;
             if (queueStatus != HttpStatusCode.OK || Outcome(0) != "written" || Outcome(1) != "refused" || Outcome(2) != "refused"
-                || results[1].GetProperty("reason").GetString() != "a key may only comment on a todo it has")
+                || results[1].GetProperty("reason").GetString() != TodoKeyRefusals.For(TodoKeyRefusals.State))
                 failures.Add(Describe("the queue", HttpMethod.Post, "/api/todos/changes", queueStatus, queued));
         }
 
@@ -114,7 +115,7 @@ public class HeldTodoHostTests
         await ExpectAsync("its events", HttpMethod.Get, $"/api/issues/{NotHeld}/events", NotFound);
         await ExpectAsync("a note on it", HttpMethod.Post, $"/api/issues/{NotHeld}/comments", NotFound, new { body = "hello" });
 
-        // The list is nothing to a key, and so is every write but the comment.
+        // The list is nothing to a key.
         var (listsStatus, lists) = await AskAsync(HttpMethod.Get, "/api/lists");
         if (listsStatus != HttpStatusCode.OK || ListKeyAsAWord.IsMatch(lists) || lists.Contains(WalledHost.ListMarker, StringComparison.Ordinal))
             failures.Add(Describe("no list", HttpMethod.Get, "/api/lists", listsStatus, lists));
@@ -123,11 +124,24 @@ public class HeldTodoHostTests
         await ExpectAsync("its whole read", HttpMethod.Get, $"/api/lists/{ListKey}/full", NotFound);
         await ExpectAsync("who asked", HttpMethod.Get, $"/api/lists/{ListKey}/heard", NotFound);
         await ExpectAsync("its members", HttpMethod.Put, $"/api/lists/{ListKey}/members/{member.Id}", NotFound, new { role = "owner" });
-        await ExpectAsync("a state change", HttpMethod.Put, $"/api/todos/{Held}/state", NotFound, new { state = "done" });
-        await ExpectAsync("a place", HttpMethod.Put, $"/api/todos/{Held}/place", NotFound, new { });
-        await ExpectAsync("an edit", HttpMethod.Patch, $"/api/issues/{Held}", NotFound, new { title = "renamed" });
-        await ExpectAsync("an assignee", HttpMethod.Put, $"/api/issues/{Held}/assignee", NotFound, new { kind = (string?)null, id = (Guid?)null });
-        await ExpectAsync("a delete", HttpMethod.Delete, $"/api/issues/{Held}", NotFound);
+
+        // Every write but the comment is refused for the todo it holds, in a sentence saying whose act it is, and answers 404 for any other.
+        async Task RefusedAsync(string phase, HttpMethod method, string path, string act, object? body = null)
+        {
+            var (status, answer) = await AskAsync(method, path, body);
+            if (status != HttpStatusCode.Forbidden || !answer.Contains(TodoKeyRefusals.For(act), StringComparison.Ordinal))
+                failures.Add(Describe(phase, method, path, status, answer));
+        }
+
+        await RefusedAsync("a state change", HttpMethod.Put, $"/api/todos/{Held}/state", TodoKeyRefusals.State, new { state = "done" });
+        await RefusedAsync("a place", HttpMethod.Put, $"/api/todos/{Held}/place", TodoKeyRefusals.Place, new { });
+        await RefusedAsync("an edit", HttpMethod.Patch, $"/api/issues/{Held}", TodoKeyRefusals.Edit, new { title = "renamed" });
+        await RefusedAsync("an assignee", HttpMethod.Put, $"/api/issues/{Held}/assignee", TodoKeyRefusals.Assignee, new { kind = (string?)null, id = (Guid?)null });
+        await RefusedAsync("a delete", HttpMethod.Delete, $"/api/issues/{Held}", TodoKeyRefusals.Delete);
+        await RefusedAsync("a move", HttpMethod.Post, $"/api/issues/{Held}/move", TodoKeyRefusals.Move, new { });
+        await ExpectAsync("a state change on another todo", HttpMethod.Put, $"/api/todos/{NotHeld}/state", NotFound, new { state = "done" });
+        await ExpectAsync("an edit of another todo", HttpMethod.Patch, $"/api/issues/{NotHeld}", NotFound, new { title = "renamed" });
+        await ExpectAsync("a delete of another todo", HttpMethod.Delete, $"/api/issues/{NotHeld}", NotFound);
 
         // The board's own reads never show it: none carries the marker.
         foreach (var path in new[]

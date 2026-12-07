@@ -77,10 +77,10 @@ public sealed class ListAgents(HatchContext db, IAuthService keys, TimeProvider 
         return Reaching(rows, members, id => facts.TryGetValue(id, out var found) ? found : null);
     }
 
-    /// <summary>The todos a key holds, with the lists they are in and the files they link - see <see cref="HeldByAsync"/>.</summary>
-    public sealed record Held(IReadOnlySet<long> Todos, IReadOnlySet<int> Lists, IReadOnlySet<Guid> Files)
+    /// <summary>The todos a key holds, with the lists they are in, the files they link and their display keys - see <see cref="HeldByAsync"/>.</summary>
+    public sealed record Held(IReadOnlySet<long> Todos, IReadOnlySet<int> Lists, IReadOnlySet<Guid> Files, IReadOnlySet<string> Keys)
     {
-        public static Held None { get; } = new(new HashSet<long>(), new HashSet<int>(), new HashSet<Guid>());
+        public static Held None { get; } = new(new HashSet<long>(), new HashSet<int>(), new HashSet<Guid>(), new HashSet<string>());
     }
 
     /// <summary>
@@ -107,14 +107,15 @@ public sealed class ListAgents(HatchContext db, IAuthService keys, TimeProvider 
         var todos = await db.Issues.IgnoreQueryFilters().AsNoTracking()
             .Where(i => i.Type == EfHatchIssue.Todo && i.AssigneePersonId == null && i.AssigneeApiKeyId == keyId
                 && reached.Contains(i.ProjectId))
-            .Select(i => new { i.Id, i.ProjectId, i.Description, i.Specification })
+            .Select(i => new { i.Id, i.ProjectId, i.Description, i.Specification, ProjectKey = i.Project!.Key, i.Number })
             .ToListAsync(ct);
         if (todos.Count == 0) return Held.None;
 
         return new Held(
             todos.Select(t => t.Id).ToHashSet(),
             todos.Select(t => t.ProjectId).ToHashSet(),
-            todos.SelectMany(t => ShapeBrief.LinkedFiles(t.Description, t.Specification)).ToHashSet());
+            todos.SelectMany(t => ShapeBrief.LinkedFiles(t.Description, t.Specification)).ToHashSet(),
+            todos.Select(t => IssueKey.Format(t.ProjectKey, t.Number)).ToHashSet());
     }
 
     /// <summary>

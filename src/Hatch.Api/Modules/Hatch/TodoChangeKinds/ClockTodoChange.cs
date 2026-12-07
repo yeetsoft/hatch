@@ -23,6 +23,9 @@ public sealed class ClockTodoChange : ITodoChangeKind
 
     public string Kind => Name;
 
+    /// <summary>Names no todo, so a key keeps the queue's old sentence.</summary>
+    public string KeyRefusal(TodoChange change) => TodoChangeQueue.KeyMayOnlyComment;
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         if (!change.TryBool("on", out var on, out var problem)) return TodoChangeOutcome.Refuse(problem!);

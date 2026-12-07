@@ -1211,6 +1211,7 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="Source">Where a todo's ask came from, null as <paramref name="AskedBy"/> is.</param>
 /// <param name="NeedsTicket">Whether a todo is marked as needing a ticket: false until set, and null on every issue that is not a todo.</param>
+/// <param name="LeftOutOfReport">Whether a todo is left out of the client's report: false until set, and null on every issue that is not a todo.</param>
 /// <param name="Todos">
 /// The todos tied to this ticket, one for each in a list the reader is a member of: empty for every other reader, for a todo's own read, with Peck off, and on
 /// every read that is not the single issue read. Last and defaulted, null read as empty, for the reason <paramref name="FiledKeys"/> is. See <see cref="LinkedTodoDto"/>.
@@ -1315,6 +1316,7 @@ public record IssueDto(
     DateTimeOffset? InboxAt = null,
     GivenDto? Given = null,
     bool? NeedsTicket = null,
+    bool? LeftOutOfReport = null,
     IReadOnlyList<LinkedTodoDto> Todos = null!)
 {
     // A default parameter value must be a compile-time constant, so the
@@ -2060,7 +2062,7 @@ public record TodoFullDto(
     string? DueAt, AssigneeDto? Assignee, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt,
     IReadOnlyList<TodoTicketDto> Tickets, IReadOnlyList<CommentDto> Comments, IReadOnlyList<IssueEventDto> Events,
     long CountedSeconds, IReadOnlyList<TodoTimePersonDto> CountedByPerson, GivenDto? Given = null, bool NeedsTicket = false,
-    string Description = "");
+    string Description = "", bool LeftOutOfReport = false);
 
 /// <summary>
 /// Hands a todo to another member of its list, with an optional note - <c>POST /api/todos/{key}/handoff</c>.
@@ -2256,6 +2258,10 @@ public record IssueCreateRequest(
 /// Whether a todo needs a ticket. Null leaves it alone; true or false sets it.
 /// Refused for an issue that is not a todo.
 /// </param>
+/// <param name="LeftOutOfReport">
+/// Whether a todo is left out of the client's report. Null leaves it alone; true or false sets it.
+/// Refused for an issue that is not a todo.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -2273,7 +2279,8 @@ public record IssuePatchRequest(
     bool? OpenedWaitingPullRequest = null,
     AskedByRequest? AskedBy = null,
     SourceRequest? Source = null,
-    bool? NeedsTicket = null);
+    bool? NeedsTicket = null,
+    bool? LeftOutOfReport = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The

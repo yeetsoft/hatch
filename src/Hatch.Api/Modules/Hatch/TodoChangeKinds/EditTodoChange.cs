@@ -22,6 +22,9 @@ public sealed class EditTodoChange : ITodoChangeKind
 
     public string Kind => "edit";
 
+    /// <summary>The sentence a key is refused with for this kind, said before the todo is read, so a todo the key does not have is answered the same.</summary>
+    public string KeyRefusal(TodoChange change) => TodoKeyRefusals.For(TodoKeyRefusals.Edit);
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         var todo = Fields.Todo(change, run);

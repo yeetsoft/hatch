@@ -284,6 +284,36 @@ public class TodoChangePickTests
         Assert.EndsWith("\n\ndone", comment.Body);
     }
 
+    [Fact]
+    public async Task ALeftOutOfReportClash_IsPicked_OnEitherSide()
+    {
+        var (w, mary, joe) = await WorldWithATodoAndJoeAsync();
+        Written(await Send(mary, Edit("leftOutOfReport", false, true)), "TODO-1");
+
+        var clashId = Guid.NewGuid();
+        var clash = Assert.Single(await Send(joe, Edit("leftOutOfReport", false, false, id: clashId)));
+        Assert.Equal("clash", clash.Outcome);
+        Assert.Equal("leftOutOfReport", Assert.Single(clash.Held!).Field);
+        Assert.True((await w.RowAsync("TODO-1")).LeftOutOfReport);
+
+        // Joe keeps his own: it still holds what the clash named, so it is written.
+        Written(await Send(joe, Pick(clashId, "leftOutOfReport", "mine")), "TODO-1");
+        Assert.False((await w.RowAsync("TODO-1")).LeftOutOfReport);
+        Assert.Equal(2, (await w.EventsAsync("TODO-1")).Count(e => e.Kind == EfHatchIssueEvent.LeftOutOfReportChanged));
+
+        var comment = Assert.Single(await w.CommentsAsync("TODO-1"));
+        Assert.Equal("Joe", comment.Author);
+        Assert.EndsWith("\n\ntrue", comment.Body);
+
+        // And the other side: Mary's send is held, and she lets Joe's stand.
+        var maryId = Guid.NewGuid();
+        var held = Assert.Single(await Send(mary, Edit("leftOutOfReport", true, true, id: maryId)));
+        Assert.Equal("clash", held.Outcome);
+        Written(await Send(mary, Pick(maryId, "leftOutOfReport", "theirs")), "TODO-1");
+        Assert.False((await w.RowAsync("TODO-1")).LeftOutOfReport);
+        Assert.Equal(2, (await w.EventsAsync("TODO-1")).Count(e => e.Kind == EfHatchIssueEvent.LeftOutOfReportChanged));
+    }
+
     // ---- Helpers ----
 
     private static async Task<(TodoWorld World, TodoSession Mary, TodoSession Joe)> WorldWithATodoAndJoeAsync()
@@ -300,9 +330,9 @@ public class TodoChangePickTests
         return (w, mary, joe);
     }
 
-    private static object Edit(string field, object? was, object? to, DateTimeOffset? happenedAt = null) => new
+    private static object Edit(string field, object? was, object? to, DateTimeOffset? happenedAt = null, Guid? id = null) => new
     {
-        id = Guid.NewGuid(), kind = "edit", todo = "TODO-1",
+        id = id ?? Guid.NewGuid(), kind = "edit", todo = "TODO-1",
         fields = new Dictionary<string, object?> { [field] = new Dictionary<string, object?> { ["was"] = was, ["to"] = to } },
         happenedAt = happenedAt?.ToString("O"),
     };

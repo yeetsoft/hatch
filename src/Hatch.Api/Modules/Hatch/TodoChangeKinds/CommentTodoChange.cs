@@ -16,6 +16,9 @@ public sealed class CommentTodoChange : ITodoChangeKind
     /// <summary>The one kind a key sends: it comments on a todo it has, through the same route a member does.</summary>
     public bool AcceptsKey => true;
 
+    /// <summary>Never asked: a key may send a comment. Said in the generic sentence all the same.</summary>
+    public string KeyRefusal(TodoChange change) => TodoKeyRefusals.For(TodoKeyRefusals.Generic);
+
     public async Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct)
     {
         var todo = Fields.Todo(change, run);
