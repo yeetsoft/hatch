@@ -476,6 +476,74 @@ public class ColumnsTests
             Columns.UnreachableReason(board, 3, 4, false));
     }
 
+    static List<EfHatchStatus> AmbitionBoard() =>
+        [S(1, "To Do", 10), S(2, "Doing", 20), S(3, "Review", 30), S(4, "Done", 40, terminal: true)];
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ambition")]
+    [InlineData("epic,ambition")]
+    public void UnreachableReason_ImplementationToItself_CoveringAmbitions_IsReachable(string types)
+    {
+        var board = AmbitionBoard();
+
+        Assert.Null(Columns.UnreachableReason(board, 2, 2, false, types));
+        Assert.Null(Columns.UnreachableReason(board, 2, 2, false, types, answersQuestions: true));
+        Assert.Null(Columns.UnreachableReason(board, 2, 2, false, types, worksOutChanges: true));
+    }
+
+    [Fact]
+    public void UnreachableReason_ImplementationToItself_LeavingAmbitionsOut_IsMarked()
+    {
+        var board = AmbitionBoard();
+
+        Assert.Equal(
+            "a dispatch from \"Doing\" goes to \"Review\", not \"Doing\"" + Never,
+            Columns.UnreachableReason(board, 2, 2, false, "epic,story"));
+        Assert.Equal(
+            "a row that answers questions runs only on an ambition, from \"Doing\" back to itself" + Never,
+            Columns.UnreachableReason(board, 2, 2, false, "epic,story", answersQuestions: true));
+        Assert.Equal(
+            "a row that works out changes runs only on an ambition, from \"Doing\" back to itself" + Never,
+            Columns.UnreachableReason(board, 2, 2, false, "epic,story", worksOutChanges: true));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 3)]
+    [InlineData(3, 3)]
+    public void UnreachableReason_AQuestionOrChangeRowOnAnyOtherEdge_IsMarked(int from, int to)
+    {
+        var board = AmbitionBoard();
+
+        Assert.Equal(
+            "a row that answers questions runs only on an ambition, from \"Doing\" back to itself" + Never,
+            Columns.UnreachableReason(board, from, to, false, "ambition", answersQuestions: true));
+        Assert.Equal(
+            "a row that works out changes runs only on an ambition, from \"Doing\" back to itself" + Never,
+            Columns.UnreachableReason(board, from, to, false, "ambition", worksOutChanges: true));
+    }
+
+    [Fact]
+    public void UnreachableReason_ACheckOrShapingRowOnImplementationToItself_KeepsItsVerdict()
+    {
+        var board = AmbitionBoard();
+        var goesOn = "a dispatch from \"Doing\" goes to \"Review\", not \"Doing\"" + Never;
+
+        Assert.Equal(goesOn, Columns.UnreachableReason(board, 2, 2, true, "ambition"));
+        Assert.Equal(goesOn, Columns.UnreachableReason(board, 2, 2, false, "ambition", shapesAmbition: true));
+    }
+
+    [Fact]
+    public void UnreachableReason_AQuestionRowOnABoardWithNoImplementationColumn_SaysSo()
+    {
+        var board = new List<EfHatchStatus> { S(1, "Review", 10), S(2, "Done", 20, terminal: true) };
+
+        Assert.Equal(
+            "a row that answers questions runs only on an ambition, from the implementation column, which this board does not have" + Never,
+            Columns.UnreachableReason(board, 1, 1, false, "ambition", answersQuestions: true));
+    }
+
     // Five columns, so there is a column to the left of SendBack ("To Do") to
     // move out of: Backlog, To Do, Doing, Review, Done. Implementation is
     // "Doing" (Advance(Doing) lands on Review, the awaiting-review column),

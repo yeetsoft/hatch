@@ -456,6 +456,7 @@ public static class PlaybookFile
         row.FromStatusId, names.GetValueOrDefault(row.FromStatusId, ""),
         row.ToStatusId, names.GetValueOrDefault(row.ToStatusId, ""),
         row.Types, row.Shape, row.Prompt, row.Model, row.Effort, row.Budget, row.BriefLimit, row.DeniedTools, row.IsCheck,
-        row.QuietLimitSeconds, Columns.UnreachableReason(statuses, row.FromStatusId, row.ToStatusId, row.IsCheck),
+        row.QuietLimitSeconds,
+        Columns.UnreachableReason(statuses, row.FromStatusId, row.ToStatusId, row.IsCheck, string.Join(",", row.Types)),
         row.MaxRunSeconds, row.LocalModel);
 }

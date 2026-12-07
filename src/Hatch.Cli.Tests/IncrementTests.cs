@@ -1769,10 +1769,16 @@ public sealed class IncrementTests
     /// ambition where it was, and nothing said by the session but its work-log.
     /// </summary>
     private static async Task<(IncrementReport Report, Harness H)> PassAsync(
-        long?[] before, long?[] after, int letGo = 0)
+        long?[] before, long?[] after, int letGo = 0,
+        Func<Harness, Task<Claim>>? hold = null,
+        FakeTimeProvider? clock = null,
+        FakeAdapter? adapter = null,
+        Func<WorkDto, WorkDto>? shape = null,
+        Action<Harness>? configure = null)
     {
-        var h = new Harness();
-        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+        var h = clock is null ? new Harness() : new Harness(clock: clock);
+        var claim = hold is null ? (await HoldingAsync(h, "AER-1", Guid.NewGuid())).Claim : await hold(h);
+        var work = shape?.Invoke(PassWork(letGo)) ?? PassWork(letGo);
 
         h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
         h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
@@ -1787,8 +1793,20 @@ public sealed class IncrementTests
             System.Text.Json.JsonSerializer.Serialize(before.Select((v, i) => Capability(i + 1, v)).ToList(), Fixtures.Json));
         h.Wire.Json("GET", "/api/issues/AER-1/capabilities", after.Select((v, i) => Capability(i + 1, v)).ToList());
 
-        var report = await h.Runtime.Increment().RunAsync(
-            PassWork(letGo), h.Root, "opus", "high", quiet: false, claim, default);
+        configure?.Invoke(h);
+
+        var runtime = adapter is null ? h.Runtime : h.Runtime with { Adapter = adapter };
+        var running = runtime.Increment().RunAsync(work, h.Root, "opus", "high", quiet: false, claim, default);
+
+        // A fake clock does not move by itself: advance it past the watcher's
+        // own deadline rather than waiting out the real seconds.
+        for (var i = 0; clock is not null && i < 200 && !running.IsCompleted; i++)
+        {
+            await Task.Delay(5);
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var report = await running.WaitAsync(TimeSpan.FromSeconds(10));
         await claim.ReleaseAsync();
         return (report, h);
     }
@@ -1813,6 +1831,123 @@ public sealed class IncrementTests
         Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+    }
+
+    // ---- HA-3163: a pass cut short does not hold its ambition ----
+
+    /// <summary>
+    /// What every cut-short pass shares: the verdicts it recorded still show,
+    /// it is not released worked (the board counts only worked rows as a pass),
+    /// and it writes no stall mark and no comment.
+    /// </summary>
+    private static void AssertCutShort(IncrementReport report, Harness h, bool commentOk = false)
+    {
+        Assert.Equal([2, 3], report.Judged);
+        Assert.Empty(report.Filed);
+        Assert.Null(report.ReleaseOutcome);
+        Assert.NotEqual(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+        if (!commentOk) Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
+    }
+
+    [Fact]
+    public async Task A_pass_that_judged_and_ran_out_of_usage_is_not_released_worked()
+    {
+        var (report, h) = await PassAsync(
+            before: [null, 7, null], after: [null, 9, 10],
+            adapter: new FakeAdapter { Limit = new UsageLimit.Recognised(DateTimeOffset.UtcNow.AddHours(1), true, "session") },
+            configure: h => h.Sessions.Behaviour = (_, onLine, _) =>
+            {
+                onLine?.Invoke("FAKE-RESULT fake-session-1|Did a fake thing|In fake detail.|7|2.5|45000");
+                return Task.FromResult(new SessionResult(0, ""));
+            });
+        using var _ = h;
+
+        Assert.True(report.UsageLimited);
+        AssertCutShort(report, h);
+    }
+
+    [Fact]
+    public async Task A_pass_that_judged_and_lost_its_lease_is_not_released_worked()
+    {
+        var (report, h) = await PassAsync(
+            before: [null, 7, null], after: [null, 9, 10],
+            configure: h =>
+            {
+                h.Wire.Replace("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.Conflict, "\"this claim was taken over\"");
+                h.Sessions.Behaviour = FakeSessions.UntilStopped();
+            });
+        using var _ = h;
+
+        Assert.True(report.LostLease);
+        AssertCutShort(report, h);
+    }
+
+    [Fact]
+    public async Task A_pass_that_judged_and_went_quiet_is_not_released_worked()
+    {
+        var (report, h) = await PassAsync(
+            before: [null, 7, null], after: [null, 9, 10],
+            hold: h => HoldingWithLapseAsync(h, "AER-1", Guid.NewGuid(), stallLapseSeconds: 2),
+            clock: new FakeTimeProvider(DateTimeOffset.UtcNow),
+            configure: h => h.Sessions.Behaviour = FakeSessions.UntilStopped());
+        using var _ = h;
+
+        Assert.True(report.QuietStopped);
+        AssertCutShort(report, h);
+    }
+
+    [Fact]
+    public async Task A_pass_that_judged_and_crossed_the_hard_limit_is_not_released_worked()
+    {
+        var (report, h) = await PassAsync(
+            before: [null, 7, null], after: [null, 9, 10],
+            shape: work => work with { Playbook = Fixtures.Playbook(budget: 5) },
+            configure: h => h.Sessions.Behaviour = (_, onLine, _) =>
+            {
+                onLine?.Invoke(Fixtures.AssistantUsage("msg-1", input: 7_000_000, output: 500_000));
+                onLine?.Invoke(Fixtures.Result(said: "```work-log\nJudged some\n\nIn detail.\n```"));
+                return Task.FromResult(new SessionResult(0, ""));
+            });
+        using var _ = h;
+
+        Assert.True(report.HardLimited);
+        AssertCutShort(report, h, commentOk: true);
+    }
+
+    /// <summary>Criterion 4: carving an epic is work, however the session ended.</summary>
+    [Fact]
+    public async Task A_pass_that_carved_an_epic_and_ran_out_of_usage_is_still_worked()
+    {
+        var (report, h) = await PassAsync(
+            before: [null, 7, null], after: [null, 9, 10],
+            adapter: new FakeAdapter { Limit = new UsageLimit.Recognised(DateTimeOffset.UtcNow.AddHours(1), true, "session") },
+            configure: h =>
+            {
+                h.Wire.Replace("GET", "/api/work/AER-1", HttpStatusCode.OK,
+                    System.Text.Json.JsonSerializer.Serialize(PassWork() with { Children = [Fixtures.Card("AER-2")] }, Fixtures.Json));
+                h.Sessions.Behaviour = (_, onLine, _) =>
+                {
+                    onLine?.Invoke("FAKE-RESULT fake-session-1|Did a fake thing|In fake detail.|7|2.5|45000");
+                    return Task.FromResult(new SessionResult(0, ""));
+                };
+            });
+        using var _ = h;
+
+        Assert.True(report.UsageLimited);
+        Assert.Equal(["AER-2"], report.Filed);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+    }
+
+    [Fact]
+    public async Task A_pass_that_judged_a_capability_says_nothing_of_itself_when_it_ran_to_its_end()
+    {
+        // Criterion 3: the full run, untouched by the guard.
+        var (report, h) = await PassAsync(before: [null, 7, null], after: [null, 9, 10]);
+        using var _ = h;
+
+        Assert.False(report.UsageLimited || report.LostLease || report.QuietStopped || report.HardLimited);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
     }
 
     [Fact]
