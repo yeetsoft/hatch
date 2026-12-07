@@ -48,7 +48,7 @@ the label face: how many are still to go above your line, and how many are
 done today, as `4 to go · 3 done today`. **To go** counts the open todos
 placed above your line. **Done today** counts the list's todos done since
 midnight on your phone's own clock, whoever ticked them; a dropped todo does
-not count.
+not count. Under that line, **Report** opens [the list's report](#the-report).
 
 Below the masthead and the [strip](#the-strip-under-the-masthead) are two
 sections, **Before the line** and **Next**, each labelled with its count. A
@@ -1163,6 +1163,48 @@ Peck, until it is answered.
 
 A [list's report](lists-and-todos#the-report) adds up this time for any dates, everybody's together. It takes the time that counted,
 from each stretch's start, and only the part that falls inside the dates asked for. Nothing built for the board counts it.
+
+## The report
+
+`/peck/lists/{list key}/report` adds up one list over any dates: what came in, what went out, who
+asked, what went to engineering and how long it took. Open it with **Report**, under the counts in
+[the list](#the-list)'s masthead. **‹ Back** returns to the list. What each figure counts is in
+[a list's report](lists-and-todos#the-report).
+
+**It needs signal.** Hatch adds it up, since the phone's copy does not reach far enough back. With
+no signal the page says so and keeps the period control, and it reads again when the signal
+returns. A report already on screen stays while the period is the same.
+
+### The period
+
+Choose **This week**, **Last week**, **This month**, **Last month** or **Pick dates**. Pick dates
+takes a first day and a last day, then **Show**. It refuses a last day before the first, and more
+than 366 days. Weeks start on Monday, days are your device's own, and the report opens on this week.
+
+The address keeps the days themselves, such as `?week=2026-11-30`, `?month=2026-11` or
+`?from=2026-11-03&to=2026-11-14`. Reload it, or send it to another member of the list, weeks later:
+it shows the same days. One offset from UTC covers the whole period, so a period with a clock change
+in it puts some day edges an hour out.
+
+### What it shows
+
+- **Came in**: todos made. A week or month is also compared with the one before. One still
+  running is compared with the whole of the one before.
+- **Went out**: done and dropped, said apart.
+- **Open**, or **Open now** while the period runs: todos open at its end, and how far that moved.
+- **Median to done**: from asked to done, over the todos done.
+- **Time**: the [time everybody kept](#what-focus-counts), and each person's share where more than
+  one kept some.
+- **Who asked**: todos in and out for each name. Yours reads **You**.
+- **Where it came from**: meetings, Slack, email, elsewhere, or not said.
+- **In and out, by day**: a table with a totals row.
+- **With engineering**: tickets sent, how many of those landed, how many were shelved, how many
+  todos came back and how many shipped. Shipped tickets open on the board. One you may not see is
+  counted and not named.
+- **Oldest still open**: up to five todos, with who asked and how old each was at the period's end,
+  or now. Each opens [its page](#a-todos-page). A todo closed long ago since may not be on your
+  phone any more, and its page says so.
+- **Time by todo**: the most first. Ten show, and a button shows the rest.
 
 ## Install it
 

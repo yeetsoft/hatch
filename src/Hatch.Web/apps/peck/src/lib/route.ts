@@ -3,6 +3,7 @@ export type Route =
   | { kind: 'list'; key: string }
   | { kind: 'todo'; list: string; ref: string }
   | { kind: 'sort'; key: string }
+  | { kind: 'report'; key: string }
   | { kind: 'meeting'; list: string }
   | { kind: 'meetingReview'; list: string }
   | { kind: 'focus'; list: string; ref?: string }
@@ -11,6 +12,7 @@ export type Route =
 const LIST = /^\/peck\/lists\/([^/]+)\/?$/;
 const TODO = /^\/peck\/lists\/([^/]+)\/todos\/([^/]+)\/?$/;
 const SORT = /^\/peck\/lists\/([^/]+)\/sort\/?$/;
+const REPORT = /^\/peck\/lists\/([^/]+)\/report\/?$/;
 const MEETING_REVIEW = /^\/peck\/lists\/([^/]+)\/meeting\/review\/?$/;
 const MEETING =/^\/peck\/lists\/([^/]+)\/meeting\/?$/;
 const FOCUS = /^\/peck\/lists\/([^/]+)\/focus(?:\/([^/]+))?\/?$/;
@@ -26,7 +28,7 @@ function decoded(part: string): string {
 /**
  * `pathname` to a route. `/peck/lists/{key}` (a trailing slash is fine) is
  * that list, `/peck/lists/{key}/todos/{ref}` is one of its todos, and
- * `/peck/lists/{key}/sort` is Sort, `/peck/lists/{key}/meeting` is the
+ * `/peck/lists/{key}/sort` is Sort, `/peck/lists/{key}/report` is the list's report, `/peck/lists/{key}/meeting` is the
  * list's meeting mode, `/peck/lists/{key}/meeting/review` is the review
  * that ends it, `/peck/lists/{key}/focus` is Focus on the
  * list's top todo and `/peck/lists/{key}/focus/{ref}` is Focus on that one,
@@ -46,6 +48,12 @@ export function routeOf(pathname: string): Route {
   if (sort) {
     const key = decoded(sort[1]);
     return key === '' ? { kind: 'home' } : { kind: 'sort', key };
+  }
+
+  const report = REPORT.exec(pathname);
+  if (report) {
+    const key = decoded(report[1]);
+    return key === '' ? { kind: 'home' } : { kind: 'report', key };
   }
 
   const review = MEETING_REVIEW.exec(pathname);
@@ -89,6 +97,11 @@ export function listPath(key: string): string {
 /** The address of a list's Sort, encoded. */
 export function sortPath(key: string): string {
   return `/peck/lists/${encodeURIComponent(key)}/sort`;
+}
+
+/** The address of a list's report, encoded. The days it covers are its query: see `reportPeriod.ts`. */
+export function reportPath(key: string): string {
+  return `/peck/lists/${encodeURIComponent(key)}/report`;
 }
 
 /** The address of Focus on a list's top todo, or, given `ref`, on that todo; both encoded. */

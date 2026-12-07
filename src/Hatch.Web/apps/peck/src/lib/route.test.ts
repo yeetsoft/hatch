@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, meetingPath, meetingReviewPath, routeOf, sortPath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, meetingReviewPath, reportPath, routeOf, sortPath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -160,5 +160,13 @@ describe('meetingReviewPath', () => {
   it('encodes the key and round-trips', () => {
     expect(meetingReviewPath('F E/1')).toBe('/peck/lists/F%20E%2F1/meeting/review');
     expect(routeOf(meetingReviewPath('F E/1'))).toEqual({ kind: 'meetingReview', list: 'F E/1' });
+  });
+});
+
+describe('the report', () => {
+  it('is a list’s report route, and reportPath writes it', () => {
+    expect(routeOf('/peck/lists/FERN/report')).toEqual({ kind: 'report', key: 'FERN' });
+    expect(routeOf('/peck/lists/FERN/report/')).toEqual({ kind: 'report', key: 'FERN' });
+    expect(routeOf(reportPath('F E'))).toEqual({ kind: 'report', key: 'F E' });
   });
 });

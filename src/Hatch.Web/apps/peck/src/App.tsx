@@ -10,6 +10,7 @@ import { MeetingReview } from './components/MeetingReview';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
+import { ReportScreen } from './components/ReportScreen';
 import { SortScreen } from './components/SortScreen';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
@@ -129,6 +130,9 @@ export function App() {
   }
   if (route.kind === 'sort' && marker === 'none' && !stranger) {
     return withOwed(<SortScreen listKey={route.key} />);
+  }
+  if (route.kind === 'report' && marker === 'none' && !stranger) {
+    return withOwed(<ReportScreen key={route.key} listKey={route.key} />);
   }
   if (route.kind === 'meeting' && marker === 'none' && !stranger) {
     return <MeetingScreen listKey={route.list} />;

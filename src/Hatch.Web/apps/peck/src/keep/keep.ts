@@ -10,6 +10,8 @@ import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
+import { createReadReport, type ReportResult } from './report';
+import type { ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
 import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leaving, type Marker, type Session } from './signOut';
@@ -661,6 +663,16 @@ export function createKeep(deps: KeepDeps) {
    */
   const findTickets = async (query: string): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query));
 
+  const reportFromHatch = createReadReport({ api, isOnline });
+
+  /** One list's report for a period. Needs signal, is never queued and nothing of it is kept. */
+  async function readReport(list: string, query: ReportQuery): Promise<ReportResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await reportFromHatch(list, query);
+    if (result.kind === 'signed-out') markRefused(true);
+    return result;
+  }
+
   /** Sends what waits, if it is right to, and notes where the sender ended up. */
   async function kickSend(afterSignal = false): Promise<boolean> {
     // The sender asks `allowed` itself, holding the lock, so a window that is not sending asks nothing.
@@ -952,6 +964,7 @@ export function createKeep(deps: KeepDeps) {
     putAgent,
     removeAgent,
     findTickets,
+    readReport,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
     /** The changes Hatch held back or refused, for the person to choose over. */
