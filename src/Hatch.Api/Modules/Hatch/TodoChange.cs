@@ -120,6 +120,26 @@ public sealed class TodoChange
         return false;
     }
 
+    /// <summary>
+    /// A boolean field: JSON <c>true</c> or <c>false</c>. Absent or null reads as <paramref name="value"/> null; anything else - text, a
+    /// number - is <paramref name="problem"/>, so a word that merely looks like a yes is never taken for one.
+    /// </summary>
+    public bool TryBool(string name, out bool? value, out string? problem)
+    {
+        value = null;
+        problem = null;
+        if (!Body.TryGetProperty(name, out var found) || found.ValueKind == JsonValueKind.Null) return true;
+
+        if (found.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            value = found.ValueKind == JsonValueKind.True;
+            return true;
+        }
+
+        problem = $"{name} is true or false";
+        return false;
+    }
+
     /// <summary>An object field. Absent or null reads as <paramref name="value"/> null; anything but an object is <paramref name="problem"/>.</summary>
     public bool TryObject(string name, out JsonElement? value, out string? problem)
     {

@@ -240,11 +240,18 @@ an orange tile, **To sort**, and a **Sort** button. It says nothing of how
 long the list is - only the inbox nags. With an empty inbox there is no
 banner.
 
+While the inbox holds a todo that came back because its ticket landed, the
+banner says so on a line of its own under **To sort**, as in **1 ticket
+landed**, or **2 tickets landed · 1 shelved** where some of them went to a
+deferred column. The count on the tile includes those todos. With none, there
+is no such line. See [a ticket landed](#a-ticket-landed).
+
 **Sort** opens at `/peck/lists/{list key}/sort`, its own address, so the
 phone's own Back leaves it for the list. It shows your inbox one todo at a
-time, oldest first: the title, who asked, where it came from with the
+time: the title, who asked, where it came from with the
 quote, and how old it is, with a line above saying how far along you are,
-as `2 of 5`. Under the todo are four buttons, each at least 44 pixels tall
+as `2 of 5`. A todo whose ticket landed comes first; the new asks follow,
+oldest first. Under the todo are four buttons, each at least 44 pixels tall
 and reachable by keyboard:
 
 - **Today** places it just above your line.
@@ -281,6 +288,35 @@ When the next todo shows, the focus moves to its title, and a screen reader
 hears how far along you are. Sort holds at 390 pixels wide, in light and in
 dark, the same as the list does.
 
+### A ticket landed
+
+A todo that waits on a ticket comes back to the **inbox** when the last ticket
+it waits on lands, or is moved to a deferred column and so shelved. It does not
+go to today: whether to tell whoever asked, and when, is yours to decide, so
+Peck puts it where a new ask would be and leaves the placing to you. It is in
+your inbox by the same rule as any other: it is yours, or nobody's. A todo
+given to somebody else comes back to theirs.
+
+- **First in Sort.** Todos that came back this way come before the new asks,
+  most recently landed first. The new asks keep their order, and **Skip** still
+  sends a todo to the end of the walk.
+- **The mark.** In Sort and on the todo's page the todo carries a mark in
+  words, with the word first: **Landed: HA-12, Mend the gate, Review**, giving
+  the ticket's key, its title and the column it reached. For a ticket in a
+  deferred column the word is **Shelved** instead, as in **Shelved: HA-12, Mend
+  the gate, Parked**. It is never colour alone, and a screen reader hears it
+  before the todo's title in Sort. To somebody who may not see the ticket it
+  says only **A ticket landed**, with no key, title or column.
+- **Sort's four choices are the same.** **Today** places the todo just above
+  your line.
+- **When the mark goes.** The mark is worked out each time, not kept. Once the
+  todo is placed or closed it is out of the inbox and the mark goes; in the rank
+  its row keeps the chip, with the column the ticket reached. If the ticket
+  leaves its landed or deferred column before you sort the todo, the todo is
+  back in **Waiting on Hatch**, out of the inbox, with no mark.
+- **No signal.** Where tickets have moved waits for signal, so nothing arrives
+  while the phone has none. When it next refreshes, the todo is in the inbox.
+
 ### Waiting on Hatch
 
 A todo that waits on a ticket is not yet yours to do, so it steps out of the
@@ -296,7 +332,7 @@ leaves when the ticket lands or when you press **Stop waiting**.
 - The fold is kept as you left it on this phone, shut at first, and is not
   drawn at all when nothing waits.
 - A todo that waits on several tickets stays in the fold until the last has
-  landed, and then leaves it for the rank, at the place it holds.
+  landed, and then leaves it for the inbox, where it is marked (see [a ticket landed](#a-ticket-landed)).
 - A todo that names a ticket and does not wait on it stays in the rank, with
   its chip. A todo made with [Pull in](issues#pull-in), from a board issue's
   own page, is one of these: it starts in the inbox, named from the ticket, and
@@ -626,7 +662,15 @@ text.
 **What happened** is a fold, shut at first, of the todo's trail in plain
 words - who made it, who changed what, who ticked it - newest first. Where a
 change was made at one time and reached Hatch at another, the trail gives
-both.
+both. Where a ticket sent the todo back to the inbox, the trail says so with no
+name: "Its ticket landed, so it came back to the inbox", or "Its ticket was
+shelved, so it came back to the inbox".
+
+For a todo whose ticket has landed, its card under **In Hatch** says what is
+left to do: "Tell Mary it landed." where the todo says who asked, otherwise
+"Tell whoever asked it landed." For a shelved ticket it says "This ticket was
+shelved." The line stays after the todo is placed, and goes when the todo is
+done or dropped, or when you stop waiting on the ticket.
 
 A comment bar sits fixed at the foot of the page, above the on-screen
 keyboard. Sending a comment adds it to Talk at once, and through [the queue
@@ -654,7 +698,8 @@ keyboard.
 - **Copy link**, which copies the todo's address and says **Copied** for a
   moment. A todo made on the phone and not yet sent has no key, so no address:
   the button is off, and says "Not sent yet, so it has no link".
-- **Hand off**, for an open todo in a list with somebody else in it. See
+- **Hand off**, for an open todo in a list with somebody else in it, or where you
+  have an agent in the list and it does not already have the todo. See
   [Hand off](#hand-off) below.
 - **Hatch it**, for an open todo, which files a ticket from it. See
   [Hatch it](#hatch-it) below. It is first in the menu where the todo says it
@@ -747,33 +792,38 @@ tall. It holds at 390 pixels wide, in light and in dark, and in Focus's three lo
 
 ### Hand off
 
-**Hand off** gives an open todo to somebody else on the list. It is in **More**
+**Hand off** gives an open todo to somebody else on the list, or to your own agent. It is in **More**
 on the todo's page, after **Copy link**, and in the row of ways out in
 [Focus](#focus-on-one-todo). It opens a sheet titled **Hand off**.
 
 - **Who it can go to.** Under **Hand off to** are the list's other people, each
-  with an avatar and a name, as radio buttons. Never a key, and never nobody:
-  to give a todo to nobody, use **Who does it** on the page. In a list with
-  nobody else in it, **Hand off** is not offered at all, and nor is it for a
-  todo that is done or dropped.
+  with an avatar and a name, as radio buttons. Where you have let an agent into
+  the list, **Your agent** comes first, above the people, with the agent's mark
+  beside the words; it is the only key a todo can be handed to, and only your
+  own. Never nobody: to give a todo to nobody, use **Who does it** on the page.
+  In a list with nobody else in it, **Hand off** is offered only where you have an
+  agent. It is not offered for a todo your agent already has, nor for one that is
+  done or dropped. With no agent, the sheet and the offer are as they were.
 - **The note.** A box called **Note**, which you can leave empty. A note is a
   comment on the todo, so it shows in Talk, and the person it goes to reads it in
   Sort. Spaces round it are cut off, and a note of nothing is not sent.
 - **Hand off** is off until somebody is picked.
 
 Pressing it shuts the sheet and the todo shows at once as theirs, from what the
-phone keeps. For five seconds a bar says "Handed to " and the person's name, and
-the title, with **Undo**. The hand-off waits on the phone that long, so **Undo**
+phone keeps. For five seconds a bar says "Handed to " and the person's name (or
+"Handed to your agent"), and the title, with **Undo**. The hand-off waits on the phone that long, so **Undo**
 sends nothing and the todo stays as it was. Leaving the page, or the page going
 into the background, sends it at once.
 
 From a todo's page you stay on the page. **Who does it** now names the person,
-and under it says **From** your name and the day. The note is in Talk. From
+and under it says **From** your name and the day. The note is in Talk. Handed to
+your agent, **Who does it** says "Your agent has it". From
 [Focus](#focus-on-one-todo), the next todo above the line opens, as it does after
 **Not now**; **Undo** goes back to the one you handed off.
 
 The todo lands in the other person's inbox, unplaced, for them to place. Sort
-shows it with **From {name}**, the day, and your note as a quote.
+shows it with **From {name}**, the day, and your note as a quote. Handed to your
+agent, it goes to no inbox: it stays where it stands in the list, as the agent's.
 
 It works with no signal: the hand-off waits in the queue of changes, and the
 [strip](#the-strip-under-the-masthead) counts it. Where somebody else changed who
@@ -897,8 +947,9 @@ second one is the next, so nothing else moves: the address, your note and the
 todos you passed are as they were.
 
 **Hand off** opens the [hand-off sheet](#hand-off). Once you press its button the
-todo is the other person's, so Focus moves on to the next one, the same as after
-**Not now**, and with no next it closes to the list. A bar offers **Undo** for
+todo is the other person's (or your agent's), so its clock stops and Focus moves
+on to the next one, the same as after **Not now**, and with no next it closes to
+the list. A bar offers **Undo** for
 five seconds; it brings you back to the todo you handed off.
 
 **Hatch it** opens the [Hatch it sheet](#hatch-it). Once you press its button the

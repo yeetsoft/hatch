@@ -5,7 +5,7 @@ namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
 
 /// <summary>
 /// <c>comment</c>: says something on a todo, through <see cref="IssueThreadController.AddComment"/>. It carries <c>todo</c> and
-/// <c>body</c>. A todo takes the plain note or a repeat ask, and the route says so. A change with <c>repeat</c> - an object,
+/// <c>body</c>. A todo takes the plain note or a repeat ask here, and the route says so. A change with <c>draft</c> or <c>commentKind</c> is refused: a draft is posted through the single route. A change with <c>repeat</c> - an object,
 /// <c>{ askedBy?, meeting? }</c>, and <c>{}</c> is valid - is a repeat ask: who asked and the meeting's name, written with its
 /// own event. A change without it is a plain note, as it always was.
 /// </summary>
@@ -20,6 +20,13 @@ public sealed class CommentTodoChange : ITodoChangeKind
     {
         var todo = Fields.Todo(change, run);
         if (todo.Key is null) return TodoChangeOutcome.Refuse(todo.Refusal!);
+
+        // The queue is the phone's, and a phone never posts a draft. Refused here rather than dropped: this reads only the fields below,
+        // so a draft sent along would otherwise be posted as a plain note. (A change's own "kind" is the kind of change, so a comment's
+        // kind has no name here at all; a draft named under any other is refused the same.) It holds for a key too, which reaches the
+        // queue by the same route.
+        if (change.Has("draft") || change.Has("commentKind"))
+            return TodoChangeOutcome.Refuse("a draft is posted through POST /issues/{key}/comments - a phone never posts one");
 
         if (!change.TryText("body", out var body, out var problem)) return TodoChangeOutcome.Refuse(problem!);
 
