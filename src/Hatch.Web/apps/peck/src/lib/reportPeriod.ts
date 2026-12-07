@@ -39,7 +39,8 @@ const addMonths = (first: string, count: number): string => {
   return dayAt(Date.UTC(year, month - 1 + count, 1));
 };
 
-const mondayOf = (day: string): string => addDays(day, -((new Date(utc(day)).getUTCDay() + 6) % 7));
+/** The Monday on or before a day. */
+export const mondayOf = (day: string): string => addDays(day, -((new Date(utc(day)).getUTCDay() + 6) % 7));
 
 /** The day it is on the device. */
 export function today(now: Date): string {
@@ -117,7 +118,7 @@ export function pressedChoice(period: Period, now: Date): Choice | null {
 }
 
 /** `30 Nov`, with its year where asked. */
-function dateWords(day: string, withYear: boolean): string {
+export function dateWords(day: string, withYear: boolean): string {
   const { year, month, date } = parts(day);
   const words = `${date} ${MONTHS[month - 1].slice(0, 3)}`;
   return withYear ? `${words} ${year}` : words;
@@ -159,4 +160,14 @@ export function queryOf(period: Period, offsetOf: (day: string) => number = offs
   const offsetMinutes = offsetOf(first);
   const midnight = (day: string) => new Date(utc(day) - offsetMinutes * 60_000).toISOString();
   return { from: midnight(first), to: midnight(addDays(last, 1)), offsetMinutes };
+}
+
+/** A week of the chart and its table, named by its Monday: `Week of 30 Nov`, its year said where it is not this one. */
+export function weekWords(monday: string, now: Date): string {
+  return `Week of ${dateWords(monday, parts(monday).year !== now.getFullYear())}`;
+}
+
+/** A day as it is named under its bars: `Mon 30`. */
+export function shortDayWords(day: string): string {
+  return `${WEEKDAYS[new Date(utc(day)).getUTCDay()]} ${parts(day).date}`;
 }

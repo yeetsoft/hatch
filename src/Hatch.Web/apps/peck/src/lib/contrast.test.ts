@@ -85,6 +85,31 @@ describe('contrast', () => {
     });
   }
 
+  // The chart's bars are marks, not text: WCAG asks 3:1 of a mark against what it sits on (1.4.11), here the card.
+  const MARKS: [string, string, string, number][] = [
+    ['light', '--came-in', '--card', 3.8],
+    ['light', '--went-out', '--card', 6.0],
+    ['dark', '--came-in', '--card', 5.4],
+    ['dark', '--went-out', '--card', 5.3],
+  ];
+  for (const [scheme, mark, bg, measured] of MARKS) {
+    it(`${scheme}: ${mark} on ${bg} is at least 3:1, and ${measured}:1 as measured`, () => {
+      const block = scheme === 'light' ? light : dark;
+      const ratio = contrast(painted(block, mark), painted(block, bg));
+      expect(ratio).toBeGreaterThanOrEqual(3);
+      expect(Math.round(ratio * 10) / 10).toBe(measured);
+    });
+  }
+
+  it('dark: the two colours are almost one lightness, 1.03:1, so place, the legend and the numbers tell them apart', () => {
+    const ratio = contrast(painted(dark, '--came-in'), painted(dark, '--went-out'));
+    expect(Math.round(ratio * 100) / 100).toBe(1.03);
+  });
+
+  it('keeps the accent orange off the chart: it is 3.07:1 on the light card', () => {
+    expect(Math.round(contrast(painted(light, '--accent'), painted(light, '--card')) * 100) / 100).toBe(3.07);
+  });
+
   for (const [look, block] of [
     ['night', night],
     ['day', day],

@@ -2,11 +2,14 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import type { ListReport } from '../keep/report';
 import { ageWords } from '../lib/ageWords';
 import { isPlainClick } from '../lib/plainClick';
-import { dayWords, type Period } from '../lib/reportPeriod';
+import { inAndOutRows, type Bucket, type Unit } from '../lib/reportChart';
+import type { Period } from '../lib/reportPeriod';
+import { readView, writeView, type ReportView } from '../lib/reportView';
 import { agedAt, askerRows, askerWords, engineeringFigures, nothingIn, sourceRows, tilesOf, type BarRow } from '../lib/reportWords';
 import { todoPath } from '../lib/route';
 import { timeWords } from '../lib/timeWords';
 import { go } from '../lib/useRoute';
+import { ReportChart } from './ReportChart';
 import { OUTSIDE_SCOPE, ticketHref } from './TicketChips';
 
 /** How many todos "Time by todo" shows before it is asked for the rest. */
@@ -38,24 +41,37 @@ function Bars({ rows }: { rows: BarRow[] }) {
   );
 }
 
-function Days({ report, now }: { report: ListReport; now: Date }) {
+/** The card's switch: the chart or the table, the same numbers either way. A group of two buttons, the pressed one filled and underlined. */
+function ViewSwitch({ view, onChoose }: { view: ReportView; onChoose: (view: ReportView) => void }) {
+  return (
+    <div className="peck-report-choices peck-report-view" role="group" aria-label="View">
+      {(['chart', 'table'] as const).map((choice) => (
+        <button key={choice} type="button" className="peck-report-choice" aria-pressed={view === choice} onClick={() => onChoose(choice)}>
+          {choice === 'chart' ? 'Chart' : 'Table'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Days({ report, rows, unit }: { report: ListReport; rows: Bucket[]; unit: Unit }) {
   return (
     <table className="peck-report-table">
       <thead>
         <tr>
-          <th scope="col">Day</th>
+          <th scope="col">{unit === 'day' ? 'Day' : 'Week'}</th>
           <th scope="col">Came in</th>
           <th scope="col">Done</th>
           <th scope="col">Dropped</th>
         </tr>
       </thead>
       <tbody>
-        {report.days.map((day) => (
-          <tr key={day.day}>
-            <th scope="row">{dayWords(day.day, now)}</th>
-            <td>{day.cameIn}</td>
-            <td>{day.done}</td>
-            <td>{day.dropped}</td>
+        {rows.map((row) => (
+          <tr key={row.first}>
+            <th scope="row">{row.words}</th>
+            <td>{row.cameIn}</td>
+            <td>{row.done}</td>
+            <td>{row.dropped}</td>
           </tr>
         ))}
       </tbody>
@@ -170,6 +186,8 @@ export interface ReportBodyProps {
 /** Everything a report says, from what it is given alone: the tiles, then the cards. */
 export function ReportBody({ report, before, period, listKey, ownerName, now }: ReportBodyProps) {
   const askers = askerRows(report, ownerName);
+  const { unit, rows } = inAndOutRows(report.days, period, now);
+  const [view, setView] = useState<ReportView>(readView);
   return (
     <>
       {nothingIn(report) && <p className="peck-report-empty">Nothing happened in this period.</p>}
@@ -183,8 +201,15 @@ export function ReportBody({ report, before, period, listKey, ownerName, now }: 
         ))}
       </ul>
       <div className="peck-report-grid">
-        <Card title="In and out, by day" className="peck-report-days">
-          <Days report={report} now={now} />
+        <Card title={`In and out, by ${unit}`} className="peck-report-days">
+          <ViewSwitch
+            view={view}
+            onChoose={(next) => {
+              setView(next);
+              writeView(next);
+            }}
+          />
+          {view === 'chart' ? <ReportChart days={report.days} period={period} now={now} /> : <Days report={report} rows={rows} unit={unit} />}
         </Card>
         <div className="peck-report-side">
           <Card title="Who asked" className="peck-report-askers">

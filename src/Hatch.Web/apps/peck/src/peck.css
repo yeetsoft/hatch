@@ -25,6 +25,9 @@
   --accent-wash: #ffe4d6;
   --accent-text: #b23a0c;
   --masthead: #ff5a1f;
+  /* The chart of in and out (HA-3092): fixed, so a bar means the same thing every day. Contrast.test.ts holds each to 3:1 on the card. */
+  --came-in: #e2531a;
+  --went-out: #2b5fb8;
   /* What a screen's main button is painted: the accent and its ink, except in orange, where it is ink and light. */
   --primary: var(--accent);
   --on-primary: var(--on-accent);
@@ -48,6 +51,8 @@
     --masthead: #1e1b17;
     /* Light's masthead has no rule, so only dark has one to name. */
     --masthead-rule: #ff6a33;
+    --came-in: #f26430;
+    --went-out: #5b8fe0;
     --primary: var(--accent);
     --on-primary: var(--on-accent);
   }
@@ -76,6 +81,9 @@
   --accent-wash: #ffe4d6;
   --accent-text: #b23a0c;
   --masthead: #ff5a1f;
+  /* The chart of in and out (HA-3092): fixed, so a bar means the same thing every day. Contrast.test.ts holds each to 3:1 on the card. */
+  --came-in: #e2531a;
+  --went-out: #2b5fb8;
   --primary: var(--accent);
   --on-primary: var(--on-accent);
 
@@ -119,6 +127,8 @@
   --accent-text: #ff7a45;
   --masthead: #1e1b17;
   --masthead-rule: #ff6a33;
+  --came-in: #f26430;
+  --went-out: #5b8fe0;
   --primary: var(--accent);
   --on-primary: var(--on-accent);
 
@@ -3951,6 +3961,132 @@ a.peck-ticket-card-key {
   border-top: 2px solid var(--ink);
   border-bottom: 0;
   font-weight: 800;
+}
+
+/* The switch between the chart and the table, above whichever is shown. */
+.peck-report-view {
+  margin-bottom: 0.75rem;
+}
+
+/* The chart of in and out: a fixed axis beside a plot that scrolls inside its own card, never the page. */
+.peck-chart {
+  min-width: 0;
+}
+
+.peck-chart-frame {
+  display: flex;
+  min-width: 0;
+}
+
+.peck-chart-axis {
+  flex: none;
+}
+
+.peck-chart-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.peck-chart-plot {
+  display: block;
+  overflow: visible;
+}
+
+.peck-chart-tick,
+.peck-chart-label {
+  fill: var(--muted);
+  font-family: var(--heading);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.peck-chart-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.peck-chart-baseline {
+  stroke: var(--strong-rule);
+  stroke-width: 2;
+}
+
+.peck-chart-bar--came-in {
+  fill: var(--came-in);
+}
+
+.peck-chart-bar--went-out {
+  fill: var(--went-out);
+}
+
+/* The figure above a bar is ink, never the bar's colour: the number says what the colour cannot. */
+.peck-chart-number {
+  fill: var(--ink);
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.peck-chart-pair {
+  cursor: default;
+  outline: none;
+}
+
+.peck-chart-slot {
+  fill: transparent;
+  stroke: none;
+}
+
+.peck-chart-pair[data-active] .peck-chart-slot {
+  fill: var(--rule);
+  opacity: 0.5;
+}
+
+.peck-chart-pair:focus-visible .peck-chart-slot {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+.peck-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.peck-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.peck-chart-key {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0.125rem;
+}
+
+.peck-chart-key--came-in {
+  background: var(--came-in);
+}
+
+.peck-chart-key--went-out {
+  background: var(--went-out);
+}
+
+.peck-chart-sentence {
+  margin-top: 0.5rem;
 }
 
 .peck-report-bars,
