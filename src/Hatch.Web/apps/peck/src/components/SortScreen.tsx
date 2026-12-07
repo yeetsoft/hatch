@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { keep, type ChangeInput, type ShownTodo } from '../keep';
+import type { ListMember } from '../keep/types';
 import { UNDO_MS } from '../keep/pickTimer';
 import { ageWords } from '../lib/ageWords';
 import { givenWords } from '../lib/givenWords';
@@ -44,6 +45,8 @@ export function OneTodo({
   now,
   position,
   total,
+  members,
+  ownerName,
   canGive,
   onToday,
   onLater,
@@ -55,6 +58,9 @@ export function OneTodo({
   now: Date;
   position: number;
   total: number;
+  /** The list's people, and the person's own name, for whose agent wrote a draft. */
+  members?: readonly ListMember[];
+  ownerName?: string;
   canGive: boolean;
   onToday: () => void;
   onLater: () => void;
@@ -70,7 +76,7 @@ export function OneTodo({
 
   const asker = todo.askedBy?.name;
   const source = todo.source;
-  const given = givenWords(todo);
+  const given = givenWords(todo, { members, ownerName });
   const landed = landedOf(todo);
 
   return (
@@ -91,7 +97,13 @@ export function OneTodo({
           <span className="peck-row-age peck-count">{ageWords(todo.createdAt, now)}</span>
         </div>
         {given && <p className="peck-sort-given">{given.line}</p>}
-        {given?.note && <blockquote className="peck-sort-note">{`“${given.note}”`}</blockquote>}
+        {/* A draft is not something anybody said, so it has no quote marks, and only its first lines show. */}
+        {given?.note && (
+          <blockquote className={given.draft ? 'peck-sort-note peck-sort-note--draft' : 'peck-sort-note'}>
+            {/* A blank line would take one of the draft's three. */}
+            {given.draft ? given.note.replace(/\n\s*\n/g, '\n') : `“${given.note}”`}
+          </blockquote>
+        )}
         {source && (
           <p className="peck-sort-source">
             <SourceMark kind={source.kind} className="peck-row-source" />
@@ -240,6 +252,8 @@ export function SortScreen({ listKey }: { listKey: string }) {
               now={now}
               position={processed + 1}
               total={total}
+              members={full.members}
+              ownerName={ownerName}
               canGive={otherMembers.length > 0}
               onToday={() => void choose(current, 'today')}
               onLater={() => void choose(current, 'later')}

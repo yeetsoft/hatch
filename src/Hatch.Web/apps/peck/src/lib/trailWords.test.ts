@@ -111,3 +111,9 @@ describe('trailWords', () => {
     expect(trailWords(event({ arrivedAt: '2026-12-05T09:00:30Z' }), ZONE)).toBe('Mary added it · 09:00');
   });
 });
+
+describe('trailWords, a draft', () => {
+  it('says who wrote it', () => {
+    expect(trailWords(event({ actor: 'mary-agent', kind: 'drafted' }), ZONE)).toBe('mary-agent wrote a draft · 09:00');
+  });
+});
