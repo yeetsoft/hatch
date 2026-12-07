@@ -213,6 +213,23 @@ describe('an assign', () => {
     expect(shown.open[1].assignee).toBeNull();
   });
 
+  it('takes a todo back from an agent where it stood: still in the inbox if it was, still placed if it was', () => {
+    const held = { kind: 'key', id: 'k1', name: 'mary-agent' };
+    const base = aList();
+    const withAgent: ListFull = { ...base, open: base.open.map((one) => (one.key === 'AAA-4' || one.key === 'AAA-1' ? { ...one, assignee: held } : one)) };
+    const shown = lay(withAgent, queue({ kind: 'assign', todo: 'AAA-4', assignee: { kind: 'person', id: 'p1' } }, { kind: 'assign', todo: 'AAA-1', assignee: { kind: 'person', id: 'p1' } }), [], {
+      kind: 'person',
+      name: 'Mary',
+    });
+
+    expect(shown.open.map((one) => [one.key, one.inInbox, one.assignee?.name])).toEqual([
+      ['AAA-4', true, 'Mary'],
+      ['AAA-1', false, 'Mary'],
+      ['AAA-2', false, undefined],
+      ['AAA-3', false, undefined],
+    ]);
+  });
+
   it('does nothing to a todo that is not there', () => {
     expect(laid({ kind: 'assign', todo: 'AAA-100', assignee: null })).toEqual(aList());
   });

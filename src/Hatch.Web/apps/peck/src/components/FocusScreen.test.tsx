@@ -10,7 +10,7 @@ vi.mock('../lib/renderMarkdown', () => ({
   renderMarkdown: (source: string) => source.replace(/<script[^>]*>.*?<\/script>/gi, ''),
 }));
 
-const { FocusBody, Ways } = await import('./FocusScreen');
+const { FocusBody, Ways, handOffFrom } = await import('./FocusScreen');
 
 const now = new Date('2026-12-05T12:00:00Z');
 
@@ -280,5 +280,43 @@ describe('<FocusBody> the foot', () => {
     const markup = body({ state: 'dropped', closedAt: '2026-12-05T10:00:00Z', closedHere: true }, { next: null });
 
     expect(markup).toMatch(/class="peck-focus-done">Back to the list<\/button>/);
+  });
+});
+
+describe('handOffFrom', () => {
+  const run = (next: ShownTodo | undefined) => {
+    const order: string[] = [];
+    const hold = vi.fn(() => void order.push('hold'));
+    const endStretch = vi.fn(() => void order.push('endStretch'));
+    const moveOn = vi.fn(() => void order.push('moveOn'));
+    handOffFrom({ hold, endStretch, moveOn, next, done: 2 });
+    return { order, hold, endStretch, moveOn };
+  };
+
+  it('holds the hand-off, ends the stretch, then moves on to the next todo', () => {
+    const next = todo({ key: 'TODO-4' });
+    const { order, hold, endStretch, moveOn } = run(next);
+
+    expect(hold).toHaveBeenCalledTimes(1);
+    expect(endStretch).toHaveBeenCalledTimes(1);
+    expect(moveOn).toHaveBeenCalledExactlyOnceWith(next, 2);
+    expect(order).toEqual(['hold', 'endStretch', 'moveOn']);
+  });
+
+  it('ends the stretch with no next todo, before focus leaves the handed-off one', () => {
+    const { order, endStretch, moveOn } = run(undefined);
+
+    expect(endStretch).toHaveBeenCalledTimes(1);
+    expect(moveOn).toHaveBeenCalledExactlyOnceWith(undefined, 2);
+    expect(order).toEqual(['hold', 'endStretch', 'moveOn']);
+  });
+
+  it('ends the stretch even when holding the hand-off does nothing', () => {
+    const endStretch = vi.fn();
+    const moveOn = vi.fn();
+    handOffFrom({ hold: () => {}, endStretch, moveOn, next: undefined, done: 0 });
+
+    expect(endStretch).toHaveBeenCalledTimes(1);
+    expect(moveOn).toHaveBeenCalledTimes(1);
   });
 });

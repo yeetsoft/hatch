@@ -1982,6 +1982,14 @@ public record HeardNameDto(string Name, Guid? PersonId, DateTimeOffset? LastHear
 public record SourceDto(string Kind, string? Quote, string? Link, string? Name = null);
 
 /// <summary>
+/// One open todo the caller has, as <c>GET /api/todos/mine</c> answers it: what a session needs to start. <paramref name="ListKey"/>
+/// and <paramref name="ListName"/> name the list it is in; <paramref name="AskedBy"/>, <paramref name="Source"/> and
+/// <paramref name="Given"/> are the card's own, and <paramref name="DueAt"/> is the todo's due date as the card writes it.
+/// </summary>
+public record MineTodoDto(
+    string Key, string Title, string ListKey, string ListName, AskedByDto? AskedBy, SourceDto? Source, string? DueAt, GivenDto? Given);
+
+/// <summary>
 /// Setting a todo's state: <c>open</c>, <c>done</c> or <c>dropped</c>. The server picks the column.
 /// <paramref name="AfterKey"/> and <paramref name="BeforeKey"/> name the neighbours a reopened todo is put
 /// back between - what an undo sends; a closed todo always goes to the bottom of its column.

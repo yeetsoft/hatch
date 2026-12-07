@@ -90,6 +90,27 @@ describe('<WhoDoesItField>', () => {
     );
 
     expect(markup).toContain('aria-label="Who does it: You. Change"');
+    expect(markup).not.toContain('Take it back');
+  });
+
+  const members = [
+    { personId: 'p1', name: 'Mary Peck', role: 'owner', agent: 'mary-agent' },
+    { personId: 'p2', name: 'Sam', role: 'member' },
+  ];
+  const agent = { kind: 'key', id: 'k1', name: 'mary-agent' };
+
+  it('says Your agent, and offers Take it back, while the reader’s own agent has the todo', () => {
+    const markup = renderToStaticMarkup(<WhoDoesItField assignee={agent} members={members} ownerName="Mary Peck" onSave={noop} />);
+
+    expect(markup).toContain('aria-label="Who does it: Your agent. Change"');
+    expect(markup).toContain('>Take it back</button>');
+  });
+
+  it('names another member’s agent and offers no Take it back to the reader', () => {
+    const markup = renderToStaticMarkup(<WhoDoesItField assignee={agent} members={members} ownerName="Sam" onSave={noop} />);
+
+    expect(markup).toContain('aria-label="Who does it: Mary Peck’s agent. Change"');
+    expect(markup).not.toContain('Take it back');
   });
 
   it("says Your agent has it where the owner's own agent has the todo", () => {

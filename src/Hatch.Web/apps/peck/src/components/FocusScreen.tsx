@@ -160,6 +160,30 @@ function NoteBar({ note, onChange, onLog }: { note: string; onChange: (text: str
 }
 
 /**
+ * What confirming the hand-off sheet does, in order: hold the hand-off, end the
+ * stretch on the todo (it is no longer the person's, so the clock stops here as
+ * it does for every other way out), then move focus on. Apart from the screen so
+ * the order can be tested without a DOM.
+ */
+export function handOffFrom({
+  hold,
+  endStretch,
+  moveOn,
+  next,
+  done,
+}: {
+  hold: () => void;
+  endStretch: () => void;
+  moveOn: (to: ShownTodo | undefined, done: number) => void;
+  next: ShownTodo | undefined;
+  done: number;
+}) {
+  hold();
+  endStretch();
+  moveOn(next, done);
+}
+
+/**
  * The row of ways out: each action of the one list, as a button, with the
  * reason beside any that is off. Draws nothing for an empty list, so an empty
  * row takes no room.
@@ -401,7 +425,7 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
     />
   );
 
-  const shape = useMemo(() => (full ? shapeList(full, now) : null), [full, now]);
+  const shape = useMemo(() => (full ? shapeList(full, now, owner?.name) : null), [full, now, owner?.name]);
 
   let todo: ShownTodo | undefined;
   if (state.kind === 'found') {
@@ -618,12 +642,16 @@ export function FocusScreen({ list, todoRef }: { list: string; todoRef?: string 
       {handOff.sheet && (
         <HandOffSheet
           {...handOff.sheet}
-          onHandOff={(to, note) => {
-            handOff.sheet?.onHandOff(to, note);
-            // The todo is no longer the person's, so it goes the way Not now goes: its stretch ends, and Focus moves on.
-            endStretch();
-            moveOn(next, doneInFocus);
-          }}
+          // The todo is no longer the person's, so it goes the way Not now goes, stretch ended and all.
+          onHandOff={(to, note) =>
+            handOffFrom({
+              hold: () => handOff.sheet?.onHandOff(to, note),
+              endStretch,
+              moveOn,
+              next,
+              done: doneInFocus,
+            })
+          }
         />
       )}
       {hatchIt.sheet && (

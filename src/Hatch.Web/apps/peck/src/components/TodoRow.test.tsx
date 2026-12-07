@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ShownTodo } from '../keep';
 import { avatarColorFor } from '../lib/avatarColor';
-import { DoneRow, TodoRow, WaitingRow } from './TodoRow';
+import { AgentRow, DoneRow, TodoRow, WaitingRow } from './TodoRow';
 import { formatTime } from '../lib/formatTime';
 
 const now = new Date('2026-12-05T12:00:00Z');
@@ -231,5 +231,54 @@ describe('<WaitingRow>', () => {
     const markup = renderToStaticMarkup(<WaitingRow todo={{ ...waiting, filing: { project: 'HA', type: 'story' } }} listKey="FERN" />);
 
     expect(markup.indexOf('HA-12')).toBeLessThan(markup.indexOf('Ticket files when you land'));
+  });
+});
+
+describe('<AgentRow>', () => {
+  const held = todo({
+    title: 'Draft the notice',
+    askedBy: { name: 'Theo', personId: null },
+    assignee: { kind: 'key', id: 'k1', name: 'mary-agent' },
+    given: { by: { kind: 'person', id: 'p1', name: 'Mary Peck' }, at: '2026-12-02T12:00:00Z', commentId: null },
+  });
+
+  it('shows the title, who asked and how long the agent has had it, in a link to the todo', () => {
+    const markup = renderToStaticMarkup(<AgentRow todo={held} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('href="/peck/lists/FERN/todos/AAA-1"');
+    expect(markup).toContain('Draft the notice');
+    expect(markup).toContain('Theo');
+    expect(markup).toContain('<span class="peck-row-age peck-count">3d</span>');
+  });
+
+  it('has Take it back outside the link, named for a screen reader, and no egg', () => {
+    const markup = renderToStaticMarkup(<AgentRow todo={held} now={now} listKey="FERN" />);
+
+    expect(markup).toContain('<button type="button" class="peck-row-take-back" aria-label="Take back Draft the notice from your agent">Take it back</button>');
+    expect(markup.indexOf('</a>')).toBeLessThan(markup.indexOf('peck-row-take-back'));
+    expect(markup).not.toContain('peck-tick');
+  });
+});
+
+describe('<TodoRow> held by an agent', () => {
+  const members = [
+    { personId: 'p1', name: 'Mary Peck', role: 'owner', agent: 'mary-agent' },
+    { personId: 'p2', name: 'Sam', role: 'member' },
+  ];
+  const held = todo({ assignee: { kind: 'key', id: 'k1', name: 'mary-agent' } });
+
+  it('says whose agent has it to another member, instead of the key’s name', () => {
+    const markup = renderToStaticMarkup(<TodoRow todo={held} now={now} ownerName="Sam" members={members} listKey="FERN" />);
+
+    expect(markup).toContain('<p class="peck-row-has-it">Mary Peck’s agent has it</p>');
+    expect(markup).not.toContain('mary-agent has it');
+  });
+
+  it('keeps the plain line for a person who has it, and where the key is nobody’s agent', () => {
+    const person = todo({ assignee: { kind: 'person', id: 'p2', name: 'Sam' } });
+    expect(renderToStaticMarkup(<TodoRow todo={person} now={now} ownerName="Mary Peck" members={members} listKey="FERN" />)).toContain('Sam has it');
+
+    const stray = todo({ assignee: { kind: 'key', id: 'k9', name: 'stray' } });
+    expect(renderToStaticMarkup(<TodoRow todo={stray} now={now} ownerName="Sam" members={members} listKey="FERN" />)).toContain('stray has it');
   });
 });

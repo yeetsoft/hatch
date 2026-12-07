@@ -30,10 +30,21 @@ describe('whoDoesIt', () => {
     expect(whoDoesIt(null, 'Mary')).toBe('Nobody yet');
   });
 
-  it("reads Your agent has it for the owner's own agent, and any other key by its name", () => {
-    expect(whoDoesIt({ kind: 'key', id: 'k1', name: 'Barn Helper' }, 'Mary', 'k1')).toBe('Your agent has it');
-    expect(whoDoesIt({ kind: 'key', id: 'k2', name: 'Shed Helper' }, 'Mary', 'k1')).toBe('Shed Helper');
+  it('says Your agent or the name’s agent where a member’s agent has it', () => {
+    const withAgent = [{ personId: 'p1', name: 'Mary', role: 'owner', agent: 'mary-agent' }];
+    const assignee = { kind: 'key', id: 'k1', name: 'mary-agent' };
+
+    expect(whoDoesIt(assignee, 'Mary', withAgent)).toBe('Your agent');
+    expect(whoDoesIt(assignee, 'Theo', withAgent)).toBe('Mary’s agent');
+    expect(whoDoesIt(assignee, 'Mary')).toBe('mary-agent');
+  });
+
+  it("reads Your agent has it for the owner's own agent where the row carries its id", () => {
+    const members = [{ personId: 'p1', name: 'Mary', role: 'owner', agent: 'Barn Helper', agentId: 'k1' }];
+
+    expect(whoDoesIt({ kind: 'key', id: 'k1', name: 'Barn Helper' }, 'Mary', members)).toBe('Your agent has it');
+    expect(whoDoesIt({ kind: 'key', id: 'k2', name: 'Shed Helper' }, 'Mary', members)).toBe('Shed Helper');
     expect(whoDoesIt({ kind: 'key', id: 'k1', name: 'Barn Helper' }, 'Mary')).toBe('Barn Helper');
-    expect(whoDoesIt({ kind: 'person', id: 'k1', name: 'Theo' }, 'Mary', 'k1')).toBe('Theo');
+    expect(whoDoesIt({ kind: 'person', id: 'k1', name: 'Theo' }, 'Mary', members)).toBe('Theo');
   });
 });
