@@ -156,11 +156,15 @@ export function apply(shown: ShownList['full'], change: QueuedChange, owner: Own
         replace(shown, { ...todo, comments });
         return;
       }
-      const member = shown.members.find((one) => one.personId === change.to.id);
+      // Given to an agent, the todo stays where it stands: only a hand-off to a person puts it in their inbox.
+      const toAgent = change.to.kind === 'key';
+      const member = toAgent
+        ? shown.members.find((one) => one.agentId === change.to.id)
+        : shown.members.find((one) => one.personId === change.to.id);
       replace(shown, {
         ...todo,
-        assignee: { kind: change.to.kind, id: change.to.id, name: member?.name ?? '' },
-        inInbox: true,
+        assignee: { kind: change.to.kind, id: change.to.id, name: (toAgent ? member?.agent : member?.name) ?? '' },
+        inInbox: toAgent ? todo.inInbox : true,
         comments,
         given: givenBy(shown, owner, change.madeAt, note === '' ? null : -change.seq),
       });

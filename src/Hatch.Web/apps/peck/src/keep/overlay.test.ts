@@ -521,6 +521,37 @@ describe('a hand-off', () => {
     expect(laidWithTheo([toTheo()], null).open.find((one) => one.key === 'AAA-1')).toMatchObject({ assignee: { id: 'p2' }, given: null });
   });
 
+  describe('to the owner’s own agent', () => {
+    const withAgent = () => ({
+      ...aList(),
+      members: [{ personId: 'p1', name: 'Mary', role: 'owner', agent: 'Barn Helper', agentId: 'k1' }, { personId: 'p2', name: 'Theo', role: 'member' }],
+    });
+    const toAgent = (more: Partial<Extract<WireChange, { kind: 'handoff' }>> = {}): WireChange => toTheo({ to: { kind: 'key', id: 'k1' }, ...more });
+    const one = (shown: ShownList['full'], key: string) => shown.open.find((todo) => todo.key === key)!;
+
+    it('gives the todo to the key under the agent’s name, and says who gave it', () => {
+      const shown = lay(withAgent(), queue(toAgent({ note: 'For the barn' })), [], MARY);
+
+      expect(one(shown, 'AAA-1')).toMatchObject({
+        assignee: { kind: 'key', id: 'k1', name: 'Barn Helper' },
+        given: { by: { kind: 'person', id: 'p1', name: 'Mary' }, commentId: -1 },
+      });
+      expect(one(shown, 'AAA-1').comments.at(-1)).toMatchObject({ body: 'For the barn' });
+    });
+
+    it('leaves the todo out of the inbox, and in place, as it stood', () => {
+      const shown = lay(withAgent(), queue(toAgent(), toAgent({ todo: 'AAA-4' })), [], MARY);
+
+      expect(order(shown)).toEqual(['Inbox', 'One', 'Two', 'Three']);
+      expect(one(shown, 'AAA-1').inInbox).toBe(false);
+      expect(one(shown, 'AAA-4').inInbox).toBe(true);
+    });
+
+    it('still gives a person’s id to a person: Theo is not the agent', () => {
+      expect(one(lay(withAgent(), queue(toTheo()), [], MARY), 'AAA-1')).toMatchObject({ assignee: { kind: 'person', id: 'p2', name: 'Theo' }, inInbox: true });
+    });
+  });
+
   describe('that Hatch held back', () => {
     const row = (why: Aside['why']): Aside => ({
       id: 'id-1',

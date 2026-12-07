@@ -37,8 +37,13 @@ function wordsFor(event: TodoEvent, zone?: string): string {
       return column ? `${actor} moved it to ${column}` : `${actor} changed its state`;
     }
 
-    case 'inbox_changed':
+    case 'inbox_changed': {
+      // HA-3064 says why a ticket sent the todo back; a person's own press says nothing.
+      const reason = str(payload.reason);
+      if (reason === 'landed') return 'Its ticket landed, so it came back to the inbox';
+      if (reason === 'shelved') return 'Its ticket was shelved, so it came back to the inbox';
       return payload.to ? `${actor} placed it` : `${actor} sent it back to the inbox`;
+    }
 
     case 'due_changed': {
       const to = str(payload.to);

@@ -21,6 +21,7 @@ import { useNeedsYou } from '../lib/useNeedsYou';
 import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
+import { landedCardWords, landedOf } from '../lib/landed';
 import { ticketsOf } from '../lib/ticketLinks';
 import { waitChange, waitingOn } from '../lib/ticketSearch';
 import { timeOf } from '../lib/timeShares';
@@ -32,6 +33,7 @@ import { HandOffSheet } from './HandOffSheet';
 import { HatchItSheet } from './HatchItSheet';
 import { DueField } from './DueField';
 import { EditableTitle } from './EditableTitle';
+import { LandedMark } from './LandedMark';
 import { NeedsTicketField } from './NeedsTicketField';
 import { NeedsYou } from './NeedsYou';
 import { SourceEditor } from './SourceEditor';
@@ -270,6 +272,7 @@ export function TodoBody({
   const row = { needsYou, names };
   const given = givenWords(todo);
   const dropped = todo.state === 'dropped';
+  const landed = landedOf(todo);
   // The same action the menu draws, so the two share one reason for being off. An open todo only: a closed one has none.
   const hatchAnother = actions.find((action) => action.id === 'hatch-it');
 
@@ -301,6 +304,7 @@ export function TodoBody({
           <FocusLink list={list} todo={todo} />
         </div>
         <div className="peck-todo-title">
+          {landed && <LandedMark landed={landed} />}
           <EditableTitle title={todo.title} onSave={(to) => onEdit({ title: { to } })} />
           <NeedsYou field="title" needsYou={needsYou} names={names} />
         </div>
@@ -343,6 +347,7 @@ export function TodoBody({
                   asOf={asOf}
                   noSignal={noSignal}
                   todoOpen={todo.state === 'open'}
+                  tell={landedCardWords(todo, ticket)}
                   onWait={() => onWait?.(ticket)}
                   onStopWaiting={() => onStopWaiting?.(ticket.key)}
                 />
