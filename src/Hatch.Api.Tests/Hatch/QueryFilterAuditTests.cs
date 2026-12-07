@@ -293,6 +293,17 @@ public class QueryFilterAuditTests
             "Whether a column still holds an issue of a list, which the filter hides from a caller whose scope does not name the list: a delete would then reach the foreign key and answer a 500. List: it counts a list's issues and names none, so what leaves is a number in the refusal."),
         ["StatusesController.PatchStatus"] = (1, ListRule.Reads,
             "The issues of a list standing in a column that is ticked or unticked as done, so a list's issue closes and reopens with its column whichever caller makes the change. List: it reads the list's issues to set their closing time and returns none; they are never announced or filed for."),
+        ["TodoReturns.ReturnAsync"] = (3, ListRule.Reads,
+            "The open todos of a list that wait on a ticket that has just landed, the tickets each of them waits on, and the todos themselves, "
+            + "past the filters. Whoever moves the ticket need not be in the list the todo is in, and a todo that never heard its ticket landed "
+            + "is the failure this is for. Each read is of ids and columns until the todos are loaded to be sent back, and nothing is handed back "
+            + "to the caller: the route answers what it answered before."
+            + " List: it reads a list's todos on purpose, and only to set the todo's own inbox time and write its own inbox event, which names no title and no ticket; nothing of the list leaves."),
+        ["TodayLines.StepUpAsync"] = (2, ListRule.Reads,
+            "The today lines that sit under a todo that is leaving the rank, and the todo above it, past the filters when the caller asks for it: "
+            + "a todo sent back by a ticket landing is moved by someone who may not be in its list, and a line left under a todo that has left "
+            + "the rank would point at nothing. Only ids are read, and nothing leaves."
+            + " List: it reads a list's lines and todos on purpose, only to move each line to the todo above or take it away; nothing of the list leaves."),
         ["TimeTodoChange.ApplyAsync"] = (2, ListRule.Reads,
             "The caller's own kept stretches of time, on any todo, so a minute is kept once. A stretch kept on a todo of a list the "
             + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "

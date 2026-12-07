@@ -48,6 +48,49 @@ public class IssueRemandControllerTests
         Assert.DoesNotContain(EfHatchIssueEvent.Remanded, await h.EventKindsAsync(h.Done.Id));
     }
 
+    // ---- The todos that waited (HA-3064) ----
+
+    [Fact]
+    public async Task ARemand_SendsBackTheTodoThatWaitedOnTwoOfTheIssuesItShelved_OnceAndAsShelved()
+    {
+        var h = await NewAsync();
+        var both = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Open.Id, [h.Root.Id, h.Task.Id]);
+        var elsewhere = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Open.Id, [h.Stranger.Id]);
+        var oneLanded = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Open.Id, [h.Root.Id, h.Done.Id, h.Stranger.Id]);
+
+        Created(await h.Controller.Remand(h.Root.Key, new DreamRemandRequest(h.Shelf.Id, [h.Story.Key, h.Task.Key]), default));
+
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, both, Now, TodoInbox.Shelved, "a person");
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, elsewhere);
+        // It still waits on a ticket that has not landed.
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, oneLanded);
+    }
+
+    [Fact]
+    public async Task ARemandIntoAColumnThatIsAlsoDone_SendsTheTodoBackAsLanded()
+    {
+        var h = await NewAsync();
+        h.Shelf.IsTerminal = true;
+        await h.Db.SaveChangesAsync();
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Open.Id, [h.Story.Id]);
+
+        Created(await h.Controller.Remand(h.Root.Key, new DreamRemandRequest(h.Shelf.Id, [h.Story.Key]), default));
+
+        // A column that is both reads as dropped everywhere (TodoStates), so the todo is told the ticket was shelved.
+        await TodoReturnsFixture.AssertReturnedAsync(h.Db, todo, Now, TodoInbox.Shelved);
+    }
+
+    [Fact]
+    public async Task ARefusedRemand_SendsNothingBack()
+    {
+        var h = await NewAsync();
+        var todo = await TodoReturnsFixture.TodoWaitingAsync(h.Db, h.Open.Id, [h.Root.Id]);
+
+        Assert.IsNotType<CreatedResult>((await h.Controller.Remand(h.Root.Key, new DreamRemandRequest(h.Shelf.Id, ["ZZZ-1"]), default)).Result);
+
+        await TodoReturnsFixture.AssertStayedAsync(h.Db, todo);
+    }
+
     // ---- The changelog message ----
 
     [Fact]

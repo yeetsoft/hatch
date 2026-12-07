@@ -1017,6 +1017,7 @@ public class WorkController(
         if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
         issue.UpdatedAt = now;
+        await TodoReturns.StageAsync(db, [(issue.Id, from, target)], actor, now, ct);
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);
         await db.SaveChangesAsync(ct);
         if (closedNow) await ChangelogTasks.FileForAsync(db, actors, ranks, time, [issue], ct);
@@ -1139,6 +1140,7 @@ public class WorkController(
                 issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
                 if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                     issue.Events.Add(cleared);
+                await TodoReturns.StageAsync(db, [(issue.Id, from, target)], actor, now, ct);
             }
         }
         else if (priorFails == 0)
@@ -1307,6 +1309,10 @@ public class WorkController(
             issue.Events.Add(cleared);
         issue.UpdatedAt = now;
 
+        // The story and every task it carries in with it land in this one save, so the todos waiting on any of them
+        // come back together, once.
+        var landedHere = new List<(long IssueId, EfHatchStatus? From, EfHatchStatus To)> { (issue.Id, from, to) };
+
         // A story or bug that shares one pull request takes its waiting tasks with it:
         // their work was pushed to the branch this pull request just merged, and
         // none of them has a pull request of its own to say so. Not done by a
@@ -1349,9 +1355,12 @@ public class WorkController(
                     if (NoCode.ClearOnMove(task, to, statuses, actor, now) is { } taskCleared)
                         task.Events.Add(taskCleared);
                     task.UpdatedAt = now;
+                    landedHere.Add((task.Id, taskFrom, to));
                 }
             }
         }
+
+        await TodoReturns.StageAsync(db, landedHere, actor, now, ct);
 
         // Queued with the close, so the message lands or fails with it. The
         // story's waiting tasks that close here are children and post nothing.
@@ -1549,6 +1558,7 @@ public class WorkController(
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
         issue.UpdatedAt = now;
+        await TodoReturns.StageAsync(db, [(issue.Id, from, to)], actor, now, ct);
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);
         await db.SaveChangesAsync(ct);
         if (closedNow) await ChangelogTasks.FileForAsync(db, actors, ranks, time, [issue], ct);
