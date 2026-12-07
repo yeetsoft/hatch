@@ -270,6 +270,7 @@ public class ScopeListMatrixTests
         "MeChatController.PostLink",
         "MeChatController.PutLink",
         "MeController.GetMe",
+        "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
         "MergeCheckController.PutMergeCheck",

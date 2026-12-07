@@ -458,6 +458,10 @@ A todo is a card with nothing that makes a card part of the loop:
 
 The board's own type picker never offers `todo`.
 
+### A draft from your agent
+
+A draft is an agent's answer, kept on the todo. When your agent has finished a todo you gave it, it posts what it wrote as a draft on the todo's own thread. That is also how it hands the todo back: the todo returns to you at the top of your inbox, and the draft is there to read, edit and send yourself. Hatch never sends it anywhere - not to a Slack room, not by mail, not in your name. A todo you finished or dropped while your agent had it comes back closed, with the draft kept on it, and stays out of your inbox. See [drafts](api-reference#drafts).
+
 ## Sharing a list
 
 An owner adds a person who has a Hatch login with `PUT /api/lists/{key}/members/{personId}`:

@@ -332,7 +332,7 @@ is `404` to it again. For a todo it has, these answer a key as they answer a mem
 
 - `GET /issues/{key}`;
 - `GET /issues/{key}/comments`, and `POST /issues/{key}/comments` for a plain note, written under the key's name and marked as a key's;
-  a question, an answer or a message on a todo is still `400`;
+  a question, an answer or a message on a todo is still `400`, and a [`draft`](#drafts) is the one comment that hands the todo back;
 - `GET /issues/{key}/events`;
 - `GET /attachments/{id}` and `GET /images/{id}` for a file the todo's description or Specification links.
 
@@ -356,9 +356,9 @@ A todo answers these issue routes, for a member of its list and nobody else:
 | GET | `/issues/{key}` | The `IssueDto`, with `type: "todo"`, its `state` and no parent, children, pull request or claim, with `askedBy` and `source` where it holds them, and with `needsTicket` (false until set) |
 | PATCH | `/issues/{key}` | `title`, `description`, `specification`, `dueAt`, `askedBy`, `source` and `needsTicket`. A change to [either of the first two of those](#who-asked-and-where-from) writes `asked_by_changed` or `source_changed`, and one to [`needsTicket`](#needs-a-ticket) writes `needs_ticket_changed`. `type`, `parentKey`, `projectId`, `statusId`, `readyAt`, `pullRequestUrl`, `filedFromKey`, `moveDescendants`, `wipOverride` and `openedWaitingPullRequest` are each `400` with a sentence, before any other check, and nothing is written |
 | DELETE | `/issues/{key}` | Deletes it, with its comments and events |
-| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note or a [`repeat` ask](#repeat-asks). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
+| GET, POST | `/issues/{key}/comments` | A comment on a todo is a plain note, a [`repeat` ask](#repeat-asks), or a key's [`draft`](#drafts). A `question`, an `answer` or a `message` is `400`, and nothing is written or announced |
 | GET | `/issues/{key}/time` | The [time kept](#time-on-a-todo) on it: `countedSeconds` in all, `people` and `stretches`. A board issue is a `404` |
-| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
+| GET | `/issues/{key}/events` | The trail: `created`, `assignee_changed`, `inbox_changed` (a todo entering or leaving its inbox, with a `reason` of `landed` or `shelved` when a ticket it waited on landed), `commented`, `repeat_asked` (see [repeat asks](#repeat-asks)), `drafted` (see [drafts](#drafts)), `split` (see [splitting a todo](#splitting-a-todo)), and the edits, `asked_by_changed`, `source_changed` and `needs_ticket_changed` among them. A row carries `arrivedAt` where [a timed todo change](#a-queue-of-changes) made it differ from `at` |
 | PUT | `/issues/{key}/assignee` | A member of the list, the caller's own agent in the list, or nobody. `400` with a sentence for any other person and for any other key, and a different sentence for another member's agent. A todo moved to the agent keeps its place and is not sent to the inbox. A person taken off the list (`DELETE /lists/{key}/members/{personId}`) is unassigned from their open todos in the same save, each with its `assignee_changed` event |
 | POST | `/issues/{key}/attachments` | Uploads a file onto the todo, as for any issue |
 | GET | `/attachments/{id}`, `/images/{id}` | Serves the file or image a todo's list holds |
@@ -393,7 +393,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `edit` | `todo`, `fields`: each field as `{ "to": value }`, or `{ "was": value, "to": value }` to check it (`title`, `description`, `specification`, `dueAt`, `askedBy`, `source`, `needsTicket`; a `was` sent with `needsTicket` is ignored, since a flag is last write wins) | `PATCH /issues/{key}` |
 | `state` | `todo`, `state` (`open`, `done` or `dropped`), optionally `was` (the state it was in), and for a reopened todo `afterKey` and `beforeKey` | `PUT /todos/{key}/state` |
 | `place` | `todo`, `above`, `below`: up to five todos each, nearest first | `PUT /todos/{key}/place` |
-| `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused | `POST /issues/{key}/comments` |
+| `comment` | `todo`, `body`, optionally `repeat`: an object, `{ "askedBy": { "name", "personId" }, "meeting" }`, every part optional and `{}` valid, which makes the comment a [repeat ask](#repeat-asks). A `repeat` that is not an object is refused. A change that carries `draft` or `commentKind` is refused too, and so is a change of kind `draft`: a [draft](#drafts) is posted through the single route, and a phone never posts one | `POST /issues/{key}/comments` |
 | `assign` | `todo`, `assignee` (`{ "kind": "person", "id" }`, or `null` for nobody; an empty object reads as nobody, and no `assignee` at all is refused). No `was`: the last write stands | `PUT /issues/{key}/assignee` |
 | `handoff` | `todo`, `to` (`{ "kind": "person", "id" }`, or `"kind": "key"` with the id of the caller's own agent in the list), `note`, optionally `was` (who had it: `{ "kind", "id" }`, or `null` for nobody) | `POST /todos/{key}/handoff` |
 | `wait` | `todo`, `ticket` (a board ticket's key). No `was`: a wait is there or it is not, so two people who ask for one never clash, and one asked for twice is written once | `PUT /todos/{key}/waits/{ticketKey}` |
@@ -402,6 +402,7 @@ there; left out, or sent on a board issue with no time, a change reaches one exa
 | `file` | `todo`, `project` (a board's key), `type` (as `POST /issues` takes it), `title?`, `description?` | `POST /issues`, filed from the todo; then the todo waits on the ticket; then its `needsTicket` is cleared |
 | `pick` | `change` (the id of the held-back change), `field`, `keep` (`mine` or `theirs`) | Answers a clash. No single route - see [Picking a side](#picking-a-side) |
 | `time` | `todo`, `startedAt`, `ranSeconds`, optionally `countedSeconds` | Keeps a stretch of the caller's time. No single route - see [Time on a todo](#time-on-a-todo) |
+| `clock` | `on`: `true` or `false`. No `todo`, and no `was`: it names a setting of the sender's own, never a todo | `PUT /me/clock`. A key is refused with the queue's own sentence, `a key may only comment on a todo it has`, as for every kind but `comment`. Its answer's `key` is the empty text |
 
 A change runs the same code as its route. It refuses what the route refuses, in the route's words, and writes
 the events the route writes: a test for each kind sends one write through both doors and compares them. So who
@@ -634,6 +635,16 @@ change is when it was asked, and stamps the comment and the event.
 
 **The number of times a todo was asked is one plus its `repeat` comments.** The first ask is the todo's making and
 has no comment of its own.
+
+### Drafts
+
+A key posts what it wrote as a comment of kind `draft`, through `POST /issues/{key}/comments` with `"kind": "draft"`. A draft is an agent's answer, kept on the todo: Hatch never sends it anywhere.
+
+- **Who and where.** Only a key posts one, and only on a todo it has ([a key's todos](#a-keys-todos)). A person is `400` ("a draft is an agent's - a person writes a comment"), a draft on a board issue is `400`, and a key that does not have the todo gets the `404` it gets for any other write. A draft needs words and is held to the length a comment is. `askedBy`, `meeting`, `answersId` and `options` beside it are `400`, as they are beside any plain note.
+- **Posting it hands the todo back.** In the same save, who has the todo becomes the person the key belongs to, the todo goes to the top of their inbox (`inboxAt` is now), and `given` names the key, the time and the draft. The key belongs to no one now, or its person is gone: `400`, and nothing is written.
+- **The trail.** One `drafted` event, in place of `commented`, with an `assignee_changed` and an `inbox_changed` event, all at one time. A draft sent to a todo that was done or dropped meanwhile is kept and the todo goes back to the person, but it stays closed and out of the inbox, with no `inbox_changed`: a key never reopens a todo.
+- **After it.** The key no longer has the todo, so its next read of it is `404`. The post answers with the comment, of kind `draft` and author kind `key`. Every read of comments carries `kind`, the one the phone copies included.
+- **What it does not do.** A plain comment from a key hands nothing back, so a key may leave notes as it works and post one draft at the end. A draft sends nothing to a Slack room, wakes no runner and mails nothing.
 
 ### Needs a ticket
 
@@ -2701,6 +2712,7 @@ A session that found a playbook's prompt, model, effort or shape wrong can propo
 | POST | `/backup/run` | **person** | Runs one backup attempt, capped at two minutes, and answers the same shape `GET /backup` does |
 | GET | `/me` | key | Who, or what, is calling - a browser or a key or a runner - for the nav strip |
 | PUT | `/me/home` | **person** | Sets the caller's own home screen, `board` or `ambitions`, and answers the fresh `/me` |
+| PUT | `/me/clock` | **person** | Turns the caller's own Peck clock on or off with `{ "on": true }` or `{ "on": false }`, and answers the fresh `/me`. A second write of the same value changes only its time. `403` for a key, a keyless runner, nobody signed in, and while Peck is off; `400` for a body with no boolean `on` |
 | PUT | `/me/visits/ambitions` | **person** | Records that the caller opened the Ambitions page just now, no body, and answers `PersonVisitDto(Page, VisitedAt)`; a second write moves the same row |
 | GET | `/me/chat` | **person** | The caller's own Slack links, `{ linksOn, workspaces: [{ id, name, link }] }`. `linksOn` is whether `HATCH_PUBLIC_URL` is set. `link` is `null`, or `{ id, state, memberName, expiresAt, runnerFailures, lastRefusal, lastRefusalAt }` with `state` `waiting` or `linked`, and `expiresAt` null once linked. `runnerFailures` is whether a failing runner is told to the caller through the link; `lastRefusal` and `lastRefusalAt` are what Slack last said when it refused a direct message to them, and when, null until one is refused and again after the next is sent. A workspace is listed when the caller sees every project, or a project they can see is bound to it, or they hold a link there |
 | GET | `/me/chat/workspaces/{id}/suggestion` | **person** | `{ member }`: the Slack member whose email is one the caller has signed in with, newest sign-in first, stopping at the first match; `member` is `{ id, name, displayName }` or `null`. The local person has no sign-in email, so is answered `null` without a call to Slack. `404` for a workspace the caller may not see, `409` if the token cannot be read, `502` with Slack's sentence for a refusal |
@@ -3041,7 +3053,7 @@ folder configured, `409`s while another run already holds the gate, and
 `403`s for an API key, the same as a program reaching `PUT /me/home`.
 
 `/me` answers a `MeDto(Kind, Name, Role, Configured, CanSignOut, CanSignIn,
-Owner, Scope, Home)` - `kind: key` for an API key, naming its own name, its
+Owner, Scope, Home, Clock)` - `kind: key` for an API key, naming its own name, its
 owner's name (`Owner`, null with no owner) and its owner's role lowercased (`Role`, null with no
 owner); `kind: person` when a grant holds a person;
 `kind: local` with the wall off and the machine's own person speaking;
@@ -3066,6 +3078,20 @@ predates it - reads `board`. A person sets it with `PUT /me/home`, a body of
 `{ "home": "board" }` or `{ "home": "ambitions" }`, which answers the same
 body `GET /me` would now give. Any other word is a `400` naming the two, and a
 key, a keyless runner, or nobody signed in is a `403` with a sentence.
+
+`Clock` is whether the caller's Peck clock is on, `true` or `false`. It is read
+from a row of the caller's own, a key reading its owner's, and it is `true` with
+no row, no owner, or nobody at all: a person who has never touched it has the
+clock, as everybody did before it existed. A client that finds no `clock` - a
+server that predates it - reads on. A person sets it with `PUT /me/clock`, a
+body of `{ "on": true }` or `{ "on": false }`, which answers the same body
+`GET /me` would now give; a second write of the same value changes nothing but
+the time it was saved. A key, a keyless runner, or nobody signed in is a `403`
+with a sentence, checked before the body, so a key never learns what is valid;
+a body with no boolean `on` is a `400` naming both forms. While Peck is off
+the route is a `403` saying so, as Peck's other routes are. Turning the
+clock off stops nothing on the server: a `time` change from a person whose
+clock is off is still written.
 
 `PUT /me/visits/ambitions` keeps when the caller last opened the Ambitions page,
 on the server and for the person, so a phone and a desk agree. It takes no
@@ -3424,7 +3450,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **57** person-only paths on this page,
+on this page with both) - there are **59** person-only paths on this page,
 across both halves together:
 
 ```
@@ -3474,6 +3500,7 @@ DELETE /runners/{name}/order
 GET    /settings
 PUT    /settings
 PUT    /me/home
+PUT    /me/clock
 PUT    /me/visits/ambitions
 GET    /me/chat
 GET    /me/chat/workspaces/{id}/suggestion
@@ -3488,10 +3515,10 @@ PATCH  /playbooks/{id}
 DELETE /playbooks/{id}
 ```
 
-Thirty-nine belong to a project, a column, the WIP section, a ticket's own
-fields, or attachment delete; the other eighteen are a runner's own record (now
+Forty belong to a project, a column, the WIP section, a ticket's own
+fields, or attachment delete; the other nineteen are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
-Hatch's settings on both verbs, the home screen, the last visit to Ambitions,
+Hatch's settings on both verbs, the home screen, the clock, the last visit to Ambitions,
 a person's own Slack links (seven), running a backup, and the
 three playbook writes.
 

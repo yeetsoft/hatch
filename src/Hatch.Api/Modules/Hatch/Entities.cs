@@ -842,6 +842,26 @@ public class EfHatchPersonHome
     public required DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>
+/// Whether one person's Peck clock is on. A person with no row has it on, which is
+/// what makes the table safe to add to an installation that has people already.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonClocks")]
+public class EfHatchPersonClock
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    public required bool ClockOn { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>The pages Hatch remembers a person's last visit to, and nothing else.</summary>
 public static class PersonVisitPage
 {
@@ -2365,7 +2385,14 @@ public class EfHatchComment
     /// </summary>
     public const string Repeat = "repeat";
 
-    public static bool IsValidKind(string kind) => kind is Note or Question or Answer or Message or Verdict or Repeat;
+    /// <summary>
+    /// What an agent wrote for a person, kept on a todo and never sent anywhere by Hatch. Only a key posts one, only on a todo it has,
+    /// and posting it hands the todo back to the key's owner - see <see cref="TodoHandBack"/> and
+    /// <see cref="EfHatchIssueEvent.Drafted"/>.
+    /// </summary>
+    public const string Draft = "draft";
+
+    public static bool IsValidKind(string kind) => kind is Note or Question or Answer or Message or Verdict or Repeat or Draft;
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
@@ -4013,6 +4040,12 @@ public class EfHatchIssueEvent
     /// <c>{ askedBy: { name, personId } | null, meeting: string | null }</c>.
     /// </summary>
     public const string RepeatAsked = "repeat_asked";
+
+    /// <summary>
+    /// A key posted a draft on a todo it had, and the todo went back to its owner. Written with the <c>draft</c> comment, in place of
+    /// <see cref="Commented"/>, beside <see cref="AssigneeChanged"/> and <see cref="InboxChanged"/>, all at one time. No payload.
+    /// </summary>
+    public const string Drafted = "drafted";
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }

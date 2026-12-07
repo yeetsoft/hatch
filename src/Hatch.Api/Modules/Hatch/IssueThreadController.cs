@@ -82,13 +82,21 @@ public class IssueThreadController(
 
         var kind = request.Kind?.Trim() ?? EfHatchComment.Note;
         if (!EfHatchComment.IsValidKind(kind))
-            return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", \"{EfHatchComment.Repeat}\", or nothing at all");
+            return BadRequest($"\"{kind}\" is not a kind of comment - it is \"{EfHatchComment.Question}\", \"{EfHatchComment.Answer}\", \"{EfHatchComment.Message}\", \"{EfHatchComment.Repeat}\", \"{EfHatchComment.Draft}\", or nothing at all");
 
         // A todo is a person's own list item. A question is the loop's - it blocks dispatch
         // and is announced to a room - and so are an answer and a message, so a todo
-        // takes the plain note or a repeat ask and nothing else, before anything is written.
-        if (found.Type == EfHatchIssue.Todo && kind is not (EfHatchComment.Note or EfHatchComment.Repeat))
-            return BadRequest($"a comment on a todo is a plain note or a repeat ask - a {kind} belongs to the work on a board issue");
+        // takes the plain note, a repeat ask or an agent's draft and nothing else, before anything is written.
+        if (kind == EfHatchComment.Draft && found.Type != EfHatchIssue.Todo)
+            return BadRequest("a draft is an answer to a todo - a board issue takes a plain comment");
+
+        if (found.Type == EfHatchIssue.Todo && kind is not (EfHatchComment.Note or EfHatchComment.Repeat or EfHatchComment.Draft))
+            return BadRequest($"a comment on a todo is a plain note or a repeat ask, or an agent's draft - a {kind} belongs to the work on a board issue");
+
+        // A draft is what an agent answers with. A person writes a comment, so a person's draft is refused rather than let
+        // through to hand somebody's own todo to somebody else.
+        if (kind == EfHatchComment.Draft && !await caller.IsProgramAsync(ct))
+            return BadRequest("a draft is an agent's - a person writes a comment");
 
         // The reverse: asking again is a todo's own thing, and a board issue has no one asking for it.
         if (kind == EfHatchComment.Repeat && found.Type != EfHatchIssue.Todo)
@@ -111,6 +119,8 @@ public class IssueThreadController(
             return BadRequest($"only a \"{EfHatchComment.Question}\" offers options");
 
         if (InvalidOptions(request.Options) is { } optionError) return BadRequest(optionError);
+
+        if (kind == EfHatchComment.Draft) return await PostDraftAsync(key, body, ct);
 
         if (kind == EfHatchComment.Answer)
         {
@@ -221,6 +231,69 @@ public class IssueThreadController(
             comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
             Questions.ReadOptions(comment.Options), comment.CreatedAt,
             Level: kind == EfHatchComment.Question ? QuestionLevels.Normalise(comment.Level) : null,
+            AuthorKind: comment.AuthorKind);
+    }
+
+    /// <summary>
+    /// A key's draft on a todo it has: the comment, a <c>drafted</c> event, and the todo handed back to the person the key
+    /// belongs to, all in one save. A plain note from the key hands nothing back; the draft is what ends its turn.
+    /// </summary>
+    /// <remarks>
+    /// The todo goes back to the top of the owner's inbox (<see cref="TodoHandBack"/>, the code a person's hand-off runs) - unless
+    /// it was done or dropped while the key had it. Then the draft is kept and the owner holds the todo, but it stays in its
+    /// column and out of the inbox: a key never reopens a todo. Nothing here reaches a chat room or wakes a runner, and
+    /// nothing mails the draft - Hatch keeps it and the person sends it.
+    /// </remarks>
+    private async Task<ActionResult<CommentDto>> PostDraftAsync(string key, string body, CancellationToken ct)
+    {
+        // Only a test harness builds this controller without a directory; the host always has one.
+        if (actors is null) throw new InvalidOperationException("a draft hands the todo back, which needs the actor directory");
+
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+        var todo = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
+        if (todo is null || todo.Type != EfHatchIssue.Todo) return NotFound();
+
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Key } me) return BadRequest("a draft is an agent's - a person writes a comment");
+        if (todo.AssigneeApiKeyId != me.Id)
+            return BadRequest($"{key} is not yours to draft on - a draft answers a todo you have");
+
+        // Only the owner gives an agent a todo, so the owner is who asked. A key with none, or whose owner is gone, has nobody to answer.
+        if (me.OwnerId is not { } ownerId || await actors.ResolveAsync(ActorKind.Person, ownerId, ct) is not { } owner)
+            return BadRequest("this key belongs to no one now, so there is no one to hand the todo back to");
+
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
+        var open = !await TodoStates.IsClosedAsync(db, todo, ct);
+
+        var comment = new EfHatchComment
+        {
+            IssueId = todo.Id,
+            Author = actor,
+            AuthorKind = ActorKind.Key,
+            Body = body,
+            Kind = EfHatchComment.Draft,
+            CreatedAt = now,
+        };
+        db.Comments.Add(comment);
+        todo.Events.Add(new EfHatchIssueEvent { Actor = actor, Kind = EfHatchIssueEvent.Drafted, Payload = null, At = now });
+
+        // A closed todo goes back to its person and stays closed: no inbox time, no event for it, its column untouched.
+        await TodoHandBack.HandBackAsync(db, actors, todo, owner, actor, now, inbox: open, ct);
+        todo.UpdatedAt = now;
+
+        // Sent through the queue the batch is already in one transaction (and a draft is refused there), so this joins one only if open.
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        await db.SaveChangesAsync(ct);
+
+        // The draft has an id only after the save above; the giver is recorded with it in the same transaction.
+        TodoGiving.Give(todo, me, now, comment.Id);
+        await db.SaveChangesAsync(ct);
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return new CommentDto(
+            comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
+            Questions.ReadOptions(comment.Options), comment.CreatedAt,
             AuthorKind: comment.AuthorKind);
     }
 

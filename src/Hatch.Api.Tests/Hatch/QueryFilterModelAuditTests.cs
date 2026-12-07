@@ -91,6 +91,7 @@ public class QueryFilterModelAuditTests
     [InlineData(typeof(EfHatchWipLimit))]
     [InlineData(typeof(EfHatchPersonScope))]
     [InlineData(typeof(EfHatchPersonHome))]
+    [InlineData(typeof(EfHatchPersonClock))]
     [InlineData(typeof(EfHatchPersonVisit))]
     [InlineData(typeof(EfHatchRunner))]
     [InlineData(typeof(EfHatchRunnerConfig))]
