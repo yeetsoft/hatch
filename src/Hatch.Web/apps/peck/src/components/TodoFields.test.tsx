@@ -112,6 +112,15 @@ describe('<WhoDoesItField>', () => {
     expect(markup).toContain('aria-label="Who does it: Mary Peck’s agent. Change"');
     expect(markup).not.toContain('Take it back');
   });
+
+  it("says Your agent has it where the owner's own agent has the todo", () => {
+    const members = [{ personId: 'p1', name: 'Mary', role: 'owner', agent: 'Barn Helper', agentId: 'k1' }];
+    const markup = renderToStaticMarkup(
+      <WhoDoesItField assignee={{ kind: 'key', id: 'k1', name: 'Barn Helper' }} members={members} ownerName="Mary" onSave={noop} />,
+    );
+
+    expect(markup).toContain('aria-label="Who does it: Your agent has it. Change"');
+  });
 });
 
 describe('<SourceView>', () => {
