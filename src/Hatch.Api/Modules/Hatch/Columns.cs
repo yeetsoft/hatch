@@ -167,12 +167,38 @@ public static class Columns
     /// sentence. A tick on <paramref name="isCheck"/> only widens a review row,
     /// so a row from any other column stays unreachable with it.</para>
     ///
+    /// <para>An ambition is the exception: in the <see cref="Implementation"/>
+    /// column it is aimed back at that column (<see cref="Dispatch.PassStands"/>),
+    /// so a row on that edge is reachable when its <paramref name="types"/>
+    /// cover ambitions. Shape is not asked, since an ambition is a leaf before
+    /// its first epic and a parent after. A row that answers questions or works
+    /// out changes is reachable there and nowhere else.</para>
+    ///
     /// <para>It reads the list it is handed, with no database call.</para>
     /// </summary>
-    public static string? UnreachableReason(List<EfHatchStatus> statuses, int fromStatusId, int toStatusId, bool isCheck)
+    public static string? UnreachableReason(
+        List<EfHatchStatus> statuses, int fromStatusId, int toStatusId, bool isCheck,
+        string types = "", bool answersQuestions = false, bool worksOutChanges = false, bool shapesAmbition = false)
     {
         var from = statuses.FirstOrDefault(s => s.Id == fromStatusId);
         if (from is null) return null;
+
+        var implementation = Implementation(statuses);
+        var ambitionRuns = implementation is not null
+            && fromStatusId == implementation.Id && toStatusId == implementation.Id
+            && (types.Length == 0 || EfHatchPlaybook.SplitTypes(types).Contains("ambition"));
+
+        if (answersQuestions || worksOutChanges)
+        {
+            if (ambitionRuns) return null;
+            var does = answersQuestions ? "answers questions" : "works out changes";
+            var edge = implementation is null
+                ? "from the implementation column, which this board does not have"
+                : $"from \"{implementation.Name}\" back to itself";
+            return $"a row that {does} runs only on an ambition, {edge} - this row can never run";
+        }
+
+        if (ambitionRuns && !isCheck && !shapesAmbition) return null;
 
         var target = Target(statuses, from);
         if (target?.Id == toStatusId) return null;
