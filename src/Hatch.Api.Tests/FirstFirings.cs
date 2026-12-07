@@ -25,7 +25,10 @@ internal static class FirstFirings
     /// a minute, fifteen minutes and a day away for the other four. Backup
     /// with no path set is a no-op, but it is still a firing to be caught
     /// mid-construction. Bounded at ten seconds and then let go, so a firing that
-    /// never comes is not this case's failure to report.
+    /// never comes is not this case's failure to report. The bound reaches the
+    /// scheduler's own calls as a token: <c>GetTrigger</c> and
+    /// <c>GetCurrentlyExecutingJobs</c> read the Quartz store in Postgres, and a
+    /// query that sticks must not outlast it.
     ///
     /// <para>"Fired" and "executing" are not the same instant: Quartz records
     /// the previous fire time first, then builds the job, and only lists it
@@ -35,7 +38,11 @@ internal static class FirstFirings
     /// several samples in a row, spanning far longer than the gap, before the
     /// firing counts as over.</para>
     /// </summary>
-    internal static async Task SettleAsync(IScheduler scheduler)
+    internal static Task SettleAsync(IScheduler scheduler) => SettleAsync(scheduler, TimeSpan.FromSeconds(10));
+
+    /// <param name="scheduler">The scheduler whose jobs' first firings are waited out.</param>
+    /// <param name="cap">How long to wait before letting go: ten seconds for every caller but the test of the cap itself.</param>
+    internal static async Task SettleAsync(IScheduler scheduler, TimeSpan cap)
     {
         const int IdleSamples = 10;
 
@@ -47,20 +54,28 @@ internal static class FirstFirings
             new TriggerKey("ChatSend_Trigger", JobGroup),
             new TriggerKey("ChatReport_Trigger", JobGroup),
         };
-        var until = DateTimeOffset.UtcNow.AddSeconds(10);
+        using var capped = new CancellationTokenSource(cap);
+        var token = capped.Token;
         var idle = 0;
 
-        while (DateTimeOffset.UtcNow < until)
+        try
         {
-            var fired = true;
-            foreach (var trigger in triggers)
+            while (!token.IsCancellationRequested)
             {
-                fired &= (await scheduler.GetTrigger(trigger))?.GetPreviousFireTimeUtc() is not null;
-            }
+                var fired = true;
+                foreach (var trigger in triggers)
+                {
+                    fired &= (await scheduler.GetTrigger(trigger, token))?.GetPreviousFireTimeUtc() is not null;
+                }
 
-            idle = fired && (await scheduler.GetCurrentlyExecutingJobs()).Count == 0 ? idle + 1 : 0;
-            if (idle >= IdleSamples) return;
-            await Task.Delay(50);
+                idle = fired && (await scheduler.GetCurrentlyExecutingJobs(token)).Count == 0 ? idle + 1 : 0;
+                if (idle >= IdleSamples) return;
+                await Task.Delay(50, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The cap, reached inside a call to the store: let go, as a trigger that never fires is let go.
         }
     }
 }

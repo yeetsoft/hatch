@@ -58,8 +58,8 @@ public class ScopeListMatrixTests
     /// <summary>One host and one database per caller; the matrix's budget.</summary>
     private const int CaseBudgetSeconds = 90;
 
-    /// <summary>Belt and braces over <see cref="Deadline"/>, a little past its own budget.</summary>
-    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+    /// <summary>Belt and braces over <see cref="Deadline"/>: past the case's own budget and the whole of its teardown's, so a stalled teardown fails naming its phase before this fires.</summary>
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10 + WalledHost.TeardownSeconds) * 1000;
 
     private const string NoRouteTakesAListYet = "it reads no list; only the routes of ListsController take one";
 
