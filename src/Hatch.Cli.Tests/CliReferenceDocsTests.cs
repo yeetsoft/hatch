@@ -29,6 +29,7 @@ public sealed class CliReferenceDocsTests
         ["runners"] = RunnersCommand.RunnersUsage,
         ["show"] = IssueCommands.ShowUsage,
         ["comments"] = IssueCommands.CommentsUsage,
+        ["todos"] = TodosCommand.TodosUsage,
         ["start"] = IssueCommands.StartUsage,
         ["move"] = IssueCommands.MoveUsage,
         ["comment"] = IssueCommands.CommentUsage,

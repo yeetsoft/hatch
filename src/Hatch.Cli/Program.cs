@@ -535,6 +535,7 @@ try
         "standby" => await new StandbyCommand(cli, profileArg, StandbyHosts.ForThisMachine(StandbyHosts.RunProcess)) { LauncherPath = launchedBy?.Path }.RunAsync(rest, cancelling.Token),
         "show" => await new IssueCommands(cli).ShowAsync(rest, cancelling.Token),
         "comments" => await new IssueCommands(cli).CommentsAsync(rest, cancelling.Token),
+        "todos" => await new TodosCommand(cli).RunAsync(rest, cancelling.Token),
         "start" => await new IssueCommands(cli).StartAsync(rest, cancelling.Token),
         "move" => await new IssueCommands(cli).MoveAsync(rest, cancelling.Token),
         "comment" => await new IssueCommands(cli).CommentAsync(rest, cancelling.Token),
@@ -660,7 +661,7 @@ internal partial class Program
     /// </summary>
     public static readonly string[] Commands =
     [
-        "config", "use", "image", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "start", "move", "comment", "pr", "landed",
+        "config", "use", "image", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
         "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
@@ -734,6 +735,7 @@ internal partial class Program
         "  hatch runners refuse --lift <model>...  take each off the list",
         "  hatch show AER-12            the brief, plus its comments",
         "  hatch comments AER-12        the thread alone, without the brief you already have",
+        "  hatch todos                  the open todos the calling key has, across every list it reaches",
         "  hatch start AER-12           move it to \"in progress\"",
         "  hatch move AER-12 todo       ...or to any non-terminal column",
         "  hatch comment AER-12 \"sha abc123 on branch aer-12-thing\"",
