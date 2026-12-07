@@ -298,7 +298,7 @@ an admin who is not a member and every key read it too.
 ### A list's report
 
 `GET /lists/{key}/report?from=…&to=…&offsetMinutes=…` answers, for a member of the list, what came
-in and what went out over a period, and how much time its todos had. [What it counts](lists-and-todos#the-report) is on the lists page.
+in and what went out over a period, how much time its todos had, and which tickets they sent to engineering. [What it counts](lists-and-todos#the-report) is on the lists page.
 
 | Parameter | What it is |
 |---|---|
@@ -317,7 +317,11 @@ in and what went out over a period, and how much time its todos had. [What it co
   "oldestOpen": [ { "key": "TODO-1", "title": "Mend the gate", "askedBy": null, "madeAt": "2026-11-02T08:00:00+00:00" } ],
   "time": { "countedSeconds": 5400,
     "people": [ { "personId": "00000000-0000-0000-0000-000000000001", "name": "Ruth", "countedSeconds": 5400 } ],
-    "todos": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "countedSeconds": 5400 } ] } }
+    "todos": [ { "key": "TODO-3", "title": "Sweep", "askedBy": { "name": "Theo", "personId": null }, "countedSeconds": 5400 } ] },
+  "sent": [ { "key": "AER-12", "title": "Mend the latch", "type": "task", "todoKeys": [ "TODO-1" ], "landed": false } ],
+  "shipped": [ { "key": "", "title": "", "type": "", "todoKeys": [ "TODO-2", "TODO-4" ] } ],
+  "shelved": 0,
+  "cameBack": 1 }
 ```
 
 | Field | What it holds |
@@ -335,8 +339,16 @@ in and what went out over a period, and how much time its todos had. [What it co
 | `time.countedSeconds` | Everybody's [time](lists-and-todos#the-report) on the list's todos inside the period, in whole seconds that counted. Two people's time on one todo both count. `0` where nobody kept any |
 | `time.people` | `{ personId, name, countedSeconds }`, one row for each person who kept time in the period, most time first, then by name. A person who has left the list keeps their name; `name` is `null` once the person is gone |
 | `time.todos` | `{ key, title, askedBy, countedSeconds }`, one row for each todo that had time in the period, most time first, then by number |
+| `sent` | `{ key, title, type, todoKeys, landed }` for each ticket [first sent](lists-and-todos#the-report) in the period, once, earliest first and then by key. `landed` is whether it had shipped by the period's end |
+| `shipped` | `{ key, title, type, todoKeys }` for each of the list's tickets that entered a done column in the period and still stands in one, earliest first and then by key |
+| `shelved` | How many of the list's tickets moved to a deferred column in the period and still stand in one |
+| `cameBack` | How many todos were sent back to the inbox in the period because a ticket landed or was shelved. A todo sent back twice counts once |
 
 `askedBy` on a todo is `{ name, personId }` or `null`, with `personId` null once that person is gone.
+
+`todoKeys` on a ticket is the list's todos linked to it, by number. A ticket of a board the reader may not
+see is still counted: its `key`, `title` and `type` are `""`, its `todoKeys` are not, and it comes after
+every named ticket, by its first todo.
 
 Each of these is a `400` with a sentence: `from` or `to` left out; a bound that is no instant; a
 `from` after `to` (`a range ends before it begins`); an offset outside a day; and a period longer than

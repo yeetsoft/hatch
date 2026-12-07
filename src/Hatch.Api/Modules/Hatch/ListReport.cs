@@ -6,7 +6,8 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// Everything <c>GET /lists/{key}/report</c> answers for one list: what came in and what went out over a
-/// period, and the time its todos had in it. A static beside <see cref="ListHeard"/>.
+/// period, the time its todos had in it, and the tickets its todos sent to engineering. A static beside
+/// <see cref="ListHeard"/>.
 /// </summary>
 /// <remarks>
 /// <para>The counts are read from the trail, by <see cref="EfHatchIssueEvent.At"/> - when a thing happened,
@@ -22,7 +23,17 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para>Time is read from the stretches, not the trail. A stretch covers the time from its start for as long
 /// as it counted, and only the part inside the period is counted, whatever became of the todo.</para>
 ///
-/// <para>Three reads and the directory's one list, however many todos the list holds.</para>
+/// <para>A ticket is the list's while a link to it stands: it was filed from a todo, a todo waits on it, or a
+/// todo was made from it (Pull in). It is sent by the first two alone, once, on the earliest of the day it was
+/// filed and the day each standing wait began. It is shipped while it stands in a done column, on its
+/// <see cref="EfHatchIssue.ClosedAt"/>, and shelved while it stands in a deferred one, on its latest move: a
+/// deferred column sets no closing time. A wait's day is its <c>dependency_added</c> event's, found by the
+/// time the two were written rather than by the ticket's key, which changes when a ticket changes project.</para>
+///
+/// <para>A ticket of a board the reader may not see is counted and never named. <see cref="ReadTicketsAsync"/>
+/// reads past the query filters for what counting needs, and the names come from a second read through them.</para>
+///
+/// <para>Six reads and the directory's one list, however many todos and tickets the list holds.</para>
 /// </remarks>
 public static class ListReport
 {
@@ -47,6 +58,30 @@ public static class ListReport
     /// <summary>A todo that went out: when its unbroken closed run began, and the latest state in it.</summary>
     private sealed record Exit(Todo Todo, DateTimeOffset At, string State);
 
+    /// <summary>What a todo's links hang off, whatever its trail says. <paramref name="FiledFromId"/> is the ticket it was made from.</summary>
+    private sealed record TodoRow(long Id, int Number, long? FiledFromId);
+
+    /// <summary>One event of one of the list's todos.</summary>
+    private sealed record TrailEvent(
+        long Id, long TodoId, string Kind, DateTimeOffset At, DateTimeOffset? ArrivedAt, string? Payload);
+
+    /// <summary>A wait that stands: the todo, the ticket, and when its row was written.</summary>
+    private sealed record Wait(long TodoId, long TicketId, DateTimeOffset RowAt);
+
+    /// <summary>What counting reads of a ticket, whether or not the reader may see it: no key, title, type or column name.</summary>
+    private sealed record Ticket(
+        long Id, long? FiledFromId, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt, bool IsTerminal, bool IsDeferred,
+        DateTimeOffset? MadeAt, DateTimeOffset? MovedAt);
+
+    /// <summary>What names a ticket the reader may see.</summary>
+    private sealed record Name(string ProjectKey, int Number, string Title, string Type);
+
+    /// <summary>One of the list's tickets: the numbers of the todos linked to it, its name where the reader may see it, and when it was first sent.</summary>
+    private sealed record Linked(Ticket Ticket, Name? Name, SortedSet<int> Numbers, DateTimeOffset? SentAt)
+    {
+        public DateTimeOffset? ShippedAt => Ticket is { IsTerminal: true, IsDeferred: false } ? Ticket.ClosedAt : null;
+    }
+
     /// <param name="db">The request's own context: the query filters are what keep a list to its members.</param>
     /// <param name="actors">Which people still exist, and what they are called.</param>
     /// <param name="list">The list, already found for this caller.</param>
@@ -59,7 +94,7 @@ public static class ListReport
         HatchContext db, IActorDirectory actors, EfHatchProject list,
         DateTimeOffset from, DateTimeOffset to, int offsetMinutes, DateTimeOffset readAt, CancellationToken ct)
     {
-        var todos = await ReadTodosAsync(db, list, ct);
+        var (todos, rows, trail) = await ReadTodosAsync(db, list, ct);
         var people = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).ToDictionary(a => a.Id, a => a.Name);
         var live = people.Keys.ToHashSet();
 
@@ -106,6 +141,21 @@ public static class ListReport
                     KeyOf(x.Todo.Number), x.Todo.Title, AskedBy(x.Todo.AskerName, x.Todo.AskerPersonId), x.Seconds))
                 .ToList());
 
+        var tickets = await ReadLinkedAsync(db, rows, trail, ct);
+        var sent = Ordered(tickets.Where(t => t.SentAt is { } at && Counted(at)), t => t.SentAt!.Value)
+            .Select(t =>
+            {
+                var (key, title, type, todoKeys) = Row(t, KeyOf);
+                return new ListReportSentDto(key, title, type, todoKeys, t.ShippedAt is { } at && BeforeEnd(at));
+            })
+            .ToList();
+        var shipped = Ordered(tickets.Where(t => t.ShippedAt is { } at && Counted(at)), t => t.ShippedAt!.Value)
+            .Select(t => Row(t, KeyOf))
+            .ToList();
+        var shelved = tickets.Count(t => t.Ticket.IsDeferred && Counted(t.Ticket.MovedAt ?? t.Ticket.CreatedAt));
+        var cameBack = rows.Count(row => trail[row.Id].Any(e => e.Kind == EfHatchIssueEvent.InboxChanged
+            && Counted(e.At) && TextOf(e.Payload, "reason") is TodoInbox.Landed or TodoInbox.Shelved));
+
         return new ListReportDto(
             from,
             to,
@@ -127,23 +177,32 @@ public static class ListReport
                 .Take(OldestOpenShown)
                 .Select(t => new ListReportOpenDto(KeyOf(t.Number), t.Title, AskedBy(t.AskerName, t.AskerPersonId), t.MadeAt))
                 .ToList(),
-            time);
+            time,
+            sent,
+            shipped,
+            shelved,
+            cameBack);
     }
 
-    /// <summary>The list's todos with their trail. A todo with no <c>created</c> event never came in, and is left out.</summary>
-    private static async Task<List<Todo>> ReadTodosAsync(HatchContext db, EfHatchProject list, CancellationToken ct)
+    /// <summary>
+    /// The list's todos with their trail. A todo with no <c>created</c> event never came in, and is left out of the
+    /// first answer; its links and its trail are still in the other two.
+    /// </summary>
+    private static async Task<(List<Todo> Todos, List<TodoRow> Rows, ILookup<long, TrailEvent> Trail)> ReadTodosAsync(
+        HatchContext db, EfHatchProject list, CancellationToken ct)
     {
         var rows = await db.Issues.AsNoTracking()
             .Where(i => i.ProjectId == list.Id && i.Type == EfHatchIssue.Todo)
-            .Select(i => new { i.Id, i.Number, i.Title, i.AskedByName, i.AskedByPersonId, i.SourceKind })
+            .Select(i => new { i.Id, i.Number, i.Title, i.AskedByName, i.AskedByPersonId, i.SourceKind, i.FiledFromId })
             .ToListAsync(ct);
 
         var events = (await db.IssueEvents.AsNoTracking()
                 .Where(e => e.Issue!.ProjectId == list.Id && e.Issue.Type == EfHatchIssue.Todo
-                    && (e.Kind == EfHatchIssueEvent.Created || e.Kind == EfHatchIssueEvent.StatusChanged))
-                .Select(e => new { e.Id, e.IssueId, e.Kind, e.At, e.Payload })
+                    && (e.Kind == EfHatchIssueEvent.Created || e.Kind == EfHatchIssueEvent.StatusChanged
+                        || e.Kind == EfHatchIssueEvent.DependencyAdded || e.Kind == EfHatchIssueEvent.InboxChanged))
+                .Select(e => new TrailEvent(e.Id, e.IssueId, e.Kind, e.At, e.ArrivedAt, e.Payload))
                 .ToListAsync(ct))
-            .ToLookup(e => e.IssueId);
+            .ToLookup(e => e.TodoId);
 
         var todos = new List<Todo>(rows.Count);
         foreach (var row in rows)
@@ -163,7 +222,97 @@ public static class ListReport
                 made.At, changes));
         }
 
-        return todos;
+        return (todos, rows.Select(r => new TodoRow(r.Id, r.Number, r.FiledFromId)).ToList(), events);
+    }
+
+    /// <summary>Every ticket a todo of the list has a standing link to, each once.</summary>
+    private static async Task<List<Linked>> ReadLinkedAsync(
+        HatchContext db, List<TodoRow> todos, ILookup<long, TrailEvent> trail, CancellationToken ct)
+    {
+        var numberOf = todos.ToDictionary(t => t.Id, t => t.Number);
+        var todoIds = numberOf.Keys.ToList();
+
+        var waits = await db.Dependencies.AsNoTracking()
+            .Where(d => todoIds.Contains(d.IssueId))
+            .Select(d => new Wait(d.IssueId, d.DependsOnId, d.CreatedAt))
+            .ToListAsync(ct);
+        var waitsOn = waits.ToLookup(w => w.TicketId);
+        var pulledIn = todos.Where(t => t.FiledFromId is not null).ToLookup(t => t.FiledFromId!.Value, t => t.Number);
+
+        var tickets = await ReadTicketsAsync(
+            db, todoIds, waits.Select(w => w.TicketId).Concat(pulledIn.Select(g => g.Key)).Distinct().ToList(), ct);
+
+        // Through the filters: a ticket this read does not hand back is one the reader may not see.
+        var ticketIds = tickets.Select(t => t.Id).ToList();
+        var names = (await db.Issues.AsNoTracking().BoardsOnly()
+                .Where(i => ticketIds.Contains(i.Id))
+                .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Title, i.Type })
+                .ToListAsync(ct))
+            .ToDictionary(i => i.Id, i => new Name(i.ProjectKey, i.Number, i.Title, i.Type));
+
+        DateTimeOffset DayOf(Wait wait) =>
+            trail[wait.TodoId]
+                .Where(e => e.Kind == EfHatchIssueEvent.DependencyAdded && (e.ArrivedAt ?? e.At) == wait.RowAt)
+                .Min(e => (DateTimeOffset?)e.At) ?? wait.RowAt;
+
+        return tickets
+            .Select(ticket =>
+            {
+                var numbers = new SortedSet<int>(pulledIn[ticket.Id]);
+                var sentOn = new List<DateTimeOffset>();
+
+                foreach (var wait in waitsOn[ticket.Id])
+                {
+                    numbers.Add(numberOf[wait.TodoId]);
+                    sentOn.Add(DayOf(wait));
+                }
+
+                if (ticket.FiledFromId is { } filedFrom && numberOf.TryGetValue(filedFrom, out var number))
+                {
+                    numbers.Add(number);
+                    sentOn.Add(ticket.MadeAt ?? ticket.CreatedAt);
+                }
+
+                return new Linked(
+                    ticket, names.GetValueOrDefault(ticket.Id), numbers, sentOn.Count == 0 ? null : sentOn.Min());
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// The board tickets filed from one of <paramref name="todoIds"/>, with those in <paramref name="linkedIds"/>,
+    /// which the list's todos wait on or were made from. Past the query filters, since a ticket the reader may not
+    /// see is still counted: it takes ids, times and the column's two flags, and no key, title, type or column name.
+    /// </summary>
+    private static async Task<List<Ticket>> ReadTicketsAsync(
+        HatchContext db, List<long> todoIds, List<long> linkedIds, CancellationToken ct) =>
+        await db.Issues.AsNoTracking().IgnoreQueryFilters().BoardsOnly()
+            .Where(i => linkedIds.Contains(i.Id) || (i.FiledFromId != null && todoIds.Contains(i.FiledFromId.Value)))
+            .Select(i => new Ticket(
+                i.Id, i.FiledFromId, i.CreatedAt, i.ClosedAt, i.Status!.IsTerminal, i.Status.IsDeferred,
+                i.Events.Where(e => e.Kind == EfHatchIssueEvent.Created).Min(e => (DateTimeOffset?)e.At),
+                i.Events.Where(e => e.Kind == EfHatchIssueEvent.StatusChanged).Max(e => (DateTimeOffset?)e.At)))
+            .ToListAsync(ct);
+
+    /// <summary>
+    /// The tickets the reader may see by <paramref name="at"/> and then by key. The blank ones come last, by their
+    /// todos alone, so that where one stands tells nothing of a date the reader may not read.
+    /// </summary>
+    private static IEnumerable<Linked> Ordered(IEnumerable<Linked> tickets, Func<Linked, DateTimeOffset> at) =>
+        tickets
+            .OrderBy(t => t.Name is null)
+            .ThenBy(t => t.Name is null ? default : at(t))
+            .ThenBy(t => t.Name?.ProjectKey, StringComparer.Ordinal)
+            .ThenBy(t => t.Name?.Number)
+            .ThenBy(t => t.Numbers.Min);
+
+    /// <summary>A ticket as the answer carries it, blank where the reader may not see it.</summary>
+    private static ListReportTicketDto Row(Linked ticket, Func<int, string> keyOf)
+    {
+        var todoKeys = ticket.Numbers.Select(keyOf).ToList();
+        return ticket.Name is { } name
+            ? new ListReportTicketDto(IssueKey.Format(name.ProjectKey, name.Number), name.Title, name.Type, todoKeys)
+            : new ListReportTicketDto("", "", "", todoKeys);
     }
 
     /// <summary>
@@ -202,16 +351,19 @@ public static class ListReport
     private static string? AskerOf(string? name) => name?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 
     /// <summary>The state a status change put the todo in, or null where the payload does not say.</summary>
-    private static string? StateOf(string? payload)
+    private static string? StateOf(string? payload) =>
+        TextOf(payload, "state") is { } state && TodoStates.IsKnown(state) ? state : null;
+
+    /// <summary>The text a payload holds under <paramref name="name"/>, or null where it holds none.</summary>
+    private static string? TextOf(string? payload, string name)
     {
         if (string.IsNullOrEmpty(payload)) return null;
 
         using var json = JsonDocument.Parse(payload);
         return json.RootElement.ValueKind == JsonValueKind.Object
-            && json.RootElement.TryGetProperty("state", out var state)
-            && state.ValueKind == JsonValueKind.String
-            && TodoStates.IsKnown(state.GetString())
-                ? state.GetString()
+            && json.RootElement.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
                 : null;
     }
 

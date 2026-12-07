@@ -923,6 +923,11 @@ every project to answer correctly and returns no content:
    it is finding. It is keyed on the calling key's own id and on the lists its
    agent rows still reach, and what it returns is ids: the key's todos, their
    lists and the files they link.
+8. The tickets of a list's report, in `ListReport.ReadTicketsAsync`: a ticket
+   a todo of the list sent to engineering is counted whether or not the reader
+   may see it. The read takes ids, times and the column's two flags, never a
+   key, title, type or column name; those come from a second read through the
+   filters. Of a hidden ticket only a count, a blank row and `landed` leave.
 
 **What each opt-out does about lists.** A list is a project of its own kind
 (see [Lists and todos](../src/Hatch.Web/apps/hatch/docs/lists-and-todos.md)), and an opt-out reads past the very
@@ -934,6 +939,7 @@ say so:
   that decides what Hatch does or says leaves a list out: the dispatcher, the
   priority tree and its gates, the work-in-progress and column-normal counts,
   the ambition budget and the question reads, the repository winner, the
+  tickets of a list's report (read for a list, of board rows only), the
   changelog file (its repositories, closed issues and tree), the chat outbox
   (queued rows and the rooms that carry a project), the trunk-build and
   finding messages, the goose's
@@ -1001,7 +1007,7 @@ the dispatcher's own sentences use them. What leaves is a level or a flag,
 never a hidden key. `IssueRunnerOmissionsController` still reads scoped: its
 `404` sentence names the ancestor.
 
-A seventh sits inside the model, in the playbook proposal filter, to break a loop:
+One more sits inside the model, in the playbook proposal filter, to break a loop:
 a change's filter reads its proposal and the proposal's filter reads its changes,
 and EF overflows the stack applying each. EF applies that opt-out to the whole
 query, so an `Include` of a proposal's changes loads all of them, which is why
