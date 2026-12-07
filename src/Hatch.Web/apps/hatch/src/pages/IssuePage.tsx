@@ -3104,6 +3104,7 @@ export function Comments({
               {comment.kind === 'question' && <Badge>asked</Badge>}
               {comment.kind === 'answer' && <Badge>answered</Badge>}
               {comment.kind === 'message' && <Badge>to the agent</Badge>}
+              {comment.kind === 'repeat' && <Badge>asked again</Badge>}
               <span className="text-muted">{new Date(comment.createdAt).toLocaleString()}</span>
               <MessageState status={messageState(comment, claim, issueKey, now)} />
             </div>

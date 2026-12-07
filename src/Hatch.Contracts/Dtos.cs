@@ -2494,12 +2494,20 @@ public record QuestionOptionDto(string Label, string? Detail = null, bool Recomm
 /// since an unknown JSON property is otherwise dropped without a word: a level
 /// is set by a person after the question is asked.
 /// </param>
+/// <param name="AskedBy">
+/// Who asked again, on a <c>repeat</c> comment on a todo only. Omitted when nobody is named.
+/// </param>
+/// <param name="Meeting">
+/// The name of the meeting the todo was asked for again in, on a <c>repeat</c> comment only. Trimmed; blank is none.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
     long? AnswersId = null,
     IReadOnlyList<QuestionOptionDto>? Options = null,
-    string? Level = null);
+    string? Level = null,
+    AskedByRequest? AskedBy = null,
+    string? Meeting = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks
