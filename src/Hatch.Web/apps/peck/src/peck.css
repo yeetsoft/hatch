@@ -3262,3 +3262,59 @@ a.peck-ticket-card-key {
   margin: 0;
   font-weight: 700;
 }
+
+/* A todo the reader's own agent has: the title and its age in a link, and "Take it back" beside it, outside the link as the egg is. At the narrowest phone the button wraps under the title. */
+.peck-row--agent {
+  align-items: flex-start;
+}
+
+.peck-row-take-back {
+  flex: none;
+  align-self: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.peck-row-take-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Said once, above the rows of the agent's fold. */
+.peck-fold-note {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The todo's own page: "Take it back" beside the Who does it button, while the agent has the todo. */
+.peck-who-take-back {
+  min-height: 2.75rem;
+  margin: 0.25rem 0 0.25rem 0.5rem;
+  padding: 0.5rem 0.875rem;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  font-family: var(--heading);
+  font-weight: 800;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.peck-who-take-back:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}

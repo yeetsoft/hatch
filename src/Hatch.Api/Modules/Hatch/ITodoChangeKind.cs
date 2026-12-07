@@ -20,5 +20,11 @@ public interface ITodoChangeKind
     /// </summary>
     bool MakesATodo => false;
 
+    /// <summary>
+    /// True for a kind a key may send. Only <c>comment</c> is: a key reads and comments on a todo it has and writes nothing else of
+    /// one, so the queue refuses every other kind to a key before it is applied, in a sentence that says why.
+    /// </summary>
+    bool AcceptsKey => false;
+
     Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct);
 }

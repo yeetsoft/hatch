@@ -29,6 +29,10 @@ describe('isMine', () => {
     expect(isMine(todo('A', { assignee: mary }), 'Mary')).toBe(true);
   });
 
+  it('is false for a todo an agent has, so Focus passes over it', () => {
+    expect(isMine(todo('A', { assignee: { kind: 'key', id: 'k1', name: 'mary-agent' } }), 'Mary')).toBe(false);
+  });
+
   it('is false for a todo given to somebody else', () => {
     expect(isMine(todo('A', { assignee: theo }), 'Mary')).toBe(false);
   });

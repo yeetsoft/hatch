@@ -123,6 +123,18 @@ internal sealed class TodoWorld
         return session;
     }
 
+    /// <summary>
+    /// A request as <paramref name="key"/>, after <see cref="ScopeResolutionFilter"/> has read what it holds: the todos assigned to it in the
+    /// lists it still reaches, on a route marked <see cref="TakesHeldTodosAttribute"/>. A key reads no list, so its lists stay empty.
+    /// </summary>
+    public async Task<TodoSession> OpenHeldKeyAsync(EfApiKey key)
+    {
+        var session = Build(new Actor(ActorKind.Key, key.Id, key.Name, key.OwnerPersonId), key: true);
+        await session.LetThroughAsync();
+        await session.TakeHeldAsync();
+        return session;
+    }
+
     /// <summary>A key that has not been let through to any list: it moves a ticket, and cannot see the list a todo is in.</summary>
     public TodoSession OpenKeyBlind() => Build(AKey, key: true);
 
@@ -385,4 +397,15 @@ internal sealed record TodoSession(HatchContext Db, RequestScope Scope, StubActo
     public required Func<ITodoChangeKind, TodoChangesController> ChangesPlus { get; init; }
 
     public async Task LetThroughAsync() => Scope.AllowedLists = await new ListMemberships(Db, Actors).IdsAsync(default);
+
+    /// <summary>What the filter fills for a key on a route that takes held todos; nothing for anybody else.</summary>
+    public async Task TakeHeldAsync()
+    {
+        if (await Actors.MeAsync(default) is not { Kind: ActorKind.Key } key) return;
+
+        var held = await ListAgents.HeldByAsync(Db, Actors, key.Id, default);
+        Scope.HeldTodos = held.Todos;
+        Scope.HeldLists = held.Lists;
+        Scope.HeldFiles = held.Files;
+    }
 }

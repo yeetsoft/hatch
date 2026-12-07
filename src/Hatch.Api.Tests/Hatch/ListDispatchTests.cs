@@ -65,6 +65,63 @@ public class ListDispatchTests
         Assert.IsAssignableFrom<NotFoundResult>(one.Result);
     }
 
+    /// <summary>
+    /// A key that was let into a list and holds a todo in it. The request is handed the held set the way the filter does on the routes
+    /// that read a todo, and no list: the todo is readable through the filters, and still in no answer of the dispatcher.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATodoAKeyHolds_IsInNoAnswerOfNextQueueTheOneIssueDispatchTheHopThePreemptionOrTheTrain(bool mine)
+    {
+        var w = await NewAsync();
+        var ada = w.Actors.AddPerson("Ada");
+        w.Actors.Principal = ada;
+        var key = w.Actors.AddKey("claude");
+
+        // Ranks first, in the leftmost column, held by the key: only the rule keeps the loop from taking it.
+        var held = await w.FileAsync(EfHatchIssue.Todo, "the key's todo", w.Todo, rank: 100, projectId: w.ListId);
+        await w.AssignAsync(held, apiKeyId: key.Id);
+        await w.ExpressAsync(held);
+        var board = await w.FileAsync("story", "the board's", w.Todo, rank: 2000);
+        // A pass that is not --mine skips what a person holds, so the board's issue is Ada's only for the one that is.
+        if (mine) await w.AssignAsync(board, personId: ada.Id);
+        w.Scope.AllowedLists = new HashSet<int>();
+        w.Scope.HeldTodos = new HashSet<long> { held.Id };
+        w.Scope.HeldLists = new HashSet<int> { w.ListId };
+
+        // The filters do show it, so the cases below are not passing on a todo nobody put there.
+        Assert.Equal(held.Id, (await w.Db.Issues.SingleAsync(i => i.Id == held.Id)).Id);
+
+        var next = Value(await w.Work.GetNextWork(0, null, null, null, null, null, mine, default));
+        var queue = Value(await w.Work.GetQueue(0, null, null, null, null, mine, default));
+        var one = await w.Work.GetWork(w.KeyOf(held), null, null, null, null, default);
+        var hop = await w.Work.HopWork(w.KeyOf(held), null, null, null, default);
+
+        Assert.Equal(w.KeyOf(board), next.Issue.Key);
+        Assert.DoesNotContain(queue, e => e.Issue.Key == w.KeyOf(held));
+        Assert.Null(one.Value);
+        Assert.IsAssignableFrom<NotFoundResult>(one.Result);
+        Assert.Null(hop.Value);
+        Assert.IsAssignableFrom<NotFoundResult>(hop.Result);
+        Assert.Equal(w.Todo, (await w.Setup.Issues.IgnoreQueryFilters().SingleAsync(i => i.Id == held.Id)).StatusId);
+
+        // Preemption: a todo marked an emergency is no reason to stop a board's held issue.
+        await w.EmergencyAsync(held);
+        var heldBoard = await w.FileAsync("story", "held", w.InProgress);
+        Assert.Null(await TestClaims.Preemption(w.Db, w.Time, actors: w.Actors).ForAsync(heldBoard, default));
+
+        // The merge train: a todo in the merges column is no head of it, and its pull request is not polled.
+        held.StatusId = w.Merges;
+        held.PullRequestUrl = "https://example.com/o/r/pull/7";
+        await w.Setup.SaveChangesAsync();
+        var heads = await new Dispatch(w.Db, w.Actors, TestClaims.With(), w.Time).TrainHeadsAsync(Now, default);
+        var review = await w.Work.GetReview(["https://example.com/o/r"], null, default);
+
+        Assert.DoesNotContain(heads, h => h.IssueId == held.Id);
+        Assert.DoesNotContain(Value(review), r => r.Key == w.KeyOf(held));
+    }
+
     [Fact]
     public async Task AListsIssue_IsNeverHopped()
     {
@@ -288,6 +345,9 @@ public class ListDispatchTests
     private sealed class World
     {
         public required HatchContext Db { get; init; }
+
+        /// <summary>The scope <see cref="Db"/> reads, so a case can hand the request a held set as the filter would for a key.</summary>
+        public required RequestScope Scope { get; init; }
         public required HatchContext Setup { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required StubActorDirectory Actors { get; init; }
@@ -394,7 +454,12 @@ public class ListDispatchTests
         await setup.SaveChangesAsync();
 
         // The caller's scope is everything, and lets it through to the list.
-        var db = ScopeSeed.Request(options, VisibleProjects.Everything, [list.Id]);
+        var scope = new RequestScope(new ScopeSeed.FixedAccessor(new Microsoft.AspNetCore.Http.DefaultHttpContext()))
+        {
+            Current = VisibleProjects.Everything,
+            AllowedLists = new HashSet<int> { list.Id },
+        };
+        var db = new HatchContext(options, scope);
 
         var actors = new StubActorDirectory();
         var time = new FakeTimeProvider(Now);
@@ -412,6 +477,7 @@ public class ListDispatchTests
         return new World
         {
             Db = db,
+            Scope = scope,
             Setup = setup,
             Time = time,
             Actors = actors,
