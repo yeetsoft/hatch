@@ -20,6 +20,9 @@ internal static class TodoOrigin
     /// <summary>What a patch naming <c>needsTicket</c> is told on an issue that is not a todo.</summary>
     internal const string OnlyATodoNeedsATicket = "only a todo can need a ticket - leave needsTicket out";
 
+    /// <summary>What a patch naming <c>leftOutOfReport</c> is told on an issue that is not a todo.</summary>
+    internal const string OnlyATodoLeftOut = "only a todo can be left out of a report - leave leftOutOfReport out";
+
     /// <summary>
     /// The name is trimmed and otherwise kept as written. A person id has to name
     /// a live person, member of the list or not, and gives its name where the

@@ -872,6 +872,8 @@ export interface Issue {
   source?: TodoSource | null;
   /** A todo's alone: whether it is marked as needing a ticket. Null on a board issue, and absent from a server older than the field. */
   needsTicket?: boolean | null;
+  /** A todo's alone: whether it is left out of the client's report. Null on a board issue, and absent from a server older than the field. */
+  leftOutOfReport?: boolean | null;
   projectId: number;
   projectKey: string;
   type: IssueType;
@@ -1548,6 +1550,7 @@ export type IssueEventKind =
   | 'drafted'
   | 'source_changed'
   | 'needs_ticket_changed'
+  | 'left_out_of_report_changed'
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'

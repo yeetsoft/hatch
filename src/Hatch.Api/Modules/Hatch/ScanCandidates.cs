@@ -117,6 +117,7 @@ internal static class ScanCandidates
         AskedByName = i.AskedByName,
         AskedByPersonId = i.AskedByPersonId,
         NeedsTicket = i.NeedsTicket,
+        LeftOutOfReport = i.LeftOutOfReport,
         SourceKind = i.SourceKind,
         SourceQuote = i.SourceQuote,
         SourceLink = i.SourceLink,

@@ -22,9 +22,16 @@ public interface ITodoChangeKind
 
     /// <summary>
     /// True for a kind a key may send. Only <c>comment</c> is: a key reads and comments on a todo it has and writes nothing else of
-    /// one, so the queue refuses every other kind to a key before it is applied, in a sentence that says why.
+    /// one, so the queue refuses every other kind to a key before it is applied, in <see cref="KeyRefusal"/>'s sentence.
     /// </summary>
     bool AcceptsKey => false;
+
+    /// <summary>
+    /// The sentence a key is answered <c>refused</c> with for this kind: whose act it is, and what the key can do instead. A kind
+    /// that names a todo says it is the person's; one that names none (<c>make</c>, <c>today</c>, <c>clock</c>) keeps
+    /// <see cref="TodoChangeQueue.KeyMayOnlyComment"/>. No default, so a new kind does not compile until it says.
+    /// </summary>
+    string KeyRefusal(TodoChange change);
 
     Task<TodoChangeOutcome> ApplyAsync(TodoChange change, TodoChangeRun run, CancellationToken ct);
 }
