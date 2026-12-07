@@ -34,6 +34,12 @@ internal static class FirstFirings
     /// with the host disposed underneath the job's construction. So it takes
     /// several samples in a row, spanning far longer than the gap, before the
     /// firing counts as over.</para>
+    ///
+    /// <para>Once the first firings are over the scheduler is put on standby, so
+    /// no trigger can begin a further firing while the host stops: ChatSend
+    /// repeats every five seconds, and a firing begun as the logger factory is
+    /// disposed is the error this prevents. A firing already begun is still
+    /// waited for by the idle samples below, which is why standby comes first.</para>
     /// </summary>
     internal static async Task SettleAsync(IScheduler scheduler)
     {
@@ -49,6 +55,7 @@ internal static class FirstFirings
         };
         var until = DateTimeOffset.UtcNow.AddSeconds(10);
         var idle = 0;
+        var standby = false;
 
         while (DateTimeOffset.UtcNow < until)
         {
@@ -58,9 +65,23 @@ internal static class FirstFirings
                 fired &= (await scheduler.GetTrigger(trigger))?.GetPreviousFireTimeUtc() is not null;
             }
 
+            // Standby once every first firing has begun, and then count idle
+            // samples as before: a firing that began a moment before standby
+            // is still caught by the executing-jobs check.
+            if (fired && !standby)
+            {
+                await scheduler.Standby();
+                standby = true;
+            }
+
             idle = fired && (await scheduler.GetCurrentlyExecutingJobs()).Count == 0 ? idle + 1 : 0;
             if (idle >= IdleSamples) return;
             await Task.Delay(50);
         }
+
+        // Let go after the bound, but still stop new firings: a firing that never
+        // came is not this case's failure to report, and one that does come late is
+        // no reason for the host to stop under it.
+        if (!standby) await scheduler.Standby();
     }
 }

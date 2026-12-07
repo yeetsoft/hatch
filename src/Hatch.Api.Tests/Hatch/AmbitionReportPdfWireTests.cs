@@ -3,6 +3,7 @@ using System.Text;
 using Hatch.Api.Services.Printing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -62,6 +63,7 @@ public class AmbitionReportPdfWireTests
         }
         finally
         {
+            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
             QuartzLogProvider.SetCurrentLogProvider(null);
             await MinimalDatabases.DropAsync(hatch, quartz);
