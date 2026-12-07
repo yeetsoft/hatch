@@ -8542,6 +8542,9 @@ never advances past where the operator put it. Only the operator moves an
 ambition on. The two sentences a pass's own fold speaks are under [the
 dispatcher](#the-dispatcher).
 
+A pass that carves nothing, asks nothing and leaves a capability not holding
+names what stopped it in its pass comment, and the next shaping reads it.
+
 ### A night-mode board
 
 How to set a board up so a pre-approved epic runs from `Draft` to `Done`
