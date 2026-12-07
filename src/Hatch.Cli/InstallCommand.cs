@@ -1,3 +1,7 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Hatch.Contracts;
 
 namespace Hatch.Cli;
@@ -9,13 +13,17 @@ namespace Hatch.Cli;
 /// <remarks>
 /// <para>Reads the machine-bound settings layers and nothing on the board, so it
 /// works with nothing configured - the way <see cref="ImageCommand"/> does. Only
-/// the .NET SDK has a host recipe so far; the other ids say what to do instead.</para>
+/// the .NET SDK and Node.js have a host recipe so far; the other ids say what to do instead.</para>
 ///
 /// <para>Several SDKs share one folder, so an install never writes into it
 /// directly. The installer runs into a staging directory beside it, and only a
 /// finished result is merged into <c>dotnet</c> - the <c>sdk</c> directory last,
 /// so an <c>sdk/&lt;version&gt;</c> that is there is a whole SDK. A download or
 /// unpack that fails is deleted and leaves nothing on <c>PATH</c>.</para>
+///
+/// <para>Node.js holds one version at a time, so it is unpacked into a staging directory and swapped
+/// in for the <c>node</c> folder whole: the old folder is moved aside, the new one moved in, and the
+/// old one put back if that second move fails.</para>
 /// </remarks>
 public sealed record InstallCommand(Terminal Say)
 {
@@ -34,6 +42,9 @@ public sealed record InstallCommand(Terminal Say)
         "",
         "  hatch install dotnet@10.0.100   the .NET SDK, that exact version",
         "  hatch install dotnet@10         ...the latest SDK of a channel: 10, or 10.0",
+        "  hatch install node@22           Node.js, with npm: the latest 22.x release",
+        "  hatch install node@22.1         ...the latest 22.1.x; node@22.1.0 is that exact release",
+        "  hatch install node              the latest long-term-support release",
         "  hatch install dotnet@10 dotnet@8   several, each reported; non-zero if any failed",
         "",
         "  Puts the dependency in the `toolchains` folder beside the per-user file",
@@ -42,11 +53,14 @@ public sealed record InstallCommand(Terminal Say)
         "  PATH of everything it starts, so `hatch queue` advertises what was just",
         "  installed with no restart.",
         "",
-        "  Only the .NET SDK has a recipe on this host so far, and it needs a version:",
-        "  one or two components is a channel and gets its latest, three is that exact",
-        "  SDK, which is not downloaded again if the folder already has it. docker,",
-        "  postgres and make say how to install them by hand. The installer script is",
-        "  downloaded fresh each time from Microsoft.",
+        "  Only the .NET SDK and Node.js have a recipe on this host so far. The SDK",
+        "  needs a version: one or two components is a channel and gets its latest,",
+        "  three is that exact SDK, which is not downloaded again if the folder already",
+        "  has it. The installer script is downloaded fresh each time from Microsoft.",
+        "  Node.js takes the same one, two or three components, from nodejs.org, and",
+        "  checks the archive against the published SHA-256 list before unpacking it;",
+        "  one version lives in the `node` folder at a time. docker, postgres and make",
+        "  say how to install them by hand.",
         "",
         "  Refused where HATCH_INSTALL is off (`hatch config --install on|off`), and",
         "  inside a container image, which is built from its declaration instead -",
@@ -62,6 +76,9 @@ public sealed record InstallCommand(Terminal Say)
 
     /// <summary><c>windows</c>, <c>macos</c> or <c>linux</c>. A seam.</summary>
     public string Os { get; init; } = Detect.CurrentOs();
+
+    /// <summary>The processor architecture in the vendor's words: <c>x64</c>, <c>arm64</c>, or whatever else this is. A seam.</summary>
+    public string Arch { get; init; } = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
 
     /// <summary>Whether this process runs inside a container image. A seam.</summary>
     public Func<bool> InContainer { get; init; } = InRealContainer;
@@ -148,6 +165,8 @@ public sealed record InstallCommand(Terminal Say)
                 return (false, Failed("install the platform's build tools, which bring make, by hand"));
             case "dotnet":
                 return await InstallDotnetAsync(name, version, ct);
+            case "node":
+                return await InstallNodeAsync(name, version, ct);
             default:
                 return (false, Failed("no host recipe yet"));
         }
@@ -235,6 +254,139 @@ public sealed record InstallCommand(Terminal Say)
             TryDelete(scratch);
             if (!rootExisted && Directory.Exists(Root) && !Directory.EnumerateFileSystemEntries(Root).Any())
                 TryDelete(Root);
+        }
+    }
+
+    /// <summary>The file in a Node.js folder that says which release it holds.</summary>
+    public const string NodeVersionFile = ".hatch-version";
+
+    private async Task<(bool Ok, string Line)> InstallNodeAsync(string name, string? version, CancellationToken ct)
+    {
+        string Failed(string why) => $"hatch: could not install {name} - {why}";
+
+        if (Arch is not ("x64" or "arm64")) return (false, Failed($"Node.js has no build for the {Arch} architecture"));
+        if (NodeRelease.ArchiveName("0.0.0", Os, Arch) is null) return (false, Failed($"Node.js has no build for {Os}"));
+
+        var windows = Os == "windows";
+        var folder = Toolchain.Folder(Root, "node");
+        var rootExisted = Directory.Exists(Root);
+        var scratch = Directory.CreateTempSubdirectory("hatch-install-").FullName;
+        var staging = Path.Combine(Root, $".staging-node-{Guid.NewGuid():N}");
+        var aside = Path.Combine(Root, $".staging-node-old-{Guid.NewGuid():N}");
+        var swapped = false;
+
+        try
+        {
+            string release;
+            if (version is not null && NodeRelease.IsExact(version)) release = version;
+            else
+            {
+                var index = Path.Combine(scratch, "index.json");
+                if (await Download(NodeRelease.IndexUrl, index, ct) is { } indexProblem) return (false, Failed(indexProblem));
+
+                string? chosen;
+                try { chosen = NodeRelease.Choose(File.ReadAllText(index), version); }
+                catch (System.Text.Json.JsonException) { return (false, Failed("the release index from nodejs.org is not readable")); }
+
+                if (chosen is null) return (false, Failed($"nodejs.org lists no release of {version}"));
+                release = chosen;
+            }
+
+            var which = version is null ? " (latest long-term support)" : "";
+
+            if (HeldVersion(folder) == release)
+                return (true, $"hatch: node {release} is already in {folder}{which}");
+
+            var shasums = Path.Combine(scratch, "SHASUMS256.txt");
+            if (await Download(NodeRelease.ShasumsUrl(release), shasums, ct) is { } shasumsProblem)
+                return (false, Failed(shasumsProblem.EndsWith("answered 404") ? $"no such release: node {release}" : shasumsProblem));
+
+            var file = NodeRelease.ArchiveName(release, Os, Arch)!;
+            if (NodeRelease.Checksum(File.ReadAllText(shasums), file) is not { } expected)
+                return (false, Failed($"node {release} has no build for {Os} on {Arch}"));
+
+            var archive = Path.Combine(scratch, file);
+            if (await Download(NodeRelease.ReleaseUrl(release) + file, archive, ct) is { } archiveProblem)
+                return (false, Failed(archiveProblem));
+
+            string actual;
+            await using (var stream = File.OpenRead(archive))
+                actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                return (false, Failed($"{file} does not match the SHA-256 nodejs.org publishes for it, so nothing was unpacked"));
+
+            string unpacked;
+            try
+            {
+                Directory.CreateDirectory(staging);
+                if (windows) ZipFile.ExtractToDirectory(archive, staging);
+                else
+                {
+                    await using var compressed = File.OpenRead(archive);
+                    await using var tar = new GZipStream(compressed, CompressionMode.Decompress);
+                    await TarFile.ExtractToDirectoryAsync(tar, staging, overwriteFiles: false, ct);
+                }
+
+                var top = Directory.GetFileSystemEntries(staging);
+                if (top.Length != 1 || !Directory.Exists(top[0])) return (false, Failed($"{file} did not unpack to one folder"));
+
+                unpacked = top[0];
+                File.WriteAllText(Path.Combine(unpacked, NodeVersionFile), release + "\n");
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                return (false, Failed($"{file} would not unpack: {e.Message}"));
+            }
+
+            var binary = windows ? Path.Combine(unpacked, "node.exe") : Path.Combine(unpacked, "bin", "node");
+            if (!File.Exists(binary)) return (false, Failed($"{file} unpacked with no {Path.GetRelativePath(unpacked, binary)} in it"));
+
+            try
+            {
+                var held = Directory.Exists(folder);
+                if (held) Directory.Move(folder, aside);
+
+                try
+                {
+                    Directory.Move(unpacked, folder);
+                }
+                catch
+                {
+                    if (held) Directory.Move(aside, folder);
+                    throw;
+                }
+
+                swapped = true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return (false, Failed(e.Message));
+            }
+
+            return (true, $"hatch: installed node {release} to {folder}{which}");
+        }
+        finally
+        {
+            TryDelete(staging);
+            // Kept only when the old folder was moved aside and could not be moved back.
+            if (swapped || !Directory.Exists(aside) || Directory.Exists(folder)) TryDelete(aside);
+            TryDelete(scratch);
+            if (!rootExisted && Directory.Exists(Root) && !Directory.EnumerateFileSystemEntries(Root).Any())
+                TryDelete(Root);
+        }
+    }
+
+    /// <summary>The release a Node.js folder says it holds, or null where there is none or it says nothing.</summary>
+    private static string? HeldVersion(string folder)
+    {
+        try
+        {
+            var path = Path.Combine(folder, NodeVersionFile);
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+        }
+        catch (IOException)
+        {
+            return null;
         }
     }
 
