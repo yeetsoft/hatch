@@ -298,7 +298,6 @@ public sealed class InstallCommandTests : IDisposable
 
     [Theory]
     [InlineData("node")]
-    [InlineData("pwsh")]
     [InlineData("playwright-browsers")]
     public async Task The_ones_with_no_recipe_yet_say_so(string id)
     {

@@ -9,7 +9,7 @@ namespace Hatch.Cli;
 /// <remarks>
 /// <para>Reads the machine-bound settings layers and nothing on the board, so it
 /// works with nothing configured - the way <see cref="ImageCommand"/> does. Only
-/// the .NET SDK has a host recipe so far; the other ids say what to do instead.</para>
+/// the .NET SDK and PowerShell have a host recipe so far; the other ids say what to do instead.</para>
 ///
 /// <para>Several SDKs share one folder, so an install never writes into it
 /// directly. The installer runs into a staging directory beside it, and only a
@@ -17,7 +17,7 @@ namespace Hatch.Cli;
 /// so an <c>sdk/&lt;version&gt;</c> that is there is a whole SDK. A download or
 /// unpack that fails is deleted and leaves nothing on <c>PATH</c>.</para>
 /// </remarks>
-public sealed record InstallCommand(Terminal Say)
+public sealed partial record InstallCommand(Terminal Say)
 {
     /// <summary>Microsoft's installer for macOS and Linux - the address the image recipe uses.</summary>
     public const string DotnetScriptUrl = "https://dot.net/v1/dotnet-install.sh";
@@ -34,6 +34,9 @@ public sealed record InstallCommand(Terminal Say)
         "",
         "  hatch install dotnet@10.0.100   the .NET SDK, that exact version",
         "  hatch install dotnet@10         ...the latest SDK of a channel: 10, or 10.0",
+        "  hatch install pwsh@7            PowerShell 7: the latest stable 7.x release",
+        "  hatch install pwsh@7.6          ...the latest 7.6.x, or pwsh@7.6.2 for exactly that",
+        "  hatch install pwsh              the latest stable release, whichever it is",
         "  hatch install dotnet@10 dotnet@8   several, each reported; non-zero if any failed",
         "",
         "  Puts the dependency in the `toolchains` folder beside the per-user file",
@@ -42,11 +45,14 @@ public sealed record InstallCommand(Terminal Say)
         "  PATH of everything it starts, so `hatch queue` advertises what was just",
         "  installed with no restart.",
         "",
-        "  Only the .NET SDK has a recipe on this host so far, and it needs a version:",
-        "  one or two components is a channel and gets its latest, three is that exact",
-        "  SDK, which is not downloaded again if the folder already has it. docker,",
-        "  postgres and make say how to install them by hand. The installer script is",
-        "  downloaded fresh each time from Microsoft.",
+        "  Only the .NET SDK and PowerShell have a recipe on this host so far. The SDK",
+        "  needs a version: one or two components is a channel and gets its latest, three",
+        "  is that exact SDK, which is not downloaded again if the folder already has it.",
+        "  Its installer script is downloaded fresh each time from Microsoft. PowerShell",
+        "  is the archive for this platform from the PowerShell release feed, checked",
+        "  against the sha256 the release publishes and unpacked into the `pwsh` folder;",
+        "  its version has one, two or three components, or none for the latest. docker,",
+        "  postgres and make say how to install them by hand.",
         "",
         "  Refused where HATCH_INSTALL is off (`hatch config --install on|off`), and",
         "  inside a container image, which is built from its declaration instead -",
@@ -147,6 +153,8 @@ public sealed record InstallCommand(Terminal Say)
                 return (false, Failed("install the platform's build tools, which bring make, by hand"));
             case "dotnet":
                 return await InstallDotnetAsync(name, version, ct);
+            case "pwsh":
+                return await InstallPwshAsync(name, version, ct);
             default:
                 return (false, Failed("no host recipe yet"));
         }
@@ -312,8 +320,14 @@ public sealed record InstallCommand(Terminal Say)
     {
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-            using var response = await client.GetAsync(url, ct);
+            // The PowerShell archive is about 70 MB. GitHub answers 403 to a request with no User-Agent,
+            // and the name is generic: no person, no host.
+            using var client = new HttpClient { Timeout = InstallTimeout };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("hatch-install");
+            if (new Uri(url).Host == "api.github.com")
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode)
                 return $"{url} answered {(int)response.StatusCode}";
 
