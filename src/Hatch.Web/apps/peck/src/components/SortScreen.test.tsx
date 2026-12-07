@@ -142,3 +142,20 @@ describe('<OneTodo>', () => {
     expect(markup).not.toContain('Give to someone');
   });
 });
+
+describe('<OneTodo> a todo that came back with a draft', () => {
+  const at = '2026-12-04T10:00:00Z';
+  const drafted = todo({
+    given: { by: { kind: 'key', id: 'k1', name: 'mary-agent' }, at, commentId: 4 },
+    comments: [{ id: 4, author: 'mary-agent', body: 'Hi Dana,\n\nit ships today.', kind: 'draft', createdAt: at }],
+    events: [{ id: 1, actor: 'mary-agent', kind: 'assignee_changed', payload: { to: { kind: 'person', id: 'p1', name: 'Mary' } }, at }],
+  });
+
+  it('says it is a draft from the person’s agent, the day, and the draft with no quote marks', () => {
+    const markup = renderToStaticMarkup(<OneTodo {...props({ todo: drafted, ownerName: 'Mary' })} />);
+
+    expect(markup).toContain('<p class="peck-sort-given">Draft from your agent, 4 Dec 2026</p>');
+    expect(markup).toContain('<blockquote class="peck-sort-note peck-sort-note--draft">Hi Dana,\nit ships today.</blockquote>');
+    expect(markup).not.toContain('From mary-agent');
+  });
+});

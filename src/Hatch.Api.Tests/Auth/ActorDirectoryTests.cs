@@ -153,6 +153,21 @@ public class ActorDirectoryTests
         Assert.Null(await directory.PrincipalAsync(default));
     }
 
+    /// <summary>A key's draft hands the todo back to this person, so the caller's own actor has to say who that is.</summary>
+    [Fact]
+    public async Task ACallingKey_SaysWhoItBelongsTo()
+    {
+        var owner = Guid.NewGuid();
+        var key = new EfApiKey
+        {
+            Id = Guid.NewGuid(), Name = "Claude", Prefix = "hatch_ak_abc", Hash = [], CreatedAt = Now,
+            OwnerPersonId = owner,
+        };
+        var directory = NewDirectoryWithCaller(new StubCallerIdentity { ApiKey = key });
+
+        Assert.Equal(new Actor(ActorKind.Key, key.Id, "Claude", owner), await directory.MeAsync(default));
+    }
+
     /// <summary>With the wall up, a caller that is neither a person nor a key has no principal - the same as MeAsync.</summary>
     [Fact]
     public async Task WithTheWallUpAndNothingAuthenticated_ThereIsNoPrincipal()
