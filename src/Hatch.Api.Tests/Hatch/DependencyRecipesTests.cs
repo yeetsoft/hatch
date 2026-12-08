@@ -192,4 +192,28 @@ public class DependencyRecipesTests
 
         Assert.Null(resolved);
     }
+
+    [Fact]
+    public void AClosureAddsWhatARecipeNeedsAndPutsItFirst()
+    {
+        var closed = DependencyRecipes.Closure([Dep("playwright-browsers"), Dep("dotnet", "10")]);
+
+        Assert.Equal([Dep("dotnet", "10"), Dep("node"), Dep("playwright-browsers")], closed);
+    }
+
+    [Fact]
+    public void AClosureOrdersARequirementBeforeItsDependentWhateverTheInputOrder()
+    {
+        var closed = DependencyRecipes.Closure([Dep("playwright-browsers"), Dep("node", "22")]);
+
+        Assert.Equal([Dep("node", "22"), Dep("playwright-browsers")], closed);
+    }
+
+    [Fact]
+    public void AClosureKeepsEveryEntryGivenAndAddsNoRequirementTheSetHolds()
+    {
+        var closed = DependencyRecipes.Closure([Dep("dotnet", "10"), Dep("dotnet", "8"), Dep("node", "22"), Dep("playwright-browsers")]);
+
+        Assert.Equal([Dep("dotnet", "10"), Dep("dotnet", "8"), Dep("node", "22"), Dep("playwright-browsers")], closed);
+    }
 }
