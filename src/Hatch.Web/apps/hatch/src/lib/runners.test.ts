@@ -751,6 +751,19 @@ describe('failureWords and earlierWords', () => {
     }
   });
 
+  it('names the tool for an install failure, from the id the why carries', () => {
+    expect(failureWords(row('install', { why: 'dotnet: the tool said this' }), NOW)).toBe(
+      `Cannot install dotnet since ${clock(began)} - dotnet said: the tool said this`,
+    );
+    expect(earlierWords(row('install', { why: 'dotnet: the tool said this', endedAt: ended }), NOW)).toBe(
+      `Cannot install dotnet - began ${clock(began)}, ended ${clock(ended)}`,
+    );
+    expect(failureWords(row('install'), NOW)).toBe(`Cannot install a dependency since ${clock(began)}`);
+    expect(failureWords(row('install', { why: 'no colon here' }), NOW)).toBe(
+      `Cannot install a dependency since ${clock(began)} - it said: no colon here`,
+    );
+  });
+
   it('draws a kind it does not know as it came', () => {
     expect(failureWords(row('disk-full'), NOW)).toBe(`disk-full since ${clock(began)}`);
     expect(earlierWords(row('disk-full', { endedAt: ended }), NOW)).toBe(`disk-full - began ${clock(began)}, ended ${clock(ended)}`);
