@@ -305,6 +305,15 @@ public class IssueTitleLevelControllerTests
     private static async Task<int> NextNumberAsync(Harness h) =>
         (await h.Db.Projects.AsNoTracking().FirstAsync(p => p.Id == h.ProjectId)).NextIssueNumber;
 
+    /// <summary>The key a test files as, when it wants the caller to be a program rather than a person.</summary>
+    private static EfApiKey AProgram() => new()
+    {
+        Name = "a-runner",
+        Hash = [1],
+        Prefix = "hatch_ak_x",
+        CreatedAt = Now,
+    };
+
     [Theory]
     [InlineData(TitleLevels.RewriteName, TitleLevels.Rewrite)]
     [InlineData(TitleLevels.LockedName, TitleLevels.Locked)]
@@ -357,7 +366,8 @@ public class IssueTitleLevelControllerTests
     public async Task AKeyNamingALevelAtFiling_Gets403_AndNothingIsFiled(string name)
     {
         var h = await NewAsync();
-        h.BecomeAKey();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
         var before = await NextNumberAsync(h);
 
         var result = await h.Issues.CreateIssue(Filing(h.ProjectId, name), default);
@@ -374,7 +384,7 @@ public class IssueTitleLevelControllerTests
     {
         var h = await NewAsync();
         h.Caller.Person = null;
-        h.Caller.Key = new EfApiKey { Name = "a-runner" };
+        h.Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
 
         var result = await h.Issues.CreateIssue(Filing(h.ProjectId, TitleLevels.RewriteName), default);
 

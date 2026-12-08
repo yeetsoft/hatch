@@ -1399,19 +1399,22 @@ whoever has it, beside the assignee, set and cleared by `TodoGiving`),
 `TitleLevel` is an integer column on the issue, one of three
 (`TitleLevels` in `Hatch.Contracts`): `tidy` (0, the default), `rewrite` (1)
 and `locked` (2). Tidy is zero so every issue filed before the column existed,
-and every issue any path files, reads `tidy`. It is the issue's **own and never
-inherited**: a child under a locked parent reads `tidy`, so the read carries one
-field, `titleLevel` on `IssueDto`, where the local-model level carries three.
+and every filing that names no level, reads `tidy`. It is the issue's **own and
+never inherited**: a child under a locked parent reads `tidy`, so the read carries
+one field, `titleLevel` on `IssueDto`, where the local-model level carries three.
 `titleLevel` is optional on the wire - absent means the board sent none, which is
-how a runner newer than its board tells; this board always sends it. Written only
-through its own route, `PUT /issues/{key}/title-level`
+how a runner newer than its board tells; this board always sends it. A person
+sets it through its own route, `PUT /issues/{key}/title-level`
 (`IssueTitleLevelController.PutIssueTitleLevel`), `{ level }` one of the three
-names - a person's call, never a key's, the same reach as Local model
-(`IssueLocalModelController`): any person who may edit the issue may set it, and a
-key is `403` before the issue is looked up. An unknown name is `400`, naming the
-three. Sending the level the issue already holds writes nothing, adds no event
+names, or by naming it at filing, `POST /issues`' `TitleLevel` - a person's call
+either way, never a key's, the same reach as Local model
+(`IssueLocalModelController`): any person who may edit or file the issue may set it,
+and a key is `403` before the issue is looked up or the project is found. An
+unknown name is `400`, naming the three, the same sentence either route gives.
+Sending the level the issue already holds writes nothing, adds no event
 and leaves `UpdatedAt` where it was; a change writes `title_level_changed` with
-`{ from, to }`, each one of the three names, and sets `UpdatedAt`. **Only `locked` is kept to, and only by the API**: `PatchIssue` calls
+`{ from, to }`, each one of the three names, and sets `UpdatedAt` - a level named
+at filing is born with the issue in the one save, with no such event. **Only `locked` is kept to, and only by the API**: `PatchIssue` calls
 `TitleRefusal` after the load and before anything is staged, and a key that sends a
 different title (trimmed, a blank one ignored - the comparison `StageEditAsync` makes)
 to a locked issue is `403`, "this issue's title is locked - changing it is a person's
