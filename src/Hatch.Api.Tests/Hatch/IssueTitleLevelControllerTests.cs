@@ -229,11 +229,11 @@ public class IssueTitleLevelControllerTests
     }
 
     [Fact]
-    public void Filing_TakesNoLevel()
+    public void PlanImport_TakesNoLevel()
     {
-        // The level is set on the issue after it is filed, by a person. Neither
-        // way work comes in - POST /issues or plan import - has a field for it.
-        foreach (var request in new[] { typeof(IssueCreateRequest), typeof(ImportRequest), typeof(ParsedEpic), typeof(ParsedStory), typeof(ParsedTask) })
+        // POST /issues may name a level, as a person's call. Plan import is the
+        // other way work comes in, and has no field for one.
+        foreach (var request in new[] { typeof(ImportRequest), typeof(ParsedEpic), typeof(ParsedStory), typeof(ParsedTask) })
             Assert.DoesNotContain(
                 request.GetProperties(),
                 p => p.Name.Contains("TitleLevel", StringComparison.OrdinalIgnoreCase));
@@ -295,6 +295,142 @@ public class IssueTitleLevelControllerTests
         }
     }
 
+    // ---- Filing at a level ----
+
+    private const string CreateRefusal = "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's";
+
+    private static IssueCreateRequest Filing(int projectId, string? level) =>
+        new(projectId, "task", "a thing", null, null, null, null, TitleLevel: level);
+
+    private static async Task<int> NextNumberAsync(Harness h) =>
+        (await h.Db.Projects.AsNoTracking().FirstAsync(p => p.Id == h.ProjectId)).NextIssueNumber;
+
+    /// <summary>The key a test files as, when it wants the caller to be a program rather than a person.</summary>
+    private static EfApiKey AProgram() => new()
+    {
+        Name = "a-runner",
+        Hash = [1],
+        Prefix = "hatch_ak_x",
+        CreatedAt = Now,
+    };
+
+    [Theory]
+    [InlineData(TitleLevels.RewriteName, TitleLevels.Rewrite)]
+    [InlineData(TitleLevels.LockedName, TitleLevels.Locked)]
+    [InlineData(TitleLevels.TidyName, TitleLevels.Tidy)]
+    public async Task FilingAtALevel_BirthsItThere_WithNoLevelEvent(string name, int level)
+    {
+        var h = await NewAsync();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, name), default));
+
+        Assert.Equal(name, filed.TitleLevel);
+        Assert.False(filed.TitleStandIn);
+        Assert.Equal(name, (await h.ReadAsync(filed.Key)).TitleLevel);
+        var row = await h.RowAsync(filed.Key);
+        Assert.Equal(level, row.TitleLevel);
+        Assert.False(row.TitleStandIn);
+        Assert.Empty(await h.EventsAsync(filed.Key));
+        Assert.Contains(await h.Db.IssueEvents.ToListAsync(), e => e.Kind == EfHatchIssueEvent.Created);
+    }
+
+    [Fact]
+    public async Task FilingWithNoLevel_BirthsItTidy()
+    {
+        var h = await NewAsync();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, null), default));
+
+        Assert.Equal(TitleLevels.TidyName, filed.TitleLevel);
+        Assert.Equal(TitleLevels.Tidy, (await h.RowAsync(filed.Key)).TitleLevel);
+    }
+
+    [Fact]
+    public async Task FilingAtABadName_Is400WithTheSentenceThePutGives_AndUsesNoNumber()
+    {
+        var h = await NewAsync();
+        var before = await NextNumberAsync(h);
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, "frozen"), default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal("\"frozen\" is not a title level - rewrite, tidy or locked", bad.Value);
+        Assert.Empty(h.Db.Issues);
+        Assert.Equal(before, await NextNumberAsync(h));
+    }
+
+    [Theory]
+    [InlineData(TitleLevels.TidyName)]
+    [InlineData(TitleLevels.LockedName)]
+    [InlineData("frozen")]
+    public async Task AKeyNamingALevelAtFiling_Gets403_AndNothingIsFiled(string name)
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+        var before = await NextNumberAsync(h);
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, name), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(CreateRefusal, obj.Value);
+        Assert.Empty(h.Db.Issues);
+        Assert.Equal(before, await NextNumberAsync(h));
+    }
+
+    [Fact]
+    public async Task AKeylessRunnerNamingALevelAtFiling_Gets403_AndNothingIsFiled()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, TitleLevels.RewriteName), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(CreateRefusal, obj.Value);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task AKeyFilingWithNoLevel_IsNotRefused_AndBirthsItTidy()
+    {
+        var h = await NewAsync();
+        h.BecomeAKey();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, null), default));
+
+        Assert.Equal(TitleLevels.TidyName, filed.TitleLevel);
+    }
+
+    [Fact]
+    public async Task AnIssueFiledLocked_RefusesAKeysRetitleFromItsFirstMoment()
+    {
+        var h = await NewAsync();
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, TitleLevels.LockedName), default));
+        h.BecomeAKey();
+
+        var result = await h.Issues.PatchIssue(
+            filed.Key, new IssuePatchRequest("a session's title", null, null, null, null, null, null, null, null, null), default);
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal("this issue's title is locked - changing it is a person's call, not an agent's", refused.Value);
+        h.Db.ChangeTracker.Clear();
+        Assert.Equal("a thing", (await h.ReadAsync(filed.Key)).Title);
+    }
+
+    [Fact]
+    public async Task APersonWithNoApproverOnTheProject_MayNameAnyOfTheThreeAtFiling()
+    {
+        var h = await NewAsync();
+
+        foreach (var name in new[] { TitleLevels.RewriteName, TitleLevels.LockedName, TitleLevels.TidyName })
+            Assert.Equal(name, Created(await h.Issues.CreateIssue(Filing(h.ProjectId, name), default)).TitleLevel);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);
@@ -311,6 +447,12 @@ public class IssueTitleLevelControllerTests
 
         public async Task<IssueDto> FileAsync(string type = "task", string title = "a thing", string? parentKey = null) =>
             Created(await Issues.CreateIssue(new IssueCreateRequest(ProjectId, type, title, null, parentKey, null, null), default));
+
+        public void BecomeAKey()
+        {
+            Caller.Person = null;
+            Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
+        }
 
         public async Task<IssueDto> SetAsync(string key, string level) =>
             Value(await TitleLevel.PutIssueTitleLevel(key, new TitleLevelRequest(level), default));

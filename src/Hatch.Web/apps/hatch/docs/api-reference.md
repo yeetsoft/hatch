@@ -1014,7 +1014,7 @@ what it waits on in `dependsOnKeys` and the ticket it was pulled from in `filedF
 
 `IssueCreateRequest` is `ProjectId`, `Type`, `Title`, an optional
 `Description`, `ParentKey`, `ReadyAt`, `DueAt`, `OnePr`, `Priority`,
-`PreApproval`, `FiledFromKey` and `LocalModel` - `OnePr` only on a `story` or a `bug`, refused on anything else,
+`PreApproval`, `FiledFromKey`, `LocalModel` and `TitleLevel` - `OnePr` only on a `story` or a `bug`, refused on anything else,
 `inherit`/`on`/`off` (`on` and `off` 409 under a project whose one-PR policy is
 `enforced`, before anything is written); `Priority` takes `inherit` or one of the six named
 levels the `PUT` route below takes, absent meaning `inherit`, so a child born under an
@@ -1022,7 +1022,11 @@ expedited or emergency epic reads that level with no second write; `PreApproval`
 level names its own `PUT` route takes, `inherit` included, absent meaning `inherit`, so an issue can be
 born at a level in the one save, with no second event. Naming a level, `none` as much as `express`, asks the
 same send-back question the `PUT` route does; absent or `inherit` asks nothing; `LocalModel` takes `none`, `prefer` or `require`
-the same way, absent meaning `none`. `IssuePatchRequest`
+the same way, absent meaning `none`. `TitleLevel` takes `rewrite`, `tidy` or `locked`, the names
+its own `PUT /title-level` route takes, absent meaning `tidy`, so an issue can be born at a
+level in the one save, with no `title_level_changed` event; an unknown name 400s with that
+route's own sentence, and any person who may file the issue may name any of the three.
+`IssuePatchRequest`
 is `Title?`, `Description?`, `Type?`, `StatusId?`, `ParentKey?`, `ReadyAt?`,
 `DueAt?`, `PullRequestUrl?`, `ProjectId?`, `MoveDescendants?`, `WipOverride`,
 `FiledFromKey?`, `Specification?`, `OpenedWaitingPullRequest?` - `""` clears `ParentKey`, `FiledFromKey`, `ReadyAt`, `DueAt` or `PullRequestUrl` (no issue key,
@@ -1068,12 +1072,12 @@ request URL. A column change that would overflow the WIP section 409s with a
 and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program
-that names `priority`, `preApproval` or `localModel`, even as `normal` or `none`, is 403'd
+that names `priority`, `preApproval`, `localModel` or `titleLevel`, even as `normal`, `none` or `tidy`, is 403'd
 before the project is looked up or a number is minted. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
 `preapproved` must be an owner or approver of the project, and one who names
 `express` must be allowed to move work into the board's send-back column - the
 two questions `PUT /issues/{key}/pre-approval` asks - and a refusal files
-nothing; `localModel` needs no approver. An unknown level name 400s, naming the levels. A project move 409s if any issue in the moving set - the root,
+nothing; `localModel` needs no approver, and neither does `titleLevel`. An unknown level name 400s, naming the levels. A project move 409s if any issue in the moving set - the root,
 or the whole subtree unless `moveDescendants: false` - holds a live claim. It also 409s when
 it would leave a one-PR story's tasks in another project, and 400s a task moving away from
 such a story; a bulk batch reports that key as a failure and moves the rest.
@@ -1227,11 +1231,12 @@ answers the issue read. Any person who may edit the issue may set it. A change w
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
 setting the level the issue already holds writes no event and leaves `UpdatedAt`
 alone. `IssueDto` carries `titleLevel`, the issue's own and never inherited - a
-child under a locked parent reads `tidy` - and a new issue reads `tidy`, filed by a
-person, a key or the board, as does every issue filed before the level existed.
-`IssueDto.titleLevel` is optional: absent means the board sent none. Filing takes no
-level: `POST /issues` and plan import have no field for one. A name that is not a
-level is a 400, `"frozen" is not a title level - rewrite, tidy or locked`. A key is
+child under a locked parent reads `tidy`. A new issue reads `tidy` unless its filing
+named another level; every issue filed by the board, or filed before the level
+existed, reads `tidy`. `IssueDto.titleLevel` is optional: absent means the board sent
+none. `POST /issues` takes `titleLevel` and plan import has no field for one. A name
+that is not a level is a 400, `"frozen" is not a title level - rewrite, tidy or
+locked`, the same sentence whether named at filing or through this route. A key is
 refused with a 403, "setting an issue's title level is a person's call, not an
 agent's", before the issue is looked up, so the answer tells a key nothing.
 Only `locked` is kept to: `PATCH /issues/{key}` refuses a key that sends a different

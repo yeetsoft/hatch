@@ -2276,6 +2276,14 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// is <c>none</c>. A person's call: a key that names it is refused. Born in
 /// the one save, with no second event.
 /// </param>
+/// <param name="TitleLevel">
+/// The title level the issue is born at - <c>rewrite</c>, <c>tidy</c> or
+/// <c>locked</c>, the names <c>PUT .../title-level</c> takes. Absent (or null)
+/// is <c>tidy</c>. A person's call: a key that names it, even as <c>tidy</c>,
+/// is refused before anything else is read. Any person who may file the issue
+/// may name any of the three; there is no approver question. Born in the one
+/// save, with no <c>title_level_changed</c> event.
+/// </param>
 /// <param name="Specification">
 /// The issue's Specification, born with it. Absent (or null) is none. A key's
 /// text is always its Specification, so a key may send this or
@@ -2296,7 +2304,8 @@ public record IssueCreateRequest(
     string? PreApproval = null,
     string? FiledFromKey = null,
     string? LocalModel = null,
-    string? Specification = null);
+    string? Specification = null,
+    string? TitleLevel = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which

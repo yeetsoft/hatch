@@ -1826,12 +1826,13 @@ public class EfHatchIssue
     /// <summary>
     /// How far a session may change this issue's title - a
     /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
-    /// Tidy is zero, so every row that exists, and every row any filing path
-    /// writes, reads Tidy.
+    /// Tidy is zero, so every row that exists, and every row a filing that
+    /// names no level writes, reads Tidy.
     /// </summary>
     /// <remarks>
     /// The issue's own and never inherited: a child under a locked parent reads
-    /// Tidy. Only a person sets it. Nothing keeps to it yet - it is stored,
+    /// Tidy. Only a person sets it, through its own route or by naming it at filing.
+    /// Nothing keeps to it yet - it is stored,
     /// served and shown.
     /// </remarks>
     public int TitleLevel { get; set; }
