@@ -203,6 +203,16 @@ public sealed partial record Runtime(
     /// <summary>What this runner advertises: detected once at start, merged with what it declares.</summary>
     public IReadOnlyList<string> Has { get; init; } = [];
 
+    /// <summary>
+    /// Installs what a repository declares and this runner lacks, and holds the set that results; null where
+    /// nothing installs (a test, or a command that only reads). Shared by every copy of this record, so a
+    /// copy made before an install still sees it.
+    /// </summary>
+    public Provision? Provision { get; init; }
+
+    /// <summary>What this runner advertises now: <see cref="Has"/> as detected at start, or what <see cref="Provision"/> has made of it since.</summary>
+    public IReadOnlyList<string> AdvertisedHas => Provision?.Has ?? Has;
+
     /// <summary>This process's own OS, arch, agent version, container, username and start time, read once at start.</summary>
     public MachineFacts Machine { get; init; } = MachineFacts.None;
 
@@ -352,7 +362,7 @@ public sealed partial record Runtime(
         SourceRevision = () => new GitSourceRevision(Root),
         NewBoard = () => new Board(new HatchClient(Settings, onWaiting: Say.Complain), refusesDangerous: Settings.RefusesDangerous)
         {
-            Has = Has,
+            Has = AdvertisedHas,
             Models = () => AdvertisedModels() ?? [],
             Signing = () => SigningAnswer(),
             Forge = () => ForgeAnswer(),

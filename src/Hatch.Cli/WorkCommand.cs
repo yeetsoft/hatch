@@ -341,7 +341,7 @@ public sealed class WorkCommand(Runtime runtime)
             runtime.Machine.Stamp(new RunnerHeartbeatRequest(
                 Kind: RunnerKinds.Once,
                 Line: key is { Length: > 0 } ticket ? $"one increment on {ticket}" : "one increment, by hand",
-                Has: runtime.Has,
+                Has: runtime.AdvertisedHas,
                 Models: runtime.AdvertisedModels(),
                 RefusesDangerous: runtime.Settings.RefusesDangerous,
                 Where: runtime.Where,
