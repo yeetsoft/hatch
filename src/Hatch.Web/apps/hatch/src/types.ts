@@ -2012,6 +2012,9 @@ export interface IssueCreateRequest {
   /** Left out for Inherit, the dialog's starting step, the same reason
       `priority` is left out for Inherit. None is sent as `none`. */
   preApproval?: 'none' | 'express' | 'preapproved' | null;
+  /** Left out for Tidy, the dialog's starting level - the server refuses the
+      field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
+  titleLevel?: TitleLevel | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or

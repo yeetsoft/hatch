@@ -14,7 +14,9 @@ const directory = (kind: 'person' | 'key' = 'person'): AssigneeDirectory => ({
   assignees: [],
 });
 
-const pill = (over: { level?: TitleLevel; kind?: 'person' | 'key'; size?: 'md' | 'lg'; busy?: boolean } = {}) =>
+const pill = (
+  over: { level?: TitleLevel; kind?: 'person' | 'key'; size?: 'md' | 'lg' | 'sm'; busy?: boolean; label?: string } = {},
+) =>
   renderToStaticMarkup(
     <TitleLevelControl
       issueKey="HA-14"
@@ -22,6 +24,7 @@ const pill = (over: { level?: TitleLevel; kind?: 'person' | 'key'; size?: 'md' |
       directory={directory(over.kind)}
       busy={over.busy}
       size={over.size}
+      label={over.label}
       onChange={() => {}}
     />,
   );
@@ -51,6 +54,19 @@ describe('TitleLevelControl', () => {
     expect(pill({ size: 'lg' })).toContain('hatch-titlelevel-pill-lg');
     expect(pill({ size: 'md' })).not.toContain('hatch-titlelevel-pill-lg');
     expect(pill()).not.toContain('hatch-titlelevel-pill-lg');
+  });
+
+  it("draws the New issue dialog's small size only when asked for it", () => {
+    expect(pill({ size: 'sm' })).toContain('hatch-titlelevel-pill-sm');
+    expect(pill({ size: 'sm' })).not.toContain('hatch-titlelevel-pill-lg');
+    expect(pill({ size: 'md' })).not.toContain('hatch-titlelevel-pill-sm');
+    expect(pill()).not.toContain('hatch-titlelevel-pill-sm');
+  });
+
+  it('takes a label override for a pill that is not setting its own issue', () => {
+    const html = pill({ label: "Set the new issue's title level" });
+
+    expect(html).toContain('aria-label="Title level: Tidy. Set the new issue&#x27;s title level"');
   });
 
   it('draws the word alone for a key holding the page', () => {

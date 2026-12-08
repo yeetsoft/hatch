@@ -4655,6 +4655,23 @@ button.hatch-chip {
   }
 }
 
+/* The New issue dialog's Title field and its title-level pill, one row: the
+   pill sits at the input's right end, bottom-aligned with it since the
+   Field's own label sits above. flex-wrap, so the pill's band (itself
+   flex-basis: 100%, see .hatch-titlelevel-band) drops under both rather than
+   widening the row - the same trick .hatch-status-bar already uses. */
+.hatch-newissue-title-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.hatch-newissue-title-row > .hatch-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .hatch-form-actions,
 .hatch-section-actions,
 .hatch-reorder {
@@ -11922,6 +11939,18 @@ input.hatch-inline-title-input {
 .hatch-titlelevel-pill-lg .hatch-titlelevel-pill-caret {
   width: 16px;
   height: 16px;
+}
+
+/* The New issue dialog's, beside the title box - smaller than the base pill,
+   the same way .hatch-status-pill-sm shrinks the status pill. */
+.hatch-titlelevel-pill-sm {
+  padding: 2px var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-titlelevel-pill-sm .hatch-titlelevel-pill-caret {
+  width: 10px;
+  height: 10px;
 }
 
 /* What a reader who may not press it sees instead: the level as a word. */

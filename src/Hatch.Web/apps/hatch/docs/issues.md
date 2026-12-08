@@ -568,6 +568,11 @@ it; the pill opens no gate and has no approver lock. A key holder sees the word 
 with no button. The board's peek has no Title level pill. The history says the change
 in words, `Tidy → Locked: a session may not change it`, under a `title level` badge.
 
+The New issue dialog carries the same pill, drawn smaller, beside the title box. It
+starts at Tidy and files no level; choosing Rewrite or Locked files it in the one
+save, so the issue is born at that level and the history holds no `title_level_changed`
+for it. A key holder sees the word, with no button.
+
 `hatch show` prints the level on a `title level:` line, with a few words on what it
 allows. A session is told the level on every prompt, by name and with what it allows,
 whatever its playbook row says (see [what a session is
