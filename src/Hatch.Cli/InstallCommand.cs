@@ -48,6 +48,7 @@ public sealed partial record InstallCommand(Terminal Say)
         "  hatch install pwsh@7            PowerShell 7: the latest stable 7.x release",
         "  hatch install pwsh@7.6          ...the latest 7.6.x, or pwsh@7.6.2 for exactly that",
         "  hatch install pwsh              the latest stable release, whichever it is",
+        "  hatch install playwright-browsers   npm ci, then npx playwright install, in a checkout",
         "  hatch install dotnet@10 dotnet@8   several, each reported; non-zero if any failed",
         "",
         "  Puts the dependency in the `toolchains` folder beside the per-user file",
@@ -56,17 +57,21 @@ public sealed partial record InstallCommand(Terminal Say)
         "  PATH of everything it starts, so `hatch queue` advertises what was just",
         "  installed with no restart.",
         "",
-        "  Only the .NET SDK, Node.js and PowerShell have a recipe on this host so far.",
-        "  The SDK needs a version: one or two components is a channel and gets its",
-        "  latest, three is that exact SDK, which is not downloaded again if the folder",
-        "  already has it. The installer script is downloaded fresh each time from",
-        "  Microsoft. Node.js takes the same one, two or three components, from",
-        "  nodejs.org, and checks the archive against the published SHA-256 list before",
-        "  unpacking it; one version lives in the `node` folder at a time. PowerShell is",
-        "  the archive for this platform from the PowerShell release feed, checked",
-        "  against the sha256 the release publishes and unpacked into the `pwsh` folder;",
-        "  its version has one, two or three components, or none for the latest. docker,",
-        "  postgres and make say how to install them by hand.",
+        "  Only the .NET SDK, Node.js, PowerShell and Playwright's browsers have a recipe",
+        "  on this host so far. The SDK needs a version: one or two components is a",
+        "  channel and gets its latest, three is that exact SDK, which is not downloaded",
+        "  again if the folder already has it. The installer script is downloaded fresh",
+        "  each time from Microsoft. Node.js takes the same one, two or three components,",
+        "  from nodejs.org, and checks the archive against the published SHA-256 list",
+        "  before unpacking it; one version lives in the `node` folder at a time.",
+        "  PowerShell is the archive for this platform from the PowerShell release feed,",
+        "  checked against the sha256 the release publishes and unpacked into the `pwsh`",
+        "  folder; its version has one, two or three components, or none for the latest.",
+        "  playwright-browsers takes no version - it runs npm ci and npx playwright",
+        "  install inside a checkout, so the browsers match whatever that checkout's own",
+        "  package-lock.json pins; node installs first, through its own recipe, when it is",
+        "  missing. Run outside a checkout it refuses. docker, postgres and make say how",
+        "  to install them by hand.",
         "",
         "  Refused where HATCH_INSTALL is off (`hatch config --install on|off`), and",
         "  inside a container image, which is built from its declaration instead -",
@@ -101,6 +106,16 @@ public sealed partial record InstallCommand(Terminal Say)
     /// </summary>
     public Func<string, string[], string, IReadOnlyDictionary<string, string?>, CancellationToken, Task<ProbeResult>> Run { get; init; } =
         (file, args, directory, environment, ct) => Detect.ProbeIn(file, args, InstallTimeout, ct, directory, environment);
+
+    /// <summary>The checkout this process runs in, or null outside one. A seam, because a test's temp directory carries no <c>.git</c>.</summary>
+    public Func<string?> CheckoutRoot { get; init; } = () => Checkout.Find(null, Environment.CurrentDirectory);
+
+    /// <summary>
+    /// Puts a tool just installed first on this process's own <c>PATH</c>, given the toolchain directory it
+    /// was installed under, so a child process this command starts right after - <c>npm</c>, say, once
+    /// <see cref="InstallNodeAsync"/> has run - can find it. A seam, because a test must not touch the real one.
+    /// </summary>
+    public Action<string> ReapplyToolchain { get; init; } = root => Toolchain.ApplyToProcess(new Dictionary<string, string?>(), root);
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
     {
@@ -148,8 +163,11 @@ public sealed partial record InstallCommand(Terminal Say)
         return failed ? 1 : 0;
     }
 
-    /// <summary>Whether this host can install <paramref name="id"/> itself - the .NET SDK, Node.js and PowerShell so far.</summary>
-    public static bool HasHostRecipe(string id) => id is "dotnet" or "node" or "pwsh";
+    /// <summary>
+    /// Whether this host can install <paramref name="id"/> itself - the .NET SDK, Node.js, PowerShell and
+    /// Playwright's browsers so far.
+    /// </summary>
+    public static bool HasHostRecipe(string id) => id is "dotnet" or "node" or "pwsh" or "playwright-browsers";
 
     /// <summary>
     /// What to do by hand for <paramref name="id"/>, as the clause after <c>could not install X - </c>, or null
@@ -160,7 +178,7 @@ public sealed partial record InstallCommand(Terminal Say)
         "docker" => "install Docker Desktop, or Docker with the platform's package manager, by hand",
         "postgres" => "install PostgreSQL with the platform's package manager, or run it in Docker, by hand",
         "make" => "install the platform's build tools, which bring make, by hand",
-        "dotnet" or "node" or "pwsh" => null,
+        "dotnet" or "node" or "pwsh" or "playwright-browsers" => null,
         _ => "no host recipe yet",
     };
 
@@ -183,6 +201,7 @@ public sealed partial record InstallCommand(Terminal Say)
         {
             "node" => await InstallNodeAsync(name, version, ct),
             "pwsh" => await InstallPwshAsync(name, version, ct),
+            "playwright-browsers" => await InstallPlaywrightBrowsersAsync(name, version, ct),
             _ => await InstallDotnetAsync(name, version, ct),
         };
     }
