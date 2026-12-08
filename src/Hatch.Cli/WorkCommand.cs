@@ -337,6 +337,10 @@ public sealed class WorkCommand(Runtime runtime)
             ? runtime.SourceRevision().Newest(["src/Hatch.Cli", "src/Hatch.Contracts"])
             : null;
 
+        // What provisioning could not install at the start. Only a failure: a fine
+        // answer would end the row a loop at this checkout opened.
+        var install = runtime.InstallAnswer() is { Why: not null } failing ? failing : ((string Id, string? Why)?)null;
+
         var beat = await runtime.Runners().BeatAsync(
             runtime.Machine.Stamp(new RunnerHeartbeatRequest(
                 Kind: RunnerKinds.Once,
@@ -352,7 +356,9 @@ public sealed class WorkCommand(Runtime runtime)
                 BuiltAt: runtime.CliRevision.BuiltAt,
                 SourceRevision: source?.Sha,
                 SourceSequence: source?.Sequence,
-                LauncherVersion: runtime.Launcher?.Version)),
+                LauncherVersion: runtime.Launcher?.Version,
+                Install: install?.Id,
+                InstallWhy: install?.Why)),
             ct);
 
         if (beat.Refusal is { Length: > 0 } refusal)

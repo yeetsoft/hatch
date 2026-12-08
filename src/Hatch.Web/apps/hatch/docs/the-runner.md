@@ -755,6 +755,14 @@ on stderr and left alone. Breakdown, analysis and the merge train do none of
 this. With `HATCH_INSTALL=off`, or in a container image, the check still runs
 and only reports on stderr; nothing is installed.
 
+**What a failed install tells the board.** An install that fails - this check, or
+one the declaration asked for - is sent on the runner's heartbeat, so
+[`hatch runners`](cli-reference#runners) lists `cannot install <id>`. The runner keeps
+saying so until that same dependency is later found or installed, whatever
+happens to others. A pin that would not install is also named on the ticket's
+release, and the increment's closing lines say `Installed dotnet 10.0.100` or
+`Could not install dotnet 10.0.100`.
+
 **What a branch's own edit holds.** The merge check a runner takes on a
 branch also reports whether that branch's diff touches `.hatch/dependencies.json`
 on the repository, the same way it reports a change to `.hatch/playbooks.yaml`

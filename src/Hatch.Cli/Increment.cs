@@ -110,6 +110,12 @@ public sealed class IncrementReport
     public ReleaseFailure? ReleaseFailure { get; set; }
 
     /// <summary>
+    /// What the closing banner says about the pinned SDK this increment installed, or tried to.
+    /// Null where it installed nothing.
+    /// </summary>
+    public string? InstallLine { get; set; }
+
+    /// <summary>
     /// The runner could not sign a commit and the project allows only signed
     /// ones, so it spawned nothing and let the ticket go. Not a run: the tally
     /// lists it apart and it never counts toward the failures that end a night.
@@ -538,7 +544,7 @@ public sealed class Increment(
     IReadOnlyList<CheckoutEntry> checkouts,
     ReadoutState? readout = null, string? tempDirectory = null, Controls? controls = null,
     Func<string, string?, IWorkspace>? workspace = null, Board? quietBoard = null,
-    TimeProvider? clock = null, TimeSpan? toolCeiling = null, GlobalJson? pins = null)
+    TimeProvider? clock = null, TimeSpan? toolCeiling = null, GlobalJson? pins = null, InstallSlot? installs = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ReadoutState _readout = readout ?? new();
@@ -758,7 +764,7 @@ public sealed class Increment(
             }
 
             if (pins is not null && (Prompt.BoundForImplementation(work) || conflict is not null || build is not null))
-                await MeetPinsAsync(pins, report.Key, root, repositories, ct);
+                await MeetPinsAsync(pins, report, root, repositories, ct);
 
             var result = await SpawnAsync(work, root, model, effort, quiet, facts, claim, stopping, addDirs, repositories, branches, conflict?.Found, build?.Found, since, signing);
             report.ExitCode = result.ExitCode;
@@ -1512,11 +1518,18 @@ public sealed class Increment(
     /// <summary>
     /// Before a development session, installs the .NET SDK a checkout's <c>global.json</c> pins where the
     /// machine lacks it, and says so on the ticket. Whatever comes of it, the session still starts: it
-    /// can recuse as it does today.
+    /// can recuse as it does today. A failed install is also named on the release and recorded for the
+    /// next beat.
     /// </summary>
     private async Task MeetPinsAsync(
-        GlobalJson pins, string key, string root, IReadOnlyList<Checkouts.RepositoryLine>? repositories, CancellationToken ct)
+        GlobalJson pins, IncrementReport report, string root, IReadOnlyList<Checkouts.RepositoryLine>? repositories,
+        CancellationToken ct)
     {
+        const string id = "dotnet";
+        var key = report.Key;
+        string? tried = null, failed = null, standing = null, installed = null;
+        var met = false;
+
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var directories = (repositories ?? []).Select(r => r.Path).OfType<string>().Distinct(comparer).ToList();
         if (directories.Count == 0) directories.Add(root);
@@ -1524,6 +1537,15 @@ public sealed class Increment(
         foreach (var directory in directories)
         {
             var verdict = await pins.CheckAsync(directory, ct);
+            met |= verdict.PinMet;
+            standing ??= verdict.Standing;
+            if (verdict.Outcome == GlobalJson.Outcome.Installed) installed ??= verdict.Version;
+            if (verdict.Outcome == GlobalJson.Outcome.Unmet)
+            {
+                tried ??= verdict.Version;
+                failed ??= verdict.Comment;
+            }
+
             if (verdict.Comment is not { } comment) continue;
 
             try
@@ -1534,6 +1556,21 @@ public sealed class Increment(
             {
                 say.Complain($"hatch: {key} - could not write the .NET SDK note on the ticket - {e.Message}");
             }
+        }
+
+        // Recorded once for the whole pass, so a second checkout's met pin cannot
+        // clear the failure of the first.
+        if ((failed ?? standing) is { } why) installs?.Record(id, why);
+        else if (met || installed is not null) installs?.Record(id, null);
+
+        if (failed is not null)
+        {
+            report.ReleaseFailure = new(RunnerFailureKinds.Install, $"{id}: {InstallSlot.OneLine(failed)}");
+            report.InstallLine = $"Could not install {id} {tried}";
+        }
+        else if (installed is not null)
+        {
+            report.InstallLine = $"Installed {id} {installed}";
         }
     }
 

@@ -275,4 +275,36 @@ public sealed class ProvisionTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => provision.EnsureAsync([Dep("dotnet", "10")], cancel.Token));
     }
+
+    // ---- HA-3189: what the next beat says about installing ----
+
+    [Fact]
+    public async Task A_failed_install_stays_reported_past_another_ids_success_until_its_own()
+    {
+        var provision = Make(installs: arg => arg == "dotnet@10.0.100"
+            ? (false, "hatch: could not install dotnet 10.0.100 - no network\nmore")
+            : (true, $"hatch: installed {arg}"));
+
+        await provision.EnsureAsync([Dep("dotnet", "10.0.100"), Dep("node", "22")], default);
+
+        Assert.Equal(["dotnet@10.0.100", "node@22"], _installs);
+        Assert.Equal(("dotnet", "hatch: could not install dotnet 10.0.100 - no network"), provision.Installs.Answer());
+
+        // A changed declaration is a new attempt, and this one works.
+        await provision.EnsureAsync([Dep("dotnet", "10.0.200")], default);
+
+        Assert.Equal(("dotnet", (string?)null), provision.Installs.Answer());
+    }
+
+    [Fact]
+    public async Task An_install_that_throws_is_reported_and_one_never_attempted_is_not()
+    {
+        var provision = Make(installs: _ => throw new IOException("disk full"));
+
+        await provision.EnsureAsync([Dep("docker")], default);
+        Assert.Null(provision.Installs.Answer());
+
+        await provision.EnsureAsync([Dep("dotnet", "10")], default);
+        Assert.Equal(("dotnet", "hatch: could not install dotnet@10 - disk full"), provision.Installs.Answer());
+    }
 }

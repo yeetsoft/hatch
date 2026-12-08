@@ -41,7 +41,17 @@ public sealed class GlobalJson(Terminal say)
     }
 
     /// <summary>The outcome, the pinned version, and the sentence for the ticket where there is one.</summary>
-    public sealed record Verdict(Outcome Outcome, string Version, string? Comment);
+    public sealed record Verdict(Outcome Outcome, string Version, string? Comment)
+    {
+        /// <summary><c>dotnet --version</c> answered for a pin without anything being installed.</summary>
+        public bool PinMet { get; init; }
+
+        /// <summary>
+        /// Why an earlier install failed, where the pin is still unmet and was not tried again. The
+        /// outcome is <see cref="Outcome.Nothing"/>, since there is nothing new to say.
+        /// </summary>
+        public string? Standing { get; init; }
+    }
 
     /// <summary>Runs <c>dotnet --version</c> in a directory. A seam, so no test needs an SDK.</summary>
     public Func<string, CancellationToken, Task<ProbeResult>> DotnetVersion { get; init; } =
@@ -121,6 +131,7 @@ public sealed class GlobalJson(Terminal say)
     }
 
     private readonly HashSet<string> _seen = [];
+    private readonly Dictionary<string, string> _failures = [];
     private readonly object _gate = new();
 
     /// <summary>
@@ -143,10 +154,11 @@ public sealed class GlobalJson(Terminal say)
 
         if (pin is null) return none;
 
-        if (Met(await DotnetVersion(directory, ct))) return none;
+        if (Met(await DotnetVersion(directory, ct))) return none with { Version = pin, PinMet = true };
 
         // One attempt per pin per checkout: the answer was given, on the ticket or on stderr.
-        if (!Once($"pin|{path}|{pin}")) return none;
+        var attempt = $"pin|{path}|{pin}";
+        if (!Once(attempt)) return none with { Version = pin, Standing = Failure(attempt) };
 
         if (Refusal() is { } why)
         {
@@ -156,7 +168,7 @@ public sealed class GlobalJson(Terminal say)
         }
 
         var (ok, line) = await Install($"dotnet@{pin}", ct);
-        if (!ok) return new Verdict(Outcome.Unmet, pin, line);
+        if (!ok) return Unmet(attempt, pin, line);
 
         AfterInstall();
 
@@ -166,9 +178,20 @@ public sealed class GlobalJson(Terminal say)
                 Outcome.Installed, pin,
                 $"Installed .NET SDK {pin} to {InstallDirectory()}, which this repository's global.json pins.");
 
-        return new Verdict(
-            Outcome.Unmet, pin,
+        return Unmet(
+            attempt, pin,
             $"hatch: could not install dotnet {pin} - {LastLine(after.Output) ?? "dotnet --version still fails after the install"}");
+    }
+
+    private Verdict Unmet(string attempt, string pin, string line)
+    {
+        lock (_gate) _failures[attempt] = line;
+        return new Verdict(Outcome.Unmet, pin, line);
+    }
+
+    private string? Failure(string attempt)
+    {
+        lock (_gate) return _failures.GetValueOrDefault(attempt);
     }
 
     private static bool Met(ProbeResult result) => result is { Completed: true, ExitCode: 0 };

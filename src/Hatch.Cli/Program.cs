@@ -432,8 +432,10 @@ try
         // What a repository declares and this machine lacks is installed where there is a recipe, before the
         // first beat advertises the set - so the board does not fold the runner off work it could do. `queue`
         // only reads, so it never gets here. Anything that goes wrong is a line; the board's fold still holds.
+        var installs = new InstallSlot();
         var provision = new Provision(say, declaredHas, detection)
         {
+            Installs = installs,
             Off = settings.RefusesInstall,
             Environment = environment,
             OnChange = changed => board.Has = changed,
@@ -473,6 +475,7 @@ try
             Slot = memberSlot,
             Has = has,
             Provision = provision,
+            Installs = installs,
             Machine = machine,
             Readout = readoutState,
             Controls = controls,

@@ -865,6 +865,21 @@ public sealed class RunnersCommandTests
     }
 
     [Fact]
+    public async Task A_failed_install_names_the_dependency_once_on_each_line()
+    {
+        var failure = AFailure(
+            RunnerFailureKinds.Install, "Fry:/code/hatch", "dotnet: could not reach the download", Now.AddMinutes(-5));
+        var lines = (await RenderedAsync(ARunner(failures: [failure]))).Split('\n');
+
+        Assert.Equal("  failing  cannot install dotnet  Fry:/code/hatch  5m ago", lines[2]);
+        Assert.Equal("  dotnet said: could not reach the download", lines[3]);
+        Assert.Equal(4, lines.Length);
+
+        var bare = (await RenderedAsync(ARunner(failures: [AFailure(RunnerFailureKinds.Install, "Fry:/code/hatch", null, Now.AddMinutes(-5))]))).Split('\n');
+        Assert.Equal("  failing  cannot install a dependency  Fry:/code/hatch  5m ago", bare[2]);
+    }
+
+    [Fact]
     public async Task Two_failures_print_in_the_order_given_with_aligned_columns()
     {
         var said = await RenderedAsync(ARunner(failures: [
@@ -1075,5 +1090,4 @@ public sealed class RunnersRefuseCommandTests
 
         Assert.Contains(RunnersCommand.NotAKeyRefusal, h.Complained);
     }
-
 }

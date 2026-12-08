@@ -39,6 +39,18 @@ public sealed partial record Runtime(
     /// </summary>
     public GlobalJson? Pins { get; init; }
 
+    /// <summary>
+    /// The install that last failed, or the last one that was fine. A reference, so it survives
+    /// <c>runtime with { ... }</c>, and the one <see cref="Provision"/> records in too.
+    /// </summary>
+    public InstallSlot Installs { get; init; } = new();
+
+    /// <summary>
+    /// What a beat says about installing: the id, and why it fails where it does. Null until
+    /// something has been checked.
+    /// </summary>
+    public (string Id, string? Why)? InstallAnswer() => Installs.Answer();
+
     /// <summary>The model families a pinned id is judged against, so a test can run a second agent.</summary>
     public ModelFamilies Families { get; init; } = ModelFamilies.Default;
 
@@ -222,7 +234,7 @@ public sealed partial record Runtime(
 
     public Idle Idle(bool mine = false) => new(Board, Say, Checkouts, Settings.Workspace is not null, mine, RunnerName);
 
-    public Increment Increment() => new(Board, Sessions, Adapter, Settings, Say, Checkouts, Readout, TempDirectory, Controls, Workspace, QuietBoard, Clock, ToolCeiling, Pins);
+    public Increment Increment() => new(Board, Sessions, Adapter, Settings, Say, Checkouts, Readout, TempDirectory, Controls, Workspace, QuietBoard, Clock, ToolCeiling, Pins, Installs);
 
     /// <summary>
     /// This process, on the board: where it says it is alive and reads back

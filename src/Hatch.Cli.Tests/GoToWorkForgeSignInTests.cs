@@ -406,4 +406,77 @@ public sealed class GoToWorkForgeSignInTests
         Assert.Equal("fails", state);
         Assert.Contains("terminal prompts disabled", why, StringComparison.OrdinalIgnoreCase);
     }
+
+    // ---- HA-3189: what the board is told about an install ----
+
+    private const string NoSdk = "hatch: could not install dotnet 10.0.100 - no network";
+
+    [Fact]
+    public async Task A_loop_beat_carries_a_failing_install_and_a_fine_one_with_no_reason()
+    {
+        using var h = new Harness();
+        Ticket(h);
+        h.Runtime.Installs.Record("dotnet", NoSdk);
+
+        await OneRun(h);
+
+        Assert.Equal(("dotnet", NoSdk), (Beats(h)[0].Install, Beats(h)[0].InstallWhy));
+
+        using var fine = new Harness();
+        Ticket(fine);
+        fine.Runtime.Installs.Record("dotnet", null);
+
+        await OneRun(fine);
+
+        Assert.Equal(("dotnet", (string?)null), (Beats(fine)[0].Install, Beats(fine)[0].InstallWhy));
+    }
+
+    [Fact]
+    public async Task A_once_beat_carries_a_failing_install_and_never_a_fine_one()
+    {
+        using var h = new Harness();
+        Ticket(h);
+        h.Runtime.Installs.Record("dotnet", NoSdk);
+
+        await Once(h);
+
+        Assert.Equal(("dotnet", NoSdk), (Beats(h)[0].Install, Beats(h)[0].InstallWhy));
+
+        using var fine = new Harness();
+        Ticket(fine);
+        fine.Runtime.Installs.Record("dotnet", null);
+
+        await Once(fine);
+
+        Assert.Null(Beats(fine)[0].Install);
+    }
+
+    [Fact]
+    public async Task A_pin_that_will_not_install_is_on_a_beat_before_the_ticket_is_released()
+    {
+        using var h = new Harness();
+        Ticket(h);
+        h.Wire.Replace(
+            "GET", "/api/work/AER-1", HttpStatusCode.OK,
+            System.Text.Json.JsonSerializer.Serialize(
+                Fixtures.Work("AER-1", from: "To Do", to: "In Progress", failStatusName: "In Progress"), Fixtures.Json));
+        File.WriteAllText(Path.Combine(h.Root, "global.json"), """{ "sdk": { "version": "10.0.100" } }""");
+        var runtime = h.Runtime with
+        {
+            Pins = new GlobalJson(h.Say)
+            {
+                DotnetVersion = (_, _) => Task.FromResult(new ProbeResult(true, 145, "not found")),
+                Install = (_, _) => Task.FromResult((false, NoSdk)),
+                AfterInstall = () => { },
+            },
+        };
+
+        await new GoToWorkCommand(runtime).RunAsync(["--max-runs", "1"], default);
+
+        var calls = h.Wire.Calls.ToList();
+        var beat = calls.FindIndex(c => c.Route == $"POST {Beat}" && c.Read<RunnerHeartbeatRequest>().InstallWhy == NoSdk);
+        var release = calls.FindIndex(c => c.Route.StartsWith("DELETE ", StringComparison.Ordinal) && c.Route.EndsWith("/claim", StringComparison.Ordinal));
+        Assert.True(beat >= 0, "no beat carried the failed install");
+        Assert.True(beat < release, $"the beat ({beat}) should come before the release ({release})");
+    }
 }
