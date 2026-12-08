@@ -518,7 +518,7 @@ no project** on hears of it, in every workspace. A runner belongs to no project,
 so a room with only **Problems** on hears of none. The switch says it also
 carries the goose stopping, backups and runner failures.
 
-Five kinds of failure post, each in the words `hatch runners` and the runner's
+Six kinds of failure post, each in the words `hatch runners` and the runner's
 page use:
 
 - **Cannot reach its forge**: the forge refused the runner's sign-in.
@@ -528,6 +528,7 @@ page use:
 - **Its agent will not start.**
 - **Paused by the board**: the board stood the runner down after several
   increments in a row ended in error without spending a token.
+- **Cannot install a dependency**: the runner's page names which one.
 
 Running out of usage and the hourly token cap are not failures, and post nothing.
 

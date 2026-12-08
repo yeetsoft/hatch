@@ -9,10 +9,10 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-2737: a runner's page draws what it cannot do now and since when under
 /// <b>Failing</b>, and what it could not do before under <b>Earlier</b>. Rendered
-/// by a real browser from a stubbed runner with one current forge failure and
-/// one ended signing failure, at the desktop viewport in Chromium and at the
-/// <c>iPhone 14 Pro</c> profile in WebKit. Each look is saved as a PNG beside
-/// the case's other artifacts.
+/// by a real browser from a stubbed runner with two current failures (forge and
+/// install) and one ended signing failure, at the desktop viewport in Chromium
+/// and at the <c>iPhone 14 Pro</c> profile in WebKit. Each look is saved as a
+/// PNG beside the case's other artifacts.
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersFailuresTests(ITestOutputHelper output)
@@ -24,6 +24,7 @@ public class RunnersFailuresTests(ITestOutputHelper output)
 
     private const string Name = "e2e-failures";
     private const string Said = "gh auth status: token expired";
+    private const string InstallSaid = "dotnet: a line the tool printed last";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -79,6 +80,8 @@ public class RunnersFailuresTests(ITestOutputHelper output)
             Assert.DoesNotContain("Cannot sign its commits", failing);
             Assert.Contains("Cannot sign its commits - began", earlier);
             Assert.Contains(", ended", earlier);
+            Assert.Contains("Cannot install dotnet since", failing);
+            Assert.Contains("dotnet said: a line the tool printed last", failing);
 
             Assert.False(
                 await harness.EvaluateAsync<bool>(deadline, "measuring overflow", "() => document.documentElement.scrollWidth !== document.documentElement.clientWidth"),
@@ -106,6 +109,7 @@ public class RunnersFailuresTests(ITestOutputHelper output)
     {
         var now = DateTimeOffset.UtcNow;
         var current = new RunnerFailureDto(RunnerFailureKinds.Forge, "example-host.invalid:/e2e/1", Said, now.AddMinutes(-40), now, null);
+        var install = new RunnerFailureDto(RunnerFailureKinds.Install, "example-host.invalid:/e2e/1", InstallSaid, now.AddMinutes(-20), now, null);
         var ended = new RunnerFailureDto(RunnerFailureKinds.Signing, "example-host.invalid:/e2e/1", "no secret key", now.AddHours(-3), now.AddHours(-2).AddMinutes(-30), now.AddHours(-2));
 
         var runner = new RunnerDto(
@@ -135,7 +139,7 @@ public class RunnersFailuresTests(ITestOutputHelper output)
             CanControl: true,
             ApiKeyId: Guid.NewGuid(),
             Sessions: [],
-            Failures: [current]);
+            Failures: [current, install]);
 
         await context.RouteAsync(new System.Text.RegularExpressions.Regex(@"/api/runners(\?.*)?$"), route => route.FulfillAsync(new()
         {
@@ -146,7 +150,7 @@ public class RunnersFailuresTests(ITestOutputHelper output)
         await context.RouteAsync(new System.Text.RegularExpressions.Regex(@"/api/runners/[^/]+/failures$"), route => route.FulfillAsync(new()
         {
             ContentType = "application/json",
-            Body = JsonSerializer.Serialize(new RunnerFailuresDto([current], [ended]), Web),
+            Body = JsonSerializer.Serialize(new RunnerFailuresDto([current, install], [ended]), Web),
         }));
     }
 }
