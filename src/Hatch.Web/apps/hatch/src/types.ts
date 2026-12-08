@@ -3452,7 +3452,7 @@ export interface AttentionRunnerFailure {
   name: string;
   /** The checkout it is at, `host:/path`, or null where none was named. */
   where: string | null;
-  /** `forge`, `signing`, `agent-signed-out`, `agent-not-starting` or `board-paused`. */
+  /** `forge`, `signing`, `agent-signed-out`, `agent-not-starting`, `board-paused` or `install`. */
   kind: string;
   /** What the tool said, one line, or null where it said nothing. */
   why: string | null;
