@@ -1,6 +1,5 @@
 using System.Formats.Tar;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -30,9 +29,6 @@ public sealed partial record InstallCommand
     /// <summary>The file a release publishes its archives' sha256 hashes in.</summary>
     public const string PwshHashesAsset = "hashes.sha256";
 
-    /// <summary><c>x64</c> or <c>arm64</c> - the others have no PowerShell archive. A seam.</summary>
-    public string Arch { get; init; } = CurrentArch();
-
     /// <summary>Whether this Linux is built on musl (Alpine), which PowerShell's archive does not run on. A seam.</summary>
     public Func<bool> Musl { get; init; } = () => File.Exists("/etc/alpine-release");
 
@@ -48,13 +44,6 @@ public sealed partial record InstallCommand
     private static readonly Regex StableTag = new(@"^v(\d+)\.(\d+)\.(\d+)$", RegexOptions.Compiled);
 
     private string PwshFile => Os == "windows" ? "pwsh.exe" : "pwsh";
-
-    private static string CurrentArch() => RuntimeInformation.OSArchitecture switch
-    {
-        Architecture.X64 => "x64",
-        Architecture.Arm64 => "arm64",
-        var other => other.ToString().ToLowerInvariant(),
-    };
 
     private sealed record PwshRelease(string Version, IReadOnlyDictionary<string, string> Assets);
 

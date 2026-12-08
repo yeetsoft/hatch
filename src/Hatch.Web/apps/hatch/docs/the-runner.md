@@ -630,12 +630,9 @@ machine facts do.
 
 `hatch install` puts what it installs in `toolchains`, a folder beside the
 per-user file `hatch config` writes, one subfolder per id: the .NET SDK is
-<<<<<<< HEAD
-`toolchains/dotnet` and PowerShell 7 is `toolchains/pwsh`. It is the operator's own and needs no administrator, and
-=======
-`toolchains/dotnet`, and Node.js is `toolchains/node`, whose tools are in its
-`bin` folder (the folder itself on Windows). It is the operator's own and needs no administrator, and
->>>>>>> refs/remotes/origin/main
+`toolchains/dotnet`, Node.js is `toolchains/node`, whose tools are in its
+`bin` folder (the folder itself on Windows), and PowerShell 7 is
+`toolchains/pwsh`. It is the operator's own and needs no administrator, and
 `hatch config --show` prints the per-user file whose folder it sits in.
 
 Every `hatch` command, on start, puts each tool folder that exists first on its

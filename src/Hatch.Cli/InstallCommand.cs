@@ -13,11 +13,7 @@ namespace Hatch.Cli;
 /// <remarks>
 /// <para>Reads the machine-bound settings layers and nothing on the board, so it
 /// works with nothing configured - the way <see cref="ImageCommand"/> does. Only
-<<<<<<< HEAD
-/// the .NET SDK and PowerShell have a host recipe so far; the other ids say what to do instead.</para>
-=======
-/// the .NET SDK and Node.js have a host recipe so far; the other ids say what to do instead.</para>
->>>>>>> refs/remotes/origin/main
+/// the .NET SDK, Node.js and PowerShell have a host recipe so far; the other ids say what to do instead.</para>
 ///
 /// <para>Several SDKs share one folder, so an install never writes into it
 /// directly. The installer runs into a staging directory beside it, and only a
@@ -46,15 +42,12 @@ public sealed partial record InstallCommand(Terminal Say)
         "",
         "  hatch install dotnet@10.0.100   the .NET SDK, that exact version",
         "  hatch install dotnet@10         ...the latest SDK of a channel: 10, or 10.0",
-<<<<<<< HEAD
-        "  hatch install pwsh@7            PowerShell 7: the latest stable 7.x release",
-        "  hatch install pwsh@7.6          ...the latest 7.6.x, or pwsh@7.6.2 for exactly that",
-        "  hatch install pwsh              the latest stable release, whichever it is",
-=======
         "  hatch install node@22           Node.js, with npm: the latest 22.x release",
         "  hatch install node@22.1         ...the latest 22.1.x; node@22.1.0 is that exact release",
         "  hatch install node              the latest long-term-support release",
->>>>>>> refs/remotes/origin/main
+        "  hatch install pwsh@7            PowerShell 7: the latest stable 7.x release",
+        "  hatch install pwsh@7.6          ...the latest 7.6.x, or pwsh@7.6.2 for exactly that",
+        "  hatch install pwsh              the latest stable release, whichever it is",
         "  hatch install dotnet@10 dotnet@8   several, each reported; non-zero if any failed",
         "",
         "  Puts the dependency in the `toolchains` folder beside the per-user file",
@@ -63,25 +56,17 @@ public sealed partial record InstallCommand(Terminal Say)
         "  PATH of everything it starts, so `hatch queue` advertises what was just",
         "  installed with no restart.",
         "",
-<<<<<<< HEAD
-        "  Only the .NET SDK and PowerShell have a recipe on this host so far. The SDK",
-        "  needs a version: one or two components is a channel and gets its latest, three",
-        "  is that exact SDK, which is not downloaded again if the folder already has it.",
-        "  Its installer script is downloaded fresh each time from Microsoft. PowerShell",
-        "  is the archive for this platform from the PowerShell release feed, checked",
+        "  Only the .NET SDK, Node.js and PowerShell have a recipe on this host so far.",
+        "  The SDK needs a version: one or two components is a channel and gets its",
+        "  latest, three is that exact SDK, which is not downloaded again if the folder",
+        "  already has it. The installer script is downloaded fresh each time from",
+        "  Microsoft. Node.js takes the same one, two or three components, from",
+        "  nodejs.org, and checks the archive against the published SHA-256 list before",
+        "  unpacking it; one version lives in the `node` folder at a time. PowerShell is",
+        "  the archive for this platform from the PowerShell release feed, checked",
         "  against the sha256 the release publishes and unpacked into the `pwsh` folder;",
         "  its version has one, two or three components, or none for the latest. docker,",
         "  postgres and make say how to install them by hand.",
-=======
-        "  Only the .NET SDK and Node.js have a recipe on this host so far. The SDK",
-        "  needs a version: one or two components is a channel and gets its latest,",
-        "  three is that exact SDK, which is not downloaded again if the folder already",
-        "  has it. The installer script is downloaded fresh each time from Microsoft.",
-        "  Node.js takes the same one, two or three components, from nodejs.org, and",
-        "  checks the archive against the published SHA-256 list before unpacking it;",
-        "  one version lives in the `node` folder at a time. docker, postgres and make",
-        "  say how to install them by hand.",
->>>>>>> refs/remotes/origin/main
         "",
         "  Refused where HATCH_INSTALL is off (`hatch config --install on|off`), and",
         "  inside a container image, which is built from its declaration instead -",
@@ -163,8 +148,8 @@ public sealed partial record InstallCommand(Terminal Say)
         return failed ? 1 : 0;
     }
 
-    /// <summary>Whether this host can install <paramref name="id"/> itself - the .NET SDK and Node.js so far.</summary>
-    public static bool HasHostRecipe(string id) => id is "dotnet" or "node";
+    /// <summary>Whether this host can install <paramref name="id"/> itself - the .NET SDK, Node.js and PowerShell so far.</summary>
+    public static bool HasHostRecipe(string id) => id is "dotnet" or "node" or "pwsh";
 
     /// <summary>
     /// What to do by hand for <paramref name="id"/>, as the clause after <c>could not install X - </c>, or null
@@ -175,7 +160,7 @@ public sealed partial record InstallCommand(Terminal Say)
         "docker" => "install Docker Desktop, or Docker with the platform's package manager, by hand",
         "postgres" => "install PostgreSQL with the platform's package manager, or run it in Docker, by hand",
         "make" => "install the platform's build tools, which bring make, by hand",
-        "dotnet" or "node" => null,
+        "dotnet" or "node" or "pwsh" => null,
         _ => "no host recipe yet",
     };
 
@@ -192,34 +177,14 @@ public sealed partial record InstallCommand(Terminal Say)
         if (Dependencies.Default.IdProblem(id) is { } idProblem) return (false, Failed(idProblem));
         if (DependencyVersion.Problem(version) is { } versionProblem) return (false, Failed(versionProblem));
 
-<<<<<<< HEAD
-        switch (id)
-        {
-            case "docker":
-                return (false, Failed("install Docker Desktop, or Docker with the platform's package manager, by hand"));
-            case "postgres":
-                return (false, Failed("install PostgreSQL with the platform's package manager, or run it in Docker, by hand"));
-            case "make":
-                return (false, Failed("install the platform's build tools, which bring make, by hand"));
-            case "dotnet":
-                return await InstallDotnetAsync(name, version, ct);
-<<<<<<< HEAD
-            case "pwsh":
-                return await InstallPwshAsync(name, version, ct);
-=======
-            case "node":
-                return await InstallNodeAsync(name, version, ct);
->>>>>>> refs/remotes/origin/main
-            default:
-                return (false, Failed("no host recipe yet"));
-        }
-=======
         if (ManualHint(id) is { } hint) return (false, Failed(hint));
 
-        return id == "node"
-            ? await InstallNodeAsync(name, version, ct)
-            : await InstallDotnetAsync(name, version, ct);
->>>>>>> refs/remotes/origin/main
+        return id switch
+        {
+            "node" => await InstallNodeAsync(name, version, ct),
+            "pwsh" => await InstallPwshAsync(name, version, ct),
+            _ => await InstallDotnetAsync(name, version, ct),
+        };
     }
 
     private async Task<(bool Ok, string Line)> InstallDotnetAsync(string name, string? version, CancellationToken ct)
