@@ -163,6 +163,22 @@ public sealed partial record InstallCommand(Terminal Say)
         return failed ? 1 : 0;
     }
 
+    /// <summary>Whether this host can install <paramref name="id"/> itself - the .NET SDK and Node.js so far.</summary>
+    public static bool HasHostRecipe(string id) => id is "dotnet" or "node";
+
+    /// <summary>
+    /// What to do by hand for <paramref name="id"/>, as the clause after <c>could not install X - </c>, or null
+    /// where this host installs it (see <see cref="HasHostRecipe"/>).
+    /// </summary>
+    public static string? ManualHint(string id) => id switch
+    {
+        "docker" => "install Docker Desktop, or Docker with the platform's package manager, by hand",
+        "postgres" => "install PostgreSQL with the platform's package manager, or run it in Docker, by hand",
+        "make" => "install the platform's build tools, which bring make, by hand",
+        "dotnet" or "node" => null,
+        _ => "no host recipe yet",
+    };
+
     /// <summary>One dependency, <c>id@version</c>: whether it was put on this machine and the sentence saying so.</summary>
     internal async Task<(bool Ok, string Line)> InstallOneAsync(string arg, CancellationToken ct)
     {
@@ -176,6 +192,7 @@ public sealed partial record InstallCommand(Terminal Say)
         if (Dependencies.Default.IdProblem(id) is { } idProblem) return (false, Failed(idProblem));
         if (DependencyVersion.Problem(version) is { } versionProblem) return (false, Failed(versionProblem));
 
+<<<<<<< HEAD
         switch (id)
         {
             case "docker":
@@ -196,6 +213,13 @@ public sealed partial record InstallCommand(Terminal Say)
             default:
                 return (false, Failed("no host recipe yet"));
         }
+=======
+        if (ManualHint(id) is { } hint) return (false, Failed(hint));
+
+        return id == "node"
+            ? await InstallNodeAsync(name, version, ct)
+            : await InstallDotnetAsync(name, version, ct);
+>>>>>>> refs/remotes/origin/main
     }
 
     private async Task<(bool Ok, string Line)> InstallDotnetAsync(string name, string? version, CancellationToken ct)
@@ -479,7 +503,8 @@ public sealed partial record InstallCommand(Terminal Say)
         }
     }
 
-    internal static bool InRealContainer() =>
+    /// <summary>Whether this process runs inside a container image - the real answer, from the baked file and the container facts.</summary>
+    public static bool InRealContainer() =>
         File.Exists(ImageCommand.BakedPath)
         || MachineFacts.InContainer(File.Exists, path =>
         {

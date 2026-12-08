@@ -2322,7 +2322,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 MaxTokensPerHour: tally.MaxTokensPerHour,
                 UntilAt: tally.UntilAt,
                 Remotes: runtime.Checkouts.Where(c => c.Remote is not null).Select(c => c.Remote!).ToList(),
-                Has: runtime.Has,
+                Has: runtime.AdvertisedHas,
                 Models: runtime.AdvertisedModels(),
                 RefusesDangerous: runtime.Settings.RefusesDangerous,
                 Projects: runtime.Board.Projects,

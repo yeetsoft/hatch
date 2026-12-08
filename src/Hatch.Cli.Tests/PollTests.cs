@@ -1486,6 +1486,56 @@ public sealed class PollTests
         Assert.Equal("test:/checkout", put.Runner);
     }
 
+    /// <summary>A runner that lacks dotnet and docker, whose installs are recorded and succeed.</summary>
+    private static Provision LackingProvision(Rig rig, List<string> installs) =>
+        new(rig.H.Say, [], new Detection([]))
+        {
+            InContainer = () => false,
+            Install = (arg, _) =>
+            {
+                installs.Add(arg);
+                return Task.FromResult((true, $"hatch: installed {arg}"));
+            },
+            Redetect = _ => Task.FromResult(new Detection([new DetectorResult("dotnet", true, "10.0.103", null)])),
+        };
+
+    [Fact]
+    public async Task A_dependency_file_put_that_comes_back_parsed_is_met_once_by_the_runner()
+    {
+        using var rig = NoStoredDependencyFile();
+        rig.H.Workspace.BlobsFor[(rig.H.Root, "main", ".hatch/dependencies.json")] = new BlobRead(BlobOutcome.Found, "{}"u8.ToArray(), null);
+        rig.KeepsDependencyFile(Fixtures.DependencyFile() with
+        {
+            Entries = [new DependencyFileEntryDto("dotnet", ".NET SDK", "10.0.100"), new DependencyFileEntryDto("docker", "Docker", null)],
+        });
+
+        var installs = new List<string>();
+        var runtime = rig.Runtime with { Provision = LackingProvision(rig, installs) };
+
+        await rig.Poll.RunAsync(runtime, Interval, default);
+
+        Assert.Equal(["dotnet@10.0.100"], installs);
+        Assert.Contains("install it by hand", Assert.Single(rig.H.Say.Complained), StringComparison.Ordinal);
+        Assert.Equal(["dotnet@10.0.103"], runtime.AdvertisedHas);
+    }
+
+    [Fact]
+    public async Task A_dependency_file_put_that_comes_back_unparsed_installs_nothing()
+    {
+        using var rig = NoStoredDependencyFile();
+        rig.H.Workspace.BlobsFor[(rig.H.Root, "main", ".hatch/dependencies.json")] = new BlobRead(BlobOutcome.Found, "{}"u8.ToArray(), null);
+        rig.KeepsDependencyFile(Fixtures.DependencyFile() with
+        {
+            State = "invalid",
+            Entries = [new DependencyFileEntryDto("dotnet", ".NET SDK", "10.0.100")],
+        });
+
+        var installs = new List<string>();
+        await rig.Poll.RunAsync(rig.Runtime with { Provision = LackingProvision(rig, installs) }, Interval, default);
+
+        Assert.Empty(installs);
+    }
+
     [Fact]
     public async Task A_dependency_file_the_board_already_holds_at_the_trunks_sha_is_neither_fetched_nor_put()
     {

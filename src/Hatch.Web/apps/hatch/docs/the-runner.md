@@ -584,6 +584,13 @@ covers says why once on stderr, as `hatch: <id> not detected - <why>`, and an
 id read from `PATH` after the shell failed says so once, as `hatch: <id> read
 from PATH, not the shell - <why>`.
 
+**Detection runs again after an install.** A runner installs what a repository
+declares and it lacks, before the board's fold applies - see [What a repository
+needs](#what-a-repository-needs). When an install finishes, detection runs once
+more, the merged set is rebuilt from what it finds and what `HATCH_HAS`
+declares, and the next beat advertises it. `hatch runners` and the Runners page
+show the new set with no restart.
+
 **A container `hatch image build` built declares a set of its own too** -
 baked to `/etc/hatch/dependencies.json` at build time ([`hatch
 image`](cli-reference#image) says how). It joins
@@ -711,6 +718,26 @@ the review self-move while it is conflict or build work. Never a hop, never the
 move into the implementation column, and never breakdown or analysis, which read
 a repository and do not build it. A runner that falls short is folded with the
 sentence quoted under [Has](#has).
+
+**What a runner does about it first.** A runner installs what it can before the
+fold applies. At the start of `go-to-work`, `do-my-work` and `work`, it reads the
+board's dependency files, keeps the parsed ones for the repositories it serves,
+and installs each entry its set lacks that this host has a recipe for - the .NET
+SDK so far, at the declared version, with whatever a recipe needs put first. The
+poll does the same whenever it reports a declaration, so one that changes
+mid-night is met with no restart. Detection then runs again, and the next beat
+advertises the new set ([Has](#has)). Each id and version is tried once per
+process, and every line is said once.
+
+- An id with no host recipe is not attempted. The runner says `hatch: <id> not
+  detected - <why>; install it by hand: <how>`, the same advice `hatch install`
+  gives.
+- An install that fails says so once, with the tool's last line, and the runner
+  carries on. The fold still keeps it off the step, exactly as before.
+- With `HATCH_INSTALL=off` it installs nothing and says so once, naming the
+  variable. `hatch config --install on` turns it back on.
+- A runner from a container image installs nothing: its image is built from the
+  declaration instead ([Image](#image)).
 
 **What a `global.json` pins.** The declaration above is a minimum, but a
 `global.json` at the root of a checkout can name an exact SDK band, and the .NET
