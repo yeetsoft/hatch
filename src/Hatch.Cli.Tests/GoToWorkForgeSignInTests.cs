@@ -416,7 +416,7 @@ public sealed class GoToWorkForgeSignInTests
     {
         using var h = new Harness();
         Ticket(h);
-        h.Runtime.Installs.Record("dotnet", NoSdk);
+        h.Runtime.Installs.Record(InstallSlot.Declared, "dotnet", NoSdk);
 
         await OneRun(h);
 
@@ -424,7 +424,7 @@ public sealed class GoToWorkForgeSignInTests
 
         using var fine = new Harness();
         Ticket(fine);
-        fine.Runtime.Installs.Record("dotnet", null);
+        fine.Runtime.Installs.Record(InstallSlot.Declared, "dotnet", null);
 
         await OneRun(fine);
 
@@ -436,7 +436,7 @@ public sealed class GoToWorkForgeSignInTests
     {
         using var h = new Harness();
         Ticket(h);
-        h.Runtime.Installs.Record("dotnet", NoSdk);
+        h.Runtime.Installs.Record(InstallSlot.Declared, "dotnet", NoSdk);
 
         await Once(h);
 
@@ -444,7 +444,7 @@ public sealed class GoToWorkForgeSignInTests
 
         using var fine = new Harness();
         Ticket(fine);
-        fine.Runtime.Installs.Record("dotnet", null);
+        fine.Runtime.Installs.Record(InstallSlot.Declared, "dotnet", null);
 
         await Once(fine);
 

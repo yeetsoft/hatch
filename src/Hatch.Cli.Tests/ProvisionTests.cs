@@ -307,4 +307,70 @@ public sealed class ProvisionTests
         await provision.EnsureAsync([Dep("dotnet", "10")], default);
         Assert.Equal(("dotnet", "hatch: could not install dotnet@10 - disk full"), provision.Installs.Answer());
     }
+
+    [Fact]
+    public async Task A_closure_already_fully_met_still_records_fine_so_a_restart_ends_a_stale_row()
+    {
+        var provision = Make(Detected(("dotnet", "10.0.103")));
+
+        await provision.EnsureAsync([Dep("dotnet", "10")], default);
+
+        Assert.Empty(_installs);
+        Assert.Equal(("dotnet", (string?)null), provision.Installs.Answer());
+    }
+
+    // ---- HA-3191: a tool installed by hand, with no restart ----
+
+    [Fact]
+    public async Task A_standing_unmet_id_found_present_on_recheck_clears_with_no_install_attempt()
+    {
+        var present = Array.Empty<(string Id, string? Version)>();
+        var provision = new Provision(_say, [], Detected())
+        {
+            InContainer = () => false,
+            Install = (_, _) => throw new InvalidOperationException("docker has no recipe to install"),
+            Redetect = _ =>
+            {
+                _detections++;
+                return Task.FromResult(Detected(present));
+            },
+        };
+
+        await provision.EnsureAsync([Dep("docker")], default);
+        Assert.Equal(0, _detections);
+        Assert.Null(provision.Installs.Answer());
+
+        present = [("docker", "27.0.0")];
+        await provision.RecheckAsync(default);
+
+        Assert.Equal(1, _detections);
+        Assert.Equal(("docker", (string?)null), provision.Installs.Answer());
+        Assert.Equal(["docker@27.0.0"], provision.Has);
+    }
+
+    [Fact]
+    public async Task Nothing_standing_means_recheck_never_redetects()
+    {
+        var provision = Make(Detected(("dotnet", "10.0.103")));
+
+        await provision.EnsureAsync([Dep("dotnet", "10")], default);
+        await provision.RecheckAsync(default);
+
+        Assert.Equal(0, _detections);
+    }
+
+    [Fact]
+    public async Task A_standing_unmet_id_still_absent_on_recheck_stays_standing()
+    {
+        var provision = Make();
+
+        await provision.EnsureAsync([Dep("docker")], default);
+
+        await provision.RecheckAsync(default);
+        Assert.Equal(1, _detections);
+        Assert.Null(provision.Installs.Answer());
+
+        await provision.RecheckAsync(default);
+        Assert.Equal(2, _detections);
+    }
 }
