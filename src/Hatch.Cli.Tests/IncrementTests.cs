@@ -1116,7 +1116,8 @@ public sealed class IncrementTests
     /// </summary>
     private static async Task<(IReadOnlyList<string> Comments, int Probes, int Spawns, List<string> Installs)> PinnedAsync(
         WorkDto work, IReadOnlyList<ProbeResult> answers, (bool Ok, string Line) install, bool pinned = true,
-        (string Id, string? Why)? before = null, Action<IncrementReport, (string Id, string? Why)?>? after = null)
+        (string Id, string? Why)? before = null, Action<IncrementReport, (string Id, string? Why)?>? after = null,
+        (string Id, string? Why)? declaredBefore = null)
     {
         using var h = new Harness();
         if (pinned) File.WriteAllText(Path.Combine(h.Root, "global.json"), """{ "sdk": { "version": "10.0.100" } }""");
@@ -1145,7 +1146,8 @@ public sealed class IncrementTests
             new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
         h.Wire.Json("PUT", "/api/issues/AER-1/stall", Fixtures.Issue("AER-1"));
 
-        if (before is { } held) h.Runtime.Installs.Record(held.Id, held.Why);
+        if (before is { } held) h.Runtime.Installs.Record(InstallSlot.Pin, held.Id, held.Why);
+        if (declaredBefore is { } declared) h.Runtime.Installs.Record(InstallSlot.Declared, declared.Id, declared.Why);
 
         var report = await (h.Runtime with { Pins = pins }).Increment().RunAsync(
             work, h.Root, "opus", "high", quiet: false, claim, default);
@@ -1309,12 +1311,26 @@ public sealed class IncrementTests
         await increment.RunAsync(Implementation(), h.Root, "opus", "high", quiet: false, claim, default);
 
         // Another project's met pin ended it meanwhile; this one is still unmet.
-        h.Runtime.Installs.Record("dotnet", null);
+        h.Runtime.Installs.Record(InstallSlot.Pin, "dotnet", null);
         var again = await increment.RunAsync(Implementation(), h.Root, "opus", "high", quiet: false, claim, default);
 
         Assert.Equal(("dotnet", NoSdk), h.Runtime.InstallAnswer());
         Assert.Null(again.InstallLine);
         await claim.ReleaseAsync();
+    }
+
+    // ---- HA-3191: the declared side's failure outlives the pin side's fine ----
+
+    [Fact]
+    public async Task A_declared_install_failure_for_dotnet_stays_failing_through_a_run_whose_pin_is_met()
+    {
+        (string Id, string? Why)? answer = null;
+
+        await PinnedAsync(
+            Implementation(), [Answers()], (true, "hatch: installed dotnet 10.0.100"),
+            declaredBefore: ("dotnet", NoSdk), after: (_, a) => answer = a);
+
+        Assert.Equal(("dotnet", NoSdk), answer);
     }
 
     // ---- HA-2287: what the CLI said when a session never started ----

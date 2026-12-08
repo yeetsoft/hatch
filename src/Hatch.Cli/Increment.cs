@@ -1560,8 +1560,8 @@ public sealed class Increment(
 
         // Recorded once for the whole pass, so a second checkout's met pin cannot
         // clear the failure of the first.
-        if ((failed ?? standing) is { } why) installs?.Record(id, why);
-        else if (met || installed is not null) installs?.Record(id, null);
+        if ((failed ?? standing) is { } why) installs?.Record(InstallSlot.Pin, id, why);
+        else if (met || installed is not null) installs?.Record(InstallSlot.Pin, id, null);
 
         if (failed is not null)
         {

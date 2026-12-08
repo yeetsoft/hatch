@@ -254,6 +254,11 @@ public sealed class Poll
         // project reads it.
         await ReadDependencyFilesAsync(runtime, complain, headsByPath, ct);
 
+        // A tool installed by hand mid-night, with no restart and no
+        // declaration change: cheap, since it does nothing when nothing is
+        // standing unmet (HA-3191).
+        if (runtime.Provision is { } provision) await provision.RecheckAsync(ct);
+
         // The changelog-file half (HA-2367): only the checkouts whose
         // repository some project elects for a changelog, since the board
         // files a task for a gap it finds there.

@@ -26,6 +26,7 @@ public sealed class Provision
     private readonly HashSet<string> _attempted = new(StringComparer.Ordinal);
     private readonly HashSet<string> _said = new(StringComparer.Ordinal);
     private readonly Lazy<bool> _inContainer;
+    private readonly Dictionary<string, DeclaredDependency> _standing = new(StringComparer.Ordinal);
     private Detection _detection;
 
     /// <param name="say">Where the lines go.</param>
@@ -74,8 +75,24 @@ public sealed class Provision
     {
         if (_inContainer.Value) return;
 
-        var unmet = Unmet(DependencyRecipes.Closure(wanted.ToList()));
+        var closure = DependencyRecipes.Closure(wanted.ToList());
+        var unmet = Unmet(closure);
+        var unmetIds = unmet.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+
+        // Every id the closure declares that is already met is fine, whether it
+        // was always fine or this call is what cleared it: this is what ends a
+        // Failing row on a restart that finds the tool already there, and what a
+        // tool fine from the start was always missing.
+        foreach (var entry in closure)
+        {
+            if (unmetIds.Contains(entry.Id)) continue;
+            Installs.Record(InstallSlot.Declared, entry.Id, null);
+            _standing.Remove(entry.Id);
+        }
+
         if (unmet.Count == 0) return;
+
+        foreach (var entry in unmet) _standing[entry.Id] = entry;
 
         var installed = false;
         var refused = new List<string>();
@@ -109,12 +126,13 @@ public sealed class Provision
                 result = (false, $"hatch: could not install {arg} - {e.Message}");
             }
 
-            Installs.Record(entry.Id, result.Ok ? null : result.Line);
+            Installs.Record(InstallSlot.Declared, entry.Id, result.Ok ? null : result.Line);
 
             if (result.Ok)
             {
                 _say.Line(result.Line);
                 installed = true;
+                _standing.Remove(entry.Id);
             }
             else Once(result.Line);
         }
@@ -140,6 +158,38 @@ public sealed class Provision
 
         Has = _detection.Merge(_declared);
         OnChange?.Invoke(Has);
+    }
+
+    /// <summary>
+    /// Looks again for every id still standing unmet from an earlier <see cref="EnsureAsync"/>, with
+    /// no install attempt - so a tool installed by hand mid-run ends its row within one poll, with no
+    /// restart and no declaration change. Does nothing when nothing is standing, or in a container.
+    /// </summary>
+    public async Task RecheckAsync(CancellationToken ct)
+    {
+        if (_inContainer.Value || _standing.Count == 0) return;
+
+        try
+        {
+            _detection = await Redetect(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Once($"hatch: could not detect again - {e.Message}");
+            return;
+        }
+
+        Has = _detection.Merge(_declared);
+        OnChange?.Invoke(Has);
+
+        var unmetIds = Unmet(_standing.Values.ToList()).Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var id in _standing.Keys.ToList())
+        {
+            if (unmetIds.Contains(id)) continue;
+            Installs.Record(InstallSlot.Declared, id, null);
+            _standing.Remove(id);
+        }
     }
 
     /// <summary>
