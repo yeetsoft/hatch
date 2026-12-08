@@ -630,8 +630,9 @@ machine facts do.
 
 `hatch install` puts what it installs in `toolchains`, a folder beside the
 per-user file `hatch config` writes, one subfolder per id: the .NET SDK is
-`toolchains/dotnet`, and Node.js is `toolchains/node`, whose tools are in its
-`bin` folder (the folder itself on Windows). It is the operator's own and needs no administrator, and
+`toolchains/dotnet`, Node.js is `toolchains/node`, whose tools are in its
+`bin` folder (the folder itself on Windows), and PowerShell 7 is
+`toolchains/pwsh`. It is the operator's own and needs no administrator, and
 `hatch config --show` prints the per-user file whose folder it sits in.
 
 Every `hatch` command, on start, puts each tool folder that exists first on its
@@ -640,7 +641,9 @@ everything it starts: the agent, git and the detection probes. That is why `hatc
 queue` advertises `dotnet 10` straight after `hatch install dotnet@10`, with no
 restart - and why a login shell's profile that puts another `dotnet` first
 cannot hide it: the probe puts the folder first again after the profile ran.
-With no folder, or nothing installed in it, nothing changes.
+The `pwsh` folder goes on `PATH` after `dotnet` and sets no `DOTNET_ROOT`,
+since PowerShell carries its own runtime; `hatch queue` advertises its version
+the same way. With no folder, or nothing installed in it, nothing changes.
 
 `hatch install` is on by default. `HATCH_INSTALL=off` (`hatch config --install
 off`) makes it refuse, and it refuses inside a container image whatever the
