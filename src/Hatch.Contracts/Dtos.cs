@@ -7110,8 +7110,11 @@ public static class RunnerFailureKinds
     /// <summary>The board stood the session down after several empty failures in a row.</summary>
     public const string BoardPaused = "board-paused";
 
-    /// <summary>All five.</summary>
-    public static readonly string[] All = [Forge, Signing, AgentSignedOut, AgentNotStarting, BoardPaused];
+    /// <summary>A dependency this repository needs would not install.</summary>
+    public const string Install = "install";
+
+    /// <summary>All six.</summary>
+    public static readonly string[] All = [Forge, Signing, AgentSignedOut, AgentNotStarting, BoardPaused, Install];
 }
 
 /// <summary>One thing a runner could not do, from when it began to when it ended.</summary>
@@ -7804,6 +7807,13 @@ public enum RunnerBoardDrift
 /// What the forge said, where <paramref name="Forge"/> is <c>fails</c> - the first line,
 /// scrubbed of keys and cut to 200 characters. Read only with that word.
 /// </param>
+/// <param name="Install">
+/// The dependency id this beat checked - e.g. <c>dotnet</c>. Present with
+/// <paramref name="InstallWhy"/> null or empty means this beat found the tool
+/// present or just installed it; present with <paramref name="InstallWhy"/> set
+/// means it still fails. Absent leaves a stored row alone.
+/// </param>
+/// <param name="InstallWhy">The tool's last line, where it still fails. Present only then.</param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -7863,7 +7873,9 @@ public record RunnerHeartbeatRequest(
     string? Signing = null,
     string? SigningWhy = null,
     string? Forge = null,
-    string? ForgeWhy = null);
+    string? ForgeWhy = null,
+    string? Install = null,
+    string? InstallWhy = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's

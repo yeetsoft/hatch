@@ -28,6 +28,8 @@ export function runnerFailureAdvice(kind: string): string {
       return "Read what the agent said, on the runner's page.";
     case 'board-paused':
       return "Read why on the runner's page, where the pause can be lifted.";
+    case 'install':
+      return "Read what the tool said, on the runner's page.";
     default:
       return "Open the runner's page to see what it cannot do.";
   }

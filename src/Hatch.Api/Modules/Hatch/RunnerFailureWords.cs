@@ -16,6 +16,7 @@ public static class RunnerFailureWords
         [RunnerFailureKinds.AgentSignedOut] = "Its agent is signed out",
         [RunnerFailureKinds.AgentNotStarting] = "Its agent will not start",
         [RunnerFailureKinds.BoardPaused] = "Paused by the board",
+        [RunnerFailureKinds.Install] = "Cannot install a dependency",
     };
 
     /// <summary>
@@ -29,6 +30,7 @@ public static class RunnerFailureWords
         [RunnerFailureKinds.AgentSignedOut] = "Sign the agent in on that machine.",
         [RunnerFailureKinds.AgentNotStarting] = "Read what the agent said, on the runner's page.",
         [RunnerFailureKinds.BoardPaused] = "Read why on the runner's page, where the pause can be lifted.",
+        [RunnerFailureKinds.Install] = "Read what the tool said, on the runner's page.",
     };
 
     private const string DefaultAdvice = "Open the runner's page to see what it cannot do.";
