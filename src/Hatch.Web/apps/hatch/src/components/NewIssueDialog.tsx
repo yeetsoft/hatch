@@ -18,9 +18,10 @@ import { OnePrSteps, type OnePrSetting } from './OnePrControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { ProjectChooser } from './ProjectChooser';
+import { TitleLevelControl } from './TitleLevelControl';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
-import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project } from '../types';
+import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project, TitleLevel } from '../types';
 
 /** What a filing sends for a level the dialog carries with a default: the
     level itself when it was touched, nothing when it was left at the
@@ -109,6 +110,7 @@ export function NewIssueDialog({
   const [onePr, setOnePr] = useState<OnePrSetting>('inherit');
   const [priority, setPriority] = useState<PriorityOwn>('inherit');
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
+  const [titleLevel, setTitleLevel] = useState<TitleLevel>('tidy');
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -163,6 +165,7 @@ export function NewIssueDialog({
         onePr: onePrToFile(type, onePr, enforced),
         priority: omitDefault(priority, 'inherit'),
         preApproval: omitDefault(clampedPreApproval, 'inherit'),
+        titleLevel: omitDefault(titleLevel, 'tidy'),
       });
       // Only here, on the way out of the success path: a filing the server
       // refused goes to the catch below and raises nothing, and the dialog goes
@@ -174,6 +177,7 @@ export function NewIssueDialog({
       setOnePr('inherit');
       setPriority('inherit');
       setPreApproval('inherit');
+      setTitleLevel('tidy');
       setTitle('');
       setDescription('');
       setReadyAt('');
@@ -260,9 +264,20 @@ export function NewIssueDialog({
                 </Field>
               </div>
 
-              <Field label="Title">
-                <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-              </Field>
+              <div className="hatch-newissue-title-row">
+                <Field label="Title">
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+                </Field>
+                <TitleLevelControl
+                  issueKey=""
+                  titleLevel={titleLevel}
+                  directory={directory}
+                  busy={saving}
+                  size="sm"
+                  label="Set the new issue's title level"
+                  onChange={setTitleLevel}
+                />
+              </div>
 
               {/* `as="div"` for the reason on the issue page's Parent field: the
                   popup would otherwise join the control's accessible name. */}

@@ -399,6 +399,46 @@ describe('NewIssueDialog', () => {
     expect(html).not.toContain('hatch-preapproval-pill-press');
   });
 
+  it('draws the title-level pill reading Tidy, small, beside the title box', () => {
+    stubStorage();
+
+    const html = renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        defaultProjectKey: '',
+        directory: directory(),
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+
+    expect(html).toContain('hatch-titlelevel-pill-press');
+    expect(html).toContain('hatch-titlelevel-pill-sm');
+    expect(html).not.toContain('hatch-titlelevel-pill-lg');
+    expect(html).toContain('Tidy');
+  });
+
+  it('draws the title level as a word, with no pressable pill, for a key', () => {
+    stubStorage();
+
+    const html = renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        defaultProjectKey: '',
+        directory: directory('key'),
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+
+    expect(html).toContain('hatch-titlelevel-said');
+    expect(html).not.toContain('hatch-titlelevel-pill-press');
+  });
+
   it('sends the chosen project to the drop zone and the editor, and follows it when the choice changes', () => {
     stubStorage();
 
@@ -474,6 +514,23 @@ describe('NewIssueDialog field order', () => {
     expect(between).toContain(label('Priority'));
     expect(between).toContain(label('Pre-approval'));
   });
+
+  it('gains no new labelled row for the title-level pill', () => {
+    const html = opened();
+
+    expect(html.match(/hatch-field__label/g)).toHaveLength(8);
+  });
+
+  it('puts the title-level pill beside the Title field, in one row', () => {
+    const html = opened();
+
+    const row = html.indexOf('hatch-newissue-title-row');
+    const between = html.slice(row, html.indexOf(label('Parent')));
+
+    expect(row).toBeGreaterThan(0);
+    expect(between).toContain(label('Title'));
+    expect(between).toContain('hatch-titlelevel-pill-press');
+  });
 });
 
 describe('OnePrField', () => {
@@ -528,6 +585,14 @@ describe('the pre-approval a fresh dialog files', () => {
     expect(omitDefault('inherit', 'inherit')).toBeUndefined();
     expect(omitDefault('none', 'inherit')).toBe('none');
     expect(omitDefault('express', 'inherit')).toBe('express');
+  });
+});
+
+describe('the title level a fresh dialog files', () => {
+  it('sends nothing for Tidy, the starting level, and the level itself for Rewrite or Locked', () => {
+    expect(omitDefault('tidy', 'tidy')).toBeUndefined();
+    expect(omitDefault('rewrite', 'tidy')).toBe('rewrite');
+    expect(omitDefault('locked', 'tidy')).toBe('locked');
   });
 });
 
