@@ -391,10 +391,23 @@ settings and makes no board call, so it works with nothing configured.
   as the image recipe. A bare `dotnet` is refused with a sentence asking for a
   version. An exact SDK the folder already holds is not downloaded again: the
   command says so and exits 0.
+- `pwsh` installs PowerShell 7 with no installer at all: the archive for this
+  platform and architecture (Windows, macOS and Linux, x64 and arm64), chosen
+  from PowerShell's own GitHub release feed, its sha256 checked against the hash
+  the release publishes before anything is unpacked, then unpacked in-process
+  into `toolchains/pwsh`. The old folder is replaced only once the new one
+  has run `pwsh --version`, and is put back if the swap fails. On macOS the
+  quarantine mark is cleared. Alpine (musl) and architectures other than x64 and
+  arm64 are refused in one sentence. The version follows the same
+  component rule: `pwsh@7` is the latest stable 7.x, `pwsh@7.6` the latest
+  7.6.x, `pwsh@7.6.2` exactly that release, and a bare `pwsh` the latest stable
+  release, saying which it chose. Prereleases and drafts are never chosen. An
+  exact version the folder already holds is not downloaded again; a channel
+  reads the feed and skips only the archive when its latest is already there.
 - `docker`, `postgres` and `make` are refused with one sentence each saying how
-  to install them by hand. `pwsh` and `playwright-browsers` are refused
-  with *no host recipe yet*. An id the master list does not know is refused with
-  the list's own sentence.
+  to install them by hand. `playwright-browsers` is refused with *no host
+  recipe yet*. An id the master list does not know is refused with the list's
+  own sentence.
 - `node` has a recipe too, and brings `npm` and `npx` with it. `node@22` installs
   the latest 22.x release, `node@22.1` the latest 22.1.x and `node@22.1.0` exactly
   that; a bare `node` installs the latest long-term-support release and says so.
@@ -416,7 +429,7 @@ settings and makes no board call, so it works with nothing configured.
   see [`image`](#image).
 
 Every `hatch` command puts the toolchain folder's tools first on its own `PATH`
-and sets `DOTNET_ROOT`, for itself and for everything it starts, so `hatch
+and sets `DOTNET_ROOT` for the .NET one, for itself and for everything it starts, so `hatch
 queue` advertises what was just installed with no restart. See [the
 runner](the-runner#the-toolchain-directory).
 

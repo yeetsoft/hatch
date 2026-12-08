@@ -48,6 +48,24 @@ public sealed class ToolchainTests : IDisposable
     }
 
     [Fact]
+    public void An_installed_pwsh_goes_on_PATH_after_dotnet_and_sets_no_DOTNET_ROOT()
+    {
+        var pwsh = Path.Combine(_root, "pwsh");
+        Directory.CreateDirectory(pwsh);
+        var environment = Env(Joined("/usr/bin"));
+
+        Toolchain.Apply(environment, _root);
+        Assert.Equal(Joined(pwsh, "/usr/bin"), environment["PATH"]);
+        Assert.False(environment.ContainsKey("DOTNET_ROOT"));
+
+        Directory.CreateDirectory(Dotnet);
+        var both = Env(Joined("/usr/bin"));
+        Toolchain.Apply(both, _root);
+        Assert.Equal(Joined(Dotnet, pwsh, "/usr/bin"), both["PATH"]);
+        Assert.Equal(Dotnet, both["DOTNET_ROOT"]);
+    }
+
+    [Fact]
     public void An_installed_dotnet_goes_first_on_PATH_and_is_DOTNET_ROOT()
     {
         Directory.CreateDirectory(Dotnet);
