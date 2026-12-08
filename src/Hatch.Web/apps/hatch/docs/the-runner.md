@@ -720,11 +720,13 @@ sentence quoted under [Has](#has).
 fold applies. At the start of `go-to-work`, `do-my-work` and `work`, it reads the
 board's dependency files, keeps the parsed ones for the repositories it serves,
 and installs each entry its set lacks that this host has a recipe for - the .NET
-SDK so far, at the declared version, with whatever a recipe needs put first. The
-poll does the same whenever it reports a declaration, so one that changes
-mid-night is met with no restart. Detection then runs again, and the next beat
-advertises the new set ([Has](#has)). Each id and version is tried once per
-process, and every line is said once.
+SDK, Node.js, PowerShell and Playwright's browsers so far, at the declared
+version, with whatever a recipe needs put first: `playwright-browsers` needs
+`node`, so an unmet set installs that before it. The poll does the same
+whenever it reports a declaration, so one that changes mid-night is met with
+no restart. Detection then runs again, and the next beat advertises the new
+set ([Has](#has)). Each id and version is tried once per process, and every
+line is said once.
 
 - An id with no host recipe is not attempted. The runner says `hatch: <id> not
   detected - <why>; install it by hand: <how>`, the same advice `hatch install`

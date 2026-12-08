@@ -405,9 +405,8 @@ settings and makes no board call, so it works with nothing configured.
   exact version the folder already holds is not downloaded again; a channel
   reads the feed and skips only the archive when its latest is already there.
 - `docker`, `postgres` and `make` are refused with one sentence each saying how
-  to install them by hand. `playwright-browsers` is refused with *no host
-  recipe yet*. An id the master list does not know is refused with the list's
-  own sentence.
+  to install them by hand. An id the master list does not know is refused with
+  the list's own sentence.
 - `node` has a recipe too, and brings `npm` and `npx` with it. `node@22` installs
   the latest 22.x release, `node@22.1` the latest 22.1.x and `node@22.1.0` exactly
   that; a bare `node` installs the latest long-term-support release and says so.
@@ -418,6 +417,15 @@ settings and makes no board call, so it works with nothing configured.
   folder `toolchains/node`, replacing what was there only once it has fully
   unpacked, so `node@20` replaces `node@22`. A release the folder already holds
   is not downloaded again: the command says so and exits 0.
+- `playwright-browsers` runs inside a checkout rather than from a vendor
+  archive: `npm ci` where it holds a `package-lock.json`, then `npx playwright
+  install`, so the browsers landed match whatever version that checkout's own
+  lockfile pins. It takes no version - there is nothing to choose, the
+  checkout already has. `node` installs first, through its own recipe above,
+  when this host has none. Run outside a checkout it is refused, saying it
+  needs one. On Linux, where the browsers need system libraries only an
+  administrator can install, a failure ends with Playwright's own last line
+  and says `npx playwright install-deps` needs one.
 - Several ids may be given. Each prints one line - `hatch: installed dotnet
   10.0.100 to <dir>`, or `hatch: could not install dotnet 10.0.100 - <the
   tool's last line>` - and the exit code is non-zero if any failed.

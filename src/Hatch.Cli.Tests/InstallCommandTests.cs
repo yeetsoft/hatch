@@ -296,15 +296,6 @@ public sealed class InstallCommandTests : IDisposable
         Assert.Empty(_downloads);
     }
 
-    [Theory]
-    [InlineData("playwright-browsers")]
-    public async Task The_ones_with_no_recipe_yet_say_so(string id)
-    {
-        Assert.Equal(1, await Command().RunAsync([$"{id}@22"], default));
-
-        Assert.Equal($"hatch: could not install {id} 22 - no host recipe yet", Complained);
-    }
-
     [Fact]
     public async Task An_id_off_the_master_list_gets_the_sentence_the_list_gives()
     {
