@@ -762,11 +762,12 @@ A runner's row is also followed, after its session lines, by one `failing` line
 for each failure the board lists for it now, in the order the board sent them
 (newest began first): `  failing  <what>  <where>  <how long ago>`, aligned the
 same way. `<what>` is `cannot reach its forge`, `cannot sign its commits`,
-`agent is signed out`, `agent will not start` or `paused by the board`; a kind
-this `hatch` does not know prints as it came. `<where>` is the checkout, or `-`
+`agent is signed out`, `agent will not start`, `paused by the board` or
+`cannot install <id>` (the dependency, such as `dotnet`); a kind this `hatch`
+does not know prints as it came. `<where>` is the checkout, or `-`
 where none was named. Where the tool said why, one more line follows:
-`  gh said: <why>`, `git said:`, `agent said:` or `board said:` by kind, or a bare
-`  said:` for an unknown kind. A runner with no failure prints no line, and an
+`  gh said: <why>`, `git said:`, `agent said:`, `board said:` or, for an install,
+`<id> said:` by kind, or a bare `  said:` for an unknown kind. A runner with no failure prints no line, and an
 older board, which sends none, leaves the output as it was. `--json` carries
 `failures` on every row.
 

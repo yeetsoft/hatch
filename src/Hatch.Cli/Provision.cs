@@ -45,6 +45,9 @@ public sealed class Provision
     /// <summary>What this runner advertises now: the detected set merged with what it declares.</summary>
     public IReadOnlyList<string> Has { get; private set; }
 
+    /// <summary>Where each attempted install's result is recorded for the next beat. The process shares one.</summary>
+    public InstallSlot Installs { get; init; } = new();
+
     /// <summary>Whether <c>HATCH_INSTALL</c> is off here.</summary>
     public bool Off { get; init; }
 
@@ -105,6 +108,8 @@ public sealed class Provision
             {
                 result = (false, $"hatch: could not install {arg} - {e.Message}");
             }
+
+            Installs.Record(entry.Id, result.Ok ? null : result.Line);
 
             if (result.Ok)
             {

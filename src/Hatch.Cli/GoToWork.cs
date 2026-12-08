@@ -2310,6 +2310,11 @@ public sealed class GoToWorkCommand(Runtime runtime)
         var signing = once ? null : runtime.SigningAnswer();
         var forge = once ? null : runtime.ForgeAnswer();
 
+        // A once beat says only that an install fails: a fine one would end the
+        // row the loop opened, since the board keeps one whatever the tool.
+        var install = runtime.InstallAnswer();
+        if (once && install?.Why is null) install = null;
+
         var request = runtime.Machine.Stamp(new RunnerHeartbeatRequest(
                 Kind: once ? RunnerKinds.Once : RunnerKinds.Loop,
                 Fresh: !once && tally.Fresh ? true : null,
@@ -2371,7 +2376,9 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 Signing: signing?.State,
                 SigningWhy: signing?.Why,
                 Forge: forge?.State,
-                ForgeWhy: forge?.State == RunnerForge.Fails ? forge?.Why : null));
+                ForgeWhy: forge?.State == RunnerForge.Fails ? forge?.Why : null,
+                Install: install?.Id,
+                InstallWhy: install?.Why));
 
         var beat = await runtime.Runners().BeatAsync(request, ct);
 
@@ -3123,6 +3130,20 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 // the runner's name is what keeps an old waiting pull request,
                 // from a past increment or another runner, from being named again.
                 releaseFailure ??= Lifecycle.ForgeFailure(left.Waiting, runtime.RunnerName, now);
+
+                // The release links this ticket to the runner's open install row,
+                // and only a beat opens one, so it is sent before the release.
+                if (releaseFailure?.Kind == RunnerFailureKinds.Install)
+                {
+                    try
+                    {
+                        await BeatAsync(line, under, mine, tally, once, ct);
+                    }
+                    catch (HatchException e)
+                    {
+                        runtime.Say.Complain(e.Message);
+                    }
+                }
 
                 // Something happened - the ticket moved into review, or a
                 // conflict resolved, or a build fix pushed, on a branch judged
