@@ -506,6 +506,98 @@ public sealed class TallyTests
         Assert.Empty(logged);
     }
 
+    /// <summary>HA-3196: a full session window with a reset still ahead starts the wait before any check or claim.</summary>
+    [Fact]
+    public void A_full_session_window_with_a_future_reset_starts_the_wait()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        var reset = start.AddHours(3);
+
+        tally.ExhaustIfFull([new UsageWindow("session", "Session", 1.0, reset)], start);
+
+        Assert.Equal(reset, tally.ExhaustedUntil);
+        Assert.Equal(start, tally.ExhaustedAt);
+        Assert.Equal("session", tally.ExhaustedWindow);
+    }
+
+    [Fact]
+    public void A_full_weekly_window_with_a_future_reset_starts_the_wait()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        var reset = start.AddDays(2);
+
+        tally.ExhaustIfFull([new UsageWindow("weekly", "Weekly", 1.0, reset)], start);
+
+        Assert.Equal(reset, tally.ExhaustedUntil);
+        Assert.Equal(start, tally.ExhaustedAt);
+        Assert.Equal("weekly", tally.ExhaustedWindow);
+    }
+
+    [Fact]
+    public void Both_windows_full_at_once_prefers_the_weekly_one()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        var sessionReset = start.AddHours(3);
+        var weeklyReset = start.AddDays(2);
+
+        tally.ExhaustIfFull([
+            new UsageWindow("session", "Session", 1.0, sessionReset),
+            new UsageWindow("weekly", "Weekly", 1.0, weeklyReset),
+        ], start);
+
+        Assert.Equal(weeklyReset, tally.ExhaustedUntil);
+        Assert.Equal("weekly", tally.ExhaustedWindow);
+    }
+
+    [Fact]
+    public void A_full_window_with_no_reset_time_starts_no_wait()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+
+        tally.ExhaustIfFull([new UsageWindow("session", "Session", 1.0, null)], start);
+
+        Assert.Null(tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void A_full_window_whose_reset_has_already_passed_starts_no_wait()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+
+        tally.ExhaustIfFull([new UsageWindow("session", "Session", 1.0, start.AddMinutes(-1))], start);
+
+        Assert.Null(tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void A_full_weeklyModel_window_starts_no_wait()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+
+        tally.ExhaustIfFull([new UsageWindow("weeklyModel", "Weekly (fable)", 1.0, start.AddDays(2))], start);
+
+        Assert.Null(tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void ExhaustIfFull_leaves_a_running_wait_exactly_as_it_was()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Exhaust(WeeklyHit(start.AddDays(2)), start);
+        var before = (tally.ExhaustedUntil, tally.ExhaustedKnown, tally.ExhaustedAt, tally.ExhaustedWindow);
+
+        tally.ExhaustIfFull([new UsageWindow("session", "Session", 1.0, start.AddHours(1))], start.AddMinutes(5));
+
+        Assert.Equal(before, (tally.ExhaustedUntil, tally.ExhaustedKnown, tally.ExhaustedAt, tally.ExhaustedWindow));
+    }
+
     [Fact]
     public void A_keyboard_asking_to_stop_ends_the_night_and_names_the_keyboard()
     {

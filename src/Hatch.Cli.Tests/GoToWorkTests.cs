@@ -5364,6 +5364,101 @@ public sealed class GoToWorkTests
         Assert.Contains(h.Say.Said, l => l.Contains("--max-tokens 1M reached at 1M", StringComparison.Ordinal));
     }
 
+    // ---- HA-3196: a full usage reading stops claims before they start ----
+
+    [Fact]
+    public async Task A_full_session_reading_starts_the_wait_before_any_claim()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        var reset = start.AddHours(3);
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => [Fixtures.UsageReport([("session", 100, reset.ToString("O"))]), Fixtures.Result(turns: 0)],
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Runtime with { Clock = clock, Sessions = fake }).RunAsync(
+            ["--interval", "1"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(1),
+            () => Beats(h).Any(b => b.Exhausted == true), "the beat that carries the fresh wait");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
+        var beat = Beats(h).First(b => b.Exhausted == true);
+        Assert.Equal(reset, beat.ExhaustedUntil);
+    }
+
+    [Fact]
+    public async Task A_full_weekly_reading_starts_the_wait_before_any_claim()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        var reset = start.AddDays(2);
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => [Fixtures.UsageReport([("weekly_all", 100, reset.ToString("O"))]), Fixtures.Result(turns: 0)],
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Runtime with { Clock = clock, Sessions = fake }).RunAsync(
+            ["--interval", "1"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(1),
+            () => Beats(h).Any(b => b.Exhausted == true), "the beat that carries the fresh wait");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
+        var beat = Beats(h).First(b => b.Exhausted == true);
+        Assert.Equal(reset, beat.ExhaustedUntil);
+    }
+
+    /// <summary>Both windows read full at once: the wait is the weekly one's, since it still blocks after the session window resets.</summary>
+    [Fact]
+    public async Task Both_windows_full_at_once_waits_on_the_weekly_reset_not_the_sessions()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        var sessionReset = start.AddHours(3);
+        var weeklyReset = start.AddDays(2);
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () =>
+            [
+                Fixtures.UsageReport([("session", 100, sessionReset.ToString("O")), ("weekly_all", 100, weeklyReset.ToString("O"))]),
+                Fixtures.Result(turns: 0),
+            ],
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Runtime with { Clock = clock, Sessions = fake }).RunAsync(
+            ["--interval", "1"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(1),
+            () => Beats(h).Any(b => b.Exhausted == true), "the beat that carries the fresh wait");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
+        var beat = Beats(h).First(b => b.Exhausted == true);
+        Assert.Equal(weeklyReset, beat.ExhaustedUntil);
+    }
+
     // ---- The last beat of a night that ended on its own bounds ----
 
     private static bool SaidStopped(RunnerHeartbeatRequest b) =>

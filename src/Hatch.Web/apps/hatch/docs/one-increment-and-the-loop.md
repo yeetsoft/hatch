@@ -333,6 +333,10 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
    increment, so the bars are the account's and not the last session's. It is
    asked while the loop naps between passes too, however long `--interval` is,
    and each answer is beaten at once, so an idle runner's reading stays fresh.
+   A reading that finds the session or weekly window already full, with a
+   reset still ahead, starts the usage-limit wait below before a claim is
+   even tried - a per-model weekly window at 100% still only narrows that
+   model, the same as ever.
 2. **Heartbeat and stop conditions.** The heartbeat says this runner is here
    and reads back what **Agents → Runners** would like it to do: paused, stopping, a
    different scope, different bounds. Anything the board changed is printed
