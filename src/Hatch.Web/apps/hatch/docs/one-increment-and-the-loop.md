@@ -352,6 +352,13 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
    checkout inherits the pause until it ends.
 5. **Usage-limit wait.** A runner whose account ran out of usage takes
    nothing until it resets, obeying every bound and Ctrl-C meanwhile.
+   However the wait ends - its reset time passing, the usage probe reading
+   room, or the backstop - the runner runs one cheap check session before it
+   claims anything. A check refused for usage starts the wait again from the
+   reset it names, and releases or comments on nothing. A check that passes
+   lets the next pass claim. The session and weekly windows are judged
+   separately: a weekly limit is not ended by a session window with room.
+   A person's order runs without a check.
    A runner whose last two runs never started their agent waits the same
    way - five minutes, then fifteen, then sixty - and claims again only after
    a cheap session starts and answers ([Stalls](#stalls)).

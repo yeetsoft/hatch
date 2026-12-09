@@ -256,7 +256,7 @@ public sealed class TallyTests
         tally.Record(Report("AER-1", moved: false, usageLimitResetAt: carried));
 
         var probed = DateTimeOffset.Parse("2026-09-28T23:40:00Z");
-        tally.CorrectExhausted(new UsageWindow("session", "Session", 1.0, probed));
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 1.0, probed)]);
 
         Assert.Equal(probed, tally.ExhaustedUntil);
         Assert.Equal(TimeSpan.FromHours(-4), tally.ExhaustedUntil!.Value.Offset);
@@ -307,7 +307,7 @@ public sealed class TallyTests
         var tally = new Tally(TimeProvider.System, log: logged.Add);
         tally.Record(Report("AER-1", moved: false, usageLimitResetAt: DateTimeOffset.UtcNow));
 
-        tally.CorrectExhausted(new UsageWindow("session", "Session", 0.5, DateTimeOffset.UtcNow));
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 0.5, DateTimeOffset.UtcNow)]);
 
         Assert.Null(tally.ExhaustedUntil);
         Assert.Contains(logged, l => l.Contains("Tally.CorrectExhausted", StringComparison.Ordinal) && l.Contains("clearing", StringComparison.Ordinal));
@@ -322,7 +322,7 @@ public sealed class TallyTests
         tally.Record(Report("AER-1", moved: false, usageLimitResetAt: carried));
 
         var probed = DateTimeOffset.Parse("2026-09-28T23:40:00Z");
-        tally.CorrectExhausted(new UsageWindow("session", "Session", 1.0, probed));
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 1.0, probed)]);
 
         Assert.Contains(logged, l => l.Contains("Tally.CorrectExhausted", StringComparison.Ordinal) && l.Contains("correcting", StringComparison.Ordinal));
     }
@@ -334,9 +334,134 @@ public sealed class TallyTests
         var tally = new Tally(TimeProvider.System, log: logged.Add);
         tally.Record(Report("AER-1", moved: false, usageLimitResetAt: DateTimeOffset.UtcNow));
 
-        tally.CorrectExhausted(new UsageWindow("session", "Session", 1.0, null));
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 1.0, null)]);
 
         Assert.Contains(logged, l => l.Contains("Tally.CorrectExhausted", StringComparison.Ordinal) && l.Contains("no reset time", StringComparison.Ordinal));
+    }
+
+    private static UsageLimit.Recognised WeeklyHit(DateTimeOffset resetAt) =>
+        new(resetAt, ResetKnown: true, "weekly");
+
+    /// <summary>HA-3195: a weekly limit is judged by the weekly window - a session window with room does not end it.</summary>
+    [Fact]
+    public void A_weekly_wait_is_not_ended_by_a_session_window_with_room()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Exhaust(WeeklyHit(start.AddDays(2)), start);
+
+        tally.CorrectExhausted([
+            new UsageWindow("session", "Session", 0.2, start.AddHours(3)),
+            new UsageWindow("weekly", "Weekly", 1.0, start.AddDays(2)),
+        ]);
+
+        Assert.NotNull(tally.ExhaustedUntil);
+        Assert.False(tally.UsageCheckPending);
+    }
+
+    [Fact]
+    public void A_weekly_wait_is_ended_by_a_weekly_window_with_room()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Exhaust(WeeklyHit(start.AddDays(2)), start);
+
+        tally.CorrectExhausted([
+            new UsageWindow("session", "Session", 1.0, start.AddHours(3)),
+            new UsageWindow("weekly", "Weekly", 0.5, start.AddDays(2)),
+        ]);
+
+        Assert.Null(tally.ExhaustedUntil);
+        Assert.True(tally.UsageCheckPending);
+    }
+
+    [Fact]
+    public void A_wait_with_no_named_window_is_read_against_the_session_window()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: start.AddHours(1)));
+
+        tally.CorrectExhausted([
+            new UsageWindow("session", "Session", 0.2, start.AddHours(3)),
+            new UsageWindow("weekly", "Weekly", 1.0, start.AddDays(2)),
+        ]);
+
+        Assert.Null(tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void A_corrected_weekly_reset_replaces_the_instant()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Exhaust(WeeklyHit(start.AddDays(2)), start);
+        var probed = start.AddDays(3);
+
+        tally.CorrectExhausted([
+            new UsageWindow("session", "Session", 0.2, start.AddHours(3)),
+            new UsageWindow("weekly", "Weekly", 1.0, probed),
+        ]);
+
+        Assert.Equal(probed, tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void A_probe_with_no_window_the_wait_names_touches_nothing_and_logs_once()
+    {
+        var logged = new List<string>();
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start), log: logged.Add);
+        tally.Exhaust(WeeklyHit(start.AddDays(2)), start);
+
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 0.2, start.AddHours(3))]);
+
+        Assert.NotNull(tally.ExhaustedUntil);
+        Assert.Single(logged, l => l.Contains("Tally.CorrectExhausted", StringComparison.Ordinal));
+    }
+
+    /// <summary>HA-3195: clearing a wait that was set leaves a check owed; clearing nothing owes nothing.</summary>
+    [Fact]
+    public void Clearing_a_wait_owes_a_usage_check_and_clearing_nothing_does_not()
+    {
+        var tally = new Tally(TimeProvider.System);
+        tally.ClearExhausted();
+        Assert.False(tally.UsageCheckPending);
+
+        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: DateTimeOffset.UtcNow));
+        tally.ClearExhausted();
+        Assert.True(tally.UsageCheckPending);
+
+        tally.UsageCheckDone();
+        Assert.False(tally.UsageCheckPending);
+    }
+
+    [Fact]
+    public void Exhaust_sets_the_four_fields_the_check_refusal_named()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(now));
+        var reset = now.AddDays(3);
+
+        tally.Exhaust(new UsageLimit.Recognised(reset, ResetKnown: false, "weekly"), now);
+
+        Assert.Equal(reset, tally.ExhaustedUntil);
+        Assert.False(tally.ExhaustedKnown);
+        Assert.Equal(now, tally.ExhaustedAt);
+        Assert.Equal("weekly", tally.ExhaustedWindow);
+    }
+
+    [Fact]
+    public void An_increment_that_ran_clears_a_usage_check_that_was_owed()
+    {
+        var tally = new Tally(TimeProvider.System);
+        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: DateTimeOffset.UtcNow));
+        tally.ClearExhausted();
+        Assert.True(tally.UsageCheckPending);
+
+        tally.Record(Report("AER-2", moved: true));
+
+        Assert.False(tally.UsageCheckPending);
     }
 
     /// <summary>HA-1457: the backstop logs when it actually fires, naming itself rather than ClearExhausted.</summary>
