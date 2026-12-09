@@ -60,6 +60,7 @@ public class LetGoTests
     [InlineData(ClaimOutcomes.Unservable)]
     [InlineData(ClaimOutcomes.Abandoned)]
     [InlineData(ClaimOutcomes.Unstarted)]
+    [InlineData(ClaimOutcomes.UsageLimited)]
     [InlineData(null)]
     public void ANewerReleaseOfAnyOtherOutcome_ClearsTheRecord(string? outcome)
     {
@@ -227,6 +228,22 @@ public class LetGoTests
         // and the walk ends at the worked.
         Assert.Equal(0, Count(unstarted, worked, drop));
         Assert.Equal(1, Count(drop, unstarted, worked, drop));
+    }
+
+    [Fact]
+    public void Count_StepsOverAUsageLimitedRelease()
+    {
+        var drop = Release(ClaimOutcomes.Dropped, "runner", 0);
+        var limited = Release(ClaimOutcomes.UsageLimited, "runner", 1);
+        var worked = Release(ClaimOutcomes.Worked, "runner", 2);
+
+        // Neither counted...
+        Assert.Equal(2, Count(drop, limited, drop));
+
+        // ...nor stopped at: newest first, a usage-limited before a worked counts zero
+        // and the walk ends at the worked.
+        Assert.Equal(0, Count(limited, worked, drop));
+        Assert.Equal(1, Count(drop, limited, worked, drop));
     }
 
     [Fact]
