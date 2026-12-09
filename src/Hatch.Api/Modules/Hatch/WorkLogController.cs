@@ -338,7 +338,7 @@ public class WorkLogController(HatchContext db, TimeProvider time) : ControllerB
         if (lowered == WorkLogRollup.NoOutcome || ClaimOutcomes.IsValid(lowered)) return (lowered, null);
 
         return (null, BadRequest(
-            $"an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted or none - not \"{outcome}\""));
+            $"an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted, usage-limited or none - not \"{outcome}\""));
     }
 
     /// <summary>
