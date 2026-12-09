@@ -2192,7 +2192,7 @@ the routes above.
 
 A pass is one work log row on the ambition that ran from the implementation
 column and was released `worked` or carried no outcome; a row released
-`dropped`, `preempted`, `recused`, `unservable`, `abandoned` or `unstarted`,
+`dropped`, `preempted`, `recused`, `unservable`, `abandoned`, `unstarted` or `usage-limited`,
 or one from any other column, is left out. Each is an
 `AmbitionPassDto(RowId, SessionId, StartedAt, EndedAt, Title, Summary,
 CanRecordVerdicts, Sha, Verdicts, Comments)`. `CanRecordVerdicts` is true
@@ -2532,7 +2532,7 @@ cap its playbook set - `this claim ran past its 60-minute limit`), `expired` (it
 lapsed), `cleared` (no token on the claim) or `taken` (somebody else's
 token); a take's own `409`s are unchanged, bare sentences. The `DELETE`
 carries an optional `token` (the one the claim was taken with), an optional
-`outcome` - one of `dropped`, `worked`, `preempted`, `recused`, `unservable`, `abandoned`, `unstarted` - an optional
+`outcome` - one of `dropped`, `worked`, `preempted`, `recused`, `unservable`, `abandoned`, `unstarted`, `usage-limited` - an optional
 `reason` - `quiet`, `run-time` or `error` - and an optional `sessionId`, all three read only alongside a token, and `reason`
 written into the event only beside an `outcome`. Where `sessionId` names a work-log row of this issue
 and an `outcome` is given, that row's `outcome` and `reason` are stamped in the same save as the
@@ -2551,7 +2551,7 @@ written with the outcome the runner sent plus `spentNothing: true`, and
 starting loop sends for the claim its dead predecessor left (a crash, a closed
 window): it is skipped over by `letGo`, neither counted nor resetting the
 count. `unstarted` is what a runner sends when the session's agent never started
-(no stream event before the process ended): skipped over the same way. Releasing a claim that
+(no stream event before the process ended): skipped over the same way. `usage-limited` is what a runner would send when its account ran out of usage: also skipped over by `letGo`, like `unstarted`, and it does not count toward the three-in-a-row pause. Releasing a claim that
 holds nothing, or releasing twice, is a `204` that writes nothing either
 way.
 
@@ -3336,7 +3336,7 @@ row of nulls, and a status name is the board's current one - null where the
 column has since gone.
 All three of `/work-log/history`, `/work-log/sessions` and
 `/work-log/by-playbook` also take an optional `outcome`: one of `dropped`,
-`worked`, `preempted`, `recused`, `unservable`, `abandoned` or `unstarted`, or
+`worked`, `preempted`, `recused`, `unservable`, `abandoned`, `unstarted` or `usage-limited`, or
 `none` for sessions with no outcome. It is not case-sensitive, and blank is
 the same as absent. Given, it narrows the buckets, the sessions listed or
 folded, and the totals with them, ANDed with `projectId` and `ancestorKey`; it

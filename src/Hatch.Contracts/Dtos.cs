@@ -1479,8 +1479,15 @@ public static class ClaimOutcomes
     /// </summary>
     public const string Unstarted = "unstarted";
 
+    /// <summary>
+    /// The runner's account ran out of usage, so the session could not do the
+    /// work. Not a drop and not work, so <c>LetGo</c> steps over it as over
+    /// <see cref="Unstarted"/>.
+    /// </summary>
+    public const string UsageLimited = "usage-limited";
+
     public static bool IsValid(string outcome) =>
-        outcome is Dropped or Worked or Preempted or Recused or Unservable or Abandoned or Unstarted;
+        outcome is Dropped or Worked or Preempted or Recused or Unservable or Abandoned or Unstarted or UsageLimited;
 }
 
 /// <summary>

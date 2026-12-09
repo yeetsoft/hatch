@@ -3373,9 +3373,9 @@ caps how many such resumes a ticket gets in a row before it holds for a
 person instead — see `letGo`, below.
 
 **A release may say how the increment ended.** `DELETE …/claim?token=…` takes
-an optional `outcome`, `dropped`, `worked`, `preempted`, `recused`, `unservable`, `abandoned` or `unstarted` — absent
+an optional `outcome`, `dropped`, `worked`, `preempted`, `recused`, `unservable`, `abandoned`, `unstarted` or `usage-limited` — absent
 is accepted exactly as it always has been, which covers the pick's own
-release, a restart, and an older CLI, and a value that is none of the seven is
+release, a restart, and an older CLI, and a value that is none of the eight is
 `400`. It is read only where a token is given: the operator's tokenless
 clobber names no increment to have an outcome. The `claim_released` event
 carries it, and it is what `letGo` counts (see [Comment, question and
@@ -3386,7 +3386,7 @@ what it pushed lands as its own comment, not as a dropped increment.
 `recused` is skipped the other way: it *stops* the count exactly as `worked`
 does, because the session's own `hatch recuse` is the decision, and the
 omission — not the let-go count — is what folds the ticket; a recusal never
-raises the let-go fold on its own. `unservable` means the runner's model could not be spawned; it is skipped over exactly like `preempted` (neither counted nor resetting the let-go count), because the increment neither stalled nor did work. `abandoned` means the loop that ran the increment died - a crash, a closed window - and the next loop in that checkout ended the session it left and released the claim for it (see *A loop that died* under [What a runner does, in order](#what-a-runner-does-in-order)); it is skipped over exactly like `unservable`, because no increment chose to end there. `unstarted` means the session's agent never started on this runner - it printed nothing before the process ended - so the ticket was never touched; it is skipped over exactly like `unservable`, neither counted nor stopped at, because there was no increment to let go.
+raises the let-go fold on its own. `unservable` means the runner's model could not be spawned; it is skipped over exactly like `preempted` (neither counted nor resetting the let-go count), because the increment neither stalled nor did work. `abandoned` means the loop that ran the increment died - a crash, a closed window - and the next loop in that checkout ended the session it left and released the claim for it (see *A loop that died* under [What a runner does, in order](#what-a-runner-does-in-order)); it is skipped over exactly like `unservable`, because no increment chose to end there. `unstarted` means the session's agent never started on this runner - it printed nothing before the process ended - so the ticket was never touched; it is skipped over exactly like `unservable`, neither counted nor stopped at, because there was no increment to let go. `usage-limited` means the runner's account ran out of usage, so the session could not do the work; it is skipped over exactly like `unstarted`, neither counted nor stopped at, and it does not count toward the three-in-a-row pause.
 
 **A `dropped` release whose claim spent nothing carries a mark the board added.**
 "Spent nothing" is one rule, in `SpentNothing`, and the stall route asks it too
@@ -6542,7 +6542,7 @@ that way for a while.
 
 One runner claiming one ticket again and again with the ticket not moving
 (HA-2499). `LetGo.Count` skips several release outcomes (`unservable`,
-`abandoned`, `unstarted`, none, and a drop marked `SpentNothing`), so a runner
+`abandoned`, `unstarted`, `usage-limited`, none, and a drop marked `SpentNothing`), so a runner
 can take one ticket many times and no counter on the board moves; this check
 counts `claim_taken` events instead, whatever outcome the release carried
 (`RepeatClaimsCheck.cs`). Its subject is the issue's key and its project the
