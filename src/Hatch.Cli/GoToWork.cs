@@ -329,6 +329,38 @@ public sealed class Tally
     }
 
     /// <summary>
+    /// A probe's own reading, read for the first time: a "session" or "weekly"
+    /// window already at or over full, with a reset still ahead, starts the
+    /// usage wait before anything is claimed - the same wait <see cref="Exhaust"/>
+    /// starts after a check refuses, just reached without spending a check to
+    /// find out. Touches nothing while a wait is already running: that one is
+    /// <see cref="CorrectExhausted"/>'s and <see cref="ClampExhausted"/>'s to
+    /// judge. Never reads "weeklyModel" or "extra" - a per-model weekly window
+    /// still only narrows that model, through <see cref="ModelNarrowing.Spent"/>.
+    /// When both "session" and "weekly" read full at once, "weekly" wins: it is
+    /// the one still blocking after the session window resets.
+    /// </summary>
+    public void ExhaustIfFull(IEnumerable<UsageWindow> windows, DateTimeOffset now)
+    {
+        if (ExhaustedUntil is not null) return;
+
+        var full = windows
+            .Where(w => w.Window is "session" or "weekly")
+            .Where(w => w.Utilization >= 1)
+            .Where(w => w.ResetsAt is { } resetsAt && resetsAt > now)
+            .OrderByDescending(w => w.Window == "weekly")
+            .FirstOrDefault();
+        if (full is null) return;
+
+        var resetsAt = full.ResetsAt!.Value;
+        _log?.Invoke($"hatch: Tally.ExhaustIfFull set ExhaustedUntil {resetsAt:O} ({full.Window}) - a probe read it full before any check or claim");
+        ExhaustedUntil = TimeZoneInfo.ConvertTime(resetsAt, _clock.LocalTimeZone);
+        ExhaustedKnown = true;
+        ExhaustedAt = now;
+        ExhaustedWindow = full.Window;
+    }
+
+    /// <summary>
     /// The wait's own backstop, independent of <see cref="ExhaustedUntil"/> and
     /// of whatever the probe does or does not confirm meanwhile: once the limit
     /// has sat for its own window's length, it no longer stands, no matter how
@@ -1756,6 +1788,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 var named = tally.ExhaustedWindow ?? "session";
                 lastProbedResetsAt = found.FirstOrDefault(w => w.Window == named)?.ResetsAt;
                 tally.CorrectExhausted(found);
+                tally.ExhaustIfFull(found, runtime.Clock.GetUtcNow());
                 var spentAt = runtime.Clock.GetUtcNow();
                 foreach (var (model, resetsAt) in ModelNarrowing.Spent(found, spentAt))
                 {
