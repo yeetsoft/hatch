@@ -125,6 +125,32 @@ public sealed class Tally
     /// <summary>"session" or "weekly" - which window the limit behind <see cref="ExhaustedUntil"/> belongs to.</summary>
     public string? ExhaustedWindow { get; private set; }
 
+    /// <summary>
+    /// A usage wait has ended - however it did - and the one cheap check
+    /// session that proves the account answers has not yet passed. Set by
+    /// <see cref="ClearExhausted"/> when a wait was set; cleared by
+    /// <see cref="UsageCheckDone"/> and by <see cref="Record"/>. Not carried
+    /// across a restart: a past <see cref="ExhaustedUntil"/> re-enters through
+    /// the same clear, which sets it again.
+    /// </summary>
+    public bool UsageCheckPending { get; private set; }
+
+    /// <summary>The check session after a usage wait passed, so nothing more is owed.</summary>
+    public void UsageCheckDone() => UsageCheckPending = false;
+
+    /// <summary>
+    /// A check session was refused for usage: the wait starts again from the
+    /// reset the refusal named. The check stays owed.
+    /// </summary>
+    public void Exhaust(UsageLimit.Recognised hit, DateTimeOffset now)
+    {
+        _log?.Invoke($"hatch: Tally.Exhaust set ExhaustedUntil {hit.ResetAt:O} ({hit.Window}) after a check refused for usage");
+        ExhaustedUntil = hit.ResetAt;
+        ExhaustedKnown = hit.ResetKnown;
+        ExhaustedAt = now;
+        ExhaustedWindow = hit.Window;
+    }
+
     /// <summary>The <see cref="AgentDownKind"/> of a runner whose agent starts no session.</summary>
     public const string NotStarting = "not-starting";
 
@@ -251,7 +277,10 @@ public sealed class Tally
     public void ClearExhausted()
     {
         if (ExhaustedUntil is { } was)
+        {
             _log?.Invoke($"hatch: Tally.ClearExhausted cleared ExhaustedUntil {was:O}");
+            UsageCheckPending = true;
+        }
 
         ExhaustedUntil = null;
         ExhaustedKnown = true;
@@ -260,33 +289,43 @@ public sealed class Tally
     }
 
     /// <summary>
-    /// The probe's own session window, read back against the carried instant
-    /// while the wait is already running - the probe is the authority and the
-    /// sentence that started the wait was only ever the first guess. Room left
-    /// ends the wait outright; a disagreeing reset instant replaces the carried
-    /// one; no session window at all touches nothing.
+    /// The probe's own window - the one the limit named, "session" unless
+    /// <see cref="ExhaustedWindow"/> says otherwise - read back against the
+    /// carried instant while the wait is already running. The probe is the
+    /// authority and the sentence that started the wait was only ever the first
+    /// guess. Room left in that window ends the wait outright; a disagreeing
+    /// reset instant replaces the carried one; no such window at all touches
+    /// nothing. A weekly limit is not ended by a session window with room.
     /// </summary>
-    public void CorrectExhausted(UsageWindow? session)
+    public void CorrectExhausted(IEnumerable<UsageWindow>? windows)
     {
-        if (ExhaustedUntil is not { } current || session is null) return;
+        if (ExhaustedUntil is not { } current || windows is null) return;
 
-        if (session.Utilization < 1)
+        var name = ExhaustedWindow ?? "session";
+        var window = windows.FirstOrDefault(w => w.Window == name);
+        if (window is null)
         {
-            _log?.Invoke($"hatch: Tally.CorrectExhausted clearing - ExhaustedUntil was {current:O}, session.Utilization {session.Utilization} < 1");
+            _log?.Invoke($"hatch: Tally.CorrectExhausted - probe carried no {name} window while the wait is running");
+            return;
+        }
+
+        if (window.Utilization < 1)
+        {
+            _log?.Invoke($"hatch: Tally.CorrectExhausted clearing - ExhaustedUntil was {current:O}, {name}.Utilization {window.Utilization} < 1");
             ClearExhausted();
             return;
         }
 
-        if (session.ResetsAt is { } resetsAt && resetsAt != ExhaustedUntil)
+        if (window.ResetsAt is { } resetsAt && resetsAt != ExhaustedUntil)
         {
-            _log?.Invoke($"hatch: Tally.CorrectExhausted correcting ExhaustedUntil {current:O} -> {resetsAt:O}, session.Utilization {session.Utilization}");
+            _log?.Invoke($"hatch: Tally.CorrectExhausted correcting ExhaustedUntil {current:O} -> {resetsAt:O}, {name}.Utilization {window.Utilization}");
             ExhaustedUntil = TimeZoneInfo.ConvertTime(resetsAt, _clock.LocalTimeZone);
             ExhaustedKnown = true;
             return;
         }
 
-        if (session.ResetsAt is null)
-            _log?.Invoke("hatch: Tally.CorrectExhausted - probe's session window carried no reset time while the wait is running");
+        if (window.ResetsAt is null)
+            _log?.Invoke($"hatch: Tally.CorrectExhausted - probe's {name} window carried no reset time while the wait is running");
     }
 
     /// <summary>
@@ -555,6 +594,9 @@ public sealed class Tally
         ExhaustedKnown = report.UsageLimitResetKnown;
         ExhaustedAt = report.UsageLimited ? _clock.GetUtcNow() : null;
         ExhaustedWindow = report.UsageLimited ? report.UsageLimitWindow : null;
+
+        // An increment that ran is proof enough the account answers.
+        UsageCheckPending = false;
 
         if (before != ExhaustedUntil)
         {
@@ -1711,8 +1753,9 @@ public sealed class GoToWorkCommand(Runtime runtime)
             if (windows is { } found)
             {
                 var session = found.FirstOrDefault(w => w.Window == "session");
-                lastProbedResetsAt = session?.ResetsAt;
-                tally.CorrectExhausted(session);
+                var named = tally.ExhaustedWindow ?? "session";
+                lastProbedResetsAt = found.FirstOrDefault(w => w.Window == named)?.ResetsAt;
+                tally.CorrectExhausted(found);
                 var spentAt = runtime.Clock.GetUtcNow();
                 foreach (var (model, resetsAt) in ModelNarrowing.Spent(found, spentAt))
                 {
@@ -1736,6 +1779,43 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 runtime.Say.Line($"hatch: {outcome} - {preview}");
             }
             return false;
+        }
+
+        // One cheap check session, spent on the night's tally and its cost said.
+        // Null when the loop was stopped while it ran.
+        async Task<AgentCheck.Verdict?> RunCheckAsync()
+        {
+            AgentCheck.Verdict verdict;
+            try
+            {
+                verdict = await AgentCheck.RunAsync(runtime.Sessions, runtime.Adapter, runtime.Settings, runtime.TempDirectory, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return null;
+            }
+
+            tally.SpendOnCheck(verdict);
+            var checkCost = verdict.Cost is { } paid ? $"${Format.Money(paid)}" : "no price reported";
+            var checkTokens = verdict.Tokens is { } used ? $"{Format.Compact(used)} tokens" : "no token count reported";
+            runtime.Say.Line($"hatch:   the check cost {checkCost}, {checkTokens}");
+            return verdict;
+        }
+
+        // A check that failed for any reason but a usage limit. Reads signed-out
+        // from its own result the way an increment does; any other failure is
+        // not-starting, even coming off a signed-out pause - the kind a check
+        // actually finds always wins.
+        void ReportCheckFailed(AgentCheck.Verdict verdict, DateTimeOffset checkedAt)
+        {
+            var kind = runtime.Adapter.RecogniseAuthFailure(verdict.Why) is not null ? Tally.SignedOut : Tally.NotStarting;
+            tally.AgentStillDown(checkedAt, verdict.Why, kind);
+            var next = UsageLimit.Clock(tally.AgentDownUntil ?? checkedAt, known: false, runtime.Clock);
+            runtime.Say.Line(kind == Tally.SignedOut
+                ? $"hatch: the agent is still signed out - {verdict.Why}"
+                : $"hatch: the agent is still not starting - {verdict.Why}");
+            runtime.Say.Line($"hatch:   checking again at {next}");
+            printed.At = runtime.Clock.GetUtcNow();
         }
 
         // What the nap does between its slices: the loop is up and no increment
@@ -2003,12 +2083,52 @@ public sealed class GoToWorkCommand(Runtime runtime)
             if (exhausted.Running)
             {
                 runtime.Say.Line("");
-                runtime.Say.Line($"hatch: back within {runtime.Adapter.DisplayName} usage - taking tickets again");
+                runtime.Say.Line($"hatch: the {runtime.Adapter.DisplayName} usage wait is over");
                 printed.At = runtime.Clock.GetUtcNow();
             }
 
             exhausted.Clear();
             tally.ClearExhausted();
+
+            // However the wait ended - its reset passing, the probe reading room,
+            // or the clamp - one cheap session runs before anything is claimed.
+            // A person's order (above) runs without one: the increment it spawns
+            // is the proof, and Tally.Record clears the flag. When the agent is
+            // already down, the agent-down check below answers for both.
+            if (tally.UsageCheckPending && tally.AgentDownUntil is null)
+            {
+                runtime.Say.Line($"hatch: checking whether {runtime.Adapter.DisplayName} usage is back - one {runtime.Adapter.CheapestModel} session, claiming nothing");
+                printed.At = runtime.Clock.GetUtcNow();
+
+                var usageVerdict = await RunCheckAsync();
+                if (usageVerdict is null)
+                {
+                    await SayStoppedAsync(line, under, mine, tally, once, ct);
+                    return false;
+                }
+
+                var usageCheckedAt = runtime.Clock.GetUtcNow();
+                if (usageVerdict.Passed)
+                {
+                    tally.UsageCheckDone();
+                    runtime.Say.Line($"hatch: back within {runtime.Adapter.DisplayName} usage - taking tickets again");
+                    printed.At = runtime.Clock.GetUtcNow();
+                }
+                else if (runtime.Adapter.RecogniseLimit(usageVerdict.Why, usageCheckedAt) is { } hit)
+                {
+                    // Refused for usage: the wait starts again. Nothing was
+                    // claimed, so nothing is released or commented on.
+                    tally.Exhaust(hit, usageCheckedAt);
+                    runtime.Say.Line($"hatch: still out of {runtime.Adapter.DisplayName} usage - checking again at {UsageLimit.Clock(hit.ResetAt, hit.ResetKnown, runtime.Clock)}");
+                    printed.At = runtime.Clock.GetUtcNow();
+                    continue;
+                }
+                else
+                {
+                    ReportCheckFailed(usageVerdict, usageCheckedAt);
+                    continue;
+                }
+            }
 
             // A runner whose last two runs never started, or whose last run
             // ended on a signed-out agent. Behind the usage wait, so an
@@ -2067,45 +2187,25 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 runtime.Say.Line($"hatch: checking whether the agent starts - one {runtime.Adapter.CheapestModel} session, claiming nothing");
                 printed.At = runtime.Clock.GetUtcNow();
 
-                AgentCheck.Verdict verdict;
-                try
-                {
-                    verdict = await AgentCheck.RunAsync(runtime.Sessions, runtime.Adapter, runtime.Settings, runtime.TempDirectory, ct);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                var verdict = await RunCheckAsync();
+                if (verdict is null)
                 {
                     await SayStoppedAsync(line, under, mine, tally, once, ct);
                     return false;
                 }
 
-                tally.SpendOnCheck(verdict);
-                var checkCost = verdict.Cost is { } paid ? $"${Format.Money(paid)}" : "no price reported";
-                var checkTokens = verdict.Tokens is { } used ? $"{Format.Compact(used)} tokens" : "no token count reported";
-                runtime.Say.Line($"hatch:   the check cost {checkCost}, {checkTokens}");
-
                 var checkedAt = runtime.Clock.GetUtcNow();
                 if (verdict.Passed)
                 {
                     tally.AgentUp(checkedAt);
+                    tally.UsageCheckDone();
                     agentDown.Clear();
                     runtime.Say.Line("hatch: the agent starts again - taking tickets");
                     printed.At = runtime.Clock.GetUtcNow();
                 }
                 else
                 {
-                    // A check that fails because the agent is still signed out
-                    // reads that from its own result the same way an increment
-                    // does; a check that fails for any other reason is read as
-                    // not-starting, even coming off a signed-out pause - the
-                    // kind a check actually finds always wins.
-                    var kind = runtime.Adapter.RecogniseAuthFailure(verdict.Why) is not null ? Tally.SignedOut : Tally.NotStarting;
-                    tally.AgentStillDown(checkedAt, verdict.Why, kind);
-                    var next = UsageLimit.Clock(tally.AgentDownUntil ?? checkedAt, known: false, runtime.Clock);
-                    runtime.Say.Line(kind == Tally.SignedOut
-                        ? $"hatch: the agent is still signed out - {verdict.Why}"
-                        : $"hatch: the agent is still not starting - {verdict.Why}");
-                    runtime.Say.Line($"hatch:   checking again at {next}");
-                    printed.At = runtime.Clock.GetUtcNow();
+                    ReportCheckFailed(verdict, checkedAt);
                     continue;
                 }
             }
