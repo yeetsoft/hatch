@@ -58,11 +58,18 @@ public class RunnersController(
     /// bound - what <c>hatch runners</c> reads, so a quiet loop is listed
     /// rather than left out. The flag does nothing without <c>live</c>, and the
     /// board and the Runners page, which do not send it, read what they did.
+    /// <c>?ended=false</c> leaves every session that is not live out of each
+    /// row's <c>sessions</c> - the board's poll, which draws none of them - and
+    /// changes no row fact: liveness, <c>lastSeenAt</c>, claim, usage and the
+    /// order are still read from every session.
     /// </summary>
     /// <remarks>
     /// Three whole reads and a join in memory - see <see cref="Runner.JoinAsync"/>
     /// - because the thing being matched on is a name, not a key anybody
     /// indexed, and the scale here is tens of rows.
+    ///
+    /// <para><c>ended=false</c> saves the wire, not the query: ended sessions
+    /// come from the same whole-table read that decides liveness.</para>
     ///
     /// <para>Rows outside <see cref="VisibleAsync"/>'s reach are dropped by the
     /// same resolution <see cref="Heartbeat"/> writes <c>ForPersonId</c>
@@ -71,7 +78,7 @@ public class RunnersController(
     /// </remarks>
     [HttpGet]
     [RequireRole(PersonRole.User, AcceptKey = true)]
-    public async Task<ActionResult<IReadOnlyList<RunnerDto>>> GetRunners(CancellationToken ct, [FromQuery] bool live = false, [FromQuery] bool quiet = false)
+    public async Task<ActionResult<IReadOnlyList<RunnerDto>>> GetRunners(CancellationToken ct, [FromQuery] bool live = false, [FromQuery] bool quiet = false, [FromQuery] bool ended = true)
     {
         var now = time.GetUtcNow();
         var (all, personId) = await VisibleAsync(ct);
@@ -96,7 +103,7 @@ public class RunnersController(
 
         var dtos = new List<RunnerDto>(visible.Count);
         foreach (var r in visible)
-            dtos.Add(await ProjectAsync(r, held, drivers, wallEnabled, callerPerson, site, visibleKeys, statusIds, localModels, openFailures, now, ct));
+            dtos.Add(await ProjectAsync(r, held, drivers, wallEnabled, callerPerson, site, visibleKeys, statusIds, localModels, openFailures, now, ct, ended));
 
         return dtos;
     }
@@ -351,12 +358,15 @@ public class RunnersController(
         public static readonly OpenFailures None = new([], new Dictionary<long, IReadOnlyList<string>>());
     }
 
-    /// <summary>One joined row as the wire shape, resolving the owner's name and the control bits that take it.</summary>
+    /// <summary>
+    /// One joined row as the wire shape, resolving the owner's name and the control bits that take it.
+    /// <paramref name="ended"/> false lists only the live sessions; every row fact still reads them all.
+    /// </summary>
     private async Task<RunnerDto> ProjectAsync(
         Runner runner, Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held,
         IReadOnlyDictionary<string, IReadOnlyList<string>> drivers, bool wallEnabled, EfPerson? callerPerson,
         SiteSettingsSnapshot site, IReadOnlySet<string> visibleKeys, IReadOnlySet<int> statusIds, IReadOnlyList<EfHatchLocalModel> localModels,
-        OpenFailures openFailures, DateTimeOffset now, CancellationToken ct)
+        OpenFailures openFailures, DateTimeOffset now, CancellationToken ct, bool ended = true)
     {
         var ownerId = runner.OwnerPersonId;
         var forName = ownerId is { } id ? (await actors.ResolveAsync(ActorKind.Person, id, ct))?.Name : null;
@@ -470,6 +480,7 @@ public class RunnersController(
         return dto with
         {
             Sessions = own
+                .Where(s => ended || sessions.IsLive(s, now))
                 .OrderByDescending(s => s.StartedAt).ThenByDescending(s => s.Id)
                 .Select(s =>
                 {
