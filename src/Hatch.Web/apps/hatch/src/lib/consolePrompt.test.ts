@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from './consolePrompt';
+import { KEYS, MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from './consolePrompt';
 
 describe('parsePrompt', () => {
   it('reads no prefix as the issue search, untouched', () => {
@@ -60,5 +60,15 @@ describe('the mode tables', () => {
       expect(MODE_LABEL[mode]).toBeTruthy();
     }
     expect(MODE_VERB.commands).toBe('run');
+  });
+});
+
+describe('KEYS', () => {
+  it('names the key that opens the console and the one that opens help', () => {
+    expect(KEYS.map((row) => row.key)).toEqual(['/', '?']);
+  });
+
+  it('gives every key a line to say', () => {
+    for (const row of KEYS) expect(row.line.length).toBeGreaterThan(0);
   });
 });
