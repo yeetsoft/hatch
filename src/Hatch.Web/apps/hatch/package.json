@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "demo": "node scripts/demo.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "icons": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/generate-icons.mjs",
