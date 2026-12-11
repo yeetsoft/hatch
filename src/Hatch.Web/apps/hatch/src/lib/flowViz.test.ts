@@ -42,13 +42,13 @@ describe('readFlowBoard', () => {
 });
 
 describe('getFlowBoard', () => {
-  it('reads the queue with no runner, with takers', async () => {
+  it('reads the queue with no runner, with takers, with no descriptions', async () => {
     vi.mocked(getBoard).mockResolvedValueOnce(board);
     vi.mocked(getQueue).mockResolvedValueOnce(queue);
 
     await getFlowBoard();
 
-    expect(getQueue).toHaveBeenCalledWith(null, true);
+    expect(getQueue).toHaveBeenCalledWith(null, true, false);
   });
 });
 
@@ -61,7 +61,7 @@ describe('boardLoader', () => {
 
     const result = await boardLoader(true)();
 
-    expect(getQueue).toHaveBeenCalledWith(null, true);
+    expect(getQueue).toHaveBeenCalledWith(null, true, false);
     expect((result as { queue?: QueueEntry[] | null }).queue).toBe(queue);
   });
 
