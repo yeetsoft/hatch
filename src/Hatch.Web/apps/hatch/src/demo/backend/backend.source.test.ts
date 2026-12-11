@@ -45,7 +45,7 @@ describe('the backend sources', () => {
 
   it('are read, all of them', () => {
     const names = files.map(([path]) => path.replace('./', ''));
-    for (const expected of ['install.ts', 'router.ts', 'routes.ts', 'state.ts', 'cards.ts', 'reads/issues.ts', 'reads/board.ts', 'reads/runners.ts']) {
+    for (const expected of ['install.ts', 'router.ts', 'routes.ts', 'state.ts', 'cards.ts', 'reads/issues.ts', 'reads/board.ts', 'reads/runners.ts', 'writes/body.ts', 'writes/capabilities.ts', 'writes/comments.ts', 'writes/issues.ts', 'writes/todos.ts']) {
       expect(names).toContain(expected);
     }
   });

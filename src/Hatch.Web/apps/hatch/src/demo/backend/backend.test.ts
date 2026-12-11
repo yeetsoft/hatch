@@ -77,8 +77,8 @@ describe('the door', () => {
 
   it('takes the method from init, then the request, else GET', async () => {
     expect((await fetch('/api/issues')).status).toBe(200);
-    expect((await fetch('/api/issues', { method: 'post' })).status).toBe(403);
-    expect((await fetch(new Request('https://example.com/api/issues', { method: 'POST' }))).status).toBe(403);
+    expect((await fetch('/api/projects', { method: 'post' })).status).toBe(403);
+    expect((await fetch(new Request('https://example.com/api/projects', { method: 'POST' }))).status).toBe(403);
     expect((await fetch(new Request('https://example.com/api/issues', { method: 'POST' }), { method: 'GET' })).status).toBe(200);
   });
 
@@ -114,7 +114,7 @@ describe('what it says', () => {
   });
 
   it('refuses every write, and an unknown route, in words', async () => {
-    for (const [method, path] of [['POST', '/api/issues'], ['DELETE', '/api/issues/CAFE-1'], ['GET', '/api/nothing']]) {
+    for (const [method, path] of [['POST', '/api/projects'], ['DELETE', '/api/issues/CAFE-1'], ['GET', '/api/nothing']]) {
       const res = await fetch(path, { method });
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({ error: 'The demo does not do this.' });
