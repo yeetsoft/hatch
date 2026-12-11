@@ -45,7 +45,7 @@ export function useQueue(): QueueState {
     setStatus('loading');
     try {
       // The last acts ride beside the pass; a failed projects read leaves them empty and says nothing.
-      const [entries, projects] = await Promise.all([getQueue(asRunner, true), getProjects().catch(() => [])]);
+      const [entries, projects] = await Promise.all([getQueue(asRunner, true, false), getProjects().catch(() => [])]);
       setQueue(entries);
       setActs(new Map(projects.flatMap((p) => (p.trainDriver ? [[p.key, p.trainDriver] as const] : []))));
       setStatus('ready');
