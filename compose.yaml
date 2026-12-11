@@ -30,6 +30,11 @@ services:
       # the host at this port.
       - "5432:5432"
     restart: always
+    # Statement statistics, so an operator can ask which statements cost the
+    # database the most (Troubleshooting's "A busy database"). The module ships
+    # in the stock image; pginit.sql creates the extension on an empty volume,
+    # and a volume made before this line takes one `CREATE EXTENSION` (Upgrading).
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
     volumes:
       - pgdata:/var/lib/postgresql
     environment:

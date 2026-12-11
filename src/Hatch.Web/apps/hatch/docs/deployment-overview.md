@@ -152,6 +152,39 @@ nothing to set for that one.
 - **Never the repository**, a commit, an issue or a plan (`docs/ethos.md`).
 - **In a cluster, a Secret:** see [Kubernetes](kubernetes).
 
+## Compression
+
+Hatch compresses its own answers, so a proxy in front of it need not. A client
+that sends `Accept-Encoding: br` or `gzip` gets Brotli or gzip back, at the
+fastest level, for the API's JSON and for the board's scripts, styles, vector
+drawings and web manifest. The board's answer is about a tenth of its size
+under either, and the `hatch` client asks for both. A client that does not ask
+gets the plain bytes it always did, so a runner built before this works
+unchanged, and a runner built after it works against a Hatch that does not
+compress.
+
+The proxy should leave the answer as it is. Hatch names the encoding in
+`Content-Encoding` and says `Vary: Accept-Encoding`, and a proxy that
+compresses again, or that strips `Accept-Encoding` from the request, only costs
+time. It reads the request as HTTPS from `X-Forwarded-Proto`, so compression
+applies behind a proxy that ends TLS.
+
+Three kinds of answer are never compressed:
+
+- **Anything that carries a secret.** A minted or rotated runner key, an
+  agent's credential, an invite code, a chat link, and every answer under
+  `/auth` and `/api/auth`. A compressed answer that mixes a secret with text
+  a caller can choose can give the secret away by its length, so these stay
+  plain.
+- **Files.** The runner download, attachments, images, video, PDFs and CSV
+  are already compressed or are not worth compressing again.
+- **Anything that is not a success.** A refusal from the wall, the `503` when
+  the database pool is exhausted, a `404`: each is a few hundred bytes and
+  reads exactly as it always did.
+
+To see it for yourself, see [checking that the answers are
+compressed](troubleshooting#checking-that-the-answers-are-compressed).
+
 ## What the API reads
 
 Each key below is the environment spelling (`__` per level) of an
@@ -194,6 +227,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__DoneHorizonHours` | `48` | How long a card sits in a terminal column before the board stops handing it over. |
 | `Hatch__BackupPath` | empty | The folder inside the container the daily `pg_dump` copy is written to; empty means backups are off. |
 | `Hatch__BackupKeepDays` | `14` | How many days of copies are kept; a copy goes only past this age and only while that many newer copies remain; `0` keeps everything. |
+| `Hatch__SlowRequestMs` | `1000` | How many milliseconds a request may take before it writes one Information line naming its route pattern, time, statements and bytes. `0` turns the line off; a negative value falls back to `1000`. See [where the time goes](troubleshooting#where-the-time-goes). |
 | `Hatch__GooseIntervalSeconds` | `60` | Seconds between the goose's sweeps of the board. Zero or less falls back to `60`. |
 | `Hatch__GooseKeepDays` | `7` | How many days a goose run is kept after its last sweep; `0` keeps everything, and less than that falls back to `7`. |
 | `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the goose's `train-ready` check opens a finding. `0` turns the check off; a negative value falls back to `30`. |

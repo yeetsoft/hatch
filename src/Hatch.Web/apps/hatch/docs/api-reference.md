@@ -3383,6 +3383,28 @@ naming no issue. `activity` 400s a limit outside
 `history`/`sessions`/`by-playbook`/`changelog` all 400 an
 unparseable range bound, in the order `to`, then `from`, then the inversion.
 
+### Where the time goes
+
+| Method | Path | Who | What it does |
+|---|---|---|---|
+| GET | `/diagnostics/requests` | key | Every route this process has served since it started, the largest total time first |
+
+Answers `{ startedAt, machine, rows }`. `startedAt` is when the process that
+answered began counting and `machine` is the name of the machine it runs on,
+read at the time of the call: with more than one process each keeps its own
+table, so the answer is for the one that gave it, and these two say which. Each
+row is a method and a route pattern - never a path, so an issue key does not
+appear - with `count`, `totalMs`, `maxMs`, `p50Ms` and `p95Ms` (the upper edge
+of the bucket holding that request, never above `maxMs`), `statements` sent,
+`bytes` of body sent, `errors5xx`, and the dispatch `scans` and `loads` the
+request tally counts. A request that matched no route counts under `unrouted`
+and a static file under `static file`. `top` limits the rows and is 1 or more;
+anything lower is a `400`. It reads memory only, and the table starts empty
+when the process does. An Admin may read it in a browser and a key may read
+it; a signed-out caller is refused. [A busy
+database](troubleshooting#a-busy-database) and [Where the time goes](troubleshooting#where-the-time-goes)
+say how to read it.
+
 ### Reports and the battery
 
 | Method | Path | What it does |

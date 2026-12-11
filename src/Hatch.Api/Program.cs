@@ -245,6 +245,7 @@ builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddHatchCompression();
 
 var app = builder.Build();
 
@@ -337,6 +338,13 @@ forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedHeadersOptions);
 
+// Brotli and gzip for what a client accepts - the API's JSON and the static
+// bundle alike. After the forwarded headers, so a request behind the proxy
+// reads as the HTTPS it was, and ahead of everything else, so the pool's 503
+// and the wall's refusals pass through the same gate. The gate says no where an
+// answer carries a secret, is a file, or is not a 2xx (Common/CompressionGate.cs).
+app.UseResponseCompression();
+
 // Right after the headers it needs to be honest about who asked, and ahead
 // of everything else, so a database read from inside the auth gate itself
 // is covered: a pool exhausted there must still answer 503, not a 500.
@@ -367,6 +375,10 @@ app.UseMiddleware<HatchRevisionMiddleware>();
 // line for a request that ran a dispatch scan or built a priority tree, and
 // nothing for any other.
 app.UseMiddleware<ScanTallyMiddleware>();
+
+// Straight after it, so the tally is still current when this one reads it. Adds
+// the request to an in-memory table by route pattern; touches no database.
+app.UseMiddleware<RequestTableMiddleware>();
 
 // Rewritten before anything else gets a look at the path - including the
 // wall, and including the static handlers below. The board's bundle

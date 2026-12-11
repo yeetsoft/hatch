@@ -632,6 +632,35 @@ docker compose logs api
 Look for `No browser could be started to print the report`; the exception under
 it says what the browser could not do.
 
+## Checking that the answers are compressed
+
+One `curl` shows whether Hatch compressed an answer, and by how much. Ask for
+Brotli, throw the body away, and print the headers and the bytes that came
+over the wire:
+
+```
+curl -s -H 'Accept-Encoding: br' -D - -o /dev/null -w '%{size_download} bytes\n' http://localhost:8080/api/board
+```
+
+Add `-H 'Authorization: Bearer <key>'` where the wall is on. A compressed
+answer shows `Content-Encoding: br`, `Vary: Accept-Encoding` and a byte count
+about a tenth of the same call without the `-H 'Accept-Encoding: br'` line.
+
+- **No `Content-Encoding`, and the answer is small or a file.** Correct: a
+  refusal, a file, and anything that carries a secret are never compressed
+  ([compression](deployment-overview#compression)).
+- **No `Content-Encoding` on `/api/board`, or on a script under `/assets/`.**
+  Something between you and Hatch removed it. Run the same `curl` against the
+  API's own port, beside the proxy. If that one is compressed, the proxy
+  is stripping `Accept-Encoding` from the request or decoding the answer; leave
+  both alone.
+- **Two `Content-Encoding` values, or a body `curl` cannot read.** A proxy has
+  compressed an answer Hatch already compressed. Turn the proxy's compression
+  off.
+- **A runner is slow to read the queue.** A runner built before compression
+  landed asks for none and reads plain bytes. Update it
+  ([upgrading](upgrading)).
+
 ## A busy database
 
 Every dispatch scan reads the whole board, so a database that is busier than
@@ -724,6 +753,114 @@ and a meter for anything that reads numbers.
   statements, and with rows there it reads only those rows and the issues above
   them. A `Dispatch reads on api/work/review` line, or any `TreeBuilds` count on
   that route, means the poll has started reading the whole board again.
+
+### Asking Postgres
+
+The lines above say which request read the board. Postgres itself can say which
+statement cost it the most, and which tables it reads the hard way. Run these in
+a psql shell on `hatch` ([A psql shell](#a-psql-shell), or `make db-shell` in a
+checkout). Only the first needs `pg_stat_statements`; the other three read
+`pg_stat_user_tables`, which every Postgres keeps.
+
+- **Statements by total time.**
+
+  ```sql
+  SELECT query, calls, total_exec_time, mean_exec_time
+  FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
+  ```
+
+  A bad answer is one statement far above the rest. Its `calls` says whether it
+  is slow, or cheap and run far too often. If psql answers that
+  `pg_stat_statements` does not exist, the stack predates it: run the one line
+  under [Upgrading](upgrading#statement-statistics).
+
+- **Tables read end to end.**
+
+  ```sql
+  SELECT relname, seq_scan, seq_tup_read
+  FROM pg_stat_user_tables ORDER BY seq_tup_read DESC LIMIT 10;
+  ```
+
+  A bad answer is a large table with a high `seq_scan`. Postgres is reading
+  every row of it where an index should have found a few.
+
+- **Updates that rewrite their indexes.**
+
+  ```sql
+  SELECT relname, n_tup_upd, n_tup_hot_upd,
+         round(100.0 * n_tup_hot_upd / greatest(n_tup_upd, 1), 1) AS hot_pct
+  FROM pg_stat_user_tables ORDER BY n_tup_upd DESC LIMIT 10;
+  ```
+
+  A bad answer is a low `hot_pct` on a table with many updates. Each of those
+  updates wrote a new entry into every index on the table, not only the row.
+
+- **Dead rows and the last vacuum.**
+
+  ```sql
+  SELECT relname, n_dead_tup, last_autovacuum, last_vacuum
+  FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 10;
+  ```
+
+  A bad answer is a high `n_dead_tup` with `last_autovacuum` long ago or empty.
+  Vacuum is not keeping up, and every scan of that table reads the dead rows
+  too.
+
+The counters run from the last time they were reset, and
+`pg_stat_statements` starts again whenever the `db` container restarts. Read
+them after the stack has been busy for a while, not just after an `up`.
+
+## Where the time goes
+
+A Hatch that is slower with ten runners than with five does not say where the
+time goes in its logs. It keeps a table of its own, by route, and answers it
+over the API. A key may read it, so a session can look without the logs or the
+database:
+
+```
+hatch api GET "/api/diagnostics/requests?top=10"
+```
+
+For example, one row of the answer:
+
+```
+{ "startedAt": "2026-12-11T04:10:00+00:00", "machine": "api-1",
+  "rows": [ { "method": "GET", "route": "api/work/queue", "count": 412,
+              "totalMs": 61800.4, "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
+              "statements": 7416, "bytes": 3190440, "errors5xx": 0,
+              "scans": 824, "loads": 412 } ] }
+```
+
+- **Read it in this order.** Rows come largest total time first, so the top row
+  is where the process spends the most. Then `p95Ms` against `p50Ms`: a p95
+  far above the median is a route that is sometimes slow, and one with both
+  high is slow every time. Then `statements` over `count`: eighteen a request
+  is an ordinary dispatch read, and a number that grows with the board or the
+  fleet is a query run in a loop. `errors5xx` over `count` says whether the
+  slow route is also failing.
+- **The percentiles are buckets.** `p50Ms` and `p95Ms` are the upper edge of a
+  fixed bucket (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 and 10000
+  milliseconds), never above `maxMs`. They place a route within a bucket, not
+  to the millisecond.
+- **It is one process, since it started.** The table is in memory: it is empty
+  after a restart, and with more than one API process each answers for itself.
+  `startedAt` and `machine` name the one that answered. It is not written to
+  the database and not read from it.
+- **Routes, not paths.** A row is a method and a route pattern, so an issue key
+  or a token never appears. A request that matched no route counts under
+  `unrouted`, a static file under `static file`, and past 512 rows the rest
+  count under `other`. A `503` the pool-exhausted check answers runs ahead of
+  the table and is not in it.
+- **Find a slow one as it happens.** A request slower than `Hatch__SlowRequestMs`
+  (default `1000`, `0` for none) writes one Information line:
+
+  ```
+  docker compose logs api | grep "Slow request"
+  ```
+
+  For example: *Slow request api/work/queue: 1243 ms, 31 statements, 18204
+  bytes*. It names the route pattern and never the path, and the bytes are those
+  sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
 
 ## A psql shell
 
