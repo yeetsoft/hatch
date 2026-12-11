@@ -33,6 +33,7 @@ import { issuesLater } from './issues-later';
 import { me, people } from './people';
 import { playbooks, project, statuses } from './project';
 import { runners } from './runners';
+import { usage, type RunnerUsage } from './usage';
 import { buildSampleWorkLogs } from './work-log';
 
 export { ago, ahead, resolveSample } from './time';
@@ -61,6 +62,8 @@ export interface DemoSample {
   lists: List[];
   /** Every to-do on every list. An issue carries the ones tied to it as `todos`. */
   todos: LinkedTodo[];
+  /** What each runner last said about its account's headroom, by runner name. */
+  usage: Record<string, RunnerUsage>;
 }
 
 const built = buildIssues([...issuesFirst, ...issuesLater], eventSeeds);
@@ -82,4 +85,5 @@ export const sample: DemoSample = {
   capabilities,
   lists,
   todos,
+  usage,
 };

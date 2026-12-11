@@ -10,21 +10,6 @@ import { installDemoBackend } from './install';
 
 /** Reads the backend does not answer yet: later tasks of the demo's story take them off, one by one. */
 const LATER = [
-  '/api/plan',
-  '/api/plan/x',
-  '/api/ballot',
-  '/api/ambitions',
-  '/api/ambitions/report',
-  '/api/ambitions/changes',
-  '/api/ambitions/progress',
-  '/api/activity',
-  '/api/attention',
-  '/api/utilization',
-  '/api/work/next',
-  '/api/work/queue',
-  '/api/work-log/sessions',
-  '/api/work-log/history',
-  '/api/work-log/by-playbook',
   '/api/board/health',
   '/api/reports/timeline',
   '/api/reports/cumulative-flow',
@@ -45,6 +30,7 @@ const REFUSED = [
 function withRealIds(path: string): string {
   return path
     .replace('/api/issues/x', `/api/issues/${sample.issues[0].key}`)
+    .replace('/api/plan/x', `/api/plan/${sample.issues[0].key}`)
     .replace('/api/projects/x', `/api/projects/${sample.project.id}`);
 }
 
