@@ -200,21 +200,30 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>
-    /// Every runner that has spoken to this Hatch lately, for a person to look
-    /// at - <c>hatch config</c>'s own listing. Throws on a Hatch too old to
-    /// have the route, the same as every other read here; the caller decides
-    /// what that means.
+    /// Every runner that has spoken to this Hatch lately, each with its live
+    /// sessions alone, for a person to look at - the plain <c>hatch runners</c>
+    /// list, which prints no ended session. Throws on a Hatch too old to have
+    /// the route, the same as every other read here; the caller decides what
+    /// that means.
     /// </summary>
     public async Task<IReadOnlyList<RunnerDto>> RunnersAsync(CancellationToken ct) =>
-        await Client.GetAsync<List<RunnerDto>>(RunnersPath, ct) ?? [];
+        await Client.GetAsync<List<RunnerDto>>(RunnersListPath, ct) ?? [];
 
     /// <summary>
-    /// The one read <c>hatch runners</c> makes, plain list and <c>--json</c> alike,
-    /// so the two never name different runners: the live ones, and those whose
-    /// key still calls though their loop is not beating (<c>quiet</c>). An older
-    /// board ignores the second flag and answers the live ones alone.
+    /// The read <c>hatch runners --json</c> makes: the live runners, and those
+    /// whose key still calls though their loop is not beating (<c>quiet</c>),
+    /// each with every session it has had. An older board ignores the second
+    /// flag and answers the live ones alone.
     /// </summary>
     public const string RunnersPath = "/api/runners?live=true&quiet=true";
+
+    /// <summary>
+    /// The read the plain <c>hatch runners</c> list makes: the same runners as
+    /// <see cref="RunnersPath"/>, each without its ended sessions, which the list
+    /// never prints. An older board ignores <c>ended</c> and sends them all, and
+    /// the list's own live filter leaves them out.
+    /// </summary>
+    public const string RunnersListPath = RunnersPath + "&ended=false";
 
     /// <summary>One named runner, whole - <c>GET /api/runners/{name}</c>.</summary>
     public Task<RunnerDto?> RunnerAsync(string name, CancellationToken ct) =>

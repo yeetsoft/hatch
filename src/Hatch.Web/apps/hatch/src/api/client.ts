@@ -416,7 +416,10 @@ export const getChangelogFiles = () => fetchJson<ChangelogFilesDto>('/api/change
 // There is no heartbeat here. A browser is not a runner, and the only caller
 // that could ever post one is the loop itself.
 
-export const getRunners = () => fetchJson<Runner[]>('/api/runners?live=true');
+/** The live runners, each carrying its live sessions alone: `ended=false`
+    leaves out every ended one, which the board and the issue page never draw.
+    The Runners page, which lists a runner's past, reads `getAllRunners`. */
+export const getRunners = () => fetchJson<Runner[]>('/api/runners?live=true&ended=false');
 export const getRunnerFailures = (name: string) =>
   fetchJson<RunnerFailures>(`/api/runners/${seg(name)}/failures`);
 export const patchRunner = (name: string, request: RunnerPatchRequest) =>

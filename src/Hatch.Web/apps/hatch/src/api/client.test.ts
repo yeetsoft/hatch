@@ -25,6 +25,7 @@ import {
   removeChatAppToken,
   getActivity,
   getAllRunners,
+  getRunners,
   getAttachments,
   getAuthMe,
   getActivityReport,
@@ -230,6 +231,15 @@ describe('runners page calls', () => {
     await expect(getAllRunners()).resolves.toEqual(rows);
 
     expect(fetchMock).toHaveBeenCalledWith('/api/runners', expect.objectContaining({}));
+  });
+
+  it('getRunners GETs the live runners without ended sessions', async () => {
+    const rows = [{ name: 'Live' }] as Runner[];
+    const fetchMock = answering(rows);
+
+    await expect(getRunners()).resolves.toEqual(rows);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/runners?live=true&ended=false', expect.objectContaining({}));
   });
 
   it('suggestRunnerName GETs suggest-name and reads the bare string', async () => {

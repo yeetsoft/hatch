@@ -1893,6 +1893,50 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task Ended_False_LeavesOutEndedSessions_AndKeepsTheRowsFacts()
+    {
+        var h = await NewAsync();
+        var (ended, live) = await AnEndedAndALiveSessionAsync(h);
+
+        var all = Assert.Single(await h.ListAsync());
+        var trimmed = Assert.Single(await h.ListLiveOnlyAsync());
+
+        Assert.Equal([live.Id], trimmed.Sessions.Select(s => s.Id));
+        Assert.DoesNotContain(trimmed.Sessions, s => s.Id == ended.Id);
+        Assert.Equal(all.LastSeenAt, trimmed.LastSeenAt);
+        Assert.Equal(all.Name, trimmed.Name);
+    }
+
+    [Fact]
+    public async Task WithoutEnded_EverySessionIsListed()
+    {
+        var h = await NewAsync();
+        var (ended, live) = await AnEndedAndALiveSessionAsync(h);
+
+        var row = Assert.Single(await h.ListAsync());
+
+        Assert.Equal([live.Id, ended.Id], row.Sessions.Select(s => s.Id));
+    }
+
+    /// <summary>One key with an ended session, then a live one a minute later.</summary>
+    private static async Task<(EfHatchRunnerSession Ended, EfHatchRunnerSession Live)> AnEndedAndALiveSessionAsync(Harness h)
+    {
+        var key = await h.AddKeyAsync(Runner);
+
+        var ended = NewSession(key.Id, Now, Runner);
+        ended.EndedAt = Now;
+        h.Db.RunnerSessions.Add(ended);
+        await h.Db.SaveChangesAsync();
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        var live = NewSession(key.Id, h.Time.GetUtcNow(), Runner);
+        h.Db.RunnerSessions.Add(live);
+        await h.Db.SaveChangesAsync();
+
+        return (ended, live);
+    }
+
+    [Fact]
     public async Task AKeyedRunnerWithALiveSessionHoldingAClaim_CarriesItOnTheRow()
     {
         var h = await NewAsync();
@@ -8608,6 +8652,9 @@ public class RunnersControllerTests
 
         /// <summary>The list <c>hatch runners</c> reads: the live runners and the quiet loops whose key still calls.</summary>
         public async Task<IReadOnlyList<RunnerDto>> ListQuietAsync() => Value(await Runners.GetRunners(default, live: true, quiet: true));
+
+        /// <summary>The board's poll: the live runners, each carrying only its live sessions.</summary>
+        public async Task<IReadOnlyList<RunnerDto>> ListLiveOnlyAsync() => Value(await Runners.GetRunners(default, live: true, ended: false));
 
         public async Task<RunnerDto?> GetAsync(string name)
         {
