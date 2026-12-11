@@ -1541,7 +1541,10 @@ has what it prints and every exit code.
   list is for this run; `HATCH_REPOS` is not consulted when it is given.
 - `--workspace <dir>` clones into `<dir>` every repository the board binds that
   this runner has no checkout of. `HATCH_WORKSPACE` is not consulted when it is
-  given, and `--workspace off` never clones.
+  given, and `--workspace off` never clones. A workspace is refused where it
+  contains or sits inside a checkout that is not one of its clones; a checkout
+  at `<dir>/<host>/<owner>/<repo>` is one, so a session standing in a clone
+  under the workspace is not refused.
 
 ### go-to-work
 

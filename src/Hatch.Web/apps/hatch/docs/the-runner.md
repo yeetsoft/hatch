@@ -182,7 +182,10 @@ Each flag writes one thing and asks nothing:
   clones every repository the board binds that it has no checkout of.
   `--workspace off` never clones. A workspace may not sit inside a named
   checkout, nor a named checkout inside it: a clone under a tree being reset is
-  two owners of one path.
+  two owners of one path. A checkout at the depth a clone sits at
+  (`<workspace>/<host>/<owner>/<repo>`) is one of the workspace's own clones,
+  not a second owner, so a session the loop starts in a clone can run `hatch`
+  with the workspace set.
 - `--here` writes this checkout's `scripts/.env` instead of the per-user file,
   for every write above. The checkout's git must already ignore the file.
   Refused outside a checkout, or combined with `--show`.

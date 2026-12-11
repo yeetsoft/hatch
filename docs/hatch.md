@@ -10838,8 +10838,12 @@ run and says why. A second loop that finds the default workspace's lock held
 says so (`this run will not clone`), drops the workspace's clones from what it
 serves, serves its own checkouts, and is not refused; a workspace somebody
 named is refused, naming the pid and the checkout and `hatch config --here
---workspace <dir>`. `--workspace off`, `HATCH_WORKSPACE=off` or `hatch config
---workspace off` turns it off outright for a runner that must never clone.
+--workspace <dir>`. A workspace somebody named is refused where it contains
+or sits inside a checkout that is not one of its clones (one at
+`<workspace>/<host>/<owner>/<repo>`, or deeper, is a clone), so a session the
+loop starts in a clone under it runs every `hatch` command. `--workspace off`,
+`HATCH_WORKSPACE=off` or `hatch config --workspace off` turns it off outright
+for a runner that must never clone.
 
 What says "one loop" is a directory under `TMPDIR`, holding the pid of the run
 that took it: a `LoopLock` per served checkout, taken in order at startup,
