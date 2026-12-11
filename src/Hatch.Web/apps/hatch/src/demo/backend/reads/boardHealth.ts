@@ -1,0 +1,258 @@
+/* The board's health over a window: twenty-four bars of moves and standing,
+   how old the work in flight is against what is normal for its column, and a
+   lane for each runner. Every number is counted from the stays and the events
+   on each request. */
+
+import type {
+  BoardHealth,
+  BoardHealthAges,
+  BoardHealthBand,
+  BoardHealthBar,
+  BoardHealthCell,
+  BoardHealthIssue,
+  BoardHealthLane,
+  Issue,
+  IssueEvent,
+  Runner,
+} from '../../../types';
+import { runnerActivity } from '../../../lib/runners';
+import { get, json, type Route } from '../router';
+import type { DemoState } from '../state';
+import { columnsOf, implementationColumn, reviewColumns } from './columns';
+import { childIndexOf } from './rollup';
+import { activeColumns, allStaysOf, holds, numberOf, type Stay } from './stays';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const BARS = 24;
+/** The shortest history a column needs before it has a normal. */
+const MOST_STAYS_FOR_NORMAL = 10;
+const WINDOWS: Record<string, number> = { '2h': 2, '4h': 4, '8h': 8, '12h': 12, '24h': 24 };
+const iso = (at: number): string => new Date(at).toISOString();
+
+interface Move {
+  at: number;
+  actor: string;
+  issue: Issue;
+}
+
+/** The forward moves in every issue in scope: into a column that sorts after the one it left. */
+function forwardMoves(state: DemoState, scope: Issue[]): Move[] {
+  const place = new Map(columnsOf(state).map((status, index) => [status.id, index]));
+  const moves: Move[] = [];
+  for (const issue of scope) {
+    for (const event of state.events[issue.key] ?? []) {
+      if (event.kind !== 'status_changed') continue;
+      const fromId = numberOf(event.payload?.fromId);
+      const toId = numberOf(event.payload?.toId);
+      const before = fromId === null ? undefined : place.get(fromId);
+      const after = toId === null ? undefined : place.get(toId);
+      if (before === undefined || after === undefined || after <= before) continue;
+      moves.push({ at: Date.parse(event.at), actor: event.actor, issue });
+    }
+  }
+  return moves;
+}
+
+/** The nearest-rank 90th percentile of `values`, or null with too few. */
+function normalOf(values: number[]): number | null {
+  if (values.length < MOST_STAYS_FOR_NORMAL) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(0.9 * sorted.length) - 1];
+}
+
+function bandOf(seconds: number, normal: number | null): BoardHealthBand {
+  if (normal === null) return 'noNormal';
+  if (seconds < normal / 2) return 'healthy';
+  return seconds <= normal ? 'aging' : 'pastNormal';
+}
+
+/** The moment a question was answered, or null while it is open. */
+function answeredAt(state: DemoState, key: string, id: number): number | null {
+  const question = state.questions.find((candidate) => candidate.id === id && candidate.issueKey === key);
+  const times = (question?.answers ?? []).map((answer) => Date.parse(answer.createdAt));
+  return times.length === 0 ? null : Math.min(...times);
+}
+
+/** When a runner held a claim: from its `claim_taken` to the release that followed. */
+function claimSpans(state: DemoState, runner: Runner, now: number): { from: number; to: number }[] {
+  const spans: { from: number; to: number }[] = [];
+  for (const issue of state.issues) {
+    const events: IssueEvent[] = [...(state.events[issue.key] ?? [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id);
+    events.forEach((event, at) => {
+      if (event.kind !== 'claim_taken' || event.actor !== runner.name) return;
+      const release = events.slice(at + 1).find((later) => later.kind === 'claim_released' && later.actor === runner.name);
+      const heldNow = issue.claim?.runner === runner.name;
+      const from = Date.parse(event.at);
+      spans.push({ from, to: release !== undefined ? Date.parse(release.at) : heldNow ? now : from });
+    });
+  }
+  return spans;
+}
+
+function healthOf(state: DemoState, query: URLSearchParams): Response {
+  const asked = query.get('window') ?? '8h';
+  const hours = WINDOWS[asked];
+  if (hours === undefined) return json({ error: `The window ${asked} is not one of 2h, 4h, 8h, 12h or 24h.` }, 400);
+
+  const now = state.now.getTime();
+  const keys = query.getAll('project').map((key) => key.toLowerCase());
+  const scope = state.issues.filter((issue) => keys.length === 0 || keys.includes(issue.projectKey.toLowerCase()));
+  const barMs = (hours * HOUR) / BARS;
+  const lastStart = Math.floor(now / barMs) * barMs;
+  const first = lastStart - (BARS - 1) * barMs;
+
+  const index = childIndexOf(state);
+  const hasChildren = (issue: Issue): boolean => (index.get(issue.key) ?? []).length > 0;
+  const stays = allStaysOf(state);
+  const active = activeColumns(state);
+  const terminal = new Set(state.statuses.filter((status) => status.isTerminal).map((status) => status.id));
+  const review = reviewColumns(state)[0];
+  const runnerNames = new Set(state.runners.map((runner) => runner.name));
+  const personNames = new Set(state.people.map((person) => person.name));
+
+  // What is normal for a column: the stays of childless issues that ended in the last thirty days.
+  const normals = new Map<number, number | null>();
+  for (const status of state.statuses) {
+    const seconds = scope
+      .filter((issue) => !hasChildren(issue))
+      .flatMap((issue) => stays.get(issue.key) ?? [])
+      .filter((stay) => stay.statusId === status.id && stay.to !== null && stay.to <= now && stay.to > now - 30 * DAY)
+      .map((stay) => Math.floor(((stay.to ?? 0) - stay.from) / 1000));
+    normals.set(status.id, normalOf(seconds));
+  }
+
+  const stayAt = (issue: Issue, at: number): Stay | undefined => (stays.get(issue.key) ?? []).find((stay) => holds(stay, at));
+  const moves = forwardMoves(state, scope);
+  const seconds = (from: number, at: number): number => Math.max(0, Math.floor((at - from) / 1000));
+  const longest = (values: number[]): number | null => (values.length === 0 ? null : Math.max(...values));
+
+  const barAt = (position: number): BoardHealthBar => {
+    const start = first + position * barMs;
+    const last = position === BARS - 1;
+    const end = last ? now : start + barMs;
+    const read = end;
+    const inside = (at: number): boolean => at >= start && (last ? at <= end : at < end);
+    const here = moves.filter((move) => inside(move.at));
+    const runner = here.filter((move) => runnerNames.has(move.actor)).length;
+    const person = here.filter((move) => !runnerNames.has(move.actor) && personNames.has(move.actor)).length;
+
+    const flying = scope.flatMap((issue) => {
+      const stay = stayAt(issue, read);
+      return stay !== undefined && active.has(stay.statusId) ? [{ issue, stay }] : [];
+    });
+    const done = scope.filter((issue) => {
+      const stay = stayAt(issue, read);
+      return stay !== undefined && terminal.has(stay.statusId);
+    }).length;
+    const reviewing = review === undefined ? [] : scope.filter((issue) => stayAt(issue, read)?.statusId === review.id);
+    const asking = state.questions.filter((question) => {
+      const issue = scope.find((candidate) => candidate.key === question.issueKey);
+      if (issue === undefined || Date.parse(question.askedAt) > read) return false;
+      const answered = answeredAt(state, question.issueKey, question.id);
+      return answered === null || answered > read;
+    });
+
+    const ages: BoardHealthAges = { healthy: 0, aging: 0, pastNormal: 0, noNormal: 0 };
+    for (const { issue, stay } of flying) {
+      if (hasChildren(issue)) continue;
+      ages[bandOf(seconds(stay.from, read), normals.get(stay.statusId) ?? null)] += 1;
+    }
+    const waits = [
+      ...reviewing.map((issue) => seconds(stayAt(issue, read)?.from ?? read, read)),
+      ...asking.map((question) => seconds(Date.parse(question.askedAt), read)),
+    ];
+    return {
+      start: iso(start),
+      end: iso(end),
+      board: here.length - runner - person,
+      runner,
+      person,
+      moved: here.length,
+      waiting: reviewing.length + asking.length,
+      inFlight: flying.length,
+      done,
+      waitingPullRequests: reviewing.length,
+      waitingQuestions: asking.length,
+      oldestInFlightSeconds: longest(flying.map(({ stay }) => seconds(stay.from, read))),
+      oldestWaitSeconds: longest(waits),
+      ages,
+    };
+  };
+
+  const bars = scope.length === 0 ? [] : Array.from({ length: BARS }, (_, position) => barAt(position));
+  const windowStart = first;
+  const total = bars.reduce((sum, bar) => sum + bar.moved, 0);
+  const previousTotal = moves.filter((move) => move.at >= windowStart - hours * HOUR && move.at < windowStart).length;
+
+  const flyingNow: BoardHealthIssue[] = scope
+    .flatMap((issue) => {
+      const stay = stayAt(issue, now);
+      if (stay === undefined || !active.has(stay.statusId) || hasChildren(issue)) return [];
+      const normal = normals.get(stay.statusId) ?? null;
+      const age = seconds(stay.from, now);
+      return [
+        {
+          key: issue.key,
+          title: issue.title,
+          statusId: stay.statusId,
+          statusName: state.statuses.find((status) => status.id === stay.statusId)?.name ?? '',
+          enteredAt: iso(stay.from),
+          seconds: age,
+          normalSeconds: normal,
+          band: bandOf(age, normal),
+        },
+      ];
+    })
+    .sort((a, b) => b.seconds - a.seconds || a.key.localeCompare(b.key, undefined, { numeric: true }));
+
+  const lastBar = bars[bars.length - 1];
+  const reviewEnds = scope
+    .flatMap((issue) => stays.get(issue.key) ?? [])
+    .filter((stay) => review !== undefined && stay.statusId === review.id && stay.to !== null)
+    .map((stay) => stay.to ?? 0);
+  const waitingNow = lastBar !== undefined && lastBar.waiting > 0;
+
+  const lanes: BoardHealthLane[] = state.runners
+    .map((runner) => {
+      const spans = claimSpans(state, runner, now);
+      const cells: BoardHealthCell[] = Array.from({ length: BARS }, (_, position) => {
+        const start = first + position * barMs;
+        const end = position === BARS - 1 ? now : start + barMs;
+        const working = spans.some((span) => span.from < end && span.to > start);
+        return { state: working ? 'working' : 'idle', why: null };
+      });
+      return {
+        name: runner.name,
+        up: runnerActivity(runner, state.now) !== 'gone',
+        paused: runner.state === 'paused',
+        lastSeenAt: runner.lastSeenAt ?? runner.firstSeenAt,
+        cells,
+      };
+    })
+    .sort((a, b) => Number(b.up) - Number(a.up) || Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt) || a.name.localeCompare(b.name));
+
+  const health: BoardHealth = {
+    from: iso(first),
+    to: iso(now),
+    barMinutes: barMs / MINUTE,
+    bars,
+    total,
+    previousTotal,
+    pastNormal: flyingNow.filter((issue) => issue.band === 'pastNormal').length,
+    hasWorkColumn: implementationColumn(state) !== null,
+    runners: {
+      up: lanes.filter((lane) => lane.up).length,
+      paused: lanes.filter((lane) => lane.paused).length,
+      withLane: lanes.length,
+      lanes,
+    },
+    inFlightIssues: flyingNow,
+    lastWaitedAt: waitingNow || reviewEnds.length === 0 ? null : iso(Math.max(...reviewEnds)),
+    lastWaitedIsFloor: false,
+  };
+  return json(health);
+}
+
+export const routes: Route[] = [get('/api/board/health', ({ state, query }) => healthOf(state, query))];
