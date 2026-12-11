@@ -281,6 +281,7 @@ public class AuthController(
     /// </summary>
     [RequireAdmin]
     [HttpPost("invites")]
+    [NeverCompressed]
     public async Task<IActionResult> CreateInvite([FromBody] CreateInviteRequest? request, CancellationToken ct)
     {
         var invite = await auth.CreateInviteAsync(request?.Label, request?.PersonId, isBootstrap: false, ct);

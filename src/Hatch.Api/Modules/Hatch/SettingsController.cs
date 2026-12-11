@@ -95,6 +95,7 @@ public class SettingsController(
     /// </remarks>
     [HttpGet("credentials/{agent}")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
+    [NeverCompressed]
     public async Task<ActionResult<CredentialDto>> GetCredential(string agent, CancellationToken ct) =>
         await CredentialAsync(agent, ct);
 
@@ -105,6 +106,7 @@ public class SettingsController(
     /// </summary>
     [HttpGet("claude-token")]
     [RequireRole(PersonRole.User, AcceptKey = true)]
+    [NeverCompressed]
     public async Task<ActionResult<CredentialDto>> GetClaudeToken(CancellationToken ct) =>
         await CredentialAsync("claude", ct);
 

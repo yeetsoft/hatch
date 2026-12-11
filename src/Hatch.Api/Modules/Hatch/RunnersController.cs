@@ -253,6 +253,7 @@ public class RunnersController(
     /// </remarks>
     [HttpPost]
     [RequireRole(PersonRole.User)]
+    [NeverCompressed]
     public async Task<ActionResult<RunnerMintedDto>> CreateRunner([FromBody] CreateRunnerRequest? request, CancellationToken ct)
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
@@ -1397,6 +1398,7 @@ public class RunnersController(
     /// </remarks>
     [HttpPost("{name}/rotate")]
     [RequireRole(PersonRole.User)]
+    [NeverCompressed]
     public async Task<ActionResult<RunnerMintedDto>> RotateRunner(string name, CancellationToken ct)
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
