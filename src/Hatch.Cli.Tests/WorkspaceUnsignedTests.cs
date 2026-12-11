@@ -14,9 +14,7 @@ public sealed class WorkspaceUnsignedTests : RepoFixture
     private void FailingSigner()
     {
         var script = Path.Combine(_temp, "signer.sh");
-        File.WriteAllText(script, "#!/bin/sh\ncat >/dev/null\necho 'no secret key' >&2\nexit 2\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(script, "#!/bin/sh\ncat >/dev/null\necho 'no secret key' >&2\nexit 2\n");
 
         G(_work, "config", "--local", "commit.gpgsign", "true");
         G(_work, "config", "--local", "tag.gpgsign", "true");

@@ -276,8 +276,7 @@ public sealed class WorkspaceLeaveTests : RepoFixture
         MoveMain("b.txt", "b");
 
         var hook = Path.Combine(_origin, "hooks", "pre-receive");
-        File.WriteAllText(hook, "#!/bin/sh\necho 'protected' >&2\nexit 1\n");
-        File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(hook, "#!/bin/sh\necho 'protected' >&2\nexit 1\n");
 
         var ws = Ws();
         ws.Prepare();
@@ -490,8 +489,7 @@ public sealed class WorkspaceLeaveTests : RepoFixture
         Publish("ha-31-thing", "x.txt", "x");
 
         var hook = Path.Combine(_origin, "hooks", "pre-receive");
-        File.WriteAllText(hook, "#!/bin/sh\necho 'protected' >&2\nexit 1\n");
-        File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(hook, "#!/bin/sh\necho 'protected' >&2\nexit 1\n");
 
         var ws = Ws();
         ws.Prepare();
@@ -581,11 +579,9 @@ public sealed class WorkspaceLeaveTests : RepoFixture
     private string FakeSigner()
     {
         var script = Path.Combine(_temp, "fake-signer.sh");
-        File.WriteAllText(
+        RunnableFile.Script(
             script,
             "#!/bin/sh\ncat >/dev/null\necho \"[GNUPG:] SIG_CREATED \" >&2\necho \"-----BEGIN PGP SIGNATURE-----\"\necho \"ZmFrZQ==\"\necho \"-----END PGP SIGNATURE-----\"\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return script.Replace('\\', '/');
     }
 
@@ -593,9 +589,7 @@ public sealed class WorkspaceLeaveTests : RepoFixture
     private string FailingSigner()
     {
         var script = Path.Combine(_temp, "failing-signer.sh");
-        File.WriteAllText(script, "#!/bin/sh\ncat >/dev/null\necho 'no secret key' >&2\nexit 2\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(script, "#!/bin/sh\ncat >/dev/null\necho 'no secret key' >&2\nexit 2\n");
         return script.Replace('\\', '/');
     }
 
