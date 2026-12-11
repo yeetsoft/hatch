@@ -72,6 +72,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [filing, setFiling] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const directoryRead = useRef(false);
 
@@ -205,6 +206,15 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     navigate(path);
   };
 
+  // The print dialog opens from an effect, which runs once React has taken the
+  // console off the page: a `window.print()` inside the command would run first
+  // and print the console too.
+  useEffect(() => {
+    if (!printing || open) return;
+    setPrinting(false);
+    window.print();
+  }, [printing, open]);
+
   const canSet = directory?.me?.kind === 'person';
   const filters = host?.filters;
   const commandContext = useMemo<CommandContext>(
@@ -215,7 +225,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
-  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue'> = {
+  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'print'> = {
+    print: () => setPrinting(true),
     go: (path) => navigate(scopedPath(path, scope.keys)),
     setTheme: setChoice,
     // Off the board there is no host, so land on the board with the flag it

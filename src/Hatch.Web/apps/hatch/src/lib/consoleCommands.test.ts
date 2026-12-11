@@ -40,6 +40,7 @@ function env() {
   const steps: string[] = [];
   const filed = { count: 0 };
   const queue = { opened: 0 };
+  const printed = { count: 0 };
   const fake: CommandEnv = {
     go: (p) => went.push(p),
     setTheme: (c) => themes.push(c),
@@ -50,8 +51,9 @@ function env() {
     openStep: (step) => steps.push(step),
     newIssue: () => filed.count++,
     openQueue: () => queue.opened++,
+    print: () => printed.count++,
   };
-  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue };
+  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, printed };
 }
 
 const made = (name: string, over: Partial<Command> = {}): Command => ({
@@ -70,18 +72,19 @@ describe('squash', () => {
 });
 
 describe('commandList', () => {
-  it('opens on Board, then the nav rows, then Settings, then New issue, then the queue, then the themes', () => {
+  it('opens on Board, then the nav rows, then Settings, then New issue, then the queue, then the themes, then Print this page', () => {
     const list = names(commandList(admin));
     expect(list[0]).toBe('Go to Board');
     expect(list[1]).toBe('Go to Ballot');
     expect(list[2]).toBe('Go to Search');
-    expect(list.slice(-6)).toEqual([
+    expect(list.slice(-7)).toEqual([
       'Go to Settings',
       'New issue',
       'Open the work queue',
       'Theme → Auto',
       'Theme → Light',
       'Theme → Dark',
+      'Print this page',
     ]);
   });
 
@@ -146,6 +149,16 @@ describe('commandList', () => {
     expect(themes).toEqual([]);
   });
 
+  it('runs Print this page once, and nothing else', () => {
+    const { fake, went, themes, printed } = env();
+    const print = find(commandList(person), 'Print this page');
+    expect(print.stays).toBeUndefined();
+    print.run(fake);
+    expect(printed.count).toBe(1);
+    expect(went).toEqual([]);
+    expect(themes).toEqual([]);
+  });
+
   it('runs each theme with its choice', () => {
     const { fake, themes } = env();
     for (const label of ['Auto', 'Light', 'Dark']) find(commandList(person), `Theme → ${label}`).run(fake);
@@ -174,6 +187,10 @@ describe('commandRows', () => {
     expect(names(commandRows(all, 'dark').rows)).toEqual(['Theme → Dark']);
     expect(names(commandRows(all, 'auto').rows)).toEqual(['Theme → Auto']);
     expect(names(commandRows(all, 'light').rows)).toEqual(['Theme → Light']);
+  });
+
+  it.each(['print', 'print page', 'Print this page'])('reaches only Print this page for %j', (query) => {
+    expect(names(commandRows(all, query).rows)).toEqual(['Print this page']);
   });
 
   it.each(['queue', 'work', 'Work Queue', 'open queue'])('reaches only Open the work queue for %j', (query) => {

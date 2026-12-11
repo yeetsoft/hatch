@@ -361,6 +361,8 @@ The commands are:
   coming back to it with Back does not open it again.
 - **Theme → Auto**, **Theme → Light** and **Theme → Dark**, the three choices
   of the theme switch. You stay on the page you were on.
+- **Print this page**, found by `>print`. It closes the console and opens the
+  browser's print dialog, so the printed page does not show the console.
 - On the board only, the filter rows. **Filter → Blocked** and **Filter → Needs me**
   each switch the same button in the filter row, and say **on** or **off** at
   their right according to what the board shows now. When the board offers more
