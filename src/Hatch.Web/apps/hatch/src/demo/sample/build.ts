@@ -200,7 +200,8 @@ const RUNNER_DEFAULTS: Omit<Runner, RunnerAlways> = {
 };
 
 export function buildRunner(seed: RunnerSeed): Runner {
-  return { ...RUNNER_DEFAULTS, ...seed };
+  // A runner is a key: the Runners page lists only those that have one.
+  return { ...RUNNER_DEFAULTS, apiKeyId: `key-${seed.name.toLowerCase()}`, ...seed };
 }
 
 // ---- People ----
