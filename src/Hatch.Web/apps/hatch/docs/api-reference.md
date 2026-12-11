@@ -3388,6 +3388,7 @@ unparseable range bound, in the order `to`, then `from`, then the inversion.
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | GET | `/diagnostics/requests` | key | Every route this process has served since it started, the largest total time first |
+| GET | `/diagnostics/process` | key | Whether this process is short of CPU, memory, threads or database connections |
 
 Answers `{ startedAt, machine, rows }`. `startedAt` is when the process that
 answered began counting and `machine` is the name of the machine it runs on,
@@ -3404,6 +3405,24 @@ when the process does. An Admin may read it in a browser and a key may read
 it; a signed-out caller is refused. [A busy
 database](troubleshooting#a-busy-database) and [Where the time goes](troubleshooting#where-the-time-goes)
 say how to read it.
+
+`/diagnostics/process` answers `{ machine, process, limits, gc, threadPool,
+pools, answered503 }` for the process that answered. `process` is its
+`startedAt`, the `cpuSeconds` it has used and the `processors` it sees.
+`limits` is what its control group states - `cpuLimit` in processors,
+`periods`, `periodsThrottled`, `throttledSeconds`, `memoryLimitBytes` and
+`memoryBytes` - read on Linux under control groups v2 and null anywhere else,
+under v1, or where the limit is `max`. `gc` is the garbage collector's
+`heapBytes`, `pausedSeconds` and `pausedShare` of the time since start,
+`fullCollections` and whether it runs in `server` mode. `threadPool` is its
+`threads` and the work `queued` for one. `pools` has `hatch` and `quartz`, each
+the configured `size` and the connections `inUse` and `idle` as the database
+driver counts them: those two are null until the pool has been opened, and a
+pool with no connection string is null. `answered503` counts the requests
+answered `503` for a full pool since the process started. It runs no statement
+and carries no connection string, database host or password. The same callers
+may read it as `/diagnostics/requests`. [Sizing the
+API](deployment-overview#sizing-the-api) says how to read it.
 
 ### Reports and the battery
 
