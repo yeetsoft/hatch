@@ -3,6 +3,7 @@ import {
   isEscapeShortcut,
   isGoToShortcut,
   isNewIssueShortcut,
+  isNewTabShortcut,
   isTypingTarget, isUndoShortcut, postShortcutLabel, undoShortcutLabel } from './shortcuts';
 
 const chord = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
@@ -32,6 +33,28 @@ describe('isGoToShortcut', () => {
   it('is not any other key', () => {
     expect(isGoToShortcut(chord('?', { shiftKey: true }))).toBe(false);
     expect(isGoToShortcut(chord('z'))).toBe(false);
+  });
+});
+
+describe('isNewTabShortcut', () => {
+  it('is not a bare Enter', () => {
+    expect(isNewTabShortcut(chord('Enter'))).toBe(false);
+  });
+
+  it('is Enter with any one of Shift, Ctrl, Alt or Meta', () => {
+    expect(isNewTabShortcut(chord('Enter', { shiftKey: true }))).toBe(true);
+    expect(isNewTabShortcut(chord('Enter', { ctrlKey: true }))).toBe(true);
+    expect(isNewTabShortcut(chord('Enter', { altKey: true }))).toBe(true);
+    expect(isNewTabShortcut(chord('Enter', { metaKey: true }))).toBe(true);
+  });
+
+  it('is Enter with two held together', () => {
+    expect(isNewTabShortcut(chord('Enter', { ctrlKey: true, shiftKey: true }))).toBe(true);
+  });
+
+  it('is not any other key, modified or not', () => {
+    expect(isNewTabShortcut(chord('a', { metaKey: true }))).toBe(false);
+    expect(isNewTabShortcut(chord(' ', { ctrlKey: true }))).toBe(false);
   });
 });
 

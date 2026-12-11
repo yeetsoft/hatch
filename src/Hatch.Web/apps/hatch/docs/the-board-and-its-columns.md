@@ -293,10 +293,15 @@ key (`HA-455`, any case, with the hyphen) and press **↵**, and you land on tha
 issue at once, with no lookup first, even before the list has filled: on the
 board, a card the board holds is peeked, and any other key opens its issue
 page, which says so when the key names nothing. Move the highlight with
-**↑↓** or the mouse first, and **↵** takes that row instead. The last row,
+**↑↓** or the mouse first, and **↵** takes that row instead. Hold **⌘** with
+**↵** (**Ctrl+Enter** elsewhere; **Shift** or **Alt** with **↵** work too) and the
+same row opens in a new tab, in this tab's scope, while this tab stays as it
+was, with no card peeked. The installed app has no second tab, the command
+list has no page to open, and the question after a move is answered, so in
+those three a held key does what **↵** alone does. The last row,
 **Search everything**, carries what you typed to the Search page - the way to
 find an issue by a title it used to have, since the console itself matches
-current titles only. A key or a number finds closed issues too, not only the
+current titles only; with a held key it opens Search in a new tab. A key or a number finds closed issues too, not only the
 ones on the board: each project knows the highest number it has handed out,
 so typing `455` lists issue 455 of every project that got that far, at once.
 The rows for keys the page already holds show their titles right away; the
