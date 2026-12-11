@@ -754,6 +754,58 @@ and a meter for anything that reads numbers.
   them. A `Dispatch reads on api/work/review` line, or any `TreeBuilds` count on
   that route, means the poll has started reading the whole board again.
 
+## Where the time goes
+
+A Hatch that is slower with ten runners than with five does not say where the
+time goes in its logs. It keeps a table of its own, by route, and answers it
+over the API. A key may read it, so a session can look without the logs or the
+database:
+
+```
+hatch api GET "/api/diagnostics/requests?top=10"
+```
+
+For example, one row of the answer:
+
+```
+{ "startedAt": "2026-12-11T04:10:00+00:00", "machine": "api-1",
+  "rows": [ { "method": "GET", "route": "api/work/queue", "count": 412,
+              "totalMs": 61800.4, "maxMs": 910, "p50Ms": 100, "p95Ms": 250,
+              "statements": 7416, "bytes": 3190440, "errors5xx": 0,
+              "scans": 824, "loads": 412 } ] }
+```
+
+- **Read it in this order.** Rows come largest total time first, so the top row
+  is where the process spends the most. Then `p95Ms` against `p50Ms`: a p95
+  far above the median is a route that is sometimes slow, and one with both
+  high is slow every time. Then `statements` over `count`: eighteen a request
+  is an ordinary dispatch read, and a number that grows with the board or the
+  fleet is a query run in a loop. `errors5xx` over `count` says whether the
+  slow route is also failing.
+- **The percentiles are buckets.** `p50Ms` and `p95Ms` are the upper edge of a
+  fixed bucket (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000 and 10000
+  milliseconds), never above `maxMs`. They place a route within a bucket, not
+  to the millisecond.
+- **It is one process, since it started.** The table is in memory: it is empty
+  after a restart, and with more than one API process each answers for itself.
+  `startedAt` and `machine` name the one that answered. It is not written to
+  the database and not read from it.
+- **Routes, not paths.** A row is a method and a route pattern, so an issue key
+  or a token never appears. A request that matched no route counts under
+  `unrouted`, a static file under `static file`, and past 512 rows the rest
+  count under `other`. A `503` the pool-exhausted check answers runs ahead of
+  the table and is not in it.
+- **Find a slow one as it happens.** A request slower than `Hatch__SlowRequestMs`
+  (default `1000`, `0` for none) writes one Information line:
+
+  ```
+  docker compose logs api | grep "Slow request"
+  ```
+
+  For example: *Slow request api/work/queue: 1243 ms, 31 statements, 18204
+  bytes*. It names the route pattern and never the path, and the bytes are those
+  sent. The setting is in [what the API reads](deployment-overview#what-the-api-reads).
+
 ## A psql shell
 
 For looking at the database by hand:

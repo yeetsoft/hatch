@@ -376,6 +376,10 @@ app.UseMiddleware<HatchRevisionMiddleware>();
 // nothing for any other.
 app.UseMiddleware<ScanTallyMiddleware>();
 
+// Straight after it, so the tally is still current when this one reads it. Adds
+// the request to an in-memory table by route pattern; touches no database.
+app.UseMiddleware<RequestTableMiddleware>();
+
 // Rewritten before anything else gets a look at the path - including the
 // wall, and including the static handlers below. The board's bundle
 // directory still physically contains an index.html at the old address (Vite
