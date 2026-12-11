@@ -5,14 +5,15 @@ using Microsoft.AspNetCore.Mvc;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Where a running Hatch spends its time, read from the process that answers
-/// (HA-3215). It reads memory only: no database, and nothing from the
-/// settings, a connection string or a person goes in the answer.
+/// Where a running Hatch spends its time (HA-3215), and what it is short of
+/// (HA-3216), read from the process that answers. It runs no statement, and
+/// nothing from the settings, a connection string or a person goes in the
+/// answer.
 /// </summary>
 [ApiController]
 [Route("api/diagnostics")]
 [RequireRole(PersonRole.Admin, AcceptKey = true)]
-public class DiagnosticsController(RequestTable table) : ControllerBase
+public class DiagnosticsController(RequestTable table, ProcessPressure pressure) : ControllerBase
 {
     /// <summary>
     /// Every route this process has served since it started, the largest total
@@ -46,4 +47,58 @@ public class DiagnosticsController(RequestTable table) : ControllerBase
             }),
         });
     }
+
+    /// <summary>
+    /// Whether this process is short of CPU, memory, threads or database
+    /// connections. Limits are the control group's, on Linux under control
+    /// groups v2, and null elsewhere; a pool's counts are null until it has
+    /// been opened, and a pool with no connection string is null.
+    /// </summary>
+    [HttpGet("process")]
+    public IActionResult GetProcess()
+    {
+        var r = pressure.Read();
+
+        return Ok(new
+        {
+            machine = RequestTable.Machine,
+            process = new
+            {
+                startedAt = r.Process.StartedAt,
+                cpuSeconds = r.Process.CpuSeconds,
+                processors = r.Process.Processors,
+            },
+            limits = new
+            {
+                cpuLimit = r.Limits.CpuLimit,
+                periods = r.Limits.Periods,
+                periodsThrottled = r.Limits.PeriodsThrottled,
+                throttledSeconds = r.Limits.ThrottledSeconds,
+                memoryLimitBytes = r.Limits.MemoryLimitBytes,
+                memoryBytes = r.Limits.MemoryBytes,
+            },
+            gc = new
+            {
+                heapBytes = r.Gc.HeapBytes,
+                pausedSeconds = r.Gc.PausedSeconds,
+                pausedShare = r.Gc.PausedShare,
+                fullCollections = r.Gc.FullCollections,
+                server = r.Gc.Server,
+            },
+            threadPool = new
+            {
+                threads = r.ThreadPool.Threads,
+                queued = r.ThreadPool.Queued,
+            },
+            pools = new
+            {
+                hatch = Pool(r.Hatch),
+                quartz = Pool(r.Quartz),
+            },
+            answered503 = r.Answered503,
+        });
+    }
+
+    private static object? Pool(PoolFigures? pool) =>
+        pool is null ? null : new { size = pool.Size, inUse = pool.InUse, idle = pool.Idle };
 }

@@ -321,6 +321,65 @@ in `postgresql.conf` or a `command:` override on the `db` service.
 | How much memory does one backend hold? | The process's own PSS: `grep Pss /proc/<pid>/smaps_rollup` inside the `db` container, where `<pid>` is a backend's OS process id (`SELECT pid FROM pg_stat_activity`); or `SELECT * FROM pg_log_backend_memory_contexts(<pid>)` and read the next line it writes to the Postgres log. |
 | How big is the database, and is `shared_buffers` keeping up? | `SELECT pg_size_pretty(pg_database_size(current_database()));` for the first; `SELECT blks_hit, blks_read FROM pg_stat_database WHERE datname = current_database();` for the second - a `blks_hit` far above `blks_read` is `shared_buffers` doing its job. |
 
+## Sizing the API
+
+A route that is slow ([Where the time
+goes](troubleshooting#where-the-time-goes)) can be slow because the API is
+held under a CPU limit, because the garbage collector is short of memory, or
+because every database connection is busy. From a browser these look alike.
+The API says which, for the process that answers:
+
+```
+hatch api GET /api/diagnostics/process
+```
+
+For example:
+
+```
+{ "machine": "api-1",
+  "process": { "startedAt": "2026-12-11T04:10:00+00:00",
+               "cpuSeconds": 1840.2, "processors": 2 },
+  "limits": { "cpuLimit": 1.5, "periods": 412000, "periodsThrottled": 9300,
+              "throttledSeconds": 610.4,
+              "memoryLimitBytes": 1073741824, "memoryBytes": 702545920 },
+  "gc": { "heapBytes": 214958080, "pausedSeconds": 41.7, "pausedShare": 0.0019,
+          "fullCollections": 23, "server": true },
+  "threadPool": { "threads": 14, "queued": 0 },
+  "pools": { "hatch": { "size": 30, "inUse": 4, "idle": 9 },
+             "quartz": { "size": 10, "inUse": 1, "idle": 2 } },
+  "answered503": 0 }
+```
+
+Most of these figures count up from the start of the process, so one answer
+says little. Read two, minutes apart, and compare: the change between them is
+the rate. None of them has a value that is right for every install
+(`docs/ethos.md`) - each is read against the same install's own figures at a
+quiet time.
+
+- **The CPU limit.** `limits` is what the container's or the pod's control
+  group states, on Linux under control groups v2. If `periodsThrottled` keeps
+  rising between two reads, the process is being held back for reaching
+  `cpuLimit`, and `throttledSeconds` says for how long. A limit that holds it
+  back while requests are slow is too low. `processors` already reflects a CPU
+  limit, rounded up. Off Linux, under control groups v1, or with no limit set,
+  these figures are null.
+- **Memory.** `memoryBytes` near `memoryLimitBytes` is a process about to be
+  killed for memory. Before that, the garbage collector works harder: a
+  `pausedShare` that climbs, or `fullCollections` rising quickly between two
+  reads, means the heap (`heapBytes`) has too little room, and the memory
+  limit is what to raise.
+- **Threads.** `queued` that stays above zero across reads is work waiting for
+  a thread. It usually follows one of the other two rather than causing them.
+- **The database pools.** A pool whose `inUse` sits at its `size` has no
+  connection to give the next request, which waits up to
+  `Database__PoolWaitSeconds` and is then answered `503`; `answered503` counts
+  those since the start. [Sizing Postgres](#sizing-postgres) is what to read
+  next. `inUse` and `idle` are null until the API has opened that pool.
+
+It is one process, since it started: with more than one API process each
+answers for itself, and `machine` and `startedAt` say which. It runs no
+statement, and carries no connection string, database host or password.
+
 ## How to stop
 
 ```

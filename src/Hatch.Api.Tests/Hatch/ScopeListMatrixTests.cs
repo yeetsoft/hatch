@@ -193,6 +193,7 @@ public class ScopeListMatrixTests
         "ChatReportSchedulesController.GetReportSchedules",
         "ChatReportSchedulesController.PostReport",
         "ChatReportSchedulesController.PutReportSchedule",
+        "DiagnosticsController.GetProcess",
         "DiagnosticsController.GetRequests",
         "DependencyFileController.GetDependencyFiles",
         "DependencyFileController.PutDependencyFile",

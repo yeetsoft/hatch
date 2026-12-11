@@ -831,6 +831,10 @@ For example, one row of the answer:
               "scans": 824, "loads": 412 } ] }
 ```
 
+The table says which route is slow, not why. [Sizing the
+API](deployment-overview#sizing-the-api) says whether the process is short of
+CPU, memory, threads or database connections.
+
 - **Read it in this order.** Rows come largest total time first, so the top row
   is where the process spends the most. Then `p95Ms` against `p50Ms`: a p95
   far above the median is a route that is sometimes slow, and one with both

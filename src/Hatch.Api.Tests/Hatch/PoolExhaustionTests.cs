@@ -107,6 +107,14 @@ public class PoolExhaustionTests
             var response = await client.GetAsync("/api/issues");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
 
+            // HA-3216: the 503 is counted, and the pressure read shows the pool in
+            // use at its size. Read off the services rather than over the route:
+            // the wall's key lookup would find the pool full too.
+            Assert.Equal(1, factory.Services.GetRequiredService<PoolExhaustedCount>().Value);
+            var pool = factory.Services.GetRequiredService<ProcessPressure>().Read().Hatch!;
+            Assert.Equal(PoolSize, pool.Size);
+            Assert.Equal(PoolSize, pool.InUse);
+
             Assert.True(
                 await ActiveCountAsync(hatchBase, applicationName) <= PoolSize,
                 "pg_stat_activity shows more connections than the cap while the pool is held");

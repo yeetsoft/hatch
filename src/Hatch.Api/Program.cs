@@ -37,6 +37,7 @@ var migrateMode = builder.Configuration["HATCH_MIGRATE"] == "1";
 // own remarks for why a second computed string is a second pool.
 var connections = DatabaseConnections.From(builder.Configuration);
 builder.Services.AddSingleton(connections);
+builder.Services.AddSingleton<PoolExhaustedCount>();
 
 // Structured JSON console output outside local dev, so the fluent-bit ->
 // OpenSearch pipeline (which tails raw container stdout, see

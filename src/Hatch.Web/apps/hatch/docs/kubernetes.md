@@ -69,6 +69,9 @@ API expects of a cluster, and what an operator writes.
   process (`Program.cs:284-288`). The database pool defaults are sized for
   one replica too - more than one divides them: [Sizing
   Postgres](deployment-overview#sizing-postgres).
+- **The pod's CPU and memory limits.** The API reports whether it is held
+  back by either, and how to tell which: [Sizing the
+  API](deployment-overview#sizing-the-api).
 
 ## The secret key
 

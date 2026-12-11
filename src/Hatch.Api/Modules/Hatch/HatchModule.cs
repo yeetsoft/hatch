@@ -70,6 +70,8 @@ public static class HatchModule
         services.AddScoped<RunnerFailureMessages>();
         services.AddScoped<ChangelogMessages>();
         services.AddSingleton<RequestTable>();
+        services.AddSingleton<ControlGroupReader>();
+        services.AddSingleton<ProcessPressure>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it
