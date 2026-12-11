@@ -38,7 +38,15 @@ import {
 } from 'react';
 import { StatusDot } from './StatusPill';
 import { boardColumns } from '../lib/columns';
-import { SEARCH_ROW, entryKeys, goToStatus, pastedKeyTarget, whereOnBoard } from '../lib/goTo';
+import {
+  SEARCH_ROW,
+  entryKeys,
+  goToStatus,
+  issueTabPath,
+  pastedKeyTarget,
+  searchTabPath,
+  whereOnBoard,
+} from '../lib/goTo';
 import type { Mark } from '../lib/goTo';
 import { listEntries, mergeAnswer, scopeToken } from '../lib/goToKeys';
 import type { GoToListing } from '../lib/goToKeys';
@@ -61,6 +69,9 @@ import { PRIORITY_OWN_LEVELS } from '../lib/priority';
 import type { PriorityOwn } from '../lib/priority';
 import { confirmMove } from '../lib/protectedColumns';
 import { searchPath } from '../lib/search';
+import { appHref } from '../lib/basename';
+import { currentPlatform, isNewTabShortcut, postShortcutLabel } from '../lib/shortcuts';
+import { useStandalone } from '../lib/viewport';
 import type { CloseSubtree } from '../lib/useCloseSubtree';
 import type { IssueCard, Project, Status } from '../types';
 
@@ -178,6 +189,8 @@ export function OmniBar({
      back from the card. Also what makes a dismissal happen only once, when a
      scrim press and the blur it causes arrive together. */
   const done = useRef(false);
+
+  const standalone = useStandalone();
 
   const base = useId();
   const listId = `${base}-list`;
@@ -382,6 +395,27 @@ export function OmniBar({
     }
   }
 
+  /* Enter with a modifier on a listed issue, or on the Search row: the page in a
+     tab of its own, in this tab's scope, and the console closed with nothing
+     taken - no card is peeked and this tab goes nowhere. Called in the key
+     handler itself, so the popup blocker sees the person's keystroke. Returns
+     whether it handled the key; false leaves it to plain Enter, as in the
+     installed app, the command list and the question after a move. */
+  function openInNewTab(): boolean {
+    if (standalone || mode !== 'issues' || offer || step || done.current || movingNow.current) return false;
+
+    const pasted = pastedKeyTarget(asked, highlight !== null, cards);
+    let path: string | null = null;
+    if (pasted) path = issueTabPath('card' in pasted ? pasted.card.key : pasted.key, scopeKeys);
+    else if (order[activeIndex] === SEARCH_ROW) path = searchTabPath(asked, scopeKeys);
+    else if (entries[activeIndex]) path = issueTabPath(entries[activeIndex].key, scopeKeys);
+
+    if (path === null) return true;
+    window.open(appHref(path), '_blank', 'noopener,noreferrer');
+    dismiss();
+    return true;
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown') {
       e.preventDefault(); // so the caret does not jump to the end of the prompt
@@ -391,6 +425,7 @@ export function OmniBar({
       move(activeIndex - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (isNewTabShortcut(e) && openInNewTab()) return;
       /* A whole key that was pasted or typed goes straight to its issue, whatever
          row the list has highlighted by now - unless the person moved the
          highlight, which says which row they want. */
@@ -658,6 +693,11 @@ export function OmniBar({
               <>
                 <kbd>↑↓</kbd> move <kbd>↵</kbd>{' '}
                 {offer ? 'answer' : step ? 'set' : mode === 'commands' ? 'run' : 'open'}{' '}
+                {mode === 'issues' && !offer && !step && !standalone && (
+                  <>
+                    <kbd>{postShortcutLabel(currentPlatform())}</kbd> new tab{' '}
+                  </>
+                )}
               </>
             )}
             <kbd>esc</kbd>

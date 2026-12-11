@@ -33,6 +33,15 @@ export function isGoToShortcut(e: KeyChord): boolean {
 }
 
 /**
+ * Whether this keystroke is Enter with any of Shift, Ctrl, Alt or Meta held: the
+ * chord that opens the console's row in another tab, the way the same key held
+ * on a link does. Any one is enough, so no platform has to be sniffed.
+ */
+export function isNewTabShortcut(e: KeyChord): boolean {
+  return e.key === 'Enter' && (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey);
+}
+
+/**
  * Whether this keystroke opens the New issue dialog: `c`, with none of Meta,
  * Ctrl or Alt held, so Ctrl+C and Cmd+C still copy.
  *
