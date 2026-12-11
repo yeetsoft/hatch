@@ -12,12 +12,14 @@ namespace Hatch.Api.Services.Chat;
 /// <param name="Lines">Short facts, one per line, in order.</param>
 /// <param name="Links">Where to go next. A link with no <see cref="ChatLink.Url"/> shows its label as text.</param>
 /// <param name="Actions">Buttons under the message, in order. Null - never an empty list - means none, so a message with none stores the JSON it always had.</param>
+/// <param name="TitleLink">A link inside the title: the first place its label appears in <paramref name="Title"/> is shown as the link. Null - the default - links nothing, so a message with none stores the JSON it always had. A title that does not hold the label shows as plain text.</param>
 public sealed record ChatMessageContent(
     string Title,
     string? Body,
     IReadOnlyList<string> Lines,
     IReadOnlyList<ChatLink> Links,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatAction>? Actions = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatAction>? Actions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatLink? TitleLink = null)
 {
     /// <summary>The JSON stored in <c>ChatMessages.Content</c>. The same content always gives the same text.</summary>
     public string Write() => JsonSerializer.Serialize(this, JsonSerializerOptions.Web);

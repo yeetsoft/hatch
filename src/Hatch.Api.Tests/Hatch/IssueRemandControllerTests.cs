@@ -105,7 +105,7 @@ public class IssueRemandControllerTests
 
         var row = await h.Db.ChatMessages.IgnoreQueryFilters().SingleAsync();
         Assert.Equal($"issue:{h.Root.Id}", row.Subject);
-        Assert.Equal("epic shipped: the root", ChatMessageContent.Read(row.Content)!.Title);
+        Assert.Equal($"shipped epic {h.Root.Key} the root", ChatMessageContent.Read(row.Content)!.Title);
     }
 
     [Fact]
