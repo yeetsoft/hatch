@@ -106,6 +106,7 @@ public class ScopeRouteMatrixTests
         ("AttachmentsController.GetAttachment", Ha2388),
         ("AttachmentsController.GetAttachments", Ha2388),
         ("AttachmentsController.PostAttachment", Ha2388),
+        ("DiagnosticsController.GetRequests", "the answer is route patterns and their timings in this process, and holds no row of any project"),
         ("BackupController.GetBackup", HouseBackup),
         ("BackupController.PostBackupRun", HouseBackup),
         ("ChatController.ConnectWorkspace", ChatBoundIdsPinned),

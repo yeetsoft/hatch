@@ -69,6 +69,7 @@ public static class HatchModule
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
         services.AddScoped<ChangelogMessages>();
+        services.AddSingleton<RequestTable>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it
