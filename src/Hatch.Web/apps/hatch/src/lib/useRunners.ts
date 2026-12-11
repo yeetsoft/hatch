@@ -43,8 +43,9 @@ export interface RunnersState {
  * and the listener and turning it true reads at once, if the tab is on
  * screen.
  *
- * `all` reads every runner, revoked and gone ones included, for the runners
- * page; left false it reads the live ones, which is what the board wants.
+ * `all` reads every runner, revoked and gone ones included, with every
+ * session they have had, for the runners page; left false it reads the live
+ * ones with their live sessions alone, which is what the board wants.
  */
 export function useRunners(enabled = true, all = false): RunnersState {
   const [runners, setRunners] = useState<Runner[] | null>(null);

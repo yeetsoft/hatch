@@ -285,6 +285,7 @@ public class AdminSurfaceTests
         // which is a fact about the caller rather than about the house - and
         // it already narrows to the caller's own runners, the same as `--mine`.
         "UtilizationController.Get",
+        "DiagnosticsController.GetRequests",
 
         // The build on a repository's trunk, key-accepting for the reason
         // BuildCheckController is: a key may read and write it, the same as a
@@ -1244,6 +1245,7 @@ public class AdminSurfaceTests
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",
         "UtilizationController.Get",
+        "DiagnosticsController.GetRequests",
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
         "WorkController.ClosedWork",
@@ -1265,6 +1267,9 @@ public class AdminSurfaceTests
     /// <summary>Hatch routes that are the operator's, mirroring <see cref="UserOutsideHatch"/>.</summary>
     private static readonly string[] AdminInHatch =
     [
+        // Admin and a key, both: the table of routes is the install's, not a project's,
+        // and a session holding a key reads it without the logs or the database.
+        "DiagnosticsController.GetRequests",
         "RunnersController.SetRunnerOwner",
         "ScopesController.GetScopes",
         "ScopesController.GetScope",

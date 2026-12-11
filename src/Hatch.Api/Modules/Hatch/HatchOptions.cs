@@ -268,6 +268,18 @@ public class HatchOptions
     public int GooseChatListenMinutes { get; set; } = 60;
 
     /// <summary>
+    /// How many milliseconds a request may take before it writes one
+    /// Information line naming its route pattern, time, statements and bytes -
+    /// see <see cref="RequestTableMiddleware"/>.
+    /// </summary>
+    /// <remarks>
+    /// Zero turns the line off, as <see cref="GooseTrainReadyMinutes"/>'s zero
+    /// does. A negative falls back to the default. The guard is
+    /// <see cref="RequestTable.SlowBound"/>.
+    /// </remarks>
+    public int SlowRequestMs { get; set; } = 1000;
+
+    /// <summary>
     /// Absolute base URL of this Hatch install as it should be *printed* -
     /// e.g. "https://home.example.com". Empty by default and supplied at
     /// deploy (compose.yaml passes <c>Hatch__PublicBaseUrl</c> from the
