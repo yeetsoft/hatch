@@ -47,7 +47,9 @@ describe('where the app reads its projects', () => {
   });
 
   it('is never a second route to the project list', () => {
+    // The demo's fake backend answers the route, which is not reading it.
     const others = files
+      .filter((file) => !file.path.startsWith('demo/'))
       .filter((file) => /['"`]\/api\/projects['"`]/.test(file.text))
       .map((file) => file.path);
 
