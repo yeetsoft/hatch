@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEYS, MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from './consolePrompt';
+import { MODE_LABEL, MODE_VERB, PREFIXES, keyRows, parsePrompt } from './consolePrompt';
 
 describe('parsePrompt', () => {
   it('reads no prefix as the issue search, untouched', () => {
@@ -63,12 +63,20 @@ describe('the mode tables', () => {
   });
 });
 
-describe('KEYS', () => {
-  it('names the key that opens the console and the one that opens help', () => {
-    expect(KEYS.map((row) => row.key)).toEqual(['/', '?']);
+describe('keyRows', () => {
+  it('names the keys that open the console, help and the print chord', () => {
+    expect(keyRows('MacIntel').map((row) => row.key)).toEqual(['/', '?', '⌘P', '⌘P']);
+    expect(keyRows('Win32').map((row) => row.key)).toEqual(['/', '?', 'Ctrl+P', 'Ctrl+P']);
+  });
+
+  it('says the print chord opens the console and, again, prints', () => {
+    expect(keyRows('MacIntel').slice(2).map((row) => row.line)).toEqual([
+      'also opens the console',
+      'again, or >print, prints the page',
+    ]);
   });
 
   it('gives every key a line to say', () => {
-    for (const row of KEYS) expect(row.line.length).toBeGreaterThan(0);
+    for (const row of keyRows('')) expect(row.line.length).toBeGreaterThan(0);
   });
 });

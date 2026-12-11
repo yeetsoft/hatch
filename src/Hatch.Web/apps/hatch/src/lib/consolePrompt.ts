@@ -6,6 +6,8 @@
    swallowed, so a `/` in the prompt only says "issues" again. Pure and
    tested in node; OmniBar only draws what this returns. */
 
+import { printShortcutLabel } from './shortcuts';
+
 export type ConsoleMode = 'issues' | 'commands' | 'help';
 
 export interface ParsedPrompt {
@@ -38,11 +40,17 @@ export interface KeyRow {
 }
 
 /** The keys that reach the console from a page, and what each does, in the
-    order help lists them after the prefixes. */
-export const KEYS: KeyRow[] = [
-  { key: '/', line: 'opens the console' },
-  { key: '?', line: 'opens this list' },
-];
+    order help lists them after the prefixes. The print chord's label depends on
+    the platform, so the platform is the input. */
+export function keyRows(platform: string): KeyRow[] {
+  const print = printShortcutLabel(platform);
+  return [
+    { key: '/', line: 'opens the console' },
+    { key: '?', line: 'opens this list' },
+    { key: print, line: 'also opens the console' },
+    { key: print, line: 'again, or >print, prints the page' },
+  ];
+}
 
 /** The prompt's text as a mode and the rest of it. A leading space is ignored
     before the prefix is read. */

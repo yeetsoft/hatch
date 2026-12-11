@@ -21,6 +21,31 @@ export function isUndoShortcut(e: KeyChord): boolean {
 }
 
 /**
+ * Whether this keystroke is the browser's print chord: `p` with Meta or Ctrl,
+ * and neither Shift nor Alt (⇧⌘P is the command palette in editors, and nothing
+ * here answers it).
+ *
+ * Either modifier is accepted on every platform, as for Undo. `P` is accepted
+ * because Caps Lock sends it.
+ */
+export function isPrintShortcut(e: KeyChord): boolean {
+  return (e.key === 'p' || e.key === 'P') && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
+}
+
+/** Whether the platform the browser reports is a Mac (or an iPhone or iPad). */
+export function isMacPlatform(platform: string): boolean {
+  return /mac|iphone|ipad/i.test(platform);
+}
+
+/**
+ * Whether this keystroke is Ctrl held without Meta on a Mac. There Ctrl+P is
+ * the text field's own "caret up a line", so a field keeps it.
+ */
+export function isMacCaretChord(e: KeyChord, platform: string): boolean {
+  return isMacPlatform(platform) && e.ctrlKey && !e.metaKey;
+}
+
+/**
  * Whether this keystroke opens the console: `/`, with none of Meta, Ctrl or Alt
  * held - those are the browser's and the platform's, and Ctrl+/ in particular is
  * somebody else's shortcut in most editors.
@@ -107,4 +132,10 @@ export function currentPlatform(): string {
     operator's platform. Same input as `undoShortcutLabel`. */
 export function postShortcutLabel(platform: string): string {
   return /mac|iphone|ipad/i.test(platform) ? '⌘↵' : 'Ctrl+Enter';
+}
+
+/** What to call the print chord on the operator's platform. Same input as
+    `undoShortcutLabel`. */
+export function printShortcutLabel(platform: string): string {
+  return isMacPlatform(platform) ? '⌘P' : 'Ctrl+P';
 }
