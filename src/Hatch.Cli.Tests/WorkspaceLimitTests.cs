@@ -72,8 +72,7 @@ public sealed class WorkspaceLimitTests : RepoFixture
         if (OperatingSystem.IsWindows()) return;
 
         var hook = Path.Combine(_origin, "hooks", "pre-receive");
-        File.WriteAllText(hook, "#!/bin/sh\necho 'protected' >&2\nexit 1\n");
-        File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(hook, "#!/bin/sh\necho 'protected' >&2\nexit 1\n");
 
         var ws = Ws();
         ws.Prepare();

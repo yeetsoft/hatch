@@ -64,9 +64,7 @@ public sealed class GitSigningTests : IDisposable
     private string Signer(string body)
     {
         var path = Path.Combine(_temp, $"signer-{Guid.NewGuid():N}.sh");
-        File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(path, "#!/bin/sh\n" + body + "\n");
         return path.Replace('\\', '/');
     }
 

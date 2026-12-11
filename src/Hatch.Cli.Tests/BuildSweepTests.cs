@@ -387,6 +387,9 @@ public sealed class BuildSweepTests : IDisposable
         // not be trusted to: where coreutils is one program behind many names
         // (Ubuntu 26.04 onward), a copy called hatch ends at once. Bash
         // waiting on a read it never gets stays bash, and stays running.
+        // On Linux the copy is cp's and not this process's: a file the test
+        // host wrote itself can be refused as "Text file busy" when it is
+        // started at once (RunnableFile).
         var source = OperatingSystem.IsWindows()
             ? Path.Combine(Environment.SystemDirectory, "ping.exe")
             : "/bin/bash";
@@ -394,7 +397,7 @@ public sealed class BuildSweepTests : IDisposable
 
         Directory.CreateDirectory(Folder(A));
         var binary = Path.Combine(Folder(A), BuildStore.BinaryName);
-        File.Copy(source, binary);
+        RunnableFile.CopyOf(source, binary);
         RecordOf(One, C);
 
         var start = new ProcessStartInfo(binary) { UseShellExecute = false, CreateNoWindow = true };
