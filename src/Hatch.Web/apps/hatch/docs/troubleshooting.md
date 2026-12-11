@@ -754,6 +754,62 @@ and a meter for anything that reads numbers.
   them. A `Dispatch reads on api/work/review` line, or any `TreeBuilds` count on
   that route, means the poll has started reading the whole board again.
 
+### Asking Postgres
+
+The lines above say which request read the board. Postgres itself can say which
+statement cost it the most, and which tables it reads the hard way. Run these in
+a psql shell on `hatch` ([A psql shell](#a-psql-shell), or `make db-shell` in a
+checkout). Only the first needs `pg_stat_statements`; the other three read
+`pg_stat_user_tables`, which every Postgres keeps.
+
+- **Statements by total time.**
+
+  ```sql
+  SELECT query, calls, total_exec_time, mean_exec_time
+  FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
+  ```
+
+  A bad answer is one statement far above the rest. Its `calls` says whether it
+  is slow, or cheap and run far too often. If psql answers that
+  `pg_stat_statements` does not exist, the stack predates it: run the one line
+  under [Upgrading](upgrading#statement-statistics).
+
+- **Tables read end to end.**
+
+  ```sql
+  SELECT relname, seq_scan, seq_tup_read
+  FROM pg_stat_user_tables ORDER BY seq_tup_read DESC LIMIT 10;
+  ```
+
+  A bad answer is a large table with a high `seq_scan`. Postgres is reading
+  every row of it where an index should have found a few.
+
+- **Updates that rewrite their indexes.**
+
+  ```sql
+  SELECT relname, n_tup_upd, n_tup_hot_upd,
+         round(100.0 * n_tup_hot_upd / greatest(n_tup_upd, 1), 1) AS hot_pct
+  FROM pg_stat_user_tables ORDER BY n_tup_upd DESC LIMIT 10;
+  ```
+
+  A bad answer is a low `hot_pct` on a table with many updates. Each of those
+  updates wrote a new entry into every index on the table, not only the row.
+
+- **Dead rows and the last vacuum.**
+
+  ```sql
+  SELECT relname, n_dead_tup, last_autovacuum, last_vacuum
+  FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 10;
+  ```
+
+  A bad answer is a high `n_dead_tup` with `last_autovacuum` long ago or empty.
+  Vacuum is not keeping up, and every scan of that table reads the dead rows
+  too.
+
+The counters run from the last time they were reset, and
+`pg_stat_statements` starts again whenever the `db` container restarts. Read
+them after the stack has been busy for a while, not just after an `up`.
+
 ## Where the time goes
 
 A Hatch that is slower with ten runners than with five does not say where the

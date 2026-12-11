@@ -17,11 +17,18 @@ API expects of a cluster, and what an operator writes.
     Quartz's tables.
   - So on any Postgres but the `hatch-db` image, create the `quartz`
     database and run the part of `containers/hatch-db/pginit.sql` after its
-    `\c quartz` line (line 5).
+    `\c quartz` line (line 11).
   - For a managed Postgres instead of one you run yourself, see [Backup,
     restore and replication](backup-restore-and-replication).
   - Size it for the pools the API opens: [Sizing
     Postgres](deployment-overview#sizing-postgres).
+  - Turn on statement statistics, so you can ask which statements cost the
+    database the most. Add `pg_stat_statements` to the server's
+    `shared_preload_libraries` and restart it, then run `CREATE EXTENSION IF
+    NOT EXISTS pg_stat_statements;` in the `hatch` database. The migration
+    does not create it, so a role that may not create extensions still
+    migrates. The four queries under [Asking
+    Postgres](troubleshooting#asking-postgres) then apply as written.
   - To have Hatch back itself up, mount a volume into the pod and set
     `Hatch__BackupPath` to where it is mounted; or use your own Postgres
     backups and leave it unset ([Backup, restore and
