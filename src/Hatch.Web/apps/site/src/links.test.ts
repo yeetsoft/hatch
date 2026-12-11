@@ -23,8 +23,10 @@ beforeAll(async () => {
     board-app link, left alone by resolveDocHref, names a file on a different
     host's build, never this one's; docs/ is excluded from that check rather
     than from this one, since it is this site's own route too, resolved by
-    docHref), and not a page HA-663 has yet to write. */
+    docHref), not the demo, which buildSite() does not write, and not a page HA-663 has yet to write. */
 function isOwnFile(ref: string): boolean {
+  // The demo is built by buildSiteWithDemo, which these suites do not call.
+  if (ref.startsWith('/demo/')) return false
   if (!ref.startsWith('/docs/') && isBoardPath(ref)) return false
   const slug = ref.match(/^\/docs\/([a-z0-9-]+)\//)?.[1]
   return slug === undefined || !PENDING_PAGES.has(slug)

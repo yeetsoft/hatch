@@ -35,6 +35,11 @@ The build writes to `apps/site/dist/`. `vite preview` serves `index.html` and
 answers an unknown path with 404, the way the real deploy does — but it does
 not serve `404.html` itself; open `/404.html` directly to see that page.
 
+The build also writes the static demo to `dist/demo/` (`scripts/build-demo.mjs`,
+which builds `apps/hatch` with `vite.demo.config.ts` under the site's `base_path`).
+A link to a page inside it works because `404.html` hands any missing address
+under `demo/` to the demo, which restores it (`src/demoHandOff.ts`).
+
 The docs landing at `/docs/` and the pages under `/docs/<slug>/` are virtual build inputs
 (`vite-plugin-docs.ts`), so `npm run dev` does not serve them — only `build`
 and `preview` do. Each docs page carries a sidebar, an outline and a

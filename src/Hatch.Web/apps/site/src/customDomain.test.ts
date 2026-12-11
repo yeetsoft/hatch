@@ -28,12 +28,14 @@ beforeAll(async () => {
 // link into the hatch app itself (left alone by resolveDocHref) names a file
 // on a different host's build, never this one's. docs/ is excluded from that
 // check rather than from the file's own, since it is this site's own route
-// too, resolved by docHref rather than by the hatch app's basename.
+// too, resolved by docHref rather than by the hatch app's basename. demo/ is
+// excluded as well: buildSite() does not write it (demoPrivacy.test.ts builds it).
 const assetsOf = (html: string): string[] =>
   [...html.matchAll(/(?:src|href)="(\/[^"]*)"/g)]
     .map(([, path]) => path)
     .filter((path) => path !== '/')
     .filter((path) => !path.slice(1).startsWith('docs/'))
+    .filter((path) => !path.slice(1).startsWith('demo/'))
     .filter((path) => !isBoardPath(path))
 
 const refreshTarget = (html: string): string => {
