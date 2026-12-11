@@ -91,6 +91,14 @@ const ISSUE_DEFAULTS: Omit<Issue, IssueAlways> = {
   specificationWrittenByKind: null,
 };
 
+/** A new issue with every field at its default, for a write that makes one at
+    run time. Spreading the defaults here, and not in the caller, is what makes
+    a field added to `Issue` break the build in this file. */
+export function blankIssue(seed: Pick<Issue, IssueAlways> & Partial<Omit<Issue, IssueAlways>>): Issue {
+  // A copy, so the lists a new issue starts with are its own.
+  return { ...structuredClone(ISSUE_DEFAULTS), ...seed };
+}
+
 /** One event an author writes. The builder numbers it and keeps it with its issue. */
 export interface EventSeed {
   key: string;

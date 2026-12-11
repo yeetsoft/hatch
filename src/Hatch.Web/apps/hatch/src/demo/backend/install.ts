@@ -34,6 +34,17 @@ function targetOf(input: string | URL | Request, init: RequestInit | undefined):
   return { method: method.toUpperCase(), path, query: new URLSearchParams(query) };
 }
 
+/** The JSON a request carries, or null where it carries none or it does not parse. */
+function bodyOf(init: RequestInit | undefined): unknown {
+  if (typeof init?.body !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(init.body);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 /** Replaces `globalThis.fetch`. Returns the call that puts it back. */
 export function installDemoBackend(options: DemoBackendOptions = {}): () => void {
   const found = globalThis.fetch;
@@ -45,7 +56,7 @@ export function installDemoBackend(options: DemoBackendOptions = {}): () => void
     if (!target.path.startsWith('/api/')) return realFetch(input, init);
     const signal = init?.signal;
     if (signal?.aborted) return Promise.reject(signal.reason);
-    return Promise.resolve(dispatch(routes, target.method, target.path, target.query, state));
+    return Promise.resolve(dispatch(routes, target.method, target.path, target.query, state, bodyOf(init)));
   };
 
   return () => {

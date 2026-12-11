@@ -10,6 +10,8 @@ export interface RouteContext {
   params: Record<string, string>;
   query: URLSearchParams;
   state: DemoState;
+  /** The request's JSON body as parsed, or null where there was none or it was not JSON. */
+  body: unknown;
 }
 
 /** A route's method where it answers every method. */
@@ -46,6 +48,16 @@ export function notFound(sentence: string): Response {
   return json({ error: sentence }, 404);
 }
 
+/** A 400 that says what was wrong, as the server's own sentence. */
+export function badRequest(sentence: string): Response {
+  return json({ error: sentence }, 400);
+}
+
+/** A 409 for a write that arrived too late to mean what it said. */
+export function conflict(sentence: string): Response {
+  return json({ error: sentence }, 409);
+}
+
 function segments(path: string): string[] {
   return path.split('/').filter((part) => part !== '');
 }
@@ -73,13 +85,25 @@ export function matchPattern(pattern: string, path: string): Record<string, stri
 }
 
 /** The answer for one request: the first route that fits, else a refusal in words. */
-export function dispatch(routes: Route[], method: string, path: string, query: URLSearchParams, state: DemoState): Response {
+export function dispatch(
+  routes: Route[],
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  state: DemoState,
+  body: unknown = null,
+): Response {
   for (const route of routes) {
     if (route.method !== method && route.method !== ANY) continue;
     const params = matchPattern(route.pattern, path);
-    if (params !== null) return route.handle({ params, query, state });
+    if (params !== null) return route.handle({ params, query, state, body });
   }
   return refuse(NOT_DONE);
+}
+
+/** A route for one method other than GET. */
+export function write(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', pattern: string, handle: (ctx: RouteContext) => Response): Route {
+  return { method, pattern, handle };
 }
 
 /** A GET route, for the many that are only that. */
