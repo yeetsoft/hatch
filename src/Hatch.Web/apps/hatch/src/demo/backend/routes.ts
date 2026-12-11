@@ -11,6 +11,7 @@ import { routes as issues } from './reads/issues';
 import { routes as people } from './reads/people';
 import { routes as plan } from './reads/plan';
 import { routes as projects } from './reads/projects';
+import { routes as reports } from './reads/reports';
 import { routes as runners } from './reads/runners';
 import { routes as search } from './reads/search';
 import { routes as settings } from './reads/settings';
@@ -32,4 +33,5 @@ export const routes: Route[] = [
   ...attention,
   ...work,
   ...workLog,
+  ...reports,
 ];
