@@ -106,7 +106,7 @@ function snapped(range: Range, size: number, offset: number): Range {
   return { from, to };
 }
 
-function historyOf(ctx: RouteContext): WorkLogHistory {
+export function historyOf(ctx: RouteContext): WorkLogHistory {
   const { query, state } = ctx;
   const asked = rangeOf(query, state.now);
   const offset = Number(query.get('offsetMinutes'));

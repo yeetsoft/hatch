@@ -8,7 +8,7 @@ import { consoleSource } from '../lib/consoleSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
 import { BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, scopedPath } from '../lib/scope';
-import { isGoToShortcut, isTypingTarget } from '../lib/shortcuts';
+import { isGoToShortcut, isHelpShortcut, isTypingTarget } from '../lib/shortcuts';
 import { ConsoleContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
@@ -54,9 +54,12 @@ function dialogOpen(): boolean {
  * offers to close under it is asked inline, by the console, rather than in the
  * dialog the page would have opened.
  *
- * `/` is left alone where text is being typed, under any dialog but the board's
- * peek, and mid-drag. preventDefault keeps the slash out of the prompt and
- * Firefox's find bar shut.
+ * `?` opens the same console with `?` already in the prompt, which is its help
+ * list. Backspace then empties the prompt, as it would had `?` been typed.
+ *
+ * Both are left alone where text is being typed, under any dialog but the
+ * board's peek, and mid-drag. preventDefault keeps the key out of the prompt
+ * and Firefox's find bar shut.
  */
 export function ConsoleProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -65,6 +68,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const { setChoice } = useTheme();
   const scope = useScope();
   const [open, setOpen] = useState(false);
+  /** What the prompt starts with: `?` when the console was opened on help, else empty. */
+  const [startedWith, setStartedWith] = useState('');
   const [host, setHostState] = useState<ConsoleHost | null>(null);
   /** The issues the New issue dialog offers as parents, read off the board. */
   const [candidates, setCandidates] = useState<IssueCard[]>([]);
@@ -82,12 +87,15 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (paused || e.defaultPrevented || !isGoToShortcut(e)) return;
+      if (paused || e.defaultPrevented) return;
+      const help = isHelpShortcut(e);
+      if (!help && !isGoToShortcut(e)) return;
       if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
       if (dialogOpen()) return;
 
       e.preventDefault();
       setFocusedKey(focusedIssueKey(document.activeElement));
+      setStartedWith(help ? '?' : '');
       setOpen(true);
     };
 
@@ -250,6 +258,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <OmniBar
+          initialQuery={startedWith}
           cards={cards}
           statuses={statuses}
           visibleKeys={host ? host.visibleKeys : null}

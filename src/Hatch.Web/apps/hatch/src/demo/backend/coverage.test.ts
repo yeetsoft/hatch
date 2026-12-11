@@ -8,16 +8,6 @@ import { sample } from '../sample';
 import { readPaths } from './clientReads';
 import { installDemoBackend } from './install';
 
-/** Reads the backend does not answer yet: later tasks of the demo's story take them off, one by one. */
-const LATER = [
-  '/api/board/health',
-  '/api/reports/timeline',
-  '/api/reports/cumulative-flow',
-  '/api/reports/activity',
-  '/api/reports/changelog',
-  '/api/reports/consumption',
-];
-
 /** Reads of one thing by id where the sample holds nothing to look up. They stay refused. */
 const REFUSED = [
   '/api/goose/runs/x',
@@ -28,6 +18,8 @@ const REFUSED = [
 
 /** A path with `x` for each id, given something real to ask about where the backend checks. */
 function withRealIds(path: string): string {
+  // The activity report is of one actor, and is refused without one.
+  if (path === '/api/reports/activity') return `${path}?actor=${encodeURIComponent(sample.people[0].name)}`;
   return path
     .replace('/api/issues/x', `/api/issues/${sample.issues[0].key}`)
     .replace('/api/plan/x', `/api/plan/${sample.issues[0].key}`)
@@ -35,7 +27,7 @@ function withRealIds(path: string): string {
 }
 
 const reads = readPaths();
-const refused = (path: string): boolean => LATER.includes(path) || REFUSED.includes(path);
+const refused = (path: string): boolean => REFUSED.includes(path);
 
 let restore: () => void = () => {};
 
@@ -56,8 +48,8 @@ describe('the reads in api/client.ts', () => {
     expect(reads).toContain('/api/auth/me');
   });
 
-  it('still include everything on the two lists of what is not answered', () => {
-    for (const path of [...LATER, ...REFUSED]) expect(reads, path).toContain(path);
+  it('still include everything on the list of what is not answered', () => {
+    for (const path of REFUSED) expect(reads, path).toContain(path);
   });
 
   it.each(reads.filter((path) => !refused(path)))('%s is answered', async (path) => {

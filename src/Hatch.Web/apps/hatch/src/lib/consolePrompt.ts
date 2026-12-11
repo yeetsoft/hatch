@@ -31,6 +31,19 @@ export const PREFIXES: PrefixRow[] = [
   { prefix: '?', mode: 'help', line: 'this list' },
 ];
 
+export interface KeyRow {
+  /** What is pressed, as it is drawn. */
+  key: string;
+  line: string;
+}
+
+/** The keys that reach the console from a page, and what each does, in the
+    order help lists them after the prefixes. */
+export const KEYS: KeyRow[] = [
+  { key: '/', line: 'opens the console' },
+  { key: '?', line: 'opens this list' },
+];
+
 /** The prompt's text as a mode and the rest of it. A leading space is ignored
     before the prefix is read. */
 export function parsePrompt(text: string): ParsedPrompt {

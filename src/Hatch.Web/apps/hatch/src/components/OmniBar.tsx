@@ -60,7 +60,7 @@ import {
   statusStepRows,
 } from '../lib/consoleCommands';
 import type { Command, CommandContext, CommandEnv, CommandStep } from '../lib/consoleCommands';
-import { MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from '../lib/consolePrompt';
+import { KEYS, MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from '../lib/consolePrompt';
 import { closeQuestion, questionRows } from '../lib/consoleQuestion';
 import { message } from '../lib/errors';
 import { PRE_APPROVAL_OWN_LEVELS } from '../lib/preApproval';
@@ -76,6 +76,9 @@ import type { CloseSubtree } from '../lib/useCloseSubtree';
 import type { IssueCard, Project, Status } from '../types';
 
 export interface OmniBarProps {
+  /** What the prompt starts with, caret at the end: `?` opens on help, empty on
+      the issue list. Read once, since the console is mounted only while open. */
+  initialQuery: string;
   /** Every issue the board holds, filtered or not - the console narrows them to
       the scope itself. */
   cards: IssueCard[];
@@ -148,6 +151,7 @@ function Marked({ text, marks }: { text: string; marks: Mark[] }): ReactNode {
 }
 
 export function OmniBar({
+  initialQuery,
   cards,
   statuses,
   visibleKeys,
@@ -165,7 +169,7 @@ export function OmniBar({
   onSet,
   onClose,
 }: OmniBarProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   /* The second list a command opened, or null. In one, the prompt's text only
      narrows that list: there is no prefix to read. */
   const [step, setStep] = useState<CommandStep | null>(null);
@@ -451,6 +455,13 @@ export function OmniBar({
     }
   }
 
+  // Focus can land on a prompt that starts with text with the caret at the start:
+  // put it at the end, so Backspace takes the `?` the console opened on.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (el) el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+
   // `nearest` so the list does not jump when the row is already on screen.
   useLayoutEffect(() => {
     activeRow.current?.scrollIntoView({ block: 'nearest' });
@@ -536,7 +547,7 @@ export function OmniBar({
           className="hatch-omni-list"
           id={listId}
           role={mode === 'help' && !offer ? 'list' : 'listbox'}
-          aria-label={offer ? 'Answers' : mode === 'help' ? 'Prefixes' : mode === 'commands' ? 'Commands' : 'Issues'}
+          aria-label={offer ? 'Answers' : mode === 'help' ? 'Prefixes and keys' : mode === 'commands' ? 'Commands' : 'Issues'}
         >
           {offer && (
             <li className="hatch-omni-row hatch-omni-row--help hatch-omni-row--question" role="presentation">
@@ -576,6 +587,15 @@ export function OmniBar({
               <li key={row.prefix} className="hatch-omni-row hatch-omni-row--help">
                 <span className="hatch-omni-marker" aria-hidden="true" />
                 <span className="hatch-omni-prefix">{row.prefix}</span>
+                <span className="hatch-omni-title">{row.line}</span>
+              </li>
+            ))}
+          {mode === 'help' &&
+            !offer &&
+            KEYS.map((row) => (
+              <li key={`key-${row.key}`} className="hatch-omni-row hatch-omni-row--help">
+                <span className="hatch-omni-marker" aria-hidden="true" />
+                <span className="hatch-omni-prefix">{row.key}</span>
                 <span className="hatch-omni-title">{row.line}</span>
               </li>
             ))}
