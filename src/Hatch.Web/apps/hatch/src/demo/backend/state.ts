@@ -1,6 +1,7 @@
 /* The one object every handler reads: the sample with its time markers turned
-   into real dates, and the moment that was measured from. Read only here.
-   Writes arrive with the demo's later tasks. */
+   into real dates, and the moment that was measured from. A write changes this
+   copy and nothing else: the sample is never touched, and a reload makes a new
+   copy. */
 
 import { resolveSample, sample, type DemoSample } from '../sample';
 

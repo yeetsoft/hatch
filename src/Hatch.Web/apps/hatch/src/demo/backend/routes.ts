@@ -1,5 +1,6 @@
-/* Every route the demo answers, in the order they are tried. A request that
-   fits none of them is refused in words by the router. */
+/* Every route the demo answers, in the order they are tried. The writes come
+   first; a write the demo does not keep fits none of them and is refused in
+   words by the router. */
 
 import type { Route } from './router';
 import { routes as activity } from './reads/activity';
@@ -17,8 +18,16 @@ import { routes as search } from './reads/search';
 import { routes as settings } from './reads/settings';
 import { routes as work } from './reads/work';
 import { routes as workLog } from './reads/workLog';
+import { routes as capabilities } from './writes/capabilities';
+import { routes as comments } from './writes/comments';
+import { routes as issueWrites } from './writes/issues';
+import { routes as todos } from './writes/todos';
 
 export const routes: Route[] = [
+  ...issueWrites,
+  ...comments,
+  ...capabilities,
+  ...todos,
   ...people,
   ...board,
   ...issues,

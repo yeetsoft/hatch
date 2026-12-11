@@ -66,7 +66,7 @@ function dreamsOf(dreams: Dream[], key: string): Dream[] {
 }
 
 /** The capabilities `key` serves, each as the row the epic's page draws. */
-function servedBy(capabilities: Record<string, Capability[]>, key: string): ServedCapability[] {
+export function servedBy(capabilities: Record<string, Capability[]>, key: string): ServedCapability[] {
   return Object.entries(capabilities).flatMap(([ambitionKey, list]) =>
     list
       .filter((capability) => capability.servedBy.includes(key))
