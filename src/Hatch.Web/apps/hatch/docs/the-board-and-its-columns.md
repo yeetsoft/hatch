@@ -312,6 +312,14 @@ shortcut while you are typing:
 `/` in a text box, a description editor, or the board's own search box is a
 slash.
 
+Press `?` and the console opens the same way, on its help list: the prompt
+already holds `?`, and the list names the prefixes and then the keys, `/` and
+`?`. **Backspace** empties the prompt and the console lists issues, as if you
+had typed the `?` yourself. Like `/`, it is a character while you are typing:
+in a text box, a description editor or the board's search box, `?` types `?`.
+It opens nothing with Ctrl, Cmd or Alt held, and nothing under a dialog other
+than the board's peek, or while a card is being dragged.
+
 Press `c` on the board and the New issue dialog opens, with its title box
 empty and ready to type in. It is the same dialog the **+** button opens, and
 the button's tooltip says `c`. Like `/`, it is a letter while you are typing:
@@ -334,7 +342,7 @@ The first character of the prompt says what it lists:
 | --- | --- |
 | none, or `/` | issues, as above (`/ha-3` is `ha-3`) |
 | `>` | commands |
-| `?` | this list of prefixes; **↵** does nothing on it |
+| `?` | this list of prefixes and keys; **↵** does nothing on it |
 
 The prompt's verb (**go**, **run** or **help**) and the status line say which
 is on. A search for an issue cannot start with `>` or `?`.

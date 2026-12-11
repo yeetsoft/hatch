@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isEscapeShortcut,
   isGoToShortcut,
+  isHelpShortcut,
   isNewIssueShortcut,
   isNewTabShortcut,
   isTypingTarget, isUndoShortcut, postShortcutLabel, undoShortcutLabel } from './shortcuts';
@@ -33,6 +34,24 @@ describe('isGoToShortcut', () => {
   it('is not any other key', () => {
     expect(isGoToShortcut(chord('?', { shiftKey: true }))).toBe(false);
     expect(isGoToShortcut(chord('z'))).toBe(false);
+  });
+});
+
+describe('isHelpShortcut', () => {
+  it('is a question mark, which most layouts type with Shift', () => {
+    expect(isHelpShortcut(chord('?'))).toBe(true);
+    expect(isHelpShortcut(chord('?', { shiftKey: true }))).toBe(true);
+  });
+
+  it('steps aside for Meta, Ctrl and Alt', () => {
+    expect(isHelpShortcut(chord('?', { metaKey: true }))).toBe(false);
+    expect(isHelpShortcut(chord('?', { ctrlKey: true }))).toBe(false);
+    expect(isHelpShortcut(chord('?', { altKey: true }))).toBe(false);
+  });
+
+  it('is not any other key', () => {
+    expect(isHelpShortcut(chord('/'))).toBe(false);
+    expect(isHelpShortcut(chord('h'))).toBe(false);
   });
 });
 

@@ -26,10 +26,20 @@ export function isUndoShortcut(e: KeyChord): boolean {
  * somebody else's shortcut in most editors.
  *
  * Shift is allowed, because some layouts need it to type a slash. `?` arrives
- * as its own key and is not this.
+ * as its own key and is `isHelpShortcut`, not this.
  */
 export function isGoToShortcut(e: KeyChord): boolean {
   return e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey;
+}
+
+/**
+ * Whether this keystroke opens the console on its help list: `?`, with none of
+ * Meta, Ctrl or Alt held, for the reason `isGoToShortcut` gives.
+ *
+ * Shift is allowed, since most layouts need it to type a `?`.
+ */
+export function isHelpShortcut(e: KeyChord): boolean {
+  return e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
 /**

@@ -155,9 +155,10 @@ public class ConsoleCommandsTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Prompt);
             await Type(harness, deadline, "?");
             Assert.Equal("help", await Text(harness, deadline, Verb));
-            Assert.Equal(3, await Count(harness, deadline, ".hatch-omni-row--help"));
+            // Three prefixes, then the two keys (HA-3210).
+            Assert.Equal(5, await Count(harness, deadline, ".hatch-omni-row--help"));
             Assert.Equal(0, await Count(harness, deadline, Options));
-            Assert.Equal(["/", ">", "?"], await Texts(harness, deadline, ".hatch-omni-prefix"));
+            Assert.Equal(["/", ">", "?", "/", "?"], await Texts(harness, deadline, ".hatch-omni-prefix"));
             output.WriteLine("help: " + await harness.ScreenshotAsync(deadline, "help"));
             await deadline.BoundAsync("pressing Enter on help", () => page.Keyboard.PressAsync("Enter"));
             Assert.Equal(1, await Count(harness, deadline, ".hatch-omni"));
