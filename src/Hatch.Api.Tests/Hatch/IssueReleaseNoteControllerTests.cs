@@ -38,7 +38,7 @@ public class IssueReleaseNoteControllerTests
         var after = Assert.Single(await h.MessagesAsync());
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.Equal("epic shipped: the epic", content.Title);
+        Assert.Equal($"shipped epic {issue.Key} the epic", content.Title);
         Assert.Equal("Now you can ship faster.", content.Body);
     }
 

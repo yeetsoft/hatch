@@ -202,6 +202,42 @@ public class SlackChatProviderSendTests
     }
 
     [Fact]
+    public void ATitleLink_LinksItsLabelInsideTheTitle_AndTheRestStaysEscaped()
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "shipped task HA-3 fish & <!here>", null, [], [],
+            TitleLink: new ChatLink("HA-3", "https://hatch.example/issues/HA-3")));
+
+        Assert.Equal("*shipped task <https://hatch.example/issues/HA-3|HA-3> fish &amp; &lt;!here&gt;*", text);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://x/a|b")]
+    public void ATitleLink_WithNoSafeUrl_LeavesTheTitlePlain(string? url)
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "shipped task HA-3 thing", null, [], [], TitleLink: new ChatLink("HA-3", url)));
+
+        Assert.Equal("*shipped task HA-3 thing*", text);
+    }
+
+    [Fact]
+    public void ATitleLink_TheTitleDoesNotHold_LeavesTheTitlePlain()
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "shipped task thing", null, [], [], TitleLink: new ChatLink("HA-3", "https://hatch.example/issues/HA-3")));
+
+        Assert.Equal("*shipped task thing*", text);
+    }
+
+    [Fact]
+    public void ContentWithNoTitleLink_StoresTheJsonItAlwaysHad()
+    {
+        Assert.DoesNotContain("titleLink", Message("T").Write());
+    }
+
+    [Fact]
     public void ALongBody_IsCut_WithAnEllipsis_AndTheLinkIsKept()
     {
         var content = Message(

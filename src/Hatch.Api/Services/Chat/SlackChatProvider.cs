@@ -885,7 +885,7 @@ public class SlackChatProvider(
     /// </summary>
     internal static string Format(ChatMessageContent content, int max = MaxTextLength)
     {
-        var title = "*" + Cut(OneLine(content.Title), MaxTitleLength - 2) + "*";
+        var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
         var links = LinksLine(content.Links);
 
         var room = Math.Max(0, max - title.Length - (links is null ? 0 : links.Length + 1));
@@ -989,6 +989,32 @@ public class SlackChatProvider(
         }
 
         return cut.Append(Ellipsis).ToString();
+    }
+
+    /// <summary>
+    /// The title as Slack text, at most <paramref name="max"/> characters, with the first place the
+    /// link's label appears shown as the link. Escaped as any title is. A link with no URL, an unsafe
+    /// URL, a label the title does not hold, or one the cut would reach shows the title as plain text.
+    /// </summary>
+    private static string TitleText(string title, ChatLink? link, int max)
+    {
+        var line = OneLine(title);
+        if (link is not { Url: { } url } || !IsSafeUrl(url) || string.IsNullOrWhiteSpace(link.Label))
+            return Cut(line, max);
+
+        var label = OneLine(link.Label);
+        var at = line.IndexOf(label, StringComparison.Ordinal);
+        if (at < 0) return Cut(line, max);
+
+        var before = Escape(line[..at]);
+        var linked = $"<{url}|{Escape(label)}>";
+        var after = line[(at + label.Length)..];
+
+        var left = max - before.Length - linked.Length;
+        if (left < 0) return Cut(line, max);
+
+        var rest = Escape(after).Length <= left ? Escape(after) : (left - 1 >= MinCut ? Cut(after, left) : "");
+        return before + linked + rest;
     }
 
     /// <summary>A cut shorter than this is not worth showing.</summary>
