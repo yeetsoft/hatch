@@ -296,7 +296,12 @@ describe('filterCommands', () => {
 
   it('comes after the themes in the global list', () => {
     const list = names(commandList({ ...admin, filters: handle().filters }));
-    expect(list.slice(-3)).toEqual(['Theme → Dark', 'Filter → Blocked', 'Filter → Needs me']);
+    expect(list.slice(-4)).toEqual([
+      'Theme → Dark',
+      'Print this page',
+      'Filter → Blocked',
+      'Filter → Needs me',
+    ]);
   });
 
   it('reads on or off from the filter, not from the last take', () => {
