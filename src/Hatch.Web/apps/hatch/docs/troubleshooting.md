@@ -632,6 +632,35 @@ docker compose logs api
 Look for `No browser could be started to print the report`; the exception under
 it says what the browser could not do.
 
+## Checking that the answers are compressed
+
+One `curl` shows whether Hatch compressed an answer, and by how much. Ask for
+Brotli, throw the body away, and print the headers and the bytes that came
+over the wire:
+
+```
+curl -s -H 'Accept-Encoding: br' -D - -o /dev/null -w '%{size_download} bytes\n' http://localhost:8080/api/board
+```
+
+Add `-H 'Authorization: Bearer <key>'` where the wall is on. A compressed
+answer shows `Content-Encoding: br`, `Vary: Accept-Encoding` and a byte count
+about a tenth of the same call without the `-H 'Accept-Encoding: br'` line.
+
+- **No `Content-Encoding`, and the answer is small or a file.** Correct: a
+  refusal, a file, and anything that carries a secret are never compressed
+  ([compression](deployment-overview#compression)).
+- **No `Content-Encoding` on `/api/board`, or on a script under `/assets/`.**
+  Something between you and Hatch removed it. Run the same `curl` against the
+  API's own port, beside the proxy. If that one is compressed, the proxy
+  is stripping `Accept-Encoding` from the request or decoding the answer; leave
+  both alone.
+- **Two `Content-Encoding` values, or a body `curl` cannot read.** A proxy has
+  compressed an answer Hatch already compressed. Turn the proxy's compression
+  off.
+- **A runner is slow to read the queue.** A runner built before compression
+  landed asks for none and reads plain bytes. Update it
+  ([upgrading](upgrading)).
+
 ## A busy database
 
 Every dispatch scan reads the whole board, so a database that is busier than

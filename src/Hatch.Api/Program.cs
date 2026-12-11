@@ -245,6 +245,7 @@ builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddHatchCompression();
 
 var app = builder.Build();
 
@@ -336,6 +337,13 @@ var forwardedHeadersOptions = new ForwardedHeadersOptions
 forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedHeadersOptions);
+
+// Brotli and gzip for what a client accepts - the API's JSON and the static
+// bundle alike. After the forwarded headers, so a request behind the proxy
+// reads as the HTTPS it was, and ahead of everything else, so the pool's 503
+// and the wall's refusals pass through the same gate. The gate says no where an
+// answer carries a secret, is a file, or is not a 2xx (Common/CompressionGate.cs).
+app.UseResponseCompression();
 
 // Right after the headers it needs to be honest about who asked, and ahead
 // of everything else, so a database read from inside the auth gate itself
