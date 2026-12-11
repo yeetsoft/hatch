@@ -389,6 +389,13 @@ public sealed class RequestTableMiddleware(
 
             public override void Complete(Exception? exception = null) => inner.Complete(exception);
 
+            public override ValueTask CompleteAsync(Exception? exception = null) => inner.CompleteAsync(exception);
+
+            // System.Text.Json serializes to a pipe only through a writer that reports its unflushed bytes, so hiding them answers every JSON body with a 500.
+            public override bool CanGetUnflushedBytes => inner.CanGetUnflushedBytes;
+
+            public override long UnflushedBytes => inner.UnflushedBytes;
+
             public override ValueTask<FlushResult> FlushAsync(CancellationToken cancellationToken = default) => inner.FlushAsync(cancellationToken);
         }
     }

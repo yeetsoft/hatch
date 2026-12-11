@@ -159,6 +159,26 @@ public class RequestTableTests
     }
 
     [Fact]
+    public async Task JsonSerializedThroughTheWriter_IsAnsweredAndCounted()
+    {
+        var table = NewTable();
+        var context = Request("/api/issues/HA-1");
+        var body = new MemoryStream();
+        context.Response.Body = body;
+
+        // The way MVC's JSON formatter writes: it refuses a writer that hides its unflushed bytes.
+        await Run(table, new CapturedLogs(), context, async c =>
+        {
+            Assert.True(c.Response.BodyWriter.CanGetUnflushedBytes);
+            await JsonSerializer.SerializeAsync(c.Response.BodyWriter, new { key = "value" });
+            await c.Response.BodyWriter.FlushAsync();
+        });
+
+        Assert.Equal("{\"key\":\"value\"}", System.Text.Encoding.UTF8.GetString(body.ToArray()));
+        Assert.Equal(body.Length, Assert.Single(table.Snapshot()).Bytes);
+    }
+
+    [Fact]
     public async Task ASlowRequest_WritesOneInformationLine_AndAFastOneWritesNone()
     {
         var logs = new CapturedLogs();
