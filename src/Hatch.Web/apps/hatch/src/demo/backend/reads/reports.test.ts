@@ -1,0 +1,364 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  ActivityReport,
+  BoardHealth,
+  ChangelogReport,
+  ConsumptionReport,
+  CumulativeFlow,
+  IssueEvent,
+  Timeline,
+} from '../../../types';
+import { buildRunner } from '../../sample/build';
+import { createDemoState, type DemoState } from '../state';
+import { activeColumns, staysOf } from './stays';
+import { before, blankState, COLUMN, DAY, HOUR, issuesOf, MINUTE, NOW, questionOf, readFrom, sessionOf, withSessions } from './smallState';
+
+/** A move between two columns, `agoMs` before now. */
+function move(id: number, agoMs: number, from: number, to: number, actor: string): IssueEvent {
+  return { id, actor, kind: 'status_changed', payload: { fromId: from, toId: to }, at: before(agoMs) };
+}
+
+function claim(id: number, agoMs: number, kind: 'claim_taken' | 'claim_released', actor: string): IssueEvent {
+  return { id, actor, kind, payload: null, at: before(agoMs) };
+}
+
+/** Events as the API holds them: newest first. */
+function newestFirst(events: IssueEvent[]): IssueEvent[] {
+  return [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id);
+}
+
+const { todo, doing, review, done } = COLUMN;
+
+/* Now is 09:30. An epic T-1 is doing since ten hours ago. Its story T-2 was
+   doing from five days ago, in review from three hours ago (a runner moved it
+   and held it for the hour before), and done from fifty minutes ago, moved by
+   the board. A loose story T-3 was doing from 100 minutes ago, and has a
+   question open since 140 minutes ago. */
+const base: DemoState = {
+  ...blankState(),
+  issues: issuesOf([
+    { key: 'T-1', type: 'epic', title: 'E', statusId: doing, createdAt: before(10 * DAY), createdBy: 'Ada Quasar' },
+    { key: 'T-2', type: 'story', title: 'S', statusId: done, parentKey: 'T-1', createdAt: before(10 * DAY), createdBy: 'Bo Perigee' },
+    { key: 'T-3', type: 'story', title: 'L', statusId: doing, createdAt: before(4 * DAY), createdBy: 'Cass Nebula' },
+  ]),
+  events: {
+    'T-1': newestFirst([move(1, 10 * HOUR, todo, doing, 'Ada Quasar')]),
+    'T-2': newestFirst([
+      move(2, 5 * DAY, todo, doing, 'Ada Quasar'),
+      claim(3, 4 * HOUR, 'claim_taken', 'Pipette'),
+      claim(4, 3 * HOUR, 'claim_released', 'Pipette'),
+      move(5, 3 * HOUR, doing, review, 'Pipette'),
+      move(6, 50 * MINUTE, review, done, 'Hatch'),
+    ]),
+    'T-3': newestFirst([move(7, 100 * MINUTE, todo, doing, 'Ada Quasar')]),
+  },
+  questions: [questionOf(1, 'T-3', 140 * MINUTE)],
+  runners: [buildRunner({ name: 'Pipette', where: 'here', host: 'host', lastSeenAt: before(MINUTE) })],
+};
+
+const iso = (agoMs: number): string => before(agoMs);
+
+describe('the stays of an issue', () => {
+  it('are read off its moves, with the first from the day it was made', () => {
+    const [, story] = base.issues;
+    expect(staysOf(base, story)).toEqual([
+      { statusId: todo, from: NOW.getTime() - 10 * DAY, to: NOW.getTime() - 5 * DAY },
+      { statusId: doing, from: NOW.getTime() - 5 * DAY, to: NOW.getTime() - 3 * HOUR },
+      { statusId: review, from: NOW.getTime() - 3 * HOUR, to: NOW.getTime() - 50 * MINUTE },
+      { statusId: done, from: NOW.getTime() - 50 * MINUTE, to: null },
+    ]);
+  });
+
+  it('are one open stay where an issue has never moved, and the active columns are the middle ones', () => {
+    const still = { ...base, events: {} };
+    expect(staysOf(still, still.issues[2])).toEqual([{ statusId: doing, from: NOW.getTime() - 4 * DAY, to: null }]);
+    expect([...activeColumns(base)]).toEqual([doing, review]);
+  });
+});
+
+describe('GET /api/reports/timeline', () => {
+  it('lists the epic with its story, and the loose story as Other', async () => {
+    const { status, body } = await readFrom<Timeline>(base, '/api/reports/timeline');
+    expect(status).toBe(200);
+    expect(body.epics.map((entry) => entry.issue.key)).toEqual(['T-1']);
+    const [epic] = body.epics;
+    expect(epic.segments).toEqual([{ statusId: doing, from: iso(10 * HOUR), to: null }]);
+    expect(epic.isLeaf).toBe(false);
+    expect(epic.children.map((child) => child.issue.key)).toEqual(['T-2']);
+    expect(epic.children[0].segments).toEqual([
+      { statusId: doing, from: iso(5 * DAY), to: iso(3 * HOUR) },
+      { statusId: review, from: iso(3 * HOUR), to: iso(50 * MINUTE) },
+    ]);
+    expect(epic.children[0].isLeaf).toBe(true);
+
+    expect(body.other?.issue).toMatchObject({ key: 'other', type: 'epic', title: 'Other', statusId: 0, projectKey: '' });
+    expect(body.other?.segments).toEqual([{ statusId: doing, from: iso(100 * MINUTE), to: null }]);
+    expect(body.other?.children.map((child) => child.issue.key)).toEqual(['T-3']);
+    expect(body.creators).toEqual(['Ada Quasar', 'Cass Nebula']);
+    expect(body.unresolved).toBe(0);
+  });
+
+  it('clips a stay the range cuts in two, and leaves `to` null where it goes on past the range', async () => {
+    const path = `/api/reports/timeline?from=${iso(4 * HOUR)}&to=${iso(2 * HOUR)}`;
+    const { body } = await readFrom<Timeline>(base, path);
+    const [epic] = body.epics;
+    expect(epic.segments).toEqual([{ statusId: doing, from: iso(4 * HOUR), to: null }]);
+    expect(epic.children[0].segments).toEqual([
+      { statusId: doing, from: iso(4 * HOUR), to: iso(3 * HOUR) },
+      { statusId: review, from: iso(3 * HOUR), to: null },
+    ]);
+    // The loose story was not yet doing, so there is no Other.
+    expect(body.other).toBeNull();
+  });
+
+  it('narrows the epics by creator, and not the list of creators', async () => {
+    const { body } = await readFrom<Timeline>(base, '/api/reports/timeline?createdBy=Cass%20Nebula');
+    expect(body.epics).toEqual([]);
+    expect(body.creators).toEqual(['Ada Quasar', 'Cass Nebula']);
+    expect(body.other?.children.map((child) => child.issue.key)).toEqual(['T-3']);
+  });
+});
+
+describe('GET /api/reports/cumulative-flow', () => {
+  it('counts the issues in each column at an instant, by hand', async () => {
+    const { status, body } = await readFrom<CumulativeFlow>(base, '/api/reports/cumulative-flow');
+    expect(status).toBe(200);
+    expect(body.columns).toEqual([todo, doing, review, done]);
+    expect(body.projects).toEqual(['CAFE']);
+    // Ten days at a quarter of an hour fits the thousand-point budget; five minutes does not.
+    expect(body.stepMinutes).toBe(15);
+    const at = (agoMs: number) => body.points.find((point) => point.at === iso(agoMs));
+
+    expect(at(10 * DAY)?.counts).toEqual([2, 0, 0, 0]);
+    expect(at(5 * DAY)?.counts).toEqual([1, 1, 0, 0]);
+    expect(at(90 * MINUTE)?.counts).toEqual([0, 2, 1, 0]);
+    // The last point is now.
+    expect(body.points[body.points.length - 1]).toEqual({ at: NOW.toISOString(), counts: [0, 2, 0, 1], projectCounts: [3] });
+  });
+
+  it('has no points where nothing is in scope yet', async () => {
+    const { body } = await readFrom<CumulativeFlow>(base, '/api/reports/cumulative-flow?project=NOPE');
+    expect(body.points).toEqual([]);
+  });
+});
+
+/* The health read gets ten finished tasks (one to ten hours in doing) so the
+   doing column has a normal, and two more tasks in flight to be judged by it. */
+const finished = Array.from({ length: 10 }, (_, at) => ({
+  key: `T-${10 + at}`,
+  type: 'task' as const,
+  title: `F${at}`,
+  statusId: done,
+  createdAt: before(20 * DAY),
+}));
+const fillerEvents = Object.fromEntries(
+  finished.map((seed, at) => [
+    seed.key,
+    newestFirst([move(100 + at * 2, 10 * DAY, todo, doing, 'Ada Quasar'), move(101 + at * 2, 10 * DAY - (at + 1) * HOUR, doing, done, 'Ada Quasar')]),
+  ]),
+);
+const health: DemoState = {
+  ...base,
+  issues: issuesOf([
+    { key: 'T-1', type: 'epic', title: 'E', statusId: doing, createdAt: before(10 * DAY) },
+    { key: 'T-2', type: 'story', title: 'S', statusId: done, parentKey: 'T-1', createdAt: before(10 * DAY) },
+    { key: 'T-3', type: 'story', title: 'L', statusId: doing, createdAt: before(4 * DAY) },
+    { key: 'T-4', type: 'task', title: 'Old', statusId: doing, createdAt: before(4 * DAY) },
+    { key: 'T-5', type: 'task', title: 'Mid', statusId: doing, createdAt: before(4 * DAY) },
+    ...finished,
+  ]),
+  events: {
+    ...base.events,
+    'T-4': [move(50, 12 * HOUR, todo, doing, 'Hatch')],
+    'T-5': [move(51, 7 * HOUR, todo, doing, 'Ada Quasar')],
+    ...fillerEvents,
+  },
+};
+
+describe('GET /api/board/health', () => {
+  it('draws 24 bars of twenty minutes across the default eight hours', async () => {
+    const { status, body } = await readFrom<BoardHealth>(health, '/api/board/health');
+    expect(status).toBe(200);
+    expect(body.bars).toHaveLength(24);
+    expect(body.barMinutes).toBe(20);
+    expect(body.to).toBe(NOW.toISOString());
+    // 09:30 falls in the bar that starts at 09:20; 23 bars of twenty minutes before it starts at 01:40.
+    expect(body.bars[0].start).toBe('2031-03-14T01:40:00.000Z');
+    expect(body.bars[23].start).toBe('2031-03-14T09:20:00.000Z');
+    expect(body.bars[23].end).toBe(NOW.toISOString());
+  });
+
+  it('counts moves by who made them, and the window before', async () => {
+    const { body } = await readFrom<BoardHealth>(health, '/api/board/health');
+    const moved = body.bars.map((bar) => [bar.runner, bar.person, bar.board]);
+    // 02:30 Ada moved T-5; 06:30 Pipette moved T-2 to review; 07:50 Ada moved T-3; 08:40 the board moved T-2 to done.
+    expect(moved[2]).toEqual([0, 1, 0]);
+    expect(moved[14]).toEqual([1, 0, 0]);
+    expect(moved[18]).toEqual([0, 1, 0]);
+    expect(moved[21]).toEqual([0, 0, 1]);
+    expect(body.bars.reduce((sum, bar) => sum + bar.moved, 0)).toBe(4);
+    expect(body.total).toBe(4);
+    // Ten hours ago T-1 moved, and twelve hours ago T-4: the eight hours before 01:40.
+    expect(body.previousTotal).toBe(2);
+  });
+
+  it('says who waits and for how long, and bands the work in flight against its column', async () => {
+    const { body } = await readFrom<BoardHealth>(health, '/api/board/health');
+    // 06:40: T-2 has been in review ten minutes; T-4 in doing for 9h10m is aging; T-5 for 4h10m is healthy.
+    const early = body.bars[14];
+    expect(early).toMatchObject({ inFlight: 4, done: 10, waitingPullRequests: 1, waitingQuestions: 0, waiting: 1, oldestWaitSeconds: 600, oldestInFlightSeconds: 33_000 });
+    expect(early.ages).toEqual({ healthy: 1, aging: 1, pastNormal: 0, noNormal: 1 });
+
+    // Now: T-3's question has waited 140 minutes. The doing column's normal is ten hours.
+    const last = body.bars[23];
+    expect(last).toMatchObject({ inFlight: 4, done: 11, waitingPullRequests: 0, waitingQuestions: 1, waiting: 1, oldestWaitSeconds: 8400, oldestInFlightSeconds: 43_200 });
+    expect(last.ages).toEqual({ healthy: 1, aging: 1, pastNormal: 1, noNormal: 0 });
+
+    expect(body.inFlightIssues.map((issue) => [issue.key, issue.seconds, issue.normalSeconds, issue.band])).toEqual([
+      ['T-4', 43_200, 36_000, 'pastNormal'],
+      ['T-5', 25_200, 36_000, 'aging'],
+      ['T-3', 6000, 36_000, 'healthy'],
+    ]);
+    expect(body.pastNormal).toBe(1);
+    expect(body.hasWorkColumn).toBe(true);
+    expect(body.lastWaitedAt).toBeNull();
+    expect(body.lastWaitedIsFloor).toBe(false);
+  });
+
+  it('draws a lane for each runner, working where it held a claim', async () => {
+    const { body } = await readFrom<BoardHealth>(health, '/api/board/health');
+    expect(body.runners).toMatchObject({ up: 1, paused: 0, withLane: 1 });
+    const [lane] = body.runners.lanes;
+    expect(lane.name).toBe('Pipette');
+    // Held from 05:30 to 06:30: the bars from 05:20 to 06:20 start inside it.
+    expect(lane.cells.map((cell) => cell.state === 'working')).toEqual(Array.from({ length: 24 }, (_, at) => at >= 11 && at <= 14));
+  });
+
+  it('refuses a window it does not know', async () => {
+    const { status } = await readFrom<{ error: string }>(health, '/api/board/health?window=3h');
+    expect(status).toBe(400);
+  });
+});
+
+describe('GET /api/reports/activity', () => {
+  it('needs an actor', async () => {
+    expect((await readFrom<unknown>(base, '/api/reports/activity')).status).toBe(400);
+  });
+
+  it('counts an actor by hand, and brackets their events into sessions', async () => {
+    const { status, body } = await readFrom<ActivityReport>(base, '/api/reports/activity?actor=Ada%20Quasar&gap=30&lead=15&offsetMinutes=0');
+    expect(status).toBe(200);
+    // Ada moved T-1 (10h ago), T-2 (5d ago) and T-3 (100m ago).
+    expect(body.total).toBe(3);
+    expect(body.kinds).toEqual([{ kind: 'status_changed', count: 3 }]);
+    expect(body.issues.map((entry) => entry.issue.key)).toEqual(['T-3', 'T-1', 'T-2']);
+    expect(body.events.map((event) => event.issueKey)).toEqual(['T-3', 'T-1', 'T-2']);
+    expect(body.truncated).toBe(false);
+    expect(body.bucket).toBe('day');
+    // Three events, each far from the next: three sessions, each worth the lead.
+    expect(body.sessions.map((session) => session.estimatedMinutes)).toEqual([15, 15, 15]);
+    expect(body.estimate).toEqual({ sessions: 3, minutes: 45, gapMinutes: 30, leadMinutes: 15, windowDays: 7 });
+  });
+
+  it('draws a bucket for every day of the range, empty ones too', async () => {
+    const { body } = await readFrom<ActivityReport>(base, `/api/reports/activity?actor=Ada%20Quasar&from=${iso(3 * DAY)}&offsetMinutes=0`);
+    expect(body.series).toHaveLength(4);
+    expect(body.series.reduce((sum, point) => sum + point.events, 0)).toBe(2);
+  });
+});
+
+describe('GET /api/reports/changelog', () => {
+  const closed: DemoState = {
+    ...base,
+    issues: issuesOf([
+      { key: 'T-1', type: 'epic', title: 'E', statusId: done, createdAt: before(10 * DAY), closedAt: before(2 * DAY) },
+      { key: 'T-2', type: 'story', title: 'S', statusId: done, parentKey: 'T-1', createdAt: before(10 * DAY), closedAt: before(2 * DAY) },
+      { key: 'T-3', type: 'bug', title: 'B', statusId: done, createdAt: before(10 * DAY), closedAt: before(1 * DAY) },
+    ]),
+  };
+
+  it('groups a closed epic into its bucket, newest bucket first', async () => {
+    const { status, body } = await readFrom<ChangelogReport>(closed, '/api/reports/changelog?bucket=day&level=epic&loose=true&offsetMinutes=0');
+    expect(status).toBe(200);
+    expect(body.buckets.map((bucket) => bucket.groups.map((group) => group.epic.key))).toEqual([[], ['T-1']]);
+    expect(body.buckets[0].loose.map((entry) => entry.key)).toEqual(['T-3']);
+    expect(body.buckets[1].groups[0]).toMatchObject({ closedHere: true, descendantCount: 1, stories: [] });
+  });
+
+  it('lists the stories beneath at the story level, and no loose work', async () => {
+    const { body } = await readFrom<ChangelogReport>(closed, '/api/reports/changelog?bucket=week&level=story&loose=true&offsetMinutes=0');
+    expect(body.buckets.flatMap((bucket) => bucket.loose)).toEqual([]);
+    const groups = body.buckets.flatMap((bucket) => bucket.groups);
+    expect(groups.map((group) => [group.epic.key, group.stories.map((story) => story.key)])).toEqual([['T-1', ['T-2']]]);
+  });
+});
+
+describe('GET /api/reports/consumption', () => {
+  const sessions = withSessions(base, [
+    ['T-1', sessionOf(1, 5 * DAY, 10)],
+    ['T-2', sessionOf(2, 1 * DAY, 30)],
+    ['T-3', sessionOf(3, 2 * HOUR, 5)],
+  ]);
+
+  it('adds up an epic with the stories beneath it, and leaves out what consumed nothing', async () => {
+    const { status, body } = await readFrom<ConsumptionReport>(sessions, '/api/reports/consumption?type=all&limit=10');
+    expect(status).toBe(200);
+    expect(body.matched).toBe(3);
+    expect(body.rows.map((row) => [row.key, row.totals.sessions, row.parentKey])).toEqual([
+      ['T-3', 1, null],
+      ['T-1', 2, null],
+      ['T-2', 1, 'T-1'],
+    ]);
+    expect(body.totals.sessions).toBe(3);
+    expect(body.history.totals.sessions).toBe(3);
+  });
+
+  it('ranks by tokens and caps at the limit, counting what matched before the cap', async () => {
+    const { body } = await readFrom<ConsumptionReport>(sessions, '/api/reports/consumption?type=all&sort=tokens&limit=1');
+    expect(body.rows.map((row) => row.key)).toEqual(['T-1']);
+    expect(body.matched).toBe(3);
+  });
+});
+
+describe('the reports over the sample', () => {
+  const state = createDemoState(NOW);
+  const day = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
+  const paths = [
+    '/api/reports/timeline',
+    '/api/reports/cumulative-flow',
+    '/api/board/health',
+    '/api/reports/activity?actor=Ada%20Quasar&gap=30&lead=15&offsetMinutes=0',
+    '/api/reports/changelog?level=story&offsetMinutes=0',
+    '/api/reports/consumption?limit=100&offsetMinutes=0',
+  ];
+
+  it.each(paths)('%s answers for the default range and for the last 30 days', async (path) => {
+    expect((await readFrom<unknown>(state, path)).status).toBe(200);
+    const joiner = path.includes('?') ? '&' : '?';
+    const last30 = `${path}${path.includes('board/health') ? '' : `${joiner}from=${day(30 * DAY)}&to=${NOW.toISOString()}`}`;
+    expect((await readFrom<unknown>(state, last30)).status).toBe(200);
+  });
+
+  it('counts no negative flow, and each point holds the issues that existed then', async () => {
+    const { body } = await readFrom<CumulativeFlow>(state, `/api/reports/cumulative-flow?from=${day(30 * DAY)}`);
+    expect(body.points.length).toBeGreaterThan(1);
+    for (const point of body.points) {
+      expect(point.counts.every((count) => count >= 0)).toBe(true);
+      const existed = state.issues.filter((issue) => Date.parse(issue.createdAt) <= Date.parse(point.at)).length;
+      expect(
+        point.counts.reduce((sum, count) => sum + count, 0),
+        point.at,
+      ).toBe(existed);
+      expect(point.projectCounts.reduce((sum, count) => sum + count, 0)).toBe(existed);
+    }
+  });
+
+  it('shows the sample at work: epics on the timeline, something in flight, sessions consumed', async () => {
+    const timeline = await readFrom<Timeline>(state, '/api/reports/timeline');
+    expect(timeline.body.epics.length).toBeGreaterThan(0);
+    const health = await readFrom<BoardHealth>(state, '/api/board/health');
+    expect(health.body.bars).toHaveLength(24);
+    const consumption = await readFrom<ConsumptionReport>(state, `/api/reports/consumption?from=${day(30 * DAY)}`);
+    expect(consumption.body.rows.length).toBeGreaterThan(0);
+  });
+});
