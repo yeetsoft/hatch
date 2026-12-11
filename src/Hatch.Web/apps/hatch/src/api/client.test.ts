@@ -955,6 +955,18 @@ describe('getQueue', () => {
     expect(urls[0]).not.toContain('takers');
     expect(urls[1]).toContain('takers=true');
   });
+
+  it('asks for no descriptions only where told to', async () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getQueue();
+    await getQueue(null, true, false);
+
+    const urls = fetchMock.mock.calls.map((call) => String((call as unknown[])[0]));
+    expect(urls[0]).not.toContain('descriptions');
+    expect(urls[1]).toContain('descriptions=false');
+  });
 });
 
 describe('overturnQuestion', () => {

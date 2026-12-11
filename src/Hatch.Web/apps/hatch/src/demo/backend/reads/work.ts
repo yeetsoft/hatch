@@ -93,9 +93,9 @@ function takersOf(state: DemoState): { takers: string[]; untaken: RunnerReason[]
   return { takers, untaken };
 }
 
-function entryOf(state: DemoState, step: Step, withTakers: boolean): QueueEntry {
+function entryOf(state: DemoState, step: Step, withTakers: boolean, withDescriptions: boolean): QueueEntry {
   const entry: QueueEntry = {
-    issue: step.issue,
+    issue: withDescriptions ? step.issue : { ...step.issue, description: '', specification: '' },
     fromStatus: step.from,
     toStatus: step.to,
     blocked: step.blocked.blocked,
@@ -139,7 +139,8 @@ function nextOf({ state, query }: RouteContext): Work | null {
 export const routes: Route[] = [
   get('/api/work/queue', ({ state, query }) => {
     const withTakers = query.get('takers') === 'true';
-    return json(stepsOf(state).map((step) => entryOf(state, step, withTakers)));
+    const withDescriptions = query.get('descriptions') !== 'false';
+    return json(stepsOf(state).map((step) => entryOf(state, step, withTakers, withDescriptions)));
   }),
   get('/api/work/next', (ctx) => {
     const work = nextOf(ctx);

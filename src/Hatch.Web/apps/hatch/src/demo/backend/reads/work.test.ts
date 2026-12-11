@@ -70,6 +70,25 @@ describe('GET /api/work/queue', () => {
   it('ignores asRunner', async () => {
     expect(await queue('?asRunner=Nimbus')).toEqual(await queue());
   });
+
+  it('carries the issue text by default, and empties it - leaving everything else - only when asked not to', async () => {
+    const described = {
+      ...state,
+      issues: issuesOf([{ key: 'D-1', type: 'task', title: 'Described', statusId: COLUMN.todo, description: 'A description.', specification: 'A Specification.' }]),
+    };
+    const describedQueue = async (query = ''): Promise<QueueEntry[]> => (await readFrom<QueueEntry[]>(described, `/api/work/queue${query}`)).body;
+
+    const whole = (await describedQueue('?takers=true'))[0];
+    expect(whole.issue.description).toBe('A description.');
+    expect(whole.issue.specification).toBe('A Specification.');
+
+    const empty = (await describedQueue('?takers=true&descriptions=false'))[0];
+    expect(empty.issue.description).toBe('');
+    expect(empty.issue.specification).toBe('');
+    expect(empty.blocked).toBe(whole.blocked);
+    expect(empty.takers).toEqual(whole.takers);
+    expect(described.issues[0].description).toBe('A description.');
+  });
 });
 
 describe('GET /api/work/next', () => {

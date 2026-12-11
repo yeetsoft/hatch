@@ -803,13 +803,19 @@ export const getNextWorkUnder = (ancestorKey: string) =>
  *
  * `takers`, given, adds to each clear row the live runners that could take its
  * step (`takers`) and, where fewer than two can, why each of the rest cannot
- * (`untaken`). It costs the server one scan per live runner, so only the queue
- * modal asks; the flow-viz board poll does not.
+ * (`untaken`). It costs the server one scan per live runner; both callers ask
+ * for it.
+ *
+ * `descriptions`, given `false`, leaves every entry's issue description and
+ * Specification empty. Neither caller reads either off a queue entry, so
+ * both pass `false`; the route's own default is `true`, for a caller - the
+ * runner loop's own poll, `hatch queue` - that does.
  */
-export const getQueue = (asRunner: string | null = null, takers = false) => {
+export const getQueue = (asRunner: string | null = null, takers = false, descriptions = true) => {
   const params = new URLSearchParams({ offsetMinutes: String(-new Date().getTimezoneOffset()) });
   if (asRunner !== null) params.set('asRunner', asRunner);
   if (takers) params.set('takers', 'true');
+  if (!descriptions) params.set('descriptions', 'false');
   return fetchJson<QueueEntry[]>(`/api/work/queue?${params.toString()}`);
 };
 
