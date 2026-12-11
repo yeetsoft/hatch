@@ -313,12 +313,25 @@ shortcut while you are typing:
 slash.
 
 Press `?` and the console opens the same way, on its help list: the prompt
-already holds `?`, and the list names the prefixes and then the keys, `/` and
-`?`. **Backspace** empties the prompt and the console lists issues, as if you
+already holds `?`, and the list names the prefixes and then the keys: `/`, `?`
+and **⌘P**. **Backspace** empties the prompt and the console lists issues, as if you
 had typed the `?` yourself. Like `/`, it is a character while you are typing:
 in a text box, a description editor or the board's search box, `?` types `?`.
 It opens nothing with Ctrl, Cmd or Alt held, and nothing under a dialog other
 than the board's peek, or while a card is being dragged.
+
+Press **⌘P** (**Ctrl+P** elsewhere; either works on every platform) and the
+console opens, in place of the browser's print dialog, wherever `/` opens it and
+from a text box, a description editor or the board's search box too. On a Mac,
+Ctrl+P in a text box is the caret key (up a line) and is left alone, in the
+console's own prompt as well. Under a dialog other than the peek, and while a
+card is being dragged, it prints as before, and so does the report's print view
+(`/ambitions/print`), which has no console. With the console open, **⌘P** again
+closes it and opens the print dialog once the console is off the page, the same as
+`>print` (**Print this page**). When the chord opened the console, its footer
+shows `⌘P print` (`Ctrl+P print` elsewhere), and the help list says the same in
+two lines: the chord also opens the console, and again, or `>print`, prints the
+page.
 
 Press `c` on the board and the New issue dialog opens, with its title box
 empty and ready to type in. It is the same dialog the **+** button opens, and

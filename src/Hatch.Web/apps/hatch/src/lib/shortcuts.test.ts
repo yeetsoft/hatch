@@ -5,7 +5,15 @@ import {
   isHelpShortcut,
   isNewIssueShortcut,
   isNewTabShortcut,
-  isTypingTarget, isUndoShortcut, postShortcutLabel, undoShortcutLabel } from './shortcuts';
+  isMacCaretChord,
+  isMacPlatform,
+  isPrintShortcut,
+  isTypingTarget,
+  isUndoShortcut,
+  postShortcutLabel,
+  printShortcutLabel,
+  undoShortcutLabel,
+} from './shortcuts';
 
 const chord = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
   key,
@@ -200,5 +208,70 @@ describe('postShortcutLabel', () => {
     for (const platform of ['Win32', 'Windows', 'Linux x86_64', '']) {
       expect(postShortcutLabel(platform)).toBe('Ctrl+Enter');
     }
+  });
+});
+
+describe('isPrintShortcut', () => {
+  it('is p with Meta or Ctrl', () => {
+    expect(isPrintShortcut(chord('p', { metaKey: true }))).toBe(true);
+    expect(isPrintShortcut(chord('p', { ctrlKey: true }))).toBe(true);
+  });
+
+  it('accepts the capital Caps Lock sends', () => {
+    expect(isPrintShortcut(chord('P', { metaKey: true }))).toBe(true);
+    expect(isPrintShortcut(chord('P', { ctrlKey: true }))).toBe(true);
+  });
+
+  it('refuses a bare p', () => {
+    expect(isPrintShortcut(chord('p'))).toBe(false);
+  });
+
+  it('refuses Shift and Alt, which are other chords', () => {
+    expect(isPrintShortcut(chord('p', { metaKey: true, shiftKey: true }))).toBe(false);
+    expect(isPrintShortcut(chord('P', { ctrlKey: true, shiftKey: true }))).toBe(false);
+    expect(isPrintShortcut(chord('p', { ctrlKey: true, altKey: true }))).toBe(false);
+    expect(isPrintShortcut(chord('p', { metaKey: true, altKey: true }))).toBe(false);
+  });
+
+  it('refuses another key', () => {
+    expect(isPrintShortcut(chord('o', { metaKey: true }))).toBe(false);
+  });
+});
+
+describe('printShortcutLabel', () => {
+  it('says ⌘P on a Mac, an iPhone and an iPad', () => {
+    for (const platform of ['MacIntel', 'macOS', 'iPhone', 'iPad']) {
+      expect(printShortcutLabel(platform)).toBe('⌘P');
+    }
+  });
+
+  it('says Ctrl+P on Windows, Linux and where the platform is unknown', () => {
+    for (const platform of ['Win32', 'Windows', 'Linux x86_64', '']) {
+      expect(printShortcutLabel(platform)).toBe('Ctrl+P');
+    }
+  });
+});
+
+describe('isMacPlatform', () => {
+  it('knows a Mac from the rest', () => {
+    expect(isMacPlatform('MacIntel')).toBe(true);
+    expect(isMacPlatform('Win32')).toBe(false);
+  });
+});
+
+describe('isMacCaretChord', () => {
+  it('is Ctrl without Meta on a Mac', () => {
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'MacIntel')).toBe(true);
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'macOS')).toBe(true);
+  });
+
+  it('is not Meta on a Mac, or both held', () => {
+    expect(isMacCaretChord(chord('p', { metaKey: true }), 'MacIntel')).toBe(false);
+    expect(isMacCaretChord(chord('p', { metaKey: true, ctrlKey: true }), 'MacIntel')).toBe(false);
+  });
+
+  it('is never so on Windows or Linux', () => {
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'Win32')).toBe(false);
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'Linux x86_64')).toBe(false);
   });
 });

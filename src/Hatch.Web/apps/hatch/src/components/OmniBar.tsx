@@ -60,7 +60,7 @@ import {
   statusStepRows,
 } from '../lib/consoleCommands';
 import type { Command, CommandContext, CommandEnv, CommandStep } from '../lib/consoleCommands';
-import { KEYS, MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from '../lib/consolePrompt';
+import { MODE_LABEL, MODE_VERB, PREFIXES, keyRows, parsePrompt } from '../lib/consolePrompt';
 import { closeQuestion, questionRows } from '../lib/consoleQuestion';
 import { message } from '../lib/errors';
 import { PRE_APPROVAL_OWN_LEVELS } from '../lib/preApproval';
@@ -70,7 +70,14 @@ import type { PriorityOwn } from '../lib/priority';
 import { confirmMove } from '../lib/protectedColumns';
 import { searchPath } from '../lib/search';
 import { appHref } from '../lib/basename';
-import { currentPlatform, isNewTabShortcut, postShortcutLabel } from '../lib/shortcuts';
+import {
+  currentPlatform,
+  isMacCaretChord,
+  isNewTabShortcut,
+  isPrintShortcut,
+  postShortcutLabel,
+  printShortcutLabel,
+} from '../lib/shortcuts';
 import { useStandalone } from '../lib/viewport';
 import type { CloseSubtree } from '../lib/useCloseSubtree';
 import type { IssueCard, Project, Status } from '../types';
@@ -79,6 +86,9 @@ export interface OmniBarProps {
   /** What the prompt starts with, caret at the end: `?` opens on help, empty on
       the issue list. Read once, since the console is mounted only while open. */
   initialQuery: string;
+  /** The console was opened by the print chord, so its footer says the chord
+      prints. Read once, like `initialQuery`. */
+  openedByPrint: boolean;
   /** Every issue the board holds, filtered or not - the console narrows them to
       the scope itself. */
   cards: IssueCard[];
@@ -152,6 +162,7 @@ function Marked({ text, marks }: { text: string; marks: Mark[] }): ReactNode {
 
 export function OmniBar({
   initialQuery,
+  openedByPrint,
   cards,
   statuses,
   visibleKeys,
@@ -421,7 +432,14 @@ export function OmniBar({
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
+    if (isPrintShortcut(e.nativeEvent) && !isMacCaretChord(e.nativeEvent, currentPlatform())) {
+      /* The chord that opened the console, pressed again: the browser's own print
+         dialog is replaced by the page's, which opens once the console is off it. */
+      e.preventDefault();
+      if (done.current) return;
+      dismiss();
+      env.print();
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault(); // so the caret does not jump to the end of the prompt
       move(activeIndex + 1);
     } else if (e.key === 'ArrowUp') {
@@ -592,8 +610,8 @@ export function OmniBar({
             ))}
           {mode === 'help' &&
             !offer &&
-            KEYS.map((row) => (
-              <li key={`key-${row.key}`} className="hatch-omni-row hatch-omni-row--help">
+            keyRows(currentPlatform()).map((row) => (
+              <li key={`key-${row.key}-${row.line}`} className="hatch-omni-row hatch-omni-row--help">
                 <span className="hatch-omni-marker" aria-hidden="true" />
                 <span className="hatch-omni-prefix">{row.key}</span>
                 <span className="hatch-omni-title">{row.line}</span>
@@ -718,6 +736,11 @@ export function OmniBar({
                     <kbd>{postShortcutLabel(currentPlatform())}</kbd> new tab{' '}
                   </>
                 )}
+              </>
+            )}
+            {openedByPrint && (
+              <>
+                <kbd>{printShortcutLabel(currentPlatform())}</kbd> print{' '}
               </>
             )}
             <kbd>esc</kbd>

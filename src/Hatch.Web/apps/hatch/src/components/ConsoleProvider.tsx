@@ -8,7 +8,14 @@ import { consoleSource } from '../lib/consoleSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
 import { BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, scopedPath } from '../lib/scope';
-import { isGoToShortcut, isHelpShortcut, isTypingTarget } from '../lib/shortcuts';
+import {
+  currentPlatform,
+  isGoToShortcut,
+  isHelpShortcut,
+  isMacCaretChord,
+  isPrintShortcut,
+  isTypingTarget,
+} from '../lib/shortcuts';
 import { ConsoleContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
@@ -57,9 +64,15 @@ function dialogOpen(): boolean {
  * `?` opens the same console with `?` already in the prompt, which is its help
  * list. Backspace then empties the prompt, as it would had `?` been typed.
  *
- * Both are left alone where text is being typed, under any dialog but the
- * board's peek, and mid-drag. preventDefault keeps the key out of the prompt
- * and Firefox's find bar shut.
+ * ⌘P (Ctrl+P off a Mac, and either on every platform) opens it too, in place of
+ * the browser's print dialog, and from a text field as well; pressed again with
+ * the console open it prints, through the same path as `>print`. On a Mac,
+ * Ctrl+P in a text field is the caret key and is left alone.
+ *
+ * `/` and `?` are left alone where text is being typed; all three, under any
+ * dialog but the board's peek, and mid-drag - and then ⌘P prints as it always
+ * did. preventDefault keeps the key out of the prompt and Firefox's find bar
+ * shut.
  */
 export function ConsoleProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -68,8 +81,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const { setChoice } = useTheme();
   const scope = useScope();
   const [open, setOpen] = useState(false);
-  /** What the prompt starts with: `?` when the console was opened on help, else empty. */
-  const [startedWith, setStartedWith] = useState('');
+  /** How the console was opened: what the prompt starts with (`?` on help, else
+      empty), and whether the print chord did it, which the footer then says. */
+  const [opened, setOpened] = useState<{ query: '' | '?'; byPrint: boolean }>({ query: '', byPrint: false });
   const [host, setHostState] = useState<ConsoleHost | null>(null);
   /** The issues the New issue dialog offers as parents, read off the board. */
   const [candidates, setCandidates] = useState<IssueCard[]>([]);
@@ -89,13 +103,21 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (paused || e.defaultPrevented) return;
       const help = isHelpShortcut(e);
-      if (!help && !isGoToShortcut(e)) return;
-      if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
+      const print = isPrintShortcut(e);
+      if (!help && !print && !isGoToShortcut(e)) return;
+      const target = document.activeElement as HTMLElement | null;
+      if (print) {
+        // A text field answers the print chord too, except where a Mac's Ctrl+P
+        // is its own: the caret up a line.
+        if (isTypingTarget(target) && isMacCaretChord(e, currentPlatform())) return;
+      } else if (isTypingTarget(target)) return;
       if (dialogOpen()) return;
 
+      // Only here, past every refusal above: a chord the console leaves alone
+      // still reaches the browser, and prints.
       e.preventDefault();
       setFocusedKey(focusedIssueKey(document.activeElement));
-      setStartedWith(help ? '?' : '');
+      setOpened({ query: help ? '?' : '', byPrint: print });
       setOpen(true);
     };
 
@@ -258,7 +280,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <OmniBar
-          initialQuery={startedWith}
+          initialQuery={opened.query}
+          openedByPrint={opened.byPrint}
           cards={cards}
           statuses={statuses}
           visibleKeys={host ? host.visibleKeys : null}
