@@ -3,7 +3,7 @@
    reads through it, and the filters narrow. */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getBoard, getIssue, createProject, getPlan } from '../../api/client';
+import { getBoard, getBoardHealth, getIssue, createProject } from '../../api/client';
 import { HttpError } from '../../lib/errors';
 import type { Board, Issue, IssueCard, Question } from '../../types';
 import { resolveSample, sample } from '../sample';
@@ -153,7 +153,7 @@ describe('the real client, through the backend', () => {
   });
 
   it('throws an HttpError with the status and the sentence where a route is uncovered', async () => {
-    for (const call of [() => getPlan(), () => createProject({ key: 'ZZ', name: 'Zed' })]) {
+    for (const call of [() => getBoardHealth({}), () => createProject({ key: 'ZZ', name: 'Zed' })]) {
       const error = await call().then(
         () => null,
         (failure: unknown) => failure,
