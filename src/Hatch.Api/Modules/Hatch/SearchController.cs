@@ -102,15 +102,24 @@ public class SearchController(
 
         if (tsquery is not null)
         {
-            query = query.Where(i =>
-                i.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)) ||
-                db.Comments.Any(c => c.IssueId == i.Id &&
-                    c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))) ||
-                db.WorkLog.Any(w => w.IssueId == i.Id &&
-                    w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))));
-        }
+            // The ids of every issue with a match, read from each table against
+            // its own search index and joined here. One condition across the
+            // three tables cannot use them together, so Postgres would judge
+            // every issue (HA-3220). Each set keeps its table's query filter -
+            // the work log's is narrower than the issue's - so a reader finds
+            // through a comment or a work-log entry only what they could read.
+            var matching = db.Issues
+                    .Where(i => i.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                    .Select(i => i.Id)
+                .Concat(db.Comments
+                    .Where(c => c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                    .Select(c => c.IssueId))
+                .Concat(db.WorkLog
+                    .Where(w => w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                    .Select(w => w.IssueId));
 
-        var total = await query.CountAsync(ct);
+            query = query.Where(i => matching.Contains(i.Id));
+        }
 
         var ordered = tsquery is not null
             ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
@@ -124,13 +133,33 @@ public class SearchController(
                 .ThenByDescending(i => i.CreatedAt)
                 .ThenByDescending(i => i.Id);
 
-        var page = ordered.Skip(offset).Take(limit);
+        // Without words the page and the count are two cheap reads of the board
+        // as it is. With words the match runs once, for the ids of every hit in
+        // order: that list is the total, and its slice is the page. The rows,
+        // and the flags that say where each was found, are then read for the
+        // page alone (HA-3220).
+        int total;
+        List<long>? pageIds = null;
+        IQueryable<EfHatchIssue> page;
+
+        if (tsquery is null)
+        {
+            total = await query.CountAsync(ct);
+            page = ordered.Skip(offset).Take(limit);
+        }
+        else
+        {
+            var matchIds = await ordered.Select(i => i.Id).ToListAsync(ct);
+            total = matchIds.Count;
+            pageIds = matchIds.Skip(offset).Take(limit).ToList();
+            page = db.Issues.AsNoTracking().Where(i => pageIds.Contains(i.Id));
+        }
 
         // Both arms project the same columns, and so are one type. The match
         // flags are the only difference: without words they are constants, so
         // nothing off the InMemory provider's model (SearchVector is not on it)
         // is touched and the loop below reads one shape.
-        var rows = await (tsquery is null
+        var rowQuery = (tsquery is null
             ? page.Select(i => new
             {
                 i.Id,
@@ -228,8 +257,18 @@ public class SearchController(
                     c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
                 WorkLogMatched = db.WorkLog.Any(w => w.IssueId == i.Id &&
                     w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
-            }))
-            .ToListAsync(ct);
+            }));
+
+        // Nothing to read when the words found nothing, or the page is past the end.
+        var rows = pageIds is { Count: 0 } ? EmptyLike(rowQuery) : await rowQuery.ToListAsync(ct);
+
+        // The page's rows come back in no order of their own; the ids were ranked.
+        if (pageIds is not null)
+        {
+            var place = new Dictionary<long, int>(pageIds.Count);
+            foreach (var id in pageIds) place[id] = place.Count;
+            rows = rows.OrderBy(r => place[r.Id]).ToList();
+        }
 
         var now = time.GetUtcNow();
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
@@ -328,6 +367,9 @@ public class SearchController(
 
         return new SearchDto(total, hits);
     }
+
+    /// <summary>An empty list of what <paramref name="query"/> reads, for a read that need not be sent.</summary>
+    private static List<T> EmptyLike<T>(IQueryable<T> query) => [];
 
     /// <summary>
     /// Reads one of the four date bounds off the query string. Blank is "no
