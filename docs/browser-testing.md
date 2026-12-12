@@ -128,9 +128,15 @@ uploads it.
 A failed case leaves both under `src/Hatch.Api.Tests/TestResults/e2e/<case>-<pid>/`
 (`E2eHarness.LeaveEvidenceAsync`). A passing case leaves nothing by itself, but
 the ambition page cases and the scope control cases save their screenshots
-whether they pass or fail. A dispatched `e2e` run (`gh workflow run ci.yml
---ref <branch>`) keeps those as the `ambition-page-screenshots` and
-`scope-control-screenshots` artifacts.
+whether they pass or fail. Any `e2e` run - every pull request, every push to
+`main`, and a dispatched one (`gh workflow run ci.yml --ref <branch>`) - keeps
+those as the `ambition-page-screenshots-<group>` and
+`scope-control-screenshots-<group>` artifacts.
+
+CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotnet`,
+tagged with the version of the `Microsoft.Playwright` package), as a matrix of
+four `e2e` jobs, each its own runner running one process. `make browsers` is
+for a developer's machine only.
 
 ## Rendering two checkouts side by side
 
