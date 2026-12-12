@@ -13,7 +13,7 @@ namespace Hatch.Api.Tests.Chat;
 public class ChatManifestTests
 {
     private static readonly string[] Scopes =
-        ["chat:write", "channels:read", "groups:read", "users:read", "users:read.email", "im:write", "files:write"];
+        ["chat:write", "channels:read", "groups:read", "users:read", "users:read.email", "im:write", "files:write", "reactions:write"];
 
     private static string Manifest() =>
         new SlackChatProvider(new StubHttpClientFactory(new StubHttpMessageHandler()), NullLogger<SlackChatProvider>.Instance).Manifest();
@@ -40,7 +40,7 @@ public class ChatManifestTests
     }
 
     [Fact]
-    public void TheManifest_AsksForExactlyTheSevenBotScopes()
+    public void TheManifest_AsksForExactlyTheEightBotScopes()
     {
         using var document = JsonDocument.Parse(Manifest());
 

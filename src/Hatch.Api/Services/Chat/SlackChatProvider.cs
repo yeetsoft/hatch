@@ -44,6 +44,12 @@ public class SlackChatProvider(
 
     public const string UpdateMessageEndpoint = "https://slack.com/api/chat.update";
 
+    /// <summary>Puts a reaction on a message.</summary>
+    public const string ReactionsAddEndpoint = "https://slack.com/api/reactions.add";
+
+    /// <summary>Takes a reaction off a message.</summary>
+    public const string ReactionsRemoveEndpoint = "https://slack.com/api/reactions.remove";
+
     /// <summary>Asks Slack where a file's bytes are to be sent.</summary>
     public const string GetUploadUrlEndpoint = "https://slack.com/api/files.getUploadURLExternal";
 
@@ -88,6 +94,7 @@ public class SlackChatProvider(
         ("users:read.email", "users.lookupByEmail"),
         ("im:write", "conversations.open (a direct message)"),
         ("files:write", "files.getUploadURLExternal, files.completeUploadExternal"),
+        ("reactions:write", "reactions.add, reactions.remove (the mark on an answered question)"),
     ];
 
     /// <summary>
@@ -803,6 +810,32 @@ public class SlackChatProvider(
         }
     }
 
+    /// <summary>
+    /// Puts the reaction on the message, or takes it off where an edit says it is off. A new message
+    /// has nothing to take off, so nothing is asked. Slack's own "already there" and "not there" are
+    /// the state wanted, and any other refusal - an app installed before it asked for
+    /// <c>reactions:write</c> - is logged and left: the message itself went.
+    /// </summary>
+    private async Task ReactAsync(string token, string channel, string ts, ChatReaction reaction, bool edit, CancellationToken ct)
+    {
+        if (!reaction.On && !edit) return;
+
+        var (method, endpoint) = reaction.On
+            ? ("reactions.add", ReactionsAddEndpoint)
+            : ("reactions.remove", ReactionsRemoveEndpoint);
+
+        var reply = await CallAsync(method, token, () => new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["channel"] = channel, ["timestamp"] = ts, ["name"] = reaction.Name,
+            }),
+        }, ct);
+
+        if (reply.Refusal is not null && reply.Code is not ("already_reacted" or "no_reaction"))
+            logger.LogWarning("Slack {Method} was not applied: {Code}", method, reply.Code ?? "unknown");
+    }
+
     private async Task<ChatSendResult> SendAsync(
         string endpoint, string method, string token, Dictionary<string, string> form, ChatMessageContent content, CancellationToken ct)
     {
@@ -851,6 +884,10 @@ public class SlackChatProvider(
                 var id = Str(root, "ts");
                 if (id is null) logger.LogWarning("Slack {Method} accepted a message and named no id", method);
 
+                // Best effort, after the message is in: a reaction refused never fails the send.
+                if (content.Reaction is { } reaction && (form.GetValueOrDefault("ts") ?? id) is { } at)
+                    await ReactAsync(token, form["channel"], at, reaction, method == "chat.update", ct);
+
                 return ChatSendResult.Sent(id);
             }
 
@@ -888,7 +925,11 @@ public class SlackChatProvider(
         var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
         var links = LinksLine(content.Links);
 
-        var room = Math.Max(0, max - title.Length - (links is null ? 0 : links.Length + 1));
+        // Rich lines are kept whole, as the links are: a cut could split a link or a mark.
+        var rich = RichLines(content);
+        var richCost = rich.Sum(r => r.Length + 1);
+
+        var room = Math.Max(0, max - title.Length - richCost - (links is null ? 0 : links.Length + 1));
 
         var body = string.IsNullOrWhiteSpace(content.Body) ? null : content.Body.Trim();
         var lines = content.Lines.Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
@@ -930,6 +971,7 @@ public class SlackChatProvider(
 
         var text = new StringBuilder(title);
         foreach (var part in parts) text.Append('\n').Append(part);
+        foreach (var line in rich) text.Append('\n').Append(line);
         if (links is not null) text.Append('\n').Append(links);
 
         return text.ToString();
@@ -1016,6 +1058,37 @@ public class SlackChatProvider(
         var rest = Escape(after).Length <= left ? Escape(after) : (left - 1 >= MinCut ? Cut(after, left) : "");
         return before + linked + rest;
     }
+
+    /// <summary>
+    /// The rich lines as Slack text: the lines that stand in for buttons, where there are none, then
+    /// the message's own. Each span is escaped as any ticket text is, so none can mention or link.
+    /// </summary>
+    private static List<string> RichLines(ChatMessageContent content)
+    {
+        var lines = new List<IReadOnlyList<ChatSpan>>();
+        if (content.Actions is not { Count: > 0 } && content.InPlaceOfActions is { } stand) lines.AddRange(stand);
+        if (content.Rich is { } own) lines.AddRange(own);
+
+        return lines
+            .Select(spans => string.Concat(spans.Select(SpanText)))
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+    }
+
+    private static string SpanText(ChatSpan span)
+    {
+        // Line breaks become spaces, but the spaces at the ends stay: they part this span from the next.
+        var raw = span.Text.Length > MaxSpanLength ? span.Text[..MaxSpanLength] + Ellipsis : span.Text;
+        var text = Escape(raw.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' '));
+        if (text.Trim().Length == 0) return text;
+        if (span.Url is { } url && IsSafeUrl(url)) text = $"<{url}|{text}>";
+        if (span.Italic) text = $"_{text}_";
+        if (span.Bold) text = $"*{text}*";
+        return text;
+    }
+
+    /// <summary>The longest a span's own text runs before it is cut.</summary>
+    private const int MaxSpanLength = 600;
 
     /// <summary>A cut shorter than this is not worth showing.</summary>
     private const int MinCut = 20;

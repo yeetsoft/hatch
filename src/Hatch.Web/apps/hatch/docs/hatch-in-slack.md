@@ -185,42 +185,65 @@ A ticket now opens with one sentence saying who gets what.
 ### A question
 
 Asking a question posts a message to each room with **Questions** on and the
-issue's project. It names the ticket, gives the question, lists the options with
-the recommended one marked, and the level. In a workspace with an
-[app-level token](#turn-answering-on) it also carries a button for each option,
-in the order of the lines, and **Accept recommended** first when exactly one
-option is recommended:
+issue's project. It opens with ❓ and the ticket, the key a link to it. Then
+come the question, and a line saying in words what the question's level means
+for the ticket, with **Answer in Hatch**, a link to the Ballot. In a workspace
+with an [app-level token](#turn-answering-on) each option is a button. The
+recommended option comes first, green and marked **(recommended)**:
 
 ```
-DEMO-12 Tickets in a human voice
+❓ DEMO-12 Tickets in a human voice
 Which of these should the title follow?
-Five words (recommended)
-One sentence
-Level: hold
-DEMO-12 · Answer it
-[Accept recommended] [Five words] [One sentence]
+⏸️ This ticket is paused until someone answers. · Answer in Hatch
+[Five words (recommended)] [One sentence]
 ```
 
-A question asked in prose has no buttons, and a question that recommends
-nothing has no **Accept recommended**. A button reads its option's label, cut
-with an ellipsis if it is long; the line above always gives the whole label.
+The line follows the level:
 
-When somebody answers, the same message is edited. It gains the latest answer
-and who gave it, and the buttons go:
+- `hold`: **⏸️ This ticket is paused until someone answers.**
+- `build`: **🔨 Work goes ahead but won't merge until someone answers.**
+- `merge`: **🚀 Work goes ahead and merges. The answer is checked afterwards.**
+
+With no app-level token there are no buttons, so the options are listed
+instead, numbered, the recommended one in bold:
 
 ```
-DEMO-12 Tickets in a human voice
+❓ DEMO-12 Tickets in a human voice
 Which of these should the title follow?
-Five words (recommended)
-One sentence
-Level: hold
-Sam answered: Five words
-DEMO-12 · Answer it
+1. Five words (recommended)
+2. One sentence
+⏸️ This ticket is paused until someone answers. · Answer in Hatch
 ```
 
-If every answer so far came from a key, the line says **A program answered**
-rather than naming one. **Answer it** links to the Ballot. The detail is in
-[Questions in a room](#questions-in-a-room).
+A question asked in prose has no options and no buttons. When no option, or more
+than one, is recommended, no button is green. A button reads its option's label,
+cut with an ellipsis if it is long.
+
+When somebody answers, the same message is edited. The buttons go, the options
+are listed, numbered, with the one picked in bold, who picked it, and a link to
+change the answer on the Ballot. The app also puts a ✅ reaction on the
+message:
+
+```
+❓ DEMO-12 Tickets in a human voice
+Which of these should the title follow?
+1. Five words (recommended) --> picked by Sam [change in Hatch]
+2. One sentence
+```
+
+An answer typed in rather than picked leaves every option plain, and goes under
+them in quotes:
+
+```
+1. Five words (recommended)
+2. One sentence
+Answered by Sam: "Three words, if we can." [change in Hatch]
+```
+
+The name is shown with a capital first letter. If every answer so far came from
+a key, it says **a program** rather than naming one. When an answer is
+overturned and the question is open again, the buttons come back and the ✅ is
+taken off. The detail is in [Questions in a room](#questions-in-a-room).
 
 ### A problem
 
@@ -624,15 +647,22 @@ screen says messages name the ticket with no link, and [what to do](#links-are-m
 
 Asking a question - from a comment, or from a check that has failed twice in a
 row - posts one message to each **Questions** room bound to the issue's
-project. It names the ticket, the question itself, its options with the
-recommended one marked (a question asked in prose shows no options), and its
-level, and links to the ticket and to the Ballot.
+project. It names the ticket, the question itself and what its level means in
+words, and links to the ticket and to the Ballot. Its options are buttons, or a
+numbered list where the workspace has no app-level token, with the recommended
+one marked (a question asked in prose shows no options).
 
 Answering, overturning or changing the level edits that same message rather
 than posting a new one. An answered message shows the latest answer alone, not
 a history of earlier ones, and who gave it - unless every answer so far is a
-key's, in which case it says a program answered rather than naming one. A
-level change updates the message's level line alone.
+key's, in which case it says a program answered rather than naming one. An
+answered message carries a ✅ reaction, and one whose answer is overturned has
+it taken off. A level change updates the message's level line alone.
+
+The reaction needs the bot scope `reactions:write`, which the manifest on the
+Chat screen asks for. An app made from an earlier manifest does not have it:
+paste the new manifest into the app's manifest page in Slack and install the app
+again. Until then the message is still edited, with no ✅.
 
 A long question is cut to fit Slack's own limit, the same as any message, and
 its links are always kept.

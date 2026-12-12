@@ -236,7 +236,7 @@ public class QuestionOverturnTests
         var after = await h.Db.ChatMessages.SingleAsync();
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
-        Assert.Contains("answered: Use the other store", ChatMessageContent.Read(after.Content)!.Lines[^1]);
+        Assert.Contains("Use the other store", SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!));
     }
 
     [Fact]
