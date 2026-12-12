@@ -91,11 +91,15 @@ const session = (over: Partial<RunnerSession> = {}): RunnerSession => ({
 
 const state = vi.hoisted(() => ({
   read: { runners: null as Runner[] | null, error: null as string | null },
+  picked: null as Runner | null,
   phone: false,
   me: { kind: 'local' as 'local' | 'person' | 'none' | 'key', name: 'a', role: 'admin' as 'admin' | 'user' | null },
   isAdmin: true,
 }));
-vi.mock('../lib/useRunners', () => ({ useRunners: () => state.read }));
+vi.mock('../lib/useRunners', () => ({
+  useRunners: () => state.read,
+  useRunner: () => ({ runner: state.picked, error: null, reload: async () => {} }),
+}));
 vi.mock('../lib/viewport', () => ({ usePhone: () => state.phone }));
 vi.mock('../lib/useMe', () => ({ useMe: () => ({ me: state.me, isAdmin: state.isAdmin }) }));
 vi.mock('../lib/useAttentionContext', () => ({
@@ -118,6 +122,7 @@ function renderAt(path: string, phone = false): string {
 }
 
 beforeEach(() => {
+  state.picked = null;
   state.isAdmin = true;
   state.me = { kind: 'person', name: 'a', role: 'admin' };
 });
@@ -243,6 +248,33 @@ describe('RunnerDetail: Live sessions', () => {
     state.read = { runners: [runner({ name: 'Quill', sessions: [later, earlier] })], error: null };
     const html = renderAt('/runners/Quill');
     expect(html.indexOf('Mac:/earlier')).toBeLessThan(html.indexOf('Mac:/later'));
+  });
+
+  it('draws the picked runner\'s ended sessions under Recent sessions, and keeps the live ones from the list', () => {
+    const liveOne = live({ id: 1, where: 'Mac:/live' });
+    const endedOne = session({ id: 2, where: 'Mac:/ended', startedAt: soon(-7_200_000), endedAt: soon(-3_600_000) });
+    state.read = { runners: [runner({ name: 'Quill', sessions: [liveOne] })], error: null };
+
+    // Before the picked read lands: the list's live session, and no Recent sessions card.
+    const before = renderAt('/runners/Quill');
+    expect(before).toContain('Mac:/live');
+    expect(before).not.toContain('Recent sessions');
+
+    state.picked = runner({ name: 'Quill', sessions: [liveOne, endedOne] });
+    const after = renderAt('/runners/Quill');
+    expect(after).toContain('Recent sessions');
+    expect(after).toContain('Mac:/ended');
+    expect(after).toContain('Mac:/live');
+  });
+
+  it('draws no sessions from a picked read that is for another runner', () => {
+    state.read = { runners: [runner({ name: 'Quill' })], error: null };
+    state.picked = runner({
+      name: 'Other',
+      sessions: [session({ id: 2, where: 'Mac:/other-ended', endedAt: soon(-3_600_000) })],
+    });
+
+    expect(renderAt('/runners/Quill')).not.toContain('Mac:/other-ended');
   });
 
   it('draws the held line on a live session that reports accelerator memory', () => {
@@ -559,7 +591,7 @@ describe('RunnerDetail: the secret panel', () => {
   // lives in RunnersLayout's own useState and this proves RunnerDetail's own
   // rule: drawn only when the held secret names the runner on screen.
   function renderWithSecret(path: string, secret: { name: string; secret: string; rotated: boolean } | null) {
-    const outlet = { runners: [runner({ name: 'Quill' }), runner({ name: 'Other' })], statuses: null, secret, setSecret: () => {}, reload: async () => {} };
+    const outlet = { runners: [runner({ name: 'Quill' }), runner({ name: 'Other' })], picked: null, statuses: null, secret, setSecret: () => {}, reload: async () => {} };
     return renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
         <Routes>

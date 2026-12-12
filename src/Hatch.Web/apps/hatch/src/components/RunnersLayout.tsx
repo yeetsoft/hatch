@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Outlet, useMatch, useNavigate, useOutletContext } from 'react-router-dom';
 import { Button, EmptyState, PageHeader } from '@hatch/ui';
 import { CreateRunnerDialog } from './CreateRunnerDialog';
@@ -6,7 +6,7 @@ import { LocalModelsCard } from './LocalModelsCard';
 import { RunnerList } from './RunnerList';
 import { getStatuses } from '../api/client';
 import { useLoaded } from '../lib/useLoaded';
-import { useRunners } from '../lib/useRunners';
+import { useRunner, useRunners } from '../lib/useRunners';
 import { useMe } from '../lib/useMe';
 import { canCreateRunner } from '../lib/runnerKey';
 import { useAttentionContext } from '../lib/useAttentionContext';
@@ -20,11 +20,15 @@ export type { RunnerSecret } from '../lib/runnerKey';
 /** What the layout hands its detail route through the `<Outlet/>` context. */
 export interface RunnersOutlet {
   runners: Runner[] | null;
+  /** The picked runner as its own read answered it, every session included -
+      null with none picked, until that read lands, and after a failed first
+      read. The list's runners carry live sessions alone. */
+  picked: Runner | null;
   /** The board's columns, for the settings card's column list. Null until read, and after a failed read. */
   statuses: Status[] | null;
   secret: RunnerSecret | null;
   setSecret: (secret: RunnerSecret | null) => void;
-  /** Ask the poll again now - a save asks, so the card draws what is true. */
+  /** Ask both reads again now - a save asks, so the card draws what is true. */
   reload: () => Promise<void>;
 }
 
@@ -37,11 +41,20 @@ export function RunnersIndex() {
 
 /**
  * The master-detail shell at `/runners`: one `useRunners` poll shared by the
- * list and the detail, a grid on the desk and two pages on the phone - see
+ * list and the detail, and one `useRunner` poll for the picked runner's own
+ * sessions, a grid on the desk and two pages on the phone - see
  * docs/runners-page-design.md, "Routes and layout".
  */
 export function RunnersLayout() {
-  const { runners, error, reload } = useRunners(true, true);
+  const match = useMatch('/runners/:name');
+  const selected = match?.params.name;
+  const { runners, error: listError, reload: reloadList } = useRunners(true, true);
+  const { runner: picked, error: pickedError, reload: reloadPicked } = useRunner(selected);
+  const error = listError ?? pickedError;
+  // Both, together: a press on the detail changes the list's row and the picked runner's sessions.
+  const reload = useCallback(async () => {
+    await Promise.all([reloadList(), reloadPicked()]);
+  }, [reloadList, reloadPicked]);
   const { data: statuses } = useLoaded(getStatuses);
   const { me, isAdmin } = useMe();
   const { attention } = useAttentionContext();
@@ -52,10 +65,7 @@ export function RunnersLayout() {
   const navigate = useNavigate();
   const [secret, setSecret] = useState<RunnerSecret | null>(null);
   const [creating, setCreating] = useState(false);
-  const outlet = { runners, statuses, secret, setSecret, reload };
-
-  const match = useMatch('/runners/:name');
-  const selected = match?.params.name;
+  const outlet = { runners, picked, statuses, secret, setSecret, reload };
 
   function onCreated(created: RunnerSecret) {
     setCreating(false);

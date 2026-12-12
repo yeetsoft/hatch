@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAllRunners, getRunners } from '../api/client';
+import { getAllRunners, getRunnerByName, getRunners } from '../api/client';
 import type { Runner } from '../types';
 import { pollWhileVisible } from './refresh';
 
@@ -43,9 +43,10 @@ export interface RunnersState {
  * and the listener and turning it true reads at once, if the tab is on
  * screen.
  *
- * `all` reads every runner, revoked and gone ones included, with every
- * session they have had, for the runners page; left false it reads the live
- * ones with their live sessions alone, which is what the board wants.
+ * `all` reads every runner, revoked and gone ones included, for the runners
+ * page; left false it reads the live ones, which is what the board wants. Either
+ * way each runner carries its live sessions alone: the past of one runner is
+ * `useRunner`'s read.
  */
 export function useRunners(enabled = true, all = false): RunnersState {
   const [runners, setRunners] = useState<Runner[] | null>(null);
@@ -67,4 +68,48 @@ export function useRunners(enabled = true, all = false): RunnersState {
   }, [load, enabled]);
 
   return { runners, error, reload: load };
+}
+
+export interface RunnerState {
+  /** The runner as its own read answered it, every session included - or null
+      until that read lands, and while the name is not the one it was read for. */
+  runner: Runner | null;
+  /** What went wrong with the last read, or null. */
+  error: string | null;
+  /** Ask again now, for the name this hook was last given. */
+  reload: () => Promise<void>;
+}
+
+/**
+ * One runner, read whole and kept current, for the runners page's detail: the
+ * list read leaves out ended sessions, and this is where they come from.
+ *
+ * It moves as `useRunners` does - the first read, the interval, the tab coming
+ * back into view - and only while `name` is given. The answer is kept with the
+ * name it was read for and returned only while that name is the current one,
+ * so moving from one runner to the next never draws the last one's sessions. A
+ * failed read keeps the last answer and says so in `error`.
+ */
+export function useRunner(name: string | undefined): RunnerState {
+  const [read, setRead] = useState<Runner | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (name === undefined) return;
+
+    try {
+      setRead(await getRunnerByName(name));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `${name} could not be read`);
+    }
+  }, [name]);
+
+  useEffect(() => {
+    if (name === undefined) return;
+
+    return pollWhileVisible({ load: () => void load(), everyMs: POLL_MS });
+  }, [load, name]);
+
+  return { runner: read !== null && read.name === name ? read : null, error: name === undefined ? null : error, reload: load };
 }
