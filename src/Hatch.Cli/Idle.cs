@@ -29,7 +29,7 @@ public sealed class Idle(
         {
             try
             {
-                queue = await board.QueueAsync(checkouts, under, offsetMinutes, ct, clones, mine, runner, descriptions: false);
+                queue = await board.QueueAsync(checkouts, under, offsetMinutes, ct, clones, mine, runner, descriptions: false, idle: true);
             }
             catch (HatchException)
             {

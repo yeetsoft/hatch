@@ -70,6 +70,9 @@ builder.Services.AddPooledDbContextFactory<AppDbContext>(o =>
     // Counts commands for the request log line, and changes none of them.
     o.AddInterceptors(StatementCounter.Instance);
 
+    // Moves the board version when a person is written, which decides whose priority is honoured.
+    o.AddInterceptors(BoardVersion.Instance.Interceptors);
+
     o.ConfigureWarnings(w =>
     {
         // In migrate mode only. The first command EF issues against an empty

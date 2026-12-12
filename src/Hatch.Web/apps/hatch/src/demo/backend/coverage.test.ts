@@ -23,7 +23,8 @@ function withRealIds(path: string): string {
   return path
     .replace('/api/issues/x', `/api/issues/${sample.issues[0].key}`)
     .replace('/api/plan/x', `/api/plan/${sample.issues[0].key}`)
-    .replace('/api/projects/x', `/api/projects/${sample.project.id}`);
+    .replace('/api/projects/x', `/api/projects/${sample.project.id}`)
+    .replace('/api/runners/x', `/api/runners/${sample.runners[0].name}`);
 }
 
 const reads = readPaths();

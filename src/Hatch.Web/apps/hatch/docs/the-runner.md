@@ -234,6 +234,13 @@ it:
 hatch: HATCH_KEY in <checkout-a>/scripts/.env is ignored - HATCH_BASE comes from <per-user config>/profiles/<profile-a>, and a key goes with its origin. Set both in <checkout-a>/scripts/.env, or neither.
 ```
 
+The line is printed only when the ignored key's layer has no `HATCH_BASE` of its
+own, names a different one, or names one that cannot be compared with the
+winning origin (a value that is not a URL). A layer that names the same origin
+is silent, since that key could only ever go to the same board; the origins
+match when scheme, host, port and path agree, ignoring case and a trailing
+slash. `hatch config --show` still marks every ignored key.
+
 An exported key gets `Export both, or neither.` in the same place. So a layer
 that names an origin and no key is keyless on purpose, and `hatch config --here
 --origin <origin>` alone leaves that checkout keyless - give it a key in the

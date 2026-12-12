@@ -106,20 +106,45 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <paramref name="descriptions"/> false asks the board to leave each entry's
     /// description empty: nothing that reads the queue reads one, and the board
     /// then makes no read of the column. The brief comes from the named issue's own
-    /// route when a ticket is picked.
+    /// route when a ticket is picked. <paramref name="idle"/> asks for the small
+    /// answer, in which a folded row carries only what <see cref="Digest"/> and
+    /// the pick read: those rows come back as a stub entry (key, title, priority,
+    /// project priority, sentence and kind, every other field defaulted), and the
+    /// rest are whole. The list, and what a caller reads of it, is otherwise the same.
     /// </summary>
     public async Task<IReadOnlyList<QueueEntryDto>> QueueAsync(
         IReadOnlyList<CheckoutEntry> checkouts, string? under, int offsetMinutes, CancellationToken ct,
-        bool clones = false, bool mine = false, string? runner = null, bool takers = false, bool descriptions = true)
+        bool clones = false, bool mine = false, string? runner = null, bool takers = false, bool descriptions = true,
+        bool idle = false)
     {
         var scope = string.IsNullOrEmpty(under) ? "" : $"&ancestorKey={Uri.EscapeDataString(under)}";
         var narrowed = mine ? "&mine=true" : "";
         var asking = string.IsNullOrEmpty(runner) ? "" : $"&runner={Uri.EscapeDataString(runner)}";
         var who = takers ? "&takers=true" : "";
         var text = descriptions ? "" : "&descriptions=false";
-        return await Client.GetAsync<List<QueueEntryDto>>(
-            $"/api/work/queue?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{who}{text}{Declare(checkouts, clones)}", ct) ?? [];
+        var small = idle ? "&idle=true" : "";
+        var path = $"/api/work/queue?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{who}{text}{small}{Declare(checkouts, clones)}";
+        if (!idle) return await Client.GetAsync<List<QueueEntryDto>>(path, ct) ?? [];
+
+        var rows = await Client.GetAsync<List<IdleQueueRowDto>>(path, ct) ?? [];
+        return rows.Select(Whole).ToList();
     }
+
+    /// <summary>
+    /// An idle row as the entry the rest of the loop reads: the whole entry where
+    /// the board sent one, otherwise a stub carrying the fields an idle pass
+    /// reads of a folded row and nothing else.
+    /// </summary>
+    private static QueueEntryDto Whole(IdleQueueRowDto row) =>
+        row.Entry ?? new QueueEntryDto(
+            new IssueDto(
+                row.Key, 0, "", "", row.Title, "", 0, 0, null, [], [], [], null, null, null, null, null, null, "",
+                default, default, Priority: row.Priority),
+            new StatusDto(0, "", 0, false, false, false, ""),
+            null,
+            row.Blocked,
+            BlockedKind: row.BlockedKind,
+            ProjectPriority: row.ProjectPriority);
 
     /// <summary>
     /// Every issue in the review column that this runner holds a checkout for,

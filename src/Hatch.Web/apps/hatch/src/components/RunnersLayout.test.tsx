@@ -89,12 +89,24 @@ const QUILL = live('Quill');
 
 const state = vi.hoisted(() => ({
   read: { runners: null as Runner[] | null, error: null as string | null },
+  picked: null as Runner | null,
+  readFor: [] as Array<string | undefined>,
+  listArgs: [] as unknown[][],
   phone: false,
   isAdmin: true,
   kind: 'person' as 'person' | 'local',
   attention: null as Attention | null,
 }));
-vi.mock('../lib/useRunners', () => ({ useRunners: () => state.read }));
+vi.mock('../lib/useRunners', () => ({
+  useRunners: (...args: unknown[]) => {
+    state.listArgs.push(args);
+    return state.read;
+  },
+  useRunner: (name: string | undefined) => {
+    state.readFor.push(name);
+    return { runner: state.picked, error: null, reload: async () => {} };
+  },
+}));
 vi.mock('../lib/viewport', () => ({ usePhone: () => state.phone }));
 vi.mock('../lib/useAttentionContext', () => ({
   useAttentionContext: () => ({ attention: state.attention, reload: () => Promise.resolve() }),
@@ -123,7 +135,22 @@ function renderAt(path: string, phone = false): string {
 
 describe('RunnersLayout', () => {
   beforeEach(() => {
+    state.picked = null;
+    state.readFor = [];
+    state.listArgs = [];
     state.isAdmin = true;
+  });
+
+  it('reads the whole list with no runner picked, and the picked runner on its own when one is', () => {
+    state.read = { runners: [QUILL], error: null };
+
+    renderAt('/runners');
+    expect(state.readFor).toEqual([undefined]);
+
+    state.readFor = [];
+    renderAt('/runners/Quill');
+    expect(state.readFor).toEqual(['Quill']);
+    expect(state.listArgs[state.listArgs.length - 1]).toEqual([true, true]);
   });
 
   it('desk: /runners draws the list beside the empty detail', () => {

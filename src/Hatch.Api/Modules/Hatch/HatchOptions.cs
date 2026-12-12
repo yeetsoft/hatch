@@ -56,6 +56,22 @@ public class HatchOptions
     public int RunnerGoneAfterSeconds { get; set; } = 90;
 
     /// <summary>
+    /// How long <c>GET /api/work/review</c> may hand one caller the answer it
+    /// built for another, in seconds. Callers with the same scope and the same
+    /// declared checkouts share an answer for at most this long, and only
+    /// while nothing the answer reads has been written (<see cref="BoardVersion"/>)
+    /// and no time window in it has run out. Zero turns sharing off: every call
+    /// reads the database, as it did before the share.
+    /// </summary>
+    /// <remarks>
+    /// Read through <see cref="ReviewShare.Life"/> and nowhere else; a negative
+    /// value reads as zero. With more than one replica a write through another
+    /// is seen within this many seconds, so the default is the loop's own
+    /// merge-train interval.
+    /// </remarks>
+    public int ReviewShareSeconds { get; set; } = 5;
+
+    /// <summary>
     /// How long a claim may go untouched before it is considered quiet - see
     /// <see cref="IssueClaims.StallLapseSeconds"/>. Named in minutes rather than
     /// hours or seconds: the whole point of this setting is that it is small

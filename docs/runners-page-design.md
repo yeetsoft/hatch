@@ -36,15 +36,20 @@ The sections, in order:
 
 **The routes are nested in `App.tsx`**: `<Route path="/runners"
 element={<RunnersLayout/>}>` with an `index` child and a `:name` child. The
-layout owns the list — one `useRunners` poll, `POLL_MS` unchanged at 20 s — and
-the one-time secret state, and renders `<Outlet/>` as the detail. The secret
+layout owns the list — one `useRunners` poll, `POLL_MS` unchanged at 20 s, asking
+`?ended=false` so each runner carries its live sessions alone — a second poll
+at the same interval for the picked runner (`useRunner`, which reads
+`GET /api/runners/{name}`), and the one-time secret state, and renders `<Outlet/>` as the detail. The secret
 lives in the layout so it survives moving between runners. `/api-keys` and its
 nav row are removed, with no redirect. `AttentionPanel`'s link to `/runners`
 stays; the board's robot head links to `/runners/:name`.
 
-**`:name` is `encodeURIComponent(name)`.** The detail reads its runner out of
-the list's data, with no second fetch; revoked runners stay in the list, so they
-resolve. An unknown name draws `<EmptyState message="No runner called Quill.">`
+**`:name` is `encodeURIComponent(name)`.** The detail finds its runner in
+the list's data, so revoked runners, which stay in the list, resolve, and the
+`No runner called` rule is the list's; the picked runner is then read on its own
+for its sessions, ended ones included, since the list leaves them out. A press
+on the detail refreshes both reads together. Until that read lands the detail
+draws the list's live sessions and no Recent sessions card. An unknown name draws `<EmptyState message="No runner called Quill.">`
 (the name as typed) with `<Button as={Link} to="/runners">` back to the list.
 
 ### Desk
@@ -167,10 +172,12 @@ per runner. The field is named here and its shape is not restated.
   [`lib/runners.ts`](../src/Hatch.Web/apps/hatch/src/lib/runners.ts), applied
   to that session instead of to the runner.
 - **`stopping` shares paused's rank and glyph**, with the word "Stopping".
-- **No live session, but at least one ever seen** — live or in the last-20
-  history — is `gone`.
-- **Never any session is `none`**: the words are "Not started", it ranks below
-  idle, and it never reads as `gone`. A runner that has not started is not a
+- **No live session, but heard from at some point** — the runner's own
+  `lastSeenAt` is not null, which the server takes over every session it has had,
+  ended ones included — is `gone`. The list read carries live sessions alone, so
+  the rule reads that field and never the runner's `sessions`.
+- **Never heard from (`lastSeenAt` null) is `none`**: the words are "Not
+  started", it ranks below idle, and it never reads as `gone`. A runner that has not started is not a
   runner that went missing.
 
 | State | Shape | Token | Light / dark |
@@ -227,8 +234,8 @@ flush>`. It carries `aria-current="page"` when selected (see
   counts the *other working* sessions.
 - **`agoPhrase`** is the one in
   [`lib/claim.ts`](../src/Hatch.Web/apps/hatch/src/lib/claim.ts), and "seen"
-  reads the runner's `lastSeenAt`: the newest `lastSeenAt` over all its
-  sessions, null with none.
+  reads the runner's `lastSeenAt`: the newest of its heartbeat row and every
+  session it has had, ended ones included, null for a key never heard from.
 - **Drift badges (`Behind`, `Rebuild`) are not on the list.** They belong to the
   detail.
 - **A revoked row** uses the same glyph rule and no special case.

@@ -264,21 +264,22 @@ export function IdentityCard({
 }
 
 /** The right pane's `:name` route: the runner's own header and its identity
-    card, or a not-found state. Reads the runner out of the layout's own poll,
-    with no second fetch - see docs/runners-page-design.md, "Routes and
+    card, or a not-found state. Finds the runner in the layout's list poll, which
+    carries live sessions alone, and draws the picked runner's own read for its
+    sessions, ended ones included - see docs/runners-page-design.md, "Routes and
     layout". */
 export function RunnerDetail() {
   const { name } = useParams();
-  const { runners, statuses, reload, secret, setSecret } = useRunnersOutlet();
+  const { runners, picked, statuses, reload, secret, setSecret } = useRunnersOutlet();
   const { me, isAdmin } = useMe();
   const phone = usePhone();
   const now = new Date();
 
   if (runners === null) return null;
 
-  const runner = runners.find((r) => r.name === name);
+  const listed = runners.find((r) => r.name === name);
 
-  if (!runner) {
+  if (!listed) {
     return (
       <EmptyState
         message={`No runner called ${name}.`}
@@ -290,6 +291,10 @@ export function RunnerDetail() {
       />
     );
   }
+
+  // Until the picked runner's own read lands, the list's live sessions stand and
+  // there is no Recent sessions card, which is that card's own empty case.
+  const runner = picked?.name === listed.name ? { ...listed, sessions: picked.sessions } : listed;
 
   // A retired runner draws no live blocks: its row's own badge already says
   // so, and a replaced key's sessions are not this screen's to show as live.

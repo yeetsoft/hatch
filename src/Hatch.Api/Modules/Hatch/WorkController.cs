@@ -30,7 +30,7 @@ public class WorkController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
     IOptions<HatchOptions> hatchOptions, RankService ranks, ICallerIdentity caller, Runners runners,
     IAuthService? keys = null, RunnerSessions? sessions = null, ChangelogMessages? chat = null,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null) : ControllerBase
 {
     private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners);
 
@@ -332,6 +332,13 @@ public class WorkController(
     /// made for this route alone; the scan itself reads none. False leaves the
     /// field empty and makes no such read - for a caller that never shows it.
     /// </param>
+    /// <param name="idle">
+    /// Answer a list of <see cref="IdleQueueRowDto"/> instead: the whole entry for
+    /// a row nothing folded, and for a folded one its key, title, priorities and
+    /// sentence alone, with no issue projection. For the runner loop's own poll,
+    /// which counts folded rows and never reads one whole. The order and every
+    /// other parameter are as for a bare read.
+    /// </param>
     [HttpGet("queue")]
     public async Task<ActionResult<IReadOnlyList<QueueEntryDto>>> GetQueue(
         [FromQuery] int offsetMinutes = 0,
@@ -358,7 +365,8 @@ public class WorkController(
         [FromQuery] string? signingWhy = null,
         [FromQuery] string? forge = null,
         [FromQuery] string? forgeWhy = null,
-        [FromQuery] bool descriptions = true)
+        [FromQuery] bool descriptions = true,
+        [FromQuery] bool idle = false)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -444,13 +452,14 @@ public class WorkController(
 
         // One projection for the whole list. The per-issue one would be three
         // queries a row, which is what makes a scan of a board a thing nobody
-        // runs twice.
+        // runs twice. An idle read projects only the rows nothing folded.
+        var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
         var issues = await IssueProjection.ToDtosAsync(
-            db, actors, scan.Rows.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
+            db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
 
         var notes = await TrainNotesAsync(scan, string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner, ct);
 
-        return scan.Rows.Select(r => new QueueEntryDto(
+        QueueEntryDto Entry(ScanRow r) => new QueueEntryDto(
             issues[r.Issue.Id],
             StatusesController.ToDto(r.From),
             r.To is null ? null : StatusesController.ToDto(r.To),
@@ -469,7 +478,17 @@ public class WorkController(
             notes.GetValueOrDefault(r.Issue.Id),
             r.ProjectLevel,
             r.Answering?.Sentence(),
-            r.Changing?.Sentence())).ToList();
+            r.Changing?.Sentence());
+
+        if (!idle) return scan.Rows.Select(Entry).ToList();
+
+        var tree = await PriorityTree.ForReaderAsync(db, actors, ct);
+        return Ok((IReadOnlyList<IdleQueueRowDto>)scan.Rows.Select(r => r.Blocked is null
+            ? new IdleQueueRowDto(
+                issues[r.Issue.Id].Key, r.Issue.Title, issues[r.Issue.Id].Priority, r.ProjectLevel, null, r.BlockedKind, Entry(r))
+            : new IdleQueueRowDto(
+                IssueKey.Format(r.Issue.Project!.Key, r.Issue.Number), r.Issue.Title,
+                PriorityLevels.Name(tree.Effective(r.Issue.Id).Level), r.ProjectLevel, r.Blocked, r.BlockedKind, null)).ToList());
     }
 
     /// <summary>
@@ -542,8 +561,25 @@ public class WorkController(
         var repos = RepositoryDeclaration.From(remote, standing, null);
         if (!repos.IsDeclared) return new List<ReviewCheckDto>();
 
+        // Callers with the same scope and the same checkouts share one answer
+        // for a few seconds, while nothing it reads has been written (HA-3229).
+        if (reviewShare is null) return new ActionResult<IReadOnlyList<ReviewCheckDto>>((await BuildReviewAsync(repos, ct)).Rows);
+
+        return new ActionResult<IReadOnlyList<ReviewCheckDto>>(
+            await reviewShare.GetAsync($"{db.ScopeKey}|{repos.Key}", token => BuildReviewAsync(repos, token), ct));
+    }
+
+    /// <summary>
+    /// The answer to <see cref="GetReview"/>, built from the database, and the
+    /// earliest instant a judgement in it would change with nothing written -
+    /// see <see cref="MergeWork.NextFlip"/> - which is how long
+    /// <see cref="ReviewShare"/> may keep it.
+    /// </summary>
+    private async Task<ReviewShare.Built> BuildReviewAsync(RepositoryDeclaration repos, CancellationToken ct)
+    {
+        var builtAt = time.GetUtcNow();
         var statuses = await _dispatch.OrderedStatusesAsync(ct);
-        if (Columns.AwaitingReview(statuses) is not { } review) return new List<ReviewCheckDto>();
+        if (Columns.AwaitingReview(statuses) is not { } review) return new ReviewShare.Built([], null);
         var merges = Columns.Merges(statuses);
         var ids = merges is null ? new List<long> { review.Id } : new List<long> { review.Id, merges.Id };
 
@@ -556,7 +592,7 @@ public class WorkController(
                 .ToListAsync(ct))
             .Where(p => Dispatch.HoldsCheckout(p.Repositories, repos))
             .ToDictionary(p => p.Id);
-        if (projects.Count == 0) return new List<ReviewCheckDto>();
+        if (projects.Count == 0) return new ReviewShare.Built([], null);
 
         var flaggedCanonicals = (await db.Projects.AsNoTracking()
                 .Where(p => p.RepoSourced).Include(p => p.Repositories).ToListAsync(ct))
@@ -662,7 +698,16 @@ public class WorkController(
             trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges);
         }
 
-        return held.Select(i =>
+        // The windows in the two judges that run out on their own, taken over
+        // every row judged above.
+        var flips = held.UnionBy(merging, i => i.Id)
+            .Where(i => merges is not null && i.StatusId == merges.Id)
+            .Select(i => MergeWork.NextFlip(builds.GetValueOrDefault(i.Id, []), i.PullRequestHeadSince, i.PullRequestHeadSha, builtAt))
+            .Append(landing.Count > 0 ? LandingWork.NextFlip(trunkBuilds, builtAt) : null)
+            .Where(f => f is not null)
+            .ToList();
+
+        var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
             var built = builds.TryGetValue(i.Id, out var bv) ? bv : [];
@@ -703,6 +748,8 @@ public class WorkController(
                 recordedBranches.GetValueOrDefault(i.Id),
                 WaitingPullRequest.ToDto(i));
         }).ToList();
+
+        return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);
     }
 
     /// <summary>

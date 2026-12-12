@@ -111,13 +111,7 @@ public static class MergeWork
         if (about.All(b => b.Verdict == BuildVerdicts.Passed))
             return MergeOr($"its branch holds {trunk} and its build passes");
 
-        DateTimeOffset Since(EfHatchBuildCheck b) =>
-            pullRequestHeadSince is { } since
-            && mergeStateSha is not null
-            && string.Equals(mergeStateSha, b.Sha, StringComparison.Ordinal)
-            && since > b.ShaSince
-                ? since
-                : b.ShaSince;
+        DateTimeOffset Since(EfHatchBuildCheck b) => BuildSince(b, pullRequestHeadSince, mergeStateSha);
 
         if (!about.All(b => now - Since(b) >= SettleWindow))
             return Pending($"its branch holds {trunk} and no checks ran on it");
@@ -136,6 +130,40 @@ public static class MergeWork
             return Hold($"its branch holds {trunk} and no checks ran on it - its pull request is blocked by the repository's rules");
 
         return Hold($"its branch holds {trunk} and no checks ran on it");
+    }
+
+    /// <summary>When a build check's wait is counted from: the pull request's head, if that is later and is the sha the build is about.</summary>
+    private static DateTimeOffset BuildSince(EfHatchBuildCheck b, DateTimeOffset? pullRequestHeadSince, string? mergeStateSha) =>
+        pullRequestHeadSince is { } since
+        && mergeStateSha is not null
+        && string.Equals(mergeStateSha, b.Sha, StringComparison.Ordinal)
+        && since > b.ShaSince
+            ? since
+            : b.ShaSince;
+
+    /// <summary>
+    /// The earliest instant after <paramref name="now"/> at which
+    /// <see cref="Judge"/> could answer differently with nothing written,
+    /// because one of its two windows runs out: a build's wait for the forge
+    /// (<see cref="ForgeCatchUpWindow"/>) or for its checks to appear
+    /// (<see cref="SettleWindow"/>). Null when no window is still open.
+    /// </summary>
+    /// <remarks>
+    /// Taken over every build the row has, whether or not the branch the judge
+    /// walks reaches the window, so it can be earlier than the true flip and
+    /// never later: an answer that ends early is only built again.
+    /// </remarks>
+    public static DateTimeOffset? NextFlip(
+        IEnumerable<EfHatchBuildCheck> builds, DateTimeOffset? pullRequestHeadSince, string? mergeStateSha, DateTimeOffset now)
+    {
+        DateTimeOffset? earliest = null;
+        foreach (var b in builds)
+        {
+            foreach (var at in new[] { b.ShaSince + ForgeCatchUpWindow, BuildSince(b, pullRequestHeadSince, mergeStateSha) + SettleWindow })
+                if (at > now && (earliest is null || at < earliest)) earliest = at;
+        }
+
+        return earliest;
     }
 
     private static Judgement Hold(string why) => new(WorkKinds.Hold, why);

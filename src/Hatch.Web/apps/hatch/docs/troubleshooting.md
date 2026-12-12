@@ -753,6 +753,11 @@ and a meter for anything that reads numbers.
   statements, and with rows there it reads only those rows and the issues above
   them. A `Dispatch reads on api/work/review` line, or any `TreeBuilds` count on
   that route, means the poll has started reading the whole board again.
+  Most calls to it send no statement at all: callers with the same scope share
+  one answer for up to `Hatch__ReviewShareSeconds` (5 by default), until a write
+  to anything it reads. If a row moved into merges or a build that passes is not
+  acted on within a tick, set that to `0` and say so on the ticket: it turns the
+  sharing off.
 
 ### Asking Postgres
 
