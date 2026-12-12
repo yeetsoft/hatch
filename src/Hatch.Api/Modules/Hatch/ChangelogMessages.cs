@@ -62,6 +62,20 @@ public sealed class ChangelogMessages(ChatOutbox outbox, ChatLinks links, HatchC
     }
 
     /// <summary>
+    /// The emoji a changelog message opens with, by issue type. A type with none opens with the words
+    /// alone. None of them is one a question's message uses (❓, ✅, 🚀).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> TypeEmoji = new Dictionary<string, string>
+    {
+        ["ambition"] = "🎯",
+        ["epic"] = "🏛️",
+        ["story"] = "📘",
+        ["task"] = "🔧",
+        ["bug"] = "🪲",
+        ["reflection"] = "💭",
+    };
+
+    /// <summary>
     /// The message for the issue, or null when its project is a list: a list's
     /// issue is nobody's news, so nothing is queued for it.
     /// </summary>
@@ -77,12 +91,14 @@ public sealed class ChangelogMessages(ChatOutbox outbox, ChatLinks links, HatchC
 
         var key = IssueKey.Format(projectKey, issue.Number);
 
-        // "shipped story AER-12 Tickets in a human voice", the key a link to the issue.
+        // "📘 shipped story: *AER-12 Tickets in a human voice*", the key a link to the issue.
+        var emoji = TypeEmoji.TryGetValue(issue.Type, out var e) ? e + " " : "";
         return new ChatMessageContent(
-            $"shipped {issue.Type} {key} {issue.Title}",
+            $"{key} {issue.Title}",
             issue.ReleaseNote,
             [],
             [],
-            TitleLink: new ChatLink(key, links.Issue(key)));
+            TitleLink: new ChatLink(key, links.Issue(key)),
+            TitlePrefix: $"{emoji}shipped {issue.Type}:");
     }
 }

@@ -168,17 +168,21 @@ line per thing.
 ### A changelog message
 
 When an issue with no parent closes, a room with **Changelog** on and the issue's
-project hears of it. At first it is one line: the type, the key and the title.
+project hears of it. At first it is one line: an emoji for the type, the type,
+then the key and the title in bold.
 
 ```
-shipped story DEMO-12 Tickets in a human voice
+📘 shipped story: DEMO-12 Tickets in a human voice
 ```
+
+Each type has its own emoji: 🎯 ambition, 🏛️ epic, 📘 story, 🔧 task, 🪲 bug
+and 💭 reflection.
 
 The key is a link to `https://hatch.<domain>/issues/DEMO-12` when links are
 on. When someone writes the release note, the same message is edited to carry it:
 
 ```
-shipped story DEMO-12 Tickets in a human voice
+📘 shipped story: DEMO-12 Tickets in a human voice
 A ticket now opens with one sentence saying who gets what.
 ```
 
@@ -615,7 +619,7 @@ posted as a new failure the next time it is checked.
 
 A room with the **Changelog** switch on, and a project it carries, hears about
 each issue of that project as it ships. The message says the issue's type, key
-and title, for example **shipped story DEMO-12 Tickets in a human voice**, with
+and title, for example **📘 shipped story: DEMO-12 Tickets in a human voice**, with
 the key a link when [links are on](#links-in-messages). It shows the release
 note under it when the issue has one.
 

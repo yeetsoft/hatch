@@ -923,6 +923,8 @@ public class SlackChatProvider(
     internal static string Format(ChatMessageContent content, int max = MaxTextLength)
     {
         var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
+        // A prefix goes before the bold, in the plain weight, and is never cut: it is a few words.
+        if (!string.IsNullOrWhiteSpace(content.TitlePrefix)) title = Escape(OneLine(content.TitlePrefix)) + " " + title;
         var links = LinksLine(content.Links);
 
         // Rich lines are kept whole, as the links are: a cut could split a link or a mark.

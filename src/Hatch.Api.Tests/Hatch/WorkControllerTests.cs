@@ -9989,7 +9989,8 @@ public class WorkControllerTests
         Assert.Equal($"issue:{closed.Id}", row.Subject);
         Assert.Equal(h.ProjectId, row.ProjectId);
         var content = ChatMessageContent.Read(row.Content)!;
-        Assert.Equal($"shipped {closed.Type} {Key(closed)} {closed.Title}", content.Title);
+        Assert.Equal($"{Key(closed)} {closed.Title}", content.Title);
+        Assert.EndsWith($"shipped {closed.Type}:", content.TitlePrefix);
         Assert.Equal(Key(closed), content.TitleLink!.Label);
         Assert.Equal(h.Done, (await h.Db.Issues.SingleAsync(i => i.Id == closed.Id)).StatusId);
     }

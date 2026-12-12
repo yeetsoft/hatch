@@ -211,6 +211,16 @@ public class SlackChatProviderSendTests
         Assert.Equal("*shipped task <https://hatch.example/issues/HA-3|HA-3> fish &amp; &lt;!here&gt;*", text);
     }
 
+    [Fact]
+    public void ATitlePrefix_GoesBeforeTheBoldTitle_InThePlainWeight_Escaped()
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "HA-3 thing", null, [], [],
+            TitleLink: new ChatLink("HA-3", "https://hatch.example/issues/HA-3"), TitlePrefix: "🔧 shipped <task>:"));
+
+        Assert.Equal("🔧 shipped &lt;task&gt;: *<https://hatch.example/issues/HA-3|HA-3> thing*", text);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("https://x/a|b")]
