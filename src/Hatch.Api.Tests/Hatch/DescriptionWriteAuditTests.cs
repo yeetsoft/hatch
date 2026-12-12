@@ -46,6 +46,9 @@ public class DescriptionWriteAuditTests
             "Adding a todo. A todo is given no Specification, and its creator writes its words through this "
             + "field; the query filter TakesLists applies reads no list for a key, so AddTodo's list lookup "
             + "already answers NotFound before a key ever reaches this line, and only a person's text lands here."),
+        [("ChatMentionFiler", "Description = filing.Description,")] = (1,
+            "Filing from a chat message that mentions the app. The words are the person's who wrote the message, "
+            + "named as a person; no key reaches it, since only the listener calls it."),
         [("IssueAttachmentsController", "issue.Description = to;")] = (1,
             "The person's branch only. A key's link ends the Specification instead."),
         [("QuestionPromoteController", "ambition.Description = to;")] = (1,

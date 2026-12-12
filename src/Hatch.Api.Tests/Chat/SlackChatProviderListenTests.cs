@@ -401,7 +401,87 @@ public class SlackChatProviderListenTests
         Assert.NotEmpty(logs.Messages);
     }
 
+    // ---- a mention ----
+
+    private static string Mention(string eventFields) =>
+        "{\"envelope_id\":\"env-m\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\","
+        + "\"authorizations\":[{\"user_id\":\"UBOT\",\"is_bot\":true}],"
+        + "\"event\":{\"type\":\"app_mention\"," + eventFields + "}}}";
+
+    [Fact]
+    public async Task AMentionIsRead_WithTheAppsOwnMentionTakenOut()
+    {
+        var got = Assert.Single(await Mentions(Mention(
+            "\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"<@UBOT> bug The page &amp; the <@U2> menu\"")));
+
+        Assert.Equal("U1", got.MemberId);
+        Assert.Equal("C1", got.ChannelId);
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
+        Assert.Equal("bug The page & the @U2 menu", got.Text);
+        Assert.Equal(["U2"], got.Members);
+    }
+
+    [Fact]
+    public async Task AMentionInAThread_RepliesInThatThread()
+    {
+        var got = Assert.Single(await Mentions(Mention(
+            "\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.9\",\"thread_ts\":\"1.1\",\"text\":\"<@UBOT> hi\"")));
+
+        Assert.Equal("1.9", got.MessageId);
+        Assert.Equal("1.1", got.ThreadId);
+    }
+
+    [Theory]
+    [InlineData("\"user\":\"U1\",\"bot_id\":\"B1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"<@UBOT> x\"")]
+    [InlineData("\"user\":\"U1\",\"subtype\":\"message_changed\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"<@UBOT> x\"")]
+    [InlineData("\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"<@UBOT> x\"")]
+    [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\"")]
+    public async Task ABotsMention_AnEdit_OrOneMissingAPart_IsAcknowledgedAndDropped(string fields)
+    {
+        var (provider, _, sockets, _) = Build(Frame.Text(Hello), Frame.Text(Mention(fields)), Frame.Close());
+        var mentioned = 0;
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, _ => mentioned++, default);
+
+        Assert.Equal(0, mentioned);
+        Assert.Equal(["{\"envelope_id\":\"env-m\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public void AMentionPrintsWithoutItsText()
+    {
+        var text = new ChatMention("U1", "C1", "1.5", "1.5", "a private thought", []).ToString();
+
+        Assert.DoesNotContain("private", text);
+        Assert.Contains("U1", text);
+    }
+
+    [Theory]
+    [InlineData("<@UBOT> hello", "UBOT", "hello")]
+    [InlineData("<@UBOT> hello", null, "hello")]
+    [InlineData("see <#C9|general> and <https://example.test/a|the doc>", "UBOT", "see #general and the doc (https://example.test/a)")]
+    [InlineData("<https://example.test/a>", "UBOT", "https://example.test/a")]
+    [InlineData("<!here> &lt;b&gt; 1 &amp; 2", "UBOT", "@here <b> 1 & 2")]
+    public void SlackMarkup_IsPlainText(string text, string? self, string plain)
+    {
+        Assert.Equal(plain, SlackChatProvider.PlainText(text, self).Text);
+    }
+
     // ---- helpers ----
+
+    private static async Task<IReadOnlyList<ChatMention>> Mentions(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, _, _) = Build(script.ToArray());
+        var seen = new List<ChatMention>();
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, seen.Add, default);
+
+        return seen;
+    }
 
     private static async Task<IReadOnlyList<ChatPress>> Presses(params string[] frames)
     {

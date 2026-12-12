@@ -32,6 +32,12 @@ public class SlackChatProvider(
 
     public const string UsersListEndpoint = "https://slack.com/api/users.list";
 
+    /// <summary>One member, by id: the name of somebody who mentioned the app.</summary>
+    public const string UsersInfoEndpoint = "https://slack.com/api/users.info";
+
+    /// <summary>The one event the app subscribes to: a message that mentions it.</summary>
+    public const string MentionEvent = "app_mention";
+
     public const string ConversationsOpenEndpoint = "https://slack.com/api/conversations.open";
 
     /// <summary>Asks Slack for a socket address. Used only to learn whether an app-level token is good; the address is never read.</summary>
@@ -90,11 +96,12 @@ public class SlackChatProvider(
         ("chat:write", "chat.postMessage, chat.update"),
         ("channels:read", "conversations.list (public channels)"),
         ("groups:read", "conversations.list (private channels the bot is in)"),
-        ("users:read", "users.list"),
+        ("users:read", "users.list, users.info"),
         ("users:read.email", "users.lookupByEmail"),
         ("im:write", "conversations.open (a direct message)"),
         ("files:write", "files.getUploadURLExternal, files.completeUploadExternal"),
-        ("reactions:write", "reactions.add, reactions.remove (the mark on an answered question)"),
+        ("reactions:write", "reactions.add, reactions.remove (the mark on an answered question, or a filed ticket)"),
+        ("app_mentions:read", "the app_mention event (a message that mentions the app files a ticket)"),
     ];
 
     /// <summary>
@@ -174,6 +181,7 @@ public class SlackChatProvider(
             {
                 ["socket_mode_enabled"] = true,
                 ["interactivity"] = new Dictionary<string, object?> { ["is_enabled"] = true },
+                ["event_subscriptions"] = new Dictionary<string, object?> { ["bot_events"] = new[] { MentionEvent } },
                 ["org_deploy_enabled"] = false,
                 ["token_rotation_enabled"] = false,
             },
@@ -208,8 +216,13 @@ public class SlackChatProvider(
 
     private const string DroppedSentence = "The connection to Slack failed";
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
-        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, CancellationToken ct)
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -322,6 +335,21 @@ public class SlackChatProvider(
                                 }
 
                                 break;
+
+                            case "events_api":
+                                if (MentionOf(root) is { } mention)
+                                {
+                                    try
+                                    {
+                                        mentioned(mention);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's mentioned callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+
+                                break;
                         }
                     }
                 }
@@ -371,6 +399,75 @@ public class SlackChatProvider(
         if (member is null || channel is null || message is null || actionId is null || replyUrl is null) return null;
 
         return new ChatPress(member, channel, message, actionId, Str(action, "value"), replyUrl);
+    }
+
+    /// <summary>
+    /// The <c>app_mention</c> event of an <c>events_api</c> envelope, or null for any other event, one
+    /// a bot wrote, an edit, and one missing a part.
+    /// </summary>
+    private static ChatMention? MentionOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != MentionEvent) return null;
+
+        // A bot's own message, and an edit or any other kind of message, files nothing.
+        if (Str(e, "bot_id") is not null || Str(e, "subtype") is not null) return null;
+
+        var member = Str(e, "user");
+        var channel = Str(e, "channel");
+        var ts = Str(e, "ts");
+        var text = Str(e, "text");
+        if (member is null || channel is null || ts is null || text is null) return null;
+
+        // The app's own member id, so its mention is the one taken out; others stay as people.
+        string? self = null;
+        if (payload.TryGetProperty("authorizations", out var auths) && auths.ValueKind == JsonValueKind.Array)
+            foreach (var a in auths.EnumerateArray())
+                if (a.ValueKind == JsonValueKind.Object && Bool(a, "is_bot") && Str(a, "user_id") is { } id)
+                    self = id;
+
+        var (plain, members) = PlainText(text, self);
+        return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Markup = new("<([^<>]*)>");
+
+    /// <summary>
+    /// Slack's message markup as plain text. The app's own mention goes; where <paramref name="self"/> is
+    /// unknown, the first member mention goes, which is where Slack puts it when a message opens with it.
+    /// Another member is <c>@</c> and their id; a channel is <c>#</c> and its name; a link is its label
+    /// and its address, or its address; <c>@here</c> and its kind are their names. Then the three escapes.
+    /// </summary>
+    internal static (string Text, IReadOnlyList<string> Members) PlainText(string text, string? self)
+    {
+        var members = new List<string>();
+        var selfTaken = false;
+
+        var plain = Markup.Replace(text, m =>
+        {
+            var inner = m.Groups[1].Value;
+            var bar = inner.IndexOf('|');
+            var target = bar < 0 ? inner : inner[..bar];
+            var label = bar < 0 ? null : inner[(bar + 1)..];
+
+            if (target.StartsWith("@", StringComparison.Ordinal))
+            {
+                var id = target[1..];
+                if (id == self || (self is null && !selfTaken)) { selfTaken = true; return ""; }
+                if (!members.Contains(id)) members.Add(id);
+                return "@" + id;
+            }
+
+            if (target.StartsWith("#", StringComparison.Ordinal)) return "#" + (label ?? target[1..]);
+            if (target.StartsWith("!subteam^", StringComparison.Ordinal)) return label ?? "@group";
+            if (target.StartsWith("!", StringComparison.Ordinal)) return "@" + (label ?? target[1..]);
+
+            return label is null || label == target ? target : $"{label} ({target})";
+        });
+
+        plain = plain.Replace("&lt;", "<").Replace("&gt;", ">").Replace("&amp;", "&");
+        return (plain.Trim(), members);
     }
 
     public async Task<ChatTokenCheck> CheckTokenAsync(string token, CancellationToken ct)
@@ -526,6 +623,21 @@ public class SlackChatProvider(
         return ChatMemberList.Of(members);
     }
 
+    public async Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct)
+    {
+        var reply = await CallAsync("users.info", token,
+            () => new HttpRequestMessage(HttpMethod.Post, UsersInfoEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["user"] = memberId }),
+            }, ct);
+
+        if (reply.Code == "user_not_found") return ChatMemberFound.Of(null);
+        if (reply.Refusal is not null) return ChatMemberFound.Refused(reply.Refusal);
+
+        return ChatMemberFound.Of(
+            reply.Root!.Value.TryGetProperty("user", out var user) && MemberOf(user) is { } member ? member : null);
+    }
+
     public async Task<ChatConversationOpened> OpenDirectMessageAsync(string token, string memberId, CancellationToken ct)
     {
         var reply = await CallAsync("conversations.open", token,
@@ -663,6 +775,14 @@ public class SlackChatProvider(
     public Task<ChatSendResult> PostAsync(string token, string channelId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(PostMessageEndpoint, "chat.postMessage", token,
             new Dictionary<string, string> { ["channel"] = channelId }, content, ct);
+
+    public Task<ChatSendResult> PostInThreadAsync(
+        string token, string channelId, string threadId, ChatMessageContent content, CancellationToken ct) =>
+        SendAsync(PostMessageEndpoint, "chat.postMessage", token,
+            new Dictionary<string, string> { ["channel"] = channelId, ["thread_ts"] = threadId }, content, ct);
+
+    public Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(UpdateMessageEndpoint, "chat.update", token,

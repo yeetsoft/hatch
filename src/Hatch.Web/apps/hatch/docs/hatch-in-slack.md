@@ -9,6 +9,7 @@ This page takes you from no Slack app to a room that got a message from Hatch.
 Follow [the steps](#set-up-slack-start-to-finish) in order. The rest of the page
 is for after: [what a message looks like](#what-a-message-looks-like),
 [how to turn answering on](#turn-answering-on),
+[how to file a ticket from Slack](#file-a-ticket-from-slack),
 [what to do when something is wrong](#when-something-is-wrong),
 and [when a room's progress report posts](#the-progress-report).
 
@@ -156,6 +157,46 @@ Slack closes a connection every few hours and Hatch opens another, so a brief
 gap, or a new **opened** time, is not a fault. The cell is read again every half
 minute while the page is open. Buttons are drawn while a token is held, whether
 or not Hatch is listening at that moment.
+
+## File a ticket from Slack
+
+Anybody in a room can file a ticket by mentioning the app in a message. It
+needs the same app-level token as answering, and an app made from a manifest
+that asks for the `app_mentions:read` scope and the `app_mention` event. The
+manifest on the Chat screen asks for both. An app made from an earlier one
+needs the new manifest pasted in, and installing again.
+
+```
+@Hatch bug The export page will not load
+It spins, then shows a blank page.
+```
+
+The first line, after the type, is the title. The lines under it are the
+description. Hatch answers in the message's thread, and puts ✅ on the message:
+
+```
+created 🪲 bug DEMO-12 The export page will not load
+```
+
+- **The type** is the first word: `ambition`, `epic`, `story`, `task`, `bug` or
+  `reflection`, with or without a colon after it. The type's emoji works too:
+  🪲 for a bug, or the workspace's own, such as `:issue-bug:` (see
+  [Your own emoji for the types](#your-own-emoji-for-the-types)). A message
+  that names no type files a **task**.
+- **The project** is the room's, when it carries one. A room that carries
+  several needs the project's key at the front, before or after the type:
+  `@Hatch DEMO bug The export page will not load`. Without it, Hatch asks
+  which, in the thread, and files nothing.
+- **Who filed it** is the Hatch person the Slack member has
+  [linked](#link-your-slack-account), or the member's own Slack name where they
+  have not linked. Anybody in the channel may file: Slack decides who is in it.
+- **Where it lands** is the column marked for filing, as a program's ticket
+  does, or the leftmost column when none is.
+
+A channel that is not a room, a room that carries no project, and a message with
+no title each get a reply in the thread saying so, and nothing is filed. A
+title longer than a ticket allows is cut, and the whole message goes in the
+description.
 
 ## What a message looks like
 
@@ -658,7 +699,9 @@ type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 on the workspace's row on the Chat screen, set **Type emoji** to the name with
 `{type}` where the type goes, here `issue-{type}`, and save. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
-Slack shows its name.
+Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
+uses them too, `created :issue-task:`, and a message that files one may name its
+type with one.
 
 The name is lower-case letters, numbers, hyphens and underscores, and colons
 around it are taken off. Clear the box and save to go back to the standard emoji.

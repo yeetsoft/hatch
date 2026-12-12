@@ -31,6 +31,35 @@ public static partial class ChatTypeEmoji
     };
 
     /// <summary>
+    /// The standard emoji by the names a chat service writes them in a message's text: Slack sends 🔧,
+    /// typed or picked, as <c>:wrench:</c>.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> StandardNames = new Dictionary<string, string>
+    {
+        ["ambition"] = "dart",
+        ["epic"] = "classical_building",
+        ["story"] = "blue_book",
+        ["task"] = "wrench",
+        ["bug"] = "beetle",
+        ["reflection"] = "thought_balloon",
+    };
+
+    /// <summary>
+    /// The type one word of a message names by its emoji, or null: the workspace's own emoji where it
+    /// has a pattern, or a standard one, by its picture or its name.
+    /// </summary>
+    public static string? TypeOf(string word, string? pattern)
+    {
+        foreach (var (type, emoji) in Standard)
+        {
+            if (word == emoji || word == emoji.TrimEnd('\uFE0F') || word == $":{StandardNames[type]}:") return type;
+            if (!string.IsNullOrEmpty(pattern) && word == $":{pattern.Replace(Placeholder, type, StringComparison.Ordinal)}:") return type;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The type as the message names it: the workspace's own emoji where it has a pattern, else the
     /// standard emoji and the word, else the word alone.
     /// </summary>
