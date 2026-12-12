@@ -319,11 +319,14 @@ const RANK: Record<RunnerGlyphState, number> = {
 /**
  * The glyph a runner's row draws: the highest-ranked state among its live
  * sessions, or `gone`/`none` where it has none live - `gone` when it has ever
- * had a session at all, `none` when it never has.
+ * been heard from, `none` when it never has. "Heard from" is the runner's own
+ * `lastSeenAt`, which the server takes over every session it has had, ended
+ * ones included, so the answer holds on a list read that carries live
+ * sessions alone.
  */
 export function runnerGlyphState(runner: Runner, now: Date): RunnerGlyphState {
   const live = liveSessions(runner, now);
-  if (live.length === 0) return (runner.sessions ?? []).length > 0 ? 'gone' : 'none';
+  if (live.length === 0) return runner.lastSeenAt !== null ? 'gone' : 'none';
 
   return live
     .map((session) => sessionActivity(session, runner, now))
@@ -349,14 +352,13 @@ export function heardPhrase(at: string | null, now: Date): string {
   return at === null ? 'never heard from' : agoPhrase(at, now);
 }
 
-/** The newest `lastSeenAt` over every session a runner has ever carried -
-    live, ended or history - or null with none at all. */
+/** When the runner was last heard from, or null for a key that never has been:
+    the runner's own `lastSeenAt`, which the server takes as the newest of its
+    heartbeat row and every session it has had, live, ended or history. Read
+    off the runner rather than its sessions, because the list read carries
+    live sessions alone. */
 export function runnerLastSeen(runner: Runner): string | null {
-  const sessions = runner.sessions ?? [];
-  if (sessions.length === 0) return null;
-
-  return sessions.reduce((latest, session) => (Date.parse(session.lastSeenAt) > Date.parse(latest.lastSeenAt) ? session : latest))
-    .lastSeenAt;
+  return runner.lastSeenAt;
 }
 
 /** The row's second line, worded by its glyph state. */

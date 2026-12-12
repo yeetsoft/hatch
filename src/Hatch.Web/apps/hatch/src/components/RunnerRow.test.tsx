@@ -171,8 +171,15 @@ describe('RunnerRow', () => {
     const quiet = session({ lastSeenAt: at(-GONE_AFTER * 1000 - 1000) });
 
     expect(draw(runner({ sessions: [quiet] }))).toContain('aria-label="Gone"');
-    expect(draw(runner({ sessions: [] }))).toContain('aria-label="Not started"');
-    expect(draw(runner({}))).toContain('aria-label="Not started"');
+    expect(draw(runner({ sessions: [], lastSeenAt: null }))).toContain('aria-label="Not started"');
+    expect(draw(runner({ lastSeenAt: null }))).toContain('aria-label="Not started"');
+  });
+
+  it('labels a runner whose list read carries no sessions but was heard from Gone, not Not started', () => {
+    const html = draw(runner({ sessions: [], lastSeenAt: at(-3_600_000) }));
+
+    expect(html).toContain('aria-label="Gone"');
+    expect(html).toContain('Gone - last seen');
   });
 
   it('says what the runner is doing on line two, with the same words in its title', () => {

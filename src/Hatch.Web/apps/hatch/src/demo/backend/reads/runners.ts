@@ -2,7 +2,7 @@
 
 import type { RunnerFailures } from '../../../types';
 import { liveSessions, runnerActivity } from '../../../lib/runners';
-import { get, json, type Route } from '../router';
+import { get, json, notFound, type Route } from '../router';
 
 /** Invented names for a runner not yet made, in the order they are offered. */
 const NAMES = ['Aperture', 'Bearing', 'Cuvette', 'Dynamo', 'Ellipse', 'Fulcrum'];
@@ -24,6 +24,11 @@ export const routes: Route[] = [
   get('/api/runners/suggest-name', ({ state }) => {
     const taken = new Set(state.runners.map((runner) => runner.name));
     return json(NAMES.find((name) => !taken.has(name)) ?? `${NAMES[0]} ${state.runners.length + 1}`);
+  }),
+  // One runner whole, every session it has had: the page reads the one it has picked.
+  get('/api/runners/:name', ({ state, params }) => {
+    const runner = state.runners.find((candidate) => candidate.name === params.name);
+    return runner === undefined ? notFound(`There is no runner called ${params.name}.`) : json(runner);
   }),
   get('/api/runners/:name/failures', () => {
     const none: RunnerFailures = { current: [], earlier: [] };

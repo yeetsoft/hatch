@@ -1272,9 +1272,15 @@ describe('runnerGlyphState', () => {
     expect(runnerGlyphState(runner({ sessions: [session({ id: 1 })] }), NOW)).toBe('idle');
   });
 
-  it('is none with no sessions field, and with an empty sessions array - never gone', () => {
-    expect(runnerGlyphState(runner(), NOW)).toBe('none');
-    expect(runnerGlyphState(runner({ sessions: [] }), NOW)).toBe('none');
+  it('is none for a key never heard from, with no sessions field or an empty sessions array', () => {
+    expect(runnerGlyphState(runner({ lastSeenAt: null }), NOW)).toBe('none');
+    expect(runnerGlyphState(runner({ lastSeenAt: null, sessions: [] }), NOW)).toBe('none');
+  });
+
+  it('is gone with no live session once the runner has been heard from, ended sessions or not', () => {
+    // The list read carries live sessions alone, so a runner whose sessions all ended arrives with none.
+    expect(runnerGlyphState(runner({ sessions: [] }), NOW)).toBe('gone');
+    expect(runnerGlyphState(runner({ sessions: [session({ id: 1, endedAt: at(-1000) })] }), NOW)).toBe('gone');
   });
 
   it('reads silence over usage: a live idle session beats an exhausted one that has gone quiet', () => {
@@ -1338,7 +1344,7 @@ describe('rowSecondLine', () => {
   });
 
   it('idle names when it was last seen', () => {
-    const r = runner({ sessions: [session({ id: 1, lastSeenAt: at(-60_000) })] });
+    const r = runner({ lastSeenAt: at(-60_000), sessions: [session({ id: 1, lastSeenAt: at(-60_000) })] });
     expect(rowSecondLine(r, NOW)).toBe(`Idle - seen ${agoPhrase(at(-60_000), NOW)}`);
     expect(rowSecondLine(r, NOW)).toBe('Idle - seen 1 minute ago');
   });
@@ -1363,12 +1369,17 @@ describe('rowSecondLine', () => {
 
   it('gone names when it was last seen', () => {
     const quiet = at(-GONE_AFTER * 1000 - 1000);
-    const r = runner({ sessions: [session({ id: 1, lastSeenAt: quiet })] });
+    const r = runner({ lastSeenAt: quiet, sessions: [session({ id: 1, lastSeenAt: quiet })] });
     expect(rowSecondLine(r, NOW)).toBe(`Gone - last seen ${agoPhrase(quiet, NOW)}`);
   });
 
   it('none says it has not started', () => {
-    expect(rowSecondLine(runner(), NOW)).toBe('Not started');
+    expect(rowSecondLine(runner({ lastSeenAt: null }), NOW)).toBe('Not started');
+  });
+
+  it('gone with no sessions at all still names when it was last seen', () => {
+    const r = runner({ sessions: [], lastSeenAt: at(-3_600_000) });
+    expect(rowSecondLine(r, NOW)).toBe(`Gone - last seen ${agoPhrase(at(-3_600_000), NOW)}`);
   });
 });
 
@@ -1474,19 +1485,16 @@ describe('rowThirdLine', () => {
 });
 
 describe('runnerLastSeen', () => {
-  it('is the newest lastSeenAt across live and ended sessions', () => {
-    const r = runner({
-      sessions: [
-        session({ id: 1, lastSeenAt: at(-3_600_000) }),
-        session({ id: 2, lastSeenAt: at(-60_000), endedAt: at(-60_000) }),
-      ],
-    });
-    expect(runnerLastSeen(r)).toBe(at(-60_000));
+  it("is the runner's own lastSeenAt, whatever sessions the read carries", () => {
+    expect(runnerLastSeen(runner({ lastSeenAt: at(-60_000), sessions: [] }))).toBe(at(-60_000));
+    expect(runnerLastSeen(runner({ lastSeenAt: at(-60_000), sessions: [session({ id: 1, lastSeenAt: at(-3_600_000) })] }))).toBe(
+      at(-60_000),
+    );
   });
 
-  it('is null with no sessions', () => {
-    expect(runnerLastSeen(runner())).toBeNull();
-    expect(runnerLastSeen(runner({ sessions: [] }))).toBeNull();
+  it('is null for a key never heard from', () => {
+    expect(runnerLastSeen(runner({ lastSeenAt: null }))).toBeNull();
+    expect(runnerLastSeen(runner({ lastSeenAt: null, sessions: [] }))).toBeNull();
   });
 });
 
@@ -1496,6 +1504,7 @@ describe('sortRunners', () => {
     const notLive = runner({
       name: 'a',
       apiKeyId: 'k2',
+      lastSeenAt: at(0),
       sessions: [session({ id: 2, lastSeenAt: at(0), endedAt: at(0) })],
     });
     expect(sortRunners([notLive, live], NOW).shown.map((r) => r.name)).toEqual(['b', 'a']);
@@ -1505,15 +1514,23 @@ describe('sortRunners', () => {
     const newer = runner({
       name: 'a',
       apiKeyId: 'k1',
+      lastSeenAt: at(-60_000),
       sessions: [session({ id: 1, lastSeenAt: at(-60_000), endedAt: at(-60_000) })],
     });
     const older = runner({
       name: 'b',
       apiKeyId: 'k2',
+      lastSeenAt: at(-3_600_000),
       sessions: [session({ id: 2, lastSeenAt: at(-3_600_000), endedAt: at(-3_600_000) })],
     });
-    const never = runner({ name: 'c', apiKeyId: 'k3' });
+    const never = runner({ name: 'c', apiKeyId: 'k3', lastSeenAt: null });
     expect(sortRunners([older, never, newer], NOW).shown.map((r) => r.name)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('orders a runner whose list read carries no sessions by its own lastSeenAt, ahead of a never-seen key', () => {
+    const seen = runner({ name: 'b', apiKeyId: 'k1', lastSeenAt: at(-3_600_000), sessions: [] });
+    const never = runner({ name: 'a', apiKeyId: 'k2', lastSeenAt: null, sessions: [] });
+    expect(sortRunners([never, seen], NOW).shown.map((r) => r.name)).toEqual(['b', 'a']);
   });
 
   it('breaks a tie by name', () => {

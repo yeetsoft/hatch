@@ -25,6 +25,7 @@ import {
   removeChatAppToken,
   getActivity,
   getAllRunners,
+  getRunnerByName,
   getRunners,
   getAttachments,
   getAuthMe,
@@ -224,13 +225,22 @@ describe('runners page calls', () => {
     return fetchMock;
   };
 
-  it('getAllRunners GETs /api/runners with no live flag', async () => {
+  it('getAllRunners GETs /api/runners without ended sessions and with no live flag', async () => {
     const rows = [{ name: 'Gone' }] as Runner[];
     const fetchMock = answering(rows);
 
     await expect(getAllRunners()).resolves.toEqual(rows);
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/runners', expect.objectContaining({}));
+    expect(fetchMock).toHaveBeenCalledWith('/api/runners?ended=false', expect.objectContaining({}));
+  });
+
+  it('getRunnerByName GETs one runner whole, its name escaped', async () => {
+    const row = { name: 'Quill Two' } as Runner;
+    const fetchMock = answering(row);
+
+    await expect(getRunnerByName('Quill Two')).resolves.toEqual(row);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/runners/Quill%20Two', expect.objectContaining({}));
   });
 
   it('getRunners GETs the live runners without ended sessions', async () => {
