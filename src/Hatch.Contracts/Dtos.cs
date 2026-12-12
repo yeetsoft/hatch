@@ -5250,6 +5250,32 @@ public record QueueEntryDto(
     string? Changing = null);
 
 /// <summary>
+/// One row of the queue as an idle runner reads it (<c>GET /api/work/queue?idle=true</c>):
+/// the whole <see cref="QueueEntryDto"/> where nothing folded the row, and only
+/// what a count of folded rows reads where something did.
+/// </summary>
+/// <remarks>
+/// A folded row carries no <see cref="IssueDto"/>, which writes about a hundred
+/// properties however little of it is filled. The list keeps the board's order,
+/// which the runner's tiers rely on.
+/// </remarks>
+/// <param name="Key">The issue's key.</param>
+/// <param name="Title">The issue's title.</param>
+/// <param name="Priority">The issue's effective priority name, as <see cref="IssueDto.Priority"/>.</param>
+/// <param name="ProjectPriority">As <see cref="QueueEntryDto.ProjectPriority"/>.</param>
+/// <param name="Blocked">As <see cref="QueueEntryDto.Blocked"/>; null where the row is clear.</param>
+/// <param name="BlockedKind">As <see cref="QueueEntryDto.BlockedKind"/>.</param>
+/// <param name="Entry">The whole row where <paramref name="Blocked"/> is null; null where the row folded.</param>
+public record IdleQueueRowDto(
+    string Key,
+    string Title,
+    string Priority,
+    string? ProjectPriority,
+    string? Blocked,
+    string? BlockedKind,
+    QueueEntryDto? Entry);
+
+/// <summary>
 /// One live runner that cannot take a queue row right now, and why - see
 /// <see cref="QueueEntryDto.Untaken"/>.
 /// </summary>

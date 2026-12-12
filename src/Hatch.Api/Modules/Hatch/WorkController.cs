@@ -332,6 +332,13 @@ public class WorkController(
     /// made for this route alone; the scan itself reads none. False leaves the
     /// field empty and makes no such read - for a caller that never shows it.
     /// </param>
+    /// <param name="idle">
+    /// Answer a list of <see cref="IdleQueueRowDto"/> instead: the whole entry for
+    /// a row nothing folded, and for a folded one its key, title, priorities and
+    /// sentence alone, with no issue projection. For the runner loop's own poll,
+    /// which counts folded rows and never reads one whole. The order and every
+    /// other parameter are as for a bare read.
+    /// </param>
     [HttpGet("queue")]
     public async Task<ActionResult<IReadOnlyList<QueueEntryDto>>> GetQueue(
         [FromQuery] int offsetMinutes = 0,
@@ -358,7 +365,8 @@ public class WorkController(
         [FromQuery] string? signingWhy = null,
         [FromQuery] string? forge = null,
         [FromQuery] string? forgeWhy = null,
-        [FromQuery] bool descriptions = true)
+        [FromQuery] bool descriptions = true,
+        [FromQuery] bool idle = false)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -444,13 +452,14 @@ public class WorkController(
 
         // One projection for the whole list. The per-issue one would be three
         // queries a row, which is what makes a scan of a board a thing nobody
-        // runs twice.
+        // runs twice. An idle read projects only the rows nothing folded.
+        var projected = idle ? scan.Rows.Where(r => r.Blocked is null).ToList() : scan.Rows;
         var issues = await IssueProjection.ToDtosAsync(
-            db, actors, scan.Rows.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
+            db, actors, projected.Select(r => r.Issue).ToList(), claims, scan.Claims.Now, ct);
 
         var notes = await TrainNotesAsync(scan, string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner, ct);
 
-        return scan.Rows.Select(r => new QueueEntryDto(
+        QueueEntryDto Entry(ScanRow r) => new QueueEntryDto(
             issues[r.Issue.Id],
             StatusesController.ToDto(r.From),
             r.To is null ? null : StatusesController.ToDto(r.To),
@@ -469,7 +478,17 @@ public class WorkController(
             notes.GetValueOrDefault(r.Issue.Id),
             r.ProjectLevel,
             r.Answering?.Sentence(),
-            r.Changing?.Sentence())).ToList();
+            r.Changing?.Sentence());
+
+        if (!idle) return scan.Rows.Select(Entry).ToList();
+
+        var tree = await PriorityTree.ForReaderAsync(db, actors, ct);
+        return Ok((IReadOnlyList<IdleQueueRowDto>)scan.Rows.Select(r => r.Blocked is null
+            ? new IdleQueueRowDto(
+                issues[r.Issue.Id].Key, r.Issue.Title, issues[r.Issue.Id].Priority, r.ProjectLevel, null, r.BlockedKind, Entry(r))
+            : new IdleQueueRowDto(
+                IssueKey.Format(r.Issue.Project!.Key, r.Issue.Number), r.Issue.Title,
+                PriorityLevels.Name(tree.Effective(r.Issue.Id).Level), r.ProjectLevel, r.Blocked, r.BlockedKind, null)).ToList());
     }
 
     /// <summary>
