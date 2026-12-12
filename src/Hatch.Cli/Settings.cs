@@ -398,7 +398,7 @@ public sealed partial record Settings
         string? profileFile = null)
     {
         var sources = new Dictionary<string, Layer>(StringComparer.Ordinal);
-        var (fold, ignoredKeyLayer) =
+        var (fold, _, warnedKeyLayer) =
             LayersWithNotes(checkoutEnvFile, environment, userConfigFile, profileFile);
         var profileName = profileFile is null ? null : Path.GetFileName(profileFile);
 
@@ -535,7 +535,7 @@ public sealed partial record Settings
             Models = models,
             Has = has,
             Sources = sources,
-            KeyNote = ignoredKeyLayer() is { } ignoredKey
+            KeyNote = warnedKeyLayer() is { } ignoredKey
                 ? IgnoredKeySentence(
                     ignoredKey, sources["HATCH_BASE"], checkoutEnvFile, profileFile, userConfigFile ?? UserConfigPath())
                 : null,
@@ -679,11 +679,15 @@ public sealed partial record Settings
     /// A key goes with its origin: <c>HATCH_KEY</c> answers only from the layer
     /// <c>HATCH_BASE</c> came from, and is unset where that layer carries none.
     /// A key in a lower or higher layer would be presented to a board it was
-    /// never issued for.
+    /// never issued for. <c>IgnoredKeyLayer</c> names every such layer, for
+    /// <c>config --show</c>; <c>WarnedKeyLayer</c> is the same but leaves out a
+    /// layer whose own <c>HATCH_BASE</c> is the winning origin, since that key
+    /// could only ever go to the same board, so the startup line stays quiet.
     /// </remarks>
     public static (
         Func<string, (string? Value, Layer From)> Fold,
-        Func<Layer?> IgnoredKeyLayer) LayersWithNotes(
+        Func<Layer?> IgnoredKeyLayer,
+        Func<Layer?> WarnedKeyLayer) LayersWithNotes(
         string? checkoutEnvFile, IDictionary<string, string?> environment,
         string? userConfigFile = null, string? profileFile = null)
     {
@@ -736,7 +740,39 @@ public sealed partial record Settings
             return null;
         }
 
-        return (Fold, IgnoredKeyLayer);
+        Layer? WarnedKeyLayer()
+        {
+            var origin = Lookup("HATCH_BASE");
+            if (origin.From == Layer.Unset) return null;
+
+            foreach (var layer in Order)
+            {
+                if (layer == origin.From || In(layer, "HATCH_KEY") is null) continue;
+                if (SameOrigin(origin.Value, In(layer, "HATCH_BASE"))) continue;
+                return layer;
+            }
+
+            return null;
+        }
+
+        return (Fold, IgnoredKeyLayer, WarnedKeyLayer);
+    }
+
+    /// <summary>
+    /// Whether two <c>HATCH_BASE</c> values name the same board: both parse as
+    /// absolute URLs and agree on scheme, host, port and path, ignoring case and
+    /// a trailing slash. A value that does not parse is never the same.
+    /// </summary>
+    private static bool SameOrigin(string? a, string? b)
+    {
+        if (a is null || b is null) return false;
+        if (!Uri.TryCreate(a.Trim(), UriKind.Absolute, out var left)) return false;
+        if (!Uri.TryCreate(b.Trim(), UriKind.Absolute, out var right)) return false;
+
+        return string.Equals(
+            left.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+            right.GetLeftPart(UriPartial.Path).TrimEnd('/'),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static readonly Layer[] Order = [Layer.Environment, Layer.Checkout, Layer.Profile, Layer.User];
