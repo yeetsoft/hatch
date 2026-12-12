@@ -77,10 +77,15 @@ public sealed class ChangelogMessages(ChatOutbox outbox, ChatLinks links, HatchC
 
         var key = IssueKey.Format(projectKey, issue.Number);
 
+        // "shipped 📘 *AER-12 Tickets in a human voice*", the key a link to the issue. The emoji says
+        // the type, and is chosen when the message is sent by the workspace it goes to.
         return new ChatMessageContent(
-            $"{issue.Type} shipped: {issue.Title}",
+            $"{key} {issue.Title}",
             issue.ReleaseNote,
             [],
-            [new ChatLink(key, links.Issue(key))]);
+            [],
+            TitleLink: new ChatLink(key, links.Issue(key)),
+            TitlePrefix: "shipped",
+            TitleType: issue.Type);
     }
 }

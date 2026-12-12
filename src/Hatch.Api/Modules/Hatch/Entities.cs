@@ -6059,6 +6059,14 @@ public class EfHatchChatWorkspace
     /// <summary>The app-level token, sealed as <c>v2</c> for the row name <c>SecretStores.ChatWorkspaceAppToken</c> gives. Null while none is set. <see cref="ChatListenService"/> opens the socket connection with it.</summary>
     public string? AppToken { get; set; }
 
+    /// <summary>
+    /// How this workspace's messages name an issue's type: an emoji name with <c>{type}</c> where the
+    /// type goes, such as <c>issue-{type}</c> for custom emoji uploaded as <c>:issue-task:</c> and the
+    /// rest. Null means the standard emoji. See <see cref="Services.Chat.ChatTypeEmoji"/>.
+    /// </summary>
+    [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
+    public string? TypeEmoji { get; set; }
+
     public const int MaxRefusalLength = 500;
 
     /// <summary>The sender sends nothing for this workspace until then: a throttle, or the wait after a failure. Null for no wait.</summary>

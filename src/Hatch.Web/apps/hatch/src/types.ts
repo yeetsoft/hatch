@@ -4415,6 +4415,10 @@ export interface ChatWorkspace {
   appTokenUnreadable: boolean;
   createdAt: string;
   projectIds: number[];
+  /** How its messages name an issue's type: an emoji name with `{type}` where the type goes, such as
+      `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
+      emoji and the type in words. */
+  typeEmoji?: string | null;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`

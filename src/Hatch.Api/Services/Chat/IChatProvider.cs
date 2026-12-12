@@ -103,6 +103,55 @@ public interface IChatProvider
     /// </summary>
     Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, CancellationToken ct);
+
+    /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, CancellationToken)"/>,
+    /// with <paramref name="mentioned"/> called, and returning at once, each time somebody mentions the
+    /// app in a message. A service that cannot hear mentions listens for presses alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, ct);
+
+    /// <summary>
+    /// Posts a message as a reply in a message's thread. Fail-soft like <see cref="PostAsync"/>.
+    /// </summary>
+    Task<ChatSendResult> PostInThreadAsync(
+        string token, string channelId, string threadId, ChatMessageContent content, CancellationToken ct) =>
+        Task.FromResult(ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "this chat service cannot reply in a thread"));
+
+    /// <summary>
+    /// Puts a reaction, by its emoji name, on a message somebody else posted. Already there is done.
+    /// Never throws; a refusal is logged and dropped, as nothing waits on it.
+    /// </summary>
+    Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
+    /// The member with this id, or a null member when there is none. Fail-soft like
+    /// <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct) =>
+        Task.FromResult(ChatMemberFound.Of(null));
+}
+
+/// <summary>
+/// One message that mentions the app, as the service reported it, in plain text: the app's own
+/// mention taken out, markup undone, and each member it mentions written <c>@</c> and their id, with
+/// the ids in <see cref="Members"/> so a name can be put in their place.
+/// </summary>
+/// <param name="MemberId">Who wrote the message.</param>
+/// <param name="ChannelId">The channel it is in.</param>
+/// <param name="MessageId">The service's id for the message.</param>
+/// <param name="ThreadId">The thread the message belongs to: its own id when it starts none.</param>
+/// <param name="Text">What it says, the app's mention taken out.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+public record ChatMention(
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+{
+    /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
+    public override string ToString() =>
+        $"ChatMention {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
 }
 
 /// <summary>

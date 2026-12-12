@@ -893,6 +893,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("TypeEmoji")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 

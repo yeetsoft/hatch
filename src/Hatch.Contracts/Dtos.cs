@@ -196,7 +196,10 @@ public record PersonScopeWriteRequest(string? Mode, IReadOnlyList<int>? ProjectI
 /// </summary>
 public record ChatWorkspaceDto(
     int Id, string Provider, string ExternalId, string Name, bool HasToken, bool HasAppToken, bool AppTokenUnreadable,
-    DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds);
+    DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds, string? TypeEmoji = null);
+
+/// <summary>A workspace's type emoji pattern, such as <c>issue-{type}</c>; empty or null clears it.</summary>
+public record ChatTypeEmojiRequest(string? Pattern);
 
 /// <summary>
 /// What is waiting to be sent to one workspace, and what the chat service last

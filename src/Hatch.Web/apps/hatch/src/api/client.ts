@@ -1387,6 +1387,8 @@ export const replaceChatToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/token`, { method: 'PUT', ...asJson({ token }) });
 export const setChatAppToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'PUT', ...asJson({ token }) });
+export const setChatTypeEmoji = (id: number, pattern: string) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
 export const removeChatAppToken = (id: number) =>
   fetchJson<void>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'DELETE' });
 export const deleteChatWorkspace = (id: number) =>

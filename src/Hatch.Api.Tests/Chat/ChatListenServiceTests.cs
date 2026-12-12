@@ -323,6 +323,21 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task AMention_ReachesTheMentionHandlers_AndNoPressHandler()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var mention = new ChatMention("U1", "C1", "1.1", "1.1", "bug The page will not load", []);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Mentions = [mention], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Mentioned.Count == 1 && h.Handled.Count == 2);
+
+        Assert.Equal((acme, mention), Assert.Single(h.Mentioned));
+        Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
     public async Task AHandlerThatThrows_DoesNotStopTheNextHandler_OrTheNextPress()
     {
         await using var h = new Harness { ThrowOn = "first" };
@@ -544,6 +559,7 @@ public class ChatListenServiceTests
             collection.AddScoped<ScopeMarker>();
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("first", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("second", this, sp.GetRequiredService<ScopeMarker>()));
+            collection.AddScoped<IChatMentionHandler>(_ => new RecordingMentionHandler(this));
             services = collection.BuildServiceProvider();
 
             Service = new ChatListenService(
@@ -566,6 +582,8 @@ public class ChatListenServiceTests
         public CapturingLog Log { get; } = new();
         public ChatListenService Service { get; }
         public System.Collections.Concurrent.ConcurrentQueue<Handled> Handled { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMention Mention)> Mentioned { get; } = new();
 
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
@@ -698,6 +716,15 @@ public class ChatListenServiceTests
     internal sealed class ScopeMarker
     {
         public Guid Id { get; } = Guid.NewGuid();
+    }
+
+    internal sealed class RecordingMentionHandler(Harness h) : IChatMentionHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatMention mention, CancellationToken ct)
+        {
+            h.Mentioned.Enqueue((workspaceId, mention));
+            return Task.CompletedTask;
+        }
     }
 
     internal sealed class RecordingHandler(string name, Harness h, ScopeMarker scope) : IChatPressHandler

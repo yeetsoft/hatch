@@ -156,6 +156,7 @@ public static class HatchModule
         services.AddScoped<QuestionAnswers>();
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
+        services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
 
         // Scoped, so the filter that resolves the caller's scope and the
         // HatchContext whose query filters read it share one holder for the

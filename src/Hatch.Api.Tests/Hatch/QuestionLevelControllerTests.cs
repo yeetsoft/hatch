@@ -250,7 +250,7 @@ public class QuestionLevelControllerTests
         var after = await h.Db.ChatMessages.SingleAsync();
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
-        Assert.Equal("Level: build", ChatMessageContent.Read(after.Content)!.Lines.Single(l => l.StartsWith("Level:")));
+        Assert.Contains("_🔨 Work goes ahead but won't merge until someone answers._", SlackChatProvider.Format(ChatMessageContent.Read(after.Content)!));
     }
 
     [Fact]

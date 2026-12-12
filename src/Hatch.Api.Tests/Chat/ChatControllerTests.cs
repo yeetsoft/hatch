@@ -175,6 +175,46 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task ATypeEmojiPattern_IsSet_ThenCleared_AndShownOnTheWorkspace()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        Assert.Null(acme.TypeEmoji);
+
+        var set = Value(await h.Chat.PutTypeEmoji(acme.Id, new ChatTypeEmojiRequest(" :issue-{type}: "), default));
+
+        Assert.Equal("issue-{type}", set.TypeEmoji);
+        Assert.Equal("issue-{type}", (await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).TypeEmoji);
+        Assert.Equal("issue-{type}", Assert.Single(Value(await h.Chat.GetWorkspaces(default))).TypeEmoji);
+
+        var cleared = Value(await h.Chat.PutTypeEmoji(acme.Id, new ChatTypeEmojiRequest(""), default));
+
+        Assert.Null(cleared.TypeEmoji);
+        Assert.Null((await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).TypeEmoji);
+    }
+
+    [Fact]
+    public async Task ATypeEmojiPattern_SlackWouldRefuse_IsABadRequest_AndKeepsTheOldOne()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        Value(await h.Chat.PutTypeEmoji(acme.Id, new ChatTypeEmojiRequest("issue-{type}"), default));
+
+        var result = await h.Chat.PutTypeEmoji(acme.Id, new ChatTypeEmojiRequest("issue-task"), default);
+
+        Assert.Contains("{type}", (string)Assert.IsType<BadRequestObjectResult>(result.Result).Value!);
+        Assert.Equal("issue-{type}", (await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).TypeEmoji);
+    }
+
+    [Fact]
+    public async Task ATypeEmojiPattern_ForNoWorkspace_IsNotFound()
+    {
+        var h = NewHarness();
+
+        Assert.IsType<NotFoundResult>((await h.Chat.PutTypeEmoji(404, new ChatTypeEmojiRequest("issue-{type}"), default)).Result);
+    }
+
+    [Fact]
     public async Task AnAppToken_IsSet_ThenReplaced_ThenRemoved()
     {
         var h = NewHarness();

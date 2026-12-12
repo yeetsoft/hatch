@@ -59,12 +59,34 @@ public class ChangelogMessagesTests
         await h.CloseAsync("AER-1");
 
         var content = Assert.Single(await h.ContentsAsync());
-        Assert.Equal("story shipped: ships a thing", content.Title);
+        Assert.Equal("AER-1 ships a thing", content.Title);
+        Assert.Equal("shipped", content.TitlePrefix);
+        Assert.Equal("story", content.TitleType);
         Assert.Null(content.Body);
         Assert.Empty(content.Lines);
-        var link = Assert.Single(content.Links);
+        Assert.Empty(content.Links);
+        var link = content.TitleLink!;
         Assert.Equal("AER-1", link.Label);
         Assert.Equal($"{Origin}/issues/AER-1", link.Url);
+    }
+
+    [Theory]
+    [InlineData("ambition", "🎯")]
+    [InlineData("epic", "🏛️")]
+    [InlineData("story", "📘")]
+    [InlineData("task", "🔧")]
+    [InlineData("bug", "🪲")]
+    [InlineData("reflection", "💭")]
+    public void EachType_OpensWithItsOwnEmoji(string type, string emoji)
+    {
+        Assert.Equal(emoji, ChatTypeEmoji.Standard[type]);
+    }
+
+    [Fact]
+    public void EveryIssueType_HasAnEmoji_AndNoneIsOneAQuestionUses()
+    {
+        Assert.Equal(EfHatchIssue.BoardTypes.Order(), ChatTypeEmoji.Standard.Keys.Order());
+        Assert.DoesNotContain(ChatTypeEmoji.Standard.Values, e => e is "❓" or "✅" or "🚀");
     }
 
     [Fact]
@@ -90,7 +112,7 @@ public class ChangelogMessagesTests
 
         await h.CloseAsync("AER-1");
 
-        var link = Assert.Single(Assert.Single(await h.ContentsAsync()).Links);
+        var link = Assert.Single(await h.ContentsAsync()).TitleLink!;
         Assert.Equal("AER-1", link.Label);
         Assert.Null(link.Url);
     }
@@ -104,7 +126,7 @@ public class ChangelogMessagesTests
 
         await h.CloseAsync("AER-1");
 
-        Assert.Equal("story shipped: fix <b>&amp; *bold* @here", Assert.Single(await h.ContentsAsync()).Title);
+        Assert.Equal("AER-1 fix <b>&amp; *bold* @here", Assert.Single(await h.ContentsAsync()).Title);
     }
 
     // ---- Every door that closes an issue ----
@@ -136,7 +158,7 @@ public class ChangelogMessagesTests
         var row = Assert.Single(await h.MessagesAsync());
         Assert.Equal(h.OtherProjectId, row.ProjectId);
         Assert.Equal(h.OtherWorkspace, row.WorkspaceId);
-        var link = Assert.Single(ChatMessageContent.Read(row.Content)!.Links);
+        var link = ChatMessageContent.Read(row.Content)!.TitleLink!;
         Assert.Equal("OPS-1", link.Label);
     }
 
@@ -178,7 +200,7 @@ public class ChangelogMessagesTests
         Assert.Empty(result.Value!.Failures);
 
         var row = Assert.Single(await h.MessagesAsync());
-        Assert.Equal("OPS-1", Assert.Single(ChatMessageContent.Read(row.Content)!.Links).Label);
+        Assert.Equal("OPS-1", ChatMessageContent.Read(row.Content)!.TitleLink!.Label);
     }
 
     [Fact]
@@ -197,7 +219,7 @@ public class ChangelogMessagesTests
         Assert.Equal(["issue:1", "issue:2"], rows.Select(r => r.Subject).Order());
         Assert.Equal(
             ["AER-1", "AER-2"],
-            rows.Select(r => Assert.Single(ChatMessageContent.Read(r.Content)!.Links).Label).Order());
+            rows.Select(r => ChatMessageContent.Read(r.Content)!.TitleLink!.Label).Order());
     }
 
     [Fact]
@@ -314,7 +336,7 @@ public class ChangelogMessagesTests
 
         var row = Assert.Single(await h.MessagesAsync());
         Assert.Equal(2, row.Revision);
-        Assert.Equal("story shipped: ships two things", ChatMessageContent.Read(row.Content)!.Title);
+        Assert.Equal("AER-1 ships two things", ChatMessageContent.Read(row.Content)!.Title);
     }
 
     [Fact]
@@ -348,7 +370,7 @@ public class ChangelogMessagesTests
         var row = Assert.Single(await h.MessagesAsync());
         Assert.Equal(2, row.Revision);
         var content = ChatMessageContent.Read(row.Content)!;
-        Assert.Equal("story shipped: ships a thing", content.Title);
+        Assert.Equal("AER-1 ships a thing", content.Title);
         Assert.Equal("You can ship a thing now.", content.Body);
     }
 
@@ -409,8 +431,8 @@ public class ChangelogMessagesTests
 
         var post = Assert.Single(h.Send.Provider.Sends);
         Assert.Equal(("post", "C1", null), (post.Kind, post.ChannelId, post.MessageId));
-        Assert.Equal("story shipped: ships a thing", post.Content.Title);
-        Assert.Equal($"{Origin}/issues/AER-1", Assert.Single(post.Content.Links).Url);
+        Assert.Equal("AER-1 ships a thing", post.Content.Title);
+        Assert.Equal($"{Origin}/issues/AER-1", post.Content.TitleLink!.Url);
 
         await h.MoveAsync("AER-1", h.Doing);
         await h.CloseAsync("AER-1");

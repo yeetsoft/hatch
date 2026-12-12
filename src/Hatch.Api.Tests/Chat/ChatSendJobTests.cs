@@ -116,6 +116,33 @@ public class ChatSendJobTests
     }
 
     [Fact]
+    public async Task ATypeInTheTitle_IsSentAsTheWorkspacesOwnEmoji_OrTheStandardOne()
+    {
+        var h = await NewHarnessAsync();
+        var project = await h.Seed.ProjectAsync("AER");
+        var acme = await h.Seed.WorkspaceAsync("TACME", project);
+        var globex = await h.Seed.WorkspaceAsync("TGLOBEX", project);
+        await h.SealAsync(acme, FakeChatProvider.AcmeToken);
+        await h.SealAsync(globex, FakeChatProvider.GlobexToken);
+        await h.Seed.RoomAsync(acme, "C1", changelog: true);
+        await h.Seed.RoomAsync(globex, "C2", changelog: true);
+        (await h.Db.ChatWorkspaces.SingleAsync(w => w.Id == acme)).TypeEmoji = "issue-{type}";
+        await h.Db.SaveChangesAsync();
+        h.Project = project;
+
+        await h.Outbox.QueueAsync(
+            ChatMessageKind.Changelog, "issue:1", project,
+            new ChatMessageContent("AER-1 Title", null, [], [], TitlePrefix: "shipped", TitleType: "bug"), default);
+        await h.Db.SaveChangesAsync();
+        await h.TickAsync();
+
+        var sent = h.Provider.Sends.ToDictionary(s => s.ChannelId, s => s.Content);
+        Assert.Equal("shipped :issue-bug:", sent["C1"].TitlePrefix);
+        Assert.Null(sent["C1"].TitleType);
+        Assert.Equal("shipped 🪲 bug", sent["C2"].TitlePrefix);
+    }
+
+    [Fact]
     public async Task TheOldestMessageGoesFirst_ThenOneMorePerRoomEachTick()
     {
         var h = await NewHarnessAsync();
