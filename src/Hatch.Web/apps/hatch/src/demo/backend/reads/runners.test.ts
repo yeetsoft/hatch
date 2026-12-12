@@ -32,3 +32,16 @@ describe('GET /api/runners', () => {
     expect(body[0].sessions?.map((session) => session.id)).toEqual([live.id, ended.id]);
   });
 });
+
+describe('GET /api/runners/{name}', () => {
+  it('answers one runner with every session it has had', async () => {
+    const { body } = await readFrom<Runner>(state, '/api/runners/Nimbus');
+    expect(body.name).toBe('Nimbus');
+    expect(body.sessions?.map((session) => session.id)).toEqual([live.id, ended.id]);
+  });
+
+  it('says so when there is no such runner', async () => {
+    const { status } = await readFrom<unknown>(state, '/api/runners/Nobody');
+    expect(status).toBe(404);
+  });
+});

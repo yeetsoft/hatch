@@ -416,9 +416,15 @@ export const getChangelogFiles = () => fetchJson<ChangelogFilesDto>('/api/change
 // There is no heartbeat here. A browser is not a runner, and the only caller
 // that could ever post one is the loop itself.
 
+// Which read carries what. A list read (`getRunners`, `getAllRunners`) carries
+// each runner's live sessions alone, because `ended=false` leaves out every ended
+// one and a runner's whole past is most of the bytes. A runner's own read
+// (`getRunnerByName`) carries every session it has had, and is how the Runners
+// page learns the past of the one runner picked.
+
 /** The live runners, each carrying its live sessions alone: `ended=false`
     leaves out every ended one, which the board and the issue page never draw.
-    The Runners page, which lists a runner's past, reads `getAllRunners`. */
+    The Runners page lists every runner, so it reads `getAllRunners`. */
 export const getRunners = () => fetchJson<Runner[]>('/api/runners?live=true&ended=false');
 export const getRunnerFailures = (name: string) =>
   fetchJson<RunnerFailures>(`/api/runners/${seg(name)}/failures`);
@@ -434,8 +440,13 @@ export const withdrawOrder = (name: string) =>
 // The runners page's own calls. Admin only, except the reads and the per-session
 // writes a person owns - the controller decides, and a 403 is its answer.
 
-/** Every runner, revoked and gone ones too: no `live` flag, unlike `getRunners`. */
-export const getAllRunners = () => fetchJson<Runner[]>('/api/runners');
+/** Every runner, revoked and gone ones too: no `live` flag, unlike `getRunners`.
+    Each carries its live sessions alone (`ended=false`); a runner's own `lastSeenAt`
+    still covers every session it has had. The picked runner's past comes from
+    `getRunnerByName`. */
+export const getAllRunners = () => fetchJson<Runner[]>('/api/runners?ended=false');
+/** One runner, whole: every session it has had, ended ones included. */
+export const getRunnerByName = (name: string) => fetchJson<Runner>(`/api/runners/${seg(name)}`);
 /** A name nobody has taken, answered as a bare string. */
 export const suggestRunnerName = () => fetchJson<string>('/api/runners/suggest-name');
 /** The response carries the secret, once. */
