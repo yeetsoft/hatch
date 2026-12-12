@@ -218,6 +218,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__PreviousSecretKey` | empty | **A secret.** The key before the current one, kept while a change of key is under way. It opens what it sealed and seals nothing. Same form as `Hatch__SecretKey`. See [changing the key](the-secret-key#changing-the-key). |
 | `Hatch__ClaimTtlSeconds` | `300` | How long a claim survives without a heartbeat. |
 | `Hatch__RunnerGoneAfterSeconds` | `90` | How long a runner may go without a heartbeat before its row reads *gone*. |
+| `Hatch__ReviewShareSeconds` | `5` | How long callers with the same scope and checkouts may share one answer to `GET /work/review`, the merge train's read, while nothing it reads has been written. `0` turns sharing off. |
 | `Hatch__StallLapseMinutes` | `5` | How long a claim may go untouched before it is considered quiet. |
 | `Hatch__StallResumeMinutes` | `15` | How long a marked issue is folded before the loop picks it back up on its own. |
 | `Hatch__StallResumeLimit` | `3` | How many consecutive stalls an issue may resume through before it holds for a person instead. |

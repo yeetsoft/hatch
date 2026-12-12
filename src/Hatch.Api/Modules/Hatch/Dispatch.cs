@@ -4534,6 +4534,15 @@ public sealed record RepositoryDeclaration(IReadOnlyDictionary<string, string>? 
 
     public bool IsDeclared => ByCanonical is not null;
 
+    /// <summary>
+    /// What this declaration says, as one string, so two callers that declare
+    /// the same checkouts in a different order have the same one. What
+    /// <see cref="ReviewShare"/> keys an answer on, beside the caller's scope.
+    /// </summary>
+    public string Key => ByCanonical is null
+        ? "undeclared"
+        : $"standing={Standing};clones={Clones};" + string.Join(";", ByCanonical.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"));
+
     public static RepositoryDeclaration From(IReadOnlyList<string>? remotes, bool? standing, bool? clones)
     {
         if ((remotes is null || remotes.Count == 0) && standing is null && clones is null)

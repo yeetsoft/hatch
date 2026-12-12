@@ -68,6 +68,16 @@ public static class LandingWork
         return Pending($"no checks have run on {where} yet");
     }
 
+    /// <summary>
+    /// The earliest instant after <paramref name="now"/> at which
+    /// <see cref="Judge"/> could answer differently with nothing written,
+    /// because a trunk build's <see cref="MergeWork.SettleWindow"/> runs out.
+    /// Taken over every build given, so it can be early and never late. Null
+    /// when none is still inside its window.
+    /// </summary>
+    public static DateTimeOffset? NextFlip(IEnumerable<EfHatchTrunkBuild> trunkBuilds, DateTimeOffset now) =>
+        trunkBuilds.Select(b => b.ShaSince + MergeWork.SettleWindow).Where(at => at > now).Select(at => (DateTimeOffset?)at).Min();
+
     /// <summary>The sentence a route puts on the ticket when the board lands it, naming the first counted landing.</summary>
     public static string Comment(
         IReadOnlyList<EfHatchProjectRepository> bound,

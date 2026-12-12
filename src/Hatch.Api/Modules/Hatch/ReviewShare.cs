@@ -1,0 +1,146 @@
+using Microsoft.Extensions.Options;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// What <c>GET /api/work/review</c> built for one caller, handed to the next
+/// caller who would have built the same thing (HA-3229).
+/// </summary>
+/// <remarks>
+/// <para>A running loop asks every five seconds, so several loops ask the same
+/// question many times a minute and almost always get the same answer. An
+/// answer is kept for callers with the same <em>key</em> - the scope that
+/// decides which boards they may see, and the checkouts they declared -
+/// and it is used only while all of these hold:</para>
+///
+/// <list type="number">
+/// <item><see cref="BoardVersion"/> is where it stood <em>before</em> the answer
+/// was built. A write to anything the answer reads moves it, so the next
+/// caller builds afresh: a row moved into the merges column, or a build that
+/// passes, is seen at the next tick.</item>
+/// <item>The clock has not reached the earliest moment a judgement in the answer
+/// changes with time on its own (<see cref="Built.FlipAt"/>), and not
+/// <see cref="Life"/> after the build began.</item>
+/// <item>The answer is not one that failed. A caller that waited on a build that
+/// was cancelled or failed builds its own.</item>
+/// </list>
+///
+/// <para>A caller that asks while an answer is being built waits for that
+/// build rather than starting another. The first caller's cancellation never
+/// cancels anybody else's.</para>
+///
+/// <para>The share lives in this process, as does the version. With one
+/// replica (the supported install) that is the whole board. With several, a
+/// write through another replica is seen when <see cref="Life"/> ends.</para>
+/// </remarks>
+public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOptions<HatchOptions> options)
+{
+    /// <summary>An answer, and the earliest instant it changes with nothing written.</summary>
+    public sealed record Built(IReadOnlyList<ReviewCheckDto> Rows, DateTimeOffset? FlipAt);
+
+    private sealed class Entry(long version, DateTimeOffset startedAt, Task<Built> task)
+    {
+        public long Version { get; } = version;
+        public DateTimeOffset StartedAt { get; } = startedAt;
+        public Task<Built> Task { get; } = task;
+
+        /// <summary>Set when the build finishes: the instant the answer stops being handed out.</summary>
+        public DateTimeOffset? EndsAt { get; set; }
+    }
+
+    private const int SweepAbove = 64;
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, Entry> _entries = [];
+
+    /// <summary>How long an answer may be shared. Zero is not at all; a negative setting reads as zero.</summary>
+    public TimeSpan Life => TimeSpan.FromSeconds(Math.Max(0, options.Value.ReviewShareSeconds));
+
+    /// <summary>
+    /// The answer for <paramref name="key"/>: the one in hand if it is still
+    /// good, else the one being built, else a new one built by
+    /// <paramref name="build"/> with the caller's own cancellation.
+    /// </summary>
+    public async Task<IReadOnlyList<ReviewCheckDto>> GetAsync(
+        string key, Func<CancellationToken, Task<Built>> build, CancellationToken ct)
+    {
+        var life = Life;
+        if (life <= TimeSpan.Zero) return (await build(ct)).Rows;
+
+        // The version first, so that a write that lands while the answer is
+        // being built leaves the answer under a number that is already behind.
+        var seen = version.Current;
+        var now = time.GetUtcNow();
+
+        Entry? wait = null;
+        Entry? mine = null;
+        TaskCompletionSource<Built>? source = null;
+
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(key, out var held) && held.Version == seen && !Ended(held, now))
+            {
+                wait = held;
+            }
+            else
+            {
+                source = new TaskCompletionSource<Built>(TaskCreationOptions.RunContinuationsAsynchronously);
+                mine = new Entry(seen, now, source.Task);
+                _entries[key] = mine;
+                if (_entries.Count > SweepAbove) Sweep(seen, now);
+            }
+        }
+
+        if (wait is not null)
+        {
+            try
+            {
+                return (await wait.Task.WaitAsync(ct)).Rows;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // The caller that was building went away or failed. That is
+                // theirs and not this caller's: build one's own.
+                Forget(key, wait);
+                return (await build(ct)).Rows;
+            }
+        }
+
+        try
+        {
+            var built = await build(ct);
+            var ends = mine!.StartedAt + life;
+            if (built.FlipAt is { } flip && flip < ends) ends = flip;
+            lock (_gate) mine.EndsAt = ends;
+            source!.SetResult(built);
+            return built.Rows;
+        }
+        catch (Exception e)
+        {
+            Forget(key, mine!);
+            source!.SetException(e);
+            // Nobody may be waiting on it; observed here so that is not an unobserved fault.
+            _ = source.Task.Exception;
+            throw;
+        }
+    }
+
+    /// <summary>Still being built is not ended - a caller joins it. Built, it is good until its end. Called under the lock.</summary>
+    private static bool Ended(Entry entry, DateTimeOffset now) => entry.EndsAt is { } ends && now >= ends;
+
+    private void Forget(string key, Entry entry)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(key, out var held) && ReferenceEquals(held, entry)) _entries.Remove(key);
+        }
+    }
+
+    /// <summary>Drops what can no longer be handed out. Called under the lock.</summary>
+    private void Sweep(long seen, DateTimeOffset now)
+    {
+        foreach (var (k, e) in _entries.ToList())
+            if (e.Version != seen || (e.EndsAt is { } ends && now >= ends) || e.Task.IsFaulted || e.Task.IsCanceled)
+                _entries.Remove(k);
+    }
+}

@@ -30,7 +30,7 @@ public class WorkController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
     IOptions<HatchOptions> hatchOptions, RankService ranks, ICallerIdentity caller, Runners runners,
     IAuthService? keys = null, RunnerSessions? sessions = null, ChangelogMessages? chat = null,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null) : ControllerBase
 {
     private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners);
 
@@ -561,8 +561,25 @@ public class WorkController(
         var repos = RepositoryDeclaration.From(remote, standing, null);
         if (!repos.IsDeclared) return new List<ReviewCheckDto>();
 
+        // Callers with the same scope and the same checkouts share one answer
+        // for a few seconds, while nothing it reads has been written (HA-3229).
+        if (reviewShare is null) return new ActionResult<IReadOnlyList<ReviewCheckDto>>((await BuildReviewAsync(repos, ct)).Rows);
+
+        return new ActionResult<IReadOnlyList<ReviewCheckDto>>(
+            await reviewShare.GetAsync($"{db.ScopeKey}|{repos.Key}", token => BuildReviewAsync(repos, token), ct));
+    }
+
+    /// <summary>
+    /// The answer to <see cref="GetReview"/>, built from the database, and the
+    /// earliest instant a judgement in it would change with nothing written -
+    /// see <see cref="MergeWork.NextFlip"/> - which is how long
+    /// <see cref="ReviewShare"/> may keep it.
+    /// </summary>
+    private async Task<ReviewShare.Built> BuildReviewAsync(RepositoryDeclaration repos, CancellationToken ct)
+    {
+        var builtAt = time.GetUtcNow();
         var statuses = await _dispatch.OrderedStatusesAsync(ct);
-        if (Columns.AwaitingReview(statuses) is not { } review) return new List<ReviewCheckDto>();
+        if (Columns.AwaitingReview(statuses) is not { } review) return new ReviewShare.Built([], null);
         var merges = Columns.Merges(statuses);
         var ids = merges is null ? new List<long> { review.Id } : new List<long> { review.Id, merges.Id };
 
@@ -575,7 +592,7 @@ public class WorkController(
                 .ToListAsync(ct))
             .Where(p => Dispatch.HoldsCheckout(p.Repositories, repos))
             .ToDictionary(p => p.Id);
-        if (projects.Count == 0) return new List<ReviewCheckDto>();
+        if (projects.Count == 0) return new ReviewShare.Built([], null);
 
         var flaggedCanonicals = (await db.Projects.AsNoTracking()
                 .Where(p => p.RepoSourced).Include(p => p.Repositories).ToListAsync(ct))
@@ -681,7 +698,16 @@ public class WorkController(
             trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges);
         }
 
-        return held.Select(i =>
+        // The windows in the two judges that run out on their own, taken over
+        // every row judged above.
+        var flips = held.UnionBy(merging, i => i.Id)
+            .Where(i => merges is not null && i.StatusId == merges.Id)
+            .Select(i => MergeWork.NextFlip(builds.GetValueOrDefault(i.Id, []), i.PullRequestHeadSince, i.PullRequestHeadSha, builtAt))
+            .Append(landing.Count > 0 ? LandingWork.NextFlip(trunkBuilds, builtAt) : null)
+            .Where(f => f is not null)
+            .ToList();
+
+        var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
             var built = builds.TryGetValue(i.Id, out var bv) ? bv : [];
@@ -722,6 +748,8 @@ public class WorkController(
                 recordedBranches.GetValueOrDefault(i.Id),
                 WaitingPullRequest.ToDto(i));
         }).ToList();
+
+        return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);
     }
 
     /// <summary>

@@ -30,12 +30,12 @@ namespace Hatch.Api.Tests.Hatch;
 [Collection(HatchDatabaseCollection.Name)]
 public class ReviewPollCostTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
 
-    private const string Remote = "git@forge.test:acme/widget.git";
+    internal const string Remote = "git@forge.test:acme/widget.git";
     private const string TrunkSha = "1111111111111111111111111111111111111111";
 
-    private static readonly Guid LivePerson = new("00000000-0000-0000-0000-0000000000a1");
+    internal static readonly Guid LivePerson = new("00000000-0000-0000-0000-0000000000a1");
     private static readonly Guid GonePerson = new("00000000-0000-0000-0000-0000000000a2");
 
     private const string GoldenFolder = "src/Hatch.Api.Tests/Hatch/ReviewPollGolden";
@@ -124,10 +124,33 @@ public class ReviewPollCostTests
     {
         Skip.IfNot(HatchDatabase.Available, SkipReason);
 
-        var measured = await MeasureAsync(50, shape);
+        await AssertGoldenAsync(shape, name, null);
+    }
+
+    /// <summary>
+    /// The first read through the share is a build, and the answer it hands
+    /// back is the golden one, with sharing on and with it off (HA-3229).
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(Shape.Train, "train", 5)]
+    [InlineData(Shape.Marked, "marked", 5)]
+    [InlineData(Shape.Across, "across", 5)]
+    [InlineData(Shape.Train, "train", 0)]
+    [InlineData(Shape.Marked, "marked", 0)]
+    [InlineData(Shape.Across, "across", 0)]
+    public async Task TheAnswer_IsTheSameGolden_ThroughTheShare(Shape shape, string name, int shareSeconds)
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+
+        await AssertGoldenAsync(shape, name, shareSeconds);
+    }
+
+    private static async Task AssertGoldenAsync(Shape shape, string name, int? shareSeconds)
+    {
+        var measured = await MeasureAsync(50, shape, shareSeconds);
         var path = Path.Combine(MinimalDatabases.RepositoryRoot(), GoldenFolder.Replace('/', Path.DirectorySeparatorChar), $"{name}.json");
 
-        if (Environment.GetEnvironmentVariable("HATCH_WRITE_GOLDEN") == "1")
+        if (shareSeconds is null && Environment.GetEnvironmentVariable("HATCH_WRITE_GOLDEN") == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, measured.Json);
@@ -146,7 +169,7 @@ public class ReviewPollCostTests
     /// Seeds a board of <paramref name="size"/> issues in the shape, then calls
     /// the route once on a fresh context and counts what it sent.
     /// </summary>
-    private static async Task<Measurement> MeasureAsync(int size, Shape shape)
+    private static async Task<Measurement> MeasureAsync(int size, Shape shape, int? shareSeconds = null)
     {
         var connectionString = await SeedAsync(size, shape);
 
@@ -160,7 +183,7 @@ public class ReviewPollCostTests
         var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
         {
             using var scope = ScanTally.Begin("GET /api/work/review");
-            var work = NewController(db, actors);
+            var work = NewController(db, actors, shareSeconds);
 
             var result = await work.GetReview([Remote], true, default);
             var rows = result.Value ?? throw new InvalidOperationException($"the route refused: {result.Result}");
@@ -173,9 +196,12 @@ public class ReviewPollCostTests
         return new Measurement(answer, json, treeBuilds, measured.Statements);
     }
 
-    private static WorkController NewController(HatchContext db, StubActorDirectory actors)
+    private static WorkController NewController(HatchContext db, StubActorDirectory actors, int? shareSeconds = null)
     {
         var time = new FakeTimeProvider(Now);
+        var share = shareSeconds is { } seconds
+            ? new ReviewShare(new BoardVersion(), time, Options.Create(new HatchOptions { ReviewShareSeconds = seconds }))
+            : null;
         var auth = new AuthOptions();
         var authOptions = Options.Create(auth);
         var runners = new Runners(Options.Create(new HatchOptions()), authOptions, new StubHatchRevision());
@@ -187,7 +213,7 @@ public class ReviewPollCostTests
 
         return new WorkController(
             db, actors, TestClaims.With(), time, Options.Create(new HatchOptions()),
-            new RankService(db), new StubCallerIdentity(), runners, keys, new RunnerSessions(runners));
+            new RankService(db), new StubCallerIdentity(), runners, keys, new RunnerSessions(runners), reviewShare: share);
     }
 
     // ---- What the SQL may say ----
@@ -218,7 +244,7 @@ public class ReviewPollCostTests
 
     // ---- The board ----
 
-    private static async Task<string> SeedAsync(int size, Shape shape)
+    internal static async Task<string> SeedAsync(int size, Shape shape)
     {
         var connectionString = await HatchDatabase.PrepareAsync();
 
