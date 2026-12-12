@@ -90,7 +90,7 @@ public static class QuestionChatContent
             if (picked < 0)
             {
                 var typed = answer.Length > MaxAnswerLength ? answer[..MaxAnswerLength].TrimEnd() + "…" : answer;
-                rich.Add([new ChatSpan($"Answered by {who}:", Italic: true), new ChatSpan($" \"{typed}\""), .. change]);
+                rich.Add([new ChatSpan($"{Capitalized(who)} said:", Italic: true), new ChatSpan($" \"{typed}\""), .. change]);
             }
         }
 

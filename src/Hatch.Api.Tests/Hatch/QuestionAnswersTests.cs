@@ -89,7 +89,7 @@ public class QuestionAnswersTests
         await h.Answers.WriteAsync(h.Issue.Id, question.Id, "go ahead", new AnsweringActor("runner-1", ActorKind.Key), null, default);
 
         var content = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
-        Assert.Contains("_Answered by a program:_ \"go ahead\"", SlackChatProvider.Format(content));
+        Assert.Contains("_A program said:_ \"go ahead\"", SlackChatProvider.Format(content));
         Assert.DoesNotContain("runner-1", SlackChatProvider.Format(content));
     }
 
@@ -103,7 +103,7 @@ public class QuestionAnswersTests
         await h.Answers.WriteAsync(h.Issue.Id, question.Id, "no, hold", new AnsweringActor("Ada", ActorKind.Person), null, default);
 
         var content = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
-        Assert.Contains("_Answered by Ada:_ \"no, hold\"", SlackChatProvider.Format(content));
+        Assert.Contains("_Ada said:_ \"no, hold\"", SlackChatProvider.Format(content));
     }
 
     [Fact]

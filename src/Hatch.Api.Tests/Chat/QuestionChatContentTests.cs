@@ -87,7 +87,7 @@ public class QuestionChatContentTests
 
         Assert.Equal(
             "*❓ HA-1 Q*\nwhich?\n1. Five words (recommended)\n2. One sentence\n"
-            + "_Answered by Nathan:_ \"neither, try three words\" [change in Hatch]",
+            + "_Nathan said:_ \"neither, try three words\" [change in Hatch]",
             Text(content));
     }
 
@@ -97,7 +97,7 @@ public class QuestionChatContentTests
         var content = QuestionChatContent.Build(
             On(), 7, "HA-1", "Q", "how?", null, QuestionLevels.HoldName, answeredBy: "ada", answerBody: "leaf-weighted");
 
-        Assert.EndsWith("\n_Answered by Ada:_ \"leaf-weighted\" [change in Hatch]", Text(content));
+        Assert.EndsWith("\n_Ada said:_ \"leaf-weighted\" [change in Hatch]", Text(content));
     }
 
     [Fact]

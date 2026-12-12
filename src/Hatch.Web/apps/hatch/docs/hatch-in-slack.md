@@ -237,7 +237,7 @@ them in quotes:
 ```
 1. Five words (recommended)
 2. One sentence
-Answered by Sam: "Three words, if we can." [change in Hatch]
+Sam said: "Three words, if we can." [change in Hatch]
 ```
 
 The name is shown with a capital first letter. If every answer so far came from

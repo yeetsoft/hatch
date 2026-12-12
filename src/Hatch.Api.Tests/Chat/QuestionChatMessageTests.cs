@@ -79,7 +79,7 @@ public class QuestionChatMessageTests
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.EndsWith($"_Answered by {Capitalized(h.Caller.Local!.Name)}:_ \"leaf-weighted\" [change in Hatch]", SlackChatProvider.Format(content));
+        Assert.EndsWith($"_{Capitalized(h.Caller.Local!.Name)} said:_ \"leaf-weighted\" [change in Hatch]", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class QuestionChatMessageTests
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.EndsWith($"_Answered by {Capitalized(h.Caller.Local!.Name)}:_ \"child-weighted\" [change in Hatch]", SlackChatProvider.Format(content));
+        Assert.EndsWith($"_{Capitalized(h.Caller.Local!.Name)} said:_ \"child-weighted\" [change in Hatch]", SlackChatProvider.Format(content));
     }
 
     [Fact]
