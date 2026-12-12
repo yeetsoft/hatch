@@ -252,6 +252,34 @@ public class ChatController(
         return NoContent();
     }
 
+    /// <summary>
+    /// Sets how the workspace's messages name an issue's type: an emoji name with <c>{type}</c> where the
+    /// type goes, such as <c>issue-{type}</c>. Empty clears it, and the standard emoji come back. Nothing
+    /// is asked of the chat service: an emoji the workspace lacks shows as its name in colons.
+    /// </summary>
+    [HttpPut("workspaces/{id:int}/type-emoji")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatWorkspaceDto>> PutTypeEmoji(int id, ChatTypeEmojiRequest request, CancellationToken ct)
+    {
+        var row = await db.ChatWorkspaces.FirstOrDefaultAsync(w => w.Id == id, ct);
+        if (row is null) return NotFound();
+
+        var (pattern, refusal) = ChatTypeEmoji.Normalize(request.Pattern);
+        if (refusal is not null) return BadRequest(refusal);
+
+        if (row.TypeEmoji != pattern)
+        {
+            row.TypeEmoji = pattern;
+            row.UpdatedAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+
+            logger.LogInformation("Chat workspace {WorkspaceId} ({Provider}) had its type emoji set to {Pattern} by {Actor}",
+                row.Id, row.Provider, pattern ?? "the standard emoji", await caller.ActorNameAsync(ct));
+        }
+
+        return Dto(row, await BoundProjectIdsAsync(row.Id, ct));
+    }
+
     /// <summary>Removes a workspace. Whatever hangs off it goes with it, in the database.</summary>
     [HttpDelete("workspaces/{id:int}")]
     [RequireAdmin]
@@ -602,7 +630,7 @@ public class ChatController(
         var unreadable = !protector.TryUnprotect(w.AppToken, SecretStores.ChatWorkspaceAppToken(w.Provider, w.ExternalId), out var secret);
         var hasAppToken = !unreadable && secret is not null;
 
-        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds);
+        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji);
     }
 
     private static ChatRoomDto Dto(EfHatchChatRoom r, IReadOnlyList<int> projectIds) =>

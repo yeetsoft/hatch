@@ -9990,7 +9990,8 @@ public class WorkControllerTests
         Assert.Equal(h.ProjectId, row.ProjectId);
         var content = ChatMessageContent.Read(row.Content)!;
         Assert.Equal($"{Key(closed)} {closed.Title}", content.Title);
-        Assert.Equal($"shipped {ChangelogMessages.TypeEmoji[closed.Type]}", content.TitlePrefix);
+        Assert.Equal("shipped", content.TitlePrefix);
+        Assert.Equal(closed.Type, content.TitleType);
         Assert.Equal(Key(closed), content.TitleLink!.Label);
         Assert.Equal(h.Done, (await h.Db.Issues.SingleAsync(i => i.Id == closed.Id)).StatusId);
     }

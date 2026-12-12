@@ -15,6 +15,7 @@ namespace Hatch.Api.Services.Chat;
 /// <param name="Rich">Lines after the body, each made of spans that may be bold, italic or a link. Null - the default - means none, so a message with none stores the JSON it always had.</param>
 /// <param name="InPlaceOfActions">Lines shown before <paramref name="Rich"/> only where the message goes without its buttons - a workspace with no app-level token - so what a button offered is still read. Null means none.</param>
 /// <param name="TitlePrefix">Plain text before the title, on its line but not in its weight - "shipped task:" before a bold "HA-12 Title". Null - the default - means none, so a message with none stores the JSON it always had.</param>
+/// <param name="TitleType">An issue type named after <paramref name="TitlePrefix"/> as an emoji, chosen when the message is sent by the workspace it goes to - see <see cref="ChatTypeEmoji"/>. Null means none.</param>
 /// <param name="Reaction">A reaction the app keeps on the message, or takes off it. Null leaves reactions alone.</param>
 /// <param name="TitleLink">A link inside the title: the first place its label appears in <paramref name="Title"/> is shown as the link. Null - the default - links nothing, so a message with none stores the JSON it always had. A title that does not hold the label shows as plain text.</param>
 public sealed record ChatMessageContent(
@@ -27,7 +28,8 @@ public sealed record ChatMessageContent(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ChatSpan>>? Rich = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ChatSpan>>? InPlaceOfActions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatReaction? Reaction = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitlePrefix = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitlePrefix = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitleType = null)
 {
     /// <summary>The JSON stored in <c>ChatMessages.Content</c>. The same content always gives the same text.</summary>
     public string Write() => JsonSerializer.Serialize(this, JsonSerializerOptions.Web);

@@ -60,7 +60,8 @@ public class ChangelogMessagesTests
 
         var content = Assert.Single(await h.ContentsAsync());
         Assert.Equal("AER-1 ships a thing", content.Title);
-        Assert.Equal("shipped 📘", content.TitlePrefix);
+        Assert.Equal("shipped", content.TitlePrefix);
+        Assert.Equal("story", content.TitleType);
         Assert.Null(content.Body);
         Assert.Empty(content.Lines);
         Assert.Empty(content.Links);
@@ -78,14 +79,14 @@ public class ChangelogMessagesTests
     [InlineData("reflection", "💭")]
     public void EachType_OpensWithItsOwnEmoji(string type, string emoji)
     {
-        Assert.Equal(emoji, ChangelogMessages.TypeEmoji[type]);
+        Assert.Equal(emoji, ChatTypeEmoji.Standard[type]);
     }
 
     [Fact]
     public void EveryIssueType_HasAnEmoji_AndNoneIsOneAQuestionUses()
     {
-        Assert.Equal(EfHatchIssue.BoardTypes.Order(), ChangelogMessages.TypeEmoji.Keys.Order());
-        Assert.DoesNotContain(ChangelogMessages.TypeEmoji.Values, e => e is "❓" or "✅" or "🚀");
+        Assert.Equal(EfHatchIssue.BoardTypes.Order(), ChatTypeEmoji.Standard.Keys.Order());
+        Assert.DoesNotContain(ChatTypeEmoji.Standard.Values, e => e is "❓" or "✅" or "🚀");
     }
 
     [Fact]

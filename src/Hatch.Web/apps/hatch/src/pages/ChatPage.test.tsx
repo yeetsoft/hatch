@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, RemoveDialog, ReplaceTokenForm, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -39,6 +39,7 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onReplace={async () => {}}
       onSetAppToken={async () => {}}
       onRemoveAppToken={noop}
+      onSetTypeEmoji={async () => {}}
       onRemove={noop}
     />,
   );
@@ -46,6 +47,34 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
 const withAppToken = (over: Partial<ChatWorkspace>): ChatWorkspace => ({ ...workspace(1, 'Fellowship'), ...over });
 const cell = (w: ChatWorkspace, busy = false) =>
   renderToStaticMarkup(<AppTokenCell workspace={w} busy={busy} onSet={async () => {}} onRemove={noop} />);
+
+const typeEmoji = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<TypeEmojiCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the type emoji cell', () => {
+  it('says the standard emoji and the type are used where no pattern is set, with an issue-{type} hint', () => {
+    const html = typeEmoji(FELLOWSHIP);
+    expect(html).toContain('Standard emoji, with the type');
+    expect(html).toContain('placeholder="issue-{type}"');
+    expect(html).toContain('aria-label="Type emoji for Fellowship"');
+  });
+
+  it('shows the saved pattern, and how a task reads with it', () => {
+    const html = typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' });
+    expect(html).toContain('value="issue-{type}"');
+    expect(html).toContain('Posts read shipped :issue-task:');
+  });
+
+  it('keeps Save off until the box differs from what is saved', () => {
+    expect(typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
+  });
+
+  it('is a column of the workspace table', () => {
+    const html = table([FELLOWSHIP]);
+    expect(html).toContain('<th>Type emoji</th>');
+    expect(html).toContain('Standard emoji, with the type');
+  });
+});
 
 describe('the workspace table', () => {
   it('shows each workspace by name, with the word Token set and when it was connected', () => {
@@ -95,7 +124,7 @@ describe('the app token cell', () => {
     const html = table([SET]);
     expect(html).toContain('<th>App token</th>');
     expect(html).toContain('class="hatch-chat-apptoken-cell"');
-    expect(html.match(/<td[ >]/g)).toHaveLength(7);
+    expect(html.match(/<td[ >]/g)).toHaveLength(8);
   });
 
   it('says App token set where one is held', () => {
@@ -264,7 +293,7 @@ describe('whether Hatch is listening', () => {
     const cellHtml = html.slice(html.indexOf('hatch-chat-apptoken-cell'), html.indexOf('hatch-chat-projects-cell'));
     expect(cellHtml).toContain('hatch-chat-listen');
     expect(cellHtml).toContain('opened 3 minutes ago');
-    expect(html.match(/<td[ >]/g)).toHaveLength(7);
+    expect(html.match(/<td[ >]/g)).toHaveLength(8);
   });
 });
 

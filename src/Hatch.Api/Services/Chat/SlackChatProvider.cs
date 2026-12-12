@@ -922,6 +922,8 @@ public class SlackChatProvider(
     /// </summary>
     internal static string Format(ChatMessageContent content, int max = MaxTextLength)
     {
+        // The send job names the type by its workspace's pattern; anything else gets the standard emoji.
+        content = ChatTypeEmoji.Apply(content, null);
         var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
         // A prefix goes before the bold, in the plain weight, and is never cut: it is a few words.
         if (!string.IsNullOrWhiteSpace(content.TitlePrefix)) title = Escape(OneLine(content.TitlePrefix)) + " " + title;

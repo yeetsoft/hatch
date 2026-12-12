@@ -168,21 +168,23 @@ line per thing.
 ### A changelog message
 
 When an issue with no parent closes, a room with **Changelog** on and the issue's
-project hears of it. At first it is one line: "shipped", an emoji for the
-type, then the key and the title in bold.
+project hears of it. At first it is one line: "shipped", the type, then the key
+and the title in bold.
 
 ```
-shipped 📘 DEMO-12 Tickets in a human voice
+shipped 📘 story DEMO-12 Tickets in a human voice
 ```
 
 Each type has its own emoji: 🎯 ambition, 🏛️ epic, 📘 story, 🔧 task, 🪲 bug
-and 💭 reflection.
+and 💭 reflection. A workspace with its own emoji for the types names the type
+with its emoji alone, since hovering one in Slack shows its name: see
+[Your own emoji for the types](#your-own-emoji-for-the-types).
 
 The key is a link to `https://hatch.<domain>/issues/DEMO-12` when links are
 on. When someone writes the release note, the same message is edited to carry it:
 
 ```
-shipped 📘 DEMO-12 Tickets in a human voice
+shipped 📘 story DEMO-12 Tickets in a human voice
 A ticket now opens with one sentence saying who gets what.
 ```
 
@@ -619,7 +621,7 @@ posted as a new failure the next time it is checked.
 
 A room with the **Changelog** switch on, and a project it carries, hears about
 each issue of that project as it ships. The message says the issue's type, key
-and title, for example **shipped 📘 DEMO-12 Tickets in a human voice**, with
+and title, for example **shipped 📘 story DEMO-12 Tickets in a human voice**, with
 the key a link when [links are on](#links-in-messages). It shows the release
 note under it when the issue has one.
 
@@ -646,6 +648,23 @@ message is queued in the same save as the close, and sent after, as
 A message names its ticket. It links to the ticket only when Hatch knows the
 address people open it at, which is `HATCH_PUBLIC_URL`. Without it, the Chat
 screen says messages name the ticket with no link, and [what to do](#links-are-missing) is above.
+
+## Your own emoji for the types
+
+A changelog message names the issue's type with a standard emoji and the word,
+`shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
+type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
+`:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
+on the workspace's row on the Chat screen, set **Type emoji** to the name with
+`{type}` where the type goes, here `issue-{type}`, and save. From then on its
+messages read `shipped :issue-task:`, with no word, since hovering the emoji in
+Slack shows its name.
+
+The name is lower-case letters, numbers, hyphens and underscores, and colons
+around it are taken off. Clear the box and save to go back to the standard emoji.
+A type with no emoji uploaded under the name shows as the name in colons, so
+upload one for every type. The setting is the workspace's: each workspace Hatch
+is connected to chooses its own.
 
 ## Questions in a room
 
