@@ -292,6 +292,72 @@ public class WorkControllerTests
         Assert.Equal(BlockedKinds.Person, folded.BlockedKind);
     }
 
+    private static IReadOnlyList<IdleQueueRowDto> Idle(ActionResult<IReadOnlyList<QueueEntryDto>> result)
+    {
+        Assert.Null(result.Value);
+        return Assert.IsAssignableFrom<IReadOnlyList<IdleQueueRowDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
+    }
+
+    [Fact]
+    public async Task Queue_IdleKeepsAClearRowWholeAndShrinksAFoldedOne()
+    {
+        var h = await NewAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        var clear = await h.FileAsync("story", "Nobody is on this", h.Todo, rank: 1024);
+        var hers = await h.FileAsync("story", "Ada is on this", h.Todo, rank: 2048);
+        await h.AssignAsync(hers, personId: ada.Id);
+
+        var full = Value(await h.Work.GetQueue(0, null, default, descriptions: false));
+        var idle = Idle(await h.Work.GetQueue(0, null, default, descriptions: false, idle: true));
+
+        Assert.Equal(full.Select(e => e.Issue.Key), idle.Select(r => r.Key));
+        Assert.Contains(full, e => e.Blocked is not null);
+        Assert.Contains(full, e => e.Blocked is null);
+        foreach (var (whole, row) in full.Zip(idle))
+        {
+            Assert.Equal(whole.Issue.Title, row.Title);
+            Assert.Equal(whole.Issue.Priority, row.Priority);
+            Assert.Equal(whole.ProjectPriority, row.ProjectPriority);
+            Assert.Equal(whole.Blocked, row.Blocked);
+            Assert.Equal(whole.BlockedKind, row.BlockedKind);
+            if (whole.Blocked is null)
+                Assert.Equal(JsonSerializer.Serialize(whole), JsonSerializer.Serialize(row.Entry));
+            else
+                Assert.Null(row.Entry);
+        }
+
+        Assert.Equal(Key(clear), idle.Single(r => r.Blocked is null).Key);
+        Assert.Equal(Key(hers), idle.Single(r => r.Blocked is not null).Key);
+    }
+
+    [Fact]
+    public async Task Queue_IdleLeavesABareReadAsItWas()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "Nobody is on this", h.Todo, rank: 1024);
+
+        var bare = await h.Work.GetQueue(0, null, default);
+        var named = await h.Work.GetQueue(0, null, default, idle: false);
+
+        Assert.NotNull(bare.Value);
+        Assert.Equal(JsonSerializer.Serialize(bare.Value), JsonSerializer.Serialize(named.Value));
+    }
+
+    [Fact]
+    public async Task Queue_IdleFoldedRowIsUnderAThirdOfTheSize()
+    {
+        var h = await NewAsync();
+        var ada = h.Actors.AddPerson("Ada");
+        var hers = await h.FileAsync("story", "Ada is on this", h.Todo, rank: 1024);
+        await h.AssignAsync(hers, personId: ada.Id);
+
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var full = JsonSerializer.Serialize(Only(await h.Work.GetQueue(0, null, default, descriptions: false)), web);
+        var small = JsonSerializer.Serialize(Assert.Single(Idle(await h.Work.GetQueue(0, null, default, descriptions: false, idle: true))), web);
+
+        Assert.True(small.Length * 3 < full.Length, $"{small.Length} bytes against {full.Length}");
+    }
+
     [Fact]
     public async Task Queue_RowCarriesThePlaybooksModel()
     {
