@@ -60,7 +60,7 @@ public class ChangelogMessagesTests
 
         var content = Assert.Single(await h.ContentsAsync());
         Assert.Equal("AER-1 ships a thing", content.Title);
-        Assert.Equal("📘 shipped story:", content.TitlePrefix);
+        Assert.Equal("shipped 📘", content.TitlePrefix);
         Assert.Null(content.Body);
         Assert.Empty(content.Lines);
         Assert.Empty(content.Links);
