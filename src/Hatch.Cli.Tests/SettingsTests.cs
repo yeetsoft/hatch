@@ -1150,6 +1150,86 @@ public sealed class SettingsTests : IDisposable
         Assert.Contains($"HATCH_KEY in {user} is ignored", settings.KeyNote);
     }
 
+    [Fact]
+    public void An_ignored_key_in_a_layer_naming_the_same_origin_says_nothing_and_the_winning_key_is_unchanged()
+    {
+        var checkout = Write("checkout.env", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_here");
+        var user = Write("user.config", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_mine");
+
+        Assert.True(Settings.TryLoad(checkout, Env(), out var settings, out _, user));
+
+        Assert.Equal("hatch_ak_here", settings.Key);
+        Assert.Equal(Settings.Layer.Checkout, settings.SourceOf("HATCH_KEY"));
+        Assert.Null(settings.KeyNote);
+    }
+
+    [Fact]
+    public void The_same_origin_is_found_past_a_trailing_slash_and_the_case_of_the_host()
+    {
+        var checkout = Write("checkout.env", "HATCH_BASE=https://This-Repository", "HATCH_KEY=hatch_ak_here");
+        var user = Write("user.config", "HATCH_BASE=https://this-repository/", "HATCH_KEY=hatch_ak_mine");
+
+        Assert.True(Settings.TryLoad(checkout, Env(), out var settings, out _, user));
+
+        Assert.Equal("hatch_ak_here", settings.Key);
+        Assert.Null(settings.KeyNote);
+    }
+
+    [Fact]
+    public void An_ignored_key_in_a_layer_naming_another_origin_still_warns_and_the_winning_key_is_unchanged()
+    {
+        var checkout = Write("checkout.env", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_here");
+        var user = Write("user.config", "HATCH_BASE=https://other", "HATCH_KEY=hatch_ak_mine");
+
+        Assert.True(Settings.TryLoad(checkout, Env(), out var settings, out _, user));
+
+        Assert.Equal("hatch_ak_here", settings.Key);
+        Assert.Equal(Settings.Layer.Checkout, settings.SourceOf("HATCH_KEY"));
+        Assert.NotNull(settings.KeyNote);
+        Assert.Contains($"HATCH_KEY in {user} is ignored", settings.KeyNote);
+        Assert.EndsWith($"Set both in {user}, or neither.", settings.KeyNote);
+    }
+
+    [Fact]
+    public void A_same_origin_layer_does_not_hide_a_later_layer_naming_another_origin()
+    {
+        var checkout = Write("checkout.env", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_here");
+        var profile = Write("profile.config", "HATCH_BASE=https://other", "HATCH_KEY=hatch_ak_profile");
+        var user = Write("user.config", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_mine");
+
+        Assert.True(Settings.TryLoad(checkout, Env(), out var settings, out _, user, profile));
+
+        Assert.Equal("hatch_ak_here", settings.Key);
+        Assert.NotNull(settings.KeyNote);
+        Assert.Contains($"HATCH_KEY in {profile} is ignored", settings.KeyNote);
+        Assert.DoesNotContain($"HATCH_KEY in {user}", settings.KeyNote);
+    }
+
+    [Fact]
+    public void An_ignored_key_in_a_layer_whose_origin_cannot_be_compared_still_warns()
+    {
+        var checkout = Write("checkout.env", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_here");
+        var user = Write("user.config", "HATCH_BASE=not a url", "HATCH_KEY=hatch_ak_mine");
+
+        Assert.True(Settings.TryLoad(checkout, Env(), out var settings, out _, user));
+
+        Assert.Equal("hatch_ak_here", settings.Key);
+        Assert.Contains($"HATCH_KEY in {user} is ignored", settings.KeyNote);
+    }
+
+    [Fact]
+    public void An_ignored_key_in_a_layer_with_no_origin_of_its_own_still_warns_even_when_the_origin_is_the_same()
+    {
+        var checkout = Write("checkout.env", "HATCH_BASE=https://this-repository", "HATCH_KEY=hatch_ak_here");
+        var user = Write("user.config", "HATCH_KEY=hatch_ak_mine");
+
+        Assert.True(Settings.TryLoad(checkout, Env(), out var settings, out _, user));
+
+        Assert.Equal("hatch_ak_here", settings.Key);
+        Assert.False(Settings.ReadFile(user).ContainsKey("HATCH_BASE"));
+        Assert.Contains($"HATCH_KEY in {user} is ignored", settings.KeyNote);
+    }
+
     /// <summary>
     /// Neither candidate has a file behind it on this machine, so the call
     /// refuses either way - what this proves is which name it tried, which is
