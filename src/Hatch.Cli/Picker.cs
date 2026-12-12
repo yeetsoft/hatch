@@ -155,7 +155,7 @@ public sealed class Picker(
         IReadOnlyList<QueueEntryDto> queue;
         try
         {
-            queue = await board.QueueAsync(checkouts, under, offsetMinutes, ct, _clones, mine, runner, descriptions: false);
+            queue = await board.QueueAsync(checkouts, under, offsetMinutes, ct, _clones, mine, runner, descriptions: false, idle: true);
         }
         catch (HatchException e) when (e.Status == HttpStatusCode.BadRequest)
         {

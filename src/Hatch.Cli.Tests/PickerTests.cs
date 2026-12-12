@@ -55,6 +55,17 @@ public sealed class PickerTests
     }
 
     [Fact]
+    public async Task The_queue_read_asks_for_the_idle_shape()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", Queue, Array.Empty<QueueEntryDto>());
+
+        await MakePicker(h).PickAsync(null, 0, default, Harness.Beat);
+
+        Assert.Contains("&idle=true", h.Wire.To("GET", Queue).Single().Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_claim_carries_the_sessions_where_not_the_runners_own_name()
     {
         using var h = new Harness();
