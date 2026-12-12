@@ -9095,6 +9095,26 @@ runner live: only its own beats do - see [Runners on the
 board](#runners-on-the-board) for what moves a runner's last-seen time and what
 does not.
 
+**What a tick reads, and who shares it.** A running loop's merge train reads
+`GET /api/work/review` on every tick (5 seconds by default) and its poll reads it
+once a minute, so an install with several loops asks the same question many times
+a minute. The route keeps one answer per caller scope and declared checkout set
+(`ReviewShare`) and hands it to the next caller who asks the same thing. An
+answer is used only while **all** of this holds: the *board version* is still
+the one read before the answer was built (a counter in the API process, moved
+after every commit that wrote a table the answer reads - `BoardVersion.Inputs`
+- and by nothing else, so a row moved into merges, or a build that passes, is
+seen at the next tick); the clock has not reached the earliest moment a
+judgement in the answer changes by itself (a build's `SettleWindow` or
+`ForgeCatchUpWindow` running out); and `Hatch:ReviewShareSeconds` (5 by default)
+have not passed since it was built. A caller that asks while the answer is being
+built waits for it, and a caller whose builder was cancelled builds its own.
+`Hatch:ReviewShareSeconds` at `0` turns sharing off and the route reads the
+database on every call. The counter and the share live in the process, so the
+install is one replica; with more, a write made through another replica is seen
+when the setting's seconds run out. A new table must be classified as an input
+or not in `BoardVersion`; a test fails until it is.
+
 **One train per project.** `Dispatch.Train` (`Dispatch.cs:370-396`) groups a
 project's merges-column rows by `ProjectId` (`.GroupBy(i => i.ProjectId)`,
 `:377`) and returns one `TrainSlot` (`Position`, `IsHead`, `HeadKey` — the

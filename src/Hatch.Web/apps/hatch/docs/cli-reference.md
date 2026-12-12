@@ -1590,7 +1590,10 @@ is simply never on the board this key reads.
   on a ticket in review, which happens during a session.
 - `--merge-interval <seconds>` is the merge train's own clock, separate from
   `--interval`: approved pull requests merge on it without waiting for an idle
-  pass. The default is 5.
+  pass. The default is 5. Its read of the review column is answered from one
+  shared answer where several loops ask the same thing within
+  `Hatch:ReviewShareSeconds` (5 by default) and nothing it reads has changed, so
+  the clock is the same and a move or a passing build is still seen at the next tick.
 - `--agent <id>` beats `HATCH_AGENT`. It is resolved once before the loop starts
   and carried the whole night, unlike `--model` and `--effort`, which `work`
   reads fresh each run.

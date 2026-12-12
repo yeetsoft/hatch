@@ -72,6 +72,11 @@ public static class HatchModule
         services.AddSingleton<RequestTable>();
         services.AddSingleton<ControlGroupReader>();
         services.AddSingleton<ProcessPressure>();
+
+        // The counter the contexts' interceptors move (see AddModuleContext and Program.cs, which hand them the same
+        // instance), and the one answer to the merge train's poll that callers with the same scope share (HA-3229).
+        services.AddSingleton(BoardVersion.Instance);
+        services.AddSingleton<ReviewShare>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it

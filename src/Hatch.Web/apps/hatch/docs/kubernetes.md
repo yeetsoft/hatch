@@ -66,7 +66,11 @@ API expects of a cluster, and what an operator writes.
 - **One replica.** Quartz's scheduler instance id is never configured, so
   every replica's check-in collapses onto one cluster row
   (`Jobs/SchedulerCheckout.cs:21-25`). The sign-in rate limiter is per
-  process (`Program.cs:284-288`). The database pool defaults are sized for
+  process (`Program.cs:284-288`). The board version that decides when
+  `GET /work/review` may share its answer is a counter in the process, so with
+  more than one replica a write made through another is seen only when
+  `Hatch__ReviewShareSeconds` runs out (5 seconds by default; `0` turns the
+  sharing off). The database pool defaults are sized for
   one replica too - more than one divides them: [Sizing
   Postgres](deployment-overview#sizing-postgres).
 - **The pod's CPU and memory limits.** The API reports whether it is held

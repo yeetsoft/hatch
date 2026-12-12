@@ -43,6 +43,14 @@ public class HatchContext : DbContext, IModuleContext
     private VisibleProjects Scope => request?.Effective() ?? VisibleProjects.Everything;
     private bool Unbounded => Scope.Unbounded;
     private int[] Visible => Scope.Ids;
+
+    /// <summary>
+    /// Whose rows this context reads, as a string: <c>*</c> for every board, or
+    /// the visible project ids, sorted. Two contexts with the same key have the
+    /// same query filters on boards, so an answer built through one is the
+    /// answer through the other (<see cref="ReviewShare"/>).
+    /// </summary>
+    public string ScopeKey => Unbounded ? "*" : string.Join(",", Visible.Order());
     private int[] Lists => request?.AllowedLists.ToArray() ?? [];
 
     // What a key holds, on a route that asked for it (TakesHeldTodos) and nowhere else. Arrays, as above, so EF parameterises them.
