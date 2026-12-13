@@ -15,9 +15,10 @@ internal sealed record HqlRead(IReadOnlyList<object>? Things, string? Refusal)
 }
 
 /// <summary>What reading a query's values may look at: the database as the reader sees it, and the board's columns once.</summary>
-internal sealed class HqlReading(HatchContext db, TimeProvider time, CancellationToken ct)
+internal sealed class HqlReading(HatchContext db, TimeProvider time, CancellationToken ct, Func<Task<PriorityTree>> priorities)
 {
     private List<EfHatchStatus>? _statuses;
+    private PriorityTree? _priorities;
 
     public HatchContext Db { get; } = db;
 
@@ -32,6 +33,9 @@ internal sealed class HqlReading(HatchContext db, TimeProvider time, Cancellatio
     /// <summary>The board's columns, left to right, read the first time they are asked for.</summary>
     public async Task<List<EfHatchStatus>> StatusesAsync() =>
         _statuses ??= await Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(Ct);
+
+    /// <summary>The tree the cards read their priority from, handed over by the route that draws them, and kept once it has answered.</summary>
+    public async Task<PriorityTree> PrioritiesAsync() => _priorities ??= await priorities();
 }
 
 /// <summary>
@@ -52,6 +56,13 @@ internal sealed class HqlField
 
     /// <summary>Reads one typed value into what it names, or refuses it.</summary>
     public required Func<HqlReading, HqlValue, Task<HqlRead>> Read { get; init; }
+
+    /// <summary>
+    /// Reads one value as the bound of <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> or
+    /// <c>&gt;=</c> and returns the things at or beyond it; null where the field
+    /// takes none of those four.
+    /// </summary>
+    public Func<HqlReading, HqlOp, HqlValue, Task<HqlRead>>? Order { get; init; }
 
     /// <summary>True of an issue that is one of the things read.</summary>
     public required Func<HqlReading, IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>> InSet { get; init; }
@@ -94,6 +105,12 @@ internal static class HqlFields
 
     /// <summary>A day's first and last tick, or one instant held twice.</summary>
     private readonly record struct HqlDateBound(DateTimeOffset Start, DateTimeOffset End);
+
+    private static readonly HqlOp[] SetsAndOrder =
+        [HqlOp.Eq, HqlOp.Ne, HqlOp.Lt, HqlOp.Le, HqlOp.Gt, HqlOp.Ge, HqlOp.In, HqlOp.NotIn];
+
+    /// <summary>The six levels an issue runs at, lowest to highest - they follow the constants.</summary>
+    private static readonly int[] Levels = [.. Enumerable.Range(PriorityLevels.Paused, 6)];
 
     public static readonly IReadOnlyList<HqlField> All =
     [
@@ -309,6 +326,24 @@ internal static class HqlFields
                 return i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, ts));
             },
         },
+        new()
+        {
+            Names = ["priority"],
+            Operators = SetsAndOrder,
+            Read = (r, value) => PriorityAsync(r, value, level => [level]),
+            Order = (r, op, value) => PriorityAsync(r, value, level => Levels.Where(l => op switch
+            {
+                HqlOp.Lt => l < level,
+                HqlOp.Le => l <= level,
+                HqlOp.Gt => l > level,
+                _ => l >= level,
+            })),
+            InSet = (_, things) =>
+            {
+                var ids = Ids(things);
+                return i => ids.Contains(i.Id);
+            },
+        },
     ];
 
     /// <summary>The field called this, in any case, or null.</summary>
@@ -427,6 +462,27 @@ internal static class HqlFields
     private static object Day(DateTimeOffset midnight) => new HqlDateBound(midnight, midnight.AddDays(1).AddTicks(-1));
 
     private static object Instant(DateTimeOffset at) => new HqlDateBound(at, at);
+
+    /// <summary>
+    /// The issues running at the levels <paramref name="levels"/> makes of the
+    /// value, by <see cref="PriorityTree.Effective"/> - the level a card shows.
+    /// A bound with no levels beyond it reads as no issues, not a refusal.
+    /// </summary>
+    private static async Task<HqlRead> PriorityAsync(HqlReading r, HqlValue value, Func<int, IEnumerable<int>> levels)
+    {
+        var names = string.Join(", ", Levels.Select(PriorityLevels.Name));
+
+        if (value.Text.Equals(PriorityLevels.InheritName, StringComparison.OrdinalIgnoreCase))
+            return HqlRead.No($"inherit is a setting, not a level - an issue runs at one of {names}");
+
+        if (!PriorityLevels.TryParse(value.Text.ToLowerInvariant(), out var level))
+            return HqlRead.No($"a priority is one of {names} - not \"{value.Text}\"");
+
+        var asked = levels(level).ToHashSet();
+        var tree = await r.PrioritiesAsync();
+
+        return HqlRead.Of(tree.OrderedIds.Where(id => asked.Contains(tree.Effective(id).Level)).Select(id => (object)id));
+    }
 
     /// <summary>A column's name by its letters and digits alone, lowercased - what <c>hatch move</c> matches on.</summary>
     private static string Squash(string name) =>

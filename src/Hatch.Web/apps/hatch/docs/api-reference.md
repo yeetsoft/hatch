@@ -1658,7 +1658,8 @@ board has run.
 **Refusals.** `/search` 400s an invalid `type`, a `limit` outside 1-200, a
 negative `offset`, an unparseable date bound, or a `mode` that is neither `text`
 nor `hql`; with `mode=hql`, a `q` that cannot be read, in one sentence that opens
-with the column in `q` it is about (see [what HQL refuses](hql#what-is-refused)). `/plan/{key}` 404s an
+with the column in `q` it is about (see [what HQL refuses](hql#what-is-refused)). An HQL query can
+narrow by `priority` - one of `paused`, `economy`, `low`, `normal`, `expedited` or `emergency`, lowest to highest - which is the level the hit's card shows (see [HQL](hql#how-urgent-it-is)). `/plan/{key}` 404s an
 unknown key; `/plan` with a `projectId` naming no project answers an empty
 plan rather than a 404, since an empty or just-deleted project is a legal
 thing to look at - true of each id when several are given. `/ambitions`

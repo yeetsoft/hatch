@@ -24,9 +24,10 @@ internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Conditio
 internal static class HqlCheck
 {
     /// <summary>The condition for <paramref name="tree"/>, or the first refusal reading it left to right.</summary>
-    public static async Task<HqlChecked> RunAsync(HatchContext db, TimeProvider time, HqlNode tree, CancellationToken ct)
+    public static async Task<HqlChecked> RunAsync(
+        HatchContext db, TimeProvider time, HqlNode tree, Func<Task<PriorityTree>> priorities, CancellationToken ct)
     {
-        var reading = new HqlReading(db, time, ct);
+        var reading = new HqlReading(db, time, ct, priorities);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
         var (body, refusal) = await WalkAsync(reading, issue, tree, underNot: false);
@@ -92,17 +93,22 @@ internal static class HqlCheck
         }
         else
         {
+            var ordering = clause.Op is HqlOp.Lt or HqlOp.Le or HqlOp.Gt or HqlOp.Ge;
             var things = new List<object>();
             foreach (var value in clause.Values)
             {
-                var read = await field.Read(reading, value);
+                // A field that reads a bound for an ordering operator has an Order
+                // reader; one that compares the value itself, a date, has Compare.
+                var read = ordering && field.Order is { } order
+                    ? await order(reading, clause.Op, value)
+                    : await field.Read(reading, value);
                 if (read.Refusal is not null) return (null, HqlRefusal.At(value.Column, read.Refusal));
 
                 things.AddRange(read.Things!);
             }
 
-            inSet = clause.Op is HqlOp.Lt or HqlOp.Le or HqlOp.Gt or HqlOp.Ge
-                ? field.Compare!(clause.Op, things)
+            inSet = ordering && field.Compare is { } compare
+                ? compare(clause.Op, things)
                 : field.InSet(reading, things);
 
             // Only a "~" that nothing negates asks for a match, so only it ranks:
