@@ -1553,7 +1553,11 @@ read words although `q` opens like a query, the sentence `mode=hql` would
 refuse it with, otherwise null. A query is listed best match first where it holds
 a `~` clause that is not under a `not` (`!~` counts as under one), the rank
 being the issue's own against the words of every such clause, and newest first
-otherwise; see [the order of hits](hql#the-order-of-hits). Five date fields -
+otherwise, unless the query ends in its own `order by` - up to three fields
+(`key`, `created`, `updated`, `closed`, `ready`, `due`, `status` or `column`),
+each `asc` or `desc`, an empty date sorting last either way - which then
+orders the hits itself, in place of both; see
+[ordering hits](hql#ordering-hits). Five date fields -
 `created`, `updated`, `closed`, `ready` and `due` - take `=`, `!=`, `<`, `<=`,
 `>`, `>=`, `is empty` and `is not empty`, against one of four kinds of value: a
 date (`2026-12-01`, the whole day in UTC), an instant (`2026-12-01T17:00:00Z`),

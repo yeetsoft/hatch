@@ -163,6 +163,17 @@ public class SearchHqlWordsDatabaseTests
     }
 
     [SkippableFact]
+    public async Task AnOrderBy_ListsByItsOwnFieldNotByRank_WithMatchedUnchanged()
+    {
+        var h = await NewAsync();
+
+        var found = await h.SearchAsync("title ~ drill order by created asc", "hql");
+
+        Assert.Equal(["AAA-1", "AAA-2", "AAA-9"], found.Hits.Select(x => x.Card.Key));
+        Assert.All(found.Hits, x => Assert.Equal(["title"], x.Matched));
+    }
+
+    [SkippableFact]
     public async Task ATildeUnderANot_DoesNotRank_AndTheOrderIsNewestFirst()
     {
         var h = await NewAsync();

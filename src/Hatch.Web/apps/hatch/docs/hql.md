@@ -39,7 +39,9 @@ means), `text` or `hql`. [How search decides](#how-search-decides) says what
 One search box takes both languages. With no `mode`, search reads `q` as a
 query when it parses as one and every field it names is a field. Otherwise it
 reads `q` as words, as search always has. The answer says which, in `readAs`
-(`hql` or `text`; null when `q` is blank, since nothing was read).
+(`hql` or `text`; null when `q` is blank, since nothing was read). A query may
+end in an [`order by`](#ordering-hits), or be one alone (`order by due`); under
+`auto` its fields must be ones that sort, and `order by colour` is words.
 
 Where `q` is read as words although it opens like a query, the answer also
 carries `hqlHint`: the sentence `mode=hql` would refuse the same `q` with. A
@@ -53,6 +55,9 @@ carries `hqlHint`: the sentence `mode=hql` would refuse the same `q` with. A
 | `AER-12` | `text` | null |
 | `what is the merge train` | `text` | null |
 | `type = epic` | `hql` | null |
+| `type = bug order by created asc` | `hql` | null |
+| `order by due` | `hql` | null |
+| `order by colour` | `text` | null |
 | `TYPE = Epic AND project = aer` | `hql` | null |
 | `type = epic and` | `text` | `column 16: a field is missing at the end of the query` |
 | `typ = epic` | `text` | `column 1: typ is not a field - the fields are ...` |
@@ -109,8 +114,8 @@ exactly the issues `=` leaves out, and `not in` exactly those `in` leaves out
 
 The route's other parameters still apply, by "and": `projectId`, `type`,
 `statusId`, the four date bounds, `limit` and `offset`. `total` counts every
-match. A blank `q` is the whole list. For the order of the hits, see
-[the order of hits](#the-order-of-hits).
+match. A blank `q` is the whole list. For the order of the hits, or to set it
+yourself, see [ordering hits](#ordering-hits).
 
 ## Operators
 
@@ -279,6 +284,33 @@ exactly the issues `priority = normal` leaves out.
 `inherit` is not a value: it is a setting an issue can hold, and every issue
 runs at one of the six. For the same reason `priority is empty` is refused.
 
+## Ordering hits
+
+`order by` comes last in a query, and may be the whole query: `order by due`
+lists every issue, soonest due first. It takes one to three fields, separated
+by commas, each followed by `asc` or `desc` - `asc` where neither is written:
+
+```
+type = bug order by created asc
+order by due
+order by status, created desc
+```
+
+Seven fields sort: `key` (the project's key, then the number), `created`,
+`updated`, `closed`, `ready`, `due` and `status` - `column` is `status` here
+too, as it is among the fields above. An issue with an empty date sorts last,
+whether the field reads ascending or descending. Ties break the same way every
+time - after the fields named, newest made first, then by id - so a page never
+repeats or skips a hit.
+
+`order by` is written as two words, with any whitespace between them, read in
+any case; `order` and `by` on their own are still ordinary words, so `title ~
+order` and `order = x` read as they did before.
+
+With `order by`, the best-match order below does not apply, even where the
+query also holds a `~` clause; without it, the order is exactly what it was
+before this.
+
 ## The order of hits
 
 A query with no `~` clause lists newest first, as a search with no words does:
@@ -291,7 +323,8 @@ newest closed, then newest made. `!~` counts as under a `not`, so a clause that
 only leaves issues out never ranks, and nor does one inside `not (...)`.
 
 Each hit's `matched` says where those same words were found, and is empty for a
-query with no such clause.
+query with no such clause. Neither of these apply where the query ends in an
+`order by`: see [ordering hits](#ordering-hits).
 
 ## What is refused
 
@@ -321,6 +354,11 @@ is allowed:
 | `creator is empty` | `column 9: creator does not take is empty - it takes =, !=, in, not in` |
 | `text = x` | `column 6: text does not take = - it takes ~, !~` |
 | `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
+| `order by` | `column 9: order by is missing a field` |
+| `order created` | `column 7: to sort, write order by` |
+| `order by created sideways` | `column 18: sideways is not a direction - write asc or desc` |
+| a fourth field | `column N: order by takes at most 3 fields` |
+| `order by colour` | `column 10: colour is not a field that sorts - the fields that sort are key, created, ...` |
 | `priority = urgent` | `column 12: a priority is one of paused, economy, low, normal, expedited, emergency - not "urgent"` |
 | `priority = inherit` | `column 12: inherit is a setting, not a level - an issue runs at one of paused, ...` |
 | `priority is empty` | `column 10: priority does not take is empty - it takes =, !=, <, <=, >, >=, in, not in` |
