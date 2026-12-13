@@ -63,6 +63,7 @@ public class RunnersUserCreateFlowTests(ITestOutputHelper output)
 
             await harness.ClickAsync(deadline, "button:text-is(\"Create\")");
             await harness.WaitForVisibleAsync(deadline, "text=Shown once. Copy it now");
+            await harness.WaitForVisibleAsync(deadline, "text=hatch_ak_");
             await harness.WaitForVisibleAsync(deadline, "text=hatch config --origin");
             await harness.WaitForVisibleAsync(deadline, "text=hatch config --key");
             await harness.ScreenshotAsync(deadline, "2-secret-panel");

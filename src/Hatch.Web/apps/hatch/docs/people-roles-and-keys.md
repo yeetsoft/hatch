@@ -246,7 +246,7 @@ name, that HA-1937 retires.
   for an admin, **Owner** (hint: "Whose tickets this key's --mine reaches. The key sees only
   the projects its owner sees; with nobody, it sees every project."), then
   **Create**. A user's dialog has no Owner: it says the runner will be theirs, and the
-  runner is. The secret is shown once, on the page, beside the two `hatch config`
+  runner is. The secret is shown once, on the page, directly, as well as beside the two `hatch config`
   commands it needs next, and the response is sent `no-store`, so it is never
   shown again. A name already held, by a key revoked or not, is refused. An
   admin can change the owner later, on the runner's Identity card, which
