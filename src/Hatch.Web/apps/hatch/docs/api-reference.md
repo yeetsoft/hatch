@@ -1542,8 +1542,14 @@ All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statu
 50), `offset` and `mode`; with `q`, best match first and closed-ahead-of-open among
 equals, without it newest first (closed, else created). `mode` is `text` (the
 default: `q` is words) or `hql`: `q` is then a query in [HQL](hql), such as
-`type = epic and project = AER`, ANDed with the other parameters and listed
-newest first, with `total` counting every match. Each hit's `matched`
+`type = epic and project = AER`, or `due < today and closed is empty` for the
+open issues that are overdue, ANDed with the other parameters and listed
+newest first, with `total` counting every match. Five date fields -
+`created`, `updated`, `closed`, `ready` and `due` - take `=`, `!=`, `<`, `<=`,
+`>`, `>=`, `is empty` and `is not empty`, against one of four kinds of value: a
+date (`2026-12-01`, the whole day in UTC), an instant (`2026-12-01T17:00:00Z`),
+`today`, or a time before now (`-12h`, `-7d`, `-2w`). `updated` moves on any
+write to the issue. Each hit's `matched`
 lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
 `work-log` found it, in that order; the hit also carries `previousTitles`,
 the issue's own previous titles newest first, whether or not

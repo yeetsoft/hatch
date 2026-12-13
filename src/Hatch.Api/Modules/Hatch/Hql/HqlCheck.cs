@@ -19,9 +19,9 @@ internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Conditio
 internal static class HqlCheck
 {
     /// <summary>The condition for <paramref name="tree"/>, or the first refusal reading it left to right.</summary>
-    public static async Task<HqlChecked> RunAsync(HatchContext db, HqlNode tree, CancellationToken ct)
+    public static async Task<HqlChecked> RunAsync(HatchContext db, TimeProvider time, HqlNode tree, CancellationToken ct)
     {
-        var reading = new HqlReading(db, ct);
+        var reading = new HqlReading(db, time, ct);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
         var (body, refusal) = await WalkAsync(reading, issue, tree);
@@ -96,7 +96,9 @@ internal static class HqlCheck
                 things.AddRange(read.Things!);
             }
 
-            inSet = field.InSet(things);
+            inSet = clause.Op is HqlOp.Lt or HqlOp.Le or HqlOp.Gt or HqlOp.Ge
+                ? field.Compare!(clause.Op, things)
+                : field.InSet(things);
         }
 
         var body = new Rebind(inSet.Parameters[0], issue).Visit(inSet.Body)!;
