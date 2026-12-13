@@ -40,7 +40,11 @@ public class SearchController(
     /// open ones among equals; without, newest first, where newest means closed,
     /// or created where still open. A <paramref name="q"/>
     /// that reduces to no terms is no <paramref name="q"/> at all, because an
-    /// empty search box means the whole list rather than none of it.
+    /// empty search box means the whole list rather than none of it. A query
+    /// (<c>hql</c>) is newest first too, unless it holds a <c>~</c> clause that
+    /// is not under a <c>not</c>: then the words of every such clause rank the
+    /// hits and mark where they were found, exactly as the same words in
+    /// <c>text</c> mode would.
     /// </remarks>
     /// <param name="q">
     /// Words to find; each is a prefix, and all must be present. With
@@ -118,8 +122,9 @@ public class SearchController(
         PriorityTree? priorityTree = null;
         async Task<PriorityTree> LoadPriorities() => priorityTree ??= await PriorityTree.ForReaderAsync(db, actors, ct);
 
-        // A query is not words: it is read into one condition, and no search
-        // vector is asked. A blank one is the whole list, as a blank box is.
+        // A query is read into one condition, and no search vector is asked unless
+        // it holds a "~" clause. A blank one is the whole list, as a blank box is.
+        string? queryWords = null;
         if (hql && !string.IsNullOrWhiteSpace(q))
         {
             var parsed = HqlSyntax.Parse(q);
@@ -129,28 +134,19 @@ public class SearchController(
             if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
 
             query = query.Where(read.Condition!);
+            queryWords = read.Words;
         }
 
-        // Null is "no words", which is the whole list - not "no results".
-        var tsquery = hql ? null : SearchQuery.ToTsQuery(q);
+        // Null is "no words", which is the whole list - not "no results". For a
+        // query it is the words of the "~" clauses that rank, and null where it has none.
+        var tsquery = hql ? queryWords : SearchQuery.ToTsQuery(q);
 
-        if (tsquery is not null)
+        // A query's "~" clause carries its own match, so only plain search filters here.
+        if (tsquery is not null && !hql)
         {
-            // The ids of every issue with a match, read from each table against
-            // its own search index and joined here. One condition across the
-            // three tables cannot use them together, so Postgres would judge
-            // every issue (HA-3220). Each set keeps its table's query filter -
-            // the work log's is narrower than the issue's - so a reader finds
-            // through a comment or a work-log entry only what they could read.
-            var matching = db.Issues
-                    .Where(i => i.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
-                    .Select(i => i.Id)
-                .Concat(db.Comments
-                    .Where(c => c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
-                    .Select(c => c.IssueId))
-                .Concat(db.WorkLog
-                    .Where(w => w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
-                    .Select(w => w.IssueId));
+            // The ids of every issue with a match, through the one match plain
+            // search and a "~" clause share (HA-3220).
+            var matching = SearchMatches.Ids(db, tsquery);
 
             query = query.Where(i => matching.Contains(i.Id));
         }

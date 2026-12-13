@@ -2,8 +2,13 @@ using System.Linq.Expressions;
 
 namespace Hatch.Api.Modules.Hatch.Hql;
 
-/// <summary>The condition a query puts on an issue, or why it cannot.</summary>
-internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Condition, HqlRefusal? Refusal);
+/// <summary>
+/// The condition a query puts on an issue, or why it cannot. <paramref name="Words"/>
+/// is the one <c>tsquery</c> the hits are ranked by and marked with: the words
+/// of every <c>~</c> clause that is not under a <c>not</c>, or null where there
+/// is none.
+/// </summary>
+internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Condition, HqlRefusal? Refusal, string? Words = null);
 
 /// <summary>
 /// The pass between the tree and the rows: it finds each clause's field, tests
@@ -25,32 +30,32 @@ internal static class HqlCheck
         var reading = new HqlReading(db, ct, priorities);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
-        var (body, refusal) = await WalkAsync(reading, issue, tree);
+        var (body, refusal) = await WalkAsync(reading, issue, tree, underNot: false);
 
         return refusal is not null
             ? new HqlChecked(null, refusal)
-            : new HqlChecked(Expression.Lambda<Func<EfHatchIssue, bool>>(body!, issue), null);
+            : new HqlChecked(Expression.Lambda<Func<EfHatchIssue, bool>>(body!, issue), null, SearchQuery.AnyOf(reading.Words));
     }
 
     private static async Task<(Expression? Body, HqlRefusal? Refusal)> WalkAsync(
-        HqlReading reading, ParameterExpression issue, HqlNode node)
+        HqlReading reading, ParameterExpression issue, HqlNode node, bool underNot)
     {
         switch (node)
         {
             case HqlClause clause:
-                return await ClauseAsync(reading, issue, clause);
+                return await ClauseAsync(reading, issue, clause, underNot);
 
             case HqlNot not:
             {
-                var (inner, refusal) = await WalkAsync(reading, issue, not.Operand);
+                var (inner, refusal) = await WalkAsync(reading, issue, not.Operand, underNot: true);
                 return refusal is not null ? (null, refusal) : (Expression.Not(inner!), null);
             }
 
             case HqlAnd and:
-                return await JoinAsync(reading, issue, and.Left, and.Right, Expression.AndAlso);
+                return await JoinAsync(reading, issue, and.Left, and.Right, Expression.AndAlso, underNot);
 
             case HqlOr or:
-                return await JoinAsync(reading, issue, or.Left, or.Right, Expression.OrElse);
+                return await JoinAsync(reading, issue, or.Left, or.Right, Expression.OrElse, underNot);
 
             default:
                 throw new InvalidOperationException($"{node.GetType().Name} is not a node of a query");
@@ -59,17 +64,17 @@ internal static class HqlCheck
 
     private static async Task<(Expression? Body, HqlRefusal? Refusal)> JoinAsync(
         HqlReading reading, ParameterExpression issue, HqlNode left, HqlNode right,
-        Func<Expression, Expression, Expression> join)
+        Func<Expression, Expression, Expression> join, bool underNot)
     {
-        var (l, leftRefusal) = await WalkAsync(reading, issue, left);
+        var (l, leftRefusal) = await WalkAsync(reading, issue, left, underNot);
         if (leftRefusal is not null) return (null, leftRefusal);
 
-        var (r, rightRefusal) = await WalkAsync(reading, issue, right);
+        var (r, rightRefusal) = await WalkAsync(reading, issue, right, underNot);
         return rightRefusal is not null ? (null, rightRefusal) : (join(l!, r!), null);
     }
 
     private static async Task<(Expression? Body, HqlRefusal? Refusal)> ClauseAsync(
-        HqlReading reading, ParameterExpression issue, HqlClause clause)
+        HqlReading reading, ParameterExpression issue, HqlClause clause, bool underNot)
     {
         var field = HqlFields.Find(clause.Field);
         if (field is null)
@@ -101,13 +106,18 @@ internal static class HqlCheck
                 things.AddRange(read.Things!);
             }
 
-            inSet = field.InSet(things);
+            inSet = field.InSet(reading, things);
+
+            // Only a "~" that nothing negates asks for a match, so only it ranks:
+            // "!~" is its own "not", and a "~" under a "not" is looking for what to leave out.
+            if (field.Words && clause.Op == HqlOp.Like && !underNot) reading.Words.Add((string)things[0]);
         }
 
         var body = new Rebind(inSet.Parameters[0], issue).Visit(inSet.Body)!;
 
-        // "Is one of" is the condition; the other three operators are its negation.
-        return clause.Op is HqlOp.Ne or HqlOp.NotIn or HqlOp.IsNotEmpty
+        // "Is one of" (or "matches") is the condition; the other operators that
+        // take one are its negation.
+        return clause.Op is HqlOp.Ne or HqlOp.NotIn or HqlOp.IsNotEmpty or HqlOp.NotLike
             ? (Expression.Not(body), null)
             : (body, null);
     }

@@ -4234,13 +4234,17 @@ or work-log match decides whether an issue is found, not where it sorts.
 Ties: closed ahead of open, then newest-closed, then newest-created. Without
 `q` — or with one that reduces to no terms, where `SearchQuery.ToTsQuery`
 returns null — the list is newest first by closed, or created where open, so
-a column's issues come most-recently-closed first.
+a column's issues come most-recently-closed first. An HQL query ranks the same
+way when it holds a `~` clause that is not under a `not`: `ts_rank` of the
+issue's own vector against the words of every such clause, joined by "or", and
+newest first otherwise.
 
 **`matched` on a hit** lists which of `title`, `previous-title`,
 `description`, `specification`, `comment`, `work-log` found it, in that order. A hit also
 carries `previousTitles`, the issue's own previous titles newest first,
 whether or not `previous-title` is among what matched - empty on an issue
-never retitled.
+never retitled. For an HQL query the flags read the words of its non-negated
+`~` clauses, and are all false where it has none.
 
 **Event payloads are deliberately not indexed**: they are superseded copies
 of text already indexed elsewhere, and indexing the JSON wholesale would
@@ -4259,13 +4263,21 @@ and brackets, with `not` binding tightest and `or` loosest. It lives in
 lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
-`project`, `type`, `status` or `column`, `parent`, `under`, `priority`, each
-with the operators it takes, how it reads a value, and its "is one of"
+`project`, `type`, `status` or `column`, `parent`, `under`, `text`, `title`,
+`priority`, each with the operators it takes, how it reads a value, and its "is one of"
 condition) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
 that condition on `db.Issues` beside the other filters, with the query filters
-on, and never calls `SearchQuery.ToTsQuery`. **A clause is true or false,
+on, and a query with no `~` clause never asks a search vector. **`text` and
+`title` read words, and `SearchQuery.ToTsQuery` reads them,** as the search box
+does, so the same words find the same issues. `text ~` is the id set plain
+search builds, `SearchMatches.Ids` - the issue, comment and work-log indexes
+joined, each table keeping its own query filter - and `title ~` matches
+`TitleVector`, so each `~` clause narrows through an index and nothing judges
+every issue (HA-3220). `!~` is the negation of the same condition. The words
+of every `~` clause not under a `not` are joined by "or" (`SearchQuery.AnyOf`)
+into the one tsquery the route ranks and marks `matched` by. **A clause is true or false,
 never unknown:** `!=`, `not in` and `is not empty` are the negation of a
 condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
