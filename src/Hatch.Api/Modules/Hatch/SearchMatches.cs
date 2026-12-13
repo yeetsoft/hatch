@@ -1,0 +1,31 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// The one match plain search and a words clause of HQL share, so the two
+/// cannot drift apart.
+/// </summary>
+public static class SearchMatches
+{
+    /// <summary>
+    /// The ids of every issue with a match, read from each table against its own
+    /// search index and joined here. One condition across the three tables cannot
+    /// use them together, so Postgres would judge every issue (HA-3220). Each set
+    /// keeps its table's query filter - the work log's is narrower than the
+    /// issue's - so a reader finds through a comment or a work-log entry only what
+    /// they could read.
+    /// </summary>
+    /// <param name="db">The database as the reader sees it.</param>
+    /// <param name="tsquery">A <c>tsquery</c> string, from <see cref="SearchQuery"/>.</param>
+    public static IQueryable<long> Ids(HatchContext db, string tsquery) =>
+        db.Issues
+                .Where(i => i.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                .Select(i => i.Id)
+            .Concat(db.Comments
+                .Where(c => c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                .Select(c => c.IssueId))
+            .Concat(db.WorkLog
+                .Where(w => w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                .Select(w => w.IssueId));
+}

@@ -314,7 +314,7 @@ public class SearchHqlTests
     [InlineData("(type = epic", "column 13: a bracket is opened and never closed")]
     [InlineData("type = epic)", "column 12: this closing bracket has no opening bracket")]
     [InlineData("type in ()", "column 10: a list needs at least one value")]
-    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under")]
+    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, text, title")]
     [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"epik\"")]
     [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
     [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
@@ -332,13 +332,43 @@ public class SearchHqlTests
     [InlineData("key !~ AER", "column 5: key does not take !~ - it takes =, !=, in, not in")]
     [InlineData("under is not empty", "column 7: under does not take is not empty - it takes =, !=, in, not in")]
     [InlineData("parent < AER-1", "column 8: parent does not take < - it takes =, !=, in, not in, is empty, is not empty")]
+    [InlineData("text = x", "column 6: text does not take = - it takes ~, !~")]
+    [InlineData("title in (a)", "column 7: title does not take in - it takes ~, !~")]
+    [InlineData("text ~ \"!!\"", "column 8: words need a letter or a digit - \"!!\" has none")]
     [InlineData("type = epic and status = nowhere", "column 26: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
-    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under")]
+    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, text, title")]
     public async Task AQueryThatCannotBeRead_Is400WithOneSentenceNamingTheColumn(string q, string sentence)
     {
         var h = await NewAsync();
 
         Assert.Equal(sentence, await h.RefusalAsync(q));
+    }
+
+    // ---- The words a query ranks by ----
+
+    [Theory]
+    [InlineData("text ~ a or title ~ b", "(a:*) | (b:*)")]
+    [InlineData("text ~ a or title ~ a", "a:*")]
+    [InlineData("text ~ a", "a:*")]
+    [InlineData("text ~ \"drill garage\"", "drill:* & garage:*")]
+    [InlineData("text ~ a and not title ~ b", "a:*")]
+    [InlineData("(text ~ a or title ~ b) and type = bug", "(a:*) | (b:*)")]
+    [InlineData("type = bug", null)]
+    [InlineData("not text ~ a", null)]
+    [InlineData("text !~ a", null)]
+    [InlineData("not (title ~ a)", null)]
+    [InlineData("not (text ~ a or title ~ b)", null)]
+    public async Task TheWordsOfAQuery_AreThoseOfTheTildeClausesNothingNegates(string q, string? words)
+    {
+        var h = await NewAsync();
+
+        var parsed = HqlSyntax.Parse(q);
+        Assert.Null(parsed.Refusal);
+
+        var read = await HqlCheck.RunAsync(h.Db, parsed.Tree!, default);
+
+        Assert.Null(read.Refusal);
+        Assert.Equal(words, read.Words);
     }
 
     [Fact]
