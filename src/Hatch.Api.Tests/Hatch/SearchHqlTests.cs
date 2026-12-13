@@ -314,7 +314,7 @@ public class SearchHqlTests
     [InlineData("(type = epic", "column 13: a bracket is opened and never closed")]
     [InlineData("type = epic)", "column 12: this closing bracket has no opening bracket")]
     [InlineData("type in ()", "column 10: a list needs at least one value")]
-    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, creator, text, title")]
+    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, text, title, creator")]
     [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"epik\"")]
     [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
     [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
@@ -336,7 +336,7 @@ public class SearchHqlTests
     [InlineData("title in (a)", "column 7: title does not take in - it takes ~, !~")]
     [InlineData("text ~ \"!!\"", "column 8: words need a letter or a digit - \"!!\" has none")]
     [InlineData("type = epic and status = nowhere", "column 26: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
-    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, creator, text, title")]
+    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, text, title, creator")]
     public async Task AQueryThatCannotBeRead_Is400WithOneSentenceNamingTheColumn(string q, string sentence)
     {
         var h = await NewAsync();
@@ -365,7 +365,7 @@ public class SearchHqlTests
         var parsed = HqlSyntax.Parse(q);
         Assert.Null(parsed.Refusal);
 
-        var read = await HqlCheck.RunAsync(h.Db, parsed.Tree!, default);
+        var read = await HqlCheck.RunAsync(h.Db, h.Actors, parsed.Tree!, default);
 
         Assert.Null(read.Refusal);
         Assert.Equal(words, read.Words);
