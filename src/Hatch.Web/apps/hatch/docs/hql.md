@@ -71,7 +71,7 @@ The language has twelve:
 | `=` and `!=` | is, and is not, this one |
 | `in (a, b)` and `not in (a, b)` | is, and is not, one of these |
 | `is empty` and `is not empty` | has nothing, and has something, in the field |
-| `<` `<=` `>` `>=` | before or after - no field takes these yet |
+| `<` `<=` `>` `>=` | below or above, in the field's own order - only `priority` takes these yet |
 | `~` and `!~` | has these words, and does not - `text` and `title` take these |
 
 The parser reads all twelve. A field takes only the ones it makes sense of,
@@ -121,6 +121,22 @@ characters. A value with no letter or digit in it is refused.
 A reader finds through a comment or a work-log entry only what they could read
 there, as in search by words.
 
+### How urgent it is
+
+| Field | What it reads | Value | Takes |
+|---|---|---|---|
+| `priority` | The level the issue runs at | `paused`, `economy`, `low`, `normal`, `expedited` or `emergency` | `=` `!=` `<` `<=` `>` `>=` `in` `not in` |
+
+`priority` is the level the issue's card shows: its own, or the one it takes
+from an issue above it. The six values run lowest to highest, as listed, so
+`priority >= expedited` lists the issues at expedited and at emergency, and
+`priority < normal` those at low, economy and paused. A bound with no level
+beyond it, `priority > emergency`, lists nothing. `priority != normal` lists
+exactly the issues `priority = normal` leaves out.
+
+`inherit` is not a value: it is a setting an issue can hold, and every issue
+runs at one of the six. For the same reason `priority is empty` is refused.
+
 ## The order of hits
 
 A query with no `~` clause lists newest first, as a search with no words does:
@@ -157,6 +173,9 @@ is allowed:
 | `type < epic` | `column 6: type does not take < - it takes =, !=, in, not in` |
 | `text = x` | `column 6: text does not take = - it takes ~, !~` |
 | `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
+| `priority = urgent` | `column 12: a priority is one of paused, economy, low, normal, expedited, emergency - not "urgent"` |
+| `priority = inherit` | `column 12: inherit is a setting, not a level - an issue runs at one of paused, ...` |
+| `priority is empty` | `column 10: priority does not take is empty - it takes =, !=, <, <=, >, >=, in, not in` |
 
 A reader finds nothing they could not find before. A project or an issue
 beyond the reader's scope is refused with the sentence a missing one gets.

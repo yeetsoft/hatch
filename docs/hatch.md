@@ -4264,7 +4264,7 @@ lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
 `project`, `type`, `status` or `column`, `parent`, `under`, `text`, `title`,
-each with the operators it takes, how it reads a value, and its "is one of"
+`priority`, each with the operators it takes, how it reads a value, and its "is one of"
 condition) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
@@ -4283,8 +4283,15 @@ condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
 columns by name, and every value reaches Postgres as a parameter. A query that
 cannot be read is a `400` with one sentence opening `column N:`; a project or
-issue beyond the reader gets the sentence a missing one does. See
-[HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
+issue beyond the reader gets the sentence a missing one does. **`priority` is
+the first field with `<` `<=` `>` `>=`**, so a field may carry an `Order`
+reader beside `Read`: it takes the six levels, `paused` to `emergency`, in that
+order, and reads them off `PriorityTree.Effective` - the level the card shows,
+not a second rule in SQL. The route loads that tree once, for the clause and
+the cards both; the tree reads every project, so the clause lists ids the
+reader may not see, and the condition on `db.Issues` with its query filters on
+is what keeps them out. `inherit` is refused (a setting, not a level), as is
+`is empty`. See [HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
 
 ### Dream
 

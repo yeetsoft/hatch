@@ -196,6 +196,81 @@ public class SearchHqlTests
         Assert.Equal(ancestor.Order(), (await h.KeysAsync($"under = {key}")).Order());
     }
 
+    // ---- priority ----
+
+    private static readonly string[] Levels = ["paused", "economy", "low", "normal", "expedited", "emergency"];
+
+    [Theory]
+    [InlineData("priority = emergency", new[] { "AER-2", "AER-1" })]
+    [InlineData("priority >= expedited", new[] { "AER-4", "AER-2", "AER-1" })]
+    [InlineData("priority > normal", new[] { "AER-4", "AER-2", "AER-1" })]
+    [InlineData("priority < normal", new[] { "OPS-2", "OPS-1", "AER-3" })]
+    [InlineData("priority <= low", new[] { "OPS-2", "OPS-1", "AER-3" })]
+    [InlineData("priority = normal", new[] { "OPS-3", "AER-6", "AER-5" })]
+    [InlineData("priority != normal", new[] { "AER-4", "OPS-2", "OPS-1", "AER-3", "AER-2", "AER-1" })]
+    [InlineData("priority in (paused, low)", new[] { "OPS-2", "OPS-1", "AER-3" })]
+    [InlineData("priority not in (normal, low)", new[] { "AER-4", "AER-3", "AER-2", "AER-1" })]
+    [InlineData("PRIORITY = Expedited", new[] { "AER-4" })]
+    [InlineData("priority = economy", new string[0])]
+    [InlineData("priority > emergency", new string[0])]
+    [InlineData("priority < paused", new string[0])]
+    public async Task Priority_ListsTheIssuesRunningAtTheLevelsItNames(string q, string[] keys)
+    {
+        var h = await NewAsync();
+        await h.SetPrioritiesAsync();
+
+        Assert.Equal(keys, await h.KeysAsync(q));
+    }
+
+    [Fact]
+    public async Task Priority_IsTheLevelTheCardShows()
+    {
+        var h = await NewAsync();
+        await h.SetPrioritiesAsync();
+
+        var seen = new List<string>();
+        foreach (var level in Levels)
+        {
+            var hits = (await h.SearchAsync($"priority = {level}")).Hits;
+            Assert.All(hits, hit => Assert.Equal(level, hit.Card.Priority));
+            seen.AddRange(hits.Select(x => x.Card.Key));
+        }
+
+        // Every issue is at one of the six, so the six lists are every issue, once.
+        Assert.Equal(Everything.Order(), seen.Order());
+    }
+
+    [Theory]
+    [InlineData("priority = normal", "priority != normal")]
+    [InlineData("priority in (low, paused)", "priority not in (low, paused)")]
+    [InlineData("priority >= expedited", "priority < expedited")]
+    [InlineData("priority > low", "priority <= low")]
+    public async Task Priority_TheNegativeOperators_ListExactlyWhatThePositiveLeavesOut(string positive, string negative)
+    {
+        var h = await NewAsync();
+        await h.SetPrioritiesAsync();
+
+        var yes = await h.KeysAsync(positive);
+        var no = await h.KeysAsync(negative);
+
+        Assert.Empty(yes.Intersect(no));
+        Assert.Equal(Everything.Order(), yes.Concat(no).Order());
+    }
+
+    [Fact]
+    public async Task Priority_ForAReaderScopedToOneProject_ListsNoIssueBeyondThem()
+    {
+        var h = await NewAsync();
+        await h.SetPrioritiesAsync();
+        var scoped = h.ScopedTo(h.AerId);
+
+        var keys = await scoped.KeysAsync("priority != normal");
+
+        Assert.Equal(["AER-4", "AER-3", "AER-2", "AER-1"], keys);
+        Assert.DoesNotContain(keys, k => k.StartsWith("OPS-"));
+        Assert.Equal(["AER-4", "AER-2", "AER-1"], await scoped.KeysAsync("priority >= expedited"));
+    }
+
     // ---- The route's other parameters ----
 
     [Fact]
@@ -314,7 +389,7 @@ public class SearchHqlTests
     [InlineData("(type = epic", "column 13: a bracket is opened and never closed")]
     [InlineData("type = epic)", "column 12: this closing bracket has no opening bracket")]
     [InlineData("type in ()", "column 10: a list needs at least one value")]
-    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, text, title")]
+    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, text, title, priority")]
     [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"epik\"")]
     [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
     [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
@@ -335,8 +410,14 @@ public class SearchHqlTests
     [InlineData("text = x", "column 6: text does not take = - it takes ~, !~")]
     [InlineData("title in (a)", "column 7: title does not take in - it takes ~, !~")]
     [InlineData("text ~ \"!!\"", "column 8: words need a letter or a digit - \"!!\" has none")]
+    [InlineData("priority = urgent", "column 12: a priority is one of paused, economy, low, normal, expedited, emergency - not \"urgent\"")]
+    [InlineData("priority = inherit", "column 12: inherit is a setting, not a level - an issue runs at one of paused, economy, low, normal, expedited, emergency")]
+    [InlineData("priority in (low, inherit)", "column 19: inherit is a setting, not a level - an issue runs at one of paused, economy, low, normal, expedited, emergency")]
+    [InlineData("priority is empty", "column 10: priority does not take is empty - it takes =, !=, <, <=, >, >=, in, not in")]
+    [InlineData("priority is not empty", "column 10: priority does not take is not empty - it takes =, !=, <, <=, >, >=, in, not in")]
+    [InlineData("priority ~ low", "column 10: priority does not take ~ - it takes =, !=, <, <=, >, >=, in, not in")]
     [InlineData("type = epic and status = nowhere", "column 26: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
-    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, text, title")]
+    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, text, title, priority")]
     public async Task AQueryThatCannotBeRead_Is400WithOneSentenceNamingTheColumn(string q, string sentence)
     {
         var h = await NewAsync();
@@ -365,7 +446,7 @@ public class SearchHqlTests
         var parsed = HqlSyntax.Parse(q);
         Assert.Null(parsed.Refusal);
 
-        var read = await HqlCheck.RunAsync(h.Db, parsed.Tree!, default);
+        var read = await HqlCheck.RunAsync(h.Db, parsed.Tree!, () => throw new InvalidOperationException("no priority clause here"), default);
 
         Assert.Null(read.Refusal);
         Assert.Equal(words, read.Words);
@@ -588,6 +669,27 @@ public class SearchHqlTests
             IssueKey.TryParse(key, out var projectKey, out var number);
             var row = await Db.Issues.WithKey(projectKey, number).FirstAsync();
             row.StatusId = statusId;
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        /// <summary>
+        /// AER-1 emergency, AER-4 expedited, AER-3 paused, OPS-1 low; the rest inherit. So AER-2 runs at
+        /// emergency (from AER-1), OPS-2 at low (from OPS-1), and AER-5, AER-6 and OPS-3 at normal.
+        /// </summary>
+        public async Task SetPrioritiesAsync()
+        {
+            await SetPriorityAsync("AER-1", PriorityLevels.Emergency);
+            await SetPriorityAsync("AER-4", PriorityLevels.Expedited);
+            await SetPriorityAsync("AER-3", PriorityLevels.Paused);
+            await SetPriorityAsync("OPS-1", PriorityLevels.Low);
+        }
+
+        public async Task SetPriorityAsync(string key, int? level)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var row = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            row.Priority = level;
             await Db.SaveChangesAsync();
             Db.ChangeTracker.Clear();
         }
