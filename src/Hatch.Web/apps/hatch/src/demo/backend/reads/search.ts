@@ -3,7 +3,7 @@
 import type { Dream, GoToAnswer, Issue, SearchHit, SearchMatch, SearchResult } from '../../../types';
 import { cardOf } from '../cards';
 import { countOf, holds, numbersOf, withinDates } from '../filters';
-import { get, json, type Route } from '../router';
+import { badRequest, get, json, type Route } from '../router';
 import type { DemoState } from '../state';
 
 const GO_TO_ROWS = 50;
@@ -19,6 +19,11 @@ function matchedWords(state: DemoState, issue: Issue, q: string): SearchMatch[] 
   if (comments.some((comment) => holds(comment.body, q))) matched.push('comment');
   return matched;
 }
+
+/** The demo's own refusal: it searches by words only, with no HQL of its own
+    to parse - a second grammar in the page would be one nothing keeps equal
+    to the server's. */
+const HQL_REFUSAL = 'the demo searches by words only - HQL needs a running Hatch';
 
 function searchHits(state: DemoState, query: URLSearchParams): SearchResult {
   const q = (query.get('q') ?? '').trim();
@@ -111,7 +116,9 @@ function dreamsPage(state: DemoState, query: URLSearchParams): { dreams: Dream[]
 }
 
 export const routes: Route[] = [
-  get('/api/search', ({ state, query }) => json(searchHits(state, query))),
+  get('/api/search', ({ state, query }) =>
+    query.get('mode')?.trim().toLowerCase() === 'hql' ? badRequest(HQL_REFUSAL) : json(searchHits(state, query)),
+  ),
   get('/api/go-to', ({ state, query }) => json(goTo(state, query))),
   get('/api/dreams', ({ state, query }) => json(dreamsPage(state, query))),
 ];

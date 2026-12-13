@@ -3292,10 +3292,24 @@ button.hatch-card-stories:focus-visible {
   }
 }
 
-/* The Search page's own row: the box takes its own line, full width, and the
-   facets wrap under it - overriding .hatch-board-search's flex-basis above. */
-.hatch-search-filters .hatch-search-box {
+/* The Search page's own row: the bar (box, mode control, HQL link) takes its
+   own line, full width, and the facets wrap under it - overriding
+   .hatch-board-search's flex-basis above. */
+.hatch-search-filters .hatch-search-bar {
+  display: flex;
   flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-search-filters .hatch-search-box {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.hatch-search-reading {
+  flex-basis: 100%;
 }
 
 /* The gradient ink: text painted with the --gradient-ink-* pair, clipped to

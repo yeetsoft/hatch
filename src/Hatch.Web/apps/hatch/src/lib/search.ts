@@ -8,7 +8,9 @@ import { ISSUE_TYPES, type SearchHit, type SearchMatch } from '../types';
 
 /** The filter the Search page's controls hold. Every field is a string,
     `''` meaning unset - what a `<select>` and an `<input type="date">` hold.
-    Field names are the query parameters' own (SearchController.cs:58-67). */
+    Field names are the query parameters' own (SearchController.cs:58-67).
+    `mode` is `''` for Auto, as every other unset field is, rather than
+    `'auto'` - the route's own default spelling. */
 export interface SearchFilters {
   q: string;
   projectId: string;
@@ -18,6 +20,7 @@ export interface SearchFilters {
   createdTo: string;
   closedFrom: string;
   closedTo: string;
+  mode: '' | 'text' | 'hql';
 }
 
 export const EMPTY_SEARCH: SearchFilters = {
@@ -29,7 +32,22 @@ export const EMPTY_SEARCH: SearchFilters = {
   createdTo: '',
   closedFrom: '',
   closedTo: '',
+  mode: '',
 };
+
+/** The control's three choices, in the order they are drawn. */
+export const SEARCH_MODES: { value: SearchFilters['mode']; label: string }[] = [
+  { value: '', label: 'Auto' },
+  { value: 'text', label: 'Text' },
+  { value: 'hql', label: 'HQL' },
+];
+
+/** The reading line under the box, from the answer's `readAs` - null draws
+    nothing, which is what a blank box answers. */
+export function readingLine(readAs: 'hql' | 'text' | null): string | null {
+  if (readAs === null) return null;
+  return readAs === 'hql' ? 'Read as HQL.' : 'Read as words.';
+}
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,6 +62,7 @@ const dateOrEmpty = (raw: string | null): string => (raw !== null && ISO_DATE.te
     trimmed. */
 export function readSearch(params: URLSearchParams): SearchFilters {
   const type = params.get('type');
+  const mode = params.get('mode');
 
   return {
     q: params.get('q') ?? '',
@@ -54,6 +73,7 @@ export function readSearch(params: URLSearchParams): SearchFilters {
     createdTo: dateOrEmpty(params.get('createdTo')),
     closedFrom: dateOrEmpty(params.get('closedFrom')),
     closedTo: dateOrEmpty(params.get('closedTo')),
+    mode: mode === 'text' || mode === 'hql' ? mode : '',
   };
 }
 
@@ -68,6 +88,7 @@ const FIELD_ORDER: (keyof SearchFilters)[] = [
   'createdTo',
   'closedFrom',
   'closedTo',
+  'mode',
 ];
 
 /** The filter, onto a URL. Only non-empty fields are written, in

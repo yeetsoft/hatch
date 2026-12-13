@@ -271,6 +271,10 @@ with none chosen the results are those of every project in scope. A
 current one. A result found that way lists the old titles under the current
 one, newest first, and reads "previous title" under Matched.
 
+**Search**'s one box takes either HQL or words, and shows which it was read
+as under the box, with a control beside it to force either reading. See
+[the Search page](hql#the-search-page).
+
 **Track → Dreams** follows the scope too. Its list holds the dreams of the
 projects in scope and every dream that leans toward no project, which always
 shows. Its one **Project** picker, above the composer, lists only the scope's
@@ -299,7 +303,8 @@ same row opens in a new tab, in this tab's scope, while this tab stays as it
 was, with no card peeked. The installed app has no second tab, the command
 list has no page to open, and the question after a move is answered, so in
 those three a held key does what **↵** alone does. The last row,
-**Search everything**, carries what you typed to the Search page - the way to
+**Search everything**, carries what you typed to the Search page, verbatim -
+read there the same way Search always reads a box, HQL included - the way to
 find an issue by a title it used to have, since the console itself matches
 current titles only; with a held key it opens Search in a new tab. A key or a number finds closed issues too, not only the
 ones on the board: each project knows the highest number it has handed out,

@@ -372,3 +372,28 @@ sentence names the limit.
 
 See [the API reference](api-reference#search-the-plan-and-assignees) for the
 route and its other parameters.
+
+## The Search page
+
+The Search page's one box takes either language, the way the route does: type
+`type = epic and project = AER` and it lists that project's epics; type plain
+words and it searches as it always has. The page parses none of it - the
+route decides, and the page shows what it decided.
+
+Under the box, a line says how the query was read: **Read as HQL.** or
+**Read as words.** It is not drawn for an empty box. Where the answer carries
+an `hqlHint`, that sentence follows on the same line, so a person who meant
+HQL sees what stopped it. A query the route refuses shows the route's
+sentence instead, and no table of hits.
+
+Beside the box, a control named **Read the box as** offers three choices -
+**Auto**, **Text** and **HQL** - and Auto is the default. The choice lives in
+the address as `mode=text` or `mode=hql`; Auto writes nothing, a `mode` that
+is neither reads as Auto, a pasted link reproduces the choice, Back undoes a
+change of it, and **Reset** clears it along with everything else. The filters
+beside the box still apply, combined with the query by "and". An **About
+HQL** link beside the control opens this page.
+
+[The console](the-board-and-its-columns#the-console)'s **Search everything**
+row carries what was typed to this box verbatim, so a query typed there opens
+Search read the same way.
