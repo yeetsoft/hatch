@@ -244,6 +244,13 @@ public class QueryFilterAuditTests
             + "key's todo and every unassigned or person-held todo in the list are not read. What leaves is the set of "
             + "that key's todo ids, their lists, the file ids their text links and their display keys - never a title or a body."
             + " List: the read is of the key's own todos in lists it reaches on purpose, and leaves ids only; the list itself, its members and every other todo in it are not read."),
+        ["HqlFields.ReachedAsync"] = (1, ListRule.Reads,
+            "The ids of every list, past the filters, to ask which of them each key still reaches (ListAgents.ReachingAsync), "
+            + "so that an HQL assignee clause holds a todo of a key only where the card does: a request that has not been "
+            + "let through to a list is hidden from it, and this is the read that says which lists there are to ask about. "
+            + "The ids go no further than the condition the clause puts on issues the reader's own filters already narrow; "
+            + "no title, member or todo is read, and the answer carries none."
+            + " List: the read is of the lists' ids alone on purpose, so the reach can be asked of every list; the ids feed a condition and never leave."),
         ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "

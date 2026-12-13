@@ -102,6 +102,42 @@ share a name that way, an issue in either matches.
 `under = AER-1` lists what `GET /api/issues?ancestorKey=AER-1` lists: every
 issue below AER-1, and not AER-1 itself.
 
+### People
+
+| Field | What it reads | Value | Takes |
+|---|---|---|---|
+| `assignee` | Who the issue's card names as holding it | A person's or a key's name, or `me` | `=` `!=` `in` `not in` `is empty` `is not empty` |
+| `creator` | The name the issue was filed under | A name, or `me` | `=` `!=` `in` `not in` |
+
+```
+assignee = me and closed is empty
+assignee = me and status not in (done)
+assignee in (ada, cron) or creator = bram
+assignee is empty and type = bug
+```
+
+A name is read in any case, and is quoted where it holds a space:
+`assignee = "Night Shift"`.
+
+`me` is the caller: the person signed in, or the key. `assignee = me` lists
+the caller's issues, and `creator = me` compares the caller's name. A bare
+`me` and a quoted `"me"` read alike, so nobody called me can be named.
+
+`assignee` names a person or a key, as `GET /api/assignees` lists them. Where a
+person and a key share a name, the clause means both. A name nobody on that
+list has is refused. `assignee != ada` lists exactly the issues
+`assignee = ada` leaves out, the unassigned ones included.
+
+`assignee is empty` lists the issues whose card shows nobody. That is an issue
+never assigned, and also one assigned to a person who has been deleted or a key
+that has been revoked, since the card shows nobody for those too. A todo held
+by a key counts as held only while the key still reaches the todo's list.
+`assignee is not empty` is what it leaves out.
+
+`creator` compares the name the issue was filed under, as the card's
+`createdBy` shows it. A name that filed nothing lists nothing and is not
+refused: whoever filed an issue may be long gone.
+
 ### Dates
 
 | Field | What it reads |
@@ -227,6 +263,9 @@ is allowed:
 | `project = ZZZ` | `column 11: there is no project ZZZ` |
 | `parent = ZZZ-1` | `column 10: there is no ZZZ-1` |
 | `type < epic` | `column 6: type does not take < - it takes =, !=, in, not in` |
+| `assignee = nobody` | `column 12: nobody is called "nobody"` |
+| `assignee = me`, where the caller is not live | `column 12: there is nobody to be me` |
+| `creator is empty` | `column 9: creator does not take is empty - it takes =, !=, in, not in` |
 | `text = x` | `column 6: text does not take = - it takes ~, !~` |
 | `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
 | `priority = urgent` | `column 12: a priority is one of paused, economy, low, normal, expedited, emergency - not "urgent"` |
