@@ -41,6 +41,25 @@ public class HqlAutoTests
         Assert.Null(read.Hint);
     }
 
+    [Theory]
+    [InlineData("order by due", false)]
+    [InlineData("type = bug order by created asc", true)]
+    public void AnOrderBy_ReadsAsAQuery_WithOrNoTree(string q, bool hasTree)
+    {
+        var read = HqlAuto.Decide(q);
+
+        Assert.NotNull(read.Query);
+        Assert.Equal(hasTree, read.Tree is not null);
+        Assert.NotEmpty(read.Query!.Order);
+        Assert.Null(read.Hint);
+    }
+
+    [Theory]
+    [InlineData("order by colour")]
+    [InlineData("order by the book")]
+    [InlineData("order by")]
+    public void AnOrderByThatIsPlainWords_ReadsAsWords(string q) => Assert.Null(HqlAuto.Decide(q).Query);
+
     [Fact]
     public void ABadValue_IsStillAQuery_SoTheRouteCanRefuseIt()
     {

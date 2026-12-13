@@ -1,13 +1,17 @@
 namespace Hatch.Api.Modules.Hatch.Hql;
 
 /// <summary>How <see cref="HqlAuto"/> read a search: a tree where it is a query, and a hint where it is words that look like one.</summary>
-/// <param name="Tree">The query, when <c>q</c> is HQL. Null means read it as words.</param>
+/// <param name="Query">The query, tree and <c>order by</c> both, when <c>q</c> is HQL. Null means read it as words.</param>
 /// <param name="Hint">
 /// Where <c>q</c> is read as words although it opens like HQL, the sentence a
 /// <c>mode=hql</c> search would refuse it with, as far as that is told without
 /// reading a row. Otherwise null.
 /// </param>
-internal sealed record HqlAutoReading(HqlNode? Tree, string? Hint);
+internal sealed record HqlAutoReading(HqlParsed? Query, string? Hint)
+{
+    /// <summary>The condition of the query; null for words, and for a query that is an <c>order by</c> alone.</summary>
+    public HqlNode? Tree => Query?.Tree;
+}
 
 /// <summary>
 /// The rule that lets one search box take both languages: <c>q</c> is HQL when
@@ -27,10 +31,14 @@ internal static class HqlAuto
         var parsed = HqlSyntax.Parse(q);
 
         var clauses = new List<HqlClause>();
-        if (parsed.Tree is { } tree)
+        if (parsed.Refusal is null && (parsed.Tree is not null || parsed.Order.Count > 0))
         {
-            HqlSyntax.Collect(tree, clauses);
-            if (clauses.All(c => HqlFields.Find(c.Field) is not null)) return new HqlAutoReading(tree, null);
+            if (parsed.Tree is { } tree) HqlSyntax.Collect(tree, clauses);
+
+            // A name that is not a field is words, in an order by as in a clause.
+            if (clauses.All(c => HqlFields.Find(c.Field) is not null)
+                && parsed.Order.All(o => HqlSorts.Find(o.Field) is not null))
+                return new HqlAutoReading(parsed, null);
         }
 
         if (!OpensLikeHql(q)) return new HqlAutoReading(null, null);

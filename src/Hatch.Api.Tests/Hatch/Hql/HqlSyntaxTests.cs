@@ -269,8 +269,8 @@ public class HqlSyntaxTests
     }
 
     [Theory]
-    [InlineData("type = epic project = AER", "column 13: expected and, or or the end of the query - not project")]
-    [InlineData("type = epic type", "column 13: expected and, or or the end of the query - not type")]
+    [InlineData("type = epic project = AER", "column 13: expected and, or, order by or the end of the query - not project")]
+    [InlineData("type = epic type", "column 13: expected and, or, order by or the end of the query - not type")]
     public void ATwoClausesWithNoJoin_AreRefused(string text, string sentence)
     {
         Assert.Equal(sentence, Refused(text));
@@ -401,5 +401,90 @@ public class HqlSyntaxTests
         Assert.True(text.Length <= HqlSyntax.MaxLength);
 
         Assert.StartsWith("column ", Refused(text));
+    }
+
+    // ---- Order by ----
+
+    private static IReadOnlyList<HqlOrder> Order(string text)
+    {
+        var parsed = HqlSyntax.Parse(text);
+        Assert.Null(parsed.Refusal);
+        return parsed.Order;
+    }
+
+    [Fact]
+    public void OrderByAlone_IsAQueryWithNoTree()
+    {
+        var parsed = HqlSyntax.Parse("order by created");
+
+        Assert.Null(parsed.Refusal);
+        Assert.Null(parsed.Tree);
+        Assert.Equal(["created"], parsed.Order.Select(o => o.Field));
+    }
+
+    [Fact]
+    public void OrderBy_FollowsATree()
+    {
+        var parsed = HqlSyntax.Parse("type = epic order by created");
+
+        Assert.Null(parsed.Refusal);
+        Assert.NotNull(parsed.Tree);
+        Assert.Equal(["created"], parsed.Order.Select(o => o.Field));
+    }
+
+    [Fact]
+    public void NoOrderBy_IsAnEmptyOrder() =>
+        Assert.Empty(Order("type = epic"));
+
+    [Theory]
+    [InlineData("order by created", false)]
+    [InlineData("order by created asc", false)]
+    [InlineData("order by created ASC", false)]
+    [InlineData("order by created desc", true)]
+    [InlineData("order by created DESC", true)]
+    public void ADirection_IsAscUnlessWrittenDesc(string text, bool descending)
+    {
+        var order = Order(text);
+
+        Assert.Equal(descending, Assert.Single(order).Descending);
+    }
+
+    [Fact]
+    public void UpToThreeFields_AreReadInOrder_EachWithItsOwnDirection()
+    {
+        var order = Order("order by key, created desc, status");
+
+        Assert.Equal(["key", "created", "status"], order.Select(o => o.Field));
+        Assert.Equal([false, true, false], order.Select(o => o.Descending));
+    }
+
+    [Theory]
+    [InlineData("OrDeR bY created")]
+    [InlineData("order BY created")]
+    [InlineData("ORDER BY created")]
+    public void OrderByIsReadInAnyCase(string text) =>
+        Assert.Equal(["created"], Order(text).Select(o => o.Field));
+
+    [Fact]
+    public void OrderAndBy_OnTheirOwn_StayWords()
+    {
+        Assert.Equal(["order"], Clause("title ~ order").Values.Select(v => v.Text));
+        Assert.Equal("order", Clause("order = x").Field);
+        Assert.Equal(["x"], Clause("order = x").Values.Select(v => v.Text));
+        Assert.Equal(["by"], Clause("a in (by)").Values.Select(v => v.Text));
+    }
+
+    [Theory]
+    [InlineData("order by", "column 9: order by is missing a field")]
+    [InlineData("order by created,", "column 18: order by is missing a field")]
+    [InlineData("order created", "column 7: to sort, write order by")]
+    [InlineData("order by created sideways", "column 18: sideways is not a direction - write asc or desc")]
+    [InlineData("order by created desc asc", "column 23: order by comes last - expected a comma or the end of the query, not asc")]
+    [InlineData("order by created and type = bug", "column 18: order by comes last - expected a comma or the end of the query, not and")]
+    [InlineData("order by key, created, due, status", "column 29: order by takes at most 3 fields")]
+    [InlineData("a = order by", "column 5: order by is a keyword - put it in quotes to use it as a value")]
+    public void AMalformedOrderBy_IsRefusedAndWhere(string text, string sentence)
+    {
+        Assert.Equal(sentence, Refused(text));
     }
 }

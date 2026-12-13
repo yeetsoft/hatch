@@ -535,7 +535,7 @@ public class SearchHqlTests
         var parsed = HqlSyntax.Parse(q);
         Assert.Null(parsed.Refusal);
 
-        var read = await HqlCheck.RunAsync(h.Db, TimeProvider.System, h.Actors, parsed.Tree!, () => throw new InvalidOperationException("no priority clause here"), default);
+        var read = await HqlCheck.RunAsync(h.Db, TimeProvider.System, h.Actors, parsed, () => throw new InvalidOperationException("no priority clause here"), default);
 
         Assert.Null(read.Refusal);
         Assert.Equal(words, read.Words);
@@ -660,6 +660,146 @@ public class SearchHqlTests
         var scoped = h.ScopedTo(h.AerId);
 
         Assert.Equal(["AER-3", "AER-2"], await scoped.KeysAsync("status = todo"));
+    }
+
+    // ---- Order by ----
+
+    [Fact]
+    public async Task OrderByKey_SortsByProjectKeyThenNumber()
+    {
+        var h = await NewAsync();
+
+        // Perturbed so key order and created order diverge: AER-6 is now the oldest.
+        await h.StampAsync("AER-6", Day.AddDays(-1));
+
+        Assert.Equal(Everything, await h.KeysAsync("order by key asc"));
+        Assert.Equal(Everything.Reverse().ToArray(), await h.KeysAsync("order by key desc"));
+    }
+
+    [Fact]
+    public async Task OrderByCreated_SortsOldestOrNewestFirst()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(Everything, await h.KeysAsync("order by created asc"));
+        Assert.Equal(Everything.Reverse().ToArray(), await h.KeysAsync("order by created desc"));
+    }
+
+    [Fact]
+    public async Task OrderByStatus_GroupsByColumnLeftToRight_TiesNewestFirst()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(["OPS-2", "OPS-1", "AER-6", "AER-5", "AER-1", "AER-3", "AER-2", "OPS-3", "AER-4"], await h.KeysAsync("order by status asc"));
+        Assert.Equal(["AER-4", "OPS-3", "AER-3", "AER-2", "OPS-2", "OPS-1", "AER-6", "AER-5", "AER-1"], await h.KeysAsync("order by status desc"));
+        Assert.Equal(await h.KeysAsync("order by status asc"), await h.KeysAsync("order by status"));
+    }
+
+    [Fact]
+    public async Task Column_IsTheSameSortFieldAsStatus()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(await h.KeysAsync("order by status asc"), await h.KeysAsync("order by column asc"));
+        Assert.Equal(await h.KeysAsync("order by status desc"), await h.KeysAsync("order by column desc"));
+    }
+
+    [Fact]
+    public async Task AColumnAddedBetweenTwoOthers_SortsBetweenThem()
+    {
+        var h = await NewAsync();
+        var stage2 = await h.AddColumnAsync("Stage 2", 25);
+        await h.PutInAsync("OPS-1", stage2);
+
+        var asc = await h.KeysAsync("order by status asc");
+
+        Assert.True(Array.IndexOf(asc, "AER-2") < Array.IndexOf(asc, "OPS-1"));
+        Assert.True(Array.IndexOf(asc, "OPS-1") < Array.IndexOf(asc, "OPS-3"));
+    }
+
+    [Fact]
+    public async Task OrderByClosed_SortsByWhenClosed_EmptyLastBothWays()
+    {
+        var h = await NewAsync();
+        await h.StampAsync("OPS-3", Day.AddDays(8), Day.AddDays(20));
+
+        var asc = await h.KeysAsync("order by closed asc");
+        var desc = await h.KeysAsync("order by closed desc");
+
+        Assert.Equal(["OPS-3", "AER-4"], asc[..2]);
+        Assert.Equal(["AER-4", "OPS-3"], desc[..2]);
+        Assert.Equal(asc[2..], desc[2..]);
+    }
+
+    [Fact]
+    public async Task OrderByReady_SortsByReadyDate_EmptyLastBothWays()
+    {
+        var h = await NewAsync();
+        await h.SetDatesAsync("AER-2", readyAt: Day.AddDays(1));
+        await h.SetDatesAsync("AER-5", readyAt: Day.AddDays(2));
+
+        var asc = await h.KeysAsync("order by ready asc");
+        var desc = await h.KeysAsync("order by ready desc");
+
+        Assert.Equal(["AER-2", "AER-5"], asc[..2]);
+        Assert.Equal(["AER-5", "AER-2"], desc[..2]);
+        Assert.Equal(asc[2..], desc[2..]);
+    }
+
+    [Fact]
+    public async Task OrderByDueAlone_ListsEveryIssue_SoonestDueFirst()
+    {
+        var h = await NewAsync();
+        await h.SetDatesAsync("AER-5", dueAt: Day.AddDays(1));
+        await h.SetDatesAsync("OPS-1", dueAt: Day.AddDays(-1));
+
+        var asc = await h.KeysAsync("order by due");
+
+        Assert.Equal(9, asc.Length);
+        Assert.Equal(["OPS-1", "AER-5"], asc[..2]);
+        Assert.Equal(["AER-5", "OPS-1"], (await h.KeysAsync("order by due desc"))[..2]);
+    }
+
+    [Fact]
+    public async Task TiesBreakByNewestMadeThenById_RegardlessOfDirection()
+    {
+        var h = await NewAsync();
+
+        // Every issue's UpdatedAt is the same instant, so the tie-break alone decides the order.
+        var asc = await h.KeysAsync("order by updated asc");
+        var desc = await h.KeysAsync("order by updated desc");
+
+        Assert.Equal(Everything.Reverse().ToArray(), asc);
+        Assert.Equal(asc, desc);
+    }
+
+    [Fact]
+    public async Task TypeBugOrderByCreatedAsc_ListsBugsOldestFirst()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(["AER-5", "OPS-3"], await h.KeysAsync("type = bug order by created asc"));
+    }
+
+    [Fact]
+    public async Task LimitOffsetAndTotal_ApplyToAnOrderedQuery()
+    {
+        var h = await NewAsync();
+
+        var page = await h.SearchAsync("order by key asc", limit: 2, offset: 2);
+
+        Assert.Equal(9, page.Total);
+        Assert.Equal(["AER-3", "AER-4"], page.Hits.Select(x => x.Card.Key));
+    }
+
+    [Fact]
+    public async Task AnUnknownSortField_IsRefused_NamingTheSevenFields()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(
+            "column 10: colour is not a field that sorts - the fields that sort are key, created, updated, closed, ready, due and status (or column)",
+            await h.RefusalAsync("order by colour"));
     }
 
     // ---- People ----
@@ -1433,6 +1573,16 @@ public class SearchHqlTests
             if (updatedAt is { } updated) row.UpdatedAt = updated;
             if (readyAt is { } ready) row.ReadyAt = ready;
             if (dueAt is { } due) row.DueAt = due;
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        public async Task SetDatesAsync(string key, DateTimeOffset? readyAt = null, DateTimeOffset? dueAt = null)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var row = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            row.ReadyAt = readyAt;
+            row.DueAt = dueAt;
             await Db.SaveChangesAsync();
             Db.ChangeTracker.Clear();
         }
