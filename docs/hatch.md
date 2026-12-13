@@ -4263,13 +4263,14 @@ and brackets, with `not` binding tightest and `or` loosest. It lives in
 lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
-`project`, `type`, `status` or `column`, `parent`, `under`, the five dates
-`created`, `updated`, `closed`, `ready` and `due`, and `text`, `title`,
+`project`, `type`, `status` or `column`, `parent`, `under`, `assignee`, the five dates
+`created`, `updated`, `closed`, `ready` and `due`, and `text`, `title`, `creator`,
 `priority`, each with the operators it takes, how it reads a value, and its "is one of"
 condition, a date's also `Compare`, its `<` `<=` `>` `>=` condition; one
 reader, `DateAsync`, serves all five - a bare date is that whole day in UTC,
 an instant or `-12h`, `-7d`, `-2w` is exact, and `today` and the time before
-now read against the route's own `TimeProvider`, which `HqlReading` carries) and
+now read against the route's own `TimeProvider`, which `HqlReading` carries; `Empty`
+is a factory that reads, since `assignee is empty` depends on who is live) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
 that condition on `db.Issues` beside the other filters, with the query filters
@@ -4300,7 +4301,17 @@ condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
 columns by name, and every value reaches Postgres as a parameter. A query that
 cannot be read is a `400` with one sentence opening `column N:`; a project or
-issue beyond the reader gets the sentence a missing one does. **`priority` is
+issue beyond the reader gets the sentence a missing one does. **People:**
+`HqlReading` reads `IActorDirectory.LiveAsync` and `MeAsync` once per request,
+however many clauses name people, so who is live is the directory's rule and no
+second one. `assignee` matches every live person and key of a name, and holds
+what the card shows: a person first, then a key, so `assignee is empty` is the
+negation of "held by any live actor" and takes in an assignee who is gone. A
+todo held by a key counts only where the key still reaches its list
+(`ListAgents.ReachingAsync`), as `IssueProjection.AssigneesOfAsync` reads it.
+`me` is `MeAsync`, in `assignee` as an actor that must be live and in `creator`
+as its name.
+**`priority` is
 the first field with `<` `<=` `>` `>=`**, so a field may carry an `Order`
 reader beside `Read`: it takes the six levels, `paused` to `emergency`, in that
 order, and reads them off `PriorityTree.Effective` - the level the card shows,
