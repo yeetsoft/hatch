@@ -22,6 +22,9 @@ internal sealed class HqlReading(HatchContext db, CancellationToken ct)
 
     public CancellationToken Ct { get; } = ct;
 
+    /// <summary>The words of each <c>~</c> clause that ranks the hits, as the query is read.</summary>
+    public List<string> Words { get; } = [];
+
     /// <summary>The board's columns, left to right, read the first time they are asked for.</summary>
     public async Task<List<EfHatchStatus>> StatusesAsync() =>
         _statuses ??= await Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(Ct);
@@ -47,10 +50,13 @@ internal sealed class HqlField
     public required Func<HqlReading, HqlValue, Task<HqlRead>> Read { get; init; }
 
     /// <summary>True of an issue that is one of the things read.</summary>
-    public required Func<IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>> InSet { get; init; }
+    public required Func<HqlReading, IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>> InSet { get; init; }
 
     /// <summary>True of an issue with nothing in the field; null where the field takes no <c>is empty</c>.</summary>
     public Expression<Func<EfHatchIssue, bool>>? Empty { get; init; }
+
+    /// <summary>True where the one thing read is a <c>tsquery</c> string: a clause of it ranks the hits unless it is under a <c>not</c>.</summary>
+    public bool Words { get; init; }
 }
 
 /// <summary>
@@ -65,6 +71,8 @@ internal static class HqlFields
 {
     private static readonly HqlOp[] Sets = [HqlOp.Eq, HqlOp.Ne, HqlOp.In, HqlOp.NotIn];
 
+    private static readonly HqlOp[] Like = [HqlOp.Like, HqlOp.NotLike];
+
     private static readonly HqlOp[] SetsAndEmpty = [.. Sets, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
 
     public static readonly IReadOnlyList<HqlField> All =
@@ -74,7 +82,7 @@ internal static class HqlFields
             Names = ["key"],
             Operators = Sets,
             Read = KeyAsync,
-            InSet = things =>
+            InSet = (_, things) =>
             {
                 var ids = Ids(things);
                 return i => ids.Contains(i.Id);
@@ -85,7 +93,7 @@ internal static class HqlFields
             Names = ["project"],
             Operators = Sets,
             Read = ProjectAsync,
-            InSet = things =>
+            InSet = (_, things) =>
             {
                 var ids = things.Cast<int>().ToList();
                 return i => ids.Contains(i.ProjectId);
@@ -96,7 +104,7 @@ internal static class HqlFields
             Names = ["type"],
             Operators = Sets,
             Read = TypeAsync,
-            InSet = things =>
+            InSet = (_, things) =>
             {
                 var types = things.Cast<string>().ToList();
                 return i => types.Contains(i.Type);
@@ -107,7 +115,7 @@ internal static class HqlFields
             Names = ["status", "column"],
             Operators = Sets,
             Read = StatusAsync,
-            InSet = things =>
+            InSet = (_, things) =>
             {
                 var ids = things.Cast<int>().ToList();
                 return i => ids.Contains(i.StatusId);
@@ -118,7 +126,7 @@ internal static class HqlFields
             Names = ["parent"],
             Operators = SetsAndEmpty,
             Read = KeyAsync,
-            InSet = things =>
+            InSet = (_, things) =>
             {
                 var ids = Ids(things);
                 return i => i.ParentId != null && ids.Contains(i.ParentId.Value);
@@ -130,10 +138,37 @@ internal static class HqlFields
             Names = ["under"],
             Operators = Sets,
             Read = UnderAsync,
-            InSet = things =>
+            InSet = (_, things) =>
             {
                 var ids = Ids(things);
                 return i => ids.Contains(i.Id);
+            },
+        },
+        new()
+        {
+            Names = ["text"],
+            Operators = Like,
+            Words = true,
+            Read = WordsAsync,
+            InSet = (r, things) =>
+            {
+                // The ids are held in a local the lambda captures, as plain search does:
+                // a constant of the query is not the shape EF lifts into a parameter.
+                var ts = (string)things[0];
+                var ids = SearchMatches.Ids(r.Db, ts);
+                return i => ids.Contains(i.Id);
+            },
+        },
+        new()
+        {
+            Names = ["title"],
+            Operators = Like,
+            Words = true,
+            Read = WordsAsync,
+            InSet = (_, things) =>
+            {
+                var ts = (string)things[0];
+                return i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, ts));
             },
         },
     ];
@@ -167,6 +202,12 @@ internal static class HqlFields
         // The walk ancestorKey makes, so what is under an issue is one answer.
         return HqlRead.Of((await Rollup.DescendantIdsAsync(r.Db, id, r.Ct)).Select(d => (object)d));
     }
+
+    /// <summary>The words as the search box reads them, or a refusal for a value with no letter or digit.</summary>
+    private static Task<HqlRead> WordsAsync(HqlReading r, HqlValue value) =>
+        Task.FromResult(SearchQuery.ToTsQuery(value.Text) is { } ts
+            ? HqlRead.Of(ts)
+            : HqlRead.No($"words need a letter or a digit - \"{value.Text}\" has none"));
 
     private static async Task<HqlRead> ProjectAsync(HqlReading r, HqlValue value)
     {
