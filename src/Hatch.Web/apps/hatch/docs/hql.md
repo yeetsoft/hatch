@@ -14,11 +14,14 @@ with "and"; a query can say "epics or stories", "everything not in Done" and
 type = epic and project = AER
 type = bug or type = task and project = AER
 under = AER-1 and status not in (done, "in progress") and parent is not empty
+type = bug and text ~ timeout and not title ~ flaky
 ```
 
 The first lists the epics of project AER. The second lists every bug, and the
 tasks of AER - `and` binds tighter than `or`. The third lists what hangs
 anywhere under AER-1, bar what stands in Done or In Progress, and has a parent.
+The fourth lists the bugs that mention a timeout anywhere, bar those with
+"flaky" in the title.
 
 Send it as `mode=hql` and the query as `q`:
 
@@ -56,8 +59,8 @@ exactly the issues `=` leaves out, and `not in` exactly those `in` leaves out
 
 The route's other parameters still apply, by "and": `projectId`, `type`,
 `statusId`, the four date bounds, `limit` and `offset`. `total` counts every
-match, and hits come newest first, as a search with no words does: by closed
-date, or created where still open. A blank `q` is the whole list.
+match. A blank `q` is the whole list. For the order of the hits, see
+[the order of hits](#the-order-of-hits).
 
 ## Operators
 
@@ -69,7 +72,7 @@ The language has twelve:
 | `in (a, b)` and `not in (a, b)` | is, and is not, one of these |
 | `is empty` and `is not empty` | has nothing, and has something, in the field |
 | `<` `<=` `>` `>=` | before or after - the five dates (below) take these |
-| `~` and `!~` | contains, and does not - no field takes these yet |
+| `~` and `!~` | has these words, and does not - `text` and `title` take these |
 
 The parser reads all twelve. A field takes only the ones it makes sense of,
 and refuses the rest in a sentence naming the ones it does take.
@@ -155,6 +158,39 @@ The first lists the open issues that are overdue. The second lists what
 nobody has touched in thirty days and is not in Done. The third lists what
 was made in the last two weeks.
 
+### Words
+
+| Field | What it reads | Value | Takes |
+|---|---|---|---|
+| `text` | Everything search reads: the title, previous titles, the description, the Specification, comments and the work log | Words, `drill garage` | `~` `!~` |
+| `title` | The current title alone | Words, `flaky` | `~` `!~` |
+
+`text ~ "drill garage"` lists the same issues, with the same total and in the
+same order, as `q=drill garage` with `mode=text`. `!~` lists exactly the issues
+`~` leaves out, and the other operators are refused: `text = x` is a `400`.
+
+The words are read as the search box reads them. Each is the start of a word,
+all of them must be present, and case and punctuation are ignored, so `"DRILL,
+gar"` finds a drill in the garage. At most 8 words are read, from the first 200
+characters. A value with no letter or digit in it is refused.
+
+A reader finds through a comment or a work-log entry only what they could read
+there, as in search by words.
+
+## The order of hits
+
+A query with no `~` clause lists newest first, as a search with no words does:
+by closed date, or created where still open.
+
+A query with a `~` clause that no `not` holds lists the best match first. The
+rank is the issue's own, against the words of every such clause, joined by
+"or". Ties break as they do in search by words: closed ahead of open, then
+newest closed, then newest made. `!~` counts as under a `not`, so a clause that
+only leaves issues out never ranks, and nor does one inside `not (...)`.
+
+Each hit's `matched` says where those same words were found, and is empty for a
+query with no such clause.
+
 ## What is refused
 
 A query that cannot be read is a `400` with one sentence. It opens with the
@@ -175,6 +211,8 @@ is allowed:
 | `project = ZZZ` | `column 11: there is no project ZZZ` |
 | `parent = ZZZ-1` | `column 10: there is no ZZZ-1` |
 | `type < epic` | `column 6: type does not take < - it takes =, !=, in, not in` |
+| `text = x` | `column 6: text does not take = - it takes ~, !~` |
+| `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
 
 A reader finds nothing they could not find before. A project or an issue
 beyond the reader's scope is refused with the sentence a missing one gets.

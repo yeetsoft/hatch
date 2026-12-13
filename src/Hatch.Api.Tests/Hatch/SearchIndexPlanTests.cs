@@ -81,9 +81,9 @@ public class SearchIndexPlanTests
             [issues[2001].Id, issues[2002].Id]);
     }
 
-    private static Task<ActionResult<SearchDto>> SearchAsync(HatchContext db, string? q, int limit = 50) =>
+    private static Task<ActionResult<SearchDto>> SearchAsync(HatchContext db, string? q, int limit = 50, string? mode = null) =>
         new SearchController(db, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now))
-            .GetSearch(q, null, null, null, null, null, null, null, limit, 0, default);
+            .GetSearch(q, null, null, null, null, null, null, null, limit, 0, default, mode);
 
     [SkippableFact]
     public async Task ASearchWithWords_ReadsEachTableThroughItsOwnIndex_AndNoneEndToEnd()
@@ -104,6 +104,53 @@ public class SearchIndexPlanTests
         Assert.DoesNotContain("Issues", ends);
         Assert.DoesNotContain("Comments", ends);
         Assert.DoesNotContain("WorkLogEntries", ends);
+    }
+
+    [SkippableFact]
+    public async Task ATextClause_ReadsEachTableThroughItsOwnIndex_AndNoneEndToEnd()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db => SearchAsync(db, $"text ~ {Word}", mode: "hql"));
+        var ids = sent.First(c => c.Sql.Contains("UNION"));
+
+        var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, ids);
+
+        Assert.Contains("IX_Issues_SearchVector", plan);
+        Assert.Contains("IX_Comments_SearchVector", plan);
+        Assert.Contains("IX_WorkLogEntries_SearchVector", plan);
+
+        var ends = PlanProbe.SeqScans(plan);
+        Assert.DoesNotContain("Issues", ends);
+        Assert.DoesNotContain("Comments", ends);
+        Assert.DoesNotContain("WorkLogEntries", ends);
+    }
+
+    [SkippableFact]
+    public async Task ATitleClause_ReadsTheTitleIndex_AndNotTheIssuesEndToEnd()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the plan comes from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db => SearchAsync(db, $"title ~ {Word}", mode: "hql"));
+        var ids = sent.First(c => c.Sql.Contains("TitleVector"));
+
+        var plan = await PlanProbe.ExplainAsync(seeded.ConnectionString, ids);
+
+        Assert.Contains("IX_Issues_TitleVector", plan);
+        Assert.DoesNotContain("Issues", PlanProbe.SeqScans(plan));
+    }
+
+    [SkippableFact]
+    public async Task AQueryWithNoWordsClause_TouchesNoSearchVector()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - the statements come from a real Postgres.");
+        var seeded = await SeedAsync();
+
+        var sent = await PlanProbe.CaptureAllAsync(seeded.ConnectionString, db => SearchAsync(db, "type = task", mode: "hql"));
+
+        Assert.DoesNotContain(sent, c => c.Sql.Contains("SearchVector") || c.Sql.Contains("TitleVector"));
     }
 
     [SkippableFact]
