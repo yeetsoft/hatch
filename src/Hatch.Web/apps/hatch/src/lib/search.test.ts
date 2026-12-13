@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SEARCH,
+  SEARCH_MODES,
   SEARCH_PAGE,
   countLine,
   hasMore,
   isSearching,
   matchedWords,
   previousTitlesShown,
+  readingLine,
   readSearch,
   scrubbedProjectId,
   searchPath,
@@ -73,6 +75,22 @@ describe('readSearch', () => {
   it('reads garbage as empty', () => {
     expect(readSearch(params({ createdFrom: 'garbage' })).createdFrom).toBe('');
   });
+
+  it('reads no mode as Auto', () => {
+    expect(readSearch(params({}))).toEqual(EMPTY_SEARCH);
+  });
+
+  it('reads mode=text as itself', () => {
+    expect(readSearch(params({ mode: 'text' })).mode).toBe('text');
+  });
+
+  it('reads mode=hql as itself', () => {
+    expect(readSearch(params({ mode: 'hql' })).mode).toBe('hql');
+  });
+
+  it.each(['auto', 'HQL', 'nonsense'])('reads mode=%s as Auto', (raw) => {
+    expect(readSearch(params({ mode: raw })).mode).toBe('');
+  });
 });
 
 describe('writeSearch', () => {
@@ -94,6 +112,7 @@ describe('writeSearch', () => {
       createdTo: '2026-01-31',
       closedFrom: '2026-02-01',
       closedTo: '2026-02-28',
+      mode: 'hql',
     };
 
     expect([...writeSearch(full).keys()]).toEqual([
@@ -105,6 +124,7 @@ describe('writeSearch', () => {
       'createdTo',
       'closedFrom',
       'closedTo',
+      'mode',
     ]);
   });
 
@@ -118,9 +138,19 @@ describe('writeSearch', () => {
       createdTo: '2026-01-31',
       closedFrom: '2026-02-01',
       closedTo: '2026-02-28',
+      mode: 'text',
     };
 
     expect(readSearch(writeSearch(full))).toEqual(full);
+  });
+
+  it('omits mode for Auto', () => {
+    expect(writeSearch({ ...EMPTY_SEARCH, mode: '' }).has('mode')).toBe(false);
+  });
+
+  it('writes mode=text and mode=hql', () => {
+    expect(writeSearch({ ...EMPTY_SEARCH, mode: 'text' }).get('mode')).toBe('text');
+    expect(writeSearch({ ...EMPTY_SEARCH, mode: 'hql' }).get('mode')).toBe('hql');
   });
 });
 
@@ -148,6 +178,10 @@ describe('searchRequest', () => {
 
   it('sends no projectId for no scope and no project', () => {
     expect(searchRequest(EMPTY_SEARCH, 0).has('projectId')).toBe(false);
+  });
+
+  it('carries the mode', () => {
+    expect(searchRequest({ ...EMPTY_SEARCH, mode: 'hql' }, 0).get('mode')).toBe('hql');
   });
 });
 
@@ -182,6 +216,34 @@ describe('isSearching', () => {
 
   it('is true when any field is set', () => {
     expect(isSearching({ ...EMPTY_SEARCH, projectId: '1' })).toBe(true);
+  });
+
+  it('is true for a lone mode, with nothing else set', () => {
+    expect(isSearching({ ...EMPTY_SEARCH, mode: 'hql' })).toBe(true);
+  });
+});
+
+describe('readingLine', () => {
+  it('is null for a blank box', () => {
+    expect(readingLine(null)).toBeNull();
+  });
+
+  it('reads HQL', () => {
+    expect(readingLine('hql')).toBe('Read as HQL.');
+  });
+
+  it('reads words', () => {
+    expect(readingLine('text')).toBe('Read as words.');
+  });
+});
+
+describe('SEARCH_MODES', () => {
+  it('offers Auto, Text and HQL, in that order', () => {
+    expect(SEARCH_MODES.map((m) => m.label)).toEqual(['Auto', 'Text', 'HQL']);
+  });
+
+  it('Auto is the empty mode', () => {
+    expect(SEARCH_MODES[0].value).toBe('');
   });
 });
 

@@ -317,6 +317,20 @@ describe('the lookups', () => {
     expect(done.hits.every((hit) => hit.closedAt !== null)).toBe(true);
   });
 
+  it('reads q as words only, and refuses mode=hql', async () => {
+    const title = resolved.issues[0].title.split(' ')[0];
+    const found = await read<{ readAs: string | null; hqlHint: string | null }>(`/api/search?q=${encodeURIComponent(title.toLowerCase())}`);
+    expect(found.readAs).toBe('text');
+    expect(found.hqlHint).toBeNull();
+
+    const blank = await read<{ readAs: string | null }>('/api/search');
+    expect(blank.readAs).toBeNull();
+
+    const res = await fetch('/api/search?mode=hql&q=type%20%3D%20epic');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'the demo searches by words only - HQL needs a running Hatch' });
+  });
+
   it('goes to a key, a number or a title', async () => {
     const byKey = await read<{ rows: { key: string; number: number; outOfScope: boolean; statusName: string }[]; more: boolean }>('/api/go-to?q=cafe-1');
     expect(byKey.rows[0].key).toBe('CAFE-1');

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Button, Card, EmptyState, PageHeader, Table } from '@hatch/ui';
+import { Button, Card, EmptyState, PageHeader, SegmentedControl, Table } from '@hatch/ui';
 import { getSearch, getStatuses } from '../api/client';
 import { Facet } from '../components/Facet';
 import { StatusPill } from '../components/StatusPill';
@@ -11,12 +11,14 @@ import { facetClass } from '../lib/facet';
 import { createLedger } from '../lib/refresh';
 import {
   EMPTY_SEARCH,
+  SEARCH_MODES,
   countLine,
   hasMore,
   isSearching,
   PREVIOUS_TITLES_LABEL,
   matchedWords,
   previousTitlesShown,
+  readingLine,
   readSearch,
   scrubbedProjectId,
   searchRequest,
@@ -82,6 +84,8 @@ export function SearchPage() {
 
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [total, setTotal] = useState(0);
+  const [readAs, setReadAs] = useState<'hql' | 'text' | null>(null);
+  const [hqlHint, setHqlHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +99,8 @@ export function SearchPage() {
     const ticket = ledger.begin();
     setHits([]);
     setTotal(0);
+    setReadAs(null);
+    setHqlHint(null);
     setLoading(true);
     setError(null);
 
@@ -103,6 +109,8 @@ export function SearchPage() {
         if (!ledger.isCurrent(ticket)) return;
         setHits(result.hits);
         setTotal(result.total);
+        setReadAs(result.readAs);
+        setHqlHint(result.hqlHint);
         setLoading(false);
       },
       (err: unknown) => {
@@ -142,15 +150,33 @@ export function SearchPage() {
       <PageHeader title="Search" description="Every issue, by its words and by when it was made or closed." />
 
       <div className="hatch-board-filters hatch-search-filters">
-        {/* type="search" on purpose; base.css says why. */}
-        <input
-          type="search"
-          className={`hatch-board-search hatch-search-box${draft.trim() !== '' ? ' hatch-board-search--lit' : ''}`}
-          aria-label="Search issues"
-          placeholder="Search titles, descriptions, comments…"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+        <div className="hatch-search-bar">
+          {/* type="search" on purpose; base.css says why. */}
+          <input
+            type="search"
+            className={`hatch-board-search hatch-search-box${draft.trim() !== '' ? ' hatch-board-search--lit' : ''}`}
+            aria-label="Search issues"
+            placeholder="Search titles, comments… or write HQL"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+
+          <SegmentedControl
+            label="Read the box as"
+            options={SEARCH_MODES}
+            value={filters.mode}
+            onSelect={(mode) => setParams(writeSearch({ ...filters, q: draft, mode }))}
+          />
+
+          <Link to="/docs/hql#the-search-page">About HQL</Link>
+        </div>
+
+        {readAs !== null && (
+          <p className="text-muted hatch-search-reading" aria-live="polite">
+            {readingLine(readAs)}
+            {hqlHint !== null && ` ${hqlHint}`}
+          </p>
+        )}
 
         {hasMultipleProjects(offered) && (
           <Facet
