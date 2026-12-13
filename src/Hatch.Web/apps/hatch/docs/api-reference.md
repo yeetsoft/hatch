@@ -1526,7 +1526,7 @@ the `blocks:` line of `hatch show` read as they did before.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/search` | Full-text search across title, previous titles, description, comments and work log, paged; with `mode=hql`, an [HQL](hql) query instead of words, which can name `assignee` and `creator`, and `me` for the caller |
+| GET | `/search` | Full-text search across title, previous titles, description, comments and work log, paged; `q` is words or, where it is one, an [HQL](hql) query, which can name `assignee` and `creator`, and `me` for the caller |
 | GET | `/go-to` | The first issues a typed number, key, whole key or title words name, quickly at any size of board |
 | GET | `/plan` | Every epic's and ambition's rollup, the Plan page's one request; a tree may cross projects |
 | GET | `/plan/{key}` | One issue's rollup and its children's, a child in another project included |
@@ -1540,11 +1540,17 @@ the `blocks:` line of `hatch show` read as they did before.
 All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
 `createdFrom`/`createdTo`, `closedFrom`/`closedTo`, `limit` (1-200, default
 50), `offset` and `mode`; with `q`, best match first and closed-ahead-of-open among
-equals, without it newest first (closed, else created). `mode` is `text` (the
-default: `q` is words) or `hql`: `q` is then a query in [HQL](hql), such as
+equals, without it newest first (closed, else created). `mode` is `auto` (the
+default, and what a blank `mode` means), `text` or `hql`. `text` reads `q` as
+words and `hql` reads it as a query in [HQL](hql), such as
 `type = epic and project = AER`, or `due < today and closed is empty` for the
 open issues that are overdue, ANDed with the other parameters, with
-`total` counting every match. A query is listed best match first where it holds
+`total` counting every match. `auto` reads `q` as a query
+when it parses as one and every field it names is a field, and as words
+otherwise ([how search decides](hql#how-search-decides)). The answer carries
+`readAs`, `hql` or `text` (null when `q` is blank), and `hqlHint`: where `auto`
+read words although `q` opens like a query, the sentence `mode=hql` would
+refuse it with, otherwise null. A query is listed best match first where it holds
 a `~` clause that is not under a `not` (`!~` counts as under one), the rank
 being the issue's own against the words of every such clause, and newest first
 otherwise, unless the query ends in its own `order by` - up to three fields
@@ -1660,9 +1666,12 @@ kept, starting from the instant, so the read costs the same however long the
 board has run.
 
 **Refusals.** `/search` 400s an invalid `type`, a `limit` outside 1-200, a
-negative `offset`, an unparseable date bound, or a `mode` that is neither `text`
-nor `hql`; with `mode=hql`, a `q` that cannot be read, in one sentence that opens
-with the column in `q` it is about (see [what HQL refuses](hql#what-is-refused)). An HQL query can
+negative `offset`, an unparseable date bound, or a `mode` that is not `auto`,
+`text` or `hql` (`a mode is auto, text or hql - not "x"`); where `q` is read as a
+query, one that cannot be run, in one sentence that opens with the column in `q`
+it is about (see [what HQL refuses](hql#what-is-refused)) - under `mode=hql`
+any `q` that is not a query, and under `auto` a query of fields with a bad value
+or an operator its field does not take. An HQL query can
 narrow by `priority` - one of `paused`, `economy`, `low`, `normal`, `expedited` or `emergency`, lowest to highest - which is the level the hit's card shows (see [HQL](hql#how-urgent-it-is)). `/plan/{key}` 404s an
 unknown key; `/plan` with a `projectId` naming no project answers an empty
 plan rather than a 404, since an empty or just-deleted project is a legal

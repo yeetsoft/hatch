@@ -87,17 +87,31 @@ internal static class HqlCheck
         return rightRefusal is not null ? (null, rightRefusal) : (join(l!, r!), null);
     }
 
-    private static async Task<(Expression? Body, HqlRefusal? Refusal)> ClauseAsync(
-        HqlReading reading, ParameterExpression issue, HqlClause clause, bool underNot)
+    /// <summary>
+    /// Why a clause cannot be run however its values read: its field is not a
+    /// field, or its operator is not one the field takes. Null when its shape
+    /// is sound. It reads no row, so it can be asked without a database.
+    /// </summary>
+    internal static HqlRefusal? ShapeOf(HqlClause clause)
     {
         var field = HqlFields.Find(clause.Field);
         if (field is null)
-            return (null, HqlRefusal.At(clause.Column, $"{clause.Field} is not a field - the fields are {HqlFields.Names}"));
+            return HqlRefusal.At(clause.Column, $"{clause.Field} is not a field - the fields are {HqlFields.Names}");
 
         if (!field.Operators.Contains(clause.Op))
-            return (null, HqlRefusal.At(clause.OpColumn,
+            return HqlRefusal.At(clause.OpColumn,
                 $"{clause.Field} does not take {HqlOps.Write(clause.Op)} - it takes "
-                + string.Join(", ", field.Operators.Select(HqlOps.Write))));
+                + string.Join(", ", field.Operators.Select(HqlOps.Write)));
+
+        return null;
+    }
+
+    private static async Task<(Expression? Body, HqlRefusal? Refusal)> ClauseAsync(
+        HqlReading reading, ParameterExpression issue, HqlClause clause, bool underNot)
+    {
+        if (ShapeOf(clause) is { } misshapen) return (null, misshapen);
+
+        var field = HqlFields.Find(clause.Field)!;
 
         Expression<Func<EfHatchIssue, bool>> inSet;
 

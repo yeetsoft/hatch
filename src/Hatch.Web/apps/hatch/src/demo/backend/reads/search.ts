@@ -47,7 +47,12 @@ function searchHits(state: DemoState, query: URLSearchParams): SearchResult {
 
   const offset = countOf(query, 'offset', 0);
   const limit = countOf(query, 'limit', hits.length);
-  return { total: hits.length, hits: hits.slice(offset, offset + limit) };
+  return {
+    total: hits.length,
+    hits: hits.slice(offset, offset + limit),
+    readAs: q === '' ? null : 'text',
+    hqlHint: null,
+  };
 }
 
 function goTo(state: DemoState, query: URLSearchParams): GoToAnswer {

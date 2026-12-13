@@ -23,14 +23,69 @@ anywhere under AER-1, bar what stands in Done or In Progress, and has a parent.
 The fourth lists the bugs that mention a timeout anywhere, bar those with
 "flaky" in the title.
 
-Send it as `mode=hql` and the query as `q`:
+Send it as `q`, and search reads it as a query because it is one:
 
 ```
-GET /api/search?mode=hql&q=type = epic and project = AER
+GET /api/search?q=type = epic and project = AER
 ```
 
-`mode=text`, and no `mode`, read `q` as words, as search always has. Any other
-`mode` is a `400`.
+`mode` says how `q` is read: `auto` (the default, and what a blank `mode`
+means), `text` or `hql`. [How search decides](#how-search-decides) says what
+`auto` does. Any other `mode` is a `400`:
+`a mode is auto, text or hql - not "x"`.
+
+## How search decides
+
+One search box takes both languages. With no `mode`, search reads `q` as a
+query when it parses as one and every field it names is a field. Otherwise it
+reads `q` as words, as search always has. The answer says which, in `readAs`
+(`hql` or `text`; null when `q` is blank, since nothing was read). A query may
+end in an [`order by`](#ordering-hits), or be one alone (`order by due`); under
+`auto` its fields must be ones that sort, and `order by colour` is words.
+
+Where `q` is read as words although it opens like a query, the answer also
+carries `hqlHint`: the sentence `mode=hql` would refuse the same `q` with. A
+`q` opens like a query when it starts with a word and then `=`, `!=`, `<`,
+`<=`, `>`, `>=`, `~` or `!~`; or with a field and then `in`, `not in`,
+`is empty` or `is not empty`. Any other words have no hint.
+
+| `q` | Read as | `hqlHint` |
+|---|---|---|
+| `drill garage` | `text` | null |
+| `AER-12` | `text` | null |
+| `what is the merge train` | `text` | null |
+| `type = epic` | `hql` | null |
+| `type = bug order by created asc` | `hql` | null |
+| `order by due` | `hql` | null |
+| `order by colour` | `text` | null |
+| `TYPE = Epic AND project = aer` | `hql` | null |
+| `type = epic and` | `text` | `column 16: a field is missing at the end of the query` |
+| `typ = epic` | `text` | `column 1: typ is not a field - the fields are ...` |
+| `type = epik` | a `400`, as `mode=hql` answers | |
+| `type < epic` | a `400`, as `mode=hql` answers | |
+
+Two things decide it, and they differ on purpose:
+
+- **A name that is not a field falls back to words.** `e = mc2` is a search for
+  `e` and `mc2`, with a hint saying `e` is not a field.
+- **A bad value, or an operator the field does not take, is refused.**
+  `type = epik` was meant as a query, and a search for the words "type" and
+  "epik" would say nothing useful.
+
+A `q` of more than 1,000 characters is read as words, not refused. If it opens
+like a query, `hqlHint` is the sentence for it being too long.
+
+The hint is told without reading a row, so it names the shape of the first
+problem: an unknown field, or an operator the field does not take. Where an
+earlier clause's value is also bad, `mode=hql` names that value, and the hint
+names the shape.
+
+To force a reading, send `mode`:
+
+- `mode=text` reads any `q` as words. `readAs` is `text` and `hqlHint` is null.
+- `mode=hql` reads any `q` as a query, and refuses it as
+  [below](#what-is-refused) where it is not one. `readAs` is `hql` and
+  `hqlHint` is null.
 
 ## How a query is built
 
@@ -273,7 +328,10 @@ query with no such clause. Neither of these apply where the query ends in an
 
 ## What is refused
 
-A query that cannot be read is a `400` with one sentence. It opens with the
+A query that cannot be read is a `400` with one sentence - under `mode=hql`
+always, and under `auto` where it parses as a query of fields but a value or an
+operator is wrong. (A `q` that does not parse, or names no field, is words under
+`auto`: its sentence is the `hqlHint`.) It opens with the
 column in `q` it is about, counted from 1, then says what was expected or what
 is allowed:
 

@@ -2867,7 +2867,17 @@ public record SearchHitDto(
 /// How many issues matched every filter, before the page was cut - so a client can say
 /// "12 of 340" and know whether to ask for more.
 /// </param>
-public record SearchDto(int Total, IReadOnlyList<SearchHitDto> Hits);
+/// <param name="Hits">The page of issues, best first.</param>
+/// <param name="ReadAs">
+/// How the search read <c>q</c>: <c>hql</c> for a query, <c>text</c> for words. Null when
+/// <c>q</c> was blank, since nothing was read.
+/// </param>
+/// <param name="HqlHint">
+/// Set only where <c>q</c> was read as words although it opens like a query: the sentence
+/// that <c>mode=hql</c> would refuse it with, so a person who meant HQL can see why it was
+/// not read as HQL. Otherwise null.
+/// </param>
+public record SearchDto(int Total, IReadOnlyList<SearchHitDto> Hits, string? ReadAs, string? HqlHint);
 
 /// <summary>
 /// One row of the console's go-to list: an issue a typed number or key names, with
