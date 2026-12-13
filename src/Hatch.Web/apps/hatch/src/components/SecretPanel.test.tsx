@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SecretPanel } from './SecretPanel';
 
 describe('SecretPanel', () => {
-  it('draws the heading, both commands in order, and Done', () => {
+  it('draws the heading, the key, both commands in order, and Done', () => {
     const html = renderToStaticMarkup(
       <SecretPanel secret={{ name: 'Quill', secret: 'hatch_ak_abc', rotated: false }} onDone={() => {}} />,
     );
     expect(html).toContain('New secret for Quill');
-    expect(html).toMatch(/hatch config --origin[\s\S]*hatch config --key hatch_ak_abc/);
+    expect(html).toMatch(/hatch_ak_abc[\s\S]*hatch config --origin[\s\S]*hatch config --key hatch_ak_abc/);
     expect(html).toContain('>Done</button>');
     expect(html).not.toContain('The old secret stopped working');
   });

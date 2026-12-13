@@ -23,6 +23,7 @@ export function SecretPanel({ secret, onDone }: { secret: RunnerSecret; onDone: 
         Shown once. Copy it now: it is kept nowhere you can read it, and reloading this page loses it.
       </p>
       <div className="hatch-runner-commands">
+        <Command command={secret.secret} />
         <Command command={`hatch config --origin ${origin}`} />
         <Command command={`hatch config --key ${secret.secret}`} />
       </div>

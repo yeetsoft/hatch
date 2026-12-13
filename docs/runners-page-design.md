@@ -436,13 +436,14 @@ phone as on the desk. Its heading is "New secret for {name}". Its text is
 "Shown once. Copy it now: it is kept nowhere you can read it, and reloading this
 page loses it."
 
-Then two `Command`s, in this order:
+Then three `Command`s, in this order:
 
-1. `hatch config --origin {window.location.origin}`
-2. `hatch config --key {secret}`
+1. `{secret}`
+2. `hatch config --origin {window.location.origin}`
+3. `hatch config --key {secret}`
 
-The key goes second because it needs an origin set first, as `RunnerPage` does
-today. Under them: "Or run `hatch config` and paste the key at the prompt, which
+The `hatch config --key` command goes last because it needs an origin set first, as
+`RunnerPage` does today. Under them: "Or run `hatch config` and paste the key at the prompt, which
 keeps it out of your shell history." `Done` dismisses the panel.
 
 - **The secret lives only in the layout's `useState`.** It is never in storage,
