@@ -55,4 +55,21 @@ public static partial class SearchQuery
 
         return terms.Count == 0 ? null : string.Join(anyWord ? " | " : " & ", terms.Select(t => $"{t}:*"));
     }
+
+    /// <summary>
+    /// One <c>tsquery</c> that matches what any of <paramref name="tsqueries"/>
+    /// does: the distinct ones, none giving null and one coming back as it is,
+    /// several as <c>(a:* &amp; b:*) | (c:*)</c>.
+    /// </summary>
+    public static string? AnyOf(IEnumerable<string> tsqueries)
+    {
+        var distinct = tsqueries.Distinct(StringComparer.Ordinal).ToList();
+
+        return distinct.Count switch
+        {
+            0 => null,
+            1 => distinct[0],
+            _ => string.Join(" | ", distinct.Select(t => $"({t})")),
+        };
+    }
 }
