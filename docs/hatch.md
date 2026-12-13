@@ -4264,7 +4264,7 @@ lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
 `project`, `type`, `status` or `column`, `parent`, `under`, `assignee`,
-`creator`, `text`, `title`, each with the operators it takes, how it reads a
+`creator`, `text`, `title`, `priority`, each with the operators it takes, how it reads a
 value, and its "is one of" condition) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
@@ -4292,7 +4292,16 @@ negation of "held by any live actor" and takes in an assignee who is gone. A
 todo held by a key counts only where the key still reaches its list
 (`ListAgents.ReachingAsync`), as `IssueProjection.AssigneesOfAsync` reads it.
 `me` is `MeAsync`, in `assignee` as an actor that must be live and in `creator`
-as its name. See [HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
+as its name.
+**`priority` is
+the first field with `<` `<=` `>` `>=`**, so a field may carry an `Order`
+reader beside `Read`: it takes the six levels, `paused` to `emergency`, in that
+order, and reads them off `PriorityTree.Effective` - the level the card shows,
+not a second rule in SQL. The route loads that tree once, for the clause and
+the cards both; the tree reads every project, so the clause lists ids the
+reader may not see, and the condition on `db.Issues` with its query filters on
+is what keeps them out. `inherit` is refused (a setting, not a level), as is
+`is empty`. See [HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
 
 ### Dream
 

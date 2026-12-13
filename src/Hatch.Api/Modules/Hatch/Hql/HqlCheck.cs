@@ -25,9 +25,10 @@ internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Conditio
 internal static class HqlCheck
 {
     /// <summary>The condition for <paramref name="tree"/>, or the first refusal reading it left to right.</summary>
-    public static async Task<HqlChecked> RunAsync(HatchContext db, IActorDirectory actors, HqlNode tree, CancellationToken ct)
+    public static async Task<HqlChecked> RunAsync(
+        HatchContext db, IActorDirectory actors, HqlNode tree, Func<Task<PriorityTree>> priorities, CancellationToken ct)
     {
-        var reading = new HqlReading(db, actors, ct);
+        var reading = new HqlReading(db, actors, ct, priorities);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
         var (body, refusal) = await WalkAsync(reading, issue, tree, underNot: false);
@@ -96,7 +97,11 @@ internal static class HqlCheck
             var things = new List<object>();
             foreach (var value in clause.Values)
             {
-                var read = await field.Read(reading, value);
+                // A field that lists an ordering operator has an Order reader: the
+                // operator test above refuses one it does not list.
+                var read = clause.Op is HqlOp.Lt or HqlOp.Le or HqlOp.Gt or HqlOp.Ge
+                    ? await field.Order!(reading, clause.Op, value)
+                    : await field.Read(reading, value);
                 if (read.Refusal is not null) return (null, HqlRefusal.At(value.Column, read.Refusal));
 
                 things.AddRange(read.Things!);

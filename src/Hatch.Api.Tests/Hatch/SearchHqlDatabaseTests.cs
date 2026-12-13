@@ -35,6 +35,9 @@ public class SearchHqlDatabaseTests
     [InlineData("column in (todo, done)", "column not in (todo, done)")]
     [InlineData("under = AAA-1", "under != AAA-1")]
     [InlineData("under in (AAA-1, BBB-1)", "under not in (AAA-1, BBB-1)")]
+    [InlineData("priority = normal", "priority != normal")]
+    [InlineData("priority in (low, paused)", "priority not in (low, paused)")]
+    [InlineData("priority >= expedited", "priority < expedited")]
     public async Task TheNegativeOperators_ListExactlyWhatThePositiveLeavesOut(string positive, string negative)
     {
         var h = await NewAsync();
@@ -180,7 +183,12 @@ public class SearchHqlDatabaseTests
         db.AddRange(a2, b2);
         await db.SaveChangesAsync();
 
-        db.Add(Issue(a, 3, "task", todo, a2.Id, 2));
+        // AAA-1 is emergency, so AAA-2 runs at emergency with it; AAA-3 is paused, BBB-1 low (BBB-2 with it).
+        a1.Priority = PriorityLevels.Emergency;
+        b1.Priority = PriorityLevels.Low;
+        var a3 = Issue(a, 3, "task", todo, a2.Id, 2);
+        a3.Priority = PriorityLevels.Paused;
+        db.Add(a3);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
