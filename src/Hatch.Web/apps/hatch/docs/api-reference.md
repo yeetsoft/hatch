@@ -1542,11 +1542,17 @@ All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statu
 50), `offset` and `mode`; with `q`, best match first and closed-ahead-of-open among
 equals, without it newest first (closed, else created). `mode` is `text` (the
 default: `q` is words) or `hql`: `q` is then a query in [HQL](hql), such as
-`type = epic and project = AER`, ANDed with the other parameters, with
+`type = epic and project = AER`, or `due < today and closed is empty` for the
+open issues that are overdue, ANDed with the other parameters, with
 `total` counting every match. A query is listed best match first where it holds
 a `~` clause that is not under a `not` (`!~` counts as under one), the rank
 being the issue's own against the words of every such clause, and newest first
-otherwise; see [the order of hits](hql#the-order-of-hits). Each hit's `matched`
+otherwise; see [the order of hits](hql#the-order-of-hits). Five date fields -
+`created`, `updated`, `closed`, `ready` and `due` - take `=`, `!=`, `<`, `<=`,
+`>`, `>=`, `is empty` and `is not empty`, against one of four kinds of value: a
+date (`2026-12-01`, the whole day in UTC), an instant (`2026-12-01T17:00:00Z`),
+`today`, or a time before now (`-12h`, `-7d`, `-2w`). `updated` moves on any
+write to the issue. Each hit's `matched`
 lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
 `work-log` found it, in that order - for a query, the places the words of its
 `~` clauses were found, and none where it has no such clause; the hit also carries `previousTitles`,

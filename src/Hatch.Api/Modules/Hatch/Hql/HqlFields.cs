@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Hatch.Api.Services.Auth;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch.Hql;
@@ -22,9 +23,9 @@ internal sealed record HqlWho(Actor Actor, IReadOnlyList<int> ReachedLists);
 
 /// <summary>
 /// What reading a query's values may look at: the database as the reader sees it, the board's columns, and who
-/// is live and who is calling - each read once, however many clauses ask.
+/// is live and who is calling - each read once, however many clauses ask. The route's clock is here too, for dates.
 /// </summary>
-internal sealed class HqlReading(HatchContext db, IActorDirectory actors, CancellationToken ct, Func<Task<PriorityTree>> priorities)
+internal sealed class HqlReading(HatchContext db, TimeProvider time, IActorDirectory actors, CancellationToken ct, Func<Task<PriorityTree>> priorities)
 {
     private List<EfHatchStatus>? _statuses;
     private PriorityTree? _priorities;
@@ -34,6 +35,9 @@ internal sealed class HqlReading(HatchContext db, IActorDirectory actors, Cancel
     private Dictionary<Guid, List<int>>? _reached;
 
     public HatchContext Db { get; } = db;
+
+    /// <summary>The route's own clock, so <c>today</c> and <c>-7d</c> read against the time the request is judged at.</summary>
+    public TimeProvider Time { get; } = time;
 
     public CancellationToken Ct { get; } = ct;
 
@@ -110,6 +114,14 @@ internal sealed class HqlField
     public required Func<HqlReading, IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>> InSet { get; init; }
 
     /// <summary>
+    /// True of an issue whose field sits on one side of the things read, for
+    /// <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> and <c>&gt;=</c>; null where the field takes none
+    /// of them. <see cref="Operators"/> guarantees it is only called with one of the four.
+    /// Like <see cref="InSet"/> it is true or false for every issue, never null.
+    /// </summary>
+    public Func<HqlOp, IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>>? Compare { get; init; }
+
+    /// <summary>
     /// True of an issue with nothing in the field; null where the field takes no <c>is empty</c>. A factory that
     /// reads, since what counts as nothing can depend on who is live.
     /// </summary>
@@ -134,6 +146,14 @@ internal static class HqlFields
     private static readonly HqlOp[] Like = [HqlOp.Like, HqlOp.NotLike];
 
     private static readonly HqlOp[] SetsAndEmpty = [.. Sets, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
+
+    private static readonly HqlOp[] Dates =
+        [HqlOp.Eq, HqlOp.Ne, HqlOp.Lt, HqlOp.Le, HqlOp.Gt, HqlOp.Ge, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
+
+    private static readonly Regex Ago = new(@"^-(\d+)(h|d|w)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>A day's first and last tick, or one instant held twice.</summary>
+    private readonly record struct HqlDateBound(DateTimeOffset Start, DateTimeOffset End);
 
     private static readonly HqlOp[] SetsAndOrder =
         [HqlOp.Eq, HqlOp.Ne, HqlOp.Lt, HqlOp.Le, HqlOp.Gt, HqlOp.Ge, HqlOp.In, HqlOp.NotIn];
@@ -229,6 +249,124 @@ internal static class HqlFields
         },
         new()
         {
+            Names = ["created"],
+            Operators = Dates,
+            Read = DateAsync,
+            InSet = (_, things) =>
+            {
+                var b = Bound(things);
+                return i => i.CreatedAt >= b.Start && i.CreatedAt <= b.End;
+            },
+            Compare = (op, things) =>
+            {
+                var b = Bound(things);
+                return op switch
+                {
+                    HqlOp.Lt => i => i.CreatedAt < b.Start,
+                    HqlOp.Le => i => i.CreatedAt <= b.End,
+                    HqlOp.Gt => i => i.CreatedAt > b.End,
+                    _ => i => i.CreatedAt >= b.Start,
+                };
+            },
+            // No issue lacks a CreatedAt: is empty matches nothing, is not empty everything.
+            Empty = Plain(_ => false),
+        },
+        new()
+        {
+            Names = ["updated"],
+            Operators = Dates,
+            Read = DateAsync,
+            InSet = (_, things) =>
+            {
+                var b = Bound(things);
+                return i => i.UpdatedAt >= b.Start && i.UpdatedAt <= b.End;
+            },
+            Compare = (op, things) =>
+            {
+                var b = Bound(things);
+                return op switch
+                {
+                    HqlOp.Lt => i => i.UpdatedAt < b.Start,
+                    HqlOp.Le => i => i.UpdatedAt <= b.End,
+                    HqlOp.Gt => i => i.UpdatedAt > b.End,
+                    _ => i => i.UpdatedAt >= b.Start,
+                };
+            },
+            Empty = Plain(_ => false),
+        },
+        // The next three can be null. Each clause guards it, so it is a definite
+        // false for an issue with no date and its negation is true, not an unmatched NULL.
+        new()
+        {
+            Names = ["closed"],
+            Operators = Dates,
+            Read = DateAsync,
+            InSet = (_, things) =>
+            {
+                var b = Bound(things);
+                return i => i.ClosedAt != null && i.ClosedAt >= b.Start && i.ClosedAt <= b.End;
+            },
+            Compare = (op, things) =>
+            {
+                var b = Bound(things);
+                return op switch
+                {
+                    HqlOp.Lt => i => i.ClosedAt != null && i.ClosedAt < b.Start,
+                    HqlOp.Le => i => i.ClosedAt != null && i.ClosedAt <= b.End,
+                    HqlOp.Gt => i => i.ClosedAt != null && i.ClosedAt > b.End,
+                    _ => i => i.ClosedAt != null && i.ClosedAt >= b.Start,
+                };
+            },
+            Empty = Plain(i => i.ClosedAt == null),
+        },
+        new()
+        {
+            Names = ["ready"],
+            Operators = Dates,
+            Read = DateAsync,
+            InSet = (_, things) =>
+            {
+                var b = Bound(things);
+                return i => i.ReadyAt != null && i.ReadyAt >= b.Start && i.ReadyAt <= b.End;
+            },
+            Compare = (op, things) =>
+            {
+                var b = Bound(things);
+                return op switch
+                {
+                    HqlOp.Lt => i => i.ReadyAt != null && i.ReadyAt < b.Start,
+                    HqlOp.Le => i => i.ReadyAt != null && i.ReadyAt <= b.End,
+                    HqlOp.Gt => i => i.ReadyAt != null && i.ReadyAt > b.End,
+                    _ => i => i.ReadyAt != null && i.ReadyAt >= b.Start,
+                };
+            },
+            Empty = Plain(i => i.ReadyAt == null),
+        },
+        new()
+        {
+            Names = ["due"],
+            Operators = Dates,
+            Read = DateAsync,
+            InSet = (_, things) =>
+            {
+                var b = Bound(things);
+                return i => i.DueAt != null && i.DueAt >= b.Start && i.DueAt <= b.End;
+            },
+            Compare = (op, things) =>
+            {
+                var b = Bound(things);
+                return op switch
+                {
+                    HqlOp.Lt => i => i.DueAt != null && i.DueAt < b.Start,
+                    HqlOp.Le => i => i.DueAt != null && i.DueAt <= b.End,
+                    HqlOp.Gt => i => i.DueAt != null && i.DueAt > b.End,
+                    _ => i => i.DueAt != null && i.DueAt >= b.Start,
+                };
+            },
+            Empty = Plain(i => i.DueAt == null),
+        },
+        new()
+        {
             Names = ["text"],
             Operators = Like,
             Words = true,
@@ -291,6 +429,12 @@ internal static class HqlFields
 
     /// <summary>Every name a field answers to, for the sentence that lists them.</summary>
     public static string Names => string.Join(", ", All.SelectMany(f => f.Names));
+
+    /// <summary>An <c>is empty</c> condition that needs nothing read.</summary>
+    private static Func<HqlReading, Task<Expression<Func<EfHatchIssue, bool>>>> Plain(Expression<Func<EfHatchIssue, bool>> empty) =>
+        _ => Task.FromResult(empty);
+
+    private static HqlDateBound Bound(IReadOnlyList<object> things) => (HqlDateBound)things[0];
 
     private static List<long> Ids(IReadOnlyList<object> things) => things.Cast<long>().ToList();
 
@@ -439,6 +583,53 @@ internal static class HqlFields
 
         return await r.MeAsync() is { } me ? HqlRead.Of(me.Name.ToLower()) : HqlRead.No(NobodyToBeMe);
     }
+
+    /// <summary>
+    /// A date, an instant, <c>today</c> or a time before now, read as the span of
+    /// time it names. A bare date is that whole day in UTC, as the route's own date
+    /// bounds read one; an instant and a time before now are one exact moment.
+    /// </summary>
+    private static Task<HqlRead> DateAsync(HqlReading r, HqlValue value)
+    {
+        var text = value.Text.Trim();
+
+        if (IssueMoment.TryParse(text, out var moment))
+            return Task.FromResult(HqlRead.Of(moment.HasTime ? Instant(moment.At) : Day(moment.At)));
+
+        var now = r.Time.GetUtcNow();
+
+        if (text.Equals("today", StringComparison.OrdinalIgnoreCase))
+        {
+            var midnight = new DateTimeOffset(DateOnly.FromDateTime(now.UtcDateTime), TimeOnly.MinValue, TimeSpan.Zero);
+            return Task.FromResult(HqlRead.Of(Day(midnight)));
+        }
+
+        if (Ago.Match(text) is { Success: true } ago && long.TryParse(ago.Groups[1].Value, out var count))
+        {
+            try
+            {
+                var span = char.ToLowerInvariant(ago.Groups[2].Value[0]) switch
+                {
+                    'h' => TimeSpan.FromHours(count),
+                    'd' => TimeSpan.FromDays(count),
+                    _ => TimeSpan.FromDays(checked(count * 7)),
+                };
+
+                return Task.FromResult(HqlRead.Of(Instant(now - span)));
+            }
+            catch (Exception e) when (e is OverflowException or ArgumentException)
+            {
+                // A count too large to be a time before now falls through to the refusal.
+            }
+        }
+
+        return Task.FromResult(HqlRead.No(
+            $"\"{value.Text}\" is not a date - give {IssueMoment.Expected}, today, or a time before now (-12h, -7d, -2w)"));
+    }
+
+    private static object Day(DateTimeOffset midnight) => new HqlDateBound(midnight, midnight.AddDays(1).AddTicks(-1));
+
+    private static object Instant(DateTimeOffset at) => new HqlDateBound(at, at);
 
     /// <summary>
     /// The issues running at the levels <paramref name="levels"/> makes of the
