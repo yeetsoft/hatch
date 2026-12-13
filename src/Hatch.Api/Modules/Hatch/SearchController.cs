@@ -121,7 +121,7 @@ public class SearchController(
             var parsed = HqlSyntax.Parse(q);
             if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
 
-            var read = await HqlCheck.RunAsync(db, parsed.Tree!, ct);
+            var read = await HqlCheck.RunAsync(db, actors, parsed.Tree!, ct);
             if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
 
             query = query.Where(read.Condition!);

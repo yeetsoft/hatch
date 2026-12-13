@@ -4259,8 +4259,9 @@ and brackets, with `not` binding tightest and `or` loosest. It lives in
 lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
-`project`, `type`, `status` or `column`, `parent`, `under`, each with the
-operators it takes, how it reads a value, and its "is one of" condition) and
+`project`, `type`, `status` or `column`, `parent`, `under`, `assignee`,
+`creator`, each with the operators it takes, how it reads a value, and its "is
+one of" condition) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
 that condition on `db.Issues` beside the other filters, with the query filters
@@ -4270,8 +4271,16 @@ condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
 columns by name, and every value reaches Postgres as a parameter. A query that
 cannot be read is a `400` with one sentence opening `column N:`; a project or
-issue beyond the reader gets the sentence a missing one does. See
-[HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
+issue beyond the reader gets the sentence a missing one does. **People:**
+`HqlReading` reads `IActorDirectory.LiveAsync` and `MeAsync` once per request,
+however many clauses name people, so who is live is the directory's rule and no
+second one. `assignee` matches every live person and key of a name, and holds
+what the card shows: a person first, then a key, so `assignee is empty` is the
+negation of "held by any live actor" and takes in an assignee who is gone. A
+todo held by a key counts only where the key still reaches its list
+(`ListAgents.ReachingAsync`), as `IssueProjection.AssigneesOfAsync` reads it.
+`me` is `MeAsync`, in `assignee` as an actor that must be live and in `creator`
+as its name. See [HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
 
 ### Dream
 

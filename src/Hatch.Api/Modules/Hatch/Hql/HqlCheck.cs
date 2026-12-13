@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Hatch.Api.Services.Auth;
 
 namespace Hatch.Api.Modules.Hatch.Hql;
 
@@ -19,9 +20,9 @@ internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Conditio
 internal static class HqlCheck
 {
     /// <summary>The condition for <paramref name="tree"/>, or the first refusal reading it left to right.</summary>
-    public static async Task<HqlChecked> RunAsync(HatchContext db, HqlNode tree, CancellationToken ct)
+    public static async Task<HqlChecked> RunAsync(HatchContext db, IActorDirectory actors, HqlNode tree, CancellationToken ct)
     {
-        var reading = new HqlReading(db, ct);
+        var reading = new HqlReading(db, actors, ct);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
         var (body, refusal) = await WalkAsync(reading, issue, tree);
@@ -83,7 +84,7 @@ internal static class HqlCheck
 
         if (clause.Op is HqlOp.IsEmpty or HqlOp.IsNotEmpty)
         {
-            inSet = field.Empty!;
+            inSet = await field.Empty!(reading);
         }
         else
         {
@@ -108,7 +109,7 @@ internal static class HqlCheck
     }
 
     /// <summary>Puts one parameter where another stood, so conditions written apart share the one the query is run over.</summary>
-    private sealed class Rebind(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+    internal sealed class Rebind(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
     {
         protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
     }

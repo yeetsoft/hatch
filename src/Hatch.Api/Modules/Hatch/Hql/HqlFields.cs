@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch.Hql;
@@ -13,14 +14,59 @@ internal sealed record HqlRead(IReadOnlyList<object>? Things, string? Refusal)
     public static HqlRead No(string sentence) => new(null, sentence);
 }
 
-/// <summary>What reading a query's values may look at: the database as the reader sees it, and the board's columns once.</summary>
-internal sealed class HqlReading(HatchContext db, CancellationToken ct)
+/// <summary>
+/// One actor a query names, with the lists a key of that name still reaches - what the todo rule needs
+/// (<see cref="IssueProjection.AssigneesOfAsync"/>): empty for a person, and for a key that reaches nothing.
+/// </summary>
+internal sealed record HqlWho(Actor Actor, IReadOnlyList<int> ReachedLists);
+
+/// <summary>
+/// What reading a query's values may look at: the database as the reader sees it, the board's columns, and who
+/// is live and who is calling - each read once, however many clauses ask.
+/// </summary>
+internal sealed class HqlReading(HatchContext db, IActorDirectory actors, CancellationToken ct)
 {
     private List<EfHatchStatus>? _statuses;
+    private IReadOnlyList<Actor>? _live;
+    private Actor? _me;
+    private bool _meRead;
+    private Dictionary<Guid, List<int>>? _reached;
 
     public HatchContext Db { get; } = db;
 
     public CancellationToken Ct { get; } = ct;
+
+    /// <summary>Everybody who is live, as the directory says: the one rule for who counts.</summary>
+    public async Task<IReadOnlyList<Actor>> LiveAsync() => _live ??= await actors.LiveAsync(Ct);
+
+    /// <summary>The caller as the directory answers it, which may be null.</summary>
+    public async Task<Actor?> MeAsync()
+    {
+        if (!_meRead)
+        {
+            _me = await actors.MeAsync(Ct);
+            _meRead = true;
+        }
+
+        return _me;
+    }
+
+    /// <summary>The lists each key still reaches, by the key's id: every list, read the first time a key is named.</summary>
+    public async Task<IReadOnlyDictionary<Guid, List<int>>> ReachedAsync()
+    {
+        if (_reached is not null) return _reached;
+
+        var lists = await Db.Projects.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.Kind == ProjectKinds.List)
+            .Select(p => p.Id)
+            .ToListAsync(Ct);
+
+        _reached = (await ListAgents.ReachingAsync(Db, actors, lists, Ct))
+            .GroupBy(r => r.KeyId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.ListId).Distinct().ToList());
+
+        return _reached;
+    }
 
     /// <summary>The board's columns, left to right, read the first time they are asked for.</summary>
     public async Task<List<EfHatchStatus>> StatusesAsync() =>
@@ -49,8 +95,11 @@ internal sealed class HqlField
     /// <summary>True of an issue that is one of the things read.</summary>
     public required Func<IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>> InSet { get; init; }
 
-    /// <summary>True of an issue with nothing in the field; null where the field takes no <c>is empty</c>.</summary>
-    public Expression<Func<EfHatchIssue, bool>>? Empty { get; init; }
+    /// <summary>
+    /// True of an issue with nothing in the field; null where the field takes no <c>is empty</c>. A factory that
+    /// reads, since what counts as nothing can depend on who is live.
+    /// </summary>
+    public Func<HqlReading, Task<Expression<Func<EfHatchIssue, bool>>>>? Empty { get; init; }
 }
 
 /// <summary>
@@ -123,7 +172,7 @@ internal static class HqlFields
                 var ids = Ids(things);
                 return i => i.ParentId != null && ids.Contains(i.ParentId.Value);
             },
-            Empty = i => i.ParentId == null,
+            Empty = _ => Task.FromResult<Expression<Func<EfHatchIssue, bool>>>(i => i.ParentId == null),
         },
         new()
         {
@@ -134,6 +183,34 @@ internal static class HqlFields
             {
                 var ids = Ids(things);
                 return i => ids.Contains(i.Id);
+            },
+        },
+        new()
+        {
+            Names = ["assignee"],
+            Operators = SetsAndEmpty,
+            Read = AssigneeAsync,
+            InSet = HeldBy,
+            // Nobody on the card: never assigned, or assigned to someone the directory no longer knows.
+            Empty = async r =>
+            {
+                var live = await r.LiveAsync();
+                var whos = new List<object>(live.Count);
+                foreach (var actor in live) whos.Add(await WhoAsync(r, actor));
+
+                var held = HeldBy(whos);
+                return Expression.Lambda<Func<EfHatchIssue, bool>>(Expression.Not(held.Body), held.Parameters);
+            },
+        },
+        new()
+        {
+            Names = ["creator"],
+            Operators = Sets,
+            Read = CreatorAsync,
+            InSet = things =>
+            {
+                var names = things.Cast<string>().ToList();
+                return i => names.Contains(i.CreatedBy.ToLower());
             },
         },
     ];
@@ -198,6 +275,93 @@ internal static class HqlFields
         return matches.Count > 0
             ? HqlRead.Of(matches.Select(s => (object)s.Id))
             : HqlRead.No($"there is no column \"{value.Text}\" - the columns are {string.Join(", ", statuses.Select(s => s.Name))}");
+    }
+
+    private static readonly string NobodyToBeMe = "there is nobody to be me";
+
+    /// <summary>Whether a word is <c>me</c>. A quoted one is too: a value keeps no record of its quotes.</summary>
+    private static bool IsMe(HqlValue value) => value.Text.Equals("me", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<HqlWho> WhoAsync(HqlReading r, Actor actor)
+    {
+        if (actor.Kind != ActorKind.Key) return new HqlWho(actor, []);
+
+        return new HqlWho(actor, (await r.ReachedAsync()).TryGetValue(actor.Id, out var lists) ? lists : []);
+    }
+
+    /// <summary>Every live person and key a name belongs to, in any case; <c>me</c> is the caller, if the caller is live.</summary>
+    private static async Task<HqlRead> AssigneeAsync(HqlReading r, HqlValue value)
+    {
+        var live = await r.LiveAsync();
+        List<Actor> found;
+
+        if (IsMe(value))
+        {
+            // The rule GetAssignees uses: the caller as the directory answers, and only while live.
+            var me = await r.MeAsync();
+            var mine = me is null ? null : live.FirstOrDefault(a => a.Kind == me.Kind && a.Id == me.Id);
+            if (mine is null) return HqlRead.No(NobodyToBeMe);
+
+            found = [mine];
+        }
+        else
+        {
+            found = live.Where(a => string.Equals(a.Name, value.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found.Count == 0) return HqlRead.No($"nobody is called \"{value.Text}\"");
+        }
+
+        var whos = new List<object>(found.Count);
+        foreach (var actor in found) whos.Add(await WhoAsync(r, actor));
+
+        return HqlRead.Of(whos);
+    }
+
+    /// <summary>
+    /// True of an issue whose card names one of these as its assignee, false of every other. The card reads the
+    /// person first, so a key counts only where there is no person - and a todo held by a key counts only
+    /// where the key still reaches the todo's list.
+    /// </summary>
+    private static Expression<Func<EfHatchIssue, bool>> HeldBy(IReadOnlyList<object> things)
+    {
+        var whos = things.Cast<HqlWho>().ToList();
+        var personIds = whos.Where(w => w.Actor.Kind == ActorKind.Person).Select(w => w.Actor.Id).ToList();
+        var keyIds = whos.Where(w => w.Actor.Kind == ActorKind.Key).Select(w => w.Actor.Id).ToList();
+
+        var parts = new List<Expression<Func<EfHatchIssue, bool>>>();
+
+        if (personIds.Count > 0)
+            parts.Add(i => i.AssigneePersonId != null && personIds.Contains(i.AssigneePersonId.Value));
+
+        if (keyIds.Count > 0)
+        {
+            parts.Add(i => i.AssigneePersonId == null && i.AssigneeApiKeyId != null && i.Type != EfHatchIssue.Todo
+                && keyIds.Contains(i.AssigneeApiKeyId.Value));
+
+            // Each key against the lists it reaches: a todo of a list another named key reaches is not this one's.
+            foreach (var who in whos.Where(w => w.Actor.Kind == ActorKind.Key && w.ReachedLists.Count > 0))
+            {
+                var keyId = who.Actor.Id;
+                var lists = who.ReachedLists.ToList();
+                parts.Add(i => i.AssigneePersonId == null && i.AssigneeApiKeyId == keyId && i.Type == EfHatchIssue.Todo
+                    && lists.Contains(i.ProjectId));
+            }
+        }
+
+        if (parts.Count == 0) return i => false;
+
+        var parameter = parts[0].Parameters[0];
+        var body = parts.Skip(1).Aggregate(
+            parts[0].Body, (all, part) => Expression.OrElse(all, new HqlCheck.Rebind(part.Parameters[0], parameter).Visit(part.Body)!));
+
+        return Expression.Lambda<Func<EfHatchIssue, bool>>(body, parameter);
+    }
+
+    /// <summary>The lowercase name an issue was filed under; <c>me</c> is the caller's. A name that filed nothing is not refused.</summary>
+    private static async Task<HqlRead> CreatorAsync(HqlReading r, HqlValue value)
+    {
+        if (!IsMe(value)) return HqlRead.Of(value.Text.ToLower());
+
+        return await r.MeAsync() is { } me ? HqlRead.Of(me.Name.ToLower()) : HqlRead.No(NobodyToBeMe);
     }
 
     /// <summary>A column's name by its letters and digits alone, lowercased - what <c>hatch move</c> matches on.</summary>
