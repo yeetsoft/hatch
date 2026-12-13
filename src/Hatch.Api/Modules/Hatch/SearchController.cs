@@ -158,7 +158,7 @@ public class SearchController(
             {
                 hql = true;
 
-                var read = await HqlCheck.RunAsync(db, tree, LoadPriorities, ct);
+                var read = await HqlCheck.RunAsync(db, time, tree, LoadPriorities, ct);
                 if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
 
                 query = query.Where(read.Condition!);
