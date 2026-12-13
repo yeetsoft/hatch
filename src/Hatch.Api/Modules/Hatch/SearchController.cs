@@ -1,5 +1,6 @@
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch.Hql;
 using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +42,10 @@ public class SearchController(
     /// that reduces to no terms is no <paramref name="q"/> at all, because an
     /// empty search box means the whole list rather than none of it.
     /// </remarks>
-    /// <param name="q">Words to find; each is a prefix, and all must be present.</param>
+    /// <param name="q">
+    /// Words to find; each is a prefix, and all must be present. With
+    /// <paramref name="mode"/> <c>hql</c>, a query in the Hatch Query Language instead.
+    /// </param>
     /// <param name="createdFrom">
     /// Made at or after this. A bare date is the start of that day, in UTC.
     /// </param>
@@ -53,6 +57,10 @@ public class SearchController(
     /// <param name="closedTo">Closed at or before this; an open issue never matches.</param>
     /// <param name="limit">How many hits to list, 1 to <see cref="MaxLimit"/>.</param>
     /// <param name="offset">How many hits, best first, to skip before the page starts.</param>
+    /// <param name="mode">
+    /// How <paramref name="q"/> is read: <c>text</c> (the default) for words, or
+    /// <c>hql</c> for a query. Any other value is refused.
+    /// </param>
     [HttpGet]
     public async Task<ActionResult<SearchDto>> GetSearch(
         [FromQuery] string? q,
@@ -65,8 +73,17 @@ public class SearchController(
         [FromQuery] string? closedTo,
         [FromQuery] int limit = DefaultLimit,
         [FromQuery] int offset = 0,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        [FromQuery] string? mode = null)
     {
+        var hql = false;
+        if (!string.IsNullOrWhiteSpace(mode))
+        {
+            if (string.Equals(mode, "hql", StringComparison.OrdinalIgnoreCase)) hql = true;
+            else if (!string.Equals(mode, "text", StringComparison.OrdinalIgnoreCase))
+                return BadRequest($"a mode is text or hql - not \"{mode}\"");
+        }
+
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
@@ -97,8 +114,21 @@ public class SearchController(
         if (closedAfter is { } xFrom) query = query.Where(i => i.ClosedAt >= xFrom);
         if (closedBefore is { } xTo) query = query.Where(i => i.ClosedAt <= xTo);
 
+        // A query is not words: it is read into one condition, and no search
+        // vector is asked. A blank one is the whole list, as a blank box is.
+        if (hql && !string.IsNullOrWhiteSpace(q))
+        {
+            var parsed = HqlSyntax.Parse(q);
+            if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
+
+            var read = await HqlCheck.RunAsync(db, parsed.Tree!, ct);
+            if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
+
+            query = query.Where(read.Condition!);
+        }
+
         // Null is "no words", which is the whole list - not "no results".
-        var tsquery = SearchQuery.ToTsQuery(q);
+        var tsquery = hql ? null : SearchQuery.ToTsQuery(q);
 
         if (tsquery is not null)
         {

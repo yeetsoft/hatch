@@ -1,0 +1,131 @@
+---
+title: HQL
+section: Reference
+order: 35
+summary: The Hatch Query Language - ask search for exactly the issues you mean, with and, or, not and brackets.
+---
+
+HQL, the Hatch Query Language, is how a caller asks `GET /api/search` for
+exactly the issues it means. Search by words and five filters only combines
+with "and"; a query can say "epics or stories", "everything not in Done" and
+"issues with no parent".
+
+```
+type = epic and project = AER
+type = bug or type = task and project = AER
+under = AER-1 and status not in (done, "in progress") and parent is not empty
+```
+
+The first lists the epics of project AER. The second lists every bug, and the
+tasks of AER - `and` binds tighter than `or`. The third lists what hangs
+anywhere under AER-1, bar what stands in Done or In Progress, and has a parent.
+
+Send it as `mode=hql` and the query as `q`:
+
+```
+GET /api/search?mode=hql&q=type = epic and project = AER
+```
+
+`mode=text`, and no `mode`, read `q` as words, as search always has. Any other
+`mode` is a `400`.
+
+## How a query is built
+
+A query is clauses joined by `and`, `or` and `not`, with brackets to group.
+`not` binds tightest, then `and`, then `or`:
+
+| Written | Read as |
+|---|---|
+| `a = 1 or b = 2 and c = 3` | `a = 1 or (b = 2 and c = 3)` |
+| `not a = 1 and b = 2` | `(not a = 1) and b = 2` |
+| `not (a = 1 or b = 2)` | the issues neither says |
+
+A clause is a field, an operator and a value: `type = epic`. A list takes
+brackets and commas: `type in (epic, story)`.
+
+Keywords, field names and values are read in any case: `TYPE = Epic AND NOT
+project IN (aer)`. A value is a bare word or a quoted one. A bare word is
+letters, digits and `-` `_` `.` `:` `+`, so a key (`AER-12`) needs no quotes.
+A quoted value takes either quote, `"To Do"` or `'To Do'`, and a backslash
+escapes the quote inside it. A keyword is not a bare value: write `"in"`, not
+`in`.
+
+Every clause is true or false for every issue, never unknown. So `!=` lists
+exactly the issues `=` leaves out, and `not in` exactly those `in` leaves out
+- `parent != AER-1` lists the issues with no parent too.
+
+The route's other parameters still apply, by "and": `projectId`, `type`,
+`statusId`, the four date bounds, `limit` and `offset`. `total` counts every
+match, and hits come newest first, as a search with no words does: by closed
+date, or created where still open. A blank `q` is the whole list.
+
+## Operators
+
+The language has twelve:
+
+| Operator | Reads |
+|---|---|
+| `=` and `!=` | is, and is not, this one |
+| `in (a, b)` and `not in (a, b)` | is, and is not, one of these |
+| `is empty` and `is not empty` | has nothing, and has something, in the field |
+| `<` `<=` `>` `>=` | before or after - no field takes these yet |
+| `~` and `!~` | contains, and does not - no field takes these yet |
+
+The parser reads all twelve. A field takes only the ones it makes sense of,
+and refuses the rest in a sentence naming the ones it does take.
+
+## Fields
+
+### The issue and where it stands
+
+| Field | What it reads | Value | Takes |
+|---|---|---|---|
+| `key` | The issue's own key | `AER-12` | `=` `!=` `in` `not in` |
+| `project` | The project it is in | The project's key, `AER` | `=` `!=` `in` `not in` |
+| `type` | Its type | `ambition`, `epic`, `reflection`, `story`, `task` or `bug` | `=` `!=` `in` `not in` |
+| `status`, also `column` | The column it stands in | A column's name | `=` `!=` `in` `not in` |
+
+A column's name matches on its letters and digits alone, as `hatch move`
+reads one: `todo`, `To-Do` and `"to do"` are one column. Where two columns
+share a name that way, an issue in either matches.
+
+### Where it hangs
+
+| Field | What it reads | Value | Takes |
+|---|---|---|---|
+| `parent` | The issue directly above it | A key | `=` `!=` `in` `not in` `is empty` `is not empty` |
+| `under` | Any issue above it, at any depth | A key | `=` `!=` `in` `not in` |
+
+`under = AER-1` lists what `GET /api/issues?ancestorKey=AER-1` lists: every
+issue below AER-1, and not AER-1 itself.
+
+## What is refused
+
+A query that cannot be read is a `400` with one sentence. It opens with the
+column in `q` it is about, counted from 1, then says what was expected or what
+is allowed:
+
+| Query | Sentence |
+|---|---|
+| `type =` | `column 7: a value is missing after =` |
+| `drill garage` | `column 7: an operator is missing after drill - use one of ...` |
+| `type = "epic` | `column 8: the " opened here is never closed` |
+| `(type = epic` | `column 13: a bracket is opened and never closed` |
+| `type in ()` | `column 10: a list needs at least one value` |
+| `colour = red` | `column 1: colour is not a field - the fields are key, project, ...` |
+| `type = epik` | `column 8: an issue is one of ambition, epic, ... - not "epik"` |
+| `type = todo` | the same sentence: a todo is not a board type |
+| `status = nowhere` | `column 10: there is no column "nowhere" - the columns are ...` |
+| `project = ZZZ` | `column 11: there is no project ZZZ` |
+| `parent = ZZZ-1` | `column 10: there is no ZZZ-1` |
+| `type < epic` | `column 6: type does not take < - it takes =, !=, in, not in` |
+
+A reader finds nothing they could not find before. A project or an issue
+beyond the reader's scope is refused with the sentence a missing one gets.
+
+A query is at most 1,000 characters, 50 clauses, and 100 values in a list, and
+brackets and `not`s nest at most 32 deep; one past a limit is refused, and the
+sentence names the limit.
+
+See [the API reference](api-reference#search-the-plan-and-assignees) for the
+route and its other parameters.

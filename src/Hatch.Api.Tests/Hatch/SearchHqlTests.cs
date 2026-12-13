@@ -1,0 +1,677 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Modules.Hatch.Hql;
+using Hatch.Api.Services.Auth;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// <c>GET /api/search?mode=hql</c>: a query in the Hatch Query Language read
+/// into one condition and run over the issues. In-memory, so nothing here asks a
+/// search vector; the parser's own shapes and sentences are in
+/// <c>HqlSyntaxTests</c>.
+/// </summary>
+/// <remarks>
+/// The board these tests share, oldest first (a newer issue lists first):
+/// <code>
+/// AER-1 epic   inbox   - no parent
+/// AER-2 story  To Do   - under AER-1
+/// AER-3 task   To Do   - under AER-2
+/// AER-4 task   Done    - under AER-2
+/// AER-5 bug    inbox   - no parent
+/// AER-6 epic   inbox   - no parent
+/// OPS-1 story  inbox   - no parent
+/// OPS-2 task   inbox   - under OPS-1
+/// OPS-3 bug    In Progress - no parent
+/// </code>
+/// </remarks>
+public class SearchHqlTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 9, 7, 3, 0, 0, TimeSpan.Zero);
+
+    private static readonly DateTimeOffset Day = new(2026, 9, 12, 0, 0, 0, TimeSpan.Zero);
+
+    private static readonly string[] Everything = ["AER-1", "AER-2", "AER-3", "AER-4", "AER-5", "AER-6", "OPS-1", "OPS-2", "OPS-3"];
+
+    // ---- The first example ----
+
+    [Fact]
+    public async Task TypeEpicAndProjectAer_ListsTheEpicsOfAerAndNothingElse()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(["AER-6", "AER-1"], await h.KeysAsync("type = epic and project = AER"));
+    }
+
+    [Fact]
+    public async Task AQuery_IsOneRouteWithTheSameCardsAsASearchWithNoWords()
+    {
+        var h = await NewAsync();
+
+        var hql = await h.SearchAsync("project = AER");
+        var all = await h.SearchAsync(null, mode: null, projectId: [h.AerId]);
+
+        Assert.Equal(all.Total, hql.Total);
+        Assert.Equal(all.Hits.Select(x => x.Card.Key), hql.Hits.Select(x => x.Card.Key));
+        Assert.All(hql.Hits, hit => Assert.Empty(hit.Matched));
+    }
+
+    // ---- Joins ----
+
+    [Fact]
+    public async Task And_BindsTighterThanOr()
+    {
+        var h = await NewAsync();
+
+        // bug, or (task in AER): the bug in OPS stays, which a reading of
+        // "(bug or task) and AER" would drop.
+        Assert.Equal(["AER-4", "OPS-3", "AER-5", "AER-3"], await h.KeysAsync("type = bug or type = task and project = AER"));
+        Assert.Equal(["AER-4", "AER-5", "AER-3"], await h.KeysAsync("(type = bug or type = task) and project = AER"));
+    }
+
+    [Fact]
+    public async Task Not_BindsTighterThanAnd()
+    {
+        var h = await NewAsync();
+
+        // (not type = task) and project = OPS
+        Assert.Equal(["OPS-3", "OPS-1"], await h.KeysAsync("not type = task and project = OPS"));
+        Assert.Equal(["OPS-3", "OPS-1", "AER-6", "AER-5", "AER-2", "AER-1"], await h.KeysAsync("not (type = task and project = OPS) and not type = task"));
+        Assert.Equal(["AER-6", "AER-5", "AER-2", "AER-1"], await h.KeysAsync("not (type = task or project = OPS)"));
+        Assert.Equal(["AER-4", "AER-3", "AER-2"], await h.KeysAsync("not not under = AER-1"));
+    }
+
+    // ---- The six fields ----
+
+    [Theory]
+    [InlineData("key = AER-2", new[] { "AER-2" })]
+    [InlineData("KEY = aer-2", new[] { "AER-2" })]
+    [InlineData("key in (AER-1, OPS-1, 'ops-3')", new[] { "OPS-3", "OPS-1", "AER-1" })]
+    [InlineData("project = ops", new[] { "OPS-3", "OPS-2", "OPS-1" })]
+    [InlineData("project in (OPS, AER)", new[] { "AER-4", "OPS-3", "OPS-2", "OPS-1", "AER-6", "AER-5", "AER-3", "AER-2", "AER-1" })]
+    [InlineData("type = Epic", new[] { "AER-6", "AER-1" })]
+    [InlineData("type in (epic, bug)", new[] { "OPS-3", "AER-6", "AER-5", "AER-1" })]
+    [InlineData("status = todo", new[] { "AER-3", "AER-2" })]
+    [InlineData("status = 'To Do'", new[] { "AER-3", "AER-2" })]
+    [InlineData("column = \"to do\"", new[] { "AER-3", "AER-2" })]
+    [InlineData("STATUS = To-Do", new[] { "AER-3", "AER-2" })]
+    [InlineData("status in (done, inprogress)", new[] { "AER-4", "OPS-3" })]
+    [InlineData("parent = AER-2", new[] { "AER-4", "AER-3" })]
+    [InlineData("parent in (AER-1, OPS-1)", new[] { "OPS-2", "AER-2" })]
+    [InlineData("parent is empty", new[] { "OPS-3", "OPS-1", "AER-6", "AER-5", "AER-1" })]
+    [InlineData("parent is not empty", new[] { "AER-4", "OPS-2", "AER-3", "AER-2" })]
+    [InlineData("under = AER-1", new[] { "AER-4", "AER-3", "AER-2" })]
+    [InlineData("under = AER-2", new[] { "AER-4", "AER-3" })]
+    [InlineData("under = AER-3", new string[0])]
+    [InlineData("under in (AER-2, OPS-1)", new[] { "AER-4", "OPS-2", "AER-3" })]
+    public async Task EachField_ListsWhatItSays(string q, string[] keys)
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(keys, await h.KeysAsync(q));
+    }
+
+    [Fact]
+    public async Task ATwoColumnsOfOneSquashedName_AreBothMatched()
+    {
+        var h = await NewAsync();
+        await h.PutInAsync("OPS-1", await h.AddColumnAsync("To-Do", 50));
+
+        Assert.Equal(["OPS-1", "AER-3", "AER-2"], await h.KeysAsync("status = todo"));
+        Assert.Equal(["OPS-1", "AER-3", "AER-2"], await h.KeysAsync("status = \"TO DO\""));
+    }
+
+    [Fact]
+    public async Task ColumnsAreMatchedOnLettersAndDigitsAlone()
+    {
+        var h = await NewAsync();
+        await h.PutInAsync("OPS-1", await h.AddColumnAsync("Stage 2 / Review", 60));
+
+        Assert.Equal(["OPS-1"], await h.KeysAsync("status = stage2review"));
+        Assert.Equal(["OPS-1"], await h.KeysAsync("status = \"stage-2: review\""));
+    }
+
+    // ---- True or false, never unknown ----
+
+    [Theory]
+    [InlineData("parent = AER-1", "parent != AER-1")]
+    [InlineData("parent in (AER-1, AER-2)", "parent not in (AER-1, AER-2)")]
+    [InlineData("parent is empty", "parent is not empty")]
+    [InlineData("key = AER-1", "key != AER-1")]
+    [InlineData("key in (AER-1, AER-2)", "key not in (AER-1, AER-2)")]
+    [InlineData("project = AER", "project != AER")]
+    [InlineData("project in (AER)", "project not in (AER)")]
+    [InlineData("type = epic", "type != epic")]
+    [InlineData("type in (epic, story)", "type not in (epic, story)")]
+    [InlineData("status = todo", "status != todo")]
+    [InlineData("column in (todo, done)", "column not in (todo, done)")]
+    [InlineData("under = AER-1", "under != AER-1")]
+    [InlineData("under in (AER-1, OPS-1)", "under not in (AER-1, OPS-1)")]
+    public async Task TheNegativeOperators_ListExactlyWhatThePositiveLeavesOut(string positive, string negative)
+    {
+        var h = await NewAsync();
+
+        var yes = await h.KeysAsync(positive);
+        var no = await h.KeysAsync(negative);
+
+        Assert.Empty(yes.Intersect(no));
+        Assert.Equal(Everything.Order(), yes.Concat(no).Order());
+    }
+
+    [Fact]
+    public async Task ParentNotEqual_ListsTheIssuesWithNoParentToo()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(["OPS-3", "OPS-2", "OPS-1", "AER-6", "AER-5", "AER-2", "AER-1"], await h.KeysAsync("parent != AER-2"));
+        Assert.Equal(Everything.Length - 2, (await h.SearchAsync("parent != AER-2")).Total);
+    }
+
+    [Fact]
+    public async Task NotOfAClause_IsTheSameAsItsNegativeOperator()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(await h.KeysAsync("parent != AER-2"), await h.KeysAsync("not parent = AER-2"));
+        Assert.Equal(await h.KeysAsync("status not in (todo)"), await h.KeysAsync("not status in (todo)"));
+    }
+
+    // ---- under, and ancestorKey ----
+
+    [Theory]
+    [InlineData("AER-1")]
+    [InlineData("AER-2")]
+    [InlineData("AER-3")]
+    [InlineData("OPS-1")]
+    public async Task Under_ListsWhatAncestorKeyLists(string key)
+    {
+        var h = await NewAsync();
+
+        var ancestor = Value(await h.Issues.SearchIssues(null, null, null, null, key, null, null, default)).Select(c => c.Key);
+
+        Assert.Equal(ancestor.Order(), (await h.KeysAsync($"under = {key}")).Order());
+    }
+
+    // ---- The route's other parameters ----
+
+    [Fact]
+    public async Task TheOtherParameters_StillApply_ByAnd()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(["AER-4", "AER-3"], await h.KeysAsync("project = AER", type: "task"));
+        Assert.Equal(["AER-4", "AER-3"], await h.KeysAsync("under = AER-1", type: "task"));
+        Assert.Equal(["OPS-1", "AER-2"], await h.KeysAsync("parent is empty or type = story", type: "story"));
+        Assert.Equal(["AER-2"], await h.KeysAsync("type = story", projectId: [h.AerId]));
+        Assert.Equal(["AER-3", "AER-2"], await h.KeysAsync("project = AER", statusId: h.ToDoId));
+        Assert.Empty(await h.KeysAsync("project = OPS", statusId: h.ToDoId));
+        Assert.Empty(await h.KeysAsync("project = OPS", projectId: [h.AerId]));
+    }
+
+    [Fact]
+    public async Task TheDateBounds_StillApply()
+    {
+        var h = await NewAsync();
+
+        // Issue n was made on Day + n days, in the order above; AER-4 was closed on October 12th.
+        Assert.Equal(["AER-4", "AER-5"], await h.KeysAsync("project = AER", createdFrom: "2026-09-15", createdTo: "2026-09-16"));
+        Assert.Equal(["AER-4"], await h.KeysAsync("project = AER", closedFrom: "2026-10-12", closedTo: "2026-10-12"));
+        Assert.Equal(["AER-4"], await h.KeysAsync("under = AER-1", closedFrom: "2026-10-01"));
+    }
+
+    [Fact]
+    public async Task TheTotalCountsEveryMatch_AndThePageIsALimitAndAnOffset()
+    {
+        var h = await NewAsync();
+
+        var page = await h.SearchAsync("project = AER", limit: 2, offset: 1);
+
+        Assert.Equal(6, page.Total);
+        Assert.Equal(["AER-6", "AER-5"], page.Hits.Select(x => x.Card.Key));
+
+        var past = await h.SearchAsync("project = AER", limit: 2, offset: 6);
+        Assert.Equal(6, past.Total);
+        Assert.Empty(past.Hits);
+    }
+
+    [Fact]
+    public async Task AnOpenAndAClosedIssue_AreOrderedAsASearchWithNoWordsOrdersThem()
+    {
+        var h = await NewAsync();
+
+        // AER-4 closed on October 12th, after every other issue was made.
+        Assert.Equal("AER-4", (await h.KeysAsync("project = AER")).First());
+        Assert.Equal((await h.KeysAsync(null, mode: null, projectId: [h.AerId])), await h.KeysAsync("project = AER"));
+    }
+
+    [Fact]
+    public async Task ABlankQuery_IsTheWholeList()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(9, (await h.SearchAsync("")).Total);
+        Assert.Equal(9, (await h.SearchAsync("   ")).Total);
+        Assert.Equal(9, (await h.SearchAsync(null)).Total);
+    }
+
+    // ---- Modes ----
+
+    [Fact]
+    public async Task TextMode_AndNoMode_AnswerAsTheyDid()
+    {
+        var h = await NewAsync();
+
+        var none = await h.SearchAsync(null, mode: null);
+        var text = await h.SearchAsync(null, mode: "text");
+        var blank = await h.SearchAsync(null, mode: "");
+
+        Assert.Equal(none.Hits.Select(x => x.Card.Key), text.Hits.Select(x => x.Card.Key));
+        Assert.Equal(none.Hits.Select(x => x.Card.Key), blank.Hits.Select(x => x.Card.Key));
+        Assert.Equal(9, text.Total);
+    }
+
+    [Fact]
+    public async Task TextMode_DoesNotReadAQueryAsOne()
+    {
+        var h = await NewAsync();
+
+        // No words in it once the punctuation is gone: "type epic" would be words, but no search vector is asked of
+        // an empty query, so the whole list comes back - what it did before HQL.
+        Assert.Equal(9, (await h.SearchAsync("= = =", mode: "text")).Total);
+        Assert.Equal(9, (await h.SearchAsync("= = =", mode: null)).Total);
+    }
+
+    [Theory]
+    [InlineData("sql")]
+    [InlineData("hql2")]
+    [InlineData("query")]
+    public async Task AnyOtherMode_Is400(string mode)
+    {
+        var h = await NewAsync();
+
+        Assert.Equal($"a mode is text or hql - not \"{mode}\"", await h.RefusalAsync("type = epic", mode));
+    }
+
+    [Fact]
+    public async Task AModeIsReadInAnyCase()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(2, (await h.SearchAsync("type = epic", mode: "HQL")).Total);
+        Assert.Equal(9, (await h.SearchAsync(null, mode: "TEXT")).Total);
+    }
+
+    // ---- What is refused ----
+
+    [Theory]
+    [InlineData("type =", "column 7: a value is missing after =")]
+    [InlineData("drill garage", "column 7: an operator is missing after drill - use one of =, !=, <, <=, >, >=, ~, !~, in, not in, is empty, is not empty")]
+    [InlineData("type = \"epic", "column 8: the \" opened here is never closed")]
+    [InlineData("(type = epic", "column 13: a bracket is opened and never closed")]
+    [InlineData("type = epic)", "column 12: this closing bracket has no opening bracket")]
+    [InlineData("type in ()", "column 10: a list needs at least one value")]
+    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under")]
+    [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"epik\"")]
+    [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
+    [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, story, task, bug - not \"todo\"")]
+    [InlineData("status = nowhere", "column 10: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
+    [InlineData("project = ZZZ", "column 11: there is no project ZZZ")]
+    [InlineData("key = ZZZ-1", "column 7: there is no ZZZ-1")]
+    [InlineData("parent = ZZZ-1", "column 10: there is no ZZZ-1")]
+    [InlineData("under = ZZZ-1", "column 9: there is no ZZZ-1")]
+    [InlineData("key = AER-99", "column 7: there is no AER-99")]
+    [InlineData("key = nonsense", "column 7: there is no nonsense")]
+    [InlineData("type < epic", "column 6: type does not take < - it takes =, !=, in, not in")]
+    [InlineData("type is empty", "column 6: type does not take is empty - it takes =, !=, in, not in")]
+    [InlineData("status ~ done", "column 8: status does not take ~ - it takes =, !=, in, not in")]
+    [InlineData("project >= AER", "column 9: project does not take >= - it takes =, !=, in, not in")]
+    [InlineData("key !~ AER", "column 5: key does not take !~ - it takes =, !=, in, not in")]
+    [InlineData("under is not empty", "column 7: under does not take is not empty - it takes =, !=, in, not in")]
+    [InlineData("parent < AER-1", "column 8: parent does not take < - it takes =, !=, in, not in, is empty, is not empty")]
+    [InlineData("type = epic and status = nowhere", "column 26: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
+    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under")]
+    public async Task AQueryThatCannotBeRead_Is400WithOneSentenceNamingTheColumn(string q, string sentence)
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(sentence, await h.RefusalAsync(q));
+    }
+
+    [Fact]
+    public async Task ATypeThatIsRefused_IsRefusedAsTheTypeParameterIs()
+    {
+        var h = await NewAsync();
+
+        var parameter = Assert.IsType<BadRequestObjectResult>(
+            (await h.Search.GetSearch(null, null, "todo", null, null, null, null, null, 50, 0, default, null)).Result).Value!.ToString();
+        var query = await h.RefusalAsync("type = todo");
+
+        Assert.Equal(parameter, query["column 8: ".Length..]);
+    }
+
+    [Fact]
+    public async Task AKeyThatIsRefused_IsRefusedAsParentKeyIs()
+    {
+        var h = await NewAsync();
+
+        var parameter = Assert.IsType<BadRequestObjectResult>(
+            (await h.Issues.SearchIssues(null, null, null, "ZZZ-1", null, null, null, default)).Result).Value!.ToString();
+        var query = await h.RefusalAsync("parent = ZZZ-1");
+
+        Assert.Equal(parameter, query["column 10: ".Length..]);
+    }
+
+    [Fact]
+    public async Task AKeywordInQuotes_IsAValueAndNotAKeyword()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal("column 10: there is no column \"in\" - the columns are inbox, To Do, In Progress, Done", await h.RefusalAsync("status = \"in\""));
+        Assert.StartsWith("column 10: in is a keyword", await h.RefusalAsync("status = in"));
+    }
+
+    [Fact]
+    public async Task TheLimits_AreRefusedAndNameThemselves()
+    {
+        var h = await NewAsync();
+
+        var long_ = "key = " + new string('A', 1000);
+        Assert.Equal("column 1001: a query is at most 1000 characters - this one has 1006", await h.RefusalAsync(long_));
+
+        var clauses = string.Join(" or ", Enumerable.Repeat("type = epic", 51));
+        Assert.Equal("column 751: a query has at most 50 clauses", await h.RefusalAsync(clauses));
+        Assert.Equal(2, (await h.SearchAsync(string.Join(" or ", Enumerable.Repeat("type = epic", 50)))).Total);
+
+        var values = string.Join(", ", Enumerable.Repeat("epic", 101));
+        Assert.StartsWith("column ", await h.RefusalAsync($"type in ({values})"));
+        Assert.EndsWith("a list holds at most 100 values", await h.RefusalAsync($"type in ({values})"));
+    }
+
+    [Fact]
+    public async Task DeeplyNestedBrackets_AreRefusedNotThrown()
+    {
+        var h = await NewAsync();
+
+        var q = new string('(', 400) + "type = epic" + new string(')', 400);
+
+        Assert.Equal("column 33: a query nests brackets and nots at most 32 deep", await h.RefusalAsync(q));
+    }
+
+    [Fact]
+    public async Task ARefusedQuery_ListsNothingAndChangesNothing()
+    {
+        var h = await NewAsync();
+        var before = await h.Db.Issues.CountAsync();
+
+        await h.RefusalAsync("type = epik");
+
+        Assert.Equal(before, await h.Db.Issues.CountAsync());
+    }
+
+    // ---- The reader's scope ----
+
+    [Fact]
+    public async Task AReaderScopedToOneProject_FindsNothingTheyCouldNotFindBefore()
+    {
+        var h = await NewAsync();
+        var scoped = h.ScopedTo(h.AerId);
+
+        Assert.Equal(["AER-4", "AER-6", "AER-5", "AER-3", "AER-2", "AER-1"], await scoped.KeysAsync("project = AER"));
+        Assert.Empty(await scoped.KeysAsync("project != AER"));
+        Assert.Equal(["AER-4", "AER-6", "AER-5", "AER-3", "AER-2", "AER-1"], await scoped.KeysAsync("type not in (ambition)"));
+        Assert.Equal(["AER-4", "AER-3", "AER-2"], await scoped.KeysAsync("under = AER-1"));
+        Assert.Equal(["AER-6", "AER-5", "AER-1"], await scoped.KeysAsync("type in (epic, bug)"));
+        Assert.DoesNotContain(await scoped.KeysAsync("type in (epic, bug, story, task)"), k => k.StartsWith("OPS-"));
+    }
+
+    [Theory]
+    [InlineData("project = OPS", "project = ZZZ", "there is no project OPS", "there is no project ZZZ")]
+    [InlineData("key = OPS-1", "key = ZZZ-1", "there is no OPS-1", "there is no ZZZ-1")]
+    [InlineData("parent = OPS-1", "parent = ZZZ-1", "there is no OPS-1", "there is no ZZZ-1")]
+    [InlineData("under = OPS-1", "under = ZZZ-1", "there is no OPS-1", "there is no ZZZ-1")]
+    [InlineData("key in (AER-1, OPS-1)", "key in (AER-1, ZZZ-1)", "there is no OPS-1", "there is no ZZZ-1")]
+    public async Task AProjectOrAnIssueBeyondTheReader_GetsTheSentenceAMissingOneGets(
+        string beyond, string absent, string beyondSentence, string absentSentence)
+    {
+        var h = await NewAsync();
+        var scoped = h.ScopedTo(h.AerId);
+
+        var seen = await scoped.RefusalAsync(beyond);
+        var missing = await scoped.RefusalAsync(absent);
+
+        Assert.EndsWith(beyondSentence, seen);
+        Assert.EndsWith(absentSentence, missing);
+
+        // The same sentence in the same shape: nothing in the answer tells the two apart.
+        Assert.Equal(seen.Replace("OPS", "ZZZ"), missing);
+
+        // And a reader who is not scoped sees the project and the issue.
+        Assert.NotNull(await h.TryAsync(beyond));
+    }
+
+    [Fact]
+    public async Task AColumn_IsNotScopedByProject()
+    {
+        var h = await NewAsync();
+        var scoped = h.ScopedTo(h.AerId);
+
+        Assert.Equal(["AER-3", "AER-2"], await scoped.KeysAsync("status = todo"));
+    }
+
+    // ---- The route ----
+
+    [Fact]
+    public void TheRoute_StillTakesTheSameParameters_ByPosition()
+    {
+        var parameters = typeof(SearchController).GetMethod(nameof(SearchController.GetSearch))!.GetParameters();
+
+        // Callers - the old tests among them - pass these by position, so a new one goes last.
+        Assert.Equal(
+            ["q", "projectId", "type", "statusId", "createdFrom", "createdTo", "closedFrom", "closedTo", "limit", "offset", "ct", "mode"],
+            parameters.Select(p => p.Name));
+    }
+
+    // ---- Harness ----
+
+    private sealed class Harness
+    {
+        public required SearchController Search { get; init; }
+
+        public required IssuesController Issues { get; init; }
+
+        public required HatchContext Db { get; init; }
+
+        public required DbContextOptions<HatchContext> Options { get; init; }
+
+        public required int AerId { get; init; }
+
+        public required int OpsId { get; init; }
+
+        public required int ToDoId { get; init; }
+
+        /// <summary>The same board, read as a caller who can see only <paramref name="projectId"/>.</summary>
+        public Harness ScopedTo(int projectId)
+        {
+            var db = ScopeSeed.Request(Options, ScopeSeed.Only(projectId));
+            var actors = new StubActorDirectory();
+            return new Harness
+            {
+                Search = new SearchController(db, actors, TestClaims.With(), new FakeTimeProvider(Now)),
+                Issues = Issues,
+                Db = db,
+                Options = Options,
+                AerId = AerId,
+                OpsId = OpsId,
+                ToDoId = ToDoId,
+            };
+        }
+
+        public Task<SearchDto> SearchAsync(
+            string? q, string? mode = "hql", List<int>? projectId = null, string? type = null, int? statusId = null,
+            string? createdFrom = null, string? createdTo = null, string? closedFrom = null, string? closedTo = null,
+            int limit = 50, int offset = 0) =>
+            SearchCoreAsync(q, mode, projectId, type, statusId, createdFrom, createdTo, closedFrom, closedTo, limit, offset);
+
+        private async Task<SearchDto> SearchCoreAsync(
+            string? q, string? mode, List<int>? projectId, string? type, int? statusId,
+            string? createdFrom, string? createdTo, string? closedFrom, string? closedTo, int limit, int offset) =>
+            Value(await Search.GetSearch(q, projectId, type, statusId, createdFrom, createdTo, closedFrom, closedTo, limit, offset, default, mode));
+
+        /// <summary>The keys a query lists, in the order the route gives them.</summary>
+        public async Task<string[]> KeysAsync(
+            string? q, string? mode = "hql", List<int>? projectId = null, string? type = null, int? statusId = null,
+            string? createdFrom = null, string? createdTo = null, string? closedFrom = null, string? closedTo = null) =>
+            (await SearchAsync(q, mode, projectId, type, statusId, createdFrom, createdTo, closedFrom, closedTo))
+                .Hits.Select(x => x.Card.Key).ToArray();
+
+        /// <summary>The sentence of a 400.</summary>
+        public async Task<string> RefusalAsync(string? q, string? mode = "hql")
+        {
+            var result = await Search.GetSearch(q, null, null, null, null, null, null, null, 50, 0, default, mode);
+            return Assert.IsType<BadRequestObjectResult>(result.Result).Value?.ToString() ?? "";
+        }
+
+        /// <summary>Null where the query is refused, else the keys.</summary>
+        public async Task<string[]?> TryAsync(string q)
+        {
+            var result = await Search.GetSearch(q, null, null, null, null, null, null, null, 50, 0, default, "hql");
+            return result.Value?.Hits.Select(x => x.Card.Key).ToArray();
+        }
+
+        public async Task<IssueDto> FileAsync(int projectId, string type, string title, string? parentKey = null) =>
+            Created(await Issues.CreateIssue(new IssueCreateRequest(projectId, type, title, null, parentKey, null, null), default));
+
+        public async Task<int> AddColumnAsync(string name, int sortOrder)
+        {
+            var status = new EfHatchStatus { Name = name, SortOrder = sortOrder };
+            Db.Add(status);
+            await Db.SaveChangesAsync();
+            return status.Id;
+        }
+
+        public async Task PutInAsync(string key, int statusId)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var row = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            row.StatusId = statusId;
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        public async Task StampAsync(string key, DateTimeOffset createdAt, DateTimeOffset? closedAt = null, int? statusId = null)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var row = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            row.CreatedAt = createdAt;
+            row.ClosedAt = closedAt;
+            if (statusId is { } status) row.StatusId = status;
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+    }
+
+    private static async Task<Harness> NewAsync()
+    {
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
+
+        var aer = new EfHatchProject { Key = "AER", Name = "Aerie", CreatedAt = Now };
+        var ops = new EfHatchProject { Key = "OPS", Name = "Ops", CreatedAt = Now };
+        var inbox = new EfHatchStatus { Name = "inbox", SortOrder = 10 };
+        var todo = new EfHatchStatus { Name = "To Do", SortOrder = 20 };
+        var doing = new EfHatchStatus { Name = "In Progress", SortOrder = 30 };
+        var done = new EfHatchStatus { Name = "Done", SortOrder = 40, IsTerminal = true };
+        db.AddRange(aer, ops, inbox, todo, doing, done);
+        await db.SaveChangesAsync();
+
+        var time = new FakeTimeProvider(Now);
+        var caller = new StubCallerIdentity
+        {
+            Key = new EfApiKey { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now },
+        };
+        var actors = new StubActorDirectory();
+
+        var h = new Harness
+        {
+            Search = new SearchController(db, actors, TestClaims.With(), time),
+            Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
+            Db = db,
+            Options = options,
+            AerId = aer.Id,
+            OpsId = ops.Id,
+            ToDoId = todo.Id,
+        };
+
+        await h.FileAsync(aer.Id, "epic", "the plan");
+        await h.FileAsync(aer.Id, "story", "phase 0", "AER-1");
+        await h.FileAsync(aer.Id, "task", "a checkbox", "AER-2");
+        await h.FileAsync(aer.Id, "task", "another checkbox", "AER-2");
+        await h.FileAsync(aer.Id, "bug", "it leaks");
+        await h.FileAsync(aer.Id, "epic", "the other plan");
+        await h.FileAsync(ops.Id, "story", "a chore");
+        await h.FileAsync(ops.Id, "task", "a part of it", "OPS-1");
+        await h.FileAsync(ops.Id, "bug", "it drips");
+
+        // Issue n was made n days after the first, in the order above, and the
+        // fourth was closed on October 12th - after the last was made, so it lists first.
+        var order = new[] { "AER-1", "AER-2", "AER-3", "AER-4", "AER-5", "AER-6", "OPS-1", "OPS-2", "OPS-3" };
+        for (var n = 0; n < order.Length; n++)
+        {
+            var status = order[n] switch
+            {
+                "AER-2" or "AER-3" => todo.Id,
+                "AER-4" => done.Id,
+                "OPS-3" => doing.Id,
+                _ => (int?)null,
+            };
+            await h.StampAsync(order[n], Day.AddDays(n), order[n] == "AER-4" ? Day.AddDays(30) : null, status);
+        }
+
+        return h;
+    }
+
+    private sealed class StubCallerIdentity : ICallerIdentity
+    {
+        public EfPerson? Person { get; set; }
+
+        public EfApiKey? Key { get; set; }
+
+        public Task<EfAuthGrant?> GrantAsync(CancellationToken ct) => Task.FromResult<EfAuthGrant?>(null);
+
+        public Task<Guid?> PersonIdAsync(CancellationToken ct) => Task.FromResult(Person?.Id);
+
+        public Task<EfPerson?> PersonAsync(CancellationToken ct) => Task.FromResult(Person);
+
+        public Task<EfApiKey?> ApiKeyAsync(CancellationToken ct) => Task.FromResult(Key);
+
+        public Actor? Local { get; set; }
+
+        public Task<Actor?> LocalAsync(CancellationToken ct) => Task.FromResult(Local);
+
+        public Task<bool> IsProgramAsync(CancellationToken ct) =>
+            Task.FromResult(Key is not null || Local is { Kind: ActorKind.Key });
+
+        public Task<string> ActorNameAsync(CancellationToken ct) =>
+            Task.FromResult(Person?.Name ?? Key?.Name ?? Local?.Name ?? CallerIdentity.Unattributed);
+    }
+
+    private static T Value<T>(ActionResult<T> result) =>
+        result.Value ?? throw new InvalidOperationException($"expected a value, got {Reason(result.Result)}");
+
+    private static T Created<T>(ActionResult<T> result) =>
+        result.Result is CreatedAtActionResult created
+            ? (T)created.Value!
+            : result.Value ?? throw new InvalidOperationException($"expected a created value, got {Reason(result.Result)}");
+
+    private static string Reason(IActionResult? result) => result switch
+    {
+        ObjectResult o => o.Value?.ToString() ?? $"{o.StatusCode}",
+        StatusCodeResult s => s.StatusCode.ToString(),
+        null => "no result",
+        _ => result.GetType().Name,
+    };
+}
