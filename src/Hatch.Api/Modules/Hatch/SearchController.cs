@@ -44,7 +44,9 @@ public class SearchController(
     /// (<c>hql</c>) is newest first too, unless it holds a <c>~</c> clause that
     /// is not under a <c>not</c>: then the words of every such clause rank the
     /// hits and mark where they were found, exactly as the same words in
-    /// <c>text</c> mode would.
+    /// <c>text</c> mode would - unless the query ends in its own <c>order by</c>,
+    /// which then orders the hits instead, by the fields it names
+    /// (see <see cref="Hql.HqlSorts"/>), with newest-made then id breaking every tie.
     /// </remarks>
     /// <param name="q">
     /// Words to find; each is a prefix, and all must be present. With
@@ -121,16 +123,18 @@ public class SearchController(
         // A query is read into one condition, and no search vector is asked unless
         // it holds a "~" clause. A blank one is the whole list, as a blank box is.
         string? queryWords = null;
+        IReadOnlyList<HqlOrder> order = [];
         if (hql && !string.IsNullOrWhiteSpace(q))
         {
             var parsed = HqlSyntax.Parse(q);
             if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
 
-            var read = await HqlCheck.RunAsync(db, parsed.Tree!, ct);
+            var read = await HqlCheck.RunAsync(db, parsed, ct);
             if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
 
-            query = query.Where(read.Condition!);
+            if (read.Condition is not null) query = query.Where(read.Condition);
             queryWords = read.Words;
+            order = read.Order;
         }
 
         // Null is "no words", which is the whole list - not "no results". For a
@@ -147,17 +151,32 @@ public class SearchController(
             query = query.Where(i => matching.Contains(i.Id));
         }
 
-        var ordered = tsquery is not null
-            ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
-                // The bool key is false before true, so this puts the closed
-                // issues first among equals, and among those, newest-closed first.
-                .ThenBy(i => i.ClosedAt == null)
-                .ThenByDescending(i => i.ClosedAt)
-                .ThenByDescending(i => i.CreatedAt)
-                .ThenByDescending(i => i.Id)
-            : query.OrderByDescending(i => i.ClosedAt ?? i.CreatedAt)
-                .ThenByDescending(i => i.CreatedAt)
-                .ThenByDescending(i => i.Id);
+        // An "order by" sorts the hits itself, in place of the rank or the
+        // newest-first chain below it - so it wins over HA-3237's best-match
+        // order even where the query also holds a "~" clause.
+        IOrderedQueryable<EfHatchIssue> ordered;
+        if (order.Count > 0)
+        {
+            ordered = HqlSorts.Find(order[0].Field)!.Apply(query, order[0].Descending, true);
+            for (var n = 1; n < order.Count; n++)
+                ordered = HqlSorts.Find(order[n].Field)!.Apply(ordered, order[n].Descending, false);
+
+            ordered = ordered.ThenByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id);
+        }
+        else
+        {
+            ordered = tsquery is not null
+                ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                    // The bool key is false before true, so this puts the closed
+                    // issues first among equals, and among those, newest-closed first.
+                    .ThenBy(i => i.ClosedAt == null)
+                    .ThenByDescending(i => i.ClosedAt)
+                    .ThenByDescending(i => i.CreatedAt)
+                    .ThenByDescending(i => i.Id)
+                : query.OrderByDescending(i => i.ClosedAt ?? i.CreatedAt)
+                    .ThenByDescending(i => i.CreatedAt)
+                    .ThenByDescending(i => i.Id);
+        }
 
         // Without words the page and the count are two cheap reads of the board
         // as it is. With words the match runs once, for the ids of every hit in

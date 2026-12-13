@@ -3,37 +3,50 @@ using System.Linq.Expressions;
 namespace Hatch.Api.Modules.Hatch.Hql;
 
 /// <summary>
-/// The condition a query puts on an issue, or why it cannot. <paramref name="Words"/>
-/// is the one <c>tsquery</c> the hits are ranked by and marked with: the words
-/// of every <c>~</c> clause that is not under a <c>not</c>, or null where there
-/// is none.
+/// The condition a query puts on an issue, or why it cannot, and the fields it
+/// sorts by. <paramref name="Words"/> is the one <c>tsquery</c> the hits are
+/// ranked by and marked with: the words of every <c>~</c> clause that is not
+/// under a <c>not</c>, or null where there is none. <paramref name="Condition"/>
+/// is null both for a refusal and for a query that is <c>order by</c> alone.
 /// </summary>
-internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Condition, HqlRefusal? Refusal, string? Words = null);
+internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Condition, HqlRefusal? Refusal, IReadOnlyList<HqlOrder> Order, string? Words = null);
 
 /// <summary>
 /// The pass between the tree and the rows: it finds each clause's field, tests
 /// its operator, reads its values against the database, and joins what the
-/// fields say with <c>and</c>, <c>or</c> and <c>not</c> into one condition.
+/// fields say with <c>and</c>, <c>or</c> and <c>not</c> into one condition. It
+/// also checks the fields an <c>order by</c> names against <see cref="HqlSorts"/>.
 /// </summary>
 /// <remarks>
 /// It reads through <see cref="HatchContext"/> with its query filters on, so a
 /// project or an issue beyond the reader is refused with the sentence a missing
 /// one gets. Every refusal that is not about the shape of the text is here, and
-/// every sentence opens with the column it is about.
+/// every sentence opens with the column it is about. The tree is checked before
+/// the order, so a refusal of either stays left to right across the query.
 /// </remarks>
 internal static class HqlCheck
 {
-    /// <summary>The condition for <paramref name="tree"/>, or the first refusal reading it left to right.</summary>
-    public static async Task<HqlChecked> RunAsync(HatchContext db, HqlNode tree, CancellationToken ct)
+    /// <summary>The condition and the order for <paramref name="parsed"/>, or the first refusal reading it left to right.</summary>
+    public static async Task<HqlChecked> RunAsync(HatchContext db, HqlParsed parsed, CancellationToken ct)
     {
         var reading = new HqlReading(db, ct);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
-        var (body, refusal) = await WalkAsync(reading, issue, tree, underNot: false);
+        Expression<Func<EfHatchIssue, bool>>? condition = null;
 
-        return refusal is not null
-            ? new HqlChecked(null, refusal)
-            : new HqlChecked(Expression.Lambda<Func<EfHatchIssue, bool>>(body!, issue), null, SearchQuery.AnyOf(reading.Words));
+        if (parsed.Tree is { } tree)
+        {
+            var (body, refusal) = await WalkAsync(reading, issue, tree, underNot: false);
+            if (refusal is not null) return new HqlChecked(null, refusal, []);
+
+            condition = Expression.Lambda<Func<EfHatchIssue, bool>>(body!, issue);
+        }
+
+        foreach (var order in parsed.Order)
+            if (HqlSorts.Find(order.Field) is null)
+                return new HqlChecked(null, HqlRefusal.At(order.Column, $"{order.Field} is not a field that sorts - the fields that sort are {HqlSorts.Names}"), []);
+
+        return new HqlChecked(condition, null, parsed.Order, SearchQuery.AnyOf(reading.Words));
     }
 
     private static async Task<(Expression? Body, HqlRefusal? Refusal)> WalkAsync(

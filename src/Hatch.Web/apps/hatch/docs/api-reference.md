@@ -1546,7 +1546,11 @@ default: `q` is words) or `hql`: `q` is then a query in [HQL](hql), such as
 `total` counting every match. A query is listed best match first where it holds
 a `~` clause that is not under a `not` (`!~` counts as under one), the rank
 being the issue's own against the words of every such clause, and newest first
-otherwise; see [the order of hits](hql#the-order-of-hits). Each hit's `matched`
+otherwise, unless the query ends in its own `order by` - up to three fields
+(`key`, `created`, `updated`, `closed`, `ready`, `due`, `status` or `column`),
+each `asc` or `desc`, an empty date sorting last either way - which then
+orders the hits itself, in place of both; see
+[ordering hits](hql#ordering-hits). Each hit's `matched`
 lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
 `work-log` found it, in that order - for a query, the places the words of its
 `~` clauses were found, and none where it has no such clause; the hit also carries `previousTitles`,

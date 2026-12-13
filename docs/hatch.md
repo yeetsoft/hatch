@@ -4283,7 +4283,28 @@ condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
 columns by name, and every value reaches Postgres as a parameter. A query that
 cannot be read is a `400` with one sentence opening `column N:`; a project or
-issue beyond the reader gets the sentence a missing one does. See
+issue beyond the reader gets the sentence a missing one does.
+
+**A query may end in its own `order by`, which then orders the hits itself.**
+Lexed as one token (`order` plus whitespace plus `by`, any case) so `order` and
+`by` alone stay ordinary words; the grammar reads it as one to three
+`field [asc|desc]` items split by commas, `asc` where neither is written, with
+a direction that is neither refused after the parse so the sentence is ours.
+`HqlParsed.Order` carries the fields read, or is empty; `Tree` is null for a
+query that is `order by` alone. The fields that sort are their own list,
+[`HqlSorts`](../src/Hatch.Api/Modules/Hatch/Hql/HqlSorts.cs) - `key`,
+`created`, `updated`, `closed`, `ready`, `due` and `status` (`column` too) -
+separate from `HqlFields` because `created`, `updated`, `closed`, `ready` and
+`due` are not filter fields yet. `status` sorts on `EfHatchStatus.SortOrder`,
+never the column's id or name; a nullable date sorts an "is empty" key
+ascending first, so an empty `ClosedAt`, `ReadyAt` or `DueAt` sorts last
+whichever way the field itself reads. `HqlCheck` checks the named fields
+against `HqlSorts` after the tree, so a refusal of either stays left to right.
+The route applies the chain in place of both its existing ones - the rank
+chain and the newest-first chain - when a query names an order, then always
+`ThenByDescending(CreatedAt).ThenByDescending(Id)`, so a page never repeats or
+skips a hit; `text ~`, `title ~` and `matched` still read as before, since
+`order by` only changes what the hits are sorted by. See
 [HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
 
 ### Dream

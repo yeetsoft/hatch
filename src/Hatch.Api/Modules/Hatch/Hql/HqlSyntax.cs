@@ -61,6 +61,14 @@ internal sealed record HqlOr(HqlNode Left, HqlNode Right) : HqlNode;
 internal sealed record HqlNot(HqlNode Operand) : HqlNode;
 
 /// <summary>
+/// One field of an <c>order by</c>: the field it sorts on, the direction, and
+/// where each was written - <see cref="Column"/> for the field,
+/// <see cref="DirectionColumn"/> for the word that set <see cref="Descending"/>,
+/// which is the field's own column where no direction was written.
+/// </summary>
+internal sealed record HqlOrder(string Field, bool Descending, int Column, int DirectionColumn);
+
+/// <summary>
 /// Why a query could not be read: one sentence, opening with the column in the
 /// query it is about, counted from 1.
 /// </summary>
@@ -69,8 +77,13 @@ internal sealed record HqlRefusal(int Column, string Sentence)
     public static HqlRefusal At(int column, string what) => new(column, $"column {column}: {what}");
 }
 
-/// <summary>The tree of a query that was read, or why it could not be.</summary>
-internal sealed record HqlParsed(HqlNode? Tree, HqlRefusal? Refusal);
+/// <summary>
+/// The tree of a query that was read, or why it could not be.
+/// <see cref="Order"/> is the <c>order by</c> tail, left to right, empty where
+/// the query named none; <see cref="Tree"/> is null for a query that is
+/// <c>order by</c> alone.
+/// </summary>
+internal sealed record HqlParsed(HqlNode? Tree, HqlRefusal? Refusal, IReadOnlyList<HqlOrder> Order);
 
 /// <summary>
 /// HQL's syntax: text in, a tree of clauses out. It knows the language's
@@ -102,6 +115,9 @@ internal static class HqlSyntax
     /// </summary>
     public const int MaxDepth = 32;
 
+    /// <summary>The most fields one <c>order by</c> names.</summary>
+    public const int MaxOrderFields = 3;
+
     /// <summary>Reads a query, or says in one sentence why it cannot be.</summary>
     public static HqlParsed Parse(string text)
     {
@@ -109,21 +125,70 @@ internal static class HqlSyntax
             return Refused(MaxLength + 1, $"a query is at most {MaxLength} characters - this one has {text.Length}");
 
         var lexed = Lex(text);
-        if (lexed.Refusal is { } lexRefusal) return new HqlParsed(null, lexRefusal);
+        if (lexed.Refusal is { } lexRefusal) return new HqlParsed(null, lexRefusal, []);
 
         if (lexed.Tokens.Length == 0) return Refused(1, "a query is missing");
 
         var result = new Grammar(lexed.Quoted).Query.TryParse(new TokenList<Kind>(lexed.Tokens));
 
         if (!result.HasValue)
-            return new HqlParsed(null, Explain(text, result.Remainder, result.Expectations ?? []));
+        {
+            var orderByColumn = OrderByColumn(lexed.Tokens);
+            return new HqlParsed(null, Explain(text, result.Remainder, result.Expectations ?? [], orderByColumn), []);
+        }
 
-        if (Limit(result.Value) is { } over) return new HqlParsed(null, over);
+        if (Limit(result.Value.Tree) is { } over) return new HqlParsed(null, over, []);
 
-        return new HqlParsed(result.Value, null);
+        if (ReadOrder(result.Value.Order) is var (order, orderRefusal) && orderRefusal is not null)
+            return new HqlParsed(null, orderRefusal, []);
+
+        return new HqlParsed(result.Value.Tree, null, order!);
     }
 
-    private static HqlParsed Refused(int column, string what) => new(null, HqlRefusal.At(column, what));
+    private static HqlParsed Refused(int column, string what) => new(null, HqlRefusal.At(column, what), []);
+
+    /// <summary>The column the query's <c>order by</c> starts at, or null where it has none.</summary>
+    private static int? OrderByColumn(Token<Kind>[] tokens)
+    {
+        foreach (var token in tokens)
+            if (token.Kind == Kind.OrderBy) return token.Position.Absolute + 1;
+
+        return null;
+    }
+
+    /// <summary>
+    /// The fields an <c>order by</c> sorts on, read left to right, or the first
+    /// refusal: a direction that is not <c>asc</c> or <c>desc</c>, or a fourth field.
+    /// </summary>
+    private static (IReadOnlyList<HqlOrder>? Order, HqlRefusal? Refusal) ReadOrder(IReadOnlyList<Grammar.RawOrder> raw)
+    {
+        var order = new List<HqlOrder>();
+
+        for (var n = 0; n < raw.Count; n++)
+        {
+            if (n >= MaxOrderFields)
+                return (null, HqlRefusal.At(raw[n].Field.Position.Absolute + 1, $"order by takes at most {MaxOrderFields} fields"));
+
+            var field = raw[n].Field;
+            var column = field.Position.Absolute + 1;
+            var descending = false;
+            var directionColumn = column;
+
+            if (raw[n].Direction is { } direction)
+            {
+                directionColumn = direction.Position.Absolute + 1;
+                var word = direction.ToStringValue();
+
+                if (string.Equals(word, "asc", StringComparison.OrdinalIgnoreCase)) descending = false;
+                else if (string.Equals(word, "desc", StringComparison.OrdinalIgnoreCase)) descending = true;
+                else return (null, HqlRefusal.At(directionColumn, $"{word} is not a direction - write asc or desc"));
+            }
+
+            order.Add(new HqlOrder(field.ToStringValue(), descending, column, directionColumn));
+        }
+
+        return (order, null);
+    }
 
     // ---- Tokens ----
 
@@ -148,6 +213,7 @@ internal static class HqlSyntax
         Ge,
         Like,
         NotLike,
+        OrderBy,
     }
 
     /// <summary>The tokens of a query, and the text of each quoted one by where it starts.</summary>
@@ -230,8 +296,30 @@ internal static class HqlSyntax
             if (IsBare(c))
             {
                 while (i < text.Length && IsBare(text[i])) i++;
+                var word = text[start..i];
 
-                var kind = KeywordOf(text[start..i]);
+                // "order" plus whitespace plus "by" is one keyword, so "order" and
+                // "by" on their own stay words: "title ~ order" and "order = x" read as before.
+                if (string.Equals(word, "order", StringComparison.OrdinalIgnoreCase))
+                {
+                    var byStart = i;
+                    while (byStart < text.Length && char.IsWhiteSpace(text[byStart])) byStart++;
+
+                    var byEnd = byStart;
+                    while (byEnd < text.Length && IsBare(text[byEnd])) byEnd++;
+
+                    if (byEnd > byStart && string.Equals(text[byStart..byEnd], "by", StringComparison.OrdinalIgnoreCase))
+                    {
+                        nots = 0;
+                        if (open > MaxDepth) return Fail(start, $"a query nests brackets and nots at most {MaxDepth} deep");
+
+                        Add(Kind.OrderBy, start, byEnd - start);
+                        i = byEnd;
+                        continue;
+                    }
+                }
+
+                var kind = KeywordOf(word);
                 nots = kind == Kind.Not ? nots + 1 : 0;
 
                 if (open + nots > MaxDepth) return Fail(start, $"a query nests brackets and nots at most {MaxDepth} deep");
@@ -309,10 +397,28 @@ internal static class HqlSyntax
         public Grammar(Dictionary<int, string> quoted)
         {
             _quoted = quoted;
-            Query = Or.AtEnd();
+
+            Query =
+                Or.Then(tree => OrderByTail.Select(order => (IReadOnlyList<RawOrder>?)order).OptionalOrDefault()
+                        .Select(order => (Tree: (HqlNode?)tree, Order: order ?? [])))
+                    .Or(OrderByTail.Select(order => (Tree: (HqlNode?)null, Order: order)))
+                    .AtEnd();
         }
 
-        public TokenListParser<Kind, HqlNode> Query { get; }
+        public TokenListParser<Kind, (HqlNode? Tree, IReadOnlyList<RawOrder> Order)> Query { get; }
+
+        /// <summary>One field of an <c>order by</c> as written: the field, and the direction word, if any.</summary>
+        public sealed record RawOrder(Token<Kind> Field, Token<Kind>? Direction);
+
+        private TokenListParser<Kind, RawOrder> OrderField =>
+            from sortField in Token.EqualTo(Kind.Word).Named("a field to sort by")
+            from direction in Token.EqualTo(Kind.Word).Select(t => (Token<Kind>?)t).OptionalOrDefault()
+            select new RawOrder(sortField, direction);
+
+        private TokenListParser<Kind, IReadOnlyList<RawOrder>> OrderByTail =>
+            Token.EqualTo(Kind.OrderBy).Named("order by")
+                .IgnoreThen(OrderField.AtLeastOnceDelimitedBy(Token.EqualTo(Kind.Comma).Named("a comma")))
+                .Select(items => (IReadOnlyList<RawOrder>)items);
 
         private TokenListParser<Kind, HqlNode> Or =>
             And.Then(first => Token.EqualTo(Kind.Or).Named("or").IgnoreThen(And).Many()
@@ -380,8 +486,11 @@ internal static class HqlSyntax
     /// <summary>
     /// The sentence for a failure at <paramref name="at"/>, from where it was
     /// and what Superpower says would have been accepted there.
+    /// <paramref name="orderByColumn"/> is where the query's own <c>order by</c>
+    /// starts, where it has one - a failure past it is about the order fields,
+    /// never about and, or or the end of the query.
     /// </summary>
-    private static HqlRefusal Explain(string text, TokenList<Kind> at, string[] expected)
+    private static HqlRefusal Explain(string text, TokenList<Kind> at, string[] expected, int? orderByColumn)
     {
         var next = at.ConsumeToken();
         var end = !next.HasValue;
@@ -393,7 +502,7 @@ internal static class HqlSyntax
 
         if (Expects("a value"))
         {
-            if (!end && next.Value.Kind is Kind.And or Kind.Or or Kind.Not or Kind.In or Kind.Is or Kind.Empty)
+            if (!end && next.Value.Kind is Kind.And or Kind.Or or Kind.Not or Kind.In or Kind.Is or Kind.Empty or Kind.OrderBy)
                 return HqlRefusal.At(column, $"{found} is a keyword - put it in quotes to use it as a value");
 
             if (!end && next.Value.Kind == Kind.Close && previous == "(")
@@ -405,15 +514,26 @@ internal static class HqlSyntax
         }
 
         if (expected is ["an operator"])
+        {
+            // "order" read with no "by" after it - a field expecting an operator,
+            // same as any other, but the hint is worth more than the usual list.
+            if (string.Equals(previous, "order", StringComparison.OrdinalIgnoreCase))
+                return HqlRefusal.At(column, "to sort, write order by");
+
             return HqlRefusal.At(column, $"an operator is missing after {previous} - use one of "
                 + string.Join(", ", Enum.GetValues<HqlOp>().Select(HqlOps.Write)));
+        }
+
+        if (Expects("a field to sort by")) return HqlRefusal.At(column, "order by is missing a field");
 
         // Where only the end of the query would do, Superpower names nothing.
         if (!end && (expected.Length == 0 || expected is ["end of input"]))
         {
-            return next.Value.Kind == Kind.Close
-                ? HqlRefusal.At(column, "this closing bracket has no opening bracket")
-                : HqlRefusal.At(column, $"expected and, or or the end of the query - not {found}");
+            if (next.Value.Kind == Kind.Close) return HqlRefusal.At(column, "this closing bracket has no opening bracket");
+
+            return orderByColumn is { } ob && column > ob
+                ? HqlRefusal.At(column, $"order by comes last - expected a comma or the end of the query, not {found}")
+                : HqlRefusal.At(column, $"expected and, or, order by or the end of the query - not {found}");
         }
 
         if (end && Expects("a closing bracket")) return HqlRefusal.At(column, "a bracket is opened and never closed");
@@ -446,7 +566,7 @@ internal static class HqlSyntax
     // ---- Limits ----
 
     /// <summary>The refusal for a query with too many clauses or too long a list, or null.</summary>
-    private static HqlRefusal? Limit(HqlNode tree)
+    private static HqlRefusal? Limit(HqlNode? tree)
     {
         // Left to right, so the clause that passes a limit is the first one a
         // reader counting from the start would pass it at.
@@ -467,8 +587,8 @@ internal static class HqlSyntax
         return null;
     }
 
-    /// <summary>The clauses of a tree, left to right.</summary>
-    public static void Collect(HqlNode node, List<HqlClause> into)
+    /// <summary>The clauses of a tree, left to right. Nothing for a null tree, which <c>order by</c> alone leaves.</summary>
+    public static void Collect(HqlNode? node, List<HqlClause> into)
     {
         switch (node)
         {
