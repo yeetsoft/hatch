@@ -71,7 +71,7 @@ The language has twelve:
 | `=` and `!=` | is, and is not, this one |
 | `in (a, b)` and `not in (a, b)` | is, and is not, one of these |
 | `is empty` and `is not empty` | has nothing, and has something, in the field |
-| `<` `<=` `>` `>=` | before or after - no field takes these yet |
+| `<` `<=` `>` `>=` | before or after, or below and above in the field's own order - the five dates (below) and `priority` take these |
 | `~` and `!~` | has these words, and does not - `text` and `title` take these |
 
 The parser reads all twelve. A field takes only the ones it makes sense of,
@@ -102,6 +102,62 @@ share a name that way, an issue in either matches.
 `under = AER-1` lists what `GET /api/issues?ancestorKey=AER-1` lists: every
 issue below AER-1, and not AER-1 itself.
 
+### Dates
+
+| Field | What it reads |
+|---|---|
+| `created` | When the issue was made |
+| `updated` | When the issue was last written to |
+| `closed` | When it was closed; empty while it is open |
+| `ready` | The date it becomes ready; empty if none was set |
+| `due` | The date it is due; empty if none was set |
+
+Each takes `=` `!=` `<` `<=` `>` `>=` `is empty` and `is not empty`. `in`,
+`not in`, `~` and `!~` are refused on a date.
+
+A value is one of four things:
+
+| Value | Reads as |
+|---|---|
+| A date, `2026-12-01` | That whole day, in UTC |
+| An instant, `2026-12-01T17:00:00Z` | That moment, exactly. Any form a due date takes is read; one with no offset is UTC |
+| `today` | The current day in UTC, as a date |
+| A time before now: `-12h`, `-7d` or `-2w` | The moment that many hours, days or weeks before the request, exactly |
+
+A date is the whole day in UTC, as `createdFrom` and its siblings read one:
+
+| Written | Lists the issues |
+|---|---|
+| `created = 2026-12-01` | made during that day |
+| `created >= 2026-12-01` | made from the start of that day |
+| `created <= 2026-12-01` | made through the end of that day |
+| `created > 2026-12-01` | made after the end of that day |
+| `created < 2026-12-01` | made before the start of that day |
+
+So `created >= 2026-12-01 and created <= 2026-12-07` lists what
+`createdFrom=2026-12-01&createdTo=2026-12-07` lists, and the same for `closed`.
+An instant and a time before now are compared exactly, with no day around them.
+The reader's own time zone is never consulted.
+
+An empty date matches no comparison but `!=`: `closed is empty` lists the open
+issues, and so does `not (closed >= 2026-12-01)`. `created` and `updated` are
+never empty, so `created is empty` lists nothing and `created is not empty`
+lists everything.
+
+`updated` moves on any write to the issue - a title, a column, a comment, an
+assignee - so it is when somebody last touched it, not when its description
+last changed.
+
+```
+due < today and closed is empty
+updated < -30d and status != done
+created >= -2w
+```
+
+The first lists the open issues that are overdue. The second lists what
+nobody has touched in thirty days and is not in Done. The third lists what
+was made in the last two weeks.
+
 ### Words
 
 | Field | What it reads | Value | Takes |
@@ -120,6 +176,22 @@ characters. A value with no letter or digit in it is refused.
 
 A reader finds through a comment or a work-log entry only what they could read
 there, as in search by words.
+
+### How urgent it is
+
+| Field | What it reads | Value | Takes |
+|---|---|---|---|
+| `priority` | The level the issue runs at | `paused`, `economy`, `low`, `normal`, `expedited` or `emergency` | `=` `!=` `<` `<=` `>` `>=` `in` `not in` |
+
+`priority` is the level the issue's card shows: its own, or the one it takes
+from an issue above it. The six values run lowest to highest, as listed, so
+`priority >= expedited` lists the issues at expedited and at emergency, and
+`priority < normal` those at low, economy and paused. A bound with no level
+beyond it, `priority > emergency`, lists nothing. `priority != normal` lists
+exactly the issues `priority = normal` leaves out.
+
+`inherit` is not a value: it is a setting an issue can hold, and every issue
+runs at one of the six. For the same reason `priority is empty` is refused.
 
 ## Ordering hits
 
@@ -190,6 +262,9 @@ is allowed:
 | `order by created sideways` | `column 18: sideways is not a direction - write asc or desc` |
 | a fourth field | `column N: order by takes at most 3 fields` |
 | `order by colour` | `column 10: colour is not a field that sorts - the fields that sort are key, created, ...` |
+| `priority = urgent` | `column 12: a priority is one of paused, economy, low, normal, expedited, emergency - not "urgent"` |
+| `priority = inherit` | `column 12: inherit is a setting, not a level - an issue runs at one of paused, ...` |
+| `priority is empty` | `column 10: priority does not take is empty - it takes =, !=, <, <=, >, >=, in, not in` |
 
 A reader finds nothing they could not find before. A project or an issue
 beyond the reader's scope is refused with the sentence a missing one gets.

@@ -1542,7 +1542,8 @@ All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statu
 50), `offset` and `mode`; with `q`, best match first and closed-ahead-of-open among
 equals, without it newest first (closed, else created). `mode` is `text` (the
 default: `q` is words) or `hql`: `q` is then a query in [HQL](hql), such as
-`type = epic and project = AER`, ANDed with the other parameters, with
+`type = epic and project = AER`, or `due < today and closed is empty` for the
+open issues that are overdue, ANDed with the other parameters, with
 `total` counting every match. A query is listed best match first where it holds
 a `~` clause that is not under a `not` (`!~` counts as under one), the rank
 being the issue's own against the words of every such clause, and newest first
@@ -1550,7 +1551,12 @@ otherwise, unless the query ends in its own `order by` - up to three fields
 (`key`, `created`, `updated`, `closed`, `ready`, `due`, `status` or `column`),
 each `asc` or `desc`, an empty date sorting last either way - which then
 orders the hits itself, in place of both; see
-[ordering hits](hql#ordering-hits). Each hit's `matched`
+[ordering hits](hql#ordering-hits). Five date fields -
+`created`, `updated`, `closed`, `ready` and `due` - take `=`, `!=`, `<`, `<=`,
+`>`, `>=`, `is empty` and `is not empty`, against one of four kinds of value: a
+date (`2026-12-01`, the whole day in UTC), an instant (`2026-12-01T17:00:00Z`),
+`today`, or a time before now (`-12h`, `-7d`, `-2w`). `updated` moves on any
+write to the issue. Each hit's `matched`
 lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
 `work-log` found it, in that order - for a query, the places the words of its
 `~` clauses were found, and none where it has no such clause; the hit also carries `previousTitles`,
@@ -1656,7 +1662,8 @@ board has run.
 **Refusals.** `/search` 400s an invalid `type`, a `limit` outside 1-200, a
 negative `offset`, an unparseable date bound, or a `mode` that is neither `text`
 nor `hql`; with `mode=hql`, a `q` that cannot be read, in one sentence that opens
-with the column in `q` it is about (see [what HQL refuses](hql#what-is-refused)). `/plan/{key}` 404s an
+with the column in `q` it is about (see [what HQL refuses](hql#what-is-refused)). An HQL query can
+narrow by `priority` - one of `paused`, `economy`, `low`, `normal`, `expedited` or `emergency`, lowest to highest - which is the level the hit's card shows (see [HQL](hql#how-urgent-it-is)). `/plan/{key}` 404s an
 unknown key; `/plan` with a `projectId` naming no project answers an empty
 plan rather than a 404, since an empty or just-deleted project is a legal
 thing to look at - true of each id when several are given. `/ambitions`

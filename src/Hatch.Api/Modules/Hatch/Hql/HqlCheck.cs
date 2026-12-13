@@ -27,9 +27,10 @@ internal sealed record HqlChecked(Expression<Func<EfHatchIssue, bool>>? Conditio
 internal static class HqlCheck
 {
     /// <summary>The condition and the order for <paramref name="parsed"/>, or the first refusal reading it left to right.</summary>
-    public static async Task<HqlChecked> RunAsync(HatchContext db, HqlParsed parsed, CancellationToken ct)
+    public static async Task<HqlChecked> RunAsync(
+        HatchContext db, TimeProvider time, HqlParsed parsed, Func<Task<PriorityTree>> priorities, CancellationToken ct)
     {
-        var reading = new HqlReading(db, ct);
+        var reading = new HqlReading(db, time, ct, priorities);
         var issue = Expression.Parameter(typeof(EfHatchIssue), "i");
 
         Expression<Func<EfHatchIssue, bool>>? condition = null;
@@ -105,16 +106,23 @@ internal static class HqlCheck
         }
         else
         {
+            var ordering = clause.Op is HqlOp.Lt or HqlOp.Le or HqlOp.Gt or HqlOp.Ge;
             var things = new List<object>();
             foreach (var value in clause.Values)
             {
-                var read = await field.Read(reading, value);
+                // A field that reads a bound for an ordering operator has an Order
+                // reader; one that compares the value itself, a date, has Compare.
+                var read = ordering && field.Order is { } order
+                    ? await order(reading, clause.Op, value)
+                    : await field.Read(reading, value);
                 if (read.Refusal is not null) return (null, HqlRefusal.At(value.Column, read.Refusal));
 
                 things.AddRange(read.Things!);
             }
 
-            inSet = field.InSet(reading, things);
+            inSet = ordering && field.Compare is { } compare
+                ? compare(clause.Op, things)
+                : field.InSet(reading, things);
 
             // Only a "~" that nothing negates asks for a match, so only it ranks:
             // "!~" is its own "not", and a "~" under a "not" is looking for what to leave out.
