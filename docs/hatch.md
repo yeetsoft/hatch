@@ -4234,13 +4234,17 @@ or work-log match decides whether an issue is found, not where it sorts.
 Ties: closed ahead of open, then newest-closed, then newest-created. Without
 `q` — or with one that reduces to no terms, where `SearchQuery.ToTsQuery`
 returns null — the list is newest first by closed, or created where open, so
-a column's issues come most-recently-closed first.
+a column's issues come most-recently-closed first. An HQL query ranks the same
+way when it holds a `~` clause that is not under a `not`: `ts_rank` of the
+issue's own vector against the words of every such clause, joined by "or", and
+newest first otherwise.
 
 **`matched` on a hit** lists which of `title`, `previous-title`,
 `description`, `specification`, `comment`, `work-log` found it, in that order. A hit also
 carries `previousTitles`, the issue's own previous titles newest first,
 whether or not `previous-title` is among what matched - empty on an issue
-never retitled.
+never retitled. For an HQL query the flags read the words of its non-negated
+`~` clauses, and are all false where it has none.
 
 **Event payloads are deliberately not indexed**: they are superseded copies
 of text already indexed elsewhere, and indexing the JSON wholesale would
@@ -4259,32 +4263,48 @@ and brackets, with `not` binding tightest and `or` loosest. It lives in
 lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
-`project`, `type`, `status` or `column`, `parent`, `under`, each with the
-operators it takes, how it reads a value, and its "is one of" condition) and
+`project`, `type`, `status` or `column`, `parent`, `under`, `text`, `title`,
+`priority`, each with the operators it takes, how it reads a value, and its "is one of"
+condition) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
 that condition on `db.Issues` beside the other filters, with the query filters
-on, and never calls `SearchQuery.ToTsQuery`. **`auto` (the default, and what a
-blank `mode` means) decides which**, in `HqlAuto`, a function of `q` and the
-list of fields with no database in it: `q` is a query when `HqlSyntax.Parse`
-reads it and every field a clause names is one `HqlFields.Find` knows, and
-words otherwise. A name that is not a field falls back to words (`e = mc2`); a
-bad value or an operator a field does not take does not, and is refused as
-`mode=hql` refuses it (`type = epik`). The answer's `readAs` is `hql` or `text`,
-null for a blank `q`, and `hqlHint` is the refusal sentence where `auto` read
-words although `q` opens like a query (a word then `=`, `!=`, `<`, `<=`, `>`,
-`>=`, `~` or `!~`; or a field then `in`, `not in`, `is empty` or
+on, and a query with no `~` clause never asks a search vector. **`auto` (the
+default, and what a blank `mode` means) decides which**, in `HqlAuto`, a function
+of `q` and the list of fields with no database in it: `q` is a query when
+`HqlSyntax.Parse` reads it and every field a clause names is one `HqlFields.Find`
+knows, and words otherwise. A name that is not a field falls back to words
+(`e = mc2`); a bad value or an operator a field does not take does not, and is
+refused as `mode=hql` refuses it (`type = epik`). The answer's `readAs` is `hql`
+or `text`, null for a blank `q`, and `hqlHint` is the refusal sentence where
+`auto` read words although `q` opens like a query (a word then `=`, `!=`, `<`,
+`<=`, `>`, `>=`, `~` or `!~`; or a field then `in`, `not in`, `is empty` or
 `is not empty`) - the parse's own sentence if it had one, else
 `HqlCheck.ShapeOf` for the first clause whose field or operator is wrong, so it
 names a bad shape where `mode=hql` would name an earlier bad value. A `q` over
-1,000 characters is words under `auto`, not refused. **A clause is true or false,
+1,000 characters is words under `auto`, not refused. **`text` and
+`title` read words, and `SearchQuery.ToTsQuery` reads them,** as the search box
+does, so the same words find the same issues. `text ~` is the id set plain
+search builds, `SearchMatches.Ids` - the issue, comment and work-log indexes
+joined, each table keeping its own query filter - and `title ~` matches
+`TitleVector`, so each `~` clause narrows through an index and nothing judges
+every issue (HA-3220). `!~` is the negation of the same condition. The words
+of every `~` clause not under a `not` are joined by "or" (`SearchQuery.AnyOf`)
+into the one tsquery the route ranks and marks `matched` by. **A clause is true or false,
 never unknown:** `!=`, `not in` and `is not empty` are the negation of a
 condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
 columns by name, and every value reaches Postgres as a parameter. A query that
 cannot be read is a `400` with one sentence opening `column N:`; a project or
-issue beyond the reader gets the sentence a missing one does. See
-[HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
+issue beyond the reader gets the sentence a missing one does. **`priority` is
+the first field with `<` `<=` `>` `>=`**, so a field may carry an `Order`
+reader beside `Read`: it takes the six levels, `paused` to `emergency`, in that
+order, and reads them off `PriorityTree.Effective` - the level the card shows,
+not a second rule in SQL. The route loads that tree once, for the clause and
+the cards both; the tree reads every project, so the clause lists ids the
+reader may not see, and the condition on `db.Issues` with its query filters on
+is what keeps them out. `inherit` is refused (a setting, not a level), as is
+`is empty`. See [HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
 
 ### Dream
 

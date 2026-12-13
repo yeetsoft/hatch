@@ -1543,15 +1543,19 @@ All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statu
 equals, without it newest first (closed, else created). `mode` is `auto` (the
 default, and what a blank `mode` means), `text` or `hql`. `text` reads `q` as
 words and `hql` reads it as a query in [HQL](hql), such as
-`type = epic and project = AER`, ANDed with the other parameters and listed
-newest first, with `total` counting every match. `auto` reads `q` as a query
+`type = epic and project = AER`, ANDed with the other parameters, with
+`total` counting every match. `auto` reads `q` as a query
 when it parses as one and every field it names is a field, and as words
 otherwise ([how search decides](hql#how-search-decides)). The answer carries
 `readAs`, `hql` or `text` (null when `q` is blank), and `hqlHint`: where `auto`
 read words although `q` opens like a query, the sentence `mode=hql` would
-refuse it with, otherwise null. Each hit's `matched`
+refuse it with, otherwise null. A query is listed best match first where it holds
+a `~` clause that is not under a `not` (`!~` counts as under one), the rank
+being the issue's own against the words of every such clause, and newest first
+otherwise; see [the order of hits](hql#the-order-of-hits). Each hit's `matched`
 lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
-`work-log` found it, in that order; the hit also carries `previousTitles`,
+`work-log` found it, in that order - for a query, the places the words of its
+`~` clauses were found, and none where it has no such clause; the hit also carries `previousTitles`,
 the issue's own previous titles newest first, whether or not
 `previous-title` matched - empty on an issue never retitled. `/plan` takes an
 optional, repeatable `projectId`; with none, an epic under an epic of another
@@ -1657,7 +1661,8 @@ negative `offset`, an unparseable date bound, or a `mode` that is not `auto`,
 query, one that cannot be run, in one sentence that opens with the column in `q`
 it is about (see [what HQL refuses](hql#what-is-refused)) - under `mode=hql`
 any `q` that is not a query, and under `auto` a query of fields with a bad value
-or an operator its field does not take. `/plan/{key}` 404s an
+or an operator its field does not take. An HQL query can
+narrow by `priority` - one of `paused`, `economy`, `low`, `normal`, `expedited` or `emergency`, lowest to highest - which is the level the hit's card shows (see [HQL](hql#how-urgent-it-is)). `/plan/{key}` 404s an
 unknown key; `/plan` with a `projectId` naming no project answers an empty
 plan rather than a 404, since an empty or just-deleted project is a legal
 thing to look at - true of each id when several are given. `/ambitions`
