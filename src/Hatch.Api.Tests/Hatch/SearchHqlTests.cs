@@ -293,7 +293,7 @@ public class SearchHqlTests
     {
         var h = await NewAsync();
 
-        Assert.Equal($"a mode is text or hql - not \"{mode}\"", await h.RefusalAsync("type = epic", mode));
+        Assert.Equal($"a mode is auto, text or hql - not \"{mode}\"", await h.RefusalAsync("type = epic", mode));
     }
 
     [Fact]
@@ -303,6 +303,95 @@ public class SearchHqlTests
 
         Assert.Equal(2, (await h.SearchAsync("type = epic", mode: "HQL")).Total);
         Assert.Equal(9, (await h.SearchAsync(null, mode: "TEXT")).Total);
+    }
+
+    // ---- Auto ----
+
+    [Fact]
+    public async Task NoMode_ReadsAQueryOfFieldsAsAQuery()
+    {
+        var h = await NewAsync();
+
+        var result = await h.SearchAsync("type = epic", mode: null);
+
+        Assert.Equal(["AER-6", "AER-1"], result.Hits.Select(x => x.Card.Key));
+        Assert.Equal("hql", result.ReadAs);
+        Assert.Null(result.HqlHint);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("auto")]
+    [InlineData("AUTO")]
+    [InlineData("Auto")]
+    public async Task Auto_IsTheDefault_InAnyCase(string? mode)
+    {
+        var h = await NewAsync();
+
+        var result = await h.SearchAsync("TYPE = Epic AND project = aer", mode: mode);
+
+        Assert.Equal(["AER-6", "AER-1"], result.Hits.Select(x => x.Card.Key));
+        Assert.Equal("hql", result.ReadAs);
+    }
+
+    [Theory]
+    [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, story, task, bug - not \"epik\"")]
+    [InlineData("status = nowhere", "column 10: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
+    [InlineData("type < epic", "column 6: type does not take < - it takes =, !=, in, not in")]
+    public async Task NoMode_RefusesAQueryOfFieldsWithABadValueOrOperator_AsHqlModeDoes(string q, string sentence)
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(sentence, await h.RefusalAsync(q, mode: null));
+        Assert.Equal(sentence, await h.RefusalAsync(q, mode: "hql"));
+    }
+
+    [Fact]
+    public async Task TheHintForAnUnknownField_IsTheSentenceHqlModeRefusesWith()
+    {
+        var h = await NewAsync();
+
+        // No words match "typ" and "epic" in this in-memory board, and no search vector is asked here:
+        // the route is shown to have left the HQL branch, which a refusal would not.
+        var decided = HqlAuto.Decide("typ = epic");
+
+        Assert.Null(decided.Tree);
+        Assert.Equal(await h.RefusalAsync("typ = epic", mode: "hql"), decided.Hint);
+    }
+
+    [Fact]
+    public async Task HqlMode_AndTextMode_SetReadAs_AndNoHint()
+    {
+        var h = await NewAsync();
+
+        var hql = await h.SearchAsync("type = epic", mode: "hql");
+        Assert.Equal("hql", hql.ReadAs);
+        Assert.Null(hql.HqlHint);
+
+        var text = await h.SearchAsync("= = =", mode: "text");
+        Assert.Equal("text", text.ReadAs);
+        Assert.Null(text.HqlHint);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("auto")]
+    [InlineData("hql")]
+    [InlineData("text")]
+    public async Task ABlankQuery_IsReadAsNeither_WhateverTheMode(string? mode)
+    {
+        var h = await NewAsync();
+
+        foreach (var q in new[] { null, "", "   " })
+        {
+            var result = await h.SearchAsync(q, mode: mode);
+
+            Assert.Null(result.ReadAs);
+            Assert.Null(result.HqlHint);
+            Assert.Equal(9, result.Total);
+        }
     }
 
     // ---- What is refused ----

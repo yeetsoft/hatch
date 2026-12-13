@@ -43,8 +43,9 @@ public class SearchController(
     /// empty search box means the whole list rather than none of it.
     /// </remarks>
     /// <param name="q">
-    /// Words to find; each is a prefix, and all must be present. With
-    /// <paramref name="mode"/> <c>hql</c>, a query in the Hatch Query Language instead.
+    /// Words to find, each a prefix, all of which must be present; or a query in the
+    /// Hatch Query Language. <paramref name="mode"/> says which; left out, it is read as
+    /// a query when it is one and as words when it is not.
     /// </param>
     /// <param name="createdFrom">
     /// Made at or after this. A bare date is the start of that day, in UTC.
@@ -58,8 +59,10 @@ public class SearchController(
     /// <param name="limit">How many hits to list, 1 to <see cref="MaxLimit"/>.</param>
     /// <param name="offset">How many hits, best first, to skip before the page starts.</param>
     /// <param name="mode">
-    /// How <paramref name="q"/> is read: <c>text</c> (the default) for words, or
-    /// <c>hql</c> for a query. Any other value is refused.
+    /// How <paramref name="q"/> is read: <c>text</c> for words, <c>hql</c> for a query, or
+    /// <c>auto</c> (the default, and what a blank one means) for whichever it is - a query
+    /// when it parses as one and every field it names is a field. Any other value is refused.
+    /// The answer's <c>readAs</c> says which reading was made.
     /// </param>
     [HttpGet]
     public async Task<ActionResult<SearchDto>> GetSearch(
@@ -76,13 +79,14 @@ public class SearchController(
         CancellationToken ct = default,
         [FromQuery] string? mode = null)
     {
-        var hql = false;
-        if (!string.IsNullOrWhiteSpace(mode))
+        var reading = mode?.Trim().ToLowerInvariant() switch
         {
-            if (string.Equals(mode, "hql", StringComparison.OrdinalIgnoreCase)) hql = true;
-            else if (!string.Equals(mode, "text", StringComparison.OrdinalIgnoreCase))
-                return BadRequest($"a mode is text or hql - not \"{mode}\"");
-        }
+            null or "" or "auto" => "auto",
+            "text" => "text",
+            "hql" => "hql",
+            _ => null,
+        };
+        if (reading is null) return BadRequest($"a mode is auto, text or hql - not \"{mode}\"");
 
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
@@ -115,16 +119,41 @@ public class SearchController(
         if (closedBefore is { } xTo) query = query.Where(i => i.ClosedAt <= xTo);
 
         // A query is not words: it is read into one condition, and no search
-        // vector is asked. A blank one is the whole list, as a blank box is.
-        if (hql && !string.IsNullOrWhiteSpace(q))
+        // vector is asked. A blank one is the whole list, as a blank box is, and
+        // was read as neither.
+        string? readAs = null;
+        string? hint = null;
+        var hql = false;
+
+        if (!string.IsNullOrWhiteSpace(q))
         {
-            var parsed = HqlSyntax.Parse(q);
-            if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
+            HqlNode? tree = null;
 
-            var read = await HqlCheck.RunAsync(db, parsed.Tree!, ct);
-            if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
+            if (reading == "hql")
+            {
+                var parsed = HqlSyntax.Parse(q);
+                if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
 
-            query = query.Where(read.Condition!);
+                tree = parsed.Tree;
+            }
+            else if (reading == "auto")
+            {
+                var decided = HqlAuto.Decide(q);
+                tree = decided.Tree;
+                hint = decided.Hint;
+            }
+
+            readAs = tree is null ? "text" : "hql";
+
+            if (tree is not null)
+            {
+                hql = true;
+
+                var read = await HqlCheck.RunAsync(db, tree, ct);
+                if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
+
+                query = query.Where(read.Condition!);
+            }
         }
 
         // Null is "no words", which is the whole list - not "no results".
@@ -395,7 +424,7 @@ public class SearchController(
             hits.Add(new SearchHitDto(card, i.CreatedAt, i.ClosedAt, matched, previousTitles));
         }
 
-        return new SearchDto(total, hits);
+        return new SearchDto(total, hits, readAs, hint);
     }
 
     /// <summary>An empty list of what <paramref name="query"/> reads, for a read that need not be sent.</summary>

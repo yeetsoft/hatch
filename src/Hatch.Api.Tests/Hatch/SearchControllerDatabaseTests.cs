@@ -387,6 +387,61 @@ public class SearchControllerDatabaseTests
         Assert.Equal([finished.Key], anywhere.Hits.Select(x => x.Card.Key));
     }
 
+    // ---- How q is read ----
+
+    [SkippableTheory]
+    [InlineData("drill garage", true)]
+    // Postgres reads AER-12 as "aer" and "-12", so the words find nothing - as they never did. The point is
+    // that no mode lists what mode=text lists.
+    [InlineData("AER-12", false)]
+    [InlineData("what is the merge train", true)]
+    public async Task WordsWithNoMode_AreReadAsText_AndListWhatTextModeLists(string q, bool finds)
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync("drill the garage");
+        await h.FileAsync("AER-12 follows");
+        await h.FileAsync("what is the merge train");
+        await h.FileAsync("something else");
+
+        var auto = await h.SearchAsync(q);
+        var text = await h.SearchAsync(q, mode: "text");
+
+        Assert.Equal(finds, auto.Hits.Count > 0);
+        Assert.Equal("text", auto.ReadAs);
+        Assert.Null(auto.HqlHint);
+        Assert.Equal("text", text.ReadAs);
+        Assert.Equal(text.Total, auto.Total);
+        Assert.Equal(text.Hits.Select(x => x.Card.Key), auto.Hits.Select(x => x.Card.Key));
+    }
+
+    [SkippableFact]
+    public async Task ANameThatIsNotAField_IsReadAsText_WithAHintSayingSo()
+    {
+        await using var h = await NewAsync();
+        var filed = await h.FileAsync("typ = epic");
+        await h.FileAsync("something else");
+
+        var result = await h.SearchAsync("typ = epic");
+
+        Assert.Equal("text", result.ReadAs);
+        Assert.StartsWith("column 1: typ is not a field - the fields are ", result.HqlHint);
+        Assert.Equal([filed.Key], result.Hits.Select(x => x.Card.Key));
+    }
+
+    [SkippableFact]
+    public async Task AQueryOfFields_WithNoMode_IsReadAsHql_AndAsksNoSearchVector()
+    {
+        await using var h = await NewAsync();
+        var filed = await h.FileAsync("gasket");
+
+        var result = await h.SearchAsync("type = story");
+
+        Assert.Equal("hql", result.ReadAs);
+        Assert.Null(result.HqlHint);
+        Assert.Equal([filed.Key], result.Hits.Select(x => x.Card.Key));
+        Assert.All(result.Hits, hit => Assert.Empty(hit.Matched));
+    }
+
     // ---- Harness ----
 
     private static async Task<Harness> NewAsync()
@@ -521,12 +576,12 @@ public class SearchControllerDatabaseTests
         /// A search through a context of its own, so nothing it returns was read
         /// through a tracker that already held the rows.
         /// </summary>
-        public async Task<SearchDto> SearchAsync(string? q, int? statusId = null)
+        public async Task<SearchDto> SearchAsync(string? q, int? statusId = null, string? mode = null)
         {
             var search = new SearchController(
                 Connect(), new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now));
 
-            return Value(await search.GetSearch(q, null, null, statusId, null, null, null, null, 50, 0, default));
+            return Value(await search.GetSearch(q, null, null, statusId, null, null, null, null, 50, 0, default, mode));
         }
     }
 

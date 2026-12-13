@@ -4252,7 +4252,7 @@ the one exception, each held once, outside the payload, in
 **Done issues are in the result by default**; `statusId` narrows to one
 column, and none of the board's done-horizon folding applies.
 
-**`mode=hql` reads `q` as a query, not as words.** HQL, the Hatch Query
+**`mode` says how `q` is read: `auto`, `text` or `hql`.** `mode=hql` reads `q` as a query, not as words; `mode=text` reads it as words. HQL, the Hatch Query
 Language, is clauses of `field operator value` joined by `and`, `or`, `not`
 and brackets, with `not` binding tightest and `or` loosest. It lives in
 [`Hql/`](../src/Hatch.Api/Modules/Hatch/Hql): `HqlSyntax` (a hand-written
@@ -4264,7 +4264,20 @@ operators it takes, how it reads a value, and its "is one of" condition) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
 that condition on `db.Issues` beside the other filters, with the query filters
-on, and never calls `SearchQuery.ToTsQuery`. **A clause is true or false,
+on, and never calls `SearchQuery.ToTsQuery`. **`auto` (the default, and what a
+blank `mode` means) decides which**, in `HqlAuto`, a function of `q` and the
+list of fields with no database in it: `q` is a query when `HqlSyntax.Parse`
+reads it and every field a clause names is one `HqlFields.Find` knows, and
+words otherwise. A name that is not a field falls back to words (`e = mc2`); a
+bad value or an operator a field does not take does not, and is refused as
+`mode=hql` refuses it (`type = epik`). The answer's `readAs` is `hql` or `text`,
+null for a blank `q`, and `hqlHint` is the refusal sentence where `auto` read
+words although `q` opens like a query (a word then `=`, `!=`, `<`, `<=`, `>`,
+`>=`, `~` or `!~`; or a field then `in`, `not in`, `is empty` or
+`is not empty`) - the parse's own sentence if it had one, else
+`HqlCheck.ShapeOf` for the first clause whose field or operator is wrong, so it
+names a bad shape where `mode=hql` would name an earlier bad value. A `q` over
+1,000 characters is words under `auto`, not refused. **A clause is true or false,
 never unknown:** `!=`, `not in` and `is not empty` are the negation of a
 condition written never to be null, so `parent != AER-1` lists an issue with no
 parent too. Only listed fields reach the database; nothing reads a row's
@@ -5266,7 +5279,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/waiting-pull-request` | PUT, DELETE | Keeps one [waiting pull request](#a-pull-request-waiting-to-be-opened) on an issue. **PUT** is open to a key: `{ title, body?, branch, sha, remote?, why }`, trimmed, answering the `IssueDto`; the caller's name is kept as its runner. Refused, in a sentence, with `400` for a blank title, branch, sha or why, a title over 256 characters, a why over 500 or a body over the forge's limit, `409` once a pull request url is recorded, and `404` on an unknown key. A second write replaces the first; one that changes nothing writes no event and does not move `UpdatedAt`. **DELETE** is a person's alone (a key gets `403`), answers `204`, and answers `204` with no event where nothing waits. The column is not checked. Each real change adds a `waiting_pull_request_changed` event |
 | `/issues/{key}/landing` | PUT | Keeps what a repository holds for an issue's branch — see [landing](#landing). `{ remote, sha, trunk?, containedBy?, runner? }`; answers with what it now holds. Refused, in a sentence, for a remote that does not canonicalise, an empty or non-hex sha, and `containedBy` given without a `trunk`; `404` on an unknown key. The column is not checked. A write that repeats the stored sha and `containedBy` writes no event |
 | `/questions` | GET | Every open question in the house |
-| `/search` | GET | `q`, `projectId`, `type`, `statusId`, `createdFrom`, `createdTo`, `closedFrom`, `closedTo`, `limit` (50, max 200), `offset`, `mode` (`text`, the default, or `hql`: `q` is then a query, see [Search](#search)), all optional and ANDed — see [Search](#search). Done issues are included by default; `statusId` narrows to one column |
+| `/search` | GET | `q`, `projectId`, `type`, `statusId`, `createdFrom`, `createdTo`, `closedFrom`, `closedTo`, `limit` (50, max 200), `offset`, `mode` (`auto`, the default, `text` or `hql`: how `q` is read, as words or as a query, see [Search](#search)), all optional and ANDed — see [Search](#search). Done issues are included by default; `statusId` narrows to one column |
 | `/plan`, `/plan/{key}` | GET | See [the level above the board](#the-level-above-the-board) |
 | `/work/next` | GET | See [the dispatcher](#the-dispatcher). `?heldToken=` names a [claim](#claim) of one's own, so it is not folded past as somebody else's. `?remote=` (repeatable), `?standing=` and `?clones=` declare what the runner has; absent is undeclared and folds nothing. `?tag=` (repeatable) declares which [runner tags](#project) it advertises; absent is advertising none, and a tag that breaks `RunnerTags`'s own rule is a `400` naming it. `?dangerous=false` declares that it refuses dangerous work, folding an issue [flagged dangerous](#the-dispatcher); absent or `true` folds nothing. `?model=` (repeatable) and `?agent=` declare which models and which agent the runner offers, folding a move whose model it cannot spawn — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?has=` (repeatable, `id` or `id@version`) declares the development dependencies the runner has, folding a move that runs the issue's code whose project's bound repositories declare a dependency none of these satisfies, or whose `.hatch/dependencies.json` is invalid — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?mine=true` narrows the pass to the caller's own tickets — see [one more, on `next` alone](#one-more-on-next-alone); `400` when the calling key belongs to nobody. `?runner=<name>` names the caller's own runner, so a ticket that runner let go of last is folded for it while another live runner could take it — see [what a pass skipped](#what-a-pass-skipped); absent folds nothing. The same `?runner=` also folds a ticket that runner is [omitted](#omitted-runners) from, its own or an ancestor's — see [the dispatcher](#the-dispatcher) — and a clear row left for a runner marked [preferred](#runners-on-the-board) that is free to take it. Carries `letGo`, the count of this issue's trailing dropped releases — `0` on a client too old to read it. Also carries `nextBriefLimit`, the next row's brief limit — see the paragraph below `WorkDto.FailStatusName`'s for what it is and when it is null |
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |

@@ -153,7 +153,8 @@ internal static class HqlSyntax
     /// <summary>The tokens of a query, and the text of each quoted one by where it starts.</summary>
     private sealed record Lexed(Token<Kind>[] Tokens, Dictionary<int, string> Quoted, HqlRefusal? Refusal);
 
-    private static bool IsBare(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':' or '+';
+    /// <summary>Whether <paramref name="c"/> can be part of a bare word: a field, a value or a keyword.</summary>
+    internal static bool IsBare(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' or ':' or '+';
 
     private static Kind KeywordOf(string word) => word.ToLowerInvariant() switch
     {
