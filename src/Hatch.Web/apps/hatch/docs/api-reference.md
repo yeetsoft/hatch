@@ -1526,7 +1526,7 @@ the `blocks:` line of `hatch show` read as they did before.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/search` | Full-text search across title, previous titles, description, comments and work log, paged |
+| GET | `/search` | Full-text search across title, previous titles, description, comments and work log, paged; with `mode=hql`, an [HQL](hql) query instead of words |
 | GET | `/go-to` | The first issues a typed number, key, whole key or title words name, quickly at any size of board |
 | GET | `/plan` | Every epic's and ambition's rollup, the Plan page's one request; a tree may cross projects |
 | GET | `/plan/{key}` | One issue's rollup and its children's, a child in another project included |
@@ -1539,8 +1539,11 @@ the `blocks:` line of `hatch show` read as they did before.
 
 All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
 `createdFrom`/`createdTo`, `closedFrom`/`closedTo`, `limit` (1-200, default
-50) and `offset`; with `q`, best match first and closed-ahead-of-open among
-equals, without it newest first (closed, else created). Each hit's `matched`
+50), `offset` and `mode`; with `q`, best match first and closed-ahead-of-open among
+equals, without it newest first (closed, else created). `mode` is `text` (the
+default: `q` is words) or `hql`: `q` is then a query in [HQL](hql), such as
+`type = epic and project = AER`, ANDed with the other parameters and listed
+newest first, with `total` counting every match. Each hit's `matched`
 lists which of `title`, `previous-title`, `description`, `specification`, `comment`,
 `work-log` found it, in that order; the hit also carries `previousTitles`,
 the issue's own previous titles newest first, whether or not
@@ -1643,7 +1646,9 @@ kept, starting from the instant, so the read costs the same however long the
 board has run.
 
 **Refusals.** `/search` 400s an invalid `type`, a `limit` outside 1-200, a
-negative `offset`, or an unparseable date bound. `/plan/{key}` 404s an
+negative `offset`, an unparseable date bound, or a `mode` that is neither `text`
+nor `hql`; with `mode=hql`, a `q` that cannot be read, in one sentence that opens
+with the column in `q` it is about (see [what HQL refuses](hql#what-is-refused)). `/plan/{key}` 404s an
 unknown key; `/plan` with a `projectId` naming no project answers an empty
 plan rather than a 404, since an empty or just-deleted project is a legal
 thing to look at - true of each id when several are given. `/ambitions`

@@ -1,0 +1,206 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch.Hql;
+
+/// <summary>What a value read as: the things it names, or one sentence saying there are none.</summary>
+internal sealed record HqlRead(IReadOnlyList<object>? Things, string? Refusal)
+{
+    public static HqlRead Of(params object[] things) => new(things, null);
+
+    public static HqlRead Of(IEnumerable<object> things) => new([.. things], null);
+
+    public static HqlRead No(string sentence) => new(null, sentence);
+}
+
+/// <summary>What reading a query's values may look at: the database as the reader sees it, and the board's columns once.</summary>
+internal sealed class HqlReading(HatchContext db, CancellationToken ct)
+{
+    private List<EfHatchStatus>? _statuses;
+
+    public HatchContext Db { get; } = db;
+
+    public CancellationToken Ct { get; } = ct;
+
+    /// <summary>The board's columns, left to right, read the first time they are asked for.</summary>
+    public async Task<List<EfHatchStatus>> StatusesAsync() =>
+        _statuses ??= await Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(Ct);
+}
+
+/// <summary>
+/// One field of the language: what it is called, which operators it takes, how
+/// its values are read, and the condition it puts on an issue.
+/// </summary>
+/// <remarks>
+/// <see cref="InSet"/> is the condition for "the issue is one of these", and is
+/// written to be true or false for every issue, never null: <c>!=</c> and
+/// <c>not in</c> are its negation, and a negation of null would drop the issues
+/// with nothing in the field. <see cref="Empty"/> is likewise true or false.
+/// </remarks>
+internal sealed class HqlField
+{
+    public required string[] Names { get; init; }
+
+    public required HqlOp[] Operators { get; init; }
+
+    /// <summary>Reads one typed value into what it names, or refuses it.</summary>
+    public required Func<HqlReading, HqlValue, Task<HqlRead>> Read { get; init; }
+
+    /// <summary>True of an issue that is one of the things read.</summary>
+    public required Func<IReadOnlyList<object>, Expression<Func<EfHatchIssue, bool>>> InSet { get; init; }
+
+    /// <summary>True of an issue with nothing in the field; null where the field takes no <c>is empty</c>.</summary>
+    public Expression<Func<EfHatchIssue, bool>>? Empty { get; init; }
+}
+
+/// <summary>
+/// The fields of HQL: the one list. A field added here is a field the language
+/// has, and nothing on the way from the text to the rows needs to know.
+/// </summary>
+/// <remarks>
+/// Only what is listed here reaches the database - there is no reading the
+/// row's columns by name, so a column nobody listed cannot be asked about.
+/// </remarks>
+internal static class HqlFields
+{
+    private static readonly HqlOp[] Sets = [HqlOp.Eq, HqlOp.Ne, HqlOp.In, HqlOp.NotIn];
+
+    private static readonly HqlOp[] SetsAndEmpty = [.. Sets, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
+
+    public static readonly IReadOnlyList<HqlField> All =
+    [
+        new()
+        {
+            Names = ["key"],
+            Operators = Sets,
+            Read = KeyAsync,
+            InSet = things =>
+            {
+                var ids = Ids(things);
+                return i => ids.Contains(i.Id);
+            },
+        },
+        new()
+        {
+            Names = ["project"],
+            Operators = Sets,
+            Read = ProjectAsync,
+            InSet = things =>
+            {
+                var ids = things.Cast<int>().ToList();
+                return i => ids.Contains(i.ProjectId);
+            },
+        },
+        new()
+        {
+            Names = ["type"],
+            Operators = Sets,
+            Read = TypeAsync,
+            InSet = things =>
+            {
+                var types = things.Cast<string>().ToList();
+                return i => types.Contains(i.Type);
+            },
+        },
+        new()
+        {
+            Names = ["status", "column"],
+            Operators = Sets,
+            Read = StatusAsync,
+            InSet = things =>
+            {
+                var ids = things.Cast<int>().ToList();
+                return i => ids.Contains(i.StatusId);
+            },
+        },
+        new()
+        {
+            Names = ["parent"],
+            Operators = SetsAndEmpty,
+            Read = KeyAsync,
+            InSet = things =>
+            {
+                var ids = Ids(things);
+                return i => i.ParentId != null && ids.Contains(i.ParentId.Value);
+            },
+            Empty = i => i.ParentId == null,
+        },
+        new()
+        {
+            Names = ["under"],
+            Operators = Sets,
+            Read = UnderAsync,
+            InSet = things =>
+            {
+                var ids = Ids(things);
+                return i => ids.Contains(i.Id);
+            },
+        },
+    ];
+
+    /// <summary>The field called this, in any case, or null.</summary>
+    public static HqlField? Find(string name) =>
+        All.FirstOrDefault(f => f.Names.Contains(name, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Every name a field answers to, for the sentence that lists them.</summary>
+    public static string Names => string.Join(", ", All.SelectMany(f => f.Names));
+
+    private static List<long> Ids(IReadOnlyList<object> things) => things.Cast<long>().ToList();
+
+    // ---- Reading values ----
+
+    /// <summary>The id of the issue a key names, or a refusal. The same sentence for a key that is malformed, unknown or beyond the reader.</summary>
+    private static async Task<long?> IssueIdAsync(HqlReading r, string key)
+    {
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return null;
+
+        return await r.Db.Issues.WithKey(projectKey, number).Select(i => (long?)i.Id).FirstOrDefaultAsync(r.Ct);
+    }
+
+    private static async Task<HqlRead> KeyAsync(HqlReading r, HqlValue value) =>
+        await IssueIdAsync(r, value.Text) is { } id ? HqlRead.Of(id) : HqlRead.No($"there is no {value.Text}");
+
+    private static async Task<HqlRead> UnderAsync(HqlReading r, HqlValue value)
+    {
+        if (await IssueIdAsync(r, value.Text) is not { } id) return HqlRead.No($"there is no {value.Text}");
+
+        // The walk ancestorKey makes, so what is under an issue is one answer.
+        return HqlRead.Of((await Rollup.DescendantIdsAsync(r.Db, id, r.Ct)).Select(d => (object)d));
+    }
+
+    private static async Task<HqlRead> ProjectAsync(HqlReading r, HqlValue value)
+    {
+        var key = value.Text.ToUpperInvariant();
+        var id = await r.Db.Projects.Where(p => p.Key == key).Select(p => (int?)p.Id).FirstOrDefaultAsync(r.Ct);
+
+        return id is { } found ? HqlRead.Of(found) : HqlRead.No($"there is no project {value.Text}");
+    }
+
+    private static Task<HqlRead> TypeAsync(HqlReading r, HqlValue value)
+    {
+        var type = value.Text.ToLowerInvariant();
+
+        // The route's own sentence, so a todo is refused here as it is by type=todo.
+        return Task.FromResult(EfHatchIssue.IsBoardType(type)
+            ? HqlRead.Of(type)
+            : HqlRead.No($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{value.Text}\""));
+    }
+
+    private static async Task<HqlRead> StatusAsync(HqlReading r, HqlValue value)
+    {
+        var statuses = await r.StatusesAsync();
+        var want = Squash(value.Text);
+
+        // Every column that answers to the name, as hatch move reads one:
+        // the letters and digits alone, in any case.
+        var matches = want.Length == 0 ? [] : statuses.Where(s => Squash(s.Name) == want).ToList();
+
+        return matches.Count > 0
+            ? HqlRead.Of(matches.Select(s => (object)s.Id))
+            : HqlRead.No($"there is no column \"{value.Text}\" - the columns are {string.Join(", ", statuses.Select(s => s.Name))}");
+    }
+
+    /// <summary>A column's name by its letters and digits alone, lowercased - what <c>hatch move</c> matches on.</summary>
+    private static string Squash(string name) =>
+        new([.. name.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+}
