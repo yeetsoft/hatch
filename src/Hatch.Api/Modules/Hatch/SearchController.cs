@@ -114,6 +114,10 @@ public class SearchController(
         if (closedAfter is { } xFrom) query = query.Where(i => i.ClosedAt >= xFrom);
         if (closedBefore is { } xTo) query = query.Where(i => i.ClosedAt <= xTo);
 
+        // The cards and a priority clause read one tree, built the first time either asks.
+        PriorityTree? priorityTree = null;
+        async Task<PriorityTree> LoadPriorities() => priorityTree ??= await PriorityTree.ForReaderAsync(db, actors, ct);
+
         // A query is not words: it is read into one condition, and no search
         // vector is asked. A blank one is the whole list, as a blank box is.
         if (hql && !string.IsNullOrWhiteSpace(q))
@@ -121,7 +125,7 @@ public class SearchController(
             var parsed = HqlSyntax.Parse(q);
             if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
 
-            var read = await HqlCheck.RunAsync(db, parsed.Tree!, ct);
+            var read = await HqlCheck.RunAsync(db, parsed.Tree!, LoadPriorities, ct);
             if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
 
             query = query.Where(read.Condition!);
@@ -301,7 +305,7 @@ public class SearchController(
         }
 
         var now = time.GetUtcNow();
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var priorities = await LoadPriorities();
 
         // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
         var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
