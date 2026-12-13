@@ -4263,9 +4263,13 @@ and brackets, with `not` binding tightest and `or` loosest. It lives in
 lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
 which know no field names, and the limits: 1,000 characters, 50 clauses, 100
 values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
-`project`, `type`, `status` or `column`, `parent`, `under`, `text`, `title`,
+`project`, `type`, `status` or `column`, `parent`, `under`, the five dates
+`created`, `updated`, `closed`, `ready` and `due`, and `text`, `title`,
 `priority`, each with the operators it takes, how it reads a value, and its "is one of"
-condition) and
+condition, a date's also `Compare`, its `<` `<=` `>` `>=` condition; one
+reader, `DateAsync`, serves all five - a bare date is that whole day in UTC,
+an instant or `-12h`, `-7d`, `-2w` is exact, and `today` and the time before
+now read against the route's own `TimeProvider`, which `HqlReading` carries) and
 `HqlCheck` (which reads each clause's values against the database and joins the
 conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
 that condition on `db.Issues` beside the other filters, with the query filters
