@@ -2103,6 +2103,10 @@ export interface SearchHit {
 export interface SearchResult {
   total: number;
   hits: SearchHit[];
+  /** How the server read `q`; null when `q` was blank. */
+  readAs: 'hql' | 'text' | null;
+  /** Why `q` was not read as HQL, where it opened like it was; otherwise null. */
+  hqlHint: string | null;
 }
 
 /** One row of GET /api/go-to - mirrors GoToRowDto: an issue a typed number or key
