@@ -38,7 +38,7 @@ public class QueryFilterAuditTests
             "A wait on a ticket of a board the caller cannot see still shows that the todo waits and whether it "
             + "landed, so a todo that waits on it does not read as free. The read carries no key, title or column "
             + "of it, and narrows to boards, so a list's todo is never read this way."),
-        ["WorkSessions.TicketsOfAsync"] = (1, ListRule.LeftOut,
+        ["WorkSessions.ResolveAsync"] = (1, ListRule.LeftOut,
             "A key in a work session's purpose or a note can name a ticket of a board the caller cannot see, so "
             + "the session still says one was named rather than silently dropping it. The read carries only the "
             + "project key and the number already in the text, never the ticket's title, type or column, and "

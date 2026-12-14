@@ -1737,6 +1737,9 @@ public class MeWorkSessionsTests
             Refused(await h.Controller.MonthCsv("2026-12", 0, default)),
             // A bad range is refused as a key too, so a key never learns what is valid.
             Refused(await h.Controller.List(null, null, 9999, default)),
+            Refused(await h.Controller.MonthTickets("2026-11", 0, default)),
+            // A bad month is refused as a key too, so a key never learns what is valid.
+            Refused(await h.Controller.MonthTickets("2026-13", 9999, default)),
             Refused(await h.Controller.MonthCsv(null, 9999, default)),
             Refused(await h.Controller.ClockIn(new ClockInRequest(null), default)),
             Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-3), Now.AddHours(-2)), default)),
@@ -1787,6 +1790,7 @@ public class MeWorkSessionsTests
         {
             Refused(await h.Controller.GetRunning(default)),
             Refused(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)),
+            Refused(await h.Controller.MonthTickets("2026-11", 0, default)),
             Refused(await h.Controller.MonthCsv("2026-12", 0, default)),
             Refused(await h.Controller.ClockIn(null, default)),
             Refused(await h.Controller.Add(null, default)),
@@ -1825,7 +1829,7 @@ public class MeWorkSessionsTests
             .Where(m => m.DeclaringType == typeof(MeWorkSessionsController) && m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
             .ToList();
 
-        Assert.Equal(13, actions.Count);
+        Assert.Equal(14, actions.Count);
         Assert.All(actions, m =>
         {
             Assert.True(m.IsDefined(typeof(RequirePeckAttribute), true), $"{m.Name} must wear [RequirePeck]");
