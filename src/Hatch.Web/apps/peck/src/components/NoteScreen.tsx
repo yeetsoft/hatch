@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
 import { keep } from '../keep';
 import type { TimeTicket, TodoLine } from '../keep/timeMonth';
 import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
@@ -7,6 +8,7 @@ import { entriesByTime, mergeNotes, noteTimeLabel } from '../lib/noteList';
 import { goBack } from '../lib/useRoute';
 import { useWorkSession } from '../lib/useWorkSession';
 import { ClockInButton } from './ClockInButton';
+import { NoteBox, noteBoxField } from './NoteBox';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
@@ -48,7 +50,7 @@ export function NoteScreen() {
   const [view, setView] = useState<View>({ reading: 'loading', notes: [], lines: [], tickets: [] });
   const [sending, setSending] = useState(false);
   const [sentence, setSentence] = useState<string | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<MarkdownEditorHandle>(null);
   const sessionId = session?.id ?? null;
 
   function read(live: () => boolean) {
@@ -129,12 +131,6 @@ export function NoteScreen() {
     box.current?.focus();
   }
 
-  function keyDown(event: KeyboardEvent) {
-    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
-    event.preventDefault();
-    void save();
-  }
-
   const words = readingWords(view.reading);
   const blank = text.trim() === '';
 
@@ -167,21 +163,21 @@ export function NoteScreen() {
               }}
             >
               <label htmlFor="peck-note-box">What did you just do?</label>
-              <textarea
+              <NoteBox
                 id="peck-note-box"
-                ref={box}
-                className="peck-note-box"
-                rows={4}
+                handle={box}
                 value={text}
+                onChange={change}
+                rows={4}
+                ariaLabel="What did you just do?"
                 readOnly={sending || !drafted}
-                onChange={(event) => change(event.target.value)}
-                onKeyDown={keyDown}
+                onCtrlEnter={() => void save()}
               />
               <div className="peck-note-actions">
                 <button type="submit" className="peck-button" disabled={sending || blank}>
                   Save
                 </button>
-                <TicketButton box={() => box.current} disabled={sending || !drafted} onInsert={(next) => change(next)} />
+                <TicketButton box={() => noteBoxField(box.current, text)} disabled={sending || !drafted} onInsert={(next) => change(next)} />
                 <span className="peck-muted peck-note-hint">Ctrl+Enter or Command+Enter saves.</span>
               </div>
               {sentence !== null && (

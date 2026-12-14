@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
+import type { MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
 import { keep } from '../keep';
 import { newId } from '../keep/uuid';
 import type { AddSessionOutcome } from '../keep/workSession';
@@ -9,17 +10,18 @@ import { today } from '../lib/reportPeriod';
 import { timePath } from '../lib/route';
 import { useNow } from '../lib/useNow';
 import { goBack, replace, useSearch } from '../lib/useRoute';
+import { NoteBox, noteBoxField } from './NoteBox';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
 import { TicketButton } from './TicketButton';
 
 /** One note of the form: its text, and the clock time it was made at, or empty for the end of the session. `key` is its own, so a removed note takes nothing else with it. */
-type NoteBox = { key: string; text: string; at: string };
+type FormNote = { key: string; text: string; at: string };
 
 type Form = {
   typed: AddTyped;
   purpose: string;
-  notes: NoteBox[];
+  notes: FormNote[];
   /** The id the next save sends. A save sent again, after an answer that never came, writes once. */
   id: string;
   /** A save has been tried under `id`: a change after it makes the form a new session, so an edit is never swallowed by an old id. */
@@ -42,7 +44,7 @@ export function AddSessionScreen() {
   const ids = useId();
   const purposeLine = useRef<HTMLInputElement>(null);
   // Each note's box by its key, so its Ticket button writes into its own box.
-  const noteBoxes = useRef(new Map<string, HTMLTextAreaElement>());
+  const noteBoxes = useRef(new Map<string, MarkdownEditorHandle>());
   const [form, setForm] = useState<Form>(() => ({
     typed: blankAdd(openingDay(new URLSearchParams(search).get('day'), today(new Date()))),
     purpose: '',
@@ -60,7 +62,7 @@ export function AddSessionScreen() {
   const change = (next: Partial<Pick<Form, 'typed' | 'purpose' | 'notes'>>) =>
     setForm((was) => ({ ...was, ...next, id: was.attempted ? newId() : was.id, attempted: false, sentence: null }));
 
-  const changeNote = (key: string, next: Partial<NoteBox>) => change({ notes: notes.map((note) => (note.key === key ? { ...note, ...next } : note)) });
+  const changeNote = (key: string, next: Partial<FormNote>) => change({ notes: notes.map((note) => (note.key === key ? { ...note, ...next } : note)) });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -184,21 +186,21 @@ export function AddSessionScreen() {
                 {notes.map((note, index) => (
                   <li key={note.key} className="peck-add-note">
                     <label htmlFor={`${ids}-note-${note.key}`}>Note {index + 1}</label>
-                    <textarea
+                    <NoteBox
                       id={`${ids}-note-${note.key}`}
-                      ref={(element) => {
+                      handle={(element) => {
                         if (element === null) noteBoxes.current.delete(note.key);
                         else noteBoxes.current.set(note.key, element);
                       }}
-                      className="peck-note-box"
-                      rows={3}
                       value={note.text}
+                      onChange={(text) => changeNote(note.key, { text })}
+                      rows={3}
+                      ariaLabel={`Note ${index + 1}`}
                       readOnly={busy}
-                      onChange={(event) => changeNote(note.key, { text: event.target.value })}
                     />
                     <div className="peck-ticket-row">
                       <TicketButton
-                        box={() => noteBoxes.current.get(note.key) ?? null}
+                        box={() => noteBoxField(noteBoxes.current.get(note.key) ?? null, note.text)}
                         disabled={busy}
                         label={`Ticket for note ${index + 1}`}
                         onInsert={(next) => changeNote(note.key, { text: next })}

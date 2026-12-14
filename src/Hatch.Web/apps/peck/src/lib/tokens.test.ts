@@ -91,6 +91,37 @@ describe('peck.css tokens', () => {
   });
 });
 
+describe('the shared editor’s aliases', () => {
+  const ALIASES: Record<string, string> = {
+    '--line': 'var(--rule)',
+    '--line-strong': 'var(--strong-rule)',
+    '--primary-bg': 'var(--accent-wash)',
+    '--primary-ink': 'var(--accent-text)',
+    '--warn': 'var(--accent-text)',
+    '--warn-bg': 'var(--accent-wash)',
+    '--warn-ink': 'var(--accent-text)',
+  };
+
+  it('are named once each, at :root, following dark the same way every other token does', () => {
+    const roots = [...css.matchAll(/:root\s*\{([^}]*)\}/g)];
+    const combined = Object.fromEntries(roots.flatMap(([, body]) => [...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])));
+    for (const [token, value] of Object.entries(ALIASES)) expect(combined[token]).toBe(value);
+  });
+
+  it('are no part of the first `:root`, which tokens.test.ts above reads alone', () => {
+    for (const token of Object.keys(ALIASES)) expect(light[token]).toBeUndefined();
+  });
+
+  it('do not move the day or night look’s own tokens', () => {
+    const day = blockAfter(css, /\[data-look='day'\]\s*\{/);
+    const night = blockAfter(css, /\[data-look='night'\]\s*\{/);
+    for (const token of Object.keys(ALIASES)) {
+      expect(day[token]).toBeUndefined();
+      expect(night[token]).toBeUndefined();
+    }
+  });
+});
+
 describe('the night look', () => {
   const night = blockAfter(css, /\[data-look='night'\]\s*\{/);
 

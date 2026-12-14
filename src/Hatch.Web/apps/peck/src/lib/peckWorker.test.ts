@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { listKeptFiles, renderWorker } from '../../vite-plugin-peck-worker.mjs';
+import { editorFiles, listKeptFiles, renderWorker } from '../../vite-plugin-peck-worker.mjs';
 
 const app = fileURLToPath(new URL('../..', import.meta.url));
 const template = readFileSync(join(app, 'worker', 'sw.js'), 'utf8');
@@ -87,6 +87,33 @@ describe('the kept files', () => {
 
     expect(worker(second)).not.toBe(worker(first));
   });
+
+  it('leaves out whatever `leave` names, the worker and the .woff fonts still among them', () => {
+    const root = builtFolder({ 'assets/monaco-XYZ.js': 'monaco', 'assets/editor.worker-ABC.js': 'worker' });
+
+    const files = listKeptFiles(root, '/peck/', new Set(['assets/monaco-XYZ.js', 'assets/editor.worker-ABC.js']));
+
+    expect(files.map(([url]) => url)).not.toContain('/peck/assets/monaco-XYZ.js');
+    expect(files.map(([url]) => url)).not.toContain('/peck/assets/editor.worker-ABC.js');
+  });
+});
+
+describe('the editor’s own files', () => {
+  it('reaches both Monaco chunks, what each imports, and the worker asset, and nothing else', () => {
+    const bundle = {
+      'assets/monaco-ABC.js': { type: 'chunk', fileName: 'assets/monaco-ABC.js', moduleIds: ['/repo/node_modules/monaco-editor/esm/vs/editor/editor.api.js'], viteMetadata: { importedAssets: new Set(['assets/codicon-DEF.ttf']), importedCss: new Set<string>() } },
+      'assets/markdown-GHI.js': { type: 'chunk', fileName: 'assets/markdown-GHI.js', moduleIds: ['/repo/node_modules/monaco-editor/esm/vs/basic-languages/markdown/markdown.js'], viteMetadata: { importedAssets: new Set<string>(), importedCss: new Set(['assets/monaco-JKL.css']) } },
+      'assets/vite-preload-MNO.js': { type: 'chunk', fileName: 'assets/vite-preload-MNO.js', moduleIds: ['/repo/node_modules/vite/preload-helper.js'] },
+      'assets/editor.worker-PQR.js': { type: 'asset', fileName: 'assets/editor.worker-PQR.js' },
+      'assets/codicon-DEF.ttf': { type: 'asset', fileName: 'assets/codicon-DEF.ttf' },
+      index: { type: 'chunk', fileName: 'index.js', moduleIds: ['/repo/apps/peck/src/main.tsx'] },
+    };
+
+    const files = editorFiles(bundle);
+
+    expect(files.sort()).toEqual(['assets/codicon-DEF.ttf', 'assets/editor.worker-PQR.js', 'assets/markdown-GHI.js', 'assets/monaco-ABC.js', 'assets/monaco-JKL.css'].sort());
+    expect(files).not.toContain('assets/vite-preload-MNO.js');
+  });
 });
 
 describe('the worker as built', () => {
@@ -162,5 +189,16 @@ describe('a build of Peck', () => {
     expect(() => new Function(source)).not.toThrow();
     expect(source).toContain('"/peck/index.html"');
     expect(source).not.toContain('.woff"');
+  }, 30_000);
+
+  // HA-3284, criterion 7: the editor's own files are never in the worker's keep
+  // list, so a touch screen or a page with no note box never downloads them.
+  it('keeps the preload helper but none of the editor', async () => {
+    const out = await buildAt('1111111', '1');
+
+    const source = readFileSync(join(out, 'sw.js'), 'utf8');
+    expect(source).toContain('vite-preload-');
+    expect(source).toContain('"/peck/index.html"');
+    for (const marker of ['editor.worker-', 'monaco-', 'markdown-', 'codicon-']) expect(source).not.toContain(marker);
   }, 30_000);
 });

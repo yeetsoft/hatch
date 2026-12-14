@@ -3,7 +3,8 @@
    THIS IS THE ONLY MODULE THAT MAY IMPORT `monaco-editor`, and it is only ever
    reached by a dynamic import: `import('./monaco')` from MarkdownEditor.tsx, which
    is this package's own, and `import('@hatch/ui/monaco')` from apps/hatch's
-   components/PromptDiff.tsx. (HA-3284 adds apps/peck's.) That
+   components/PromptDiff.tsx. apps/peck reaches it through the shared editor
+   too, from NoteBox.tsx, with no import of its own. That
    dynamic import is what makes Vite give the editor a chunk of its own, so a
    page that has no editor on it never downloads one (HA-56, criterion 14). A
    second importer - static, or dynamic from somewhere else - would drag the

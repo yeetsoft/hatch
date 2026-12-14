@@ -36,6 +36,21 @@
   --mono-label: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
+/* Aliases the shared editor's own CSS (MarkdownEditor.css) reaches for, so it
+   follows Peck's own colours rather than @hatch/ui's tokens, which this page
+   never loads. A second block, not folded into the one above: tokens.test.ts
+   reads the first `:root` alone, and day and night must stay equal to light
+   and dark. These resolve at `:root`, so they follow dark the same way. */
+:root {
+  --line: var(--rule);
+  --line-strong: var(--strong-rule);
+  --primary-bg: var(--accent-wash);
+  --primary-ink: var(--accent-text);
+  --warn: var(--accent-text);
+  --warn-bg: var(--accent-wash);
+  --warn-ink: var(--accent-text);
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #14120f;
@@ -1988,6 +2003,13 @@ a.peck-ticket-card-key {
 
 .peck-markdown pre {
   overflow-x: auto;
+}
+
+/* The same mono stack the shared editor draws its own text in (HA-3284,
+   criterion 10), so a saved note's code reads in the typeface it was typed in. */
+.peck-markdown code,
+.peck-markdown pre {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 .peck-markdown img {
@@ -4660,6 +4682,45 @@ a.peck-ticket-card-key {
 
 .peck-note-box[readonly] {
   opacity: 0.75;
+}
+
+/* The shared editor (HA-3284), dressed as the plain box it replaces on a
+   computer. MarkdownEditor.css reaches for tokens this page never loads
+   (`--r-ctl`, `--mono`, `--t-body`, `--lh-body`), so every property it sets is
+   restated here, in Peck's own. The mono stack is system fonts, not
+   `--mono-label`'s IBM Plex Mono: a webfont still loading would measure
+   differently than it paints, which Monaco would lay its lines out against. */
+.peck-note-box.hatch-md-editor {
+  padding: 0;
+  min-height: 0;
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  background: var(--card);
+  font-size: 1rem;
+  line-height: 1.4;
+  --md-inset: 12px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+.peck-note-box.hatch-md-editor:hover:not(:focus-within) {
+  border-color: var(--ink);
+}
+
+.peck-note-box.hatch-md-editor:focus-within {
+  border-color: var(--ink);
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.peck-note-box--readonly {
+  opacity: 0.75;
+}
+
+/* The plain box (a touch screen, or until the editor has arrived): unchanged,
+   since `font: inherit` is what it already drew. */
+.peck-note-box.hatch-description-editor {
+  font: inherit;
 }
 
 .peck-note-actions {

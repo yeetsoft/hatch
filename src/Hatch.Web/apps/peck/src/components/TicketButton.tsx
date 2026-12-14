@@ -4,6 +4,17 @@ import { insertAtCaret, wontFitWords } from '../lib/ticketKeys';
 import type { PickedTicket } from '../lib/ticketSearch';
 import { TicketSheet } from './WaitOnItSheet';
 
+/** What `TicketButton` needs from the box it writes into: an `<input>`'s or `<textarea>`'s own shape - both have it
+    already - or an adapter built over the shared editor's handle, as `NoteBox`'s wrapper gives it. */
+export interface TicketField {
+  value: string;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+  maxLength: number;
+  focus(): void;
+  setSelectionRange(start: number, end: number): void;
+}
+
 /**
  * **Ticket**, for a note box or a purpose line: opens the search, and writes the key of the ticket the person picks
  * where the caret was when they pressed it, replacing what was selected. A box with a `maxLength` is never written
@@ -21,7 +32,7 @@ export function TicketButton({
   label = 'Ticket',
 }: {
   /** The box the key is written into, as it stands now. */
-  box: () => HTMLInputElement | HTMLTextAreaElement | null;
+  box: () => TicketField | null;
   onInsert: (text: string, caret: number) => void;
   disabled?: boolean;
   /** Names the box where a page has several, so a reader hears which one the button is for. */

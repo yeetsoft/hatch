@@ -1345,6 +1345,10 @@ The form is a box labelled **What did you just do?** and **Save**. **Ctrl+Enter*
 A blank box sends nothing, and **Save** waits until there is text. After a save the box is empty and has the cursor,
 so the next note can be typed at once. A note is saved on the session running, as plain text with markdown.
 
+On a computer the box is the same editor the board's comment box writes in: markdown is highlighted as you type,
+coloured for Peck's own look and the device's light or dark setting. On a touch screen, or until the editor has
+arrived, it is the plain box instead - Monaco does not support touch.
+
 Under the box are the session's notes so far, oldest first. Each has the time it was made, as `14:05`, and a short date
 before it where it was not made today. The text is drawn as markdown, the way a todo's comments are.
 
@@ -1499,7 +1503,8 @@ The form has these fields, each with a label:
   key will not fit in the 300 characters, nothing is written and a line beside **Ticket** says so.
 - **Notes**, as many as you like. **Add a note** opens a box and a time; leave the time blank and the note is placed at the
   end of the session. Each box has its own **Ticket**, which writes a key where the cursor is, as in [the note
-  form](#write-down-what-you-just-did). **Remove** takes a note off the form.
+  form](#write-down-what-you-just-did). **Remove** takes a note off the form. Each box is [the same
+  editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch screen.
 
 **Save** is shut until a start and an end are known. It writes the session and its notes together, so a refusal writes
 none of them, and then it returns to the Time page on the month the session is in, with the session in its place.
@@ -1554,8 +1559,9 @@ form](#write-down-what-you-just-did), here on any session. The todos made or fin
 them, **Made** or **Done** and the todo's title, which opens the todo. A line has **Delete** and no **Edit**: it asks
 once, `Delete this line? The todo stays.`, with **Delete** and **Keep**, and the todo is not touched. It needs signal,
 and a refusal shows Hatch's sentence under the line and keeps it. A session with only lines does not say `No notes.` **Add a note** opens the same two boxes, with **Ticket**, with the time at the
-end of an ended session, or now for a running one, and you may pick any time inside the session. Each save needs
-signal and shows Hatch's sentence where it is refused.
+end of an ended session, or now for a running one, and you may pick any time inside the session. The text box is
+[the same editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch
+screen. Each save needs signal and shows Hatch's sentence where it is refused.
 
 **Delete session** asks once, `Delete this session and its 3 notes?`, with the number of notes that go with it, and
 **Delete** and **Keep**. Where the session has todo lines it counts them too, `Delete this session and its 2 notes and
@@ -1589,7 +1595,9 @@ any address under it, and every list you are in is still there to read: see
 list](#the-list) draws from this kept copy, signal or none, and so does plain
 `/peck/`: it opens the list you used last. Only a phone that holds no list yet
 still says **Couldn't reach Hatch.** with no signal. The browser keeps Peck's files only where Hatch is served over
-HTTPS, or from the machine you are at.
+HTTPS, or from the machine you are at. The editor is never among the files it keeps - a touch screen never needs it,
+and a screen with no note box never asks for it - so with no signal, [the plain box](#write-down-what-you-just-did)
+is what you get, and nothing breaks.
 
 With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
 A new version of Peck never replaces the one you are using. Peck looks for one

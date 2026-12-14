@@ -26,7 +26,7 @@
    writes no prose should not carry Monaco's. The component knows nothing of
    either app. What differs between them - the theme, where a pasted image
    goes, where a load failure is logged - arrives as props; apps/hatch fills
-   them in its own thin MarkdownEditor.tsx.
+   them in its own thin MarkdownEditor.tsx, and apps/peck in its NoteBox.tsx.
 
    WHO MAY IMPORT `monaco-editor`: ./monaco.ts alone, and only through a
    dynamic import - this file's, and apps/hatch's PromptDiff. */
@@ -66,16 +66,29 @@ interface Handoff {
 
 interface PlainHandle {
   insertAtCaret(text: string): boolean;
+  focus(): void;
+  getSelection(): { start: number; end: number } | null;
+  setSelection(start: number, end: number): void;
 }
 
 interface MonacoHandle {
   insertAtCaret(text: string): boolean;
+  focus(): void;
+  getSelection(): { start: number; end: number } | null;
+  setSelection(start: number, end: number): void;
 }
 
 /** A way in, for a caller that needs to put text at the caret itself - a
     drop zone, say - rather than through `value`/`onChange`. */
 export interface MarkdownEditorHandle {
   insertAtCaret(text: string): boolean;
+  /** Puts the caret in whichever body is showing. */
+  focus(): void;
+  /** The selection as character offsets into `value`, in whichever body is showing - null where neither has ever
+      had one. Survives a blur, so a caller may read it once focus has moved elsewhere, a button beside the box. */
+  getSelection(): { start: number; end: number } | null;
+  /** Puts the selection at the given offsets and gives the box focus back. */
+  setSelection(start: number, end: number): void;
 }
 
 export interface MarkdownEditorProps {
@@ -88,6 +101,12 @@ export interface MarkdownEditorProps {
   placeholder?: string;
   /** What a screen reader calls it. Inside a `Field`, that field's label text. */
   ariaLabel: string;
+  /** On the textarea; a label whose `for` names it focuses either body, since
+      Monaco's own body is not a labelable element. */
+  id?: string;
+  /** Neither body takes input. Monaco still shows the find widget and lets the
+      caret move, as a `readonly` textarea does. */
+  readOnly?: boolean;
   /** The box is on the page when it loads: ask for the editor only once it is
       focused or pointed at. */
   deferred?: boolean;
@@ -134,6 +153,15 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
 
   useImperativeHandle(props.handle, () => ({
     insertAtCaret: (text) => plain.current?.insertAtCaret(text) ?? monacoHandle.current?.insertAtCaret(text) ?? false,
+    focus: () => {
+      plain.current?.focus();
+      monacoHandle.current?.focus();
+    },
+    getSelection: () => plain.current?.getSelection() ?? monacoHandle.current?.getSelection() ?? null,
+    setSelection: (start, end) => {
+      plain.current?.setSelection(start, end);
+      monacoHandle.current?.setSelection(start, end);
+    },
   }));
 
   useEffect(() => {
@@ -216,6 +244,8 @@ function PlainEditor({
   className,
   placeholder,
   ariaLabel,
+  id,
+  readOnly,
   onCtrlEnter,
   onPasteImage,
   acceptsImage,
@@ -225,7 +255,7 @@ function PlainEditor({
   handoffRef,
 }: MarkdownEditorProps & { bodyHandle: Ref<PlainHandle>; onWanted: () => void; failed: boolean; handoffRef: RefObject<Handoff | null> }) {
   const ref = useAutoGrow(value);
-  useFocusFromLabel(ref, () => ref.current?.focus());
+  useFocusFromLabel(ref, () => ref.current?.focus(), id);
 
   // Where the caret was, as late as it can be read: a layout effect's cleanup
   // runs in the commit that unmounts this textarea, which is the same commit
@@ -259,17 +289,33 @@ function PlainEditor({
       insertAtCaret(text);
       return true;
     },
+    focus() {
+      ref.current?.focus();
+    },
+    getSelection() {
+      const el = ref.current;
+      if (!el) return null;
+      return { start: el.selectionStart, end: el.selectionEnd };
+    },
+    setSelection(start, end) {
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start, end);
+    },
   }));
 
   return (
     <>
       <textarea
         ref={ref}
+        id={id}
         className={`hatch-description-editor${className ? ` ${className}` : ''}`}
         rows={rows}
         value={value}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        readOnly={readOnly}
         onChange={(e) => onChange(e.target.value)}
         onPaste={(e) => image.onPaste(e.nativeEvent)}
         onKeyDown={(e) => {
@@ -302,19 +348,26 @@ function PlainEditor({
  * of it. This reaches into `Field`'s own class names (`packages/ui`'s Field.tsx),
  * the one coupling to that markup; where there is no `Field` there is no label
  * to click and this does nothing.
+ *
+ * Given an `id`, a caller with its own plain `<label htmlFor={id}>` - Peck's
+ * boxes, not wrapped in a `Field` - is found by that pairing instead. Native
+ * `for` already does this for the plain textarea; only Monaco's body needs it.
  */
-function useFocusFromLabel(el: RefObject<HTMLElement | null>, focus: () => void) {
+function useFocusFromLabel(el: RefObject<HTMLElement | null>, focus: () => void, id?: string) {
   const latest = useRef(focus);
   useEffect(() => {
     latest.current = focus;
   });
   useEffect(() => {
-    const label = el.current?.closest('.hatch-field__control')?.querySelector('.hatch-field__label');
+    const label =
+      id !== undefined
+        ? document.querySelector(`label[for="${CSS.escape(id)}"]`)
+        : el.current?.closest('.hatch-field__control')?.querySelector('.hatch-field__label');
     if (!label) return;
     const onClick = () => latest.current();
     label.addEventListener('click', onClick);
     return () => label.removeEventListener('click', onClick);
-  }, [el]);
+  }, [el, id]);
 }
 
 const px = (custom: string, fallback: number) => {
@@ -337,6 +390,8 @@ function MonacoEditor({
   className,
   placeholder,
   ariaLabel,
+  id,
+  readOnly,
   onCtrlEnter,
   onPasteImage,
   acceptsImage,
@@ -372,6 +427,25 @@ function MonacoEditor({
       executeInsert(text);
       return true;
     },
+    focus() {
+      editorRef.current?.focus();
+    },
+    getSelection() {
+      const editor = editorRef.current;
+      const model = modelRef.current;
+      const selection = editor?.getSelection();
+      if (!model || !selection) return null;
+      return { start: model.getOffsetAt(selection.getStartPosition()), end: model.getOffsetAt(selection.getEndPosition()) };
+    },
+    setSelection(start, end) {
+      const editor = editorRef.current;
+      const model = modelRef.current;
+      if (!editor || !model) return;
+      const a = model.getPositionAt(start);
+      const b = model.getPositionAt(end);
+      editor.setSelection({ selectionStartLineNumber: a.lineNumber, selectionStartColumn: a.column, positionLineNumber: b.lineNumber, positionColumn: b.column });
+      editor.focus();
+    },
   }));
 
   const { EndOfLinePreference, EditorOption } = monaco.editor;
@@ -383,7 +457,12 @@ function MonacoEditor({
   // is done below, before the editor exists; there the tokens are long settled.)
   useEffect(() => monaco.applyTheme(resolved), [monaco, resolved, themeVersion]);
 
-  useFocusFromLabel(host, () => editorRef.current?.focus());
+  // A live toggle: the board never flips it, but Peck's boxes do, while sending.
+  useEffect(() => {
+    editorRef.current?.updateOptions({ readOnly: readOnly ?? false });
+  }, [readOnly]);
+
+  useFocusFromLabel(host, () => editorRef.current?.focus(), id);
 
   // rows, ariaLabel, placeholder and the initial value are read once: a site that
   // changed the first three on a live editor would be a new feature, and none
@@ -440,6 +519,7 @@ function MonacoEditor({
       find: { addExtraSpaceOnTop: true },
       placeholder,
       ariaLabel,
+      readOnly: readOnly ?? false,
     });
     editorRef.current = editor;
     modelRef.current = model;

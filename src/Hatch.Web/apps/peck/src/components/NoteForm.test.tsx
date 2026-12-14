@@ -17,7 +17,17 @@ vi.mock('react', async (original) => ({
   },
 }));
 
+// The shared editor needs a DOM there is none of here: a plain textarea stands in, carrying what the markup
+// assertions below read, and `findAll` reaches the real props off the un-rendered `<NoteBox>` element instead.
+vi.mock('./NoteBox', () => ({
+  NoteBox: ({ id, value, readOnly }: { id: string; value: string; readOnly?: boolean }) => (
+    <textarea id={id} value={value} readOnly={readOnly} onChange={() => {}} />
+  ),
+  noteBoxField: () => null,
+}));
+
 const { NoteForm } = await import('./NoteForm');
+const { NoteBox } = await import('./NoteBox');
 
 const NOTE_AT = new Date(2026, 11, 5, 9, 30).getTime();
 const MIN = new Date(2026, 11, 5, 9, 14, 37).getTime();
@@ -37,7 +47,7 @@ const submit = async () => {
   await findAll(element(), 'form')[0].props.onSubmit({ preventDefault() {} });
   await flush();
 };
-const type = (text: string) => findAll(element(), 'textarea')[0].props.onChange({ target: { value: text } });
+const type = (text: string) => findAll(element(), NoteBox)[0].props.onChange(text);
 
 beforeEach(() => {
   slots = [];
@@ -118,5 +128,26 @@ describe('<NoteForm>', () => {
 
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('wires the shared editor as a three-row box labelled Note, with no Ctrl+Enter and no picture paste', () => {
+    const box = findAll(element(), NoteBox)[0];
+
+    expect(box.props).toMatchObject({ id: 'id-text', rows: 3, ariaLabel: 'Note', readOnly: false });
+    expect(box.props.onCtrlEnter).toBeUndefined();
+    expect(box.props.onPasteImage).toBeUndefined();
+    expect(box.props.deferred).toBeUndefined();
+  });
+
+  it('holds the box read-only while a save is out', async () => {
+    let answer: (sentence: string | null) => void = () => {};
+    save.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    type('Fixed the door');
+    void submit();
+
+    expect(findAll(element(), NoteBox)[0].props.readOnly).toBe(true);
+
+    answer(null);
+    await flush();
   });
 });

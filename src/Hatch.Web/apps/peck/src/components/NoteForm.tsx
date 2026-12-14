@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
+import type { MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
 import { fromLocalInput, toLocalInput } from '../lib/clockTime';
+import { NoteBox, noteBoxField } from './NoteBox';
 import { TicketButton } from './TicketButton';
 
 /** What the form hands to `save`: the text as typed, and the moment the time box names. */
@@ -33,7 +35,7 @@ export function NoteForm({
   onCancel: () => void;
 }) {
   const id = useId();
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<MarkdownEditorHandle>(null);
   const [view, setView] = useState({ typed: text, when: toLocalInput(new Date(at)), busy: false, sentence: null as string | null });
   const { typed, when, busy, sentence } = view;
   const moment = fromLocalInput(when);
@@ -50,9 +52,9 @@ export function NoteForm({
   return (
     <form className="peck-note-edit" aria-label={heading} onSubmit={(event) => void submit(event)}>
       <label htmlFor={`${id}-text`}>Note</label>
-      <textarea id={`${id}-text`} ref={box} className="peck-note-box" rows={3} value={typed} readOnly={busy} onChange={(event) => setView({ ...view, typed: event.target.value })} />
+      <NoteBox id={`${id}-text`} handle={box} value={typed} onChange={(next) => setView({ ...view, typed: next })} rows={3} ariaLabel="Note" readOnly={busy} />
       <div className="peck-ticket-row">
-        <TicketButton box={() => box.current} disabled={busy} onInsert={(next) => setView((was) => ({ ...was, typed: next }))} />
+        <TicketButton box={() => noteBoxField(box.current, typed)} disabled={busy} onInsert={(next) => setView((was) => ({ ...was, typed: next }))} />
       </div>
       <label htmlFor={`${id}-at`}>Time</label>
       <input
