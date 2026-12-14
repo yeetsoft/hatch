@@ -4888,7 +4888,7 @@ public class EfHatchWorkLogEntry
     public const int MaxSummaryLength = 2000;
     public const int MaxModelPlacementLength = 8;
     public const int MaxModelDigestLength = 80;
-    public const int MaxOutcomeLength = 10;
+    public const int MaxOutcomeLength = 13;
     public const int MaxReasonLength = 8;
 
     /// <summary>The placements a row may carry. Anything else is stored as null, never guessed.</summary>

@@ -3918,8 +3918,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("jsonb");
 
                     b.Property<string>("Outcome")
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)");
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)");
 
                     b.Property<long>("OutputTokens")
                         .HasColumnType("bigint");
