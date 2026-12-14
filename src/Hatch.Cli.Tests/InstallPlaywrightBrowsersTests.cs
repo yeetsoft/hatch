@@ -50,6 +50,7 @@ public sealed class InstallPlaywrightBrowsersTests : IDisposable
         {
             Root = Root,
             Os = os,
+            InContainer = () => false,
             CheckoutRoot = () => checkout == "default" ? _checkout : checkout,
             ReapplyToolchain = root => _reapplied.Add(root),
             Download = (url, _, _) =>
