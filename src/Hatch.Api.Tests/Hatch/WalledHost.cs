@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Quartz;
 using QuartzLogProvider = Quartz.Logging.LogProvider;
@@ -574,21 +575,24 @@ internal sealed class WalledHost : IAsyncDisposable
     /// always runs, whatever the first two did - <c>DROP DATABASE ... WITH
     /// (FORCE)</c> ends a stalled host's connections - and the failure thrown
     /// is the first phase's, with the timings of all three and, for a stalled
-    /// settle or stop, the scheduler's and the Quartz database's state at the
-    /// stall (<see cref="TeardownDiagnosis"/>).
+    /// settle or stop, the host's, the scheduler's and both databases' state
+    /// at the stall (<see cref="TeardownDiagnosis"/>).
     /// </summary>
     public async ValueTask DisposeAsync()
     {
         foreach (var client in clients) client.Dispose();
 
         IScheduler? scheduler = null;
-        Task<string> Diagnosis() => TeardownDiagnosis.DescribeAsync(scheduler, quartz);
+        IHostApplicationLifetime? lifetime = null;
+        Task<string> Diagnosis() => TeardownDiagnosis.DescribeAsync(scheduler, lifetime, hatch, quartz);
 
         var phases = new List<TeardownPhase>();
         if (started)
             phases.Add(new TeardownPhase("letting the jobs' first firings finish", TimeSpan.FromSeconds(SettleSeconds), () =>
             {
+                // Both taken while the host is up: a diagnosis asked once the stop has begun resolves nothing.
                 scheduler = factory.Services.GetRequiredService<IScheduler>();
+                lifetime = factory.Services.GetRequiredService<IHostApplicationLifetime>();
                 return FirstFirings.SettleAsync(scheduler);
             }, Diagnosis));
         phases.Add(new TeardownPhase("stopping the host", TimeSpan.FromSeconds(StopSeconds), () => factory.DisposeAsync().AsTask(), Diagnosis));

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Cryptography;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
@@ -46,6 +47,29 @@ public class ChatListenLockDatabaseTests
 
         await using var second = await lockbox.TryAcquireAsync(CancellationToken.None);
         Assert.NotNull(second);
+    }
+
+    /// <summary>
+    /// Under WebApplicationFactory the host is stopped twice at once, and with
+    /// it the listener's one hold. Released twice on one connection, the second
+    /// unlock closed the connection under the first, and the first never came
+    /// back - the stop then waited on it for its whole budget (HA-3279).
+    /// </summary>
+    [SkippableFact]
+    public async Task AHoldDisposedTwiceAtOnce_ReleasesOnce_BothCallsReturn_AndTheOtherThenGetsTheLock()
+    {
+        var lockbox = await NewLockAsync();
+        var held = await lockbox.TryAcquireAsync(CancellationToken.None);
+        var hold = Assert.IsType<PostgresChatListenLock.Hold>(held);
+
+        var first = hold.DisposeAsync().AsTask();
+        var second = hold.DisposeAsync().AsTask();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Same(first, second);
+        Assert.Equal(ConnectionState.Closed, hold.Connection.State);
+        await using var other = await lockbox.TryAcquireAsync(CancellationToken.None);
+        Assert.NotNull(other);
     }
 
     [SkippableFact]
