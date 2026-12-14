@@ -8346,6 +8346,21 @@ public record WorkSessionFocusTodoDto(long Seconds, WorkSessionTodoDto? Todo);
 /// <param name="Landed">Whether its column is terminal or deferred; false where hidden.</param>
 public record WorkSessionTicketDto(string Key, string Title, string Type, string Column, bool Landed);
 
+/// <summary>One board ticket a month's work sessions named, read as it stands now.</summary>
+/// <param name="Key">The ticket's key, such as <c>HA-12</c>.</param>
+/// <param name="Title">Its title now, so a rename shows.</param>
+/// <param name="Type">Its issue type, such as <c>story</c> or <c>task</c>.</param>
+/// <param name="Column">The name of the column it stands in now.</param>
+/// <param name="Landed">Whether its column is terminal or deferred.</param>
+/// <param name="Days">The distinct days, <c>YYYY-MM-DD</c>, oldest first, of the sessions that named it; a session's day is the day it started.</param>
+public record WorkSessionMonthTicketDto(string Key, string Title, string Type, string Column, bool Landed, IReadOnlyList<string> Days);
+
+/// <summary>What <c>GET /api/me/work-sessions/tickets</c> answers.</summary>
+/// <param name="Month">The month asked for, <c>YYYY-MM</c>.</param>
+/// <param name="Tickets">Each ticket the month's sessions named, once, in the order first named, running session included.</param>
+/// <param name="Hidden">How many distinct tickets named that month the caller may not see; none of them is named here.</param>
+public record WorkSessionMonthTicketsDto(string Month, IReadOnlyList<WorkSessionMonthTicketDto> Tickets, int Hidden);
+
 /// <summary>The body of <c>POST /api/me/work-sessions/{id}/entries</c>.</summary>
 /// <param name="Id">A GUID the device made; it becomes the note's id. Missing or all zeros is a 400.</param>
 /// <param name="Text">The note. Trimmed; blank or over 100,000 characters is a 400.</param>

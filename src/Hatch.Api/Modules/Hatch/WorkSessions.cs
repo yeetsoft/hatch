@@ -258,11 +258,46 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
     {
         var keysBySession = sessions.ToDictionary(s => s.Id, KeysOf);
 
-        var pairs = keysBySession.Values.SelectMany(k => k)
-            .Select(k => { IssueKey.TryParse(k, out var projectKey, out var number); return (ProjectKey: projectKey, Number: number); })
-            .Distinct()
-            .ToList();
-        if (pairs.Count == 0) return NoTickets;
+        if (keysBySession.Values.All(k => k.Count == 0)) return NoTickets;
+        var resolved = await ResolveAsync(keysBySession.Values.SelectMany(k => k), ct);
+
+        WorkSessionTicketDto? DtoOf(string key) => resolved.TryGetValue(key, out var found)
+            ? found.Row is { } row
+                ? new WorkSessionTicketDto(row.Key, row.Title, row.Type, row.Column, row.Landed)
+                : new WorkSessionTicketDto("", "", "", "", false)
+            : null;
+
+        return keysBySession.ToDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<WorkSessionTicketDto>)kv.Value.Select(DtoOf).Where(t => t is not null).Select(t => t!).ToList());
+    }
+
+    /// <summary>A board ticket as the caller reads it now.</summary>
+    internal sealed record TicketRow(string Key, string Title, string Type, string Column, bool Landed);
+
+    /// <summary>
+    /// What a key found on the boards is: a ticket the caller can read (<see cref="Row"/> set) or one the
+    /// filter hides (<see cref="Row"/> null). A key that names no board issue is not in the answer at all.
+    /// </summary>
+    internal readonly record struct Resolved(TicketRow? Row);
+
+    /// <summary>
+    /// Resolves ticket keys, as <see cref="KeysIn"/> yields them, in one query on the boards filtered to the set
+    /// of project keys and numbers named and then narrowed in memory to the exact pairs; a key the filter already
+    /// hides is what keeps a todo's key from naming anything. A pair found there is a visible row; one the filter
+    /// hides but a second read (ignoring the filter) still finds is hidden, with no row; one found nowhere is
+    /// left out. Keyed by the key as given.
+    /// </summary>
+    internal async Task<Dictionary<string, Resolved>> ResolveAsync(IEnumerable<string> keys, CancellationToken ct)
+    {
+        // KeysIn upper-cases and refuses a leading zero, so one key is one pair and the other way round.
+        var pairOf = new Dictionary<string, (string ProjectKey, int Number)>();
+        foreach (var key in keys.Distinct())
+            if (IssueKey.TryParse(key, out var projectKey, out var number)) pairOf[key] = (projectKey, number);
+
+        var result = new Dictionary<string, Resolved>();
+        var pairs = pairOf.Values.Distinct().ToList();
+        if (pairs.Count == 0) return result;
 
         var projectKeys = pairs.Select(p => p.ProjectKey).Distinct().ToList();
         var numbers = pairs.Select(p => p.Number).Distinct().ToList();
@@ -293,21 +328,62 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
                 if (missing.Contains((row.ProjectKey, row.Number))) hidden.Add((row.ProjectKey, row.Number));
         }
 
-        WorkSessionTicketDto? DtoOf(string key)
+        foreach (var (key, pair) in pairOf)
         {
-            IssueKey.TryParse(key, out var projectKey, out var number);
-            if (visible.TryGetValue((projectKey, number), out var row))
-                return new WorkSessionTicketDto(IssueKey.Format(row.ProjectKey, row.Number), row.Title, row.Type, row.Column, row.Landed);
-            return hidden.Contains((projectKey, number)) ? new WorkSessionTicketDto("", "", "", "", false) : null;
+            if (visible.TryGetValue(pair, out var row))
+                result[key] = new Resolved(new TicketRow(IssueKey.Format(row.ProjectKey, row.Number), row.Title, row.Type, row.Column, row.Landed));
+            else if (hidden.Contains(pair))
+                result[key] = new Resolved(null);
         }
 
-        return keysBySession.ToDictionary(
-            kv => kv.Key,
-            kv => (IReadOnlyList<WorkSessionTicketDto>)kv.Value.Select(DtoOf).Where(t => t is not null).Select(t => t!).ToList());
+        return result;
+    }
+
+    /// <summary>
+    /// The tickets the sessions of one person that started from <paramref name="start"/> up to
+    /// <paramref name="end"/> name, each once, in the order first named: sessions by start then id, and within a
+    /// session as <see cref="KeysOf"/> reads. Each carries the distinct days, <c>yyyy-MM-dd</c> by
+    /// <paramref name="offsetMinutes"/>, of the sessions that start and name it. A ticket the caller may not see
+    /// is only counted, once however many sessions name it. Nothing is stored.
+    /// </summary>
+    public async Task<WorkSessionMonthTicketsDto> MonthTicketsAsync(
+        Guid personId, DateTimeOffset start, DateTimeOffset end, int offsetMinutes, string month, CancellationToken ct)
+    {
+        var sessions = await db.WorkSessions.AsNoTracking()
+            .Where(w => w.PersonId == personId && w.StartedAt >= start && w.StartedAt < end)
+            .Include(w => w.Entries)
+            .OrderBy(w => w.StartedAt).ThenBy(w => w.Id)
+            .ToListAsync(ct);
+
+        var offset = TimeSpan.FromMinutes(offsetMinutes);
+        var order = new List<string>();
+        var days = new Dictionary<string, SortedSet<string>>();
+        foreach (var session in sessions)
+        {
+            var day = session.StartedAt.ToOffset(offset).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var key in KeysOf(session))
+            {
+                if (!days.TryGetValue(key, out var named)) { days[key] = named = []; order.Add(key); }
+                named.Add(day);
+            }
+        }
+
+        var resolved = await ResolveAsync(order, ct);
+
+        var tickets = new List<WorkSessionMonthTicketDto>();
+        var hidden = 0;
+        foreach (var key in order)
+        {
+            if (!resolved.TryGetValue(key, out var found)) continue;
+            if (found.Row is not { } row) hidden++;
+            else tickets.Add(new WorkSessionMonthTicketDto(row.Key, row.Title, row.Type, row.Column, row.Landed, days[key].ToList()));
+        }
+
+        return new WorkSessionMonthTicketsDto(month, tickets, hidden);
     }
 
     /// <summary>The ticket keys one session's purpose and notes name, each once, in order of first appearance.</summary>
-    private static List<string> KeysOf(EfHatchWorkSession session)
+    internal static List<string> KeysOf(EfHatchWorkSession session)
     {
         var seen = new HashSet<string>();
         var keys = new List<string>();
