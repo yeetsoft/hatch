@@ -961,7 +961,8 @@ describe('the work session on the phone', () => {
               endedAt: END,
               purpose: 'Wiring',
               notes: [{ text: ' first ', at: minutesAgo(270) }, { text: 'last' }],
-              offsetMinutes: -new Date(START).getTimezoneOffset(),
+              // `0 -`, not a bare minus: at UTC a bare minus is -0, which `toEqual` tells from 0.
+              offsetMinutes: 0 - new Date(START).getTimezoneOffset(),
             },
           },
         ]);

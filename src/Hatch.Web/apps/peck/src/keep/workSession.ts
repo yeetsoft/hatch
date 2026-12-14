@@ -396,7 +396,7 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
    * refusal words the session it runs into in the person's clock.
    */
   async function addSession(add: SessionToAdd): Promise<AddSessionOutcome> {
-    const offsetMinutes = -new Date(add.startedAt).getTimezoneOffset();
+    const offsetMinutes = 0 - new Date(add.startedAt).getTimezoneOffset();
     const purpose = add.purpose?.trim();
     const sent = await sendOnce(() =>
       api.send('POST', BASE, {
