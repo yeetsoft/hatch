@@ -161,6 +161,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
     public DbSet<EfHatchWorkSession> WorkSessions => Set<EfHatchWorkSession>();
+    public DbSet<EfHatchWorkSessionEntry> WorkSessionEntries => Set<EfHatchWorkSessionEntry>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
@@ -544,6 +545,17 @@ public class HatchContext : DbContext, IModuleContext
                 .HasDatabaseName("IX_WorkSessions_PersonId_Running")
                 .HasFilter("\"EndedAt\" IS NULL");
             e.HasIndex(w => new { w.PersonId, w.StartedAt });
+        });
+
+        // A session's log goes with the session.
+        modelBuilder.Entity<EfHatchWorkSessionEntry>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasOne(x => x.WorkSession)
+                .WithMany(w => w.Entries)
+                .HasForeignKey(x => x.WorkSessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.WorkSessionId, x.At });
         });
 
         // An edge has no meaning without either row, so deleting either takes
@@ -1207,7 +1219,7 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonVisits, WorkSessions,
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonVisits, WorkSessions, WorkSessionEntries,
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and

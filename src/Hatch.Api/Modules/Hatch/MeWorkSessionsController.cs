@@ -73,6 +73,33 @@ public class MeWorkSessionsController(
         return Answer(await Rules.PatchAsync(Principal!.Id, id, body?.StartedAt, body?.EndedAt, ct));
     }
 
+    /// <summary>
+    /// Adds a note to a running session. The body's <c>id</c> is the note's; sent again,
+    /// it answers the note already written.
+    /// </summary>
+    [HttpPost("{id:guid}/entries")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult<WorkSessionEntryAnswerDto>> AddEntry(
+        Guid id, [FromBody] AddWorkSessionEntryRequest? body, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (body?.Id is not { } entryId || entryId == Guid.Empty)
+            return BadRequest("give an id for the note: a GUID the device made");
+
+        var outcome = await Rules.AddNoteAsync(Principal!.Id, id, entryId, body.Text, body.At, ct);
+        return outcome.Entry is { } entry
+            ? new WorkSessionEntryAnswerDto(WorkSessions.EntryDto(entry))
+            : outcome.Status switch
+            {
+                StatusCodes.Status404NotFound => NotFound(outcome.Message),
+                StatusCodes.Status400BadRequest => BadRequest(outcome.Message),
+                StatusCodes.Status409Conflict => Conflict(outcome.Message),
+                _ => new ObjectResult(outcome.Message) { StatusCode = outcome.Status },
+            };
+    }
+
     private WorkSessions Rules => new(db, time);
 
     private Actor? Principal { get; set; }

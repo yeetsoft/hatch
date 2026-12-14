@@ -8213,7 +8213,25 @@ public record PutClockRequest(bool? On);
 /// <param name="Id">The session's id.</param>
 /// <param name="StartedAt">When it started.</param>
 /// <param name="EndedAt">When it ended; null while it is running.</param>
-public record WorkSessionDto(Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
+/// <param name="Entries">What was written during it, oldest first; empty for a new session.</param>
+public record WorkSessionDto(Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, IReadOnlyList<WorkSessionEntryDto> Entries);
+
+/// <summary>One line in a work session's log.</summary>
+/// <param name="Id">The entry's id; for a note, the one the device made.</param>
+/// <param name="Kind">What it is: <c>note</c>.</param>
+/// <param name="At">When it happened.</param>
+/// <param name="Text">What was written; null for a kind with no text.</param>
+public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, string? Text);
+
+/// <summary>The body of <c>POST /api/me/work-sessions/{id}/entries</c>.</summary>
+/// <param name="Id">A GUID the device made; it becomes the note's id. Missing or all zeros is a 400.</param>
+/// <param name="Text">The note. Trimmed; blank or over 100,000 characters is a 400.</param>
+/// <param name="At">When it was written, from the session's start to now; now when absent.</param>
+public record AddWorkSessionEntryRequest(Guid? Id, string? Text, DateTimeOffset? At);
+
+/// <summary>What <c>POST /api/me/work-sessions/{id}/entries</c> answers.</summary>
+/// <param name="Entry">The note, as written now or as written before.</param>
+public record WorkSessionEntryAnswerDto(WorkSessionEntryDto Entry);
 
 /// <summary>What <c>GET /api/me/work-sessions/running</c> answers.</summary>
 /// <param name="Session">The running session, or null when the person is not clocked in.</param>
