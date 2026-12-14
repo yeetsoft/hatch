@@ -1023,6 +1023,7 @@ export function createKeep(deps: KeepDeps) {
     workNotes: workSession.notes,
     /** Saves a note on the session running; never queued. */
     addNote: workSession.addNote,
+    uploadAttachment: workSession.uploadAttachment,
     /** The note typed and not saved for the session running. */
     noteDraft: workSession.draft,
     setNoteDraft: workSession.setDraft,

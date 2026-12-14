@@ -157,3 +157,45 @@ describe('signOut', () => {
     expect(await api.signOut()).toBe(false);
   });
 });
+
+describe('upload', () => {
+  const form = () => {
+    const body = new FormData();
+    body.append('file', new Blob(['hello'], { type: 'text/plain' }), 'hello.txt');
+    return body;
+  };
+
+  it('posts the form as it is, with no Content-Type so the browser writes the boundary', async () => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => hatchSays(200, { id: 'a1', fileName: 'hello.txt', contentType: 'text/plain' }));
+    const body = form();
+
+    const result = await createApi(fetch).upload<{ id: string }>('/api/attachments', body);
+
+    expect(result).toEqual({ kind: 'ok', body: { id: 'a1', fileName: 'hello.txt', contentType: 'text/plain' } });
+    const [path, init] = fetch.mock.calls[0];
+    expect(path).toBe('/api/attachments');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    expect(init?.body).toBe(body);
+    expect(Object.keys(init?.headers as Record<string, string>)).not.toContain('Content-Type');
+  });
+
+  it('is unauthorized on a 401 and on a 403 pending approval', async () => {
+    expect(await createApi(async () => hatchSays(401)).upload('/x', form())).toEqual({ kind: 'unauthorized' });
+    expect(await createApi(async () => hatchSays(403, { error: 'pending_approval' })).upload('/x', form())).toEqual({ kind: 'unauthorized' });
+  });
+
+  it.each([400, 403, 409])('is refused on a %s, with the sentence Hatch gave', async (status) => {
+    const api = createApi(async () => hatchSays(status, 'that file is empty'));
+    expect(await api.upload('/x', form())).toEqual({ kind: 'refused', status, sentence: 'that file is empty' });
+  });
+
+  it('is no-signal for a fetch that throws, and for an answer with no Hatch-Revision', async () => {
+    expect(await createApi(() => Promise.reject(new TypeError('Failed to fetch'))).upload('/x', form())).toEqual({ kind: 'no-signal' });
+    expect(await createApi(async () => aSignInPage()).upload('/x', form())).toEqual({ kind: 'no-signal' });
+  });
+
+  it('is failed for a 500, and for a body that is not JSON', async () => {
+    expect(await createApi(async () => hatchSays(500)).upload('/x', form())).toEqual({ kind: 'failed' });
+    expect(await createApi(async () => new Response('<oops>', { status: 200, headers: { 'Hatch-Revision': 'x' } })).upload('/x', form())).toEqual({ kind: 'failed' });
+  });
+});

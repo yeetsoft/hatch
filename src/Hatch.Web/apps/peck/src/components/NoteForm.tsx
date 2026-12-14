@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import type { MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
 import { fromLocalInput, toLocalInput } from '../lib/clockTime';
+import { AttachControl } from './AttachControl';
 import { NoteBox, noteBoxField } from './NoteBox';
 import { TicketButton } from './TicketButton';
 
@@ -37,9 +38,11 @@ export function NoteForm({
   const id = useId();
   const box = useRef<MarkdownEditorHandle>(null);
   const [view, setView] = useState({ typed: text, when: toLocalInput(new Date(at)), busy: false, sentence: null as string | null });
+  // A file is being uploaded: its link is not in the text yet, so Save waits.
+  const [attaching, setAttaching] = useState(false);
   const { typed, when, busy, sentence } = view;
   const moment = fromLocalInput(when);
-  const ready = typed.trim() !== '' && moment !== null && !busy;
+  const ready = typed.trim() !== '' && moment !== null && !busy && !attaching;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -52,10 +55,14 @@ export function NoteForm({
   return (
     <form className="peck-note-edit" aria-label={heading} onSubmit={(event) => void submit(event)}>
       <label htmlFor={`${id}-text`}>Note</label>
-      <NoteBox id={`${id}-text`} handle={box} value={typed} onChange={(next) => setView({ ...view, typed: next })} rows={3} ariaLabel="Note" readOnly={busy} />
-      <div className="peck-ticket-row">
-        <TicketButton box={() => noteBoxField(box.current, typed)} disabled={busy} onInsert={(next) => setView((was) => ({ ...was, typed: next }))} />
-      </div>
+      <AttachControl
+        box={box}
+        disabled={busy}
+        onUploading={setAttaching}
+        actions={<TicketButton box={() => noteBoxField(box.current, typed)} disabled={busy} onInsert={(next) => setView((was) => ({ ...was, typed: next }))} />}
+      >
+        <NoteBox id={`${id}-text`} handle={box} value={typed} onChange={(next) => setView({ ...view, typed: next })} rows={3} ariaLabel="Note" readOnly={busy} />
+      </AttachControl>
       <label htmlFor={`${id}-at`}>Time</label>
       <input
         id={`${id}-at`}
