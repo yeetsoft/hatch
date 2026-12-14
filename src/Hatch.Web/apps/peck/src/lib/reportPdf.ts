@@ -8,8 +8,8 @@ export const FALLBACK_PDF_NAME = 'report.pdf';
 
 /** The file name a `Content-Disposition` header gives: `filename*=UTF-8''…` first, then
     `filename="…"`, else the fallback. */
-export function dispositionName(header: string | null): string {
-  if (!header) return FALLBACK_PDF_NAME;
+export function dispositionName(header: string | null, fallback: string = FALLBACK_PDF_NAME): string {
+  if (!header) return fallback;
 
   const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/i.exec(header);
   if (star) {
@@ -23,7 +23,7 @@ export function dispositionName(header: string | null): string {
   const plain = /filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(header) ?? /filename\s*=\s*([^;]+)/i.exec(header);
   const name = plain?.[1].replace(/\\(.)/g, '$1').trim();
 
-  return name ? name : FALLBACK_PDF_NAME;
+  return name ? name : fallback;
 }
 
 /** `refusalSentence` of the hatch app's `lib/errors.ts`, which Peck cannot import. */
@@ -76,11 +76,11 @@ export function fileRefusal(result: Exclude<FileResult, { kind: 'ok' }>): string
 }
 
 /** Saves the file the browser's own way: an invisible link, clicked once and then let go. */
-function saveFile(blob: Blob, fileName: string | null): void {
+export function saveFile(blob: Blob, fileName: string | null, fallback: string = FALLBACK_PDF_NAME): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = dispositionName(fileName);
+  link.download = dispositionName(fileName, fallback);
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();

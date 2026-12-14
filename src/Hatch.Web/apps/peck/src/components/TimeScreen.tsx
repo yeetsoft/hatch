@@ -16,6 +16,7 @@ import { go, goBack, replace, useSearch } from '../lib/useRoute';
 import { useSignal } from '../lib/useSignal';
 import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
+import { DownloadMonthCsv } from './DownloadMonthCsv';
 import { PeckMark } from './PeckMark';
 import { SessionItem } from './SessionItem';
 import { StatusStrip } from './StatusStrip';
@@ -242,6 +243,7 @@ export function TimeScreen() {
                 {hoursWords(totalHundredths(state.sessions))} h · {state.sessions.length} {state.sessions.length === 1 ? 'session' : 'sessions'}
               </p>
               <RoundingControl step={state.rounding} onChanged={refresh} />
+              <DownloadMonthCsv month={monthKey(month)} offsetMinutes={query.offsetMinutes} sessions={state.sessions} />
             </>
           )}
           <div className="peck-time-controls">
