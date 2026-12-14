@@ -30,7 +30,7 @@ public class HatchContextTests
     }
 
     [Fact]
-    public void TheModuleOwnsSixtyFourTables()
+    public void TheModuleOwnsSixtyFiveTables()
     {
         using var db = NewContext();
 
