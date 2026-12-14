@@ -10,6 +10,7 @@ import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
+import { createDownloadMonthCsv } from './monthCsv';
 import { createDownloadReportPdf, createReadReport, type ReportResult } from './report';
 import { createReadMonthTickets, type MonthTicketsQuery, type MonthTicketsResult } from './monthTickets';
 import { createReadSessions, createSetRounding, type RoundingStep, type SessionsQuery, type SessionsResult } from './timeMonth';
@@ -720,6 +721,16 @@ export function createKeep(deps: KeepDeps) {
     return result;
   }
 
+  const monthCsvFromHatch = createDownloadMonthCsv({ api, isOnline });
+
+  /** One month of ended work sessions as a CSV. Needs signal, is never queued and nothing of it is kept. */
+  async function downloadMonthCsv(month: string, offsetMinutes: number): Promise<FileResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await monthCsvFromHatch(month, offsetMinutes);
+    if (result.kind === 'unauthorized') markRefused(true);
+    return result;
+  }
+
   /** Sends what waits, if it is right to, and notes where the sender ended up. */
   async function kickSend(afterSignal = false): Promise<boolean> {
     // The sender asks `allowed` itself, holding the lock, so a window that is not sending asks nothing.
@@ -1045,6 +1056,7 @@ export function createKeep(deps: KeepDeps) {
     readMonthTickets,
     setRounding,
     downloadReportPdf,
+    downloadMonthCsv,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
     /** The changes Hatch held back or refused, for the person to choose over. */
