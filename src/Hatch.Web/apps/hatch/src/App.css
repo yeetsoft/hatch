@@ -7302,6 +7302,76 @@ input.hatch-inline-title-input {
   }
 }
 
+/* The known failures dialog: the records, then the form to record one. Everything may shrink
+   below its words and wrap, so nothing scrolls sideways. Theme tokens only. */
+.hatch-known-failures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-known-failures__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-known-failures__heading {
+  margin: var(--sp-3) 0 0;
+}
+
+.hatch-known-failures__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-known-failures__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.hatch-known-failures__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-known-failures__head code,
+.hatch-known-failures__text,
+.hatch-known-failures__foot {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-known-failures__text,
+.hatch-known-failures__foot {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.hatch-known-failures__retire textarea,
+.hatch-known-failures input:not([type='checkbox']),
+.hatch-known-failures textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.hatch-known-failures textarea {
+  resize: vertical;
+}
+
 .hatch-report-note-dialog textarea {
   width: 100%;
   min-width: 0;

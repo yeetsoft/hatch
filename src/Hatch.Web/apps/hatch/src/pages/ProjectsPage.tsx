@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Button, Card, EmptyState, Field, Modal, PageHeader, Table } from '@hatch/ui';
 import { claimProject, createProject, deleteProject, getProjects } from '../api/client';
 import { ScopeGate } from '../components/ScopeGate';
+import { KnownFailuresDialog } from '../components/KnownFailuresDialog';
 import { ProjectEditDialog } from '../components/ProjectEditDialog';
 import { ProjectRow } from '../components/ProjectRow';
 import { message } from '../lib/errors';
+import { useKnownFailureCounts } from '../lib/useKnownFailureCounts';
 import { useLoaded } from '../lib/useLoaded';
 import type { Project } from '../types';
 
@@ -24,6 +26,8 @@ function ProjectsContent() {
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failing, setFailing] = useState<Project | null>(null);
+  const { counts, refresh: refreshCounts } = useKnownFailureCounts(projects);
 
   async function create() {
     setSaving(true);
@@ -96,6 +100,7 @@ function ProjectsContent() {
                 <th>Name</th>
                 <th>Issues</th>
                 <th>Repositories</th>
+                <th>Known failures</th>
                 <th />
               </tr>
             </thead>
@@ -107,6 +112,8 @@ function ProjectsContent() {
                   onEdit={() => setEditing(project)}
                   onDelete={() => setDeleting(project)}
                   onClaim={() => void claim(project)}
+                  failureCount={counts.get(project.id) ?? null}
+                  onFailures={() => setFailing(project)}
                 />
               ))}
             </tbody>
@@ -115,6 +122,8 @@ function ProjectsContent() {
       )}
 
       <ProjectEditDialog project={editing} onClose={() => setEditing(null)} onSaved={() => void reload()} />
+
+      <KnownFailuresDialog project={failing} onClose={() => setFailing(null)} onChanged={refreshCounts} />
 
       <Modal open={deleting !== null} onClose={() => setDeleting(null)} title={`Delete ${deleting?.key ?? ''}?`}>
         {deleting && (

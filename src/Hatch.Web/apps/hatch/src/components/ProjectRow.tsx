@@ -1,20 +1,27 @@
 import { Button, ProjectMark } from '@hatch/ui';
+import { countLabel } from '../lib/knownFailures';
 import { hasOwner } from '../lib/projectMembers';
 import { projectLogoUrl } from '../lib/projectLogo';
 import type { Project } from '../types';
 
 /**
- * One project's row in `ProjectsPage`'s table: the facts, and the two actions
- * that open `ProjectEditDialog` or the delete-confirm modal. Pure and
- * presentational - the page owns both pieces of state this opens.
+ * One project's row in `ProjectsPage`'s table: the facts, and the actions that
+ * open `ProjectEditDialog`, the delete-confirm modal or the known failures
+ * dialog. Pure and presentational - the page owns the state these open, and
+ * the count of known failures comes in as `failureCount`.
  */
 export function ProjectRow({
   project,
   onEdit,
   onDelete,
   onClaim,
+  failureCount,
+  onFailures,
 }: {
   project: Project;
+  /** Active known failures the project holds; null while the read is pending or failed. */
+  failureCount: number | null;
+  onFailures: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onClaim: () => void;
@@ -39,6 +46,14 @@ export function ProjectRow({
         {project.repositories.length > 0 && (
           <> <span className="text-muted">{project.repositories[0].canonical}</span></>
         )}
+      </td>
+      <td>
+        <Button
+          onClick={onFailures}
+          aria-label={failureCount === null ? 'Known failures' : `Known failures: ${failureCount}`}
+        >
+          {countLabel(failureCount)}
+        </Button>
       </td>
       <td>
         <div className="hatch-row-actions">
