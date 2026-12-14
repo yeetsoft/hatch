@@ -936,6 +936,102 @@ describe('the work session on the phone', () => {
       });
     });
 
+    describe('adding one after the fact', () => {
+      const START = minutesAgo(300);
+      const END = minutesAgo(240);
+      /** The sessions this phone has posted: the reads a refresh makes are none of them. */
+      const posted = (hatch: { worked: { method: string; path: string; body: unknown }[] }) => hatch.worked.filter((call) => call.method === 'POST' && call.path === '/api/me/work-sessions');
+      const add = { id: 'made-1', startedAt: START, endedAt: END, purpose: ' Wiring ', notes: [{ text: ' first ', at: minutesAgo(270) }, { text: 'last' }] };
+
+      it("posts the whole session in one body, with its own id and the phone's offset, and answers the session written", async () => {
+        const { keep, hatch } = await aPhone();
+        const listener = vi.fn();
+        keep.subscribe(listener);
+
+        const outcome = await keep.addSession(add);
+
+        expect(outcome).toMatchObject({ kind: 'ok', session: { id: 'made-1', startedAt: Date.parse(START), endedAt: Date.parse(END), purpose: 'Wiring' } });
+        expect(posted(hatch)).toEqual([
+          {
+            method: 'POST',
+            path: '/api/me/work-sessions',
+            body: {
+              id: 'made-1',
+              startedAt: START,
+              endedAt: END,
+              purpose: 'Wiring',
+              notes: [{ text: ' first ', at: minutesAgo(270) }, { text: 'last' }],
+              offsetMinutes: -new Date(START).getTimezoneOffset(),
+            },
+          },
+        ]);
+        expect(listener).toHaveBeenCalled();
+      });
+
+      it('sends no purpose where there is none, and leaves a blank note out', async () => {
+        const { keep, hatch } = await aPhone();
+
+        await keep.addSession({ id: 'made-2', startedAt: START, endedAt: END, purpose: '  ', notes: [{ text: '   ' }, { text: 'kept' }] });
+
+        expect(posted(hatch)[0].body).toEqual(expect.objectContaining({ notes: [{ text: 'kept' }] }));
+        expect(posted(hatch)[0].body).not.toHaveProperty('purpose');
+      });
+
+      it('writes one session where the same id is sent again, and answers it', async () => {
+        const { keep, hatch } = await aPhone();
+
+        await keep.addSession(add);
+        const again = await keep.addSession(add);
+
+        expect(again).toMatchObject({ kind: 'ok', session: { id: 'made-1' } });
+        expect(hatch.state.added).toHaveLength(1);
+      });
+
+      it('holds nothing of the session running, and changes none', async () => {
+        const { keep, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+
+        await keep.addSession(add);
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it('needs signal, sends nothing and queues nothing', async () => {
+        const { keep, reach, hatch } = await aPhone();
+        reach.online = false;
+
+        expect(await keep.addSession(add)).toEqual({ kind: 'needs-signal' });
+
+        expect(posted(hatch)).toEqual([]);
+        reach.online = true;
+        expect(posted(hatch)).toEqual([]);
+      });
+
+      it.each([
+        ['an overlap', 409, 'this would run into the session that started 2026-12-05 08:00 and ended 2026-12-05 09:30'],
+        ['an end ahead of the clock', 400, 'a session cannot end in the future'],
+      ])('answers the sentence of %s', async (_, status, sentence) => {
+        const { keep, hatch } = await aPhone();
+        hatch.state.answers.set('POST /api/me/work-sessions', () => hatchSays(status, sentence));
+
+        expect(await keep.addSession(add)).toEqual({ kind: 'refused', sentence });
+      });
+
+      it('is signed out where Hatch does not know who is asking', async () => {
+        const { keep, hatch } = await aPhone();
+        hatch.state.answers.set('POST /api/me/work-sessions', () => hatchSays(401));
+
+        expect(await keep.addSession(add)).toEqual({ kind: 'signed-out' });
+      });
+
+      it('fails where the answer is not a session', async () => {
+        const { keep, hatch } = await aPhone();
+        hatch.state.answers.set('POST /api/me/work-sessions', () => hatchSays(201, { session: { id: 'made-1' } }));
+
+        expect(await keep.addSession(add)).toEqual({ kind: 'failed' });
+      });
+    });
+
     describe('deleting it', () => {
       it('sends a DELETE, tells screens, and answers ok on the 204', async () => {
         const { keep, hatch } = await anEndedOne();

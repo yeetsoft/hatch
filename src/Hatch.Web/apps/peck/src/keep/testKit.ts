@@ -85,6 +85,8 @@ export function createHatch() {
     running: null as { id: string; startedAt: string; endedAt: null; entries: WireEntry[]; purpose?: string | null } | null,
     /** The session the last clock-out ended. */
     ended: null as { id: string; startedAt: string; endedAt: string; entries: WireEntry[]; purpose?: string | null } | null,
+    /** The sessions `POST /api/me/work-sessions` wrote, by their own ids. */
+    added: [] as { id: string; startedAt: string; endedAt: string; entries: WireEntry[]; purpose?: string | null }[],
     /** What `/api/projects` answers; undefined answers `404`, as a Hatch with no such route does. */
     projects: undefined as unknown,
     broken: new Map<string, Answer>(),
@@ -163,6 +165,23 @@ export function createHatch() {
 
     if (path === '/api/todos/changes' && init?.method === 'POST') return postChanges(init);
     if (path === '/api/auth/sign-out' && init?.method === 'POST') return hatchSays(204);
+
+    if (path === '/api/me/work-sessions' && init?.method === 'POST') {
+      const sent = JSON.parse(String(init.body)) as { id: string; startedAt: string; endedAt: string; purpose?: string; notes?: { text: string; at?: string }[] };
+      worked.push({ method: 'POST', path, body: sent });
+      // The same id again answers the session already written, as Hatch does, and writes no second.
+      const known = state.added.find((one) => one.id === sent.id);
+      if (known) return hatchSays(200, { session: wireOf(known) });
+      const made = {
+        id: sent.id,
+        startedAt: sent.startedAt,
+        endedAt: sent.endedAt,
+        purpose: sent.purpose?.trim() || null,
+        entries: (sent.notes ?? []).map((note, index): WireEntry => ({ id: `${sent.id}-n${index + 1}`, kind: 'note', at: note.at ?? sent.endedAt, text: note.text.trim() })),
+      };
+      state.added.push(made);
+      return hatchSays(201, { session: wireOf(made) });
+    }
 
     if (path.startsWith('/api/me/work-sessions/')) {
       const method = init?.method ?? 'GET';

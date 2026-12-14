@@ -112,7 +112,7 @@ public class PeckRouteTests
             .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any())
             .ToList();
 
-        Assert.Equal(11, actions.Count);
+        Assert.Equal(12, actions.Count);
         Assert.All(actions, m => Assert.True(
             Wears<RequirePeckAttribute>(typeof(MeWorkSessionsController), m),
             $"MeWorkSessionsController.{m.Name} must wear [RequirePeck]"));

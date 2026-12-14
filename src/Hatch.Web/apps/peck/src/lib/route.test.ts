@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, meetingPath, meetingReviewPath, notePath, reportPath, routeOf, sessionPath, sortPath, timePath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, meetingReviewPath, newSessionPath, notePath, reportPath, routeOf, sessionPath, sortPath, timePath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -216,5 +216,22 @@ describe('a work session\'s page', () => {
 
   it('leaves the Time page its own address', () => {
     expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+  });
+});
+
+describe('the form that adds a session', () => {
+  it('is /peck/time/new, read before the session pattern would take `new` for an id', () => {
+    expect(routeOf('/peck/time/new')).toEqual({ kind: 'newSession' });
+    expect(routeOf('/peck/time/new/')).toEqual({ kind: 'newSession' });
+    expect(routeOf(newSessionPath().split('?')[0])).toEqual({ kind: 'newSession' });
+  });
+
+  it('writes the day it opens on as its query', () => {
+    expect(newSessionPath()).toBe('/peck/time/new');
+    expect(newSessionPath('2026-11-05')).toBe('/peck/time/new?day=2026-11-05');
+  });
+
+  it('leaves a session whose id merely starts with new its own page', () => {
+    expect(routeOf('/peck/time/newer')).toEqual({ kind: 'session', id: 'newer' });
   });
 });

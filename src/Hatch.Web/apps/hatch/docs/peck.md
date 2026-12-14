@@ -1395,8 +1395,39 @@ A session you are still in is listed first and marked `Running · 1h 12m so far`
 end yet. The day and month totals add up the hours on screen, so what is on screen always adds up.
 
 A month with no session says so in a sentence and offers **Clock in**. **Clock in** is in the masthead too, for a
-person who is not clocked in. Adding a session by hand and a calendar are not in this page yet. The routes are in [the
-API reference](api-reference).
+person who is not clocked in, and so is [**Add a session**](#add-a-session), which is how you put a day right after the
+fact. A calendar is not in this page yet. The routes are in [the API reference](api-reference).
+
+### Add a session
+
+**Add a session** is in the masthead beside **Clock in**, and in a month with no session. It opens a form at
+`/peck/time/new` for time you did not clock. **This is the ordinary way to put right a day the clock was not used**: open
+the month it was in, press **Add a session**, and give the day, the start and the end. Any day in the past is taken, in
+any month or year. In a month gone by the form opens on that month's last day, so you land in the month you were
+reading; in this month it opens on today. Change **Day** to the day it was.
+
+The form has these fields, each with a label:
+
+- **Day**, a date that cannot be later than today.
+- **Start** and **End**, as clock times on that day. An end that is not after the start is read as the next day's, so a
+  session that ran past midnight is `22:00` to `01:30`.
+- **Hours**, a decimal such as `1.5`. **End** and **Hours** work each other out: type `1.5` and the end is set 90 minutes
+  after the start; set the end and the hours show to two places, exact, as `1.33`. Whichever you typed last stands.
+- **What was it for?**, the purpose, as on [a session's page](#a-sessions-page).
+- **Notes**, as many as you like. **Add a note** opens a box and a time; leave the time blank and the note is placed at the
+  end of the session. **Remove** takes a note off the form.
+
+**Save** is shut until a start and an end are known. It writes the session and its notes together, so a refusal writes
+none of them, and then it returns to the Time page on the month the session is in, with the session in its place.
+Where Hatch says no, its own sentence shows and everything you typed stays, so you can mend it and press **Save** again.
+A session that would run into another of yours is refused with a sentence that names the other by its day and time, such
+as `this would run into the session that started 2026-12-05 09:00 and ended 2026-12-05 11:00`. A session may be added
+while you are clocked in, so long as the two do not overlap. One that ends in the future, or is more than 24 hours long,
+is refused too. Sessions that touch end to end, one ending when the next starts, do not overlap.
+
+Pressing **Save** again after an answer was lost writes the session once. **‹ Back** and **Cancel** return to the Time
+page without writing anything. Adding a session needs signal and is never queued: with none, the form says `Adding a
+session needs signal.` and keeps what you typed.
 
 ### A session's page
 

@@ -19,6 +19,7 @@ import { SortScreen } from './components/SortScreen';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
 import { SessionScreen } from './components/SessionScreen';
+import { AddSessionScreen } from './components/AddSessionScreen';
 import { TimeScreen } from './components/TimeScreen';
 import { TimeLink } from './components/TimeLink';
 import { TodoPage } from './components/TodoPage';
@@ -161,6 +162,9 @@ function Routes() {
   }
   if (route.kind === 'time' && marker === 'none' && !stranger) {
     return withOwed(<TimeScreen />);
+  }
+  if (route.kind === 'newSession' && marker === 'none' && !stranger) {
+    return withOwed(<AddSessionScreen />);
   }
   if (route.kind === 'session' && marker === 'none' && !stranger) {
     return withOwed(<SessionScreen key={route.id} id={route.id} />);

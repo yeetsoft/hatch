@@ -12,7 +12,7 @@ vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
 vi.mock('../lib/useRoute', () => ({ go: () => {}, goBack: () => {}, replace: () => {}, useSearch: () => '' }));
 vi.mock('../keep', () => ({ keep: { setRounding: () => Promise.resolve({ kind: 'ok' }) } }));
 
-const { RoundingControl, SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
+const { AddSessionLink, RoundingControl, SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
 
 // Noon UTC is the same calendar day in any zone from -11 to +11, so the days named below hold whatever zone runs the test.
 const at = (day: string, time: string) => Date.parse(`${day}T${time}:00Z`);
@@ -182,6 +182,30 @@ describe('<TimeBody>', () => {
 
     expect(html).toContain('You kept no sessions in November.');
     expect(html).toContain('the clock in button');
+  });
+
+  it("offers Add a session in the empty month too, on that month's last day", () => {
+    const html = draw([]);
+
+    expect(html).toContain('href="/peck/time/new?day=2026-11-30"');
+    expect(html).toContain('>Add a session<');
+  });
+});
+
+describe('<AddSessionLink>', () => {
+  const link = (first: string) => renderToStaticMarkup(<AddSessionLink month={{ kind: 'month', first }} now={NOW} />);
+
+  it('is a link to the form, so copy-link and open-in-new-tab work', () => {
+    const html = link('2026-12-01');
+
+    expect(html).toMatch(/^<a [^>]*href="\/peck\/time\/new"/);
+    expect(html).toContain('>Add a session</a>');
+  });
+
+  it('carries no day in this month, and the last day of a month gone by', () => {
+    expect(link('2026-12-01')).not.toContain('?day=');
+    expect(link('2026-11-01')).toContain('href="/peck/time/new?day=2026-11-30"');
+    expect(link('2025-02-01')).toContain('href="/peck/time/new?day=2025-02-28"');
   });
 });
 

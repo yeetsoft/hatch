@@ -9,9 +9,12 @@ namespace Hatch.Api.Modules.Hatch;
 /// What one work-session rule decided: the session it leaves, or a refusal with a
 /// status and a sentence. The controller turns it into a response.
 /// </summary>
-public sealed record WorkSessionOutcome(EfHatchWorkSession? Session, int Status, string? Message)
+public sealed record WorkSessionOutcome(EfHatchWorkSession? Session, int Status, string? Message, bool Created = false)
 {
     public static WorkSessionOutcome Ok(EfHatchWorkSession session) => new(session, StatusCodes.Status200OK, null);
+
+    /// <summary>A session written by this request, which a route answers with 201.</summary>
+    public static WorkSessionOutcome Made(EfHatchWorkSession session) => new(session, StatusCodes.Status201Created, null, true);
 
     public static WorkSessionOutcome Refused(int status, string message) => new(null, status, message);
 
@@ -140,6 +143,93 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
 
         return WorkSessionOutcome.Ok(session);
     }
+
+    /// <summary>The most notes one added session may carry.</summary>
+    public const int MaxAddedNotes = 200;
+
+    /// <summary>
+    /// Adds a whole session after the fact, with its notes, in one save. The same
+    /// <c>id</c> sent again on the person's own session answers it and writes nothing,
+    /// whatever else the body says; on another person's it is a conflict that does not
+    /// say whose. A running session counts to now, so a session may be added beside one.
+    /// </summary>
+    public async Task<WorkSessionOutcome> AddAsync(Guid personId, AddWorkSessionRequest? body, CancellationToken ct)
+    {
+        if (body?.Id is not { } id || id == Guid.Empty)
+            return WorkSessionOutcome.Refused(StatusCodes.Status400BadRequest, "give an id for the session: a GUID the device made");
+
+        if (await db.WorkSessions.Include(w => w.Entries).FirstOrDefaultAsync(w => w.Id == id, ct) is { } known)
+            return Known(known, personId);
+
+        if (body.StartedAt is not { } startedAt || body.EndedAt is not { } endedAt)
+            return WorkSessionOutcome.Refused(
+                StatusCodes.Status400BadRequest, "give startedAt and endedAt - a session with no end is made by clocking in");
+
+        var now = time.GetUtcNow();
+        var start = startedAt.ToUniversalTime();
+        var end = endedAt.ToUniversalTime();
+        if (Check(start, end, now) is { } refusal) return refusal;
+
+        var purpose = body.Purpose is null ? null : TidyPurpose(body.Purpose);
+        if (purpose is { Length: > MaxPurposeLength })
+            return WorkSessionOutcome.Refused(
+                StatusCodes.Status400BadRequest, $"a purpose can be at most {MaxPurposeLength} characters");
+
+        var notes = body.Notes ?? [];
+        if (notes.Count > MaxAddedNotes)
+            return WorkSessionOutcome.Refused(
+                StatusCodes.Status400BadRequest, $"a session can be added with at most {MaxAddedNotes} notes");
+
+        var session = new EfHatchWorkSession { Id = id, PersonId = personId, StartedAt = start, EndedAt = end, Purpose = purpose };
+        foreach (var note in notes)
+        {
+            if (note is null)
+                return WorkSessionOutcome.Refused(StatusCodes.Status400BadRequest, "a note needs some text");
+            if (TidyNote(note.Text) is { } textRefusal)
+                return WorkSessionOutcome.Refused(textRefusal.Status, textRefusal.Message!);
+
+            var when = (note.At ?? end).ToUniversalTime();
+            if (WithinRefusal(session, when, now) is { } outside)
+                return WorkSessionOutcome.Refused(outside.Status, outside.Message!);
+
+            session.Entries.Add(new EfHatchWorkSessionEntry
+            {
+                Id = Guid.NewGuid(),
+                WorkSessionId = id,
+                Kind = WorkSessionEntryKind.Note,
+                At = when,
+                Text = note.Text!.Trim(),
+            });
+        }
+
+        if (await OverlapAsync(personId, null, start, end, now, ct) is { } other)
+            return WorkSessionOutcome.Refused(
+                StatusCodes.Status409Conflict, RunsInto(other, TimeSpan.FromMinutes(body.OffsetMinutes)));
+
+        db.WorkSessions.Add(session);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IsIdTaken(e))
+        {
+            // Another request wrote this id between the read and the write: the key kept
+            // the second out, and the answer is the row that won.
+            db.Entry(session).State = EntityState.Detached;
+            foreach (var entry in session.Entries) db.Entry(entry).State = EntityState.Detached;
+            if (await db.WorkSessions.Include(w => w.Entries).AsNoTracking().FirstOrDefaultAsync(w => w.Id == id, ct) is { } winner)
+                return Known(winner, personId);
+            throw;
+        }
+
+        return WorkSessionOutcome.Made(session);
+    }
+
+    private static WorkSessionOutcome Known(EfHatchWorkSession session, Guid personId) =>
+        session.PersonId == personId
+            ? WorkSessionOutcome.Ok(session)
+            : WorkSessionOutcome.Refused(StatusCodes.Status409Conflict, "that id is already used by another session");
 
     /// <summary>Ends the running session, then or now.</summary>
     public async Task<WorkSessionOutcome> ClockOutAsync(Guid personId, DateTimeOffset? endedAt, CancellationToken ct)
@@ -454,12 +544,20 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
             .OrderBy(o => o.StartedAt)
             .FirstOrDefaultAsync(ct);
 
-    private static string RunsInto(EfHatchWorkSession other) =>
-        $"this would run into the session that started {Stamp(other.StartedAt)} and "
-        + (other.EndedAt is { } ended ? $"ended {Stamp(ended)}" : "is still running")
+    /// <summary>
+    /// The sentence a session that runs into <paramref name="other"/> is refused with. Without an
+    /// <paramref name="offset"/> its times are UTC and say so; with one they are in the person's
+    /// own clock, which needs no label.
+    /// </summary>
+    private static string RunsInto(EfHatchWorkSession other, TimeSpan? offset = null) =>
+        $"this would run into the session that started {Stamp(other.StartedAt, offset)} and "
+        + (other.EndedAt is { } ended ? $"ended {Stamp(ended, offset)}" : "is still running")
         + $" ({other.Id})";
 
-    private static string Stamp(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'");
+    private static string Stamp(DateTimeOffset at, TimeSpan? offset = null) =>
+        offset is { } local && local != TimeSpan.Zero
+            ? at.ToOffset(local).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            : at.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The unique index on the running session refused a second one.</summary>
     private static bool IsOneRunning(DbUpdateException e) =>

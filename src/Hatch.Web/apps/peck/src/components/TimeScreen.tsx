@@ -10,7 +10,7 @@ import { formatTime } from '../lib/formatTime';
 import { addDays, dayWords, daysOf, periodBefore, periodWords, thisMonth, type Period } from '../lib/reportPeriod';
 import { isPlainClick } from '../lib/plainClick';
 import { renderMarkdown } from '../lib/renderMarkdown';
-import { sessionPath, timePath } from '../lib/route';
+import { newSessionPath, sessionPath, timePath } from '../lib/route';
 import { dayAt, exactWords, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, roundedAwayFromExact, sessionsQuery, shortDate, totalHundredths } from '../lib/timeMonth';
 import { useNow } from '../lib/useNow';
 import { go, goBack, replace, useSearch } from '../lib/useRoute';
@@ -146,6 +146,30 @@ export function SessionItem({ session, offsetMinutes, now, rounding }: { session
   );
 }
 
+/**
+ * **Add a session**: a link to the form that adds one after the fact. In the month being read it carries that month's
+ * last day, so the person lands on a day of the month they were reading; in this month it carries none, and the form
+ * opens on today. A link, so copy-link and open-in-new-tab still work; only a plain click opens the form in place.
+ */
+export function AddSessionLink({ month, now, className = '' }: { month: Period; now: Date; className?: string }) {
+  const last = daysOf(month).last;
+  const href = month.first >= thisMonth(now).first ? newSessionPath() : newSessionPath(last);
+
+  return (
+    <a
+      className={`peck-button peck-button--quiet peck-time-add ${className}`.trim()}
+      href={href}
+      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+        if (!isPlainClick(event)) return;
+        event.preventDefault();
+        go(href);
+      }}
+    >
+      Add a session
+    </a>
+  );
+}
+
 /** What the page says where it has no sessions to draw. */
 export function TimeWaiting({ state, onRetry }: { state: Exclude<TimeState['kind'], 'ready'>; onRetry: () => void }) {
   if (state === 'loading') {
@@ -185,7 +209,10 @@ export function TimeBody({ sessions, query, month, now, rounding }: { sessions: 
     return (
       <section className="peck-card peck-time-empty">
         <p>You kept no sessions in {periodWords(month, now)}.</p>
-        <ClockInButton />
+        <div className="peck-time-actions">
+          <ClockInButton />
+          <AddSessionLink month={month} now={now} />
+        </div>
       </section>
     );
   }
@@ -262,7 +289,12 @@ export function TimeScreen() {
               ›
             </button>
           </div>
-          {!empty && <ClockInButton className="peck-clock-in--masthead" />}
+          {!empty && (
+            <div className="peck-time-actions">
+              <ClockInButton className="peck-clock-in--masthead" />
+              <AddSessionLink month={month} now={now} />
+            </div>
+          )}
         </div>
       </header>
       <StatusStrip />
