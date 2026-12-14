@@ -59,8 +59,12 @@ and their tasks in one request — and `parentKey=` (empty) finds the issues wit
 no parent at all.
 
 The bulk endpoint takes `keys` and any of `type`, `statusId`, `parentKey`,
-`filedFromKey`, `readyAt`, `dueAt`, `projectId` and `moveDescendants`, with the same rules a
+`filedFromKey`, `readyAt`, `dueAt`, `projectId`, `moveDescendants`, `priority`,
+`preApproval` and `humanWork`, with the same rules a
 single `PATCH` follows: a field left out is left alone, and `""` clears one.
+The last three are the exception: each is a name (`inherit` is the clear, and
+`""` or any unknown name is a `400`), and they are a person's call - a key
+naming any of them gets a `403`, whatever the value, and nothing is written.
 It answers with `changed`, `unchanged`, `failures` and `rekeyed` — a key that
 refuses the edit is reported with its reason and left exactly as it was, a
 moved key's old and new keys appear in `rekeyed`, and the rest of the batch

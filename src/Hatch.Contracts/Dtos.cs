@@ -2498,6 +2498,22 @@ public record RunnerSessionRefusalDto(string Error, DateTimeOffset LastSeenAt, i
 /// their own subtrees. Either way the moved issue keeps its own parent unless
 /// <paramref name="ParentKey"/> names another or is <c>""</c>.
 /// </param>
+/// <param name="Priority">
+/// The priority to set on each issue, by the name <c>PUT /issues/{key}/priority</c>
+/// takes: <c>inherit</c>, <c>paused</c>, <c>economy</c>, <c>low</c>, <c>normal</c>,
+/// <c>expedited</c> or <c>emergency</c>. <c>inherit</c> takes the issue's own
+/// setting off; there is no <c>""</c> clear. A person's call - a key naming it is refused.
+/// </param>
+/// <param name="PreApproval">
+/// The pre-approval level to set, by the name <c>PUT /issues/{key}/pre-approval</c>
+/// takes: <c>inherit</c>, <c>none</c>, <c>express</c> or <c>preapproved</c>. Each issue is
+/// asked the single route's own gate, so one refused issue does not take the batch with it.
+/// A person's call - a key naming it is refused.
+/// </param>
+/// <param name="HumanWork">
+/// The human-work setting, by the name <c>PUT /issues/{key}/human-work</c> takes:
+/// <c>inherit</c>, <c>human</c> or <c>agent</c>. A person's call - a key naming it is refused.
+/// </param>
 public record IssueBulkEditRequest(
     IReadOnlyList<string> Keys,
     string? Type = null,
@@ -2507,7 +2523,10 @@ public record IssueBulkEditRequest(
     string? DueAt = null,
     int? ProjectId = null,
     bool? MoveDescendants = null,
-    string? FiledFromKey = null);
+    string? FiledFromKey = null,
+    string? Priority = null,
+    string? PreApproval = null,
+    string? HumanWork = null);
 
 // ---- Comments and events ----
 
