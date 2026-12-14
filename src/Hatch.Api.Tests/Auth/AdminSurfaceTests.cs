@@ -378,6 +378,7 @@ public class AdminSurfaceTests
         "MeWorkSessionsController.GetRunning",
         "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
+        "MeWorkSessionsController.PutRounding",
 
         // A person's own Slack links, never a key's - see MeChatController.
         "MeChatController.ConfirmLink",
@@ -992,6 +993,7 @@ public class AdminSurfaceTests
         "MeWorkSessionsController.GetRunning",
         "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
+        "MeWorkSessionsController.PutRounding",
 
         // A person's own Slack links, never a key's or a keyless runner's. See MeChatController.
         "MeChatController.ConfirmLink",

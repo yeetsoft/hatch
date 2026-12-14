@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { TimeSession } from '../keep/timeMonth';
-import { dayAt, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, sessionsQuery, shortDate, totalHundredths } from './timeMonth';
+import { dayAt, exactWords, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, roundedAwayFromExact, sessionsQuery, shortDate, totalHundredths } from './timeMonth';
 
 const NOW = new Date(2026, 11, 14, 10, 0, 0);
 const utc = (day: string, time: string) => Date.parse(`${day}T${time}:00Z`);
-const session = (id: string, start: number, end: number | null): TimeSession => ({ id, startedAt: start, endedAt: end, purpose: null, notes: [] });
+const session = (id: string, start: number, end: number | null, hours: number | null = end === null ? null : (end - start) / 3_600_000): TimeSession => ({
+  id,
+  startedAt: start,
+  endedAt: end,
+  purpose: null,
+  notes: [],
+  seconds: end === null ? null : Math.floor((end - start) / 1000),
+  hours,
+});
 
 describe('monthOf', () => {
   it('is the month the address names', () => {
@@ -32,10 +40,14 @@ describe('sessionsQuery', () => {
 });
 
 describe('hours', () => {
-  it('are a session’s hundredths of an hour, rounded', () => {
+  it('are a session’s hours, converted to hundredths - Hatch has already rounded them', () => {
     expect(hundredths(session('a', utc('2026-11-30', '09:00'), utc('2026-11-30', '11:30')))).toBe(250);
     expect(hundredths(session('b', 0, 1000 * 60 * 20))).toBe(33);
     expect(hundredths(session('c', 0, 1000 * 60 * 50))).toBe(83);
+  });
+
+  it('reads hours as given, applying no rule of its own', () => {
+    expect(hundredths(session('a', 0, 3_600_000, 0.5))).toBe(50);
   });
 
   it('are none for a running session, which is in no total', () => {
@@ -57,6 +69,30 @@ describe('hours', () => {
     expect(hoursWords(250)).toBe('2.50');
     expect(hoursWords(0)).toBe('0.00');
     expect(hoursWords(1205)).toBe('12.05');
+  });
+});
+
+describe('exactWords', () => {
+  it('writes seconds as minutes:seconds, minutes rounded down', () => {
+    expect(exactWords(157)).toBe('0:02');
+    expect(exactWords(9437)).toBe('2:37');
+    expect(exactWords(3600)).toBe('1:00');
+    expect(exactWords(0)).toBe('0:00');
+  });
+});
+
+describe('roundedAwayFromExact', () => {
+  it('is false with no rounding chosen, whatever the figures say', () => {
+    expect(roundedAwayFromExact({ seconds: 449, hours: 0 }, 'none')).toBe(false);
+  });
+
+  it('is false for a running session', () => {
+    expect(roundedAwayFromExact({ seconds: null, hours: null }, 'quarter')).toBe(false);
+  });
+
+  it('is true where rounding moved the figure, and false where it did not', () => {
+    expect(roundedAwayFromExact({ seconds: 9437, hours: 2.5 }, 'quarter')).toBe(true);
+    expect(roundedAwayFromExact({ seconds: 9000, hours: 2.5 }, 'quarter')).toBe(false);
   });
 });
 

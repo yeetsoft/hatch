@@ -1,4 +1,4 @@
-import type { SessionsQuery, TimeSession } from '../keep/timeMonth';
+import type { RoundingStep, SessionsQuery, TimeSession } from '../keep/timeMonth';
 import { dateWords, daysOf, periodOf, queryOf, thisMonth, type Period } from './reportPeriod';
 
 /** The month the Time page shows: the one its address names, else this one. A week or a range in the address is no month. */
@@ -24,13 +24,28 @@ export function dayAt(at: number, offsetMinutes: number): string {
   return new Date(at + offsetMinutes * 60_000).toISOString().slice(0, 10);
 }
 
-/** An ended session's length in hundredths of an hour, rounded: what is drawn and what is added up, so a total always matches its parts. */
-export function hundredths(session: Pick<TimeSession, 'startedAt' | 'endedAt'>): number {
-  return session.endedAt === null ? 0 : Math.round((session.endedAt - session.startedAt) / 36_000);
+/**
+ * An ended session's length in hundredths of an hour: `hours` as Hatch rounded it, converted for drawing and
+ * adding up. Peck applies no rounding of its own, so a total is always the sum of what is on screen. None
+ * for a running session, which carries no `hours`.
+ */
+export function hundredths(session: Pick<TimeSession, 'hours'>): number {
+  return session.hours === null ? 0 : Math.round(session.hours * 100);
 }
 
 /** Hundredths of an hour as a decimal to two places: `2.50`. */
 export const hoursWords = (hundredthsOfAnHour: number): string => (hundredthsOfAnHour / 100).toFixed(2);
+
+/** A session's exact length as `2:37`, minutes rounded down. */
+export function exactWords(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** Whether a session should show its exact length beside its rounded hours: rounding is on, and it moved the figure. */
+export function roundedAwayFromExact(session: Pick<TimeSession, 'seconds' | 'hours'>, rounding: RoundingStep): boolean {
+  return rounding !== 'none' && session.seconds !== null && session.hours !== null && Math.round(session.hours * 3600) !== session.seconds;
+}
 
 /** The hours of a month's ended sessions, in hundredths. A running session is in none. */
 export const totalHundredths = (sessions: readonly TimeSession[]): number => sessions.reduce((sum, session) => sum + hundredths(session), 0);
