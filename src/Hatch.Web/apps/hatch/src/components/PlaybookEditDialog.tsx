@@ -237,6 +237,23 @@ export function PlaybookEditDialog({
         {error && <p className="text-danger">{error}</p>}
 
         <div className="hatch-field-grid">
+          {hasMultipleProjects(projects) && (
+            <Field label="Project">
+              <select value={draft.projectId} onChange={(e) => write({ projectId: e.target.value })}>
+                <option value="">All projects</option>
+                {projects.map((project) => (
+                  <option
+                    key={project.id}
+                    value={String(project.id)}
+                    disabled={repoSourcedReason(project) !== null}
+                    title={repoSourcedReason(project) ?? undefined}
+                  >
+                    {project.key} — {project.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           {!playbook && (
             <>
               <Field label="From" hint="The column the issue is in when the agent picks it up.">
@@ -359,23 +376,6 @@ export function PlaybookEditDialog({
               Shapes an ambition
             </label>
           </Field>
-          {hasMultipleProjects(projects) && (
-            <Field label="Project">
-              <select value={draft.projectId} onChange={(e) => write({ projectId: e.target.value })}>
-                <option value="">All projects</option>
-                {projects.map((project) => (
-                  <option
-                    key={project.id}
-                    value={String(project.id)}
-                    disabled={repoSourcedReason(project) !== null}
-                    title={repoSourcedReason(project) ?? undefined}
-                  >
-                    {project.key} — {project.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
         </div>
 
         <div className="hatch-playbook-prompt">
