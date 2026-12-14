@@ -516,6 +516,79 @@ describe('the work session on the phone', () => {
       });
     });
 
+    describe('attaching a file', () => {
+      const UPLOAD = '/api/attachments';
+      const stored = { id: 'a1', fileName: 'door.png', contentType: 'image/png', size: 5, createdAt: '2026-12-05T10:00:00Z' };
+      const file = () => new Blob(['hello'], { type: 'image/png' });
+      /** What was posted to the attachments route: its path and the form, which names no project. */
+      const uploads = (hatch: { fetch: { mock: { calls: unknown[][] } } }) =>
+        hatch.fetch.mock.calls.filter(([path]) => String(path).startsWith(UPLOAD)).map(([path, init]) => ({ path: String(path), form: (init as RequestInit).body as FormData }));
+
+      it('posts the file under its name with no project, and answers what Hatch stored', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${UPLOAD}`, () => hatchSays(200, stored));
+
+        const outcome = await keep.uploadAttachment(file(), 'door.png');
+
+        expect(outcome).toEqual({ kind: 'ok', attachment: { id: 'a1', fileName: 'door.png', contentType: 'image/png' } });
+        const sent = uploads(hatch);
+        expect(sent).toHaveLength(1);
+        expect(sent[0].path).toBe(UPLOAD);
+        expect(sent[0].form).toBeInstanceOf(FormData);
+        expect((sent[0].form.get('file') as File).name).toBe('door.png');
+      });
+
+      it('needs signal, and sends nothing', async () => {
+        const { keep, reach, hatch } = await clockedIn();
+        reach.online = false;
+
+        expect(await keep.uploadAttachment(file(), 'door.png')).toEqual({ kind: 'needs-signal' });
+        expect(uploads(hatch)).toEqual([]);
+      });
+
+      it('needs signal where the call is lost', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${UPLOAD}`, () => {
+          throw new TypeError('Failed to fetch');
+        });
+
+        expect(await keep.uploadAttachment(file(), 'door.png')).toEqual({ kind: 'needs-signal' });
+      });
+
+      it('answers the sentence of a refusal', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${UPLOAD}`, () => hatchSays(400, 'that file is empty'));
+
+        expect(await keep.uploadAttachment(file(), 'door.png')).toEqual({ kind: 'refused', sentence: 'that file is empty' });
+      });
+
+      it('is signed out where Hatch does not know who is asking', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${UPLOAD}`, () => hatchSays(401));
+
+        expect(await keep.uploadAttachment(file(), 'door.png')).toEqual({ kind: 'signed-out' });
+        expect(keep.signedOut()).toBe(true);
+      });
+
+      it('is a failure where the answer is not an attachment', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${UPLOAD}`, () => hatchSays(200, { nonsense: true }));
+
+        expect(await keep.uploadAttachment(file(), 'door.png')).toEqual({ kind: 'failed' });
+      });
+
+      it('holds nothing of the file, and leaves the draft alone', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${UPLOAD}`, () => hatchSays(200, stored));
+        await keep.setNoteDraft('Fixed the door');
+
+        await keep.uploadAttachment(file(), 'door.png');
+
+        expect(await keep.readChanges()).toEqual([]);
+        expect(await keep.noteDraft()).toBe('Fixed the door');
+      });
+    });
+
     describe('saving one', () => {
       it('sends the id and the trimmed text, answers the note Hatch wrote, and holds nothing of it', async () => {
         const { keep, hatch, factory } = await clockedIn();

@@ -32,6 +32,9 @@ export type NotesOutcome =
   | Exclude<WorkOutcome, { kind: 'ok' }>;
 
 /** What a save of a note comes to: the note Hatch wrote, or why nothing was. A refusal keeps the draft, and so does every other. */
+/** A file Hatch stored for a note: what the markdown that links it is made from. */
+export type UploadOutcome = { kind: 'ok'; attachment: { id: string; fileName: string; contentType: string } } | Exclude<WorkOutcome, { kind: 'ok' }>;
+
 export type AddNoteOutcome = { kind: 'ok'; note: Note } | Exclude<WorkOutcome, { kind: 'ok' }>;
 
 /** What a read of one session comes to: the session, that Hatch has none by that id, or why it could not be read. */
@@ -321,6 +324,24 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     return { kind: 'ok', note: entry };
   }
 
+  /**
+   * Uploads a file to attach to a note, with no project named. Needs signal and is never queued; the file is not the
+   * note's until its link is saved in the note's text, so nothing is kept on the phone.
+   */
+  async function uploadAttachment(file: Blob, fileName: string): Promise<UploadOutcome> {
+    if (stranger()) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'needs-signal' };
+
+    const form = new FormData();
+    form.append('file', file, fileName);
+    const sent = await api.upload('/api/attachments', form);
+    if (sent.kind !== 'ok') return notOk(sent);
+
+    const body = sent.body as { id?: unknown; fileName?: unknown; contentType?: unknown } | null;
+    if (typeof body?.id !== 'string' || typeof body.contentType !== 'string') return { kind: 'failed' };
+    return { kind: 'ok', attachment: { id: body.id, fileName: typeof body.fileName === 'string' ? body.fileName : fileName, contentType: body.contentType } };
+  }
+
   /** One send of the pages of a session: signal, one send, and the answer's body or why there is none. */
   async function sendOnce(go: () => Promise<SendResult<unknown>>): Promise<{ kind: 'ok'; body: unknown } | Exclude<WorkOutcome, { kind: 'ok' }>> {
     if (stranger()) return { kind: 'failed' };
@@ -462,7 +483,7 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     card = null;
   }
 
-  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, draft, setDraft, readSession, saveSession, deleteSession, addSession, addNoteAt, changeNote, deleteNote };
+  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, uploadAttachment, draft, setDraft, readSession, saveSession, deleteSession, addSession, addNoteAt, changeNote, deleteNote };
 }
 
 export type WorkSessionKeep = ReturnType<typeof createWorkSession>;
