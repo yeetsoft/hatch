@@ -8272,11 +8272,27 @@ public record PutClockRequest(bool? On);
 /// <param name="EndedAt">When it ended; null while it is running.</param>
 /// <param name="Purpose">What it was for, in a few words; null where nobody has said.</param>
 /// <param name="Entries">What was written during it, oldest first; empty for a new session.</param>
-public record WorkSessionDto(Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Purpose, IReadOnlyList<WorkSessionEntryDto> Entries);
+/// <param name="Seconds">Its exact length in whole seconds, rounded down; null while it is running.</param>
+/// <param name="Hours">
+/// Its length in hours at the person's rounding step, to two places; null while it is running. A
+/// total is the sum of these.
+/// </param>
+public record WorkSessionDto(
+    Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Purpose, IReadOnlyList<WorkSessionEntryDto> Entries,
+    long? Seconds, decimal? Hours);
 
 /// <summary>What <c>GET /api/me/work-sessions</c> answers.</summary>
 /// <param name="Sessions">The sessions that started in the days asked for, newest first; a running one is first.</param>
-public record WorkSessionsDto(IReadOnlyList<WorkSessionDto> Sessions);
+/// <param name="Rounding">The step in force: <c>none</c>, <c>quarter</c> or <c>half</c>, even for an empty list.</param>
+public record WorkSessionsDto(IReadOnlyList<WorkSessionDto> Sessions, string Rounding);
+
+/// <summary>The body of <c>PUT /api/me/work-sessions/rounding</c>.</summary>
+/// <param name="Step"><c>none</c>, <c>quarter</c> or <c>half</c>, lower case. Anything else, or nothing, is a 400.</param>
+public record PutWorkRoundingRequest(string? Step);
+
+/// <summary>What <c>PUT /api/me/work-sessions/rounding</c> answers.</summary>
+/// <param name="Step">The step now in force.</param>
+public record WorkRoundingDto(string Step);
 
 /// <summary>One line in a work session's log.</summary>
 /// <param name="Id">The entry's id; for a note, the one the device made.</param>

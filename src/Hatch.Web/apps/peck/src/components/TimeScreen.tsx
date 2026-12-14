@@ -1,19 +1,73 @@
 import { useEffect, useMemo, useState } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { signInHref } from '@hatch/ui/signIn';
-import type { SessionsQuery, TimeNote, TimeSession } from '../keep/timeMonth';
+import { keep } from '../keep';
+import type { RoundingStep, SessionsQuery, TimeNote, TimeSession } from '../keep/timeMonth';
+import type { WorkOutcome } from '../keep/workSession';
 import { hoursMinutes } from '../lib/clockTime';
+import { outcomeSentence } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
 import { addDays, dayWords, daysOf, periodBefore, periodWords, thisMonth, type Period } from '../lib/reportPeriod';
 import { renderMarkdown } from '../lib/renderMarkdown';
 import { timePath } from '../lib/route';
-import { dayAt, groupByDay, hoursWords, isLong, monthOf, namesMonth, sessionsQuery, shortDate, totalHundredths } from '../lib/timeMonth';
+import { dayAt, exactWords, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, roundedAwayFromExact, sessionsQuery, shortDate, totalHundredths } from '../lib/timeMonth';
 import { useNow } from '../lib/useNow';
 import { goBack, replace, useSearch } from '../lib/useRoute';
+import { useSignal } from '../lib/useSignal';
 import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
+
+const ROUNDING_OPTIONS: readonly { step: RoundingStep; label: string }[] = [
+  { step: 'none', label: 'Exact' },
+  { step: 'quarter', label: 'Quarter hour' },
+  { step: 'half', label: 'Half hour' },
+];
+
+/**
+ * **Round hours**: a radio group of the three choices. The choice shows at once; the put follows, and once it
+ * lands, `onChanged` rereads the month so every figure on the page comes from the step now in force, together.
+ * With no signal the group is disabled, and a refusal shows Hatch's own sentence.
+ */
+export function RoundingControl({ step, onChanged }: { step: RoundingStep; onChanged: () => void }) {
+  const online = useSignal();
+  const [view, setView] = useState<{ chosen: RoundingStep; busy: boolean; sentence: string | null }>({ chosen: step, busy: false, sentence: null });
+
+  async function choose(next: RoundingStep) {
+    if (next === view.chosen || view.busy) return;
+    setView({ chosen: next, busy: true, sentence: null });
+    const outcome = await keep.setRounding(next).catch((): WorkOutcome => ({ kind: 'failed' }));
+    if (outcome.kind === 'ok') {
+      setView({ chosen: next, busy: false, sentence: null });
+      onChanged();
+    } else {
+      setView({ chosen: step, busy: false, sentence: outcomeSentence('rounding', outcome) });
+    }
+  }
+
+  return (
+    <fieldset className="peck-rounding" disabled={!online || view.busy}>
+      <legend className="peck-label">Round hours</legend>
+      {ROUNDING_OPTIONS.map((option) => (
+        <label key={option.step} className="peck-rounding-choice">
+          <input type="radio" name="peck-rounding" value={option.step} checked={view.chosen === option.step} onChange={() => void choose(option.step)} />
+          <span>{option.label}</span>
+        </label>
+      ))}
+      {!online && (
+        <p className="peck-rounding-sentence" role="alert">
+          {outcomeSentence('rounding', { kind: 'needs-signal' })}
+        </p>
+      )}
+      {online && view.sentence !== null && (
+        <p className="peck-rounding-sentence" role="alert">
+          {view.sentence}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 /** The month after one: the first of the next. */
 const monthAfter = (month: Period): Period => ({ kind: 'month', first: addDays(daysOf(month).last, 1) });
@@ -44,13 +98,17 @@ function SessionNote({ note, started, offsetMinutes }: { note: TimeNote; started
   );
 }
 
-/** One session: when it ran and for how long, what it was for, and what was noted in it. A running one says so, and is in no total. */
-export function SessionItem({ session, offsetMinutes, now }: { session: TimeSession; offsetMinutes: number; now: Date }) {
+/**
+ * One session: when it ran and for how long, what it was for, and what was noted in it. A running one says
+ * so, and is in no total. Where rounding moved the figure, its exact length shows beside it, as `2.50 h · 2:37`.
+ */
+export function SessionItem({ session, offsetMinutes, now, rounding }: { session: TimeSession; offsetMinutes: number; now: Date; rounding: RoundingStep }) {
   const start = formatTime(session.startedAt);
   const ended = session.endedAt;
   const end =
     ended === null ? null : dayAt(ended, offsetMinutes) === dayAt(session.startedAt, offsetMinutes) ? formatTime(ended) : `${shortDate(ended, offsetMinutes)} ${formatTime(ended)}`;
-  const hours = ended === null ? null : hoursWords(totalHundredths([session]));
+  const hours = ended === null ? null : hoursWords(hundredths(session));
+  const exact = ended !== null && session.seconds !== null && roundedAwayFromExact(session, rounding) ? exactWords(session.seconds) : null;
 
   return (
     <li className={`peck-time-session${ended === null ? ' peck-time-session--running' : ''}`}>
@@ -60,7 +118,7 @@ export function SessionItem({ session, offsetMinutes, now }: { session: TimeSess
             {start} · <strong className="peck-time-running">Running · {hoursMinutes(now.getTime() - session.startedAt)} so far</strong>
           </>
         ) : (
-          `${start}–${end} · ${hours} h`
+          `${start}–${end} · ${hours} h${exact !== null ? ` · ${exact}` : ''}`
         )}
       </p>
       {session.purpose !== null && session.purpose !== '' && <p className="peck-time-purpose">{session.purpose}</p>}
@@ -109,7 +167,7 @@ export function TimeWaiting({ state, onRetry }: { state: Exclude<TimeState['kind
 }
 
 /** The month's sessions grouped by the day they started, newest day first, each day headed by its date and its hours. */
-export function TimeBody({ sessions, query, month, now }: { sessions: readonly TimeSession[]; query: SessionsQuery; month: Period; now: Date }) {
+export function TimeBody({ sessions, query, month, now, rounding }: { sessions: readonly TimeSession[]; query: SessionsQuery; month: Period; now: Date; rounding: RoundingStep }) {
   if (sessions.length === 0) {
     return (
       <section className="peck-card peck-time-empty">
@@ -129,7 +187,7 @@ export function TimeBody({ sessions, query, month, now }: { sessions: readonly T
           </h2>
           <ol className="peck-time-sessions">
             {day.sessions.map((session) => (
-              <SessionItem key={session.id} session={session} offsetMinutes={query.offsetMinutes} now={now} />
+              <SessionItem key={session.id} session={session} offsetMinutes={query.offsetMinutes} now={now} rounding={rounding} />
             ))}
           </ol>
         </section>
@@ -148,7 +206,7 @@ export function TimeScreen() {
   const now = useNow();
   const month = monthOf(search, now);
   const query = sessionsQuery(month);
-  const { state, retry } = useTimeMonth(query);
+  const { state, retry, refresh } = useTimeMonth(query);
   const choose = (chosen: Period) => replace(timePath(monthKey(chosen)));
   const before = periodBefore(month) as Period;
   const after = monthAfter(month);
@@ -176,9 +234,12 @@ export function TimeScreen() {
           </div>
           <h1>{periodWords(month, now)}</h1>
           {state.kind === 'ready' && (
-            <p className="peck-time-total peck-count">
-              {hoursWords(totalHundredths(state.sessions))} h · {state.sessions.length} {state.sessions.length === 1 ? 'session' : 'sessions'}
-            </p>
+            <>
+              <p className="peck-time-total peck-count">
+                {hoursWords(totalHundredths(state.sessions))} h · {state.sessions.length} {state.sessions.length === 1 ? 'session' : 'sessions'}
+              </p>
+              <RoundingControl step={state.rounding} onChanged={refresh} />
+            </>
           )}
           <div className="peck-time-month" role="group" aria-label="Month">
             <button type="button" className="peck-time-step" aria-label={`Show ${periodWords(before, now)}`} onClick={() => choose(before)}>
@@ -193,7 +254,7 @@ export function TimeScreen() {
       </header>
       <StatusStrip />
       <main className="peck-page peck-time-page">
-        {state.kind === 'ready' ? <TimeBody sessions={state.sessions} query={query} month={month} now={now} /> : <TimeWaiting state={state.kind} onRetry={retry} />}
+        {state.kind === 'ready' ? <TimeBody sessions={state.sessions} query={query} month={month} now={now} rounding={state.rounding} /> : <TimeWaiting state={state.kind} onRetry={retry} />}
       </main>
     </>
   );

@@ -1,7 +1,7 @@
 import type { WorkOutcome } from '../keep/workSession';
 
 /** What the person asked for, for the words of a refusal. */
-export type ClockAction = 'in' | 'out' | 'start' | 'end' | 'note';
+export type ClockAction = 'in' | 'out' | 'start' | 'end' | 'note' | 'rounding';
 
 const NEEDS_SIGNAL: Record<ClockAction, string> = {
   in: 'Clocking in needs signal.',
@@ -9,6 +9,7 @@ const NEEDS_SIGNAL: Record<ClockAction, string> = {
   start: 'Moving the start needs signal.',
   end: 'Moving the end needs signal.',
   note: 'Saving a note needs signal.',
+  rounding: 'Round hours needs signal.',
 };
 
 /**

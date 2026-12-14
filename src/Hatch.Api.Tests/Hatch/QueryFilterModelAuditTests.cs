@@ -92,6 +92,7 @@ public class QueryFilterModelAuditTests
     [InlineData(typeof(EfHatchPersonScope))]
     [InlineData(typeof(EfHatchPersonHome))]
     [InlineData(typeof(EfHatchPersonClock))]
+    [InlineData(typeof(EfHatchPersonRounding))]
     [InlineData(typeof(EfHatchPersonVisit))]
     [InlineData(typeof(EfHatchWorkSession))]
     [InlineData(typeof(EfHatchWorkSessionEntry))]
