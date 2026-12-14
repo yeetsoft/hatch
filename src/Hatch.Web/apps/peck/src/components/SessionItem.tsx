@@ -8,6 +8,7 @@ import { renderNote } from '../lib/renderNote';
 import { sessionPath } from '../lib/route';
 import { dayAt, exactWords, hoursWords, hundredths, isLong, roundedAwayFromExact, shortDate } from '../lib/timeMonth';
 import { go } from '../lib/useRoute';
+import { SessionFocus } from './SessionFocus';
 import { SessionTickets } from './TicketChips';
 import { TodoLineRow } from './TodoLineRow';
 
@@ -93,6 +94,7 @@ export function SessionItem({ session, offsetMinutes, now, rounding }: { session
           )}
         </ol>
       )}
+      <SessionFocus session={session} />
     </li>
   );
 }

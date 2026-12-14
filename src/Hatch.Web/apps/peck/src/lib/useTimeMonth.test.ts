@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimeSession } from '../keep/timeMonth';
 import { settle, type TimeState } from './useTimeMonth';
 
-const sessions: TimeSession[] = [{ id: 's', startedAt: 1, endedAt: 2, purpose: null, notes: [], tickets: [], lines: [], seconds: 1, hours: 0 }];
+const sessions: TimeSession[] = [{ id: 's', startedAt: 1, endedAt: 2, purpose: null, notes: [], tickets: [], lines: [], seconds: 1, hours: 0, focus: null }];
 const drawn: TimeState = { kind: 'ready', sessions, rounding: 'none' };
 
 describe('settle', () => {

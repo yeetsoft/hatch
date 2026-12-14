@@ -67,6 +67,7 @@ const ended = (extra: Partial<TimeSession> = {}): TimeSession => ({
   lines: [],
   seconds: 9447,
   hours: 2.5,
+  focus: null,
   ...extra,
 });
 const running = (extra: Partial<TimeSession> = {}): TimeSession => ({ ...ended(), endedAt: null, seconds: null, hours: null, ...extra });
@@ -552,6 +553,14 @@ describe('<SessionScreen>', () => {
     expect(html).toContain('a note row');
     expect(html).toContain('>Delete session<');
     expect(html).not.toContain('Running ·');
+  });
+
+  it('draws the session\'s Focus time between its fields and its notes, and nothing where it has none', () => {
+    page.state = { kind: 'ready', session: ended({ focus: { seconds: 600, todos: [{ seconds: 600, todo: null }] } }) };
+    expect(draw()).toContain('10 min in Focus');
+
+    page.state = { kind: 'ready', session: ended() };
+    expect(draw()).not.toContain('in Focus');
   });
 
   it('says a running session runs, and has Back go to the Time page of its month', () => {

@@ -1172,6 +1172,9 @@ Peck, until it is answered.
 A [list's report](lists-and-todos#the-report) adds up this time for any dates, everybody's together. It takes the time that counted,
 from each stretch's start, and only the part that falls inside the dates asked for. Nothing built for the board counts it.
 
+Your own Focus time inside [a work session](#time) is shown there too, the same way: the part of each stretch that falls inside
+the session's own start and end. It adds no hours to the session, and nothing about Focus itself changes for it being shown there.
+
 ## The report
 
 `/peck/lists/{list key}/report` adds up one list over any dates: what came in, what went out, who
@@ -1432,6 +1435,12 @@ A todo made or finished while the session ran is a line among its notes, in time
 the todo's title as a link that opens it, and the time, with a short date where it was on another day. A todo you can
 no longer see reads `Made a todo you can no longer see`, as plain text. The Time page gives a line no buttons.
 
+Under the notes, a session says how much of it you spent in [Focus](#what-focus-counts), as `1 h 10 min in Focus`, where any of
+it was; a session with none draws nothing here. Under that, the todos Focus time falls on are listed, the most time first, each
+opening its page; time on a todo you can no longer see is added into one row, **todos you can no longer see**, which sorts in by
+its own seconds too. This adds no hours to the session - a session's hours, and the day's and the month's totals, are its own
+start and end alone - and nothing about Focus itself changes: opening it does not clock you in, and clocking out does not stop it.
+
 A session you are still in is listed first and marked `Running · 1h 12m so far`. It is in no total, since it has no
 end yet. The day and month totals add up the hours on screen, so what is on screen always adds up.
 
@@ -1534,7 +1543,13 @@ the purpose, and nothing you typed is cleared. A change that runs into another o
 more than 24 hours long, is refused this way. A note that would fall outside the new times moves to the nearest end of
 the session, and none is lost; the page shows the notes as Hatch now has them.
 
-Under the fields are the session's [ticket chips](#tickets-in-a-session), and under them the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
+Under the fields are the session's [ticket chips](#tickets-in-a-session).
+
+Below them, as on the Time page, the session says how much of it you spent in [Focus](#what-focus-counts) and lists the
+todos it was on, most time first, each a link to its page; nothing is drawn where the session has none. It moves with **Save**:
+changing the start or the end changes how much of your Focus time now falls inside the session.
+
+Under that are the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
 form](#write-down-what-you-just-did), here on any session. The todos made or finished in the session are lines among
 them, **Made** or **Done** and the todo's title, which opens the todo. A line has **Delete** and no **Edit**: it asks
 once, `Delete this line? The todo stays.`, with **Delete** and **Keep**, and the todo is not touched. It needs signal,

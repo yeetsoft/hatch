@@ -1920,9 +1920,179 @@ public class MeWorkSessionsTests
         Assert.Equal(Now.AddHours(-2), next.StartedAt);
     }
 
+    // ---- Focus time inside a session (HA-3254) ----
+
+    [Fact]
+    public async Task ASessionWithNoFocusTime_HasFocusNull()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+
+        var listed = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default));
+
+        Assert.Null(Assert.Single(listed.Sessions).Focus);
+    }
+
+    [Fact]
+    public async Task AStretchInsideTheSession_CountsInFull_AndNamesTheTodo()
+    {
+        var scope = new RequestScope();
+        var h = New(scope: scope);
+        var (listId, issueId, key) = await SeedTodoAsync(h.Db);
+        await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+        await AddTimeAsync(h.Db, issueId, h.Person!.Id, Now.AddMinutes(-90), 600);
+        scope.AllowedLists = new HashSet<int> { listId };
+
+        var focus = Assert.Single(Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)).Sessions).Focus;
+
+        Assert.NotNull(focus);
+        Assert.Equal(600, focus!.Seconds);
+        var todo = Assert.Single(focus.Todos);
+        Assert.Equal(600, todo.Seconds);
+        Assert.Equal(key, todo.Todo!.Key);
+    }
+
+    [Fact]
+    public async Task AStretchCrossingTheStart_CountsOnlyThePartInside()
+    {
+        var h = New();
+        var (_, issueId, _) = await SeedTodoAsync(h.Db);
+        await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+        // Starts 20 minutes before the session and runs for 30, so 10 minutes (600s) fall inside it.
+        await AddTimeAsync(h.Db, issueId, h.Person!.Id, Now.AddHours(-2).AddMinutes(-20), 30 * 60);
+
+        var focus = Assert.Single(Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)).Sessions).Focus;
+
+        Assert.NotNull(focus);
+        Assert.Equal(600, focus!.Seconds);
+        Assert.Null(Assert.Single(focus.Todos).Todo);
+    }
+
+    [Fact]
+    public async Task AStretchCrossingTheEnd_CountsOnlyThePartInside()
+    {
+        var h = New();
+        var (_, issueId, _) = await SeedTodoAsync(h.Db);
+        await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+        // Starts 10 minutes before the session ends and runs for 30, so 10 minutes (600s) fall inside it.
+        await AddTimeAsync(h.Db, issueId, h.Person!.Id, Now.AddHours(-1).AddMinutes(-10), 30 * 60);
+
+        var focus = Assert.Single(Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)).Sessions).Focus;
+
+        Assert.NotNull(focus);
+        Assert.Equal(600, focus!.Seconds);
+    }
+
+    [Fact]
+    public async Task ARunningSession_CountsFocusUpToNow()
+    {
+        var h = New();
+        var (_, issueId, _) = await SeedTodoAsync(h.Db);
+        await h.Controller.ClockIn(new ClockInRequest(Now.AddMinutes(-30)), default);
+        // Runs for 10 minutes starting 5 minutes ago, so it would reach 5 minutes past now were it not clipped there.
+        await AddTimeAsync(h.Db, issueId, h.Person!.Id, Now.AddMinutes(-5), 10 * 60);
+
+        var running = (await h.Controller.GetRunning(default)).Value!.Session!;
+
+        Assert.NotNull(running.Focus);
+        Assert.Equal(5 * 60, running.Focus!.Seconds);
+    }
+
+    [Fact]
+    public async Task TwoTodos_AreSummedSeparately_AndOrderedMostTimeFirst()
+    {
+        var scope = new RequestScope();
+        var h = New(scope: scope);
+        var (listId, lessId, lessKey) = await SeedTodoAsync(h.Db, number: 1, title: "Sweep the hall");
+        var (_, moreId, moreKey) = await SeedTodoAsync(h.Db, listId, number: 2, title: "Mop the floor");
+        await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+        await AddTimeAsync(h.Db, lessId, h.Person!.Id, Now.AddMinutes(-90), 300);
+        await AddTimeAsync(h.Db, moreId, h.Person.Id, Now.AddMinutes(-80), 900);
+        scope.AllowedLists = new HashSet<int> { listId };
+
+        var focus = Assert.Single(Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)).Sessions).Focus!;
+
+        Assert.Equal(1200, focus.Seconds);
+        Assert.Equal([moreKey, lessKey], focus.Todos.Select(t => t.Todo!.Key));
+        Assert.Equal([900, 300], focus.Todos.Select(t => t.Seconds));
+    }
+
+    [Fact]
+    public async Task TimeOnATodoTheCallerCanNoLongerSee_IsAddedUnderTheHiddenRow_AlongsideANamedOne()
+    {
+        var scope = new RequestScope();
+        var h = New(scope: scope);
+        var (visibleListId, visibleId, visibleKey) = await SeedTodoAsync(h.Db, "VIS", "Visible");
+        var (_, hiddenId, _) = await SeedTodoAsync(h.Db, "HID", "Hidden");
+        await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+        await AddTimeAsync(h.Db, visibleId, h.Person!.Id, Now.AddMinutes(-90), 200);
+        await AddTimeAsync(h.Db, hiddenId, h.Person.Id, Now.AddMinutes(-80), 500);
+        scope.AllowedLists = new HashSet<int> { visibleListId };
+
+        var focus = Assert.Single(Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)).Sessions).Focus!;
+
+        Assert.Equal(700, focus.Seconds);
+        Assert.Equal([500, 200], focus.Todos.Select(t => t.Seconds));
+        Assert.Null(focus.Todos[0].Todo);
+        Assert.Equal(visibleKey, focus.Todos[1].Todo!.Key);
+    }
+
+    [Fact]
+    public async Task Focus_AddsNothingToSecondsOrHours()
+    {
+        var h = New();
+        var (_, issueId, _) = await SeedTodoAsync(h.Db);
+        var s = await h.AddAsync(Now.AddHours(-2), Now.AddHours(-1));
+        await AddTimeAsync(h.Db, issueId, h.Person!.Id, Now.AddMinutes(-90), 3000);
+
+        var session = Assert.Single(Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)).Sessions);
+
+        Assert.Equal((long)(s.EndedAt!.Value - s.StartedAt).TotalSeconds, session.Seconds);
+        Assert.Equal(1.00m, session.Hours);
+    }
+
     // ---- Harness ----
 
     private static EfApiKey NewKey() => new() { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+
+    private static DbContextOptions<HatchContext> InMemoryOptions() =>
+        new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+
+    /// <summary>A list with one todo in it, visible only once the caller's <c>AllowedLists</c> names the list.</summary>
+    private static async Task<(int ListId, long IssueId, string Key)> SeedTodoAsync(
+        HatchContext db, string listKey = "TODO", string listName = "Todos", int number = 1, string title = "Sweep the hall")
+    {
+        var list = new EfHatchProject { Key = listKey, Name = listName, Kind = ProjectKinds.List, CreatedAt = Now };
+        db.Projects.Add(list);
+        await db.SaveChangesAsync();
+        var (_, issueId, key) = await SeedTodoAsync(db, list.Id, number, title);
+        return (list.Id, issueId, key);
+    }
+
+    /// <summary>A second todo in a list already seeded.</summary>
+    private static async Task<(int ListId, long IssueId, string Key)> SeedTodoAsync(
+        HatchContext db, int listId, int number, string title)
+    {
+        var listKey = (await db.Projects.IgnoreQueryFilters().AsNoTracking().FirstAsync(p => p.Id == listId)).Key;
+        var issue = new EfHatchIssue
+        {
+            ProjectId = listId, Number = number, Type = EfHatchIssue.Todo, Title = title, StatusId = 1, Rank = 1000,
+            CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now,
+        };
+        db.Issues.Add(issue);
+        await db.SaveChangesAsync();
+        return (listId, issue.Id, IssueKey.Format(listKey, number));
+    }
+
+    private static async Task AddTimeAsync(HatchContext db, long issueId, Guid personId, DateTimeOffset start, long countedSeconds)
+    {
+        db.TodoTimes.Add(new EfHatchTodoTime
+        {
+            IssueId = issueId, PersonId = personId, StartedAt = start, RanSeconds = countedSeconds, CountedSeconds = countedSeconds,
+            ChangeId = Guid.NewGuid(), ReceivedAt = start,
+        });
+        await db.SaveChangesAsync();
+    }
 
     private static WorkSessionDto Answered(ActionResult<WorkSessionAnswerDto> result) =>
         (result.Value ?? throw new InvalidOperationException(
@@ -2029,9 +2199,9 @@ public class MeWorkSessionsTests
         }
     }
 
-    private static Harness New(EfApiKey? key = null, Actor? local = null, bool nobody = false, bool program = false)
+    private static Harness New(EfApiKey? key = null, Actor? local = null, bool nobody = false, bool program = false, RequestScope? scope = null)
     {
-        var db = MeScopeTests.NewContext();
+        var db = scope is null ? MeScopeTests.NewContext() : new HatchContext(InMemoryOptions(), scope);
         var time = new FakeTimeProvider(Now);
 
         var person = key is null && local is null && !nobody && !program
