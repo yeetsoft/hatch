@@ -267,6 +267,11 @@ public static class Prompt
             lines.Add("");
         }
 
+        // Failures confirmed on the trunk before any change, so a session does
+        // not spend its budget diagnosing one again.
+        if (work.KnownFailures is { Count: > 0 } knownFailures)
+            lines.AddRange(KnownFailures(knownFailures, issue.ProjectKey));
+
         var trunkLanding = work.Landing == Landings.Trunk;
 
         lines.AddRange(Tail(
@@ -282,7 +287,7 @@ public static class Prompt
                 && work.Changing is null,
             answering: work.Answering, changing: work.Changing, shaping: work.Shaping is not null,
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
-            briefIsSpecification: briefIsSpecification,
+            briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
             titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true));
         return string.Join('\n', lines);
     }
@@ -380,6 +385,36 @@ public static class Prompt
                 ? "serves no capability"
                 : $"serves {(epic.Serves.Count == 1 ? "capability" : "capabilities")} {string.Join(", ", epic.Serves)}";
             yield return $"- {Reference(issueUrl, ambitionKey, epic.Key)} {epic.Title} ({epic.Column}) {serves}";
+        }
+
+        yield return "";
+    }
+
+    /// <summary>
+    /// The project's active known failures: what each is, where it applies,
+    /// when and by whom it was last confirmed, and the evidence. Every free-text
+    /// field is folded to one line, so a record cannot open a heading or a code
+    /// fence in the prompt.
+    /// </summary>
+    internal static IEnumerable<string> KnownFailures(IReadOnlyList<KnownFailureDto> failures, string projectKey)
+    {
+        yield return "## Known failures on this project";
+        yield return "";
+        yield return "Each of these was confirmed as already failing before any change, and is not caused by one.";
+        yield return "If the failure you hit has the same name and the same look as a record, cite it in your";
+        yield return "ticket comment as `known failure #<id>` and do not spend budget diagnosing it again. If it";
+        yield return "differs in name or look, it is a new failure and is yours.";
+        yield return $"When your change fixes one, run `hatch known-failure retire <id> --project {Folded(projectKey)}`.";
+        yield return "When you confirm a new one that no change caused, record it with `hatch known-failure add`.";
+        yield return "";
+
+        foreach (var failure in failures)
+        {
+            yield return $"- #{failure.Id} {Folded(failure.Name)}";
+            if (!string.IsNullOrWhiteSpace(failure.Where)) yield return $"  where: {Folded(failure.Where)}";
+            yield return $"  last confirmed {failure.ConfirmedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} by {Folded(failure.ConfirmedBy)}";
+            yield return $"  summary: {Folded(failure.Summary)}";
+            yield return $"  evidence: {Folded(failure.Evidence)}";
         }
 
         yield return "";
@@ -1119,7 +1154,8 @@ public static class Prompt
         bool deniesGitWrites = false, bool offersNoCode = true, string? releaseNoteFor = null,
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
-        bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false) =>
+        bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
+        string? projectKey = null) =>
     [
         "## Reaching Hatch",
         "",
@@ -1150,6 +1186,9 @@ public static class Prompt
             $"hatch depends {key} <waited-on>   {key} cannot start until <waited-on> lands",
             $"hatch dangerous {key} \"why\"   flag it if running its work could destabilise the machine",
         }),
+        ..(isCheck || projectKey is not { Length: > 0 }
+            ? Array.Empty<string>()
+            : new[] { $"hatch known-failure --project {projectKey}   list, add or retire this project's known failures" }),
         $"hatch api GET /api/issues?parentKey={key}",
         "```",
         "",
