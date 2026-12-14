@@ -170,10 +170,22 @@ public sealed class GitSigningTests : IDisposable
         Assert.False(Alive(pid), $"the signing program (pid {pid}) was left running");
     }
 
+    // A program that has ended and not been reaped is gone for this test: where the
+    // container's first process does not reap, it stays in the table as a zombie.
     private static bool Alive(int pid)
     {
-        try { return !Process.GetProcessById(pid).HasExited; }
+        try
+        {
+            if (Process.GetProcessById(pid).HasExited) return false;
+            if (!OperatingSystem.IsLinux()) return true;
+
+            // The state is the character after the last ')' and a space; the command name may hold either.
+            var stat = File.ReadAllText($"/proc/{pid}/stat");
+            var close = stat.LastIndexOf(')');
+            return !(close >= 0 && close + 2 < stat.Length && stat[close + 2] == 'Z');
+        }
         catch (ArgumentException) { return false; }
+        catch (IOException) { return false; }
     }
 
     [Fact]
