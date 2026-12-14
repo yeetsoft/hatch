@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { keep } from '../keep';
+import type { TimeTicket } from '../keep/timeMonth';
 import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
 import { outcomeSentence } from '../lib/clockWords';
 import { mergeNotes, noteTimeLabel } from '../lib/noteList';
@@ -9,11 +10,13 @@ import { ClockInButton } from './ClockInButton';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
+import { SessionTickets } from './TicketChips';
+import { TicketButton } from './TicketButton';
 
 /** Where the notes stand: being read, read, or why they could not be. The notes held are shown whatever this says. */
 type Reading = 'loading' | 'ok' | 'needs-signal' | 'failed' | 'signed-out' | 'none';
 
-type View = { reading: Reading; notes: Note[] };
+type View = { reading: Reading; notes: Note[]; tickets: TimeTicket[] };
 
 /** What stands where the notes would, for a read that did not bring them. */
 function readingWords(reading: Reading): string | null {
@@ -41,7 +44,7 @@ export function NoteScreen() {
   const [text, setText] = useState('');
   // Whether the phone has said what was typed before: the box waits for it, so a draft is never typed over.
   const [drafted, setDrafted] = useState(false);
-  const [view, setView] = useState<View>({ reading: 'loading', notes: [] });
+  const [view, setView] = useState<View>({ reading: 'loading', notes: [], tickets: [] });
   const [sending, setSending] = useState(false);
   const [sentence, setSentence] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -54,6 +57,7 @@ export function NoteScreen() {
         setView((was) => ({
           reading: outcome.kind === 'ok' ? 'ok' : outcome.kind === 'refused' ? 'failed' : outcome.kind,
           notes: outcome.kind === 'ok' ? mergeNotes(was.notes, outcome.notes) : was.notes,
+          tickets: outcome.kind === 'ok' ? (outcome.tickets ?? was.tickets) : was.tickets,
         }));
       },
       () => {
@@ -67,7 +71,7 @@ export function NoteScreen() {
     if (sessionId === null) return;
     let open = true;
     const live = () => open;
-    setView({ reading: 'loading', notes: [] });
+    setView({ reading: 'loading', notes: [], tickets: [] });
     void keep.noteDraft().then(
       (draft) => {
         if (!open) return;
@@ -112,6 +116,8 @@ export function NoteScreen() {
       setText('');
       const saved = outcome.note;
       setView((was) => ({ ...was, notes: mergeNotes(was.notes, [saved]) }));
+      // The note may name a ticket the chips do not show yet.
+      read(() => true);
     } else {
       // Hatch's own sentence where it gave one; the text stays in the box.
       setSentence(outcomeSentence('note', outcome));
@@ -172,6 +178,7 @@ export function NoteScreen() {
                 <button type="submit" className="peck-button" disabled={sending || blank}>
                   Save
                 </button>
+                <TicketButton box={() => box.current} disabled={sending || !drafted} onInsert={(next) => change(next)} />
                 <span className="peck-muted peck-note-hint">Ctrl+Enter or Command+Enter saves.</span>
               </div>
               {sentence !== null && (
@@ -180,6 +187,8 @@ export function NoteScreen() {
                 </p>
               )}
             </form>
+
+            <SessionTickets tickets={view.tickets} />
 
             <section className="peck-note-notes" aria-label="Notes so far">
               {view.reading === 'loading' && view.notes.length === 0 && (
@@ -208,8 +217,15 @@ export function NoteScreen() {
                       label={noteTimeLabel(note.at, now)}
                       bounds={{ start: Date.parse(session?.startedAt ?? ''), end: null }}
                       now={now}
-                      onChanged={(changed) => setView((was) => ({ ...was, notes: mergeNotes(was.notes, [changed]) }))}
-                      onRemoved={(id) => setView((was) => ({ ...was, notes: was.notes.filter((one) => one.id !== id) }))}
+                      tickets={view.tickets}
+                      onChanged={(changed) => {
+                        setView((was) => ({ ...was, notes: mergeNotes(was.notes, [changed]) }));
+                        read(() => true);
+                      }}
+                      onRemoved={(id) => {
+                        setView((was) => ({ ...was, notes: was.notes.filter((one) => one.id !== id) }));
+                        read(() => true);
+                      }}
                     />
                   ))}
                 </ol>

@@ -2,7 +2,7 @@ import { isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimeNote, TimeSession } from '../keep/timeMonth';
-import type { AddNoteOutcome, SaveSessionOutcome, WorkOutcome } from '../keep/workSession';
+import type { AddNoteOutcome, ReadSessionOutcome, SaveSessionOutcome, WorkOutcome } from '../keep/workSession';
 import { toLocalInput } from '../lib/clockTime';
 import type { SessionState } from '../lib/useWorkSessionPage';
 import { buttonLabelled, findAll, flush, type Found } from './testHelpers';
@@ -12,6 +12,7 @@ let slots: unknown[] = [];
 let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
@@ -38,11 +39,13 @@ vi.mock('../lib/useWorkSessionPage', () => ({ useWorkSessionPage: () => page }))
 const saveSession = vi.fn<(id: string, change: Record<string, string>) => Promise<SaveSessionOutcome>>();
 const deleteSession = vi.fn<(id: string) => Promise<WorkOutcome>>();
 const addNoteAt = vi.fn<(id: string, note: { text: string; at: string; id?: string }) => Promise<AddNoteOutcome>>();
+const readSession = vi.fn<(id: string) => Promise<ReadSessionOutcome>>();
 vi.mock('../keep', () => ({
   keep: {
     saveSession: (id: string, change: Record<string, string>) => saveSession(id, change),
     deleteSession: (id: string) => deleteSession(id),
     addNoteAt: (id: string, note: { text: string; at: string; id?: string }) => addNoteAt(id, note),
+    readSession: (id: string) => readSession(id),
   },
 }));
 
@@ -58,6 +61,7 @@ const ended = (extra: Partial<TimeSession> = {}): TimeSession => ({
   endedAt: new Date(2026, 11, 5, 11, 52, 4).getTime(),
   purpose: null,
   notes: [],
+  tickets: [],
   seconds: 9447,
   hours: 2.5,
   ...extra,
@@ -87,6 +91,7 @@ beforeEach(() => {
   saveSession.mockReset().mockResolvedValue({ kind: 'ok', session: ended({ purpose: 'Saved' }) });
   deleteSession.mockReset().mockResolvedValue({ kind: 'ok' });
   addNoteAt.mockReset().mockResolvedValue({ kind: 'ok', note: note('n2', at9(40), 'x') });
+  readSession.mockReset().mockResolvedValue({ kind: 'failed' });
   page = { state: { kind: 'loading' }, retry: vi.fn(), replaceSession: vi.fn() };
 });
 
@@ -369,6 +374,48 @@ describe('<SessionNotes>', () => {
 
     rows[1].props.onRemoved('b');
     expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [note('a', at9(20), 'First')] }));
+  });
+
+  describe('the tickets the notes name', () => {
+    const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false };
+
+    it('reads the session again after a note is changed, and takes only the tickets from it', async () => {
+      readSession.mockResolvedValue({ kind: 'ok', session: ended({ notes: [], purpose: 'Other', tickets: [door] }) });
+      elementsOf(tree(), NoteRow)[0].props.onChanged(note('a', at9(50), 'First, now HA-12'));
+      await flush();
+
+      expect(readSession).toHaveBeenCalledWith('ws-1');
+      expect(onChanged).toHaveBeenCalledTimes(2);
+      expect(onChanged).toHaveBeenNthCalledWith(1, expect.objectContaining({ notes: [note('b', at9(30), 'Second'), note('a', at9(50), 'First, now HA-12')] }));
+      // The second call is the page's session as it stands, with the read's tickets: nothing else of the read is taken.
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ purpose: withNotes.purpose, tickets: [door] }));
+      expect(onChanged).not.toHaveBeenLastCalledWith(expect.objectContaining({ purpose: 'Other' }));
+    });
+
+    it('reads it again after a note is deleted', async () => {
+      readSession.mockResolvedValue({ kind: 'ok', session: ended({ tickets: [] }) });
+      elementsOf(tree(), NoteRow)[0].props.onRemoved('b');
+      await flush();
+
+      expect(readSession).toHaveBeenCalledTimes(1);
+      expect(onChanged).toHaveBeenNthCalledWith(1, expect.objectContaining({ notes: [note('a', at9(20), 'First')] }));
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ tickets: [] }));
+    });
+
+    it('leaves the chips as they were where the read fails', async () => {
+      readSession.mockResolvedValue({ kind: 'needs-signal' });
+      elementsOf(tree(ended({ ...withNotes, tickets: [door] })), NoteRow)[0].props.onChanged(note('a', at9(50), 'Reworded'));
+      await flush();
+
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ tickets: [door] }));
+    });
+
+    it('hands the rows the tickets, to link a key with', () => {
+      const rows = elementsOf(tree(ended({ ...withNotes, tickets: [door] })), NoteRow);
+
+      expect(rows[0].props.tickets).toEqual([door]);
+    });
   });
 
   it('opens the form for Add a note, at the end of an ended session, bounded by the session', () => {

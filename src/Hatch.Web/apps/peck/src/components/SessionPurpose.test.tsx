@@ -8,6 +8,7 @@ let slots: unknown[] = [];
 let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
@@ -33,7 +34,7 @@ const save = async () => {
   await findAll(tree(), 'form')[0].props.onSubmit({ preventDefault() {} });
   await flush();
 };
-const aSession = (purpose: string | null) => ({ id: 'ws-1', startedAt: 1, endedAt: 2, purpose, notes: [], seconds: 0, hours: 0 });
+const aSession = (purpose: string | null) => ({ id: 'ws-1', startedAt: 1, endedAt: 2, purpose, notes: [], tickets: [], seconds: 0, hours: 0 });
 
 beforeEach(() => {
   slots = [];

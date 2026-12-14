@@ -10,6 +10,7 @@ const session = (id: string, start: number, end: number | null, hours: number | 
   endedAt: end,
   purpose: null,
   notes: [],
+  tickets: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours,
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimeSession } from '../keep/timeMonth';
 import { settle, type SessionState } from './useWorkSessionPage';
 
-const session: TimeSession = { id: 'ws-1', startedAt: 1, endedAt: 2, purpose: null, notes: [], seconds: 0, hours: 0 };
+const session: TimeSession = { id: 'ws-1', startedAt: 1, endedAt: 2, purpose: null, notes: [], tickets: [], seconds: 0, hours: 0 };
 const ready: SessionState = { kind: 'ready', session };
 
 describe('settle', () => {

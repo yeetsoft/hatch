@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { keep } from '../keep';
-import { choiceLabel, choices, type Found, type PickedTicket } from '../lib/ticketSearch';
+import { choiceLabel, choices, type Found, type PickedTicket, type SheetUse } from '../lib/ticketSearch';
 import { useSignal } from '../lib/useSignal';
 import { Sheet } from './Sheet';
 import { UNCHECKED_WORDS } from './TicketChips';
@@ -14,6 +14,7 @@ export function WaitOnItBody({
   found,
   signal,
   waitsOn,
+  use = 'wait',
   searchRef,
   onType,
   onPick,
@@ -22,11 +23,12 @@ export function WaitOnItBody({
   found: Found;
   signal: boolean;
   waitsOn: readonly string[];
+  use?: SheetUse;
   searchRef?: Ref<HTMLInputElement>;
   onType?: (value: string) => void;
   onPick?: (ticket: PickedTicket) => void;
 }) {
-  const { rows, line } = choices({ typed, found, signal, waitsOn });
+  const { rows, line } = choices({ typed, found, signal, waitsOn, use });
   const choose = (choice: PickedTicket) => onPick?.(choice);
   return (
     <form
@@ -58,7 +60,7 @@ export function WaitOnItBody({
         <ul className="peck-wait-rows">
           {rows.map((row) => (
             <li key={row.key}>
-              <button type="button" className="peck-sheet-choice peck-wait-choice" aria-label={choiceLabel(row)} onClick={() => choose(row)}>
+              <button type="button" className="peck-sheet-choice peck-wait-choice" aria-label={choiceLabel(row, use)} onClick={() => choose(row)}>
                 {row.unchecked ? (
                   <>
                     <span className="peck-wait-title">
@@ -90,7 +92,19 @@ export function WaitOnItBody({
  * typed in is offered without it, and Hatch checks it when signal returns.
  * Choosing a ticket calls `onPick`; the screen queues the wait and shuts the sheet.
  */
-export function WaitOnItSheet({ waitsOn, onPick, onClose }: { waitsOn: readonly string[]; onPick: (ticket: PickedTicket) => void; onClose: () => void }) {
+export function WaitOnItSheet({
+  waitsOn,
+  onPick,
+  onClose,
+  use = 'wait',
+  title = 'Wait on a ticket',
+}: {
+  waitsOn: readonly string[];
+  onPick: (ticket: PickedTicket) => void;
+  onClose: () => void;
+  use?: SheetUse;
+  title?: string;
+}) {
   const signal = useSignal();
   const [typed, setTyped] = useState('');
   // What the last search answered, and for which words and which signal: an answer for anything else is not this one.
@@ -108,7 +122,7 @@ export function WaitOnItSheet({ waitsOn, onPick, onClose }: { waitsOn: readonly 
     if (!signal || wanted === '') return;
     let live = true;
     const timer = setTimeout(() => {
-      void keep.findTickets(wanted).then((result) => {
+      void (use === 'name' ? keep.findTickets(wanted, { landed: true }) : keep.findTickets(wanted)).then((result) => {
         // Typed over since: this answer is for words no longer in the box.
         if (!live) return;
         setAnswer({ asked: asking, found: result });
@@ -118,7 +132,7 @@ export function WaitOnItSheet({ waitsOn, onPick, onClose }: { waitsOn: readonly 
       live = false;
       clearTimeout(timer);
     };
-  }, [signal, wanted, asking]);
+  }, [signal, wanted, asking, use]);
 
   let found: Found;
   if (wanted === '') found = { kind: 'idle' };
@@ -126,8 +140,16 @@ export function WaitOnItSheet({ waitsOn, onPick, onClose }: { waitsOn: readonly 
   else found = { kind: 'searching' };
 
   return (
-    <Sheet title="Wait on a ticket" onClose={onClose}>
-      <WaitOnItBody typed={typed} found={found} signal={signal} waitsOn={waitsOn} searchRef={search} onType={setTyped} onPick={onPick} />
+    <Sheet title={title} onClose={onClose}>
+      <WaitOnItBody typed={typed} found={found} signal={signal} waitsOn={waitsOn} use={use} searchRef={search} onType={setTyped} onPick={onPick} />
     </Sheet>
   );
+}
+
+/**
+ * The sheet behind **Ticket** on a note or a purpose: the same search, naming a ticket rather than waiting on one,
+ * so a ticket that has landed is offered too. Choosing one calls `onPick`; the button writes its key at the caret.
+ */
+export function TicketSheet({ onPick, onClose }: { onPick: (ticket: PickedTicket) => void; onClose: () => void }) {
+  return <WaitOnItSheet waitsOn={[]} use="name" title="Name a ticket" onPick={onPick} onClose={onClose} />;
 }

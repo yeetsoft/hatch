@@ -393,8 +393,30 @@ describe('the work session on the phone', () => {
           { id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' },
           { id: 'n2', at: Date.parse(minutesAgo(10)), text: 'Second' },
         ],
+        tickets: [],
       });
       expect(hatch.callsTo('/api/me/work-sessions/running').length).toBeGreaterThan(0);
+    });
+
+    it('carries the tickets the notes name, read beside the notes', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () =>
+        hatchSays(200, {
+          session: {
+            id: 'ws-1',
+            startedAt: STARTED,
+            endedAt: null,
+            entries: [aNote('n1', 20, 'Worked HA-12')],
+            tickets: [{ key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false }, null],
+          },
+        }),
+      );
+
+      expect(await keep.workNotes()).toEqual({
+        kind: 'ok',
+        notes: [{ id: 'n1', at: Date.parse(minutesAgo(20)), text: 'Worked HA-12' }],
+        tickets: [{ key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false }],
+      });
     });
 
     it('says none where Hatch says no session runs', async () => {
@@ -464,7 +486,7 @@ describe('the work session on the phone', () => {
         }),
       );
 
-      expect(await keep.workNotes()).toEqual({ kind: 'ok', notes: [{ id: 'n1', at: Date.parse(minutesAgo(20)), text: 'Kept' }] });
+      expect(await keep.workNotes()).toEqual({ kind: 'ok', notes: [{ id: 'n1', at: Date.parse(minutesAgo(20)), text: 'Kept' }], tickets: [] });
     });
 
     describe('saving one', () => {
@@ -758,6 +780,7 @@ describe('the work session on the phone', () => {
             endedAt: Date.parse(minutesAgo(0)),
             purpose: 'Fixing the door',
             notes: [{ id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' }],
+            tickets: [],
             seconds: 3600,
             hours: 1,
           },

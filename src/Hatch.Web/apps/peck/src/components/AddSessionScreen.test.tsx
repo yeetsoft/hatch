@@ -10,6 +10,7 @@ let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useId: () => 'f',
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
@@ -39,7 +40,7 @@ vi.mock('../lib/reportPeriod', async (original) => ({ ...(await original<typeof 
 
 const { AddSessionScreen } = await import('./AddSessionScreen');
 
-const written: TimeSession = { id: 'x', startedAt: 0, endedAt: 1, purpose: null, notes: [], seconds: 1, hours: 0 };
+const written: TimeSession = { id: 'x', startedAt: 0, endedAt: 1, purpose: null, notes: [], tickets: [], seconds: 1, hours: 0 };
 
 const screen = () => {
   at = 0;

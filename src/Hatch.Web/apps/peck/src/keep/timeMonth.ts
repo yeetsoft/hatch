@@ -7,6 +7,12 @@ export type SessionsQuery = { from: string; to: string; offsetMinutes: number };
 /** A note of a session, as Hatch holds it. `at` is milliseconds since 1970. */
 export type TimeNote = { id: string; at: number; text: string };
 
+/**
+ * A ticket a session names, as Hatch reads it for the person. A ticket the reader may not see has an empty key,
+ * title, type and column, and `landed` false: it is drawn as outside their scope.
+ */
+export type TimeTicket = { key: string; title: string; type: string; column: string; landed: boolean };
+
 /** The rounding a person has chosen for their own sessions' hours: none until they choose one. */
 export type RoundingStep = 'none' | 'quarter' | 'half';
 
@@ -21,6 +27,8 @@ export type TimeSession = {
   endedAt: number | null;
   purpose: string | null;
   notes: TimeNote[];
+  /** The tickets its purpose and notes name, in order of first appearance. */
+  tickets: TimeTicket[];
   seconds: number | null;
   hours: number | null;
 };
@@ -47,6 +55,17 @@ function noteIn(value: unknown): TimeNote | undefined {
   return kind === 'note' && typeof id === 'string' && typeof text === 'string' && made !== undefined ? { id, at: made, text } : undefined;
 }
 
+/** One ticket of a session, or undefined where it is not one this phone can read. */
+function ticketIn(value: unknown): TimeTicket | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { key, title, type, column, landed } = value as { key?: unknown; title?: unknown; type?: unknown; column?: unknown; landed?: unknown };
+  if (typeof key !== 'string' || typeof title !== 'string' || typeof type !== 'string' || typeof column !== 'string') return undefined;
+  return { key, title, type, column, landed: landed === true };
+}
+
+/** The tickets of a session's answer: none where there is no list, and an element that is not a ticket is skipped. */
+export const ticketsIn = (value: unknown): TimeTicket[] => (Array.isArray(value) ? value.map(ticketIn).filter((ticket): ticket is TimeTicket => ticket !== undefined) : []);
+
 const ROUNDING_STEPS: readonly RoundingStep[] = ['none', 'quarter', 'half'];
 
 /** `value` read as `none`, `quarter` or `half`, or undefined where it is none of those. */
@@ -55,8 +74,8 @@ const roundingIn = (value: unknown): RoundingStep | undefined => ROUNDING_STEPS.
 /** One session of an answer, or undefined where a part of it is not what it should be. */
 function sessionIn(value: unknown): TimeSession | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { id, startedAt, endedAt, purpose, entries, seconds, hours } = value as {
-    id?: unknown; startedAt?: unknown; endedAt?: unknown; purpose?: unknown; entries?: unknown; seconds?: unknown; hours?: unknown;
+  const { id, startedAt, endedAt, purpose, entries, tickets, seconds, hours } = value as {
+    id?: unknown; startedAt?: unknown; endedAt?: unknown; purpose?: unknown; entries?: unknown; tickets?: unknown; seconds?: unknown; hours?: unknown;
   };
   const started = when(startedAt);
   const ended = endedAt === null ? null : when(endedAt);
@@ -72,6 +91,7 @@ function sessionIn(value: unknown): TimeSession | undefined {
     endedAt: ended,
     purpose: purpose ?? null,
     notes: notes.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    tickets: ticketsIn(tickets),
     seconds: seconds ?? null,
     hours: hours ?? null,
   };

@@ -699,6 +699,63 @@ body {
   border-color: transparent;
 }
 
+/* The tickets a session's purpose and notes name: a chip for each, a link to the ticket where the reader may see it. */
+.peck-session-tickets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-chip--link {
+  display: inline-flex;
+  align-items: center;
+  /* The space after the key is dropped at the edge of a flex item: the gap says it. */
+  gap: 0.3em;
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.peck-chip--link:hover {
+  background: var(--accent-wash);
+}
+
+.peck-chip--link:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* A key in a drawn note that names one of the session's tickets. */
+.peck-ticket-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Ticket, under a note box or a purpose line: 44 pixels tall, with the line that says a key did not fit beside it. */
+.peck-ticket-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.375rem;
+}
+
+.peck-clocked-in-actions .peck-ticket-button,
+.peck-ticket-button {
+  min-height: 2.75rem;
+  min-width: 4.5rem;
+}
+
+.peck-ticket-said {
+  font-size: 0.875rem;
+}
+
+
 /* A ticket a todo is tied to, on the todo's page: bordered like the chip, and
    as plain. The key is a link, never smaller than 44px to the touch. */
 .peck-ticket-cards {

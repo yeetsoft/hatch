@@ -10,6 +10,7 @@ let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useMemo: (make: () => unknown) => make(),
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
@@ -58,6 +59,23 @@ describe('<NoteRow>', () => {
     expect(drawn).toContain('<p>Fixed the door</p>');
     expect(drawn).toContain('>Edit<');
     expect(drawn).toContain('>Delete<');
+  });
+
+  it('links a key that names a ticket of the session, whatever case it was typed in, and no other', () => {
+    const drawn = renderToStaticMarkup(
+      <NoteRow
+        session="ws-1"
+        note={{ ...NOTE, text: 'Fixed ha-12, not HA-99' }}
+        label="09:30"
+        bounds={{ start: 0, end: null }}
+        now={NOW}
+        tickets={[{ key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'To Do', landed: false }]}
+        onChanged={onChanged}
+        onRemoved={onRemoved}
+      />,
+    );
+
+    expect(drawn).toContain('<p>Fixed <a class="peck-ticket-link" href="/issues/HA-12" target="_blank" rel="noopener noreferrer">ha-12</a>, not HA-99</p>');
   });
 
   it('opens the note\'s text and time for Edit, and shows nothing else of the note', () => {
