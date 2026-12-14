@@ -11,6 +11,7 @@ vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
 vi.mock('../lib/useRoute', () => ({ go: () => {}, goBack: () => {}, replace: () => {}, useSearch: () => '' }));
 vi.mock('../keep', () => ({ keep: { setRounding: () => Promise.resolve({ kind: 'ok' }) } }));
+vi.mock('../lib/useMonthTickets', () => ({ useMonthTickets: () => ({ state: { kind: 'ready', tickets: [{ key: 'HA-12', title: 'A title', type: 'Task', column: 'In Progress', landed: false, days: ['2026-11-05'] }], hidden: 1 }, retry: () => {} }) }));
 
 const { AddSessionLink, RoundingControl, SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
 

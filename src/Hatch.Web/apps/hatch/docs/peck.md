@@ -1484,6 +1484,41 @@ hours, such as `Tuesday 10 November, today, 2 sessions, 3.50 hours`, or `no sess
 Nothing on the calendar is told by colour alone: today is a word and a thick outline, a running session is a word and a
 dashed border, a pressed day is marked selected and has a thick outline, and a day outside the month is empty.
 
+### The month's tickets
+
+Under the month's sessions, in the list and in the calendar alike, **Tickets** names each ticket the month's sessions
+mention in a purpose or a note, once each, in the order they were first named. A line is the ticket's key, its title
+and its column, and it is a link: it opens the ticket on the board, in a new tab, at `/issues/HA-12`. The section is
+read on its own from `GET /api/me/work-sessions/tickets`, so it needs signal; with none it says `Tickets need signal. It
+reads again when signal returns.` and offers **Try again**. A month already drawn stays drawn through a read that brings
+nothing back. It is not drawn until the sessions are, so the page's own waiting sentence is not said twice.
+
+**Copy as text** puts the brief on the clipboard. Its first line is `Tickets named in November 2026`, the month's name
+with its year, then a blank line, then a line for each ticket:
+
+```
+- HA-12 · A title · In Progress · 3 Nov, 5 Nov
+```
+
+The days are those a session naming the ticket started on. Where the browser refuses the clipboard, the text is shown
+in a box, selected, to copy by hand, with the same note the report gives.
+
+**Download** saves the same brief as markdown, named `tickets-2026-11.md`. It opens with `# Tickets named in November
+2026`, and each line makes the key a link to the ticket at the address the page is open at:
+
+```
+- [HA-12](https://hatch.example/issues/HA-12) A title · In Progress · 3 Nov, 5 Nov
+```
+
+A title's line breaks are folded to one line, and in the file its markdown marks are escaped so it reads as written.
+
+A ticket you may not see is never named. It is counted: the brief ends with a blank line and `and 2 more outside your
+scope`, or `and 1 more` for one, in italics in the file. A month that named no ticket says `No ticket was named in
+November 2026.` and shows neither button.
+
+**Hours are not in the brief.** It names tickets and the days they were named, and nothing of how long a session ran;
+the hours stay on the page above it and in [the report](#the-report).
+
 ### Add a session
 
 **Add a session** is in the masthead beside **Clock in**, and in a month with no session. It opens a form at

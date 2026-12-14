@@ -4,6 +4,7 @@ import { MARKER_KEY } from './signOut';
 export { readMe, type PeckMe } from './me';
 export type { FindResult, FoundTicket } from './findTickets';
 export type { ListReport, ReportResult } from './report';
+export type { MonthTicket, MonthTicketsQuery, MonthTicketsResult } from './monthTickets';
 export type { RoundingStep, SessionsQuery, SessionsResult, TimeNote, TimeSession, TodoLine } from './timeMonth';
 export type { FileResult } from './api';
 export type { CallOutcome, Keep, KeepPage, OwedShown, OwnKey, Person } from './keep';
