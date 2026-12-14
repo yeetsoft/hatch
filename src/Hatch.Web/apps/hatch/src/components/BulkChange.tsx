@@ -17,9 +17,14 @@ import {
 } from '../lib/bulk';
 import type { BulkForm, ParentMode } from '../lib/bulk';
 import { message } from '../lib/errors';
-import { bulkBlocked } from '../lib/protectedColumns';
+import { HUMAN_WORK_VALUES } from '../lib/humanWork';
+import { PRE_APPROVAL_OWN_LEVELS } from '../lib/preApproval';
+import type { PreApprovalOwn } from '../lib/preApproval';
+import { PRIORITY_OWN_LEVELS } from '../lib/priority';
+import type { PriorityOwn } from '../lib/priority';
+import { bulkApprovalBlocked, bulkBlocked } from '../lib/protectedColumns';
 import { ISSUE_TYPES } from '../types';
-import type { IssueBulkResult, IssueCard, IssueType, Project, Status } from '../types';
+import type { HumanWork, IssueBulkResult, IssueCard, IssueType, Project, Status } from '../types';
 
 /** The lookup finds any issue in the tab's scope, so nothing is filtered out of what it turns up. */
 const acceptAny = () => true;
@@ -117,6 +122,12 @@ export function BulkChange({
   const selectedStatus = form.statusId === '' ? null : statuses.find((s) => s.id === form.statusId) ?? null;
   const statusBlockedReason = selectedStatus ? bulkBlocked(selectedStatus, selected, projectsByKey) : null;
 
+  // The route asks the approver gate of the project an issue lands in, so a move
+  // into another project is checked against that one.
+  const moveInto = form.projectId === KEEP ? null : projects.find((p) => p.id === form.projectId) ?? null;
+  const preApprovalBlockedReason =
+    form.preApproval === KEEP ? null : bulkApprovalBlocked(form.preApproval, selected, projectsByKey, moveInto);
+
   async function apply() {
     if (!request || tooMany) return;
     setApplying(true);
@@ -173,6 +184,51 @@ export function BulkChange({
             candidates={candidates}
             scopeIds={scopeIds}
           />
+        </Field>
+
+        <Field label="Priority">
+          <select
+            value={form.priority}
+            onChange={(e) => onForm({ ...form, priority: e.target.value as PriorityOwn | typeof KEEP })}
+          >
+            <option value={KEEP}>— leave alone —</option>
+            {PRIORITY_OWN_LEVELS.map((level) => (
+              <option key={level.name} value={level.name} title={level.title}>
+                {level.word}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Pre-approval" error={preApprovalBlockedReason}>
+          <select
+            value={form.preApproval}
+            onChange={(e) => onForm({ ...form, preApproval: e.target.value as PreApprovalOwn | typeof KEEP })}
+          >
+            <option value={KEEP}>— leave alone —</option>
+            {PRE_APPROVAL_OWN_LEVELS.map((level) => {
+              const reason = bulkApprovalBlocked(level.name, selected, projectsByKey, moveInto);
+              return (
+                <option key={level.name} value={level.name} disabled={reason !== null} title={reason ?? level.title}>
+                  {level.word}
+                </option>
+              );
+            })}
+          </select>
+        </Field>
+
+        <Field label="Human work">
+          <select
+            value={form.humanWork}
+            onChange={(e) => onForm({ ...form, humanWork: e.target.value as HumanWork | typeof KEEP })}
+          >
+            <option value={KEEP}>— leave alone —</option>
+            {HUMAN_WORK_VALUES.map((value) => (
+              <option key={value.name} value={value.name} title={value.title}>
+                {value.word}
+              </option>
+            ))}
+          </select>
         </Field>
 
         <ProjectChooser

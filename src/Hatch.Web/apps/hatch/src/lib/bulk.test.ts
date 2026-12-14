@@ -94,6 +94,37 @@ describe('buildBulkEdit', () => {
   });
 });
 
+describe('the priority, pre-approval and human work edits', () => {
+  it('leaves all three off the body when they are left alone', () => {
+    const request = buildBulkEdit(KEYS, form({ statusId: 3 }))!;
+    expect('priority' in request).toBe(false);
+    expect('preApproval' in request).toBe(false);
+    expect('humanWork' in request).toBe(false);
+    expect(JSON.stringify(request)).not.toContain(KEEP);
+  });
+
+  it('is not empty for any one of them alone, and sends only that one', () => {
+    expect(buildBulkEdit(KEYS, form({ priority: 'expedited' }))).toEqual({ keys: KEYS, priority: 'expedited' });
+    expect(buildBulkEdit(KEYS, form({ preApproval: 'express' }))).toEqual({ keys: KEYS, preApproval: 'express' });
+    expect(buildBulkEdit(KEYS, form({ humanWork: 'human' }))).toEqual({ keys: KEYS, humanWork: 'human' });
+    expect(isEmptyForm(form({ priority: 'paused' }))).toBe(false);
+    expect(isEmptyForm(form({ preApproval: 'none' }))).toBe(false);
+    expect(isEmptyForm(form({ humanWork: 'agent' }))).toBe(false);
+  });
+
+  it('sends inherit by name, never as the empty string', () => {
+    const request = buildBulkEdit(KEYS, form({ priority: 'inherit', preApproval: 'inherit', humanWork: 'inherit' }))!;
+    expect(request).toEqual({ keys: KEYS, priority: 'inherit', preApproval: 'inherit', humanWork: 'inherit' });
+    expect(Object.values(request)).not.toContain('');
+  });
+
+  it('carries all three and a column in one request', () => {
+    expect(
+      buildBulkEdit(KEYS, form({ statusId: 3, priority: 'low', preApproval: 'preapproved', humanWork: 'agent' })),
+    ).toEqual({ keys: KEYS, statusId: 3, priority: 'low', preApproval: 'preapproved', humanWork: 'agent' });
+  });
+});
+
 describe('the parent edit, half chosen', () => {
   it('never sends the half-chosen state', () => {
     expect(buildBulkEdit(KEYS, form({ parent: PICK }))).toBeNull();

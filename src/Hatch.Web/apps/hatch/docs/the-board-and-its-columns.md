@@ -490,6 +490,11 @@ Only a person is offered these rows. The controls draw a word instead of a
 button for an API key, since the server refuses the write, and the console
 follows. They are also absent where no issue is in view (see above).
 
+The same two can be set on many issues at once from Search: with **Bulk edit**
+on, the **Change** form has **Priority** and **Pre-approval** fields, and
+**Pre-approved** there is for an owner or approver too (see
+[Import and bulk edit](issues#import-and-bulk-edit)).
+
 A refusal from the server shows in the status line in its own words and the
 console stays open. A set that works puts the console away.
 

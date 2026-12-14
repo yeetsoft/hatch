@@ -12,7 +12,9 @@
    `parentKey: ''` where it meant to send nothing does not fail - it quietly
    outdents fifty issues. */
 
-import type { IssueBulkEditRequest, IssueBulkRekeyed, IssueBulkResult, IssueType } from '../types';
+import type { HumanWork, IssueBulkEditRequest, IssueBulkRekeyed, IssueBulkResult, IssueType } from '../types';
+import type { PreApprovalOwn } from './preApproval';
+import type { PriorityOwn } from './priority';
 
 /** The value a picker carries when it is not being used. Never a real key: no issue key is empty and none is this. */
 export const KEEP = '__keep__';
@@ -50,6 +52,12 @@ export interface BulkForm {
   readyAt: string;
   setDue: boolean;
   dueAt: string;
+  /** KEEP leaves the priority alone, otherwise its name - `inherit` takes the setting off. Never ''. */
+  priority: PriorityOwn | typeof KEEP;
+  /** As priority. */
+  preApproval: PreApprovalOwn | typeof KEEP;
+  /** As priority. */
+  humanWork: HumanWork | typeof KEEP;
 }
 
 export const EMPTY_FORM: BulkForm = {
@@ -62,6 +70,9 @@ export const EMPTY_FORM: BulkForm = {
   readyAt: '',
   setDue: false,
   dueAt: '',
+  priority: KEEP,
+  preApproval: KEEP,
+  humanWork: KEEP,
 };
 
 /** Whether the form would change anything, which is what enables the button. */
@@ -71,7 +82,10 @@ export const isEmptyForm = (form: BulkForm): boolean =>
   (form.parent === KEEP || form.parent === PICK) &&
   form.projectId === KEEP &&
   !form.setReady &&
-  !form.setDue;
+  !form.setDue &&
+  form.priority === KEEP &&
+  form.preApproval === KEEP &&
+  form.humanWork === KEEP;
 
 /**
  * The request, or null when there is nothing to send - no issues chosen, or a
@@ -93,6 +107,9 @@ export function buildBulkEdit(keys: string[], form: BulkForm): IssueBulkEditRequ
   }
   if (form.setReady) request.readyAt = form.readyAt;
   if (form.setDue) request.dueAt = form.dueAt;
+  if (form.priority !== KEEP) request.priority = form.priority;
+  if (form.preApproval !== KEEP) request.preApproval = form.preApproval;
+  if (form.humanWork !== KEEP) request.humanWork = form.humanWork;
 
   return request;
 }

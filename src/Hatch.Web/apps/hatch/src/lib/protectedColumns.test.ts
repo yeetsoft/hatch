@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bulkBlocked, columnBlocked, confirmMove, hasMergeColumn, moveBlocked } from './protectedColumns';
+import { bulkApprovalBlocked, bulkBlocked, columnBlocked, confirmMove, hasMergeColumn, moveBlocked } from './protectedColumns';
+import { PERMISSION_TITLE } from './preApproval';
 import type { ContributionRecord, IssueCard, Project, Status } from '../types';
 
 const status = (id: number, sortOrder: number, opts: Partial<Status> = {}): Status => ({
@@ -242,6 +243,65 @@ describe('bulkBlocked', () => {
   it('blocks on a protected column when a result project is absent from the map, the same as a non-approver', () => {
     const projectsByKey = new Map<string, Project>();
     expect(bulkBlocked(PROTECTED_ONLY, [card({ statusId: 99 })], projectsByKey)).toMatch(/approver/i);
+  });
+});
+
+describe('bulkApprovalBlocked', () => {
+  const approver = new Map([['AER', project({ key: 'AER', canApprove: true })]]);
+  const nonApprover = new Map([['AER', project({ key: 'AER', canApprove: false })]]);
+
+  it('is null for an empty selection', () => {
+    expect(bulkApprovalBlocked('preapproved', [], nonApprover)).toBeNull();
+  });
+
+  it('blocks nothing for an approver, whatever the issues hold', () => {
+    const issues = [card({ preApprovalOwn: 'none' }), card({ key: 'AER-2', preApprovalOwn: 'preapproved' })];
+    for (const level of ['inherit', 'none', 'express', 'preapproved'] as const) {
+      expect(bulkApprovalBlocked(level, issues, approver)).toBeNull();
+    }
+  });
+
+  it('blocks a non-approver on Pre-approved, naming the issue and the reason', () => {
+    expect(bulkApprovalBlocked('preapproved', [card({ preApprovalOwn: 'none' })], nonApprover)).toBe(
+      `AER-1: ${PERMISSION_TITLE}`,
+    );
+  });
+
+  it('lets a non-approver set the other levels on issues that are not pre-approved', () => {
+    const issues = [card({ preApprovalOwn: 'none' }), card({ key: 'AER-2', preApprovalOwn: 'express' })];
+    for (const level of ['inherit', 'none', 'express'] as const) {
+      expect(bulkApprovalBlocked(level, issues, nonApprover)).toBeNull();
+    }
+  });
+
+  it('blocks a non-approver on any other level for an issue that is itself pre-approved', () => {
+    const issues = [card({ preApprovalOwn: 'preapproved' })];
+    for (const level of ['inherit', 'none', 'express'] as const) {
+      expect(bulkApprovalBlocked(level, issues, nonApprover)).toMatch(/^AER-1:/);
+    }
+  });
+
+  it('skips an issue already at the level', () => {
+    expect(bulkApprovalBlocked('preapproved', [card({ preApprovalOwn: 'preapproved' })], nonApprover)).toBeNull();
+  });
+
+  it('names the first blocked issue', () => {
+    const issues = [
+      card({ key: 'AER-1', preApprovalOwn: 'preapproved' }),
+      card({ key: 'AER-2', preApprovalOwn: 'none' }),
+      card({ key: 'AER-3', preApprovalOwn: 'none' }),
+    ];
+    expect(bulkApprovalBlocked('preapproved', issues, nonApprover)).toMatch(/^AER-2:/);
+  });
+
+  it('asks the project the issues move into, when they move', () => {
+    const issues = [card({ preApprovalOwn: 'none' })];
+    expect(bulkApprovalBlocked('preapproved', issues, nonApprover, { canApprove: true })).toBeNull();
+    expect(bulkApprovalBlocked('preapproved', issues, approver, { canApprove: false })).toMatch(/^AER-1:/);
+  });
+
+  it('fails closed for a project it does not know', () => {
+    expect(bulkApprovalBlocked('preapproved', [card({ preApprovalOwn: 'none' })], new Map())).toMatch(/^AER-1:/);
   });
 });
 

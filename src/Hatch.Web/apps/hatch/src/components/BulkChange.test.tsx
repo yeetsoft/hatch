@@ -51,28 +51,78 @@ describe('BulkChange', () => {
     { id: 1, key: 'AER', name: 'Aerie' },
     { id: 2, key: 'FIL', name: 'Filing' },
   ] as Project[];
-  const card = (n: number): IssueCard => ({ key: `AER-${n}`, title: `Issue ${n}`, type: 'task', statusId: 1, projectKey: 'AER' }) as IssueCard;
+  const card = (n: number): IssueCard =>
+    ({ key: `AER-${n}`, title: `Issue ${n}`, type: 'task', statusId: 1, projectKey: 'AER', preApprovalOwn: 'none' }) as IssueCard;
 
-  const render = (selected: IssueCard[], form = EMPTY_FORM): string =>
+  const renderProjects = (projectList: Project[], selected: IssueCard[], form = EMPTY_FORM): string =>
     renderToStaticMarkup(
       <BulkChange
         form={form}
         onForm={() => {}}
         selected={selected}
         statuses={statuses}
-        projects={projects}
+        projects={projectList}
         scopeIds={[]}
         candidates={selected}
         onApplied={() => {}}
         onClose={() => {}}
       />,
     );
+  const render = (selected: IssueCard[], form = EMPTY_FORM): string => renderProjects(projects, selected, form);
 
   it('starts every field at leave alone, with nothing to apply', () => {
     const html = render([card(1)]);
     expect(html).toContain('Nothing to apply');
     expect(html).toContain('Stop bulk edit');
     expect(html.match(/— leave alone —/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('offers Priority, Pre-approval and Human work, each starting at leave alone, in the issue page\'s words', () => {
+    const html = render([card(1)]);
+    const selectFor = (label: string): string => {
+      const match = html.match(new RegExp(`${label}</span>[\\s\\S]*?<select[\\s\\S]*?</select>`));
+      expect(match, label).not.toBeNull();
+      return match![0];
+    };
+    const words = (select: string): string[] => [...select.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
+    expect(words(selectFor('Priority'))).toEqual([
+      '— leave alone —',
+      'Inherit',
+      'Emergency',
+      'Expedited',
+      'Normal',
+      'Low',
+      'Economy',
+      'Paused',
+    ]);
+    expect(words(selectFor('Pre-approval'))).toEqual(['— leave alone —', 'Inherit', 'None', 'Express', 'Pre-approved']);
+    expect(words(selectFor('Human work'))).toEqual(['— leave alone —', 'Inherit', 'Human', 'Agent']);
+  });
+
+  it('has something to apply once any one of the three is chosen', () => {
+    expect(render([card(1)], { ...EMPTY_FORM, priority: 'paused' })).toContain('Apply to 1');
+    expect(render([card(1)], { ...EMPTY_FORM, preApproval: 'inherit' })).toContain('Apply to 1');
+    expect(render([card(1)], { ...EMPTY_FORM, humanWork: 'agent' })).toContain('Apply to 1');
+    expect(render([card(1)])).toContain('Nothing to apply');
+  });
+
+  it('disables Pre-approved for a person who may not approve, with a title naming the ticked issue', () => {
+    const html = renderProjects([{ ...projects[0], canApprove: false } as Project], [card(1)]);
+    expect(html).toMatch(/<option[^>]*value="preapproved"[^>]*disabled=""[^>]*title="AER-1: Only an owner or approver/);
+    expect(html).not.toMatch(/<option[^>]*value="express"[^>]*disabled/);
+  });
+
+  it('leaves Pre-approved open for an approver', () => {
+    const html = renderProjects([{ ...projects[0], canApprove: true } as Project], [card(1)]);
+    expect(html).not.toMatch(/<option[^>]*value="preapproved"[^>]*disabled/);
+  });
+
+  it('names the ticked issue under the field when the held choice is blocked', () => {
+    const html = renderProjects([{ ...projects[0], canApprove: false } as Project], [card(1)], {
+      ...EMPTY_FORM,
+      preApproval: 'preapproved',
+    });
+    expect(html).toContain('AER-1: Only an owner or approver');
   });
 
   it('names the count on Apply once a change is chosen', () => {

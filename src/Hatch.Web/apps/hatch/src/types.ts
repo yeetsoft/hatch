@@ -2399,6 +2399,10 @@ export interface IssueBulkEditRequest {
   dueAt?: string | null;
   projectId?: number | null;
   moveDescendants?: boolean | null;
+  /** An issue's own setting by name, `inherit` included. Never `''`: the route refuses it. */
+  priority?: PriorityOwn | null;
+  preApproval?: PreApprovalOwn | null;
+  humanWork?: HumanWork | null;
 }
 
 export interface IssueBulkFailure {
