@@ -143,9 +143,16 @@ export function notePath(): string {
   return '/peck/note';
 }
 
-/** The address of the Time page: the work sessions of a month, `2026-11` (this month where none is given). */
-export function timePath(month?: string): string {
-  return month === undefined ? '/peck/time' : `/peck/time?month=${month}`;
+/**
+ * The address of the Time page: the work sessions of a month, `2026-11` (this month where none is given). The list is
+ * the default and is written with no `view`, so every address written before the calendar is unchanged; the calendar
+ * adds `view=calendar`. `day` (`2026-11-05`) is the day the list opens at.
+ */
+export function timePath(month?: string, options: { view?: 'calendar'; day?: string } = {}): string {
+  const query = [month === undefined ? null : `month=${month}`, options.view === 'calendar' ? 'view=calendar' : null, options.day === undefined ? null : `day=${options.day}`].filter(
+    (part) => part !== null,
+  );
+  return query.length === 0 ? '/peck/time' : `/peck/time?${query.join('&')}`;
 }
 
 /** The address of one work session's page, the id encoded. */
