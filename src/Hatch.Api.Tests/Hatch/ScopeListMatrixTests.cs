@@ -117,6 +117,7 @@ public class ScopeListMatrixTests
         // for the list's probe and for the missing one's, where after a clock-in it would be a 200 and then a 409. A session id nothing holds is a 404
         // for the member too, so Get and Patch say so with MemberAnswersNotFound.
         ("MeWorkSessionsController.List", Rows(false, t => Get("/api/me/work-sessions?from=2026-01-01&to=2026-01-02")) with { RefusesKey = true }),
+        ("MeWorkSessionsController.MonthTickets", Rows(false, t => Get("/api/me/work-sessions/tickets?month=2026-01")) with { RefusesKey = true }),
         ("MeWorkSessionsController.GetRunning", Rows(false, t => Get("/api/me/work-sessions/running")) with { RefusesKey = true }),
         ("MeWorkSessionsController.Get", Rows(false, t => Get($"/api/me/work-sessions/{Guid.Parse("5a1b7c52-0b4e-4d0e-9a53-6f4c1f6d2e12")}")) with { RefusesKey = true, MemberAnswersNotFound = true }),
         ("MeWorkSessionsController.ClockOut", Rows(false, t => Post("/api/me/work-sessions/clock-out", new { })) with { RefusesKey = true }),

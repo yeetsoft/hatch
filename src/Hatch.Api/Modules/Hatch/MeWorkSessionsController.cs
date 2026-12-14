@@ -58,6 +58,25 @@ public class MeWorkSessionsController(
         return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step, todos, tickets, focus)).ToList(), step);
     }
 
+    /// <summary>
+    /// The board tickets the caller's sessions that started in <paramref name="month"/> (<c>YYYY-MM</c>) named, each once,
+    /// with the days it was named, and how many the caller may not see. The month and its days are read by
+    /// <paramref name="offsetMinutes"/> (minutes east of UTC). Stores nothing.
+    /// </summary>
+    [HttpGet("tickets")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    [TakesLists]
+    public async Task<ActionResult<WorkSessionMonthTicketsDto>> MonthTickets(
+        [FromQuery] string? month, [FromQuery] int offsetMinutes = 0, CancellationToken ct = default)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (MonthRefusal(month, offsetMinutes, out var start, out var end) is { } sentence) return BadRequest(sentence);
+
+        return await Rules.MonthTicketsAsync(Principal!.Id, start, end, offsetMinutes, month!, ct);
+    }
+
     /// <summary>The caller's running session, or <c>{ "session": null }</c>. Never a 404.</summary>
     [HttpGet("running")]
     [RequireRole(PersonRole.User)]
@@ -247,6 +266,28 @@ public class MeWorkSessionsController(
         var offset = TimeSpan.FromMinutes(offsetMinutes);
         start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
         end = new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        return null;
+    }
+
+    /// <summary>
+    /// The sentence refusing a <c>month</c>/<c>offsetMinutes</c>: a month missing, not <c>YYYY-MM</c>, then an offset
+    /// outside a day. Null where they are good, with the window as UTC instants: the month's first local midnight to
+    /// the next month's.
+    /// </summary>
+    private static string? MonthRefusal(string? month, int offsetMinutes, out DateTimeOffset start, out DateTimeOffset end)
+    {
+        start = default;
+        end = default;
+
+        if (string.IsNullOrEmpty(month)) return "tickets need a month, like 2026-11";
+        if (!DateOnly.TryParseExact(month, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var first))
+            return $"'{month}' is not a month - write it like 2026-11";
+        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return offsetRefusal;
+
+        var offset = TimeSpan.FromMinutes(offsetMinutes);
+        start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        end = new DateTimeOffset(first.AddMonths(1).ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
         return null;
     }
 
