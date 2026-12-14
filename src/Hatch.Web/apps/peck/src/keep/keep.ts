@@ -1,7 +1,7 @@
 import { createApi, type FileResult, type SendResult } from './api';
 import { waitingFor, type AskedByValue, type Aside, type ChangeInput, type MakeFields, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb, type MeetingMove, type NewChange, type StretchMove } from './db';
-import { createFindTickets, type FindResult } from './findTickets';
+import { createFindTickets, type FindOptions, type FindResult } from './findTickets';
 import { createHandoffHold, type HandoffHold } from './handoffHold';
 import { createSentHold, type SentHold } from './sentHold';
 import { repeatBody } from '../lib/repeatAsk';
@@ -663,7 +663,7 @@ export function createKeep(deps: KeepDeps) {
    * Tickets a todo could wait on, found by a key, a number or title words. Needs signal and is never queued:
    * with none it answers `no-signal`, and the sheet offers a whole key typed in instead.
    */
-  const findTickets = async (query: string): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query));
+  const findTickets = async (query: string, options?: FindOptions): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query, options));
 
   const workSession = createWorkSession({ api, db, isOnline, notify, stranger: () => stranger !== null, refuse: () => markRefused(true) });
 

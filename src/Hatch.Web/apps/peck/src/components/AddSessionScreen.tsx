@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { keep } from '../keep';
 import { newId } from '../keep/uuid';
 import type { AddSessionOutcome } from '../keep/workSession';
@@ -11,6 +11,7 @@ import { useNow } from '../lib/useNow';
 import { goBack, replace, useSearch } from '../lib/useRoute';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
+import { TicketButton } from './TicketButton';
 
 /** One note of the form: its text, and the clock time it was made at, or empty for the end of the session. `key` is its own, so a removed note takes nothing else with it. */
 type NoteBox = { key: string; text: string; at: string };
@@ -39,6 +40,9 @@ export function AddSessionScreen() {
   const now = useNow();
   const search = useSearch();
   const ids = useId();
+  const purposeLine = useRef<HTMLInputElement>(null);
+  // Each note's box by its key, so its Ticket button writes into its own box.
+  const noteBoxes = useRef(new Map<string, HTMLTextAreaElement>());
   const [form, setForm] = useState<Form>(() => ({
     typed: blankAdd(openingDay(new URLSearchParams(search).get('day'), today(new Date()))),
     purpose: '',
@@ -160,6 +164,7 @@ export function AddSessionScreen() {
             <label htmlFor={`${ids}-purpose`}>What was it for?</label>
             <input
               id={`${ids}-purpose`}
+              ref={purposeLine}
               className="peck-session-input"
               type="text"
               maxLength={300}
@@ -167,6 +172,9 @@ export function AddSessionScreen() {
               readOnly={busy}
               onChange={(event) => change({ purpose: event.target.value })}
             />
+            <div className="peck-ticket-row">
+              <TicketButton box={() => purposeLine.current} disabled={busy} label="Ticket for the purpose" onInsert={(next) => change({ purpose: next })} />
+            </div>
           </div>
 
           <section className="peck-add-notes" aria-label="Notes">
@@ -178,12 +186,24 @@ export function AddSessionScreen() {
                     <label htmlFor={`${ids}-note-${note.key}`}>Note {index + 1}</label>
                     <textarea
                       id={`${ids}-note-${note.key}`}
+                      ref={(element) => {
+                        if (element === null) noteBoxes.current.delete(note.key);
+                        else noteBoxes.current.set(note.key, element);
+                      }}
                       className="peck-note-box"
                       rows={3}
                       value={note.text}
                       readOnly={busy}
                       onChange={(event) => changeNote(note.key, { text: event.target.value })}
                     />
+                    <div className="peck-ticket-row">
+                      <TicketButton
+                        box={() => noteBoxes.current.get(note.key) ?? null}
+                        disabled={busy}
+                        label={`Ticket for note ${index + 1}`}
+                        onInsert={(next) => changeNote(note.key, { text: next })}
+                      />
+                    </div>
                     <label htmlFor={`${ids}-at-${note.key}`}>Time of note {index + 1}</label>
                     <input
                       id={`${ids}-at-${note.key}`}

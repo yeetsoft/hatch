@@ -26,7 +26,7 @@ const session = (id: string, start: number, end: number | null, extra: Partial<T
   endedAt: end,
   purpose: null,
   notes: [],
-  lines: [],
+  tickets: [], lines: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
   focus: null,
@@ -96,6 +96,32 @@ describe('<SessionItem>', () => {
     expect(html).toContain(`>1 Dec ${formatTime(next)}</time>`);
     expect(html.indexOf('**bold**')).toBeLessThan(html.indexOf('after midnight'));
     expect(html).toContain('<p>**bold**</p>');
+  });
+
+  it('draws the tickets of the session as chips under the purpose, and links a key in a note that names one', () => {
+    const start = at('2026-11-30', '12:00');
+    const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false };
+
+    const html = renderToStaticMarkup(
+      <SessionItem
+        session={session('a', start, start + 3_600_000, { purpose: 'The door', tickets: [door, { key: '', title: '', type: '', column: '', landed: false }], notes: [note('n', start, 'Did ha-12 and HA-99')] })}
+        offsetMinutes={0}
+        now={NOW}
+        rounding="none"
+      />,
+    );
+
+    expect(html).toContain('class="peck-chip peck-chip--link"');
+    expect(html).toContain('aria-label="HA-12, Fix the door, Task, In Progress"');
+    expect(html).toContain('outside your scope');
+    expect(html.indexOf('The door')).toBeLessThan(html.indexOf('peck-session-tickets'));
+    expect(html).toContain('<p>Did <a class="peck-ticket-link" href="/issues/HA-12" target="_blank" rel="noopener noreferrer">ha-12</a> and HA-99</p>');
+  });
+
+  it('draws no chips where the session names no ticket', () => {
+    const start = at('2026-11-30', '12:00');
+
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('peck-session-tickets');
   });
 
   it('folds a long note behind Show more, and a short one not', () => {

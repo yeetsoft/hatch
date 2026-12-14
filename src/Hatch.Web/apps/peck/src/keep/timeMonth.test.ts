@@ -27,6 +27,49 @@ const wire = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+describe('tickets of a session', () => {
+  const read = async (tickets: unknown) => {
+    const { read: readSessions } = setup(() => hatchSays(200, { rounding: 'none', sessions: [wire(tickets === undefined ? {} : { tickets })] }));
+    const answer = await readSessions(query);
+    return answer.kind === 'ok' ? answer.sessions[0].tickets : answer;
+  };
+
+  it('reads each ticket in the order Hatch gave them', async () => {
+    expect(
+      await read([
+        { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false },
+        { key: 'HA-9', title: 'Hang the sign', type: 'Story', column: 'Done', landed: true },
+      ]),
+    ).toEqual([
+      { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false },
+      { key: 'HA-9', title: 'Hang the sign', type: 'Story', column: 'Done', landed: true },
+    ]);
+  });
+
+  it('reads a ticket the person may not see as an entry with an empty key', async () => {
+    expect(await read([{ key: '', title: '', type: '', column: '', landed: false }])).toEqual([{ key: '', title: '', type: '', column: '', landed: false }]);
+  });
+
+  it('reads none where there is no list, or the list is not a list', async () => {
+    expect(await read(undefined)).toEqual([]);
+    expect(await read(null)).toEqual([]);
+    expect(await read('HA-1')).toEqual([]);
+    expect(await read({ key: 'HA-1' })).toEqual([]);
+  });
+
+  it('skips an element that is not a ticket, and keeps the rest', async () => {
+    expect(
+      await read([
+        null,
+        'HA-1',
+        { key: 5, title: '', type: '', column: '', landed: false },
+        { key: 'HA-2', title: 'No type', column: '', landed: false },
+        { key: 'HA-3', title: 'Whole', type: 'Task', column: 'To Do', landed: 'yes' },
+      ]),
+    ).toEqual([{ key: 'HA-3', title: 'Whole', type: 'Task', column: 'To Do', landed: false }]);
+  });
+});
+
 describe('readSessions', () => {
   const linesOf = async (entries: unknown[]) => {
     const { read } = setup(() => hatchSays(200, { rounding: 'none', sessions: [wire({ entries })] }));
@@ -100,7 +143,7 @@ describe('readSessions', () => {
       kind: 'ok',
       rounding: 'quarter',
       sessions: [
-        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], lines: [], seconds: null, hours: null, focus: null },
+        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], tickets: [], lines: [], seconds: null, hours: null, focus: null },
         {
           id: 's1',
           startedAt: Date.parse('2026-11-30T09:00:00Z'),
@@ -110,6 +153,7 @@ describe('readSessions', () => {
             { id: 'n1', at: Date.parse('2026-11-30T09:30:00Z'), text: 'earlier' },
             { id: 'n2', at: Date.parse('2026-11-30T10:00:00Z'), text: 'later' },
           ],
+          tickets: [],
           lines: [
             { id: 'y', kind: 'todo_done', at: Date.parse('2026-11-30T09:35:00Z'), todo: null },
             { id: 'x', kind: 'todo_made', at: Date.parse('2026-11-30T09:40:00Z'), todo: { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' } },

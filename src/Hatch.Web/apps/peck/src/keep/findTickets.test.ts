@@ -132,4 +132,39 @@ describe('findTickets', () => {
     expect(await broken('gate')).toEqual({ kind: 'failed' });
     expect(await odd('gate')).toEqual({ kind: 'failed' });
   });
+
+  describe('with landed offered, to name a ticket in a note', () => {
+    it('keeps a ticket that has landed or been deferred, and reads no statuses', async () => {
+      const { find, seen } = setup([row('HA-1', 'Mend the gate', 1, 'To Do'), row('HA-2', 'Paint the shed', 3, 'Done'), row('HA-3', 'Someday', 4, 'Backlog')]);
+
+      expect(await find('a', { landed: true })).toEqual({
+        kind: 'ok',
+        tickets: [
+          { key: 'HA-1', title: 'Mend the gate', column: 'To Do' },
+          { key: 'HA-2', title: 'Paint the shed', column: 'Done' },
+          { key: 'HA-3', title: 'Someday', column: 'Backlog' },
+        ],
+      });
+      expect(seen).not.toContain('/api/statuses');
+    });
+
+    it('still leaves out a ticket the scope does not reach', async () => {
+      const { find } = setup([row('HA-4', 'Not yours', 1, 'To Do', { outOfScope: true }), row('HA-5', 'Mine', 3, 'Done')]);
+
+      expect(await find('a', { landed: true })).toEqual({ kind: 'ok', tickets: [{ key: 'HA-5', title: 'Mine', column: 'Done' }] });
+    });
+
+    it('needs signal as ever, and asks nothing without it', async () => {
+      const { find, fetch } = setup([], { online: false });
+
+      expect(await find('a', { landed: true })).toEqual({ kind: 'no-signal' });
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('is not what a plain search does', async () => {
+      const { find } = setup([row('HA-2', 'Paint the shed', 3, 'Done')]);
+
+      expect(await find('a')).toEqual({ kind: 'ok', tickets: [] });
+    });
+  });
 });

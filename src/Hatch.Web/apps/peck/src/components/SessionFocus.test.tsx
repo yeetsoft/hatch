@@ -12,6 +12,7 @@ const session = (focus: TimeSession['focus']): TimeSession => ({
   endedAt: 1,
   purpose: null,
   notes: [],
+  tickets: [],
   lines: [],
   seconds: 1,
   hours: 0,
