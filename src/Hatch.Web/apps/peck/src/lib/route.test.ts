@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, meetingPath, meetingReviewPath, reportPath, routeOf, sortPath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, meetingReviewPath, notePath, reportPath, routeOf, sortPath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -168,5 +168,18 @@ describe('the report', () => {
     expect(routeOf('/peck/lists/FERN/report')).toEqual({ kind: 'report', key: 'FERN' });
     expect(routeOf('/peck/lists/FERN/report/')).toEqual({ kind: 'report', key: 'FERN' });
     expect(routeOf(reportPath('F E'))).toEqual({ kind: 'report', key: 'F E' });
+  });
+});
+
+describe('the note form', () => {
+  it('is /peck/note, with or without a trailing slash, and notePath writes it', () => {
+    expect(routeOf('/peck/note')).toEqual({ kind: 'note' });
+    expect(routeOf('/peck/note/')).toEqual({ kind: 'note' });
+    expect(routeOf(notePath())).toEqual({ kind: 'note' });
+  });
+
+  it('is not a longer address that starts the same', () => {
+    expect(routeOf('/peck/note/more')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/notes')).toEqual({ kind: 'home' });
   });
 });

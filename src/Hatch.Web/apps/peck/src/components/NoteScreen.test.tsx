@@ -1,0 +1,397 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
+import { formatTime } from '../lib/formatTime';
+import { buttonLabelled, findAll, flush, type Found } from './testHelpers';
+
+/* There is no DOM here to render into, so React is stood in for, as useWorkSession.test.ts does: each `useState` keeps a
+   slot in order, each effect is kept and run by hand, and each `useRef` is a slot a test can put an element in. */
+let slots: unknown[] = [];
+let refs: { current: unknown }[] = [];
+let at = 0;
+let refAt = 0;
+let effects: (() => void | (() => void))[] = [];
+
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  useState: (init: unknown) => {
+    const index = at++;
+    if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
+    return [slots[index], (next: unknown) => (slots[index] = typeof next === 'function' ? (next as (was: unknown) => unknown)(slots[index]) : next)];
+  },
+  useRef: () => (refs[refAt] ??= { current: null }, refs[refAt++]),
+  useEffect: (run: () => void | (() => void)) => void effects.push(run),
+}));
+
+// `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for, as DraftCard.test.tsx does.
+vi.mock('../lib/renderMarkdown', () => ({
+  renderMarkdown: (source: string) => `<p>${source.replace(/<script[^>]*>.*?<\/script>/gi, '')}</p>`,
+}));
+vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
+vi.mock('./ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }));
+
+const goBack = vi.fn();
+vi.mock('../lib/useRoute', () => ({ goBack: (path: string) => goBack(path) }));
+
+const NOW = new Date(2026, 11, 5, 14, 30, 0);
+let state: { ready: boolean; session: { id: string; startedAt: string } | null; card: null; now: Date };
+vi.mock('../lib/useWorkSession', () => ({ useWorkSession: () => state }));
+
+const workNotes = vi.fn<() => Promise<NotesOutcome>>();
+const addNote = vi.fn<(text: string) => Promise<AddNoteOutcome>>();
+const noteDraft = vi.fn<() => Promise<string>>();
+const setNoteDraft = vi.fn<(text: string) => Promise<void>>();
+vi.mock('../keep', () => ({
+  keep: {
+    workNotes: () => workNotes(),
+    addNote: (text: string) => addNote(text),
+    noteDraft: () => noteDraft(),
+    setNoteDraft: (text: string) => setNoteDraft(text),
+  },
+}));
+
+const { NoteScreen } = await import('./NoteScreen');
+
+const online = new Set<() => void>();
+const at9 = (minutes: number) => new Date(2026, 11, 5, 9, minutes).getTime();
+const note = (id: string, when: number, text: string): Note => ({ id, at: when, text });
+
+const render = () => {
+  at = 0;
+  refAt = 0;
+  effects = [];
+  return NoteScreen();
+};
+const html = () => {
+  at = 0;
+  refAt = 0;
+  effects = [];
+  return renderToStaticMarkup(<NoteScreen />);
+};
+const box = (): Found => findAll(render(), 'textarea')[0];
+const press = (init: { key: string; ctrlKey?: boolean; metaKey?: boolean }) => {
+  const preventDefault = vi.fn();
+  box().props.onKeyDown({ ctrlKey: false, metaKey: false, ...init, preventDefault });
+  return preventDefault;
+};
+
+/** Opens the form: render, run what it asks for on opening, and let the answers in. */
+async function open() {
+  render();
+  for (const run of effects) run();
+  await flush();
+}
+
+beforeEach(() => {
+  slots = [];
+  refs = [];
+  state = { ready: true, session: { id: 'ws-1', startedAt: new Date(2026, 11, 5, 9, 0).toISOString() }, card: null, now: NOW };
+  goBack.mockReset();
+  workNotes.mockReset().mockResolvedValue({ kind: 'ok', notes: [] });
+  addNote.mockReset().mockResolvedValue({ kind: 'ok', note: note('n-new', NOW.getTime(), 'saved') });
+  noteDraft.mockReset().mockResolvedValue('');
+  setNoteDraft.mockReset().mockResolvedValue(undefined);
+  online.clear();
+  vi.stubGlobal('window', {
+    addEventListener: (_: string, listener: () => void) => online.add(listener),
+    removeEventListener: (_: string, listener: () => void) => online.delete(listener),
+  });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('<NoteScreen>', () => {
+  it('is a labelled box and Save, disabled while the box is empty', async () => {
+    await open();
+
+    const markup = html();
+
+    expect(markup).toContain('<label for="peck-note-box">What did you just do?</label>');
+    expect(markup).toMatch(/<textarea[^>]*id="peck-note-box"/);
+    expect(markup).toMatch(/<button type="submit" class="peck-button" disabled="">Save<\/button>/);
+  });
+
+  it('goes back to where the person was', () => {
+    buttonLabelled(render(), '‹ Back')!.props.onClick();
+
+    expect(goBack).toHaveBeenCalledWith('/peck/');
+  });
+
+  it('brings back the draft, and focuses the box', async () => {
+    noteDraft.mockResolvedValue('Half a thought');
+    render();
+    const focus = vi.fn();
+    refs[0].current = { focus };
+    for (const run of effects) run();
+    await flush();
+
+    expect(html()).toContain('>Half a thought</textarea>');
+    expect(focus).toHaveBeenCalled();
+  });
+
+  it('keeps the box shut until the phone has said what the draft is', () => {
+    noteDraft.mockReturnValue(new Promise(() => {}));
+    render();
+    for (const run of effects) run();
+
+    expect(html()).toMatch(/<textarea[^>]*readOnly=""/);
+  });
+
+  it('keeps what is typed on the phone, on every change', async () => {
+    await open();
+
+    box().props.onChange({ target: { value: 'Fixed' } });
+
+    expect(setNoteDraft).toHaveBeenCalledWith('Fixed');
+    expect(html()).toContain('>Fixed</textarea>');
+    expect(html()).not.toMatch(/<button type="submit" class="peck-button" disabled="">/);
+  });
+
+  describe('saving', () => {
+    async function typed(text: string) {
+      await open();
+      box().props.onChange({ target: { value: text } });
+    }
+
+    it.each([
+      ['Ctrl+Enter', { key: 'Enter', ctrlKey: true }],
+      ['Command+Enter', { key: 'Enter', metaKey: true }],
+    ])('saves on %s, and keeps the key from reaching the box', async (_, keys) => {
+      await typed('Fixed the door');
+
+      const prevented = press(keys);
+      await flush();
+
+      expect(addNote).toHaveBeenCalledWith('Fixed the door');
+      expect(prevented).toHaveBeenCalled();
+    });
+
+    it('does not save on a plain Enter, which is a new line', async () => {
+      await typed('Fixed the door');
+
+      const prevented = press({ key: 'Enter' });
+      press({ key: 'a', ctrlKey: true });
+
+      expect(addNote).not.toHaveBeenCalled();
+      expect(prevented).not.toHaveBeenCalled();
+    });
+
+    it('saves on Save, the form being submitted', async () => {
+      await typed('Fixed the door');
+
+      await findAll(render(), 'form')[0].props.onSubmit({ preventDefault() {} });
+      await flush();
+
+      expect(addNote).toHaveBeenCalledWith('Fixed the door');
+    });
+
+    it('never sends a blank box, by key or by Save', async () => {
+      await typed('   ');
+
+      press({ key: 'Enter', ctrlKey: true });
+      await findAll(render(), 'form')[0].props.onSubmit({ preventDefault() {} });
+      await flush();
+
+      expect(addNote).not.toHaveBeenCalled();
+      expect(html()).toMatch(/<button type="submit" class="peck-button" disabled="">Save<\/button>/);
+    });
+
+    it('empties the box and focuses it, and the note joins the list', async () => {
+      await typed('saved');
+      const focus = vi.fn();
+      refs[0].current = { focus };
+
+      press({ key: 'Enter', ctrlKey: true });
+      await flush();
+
+      const markup = html();
+      expect(markup).toContain('></textarea>');
+      expect(focus).toHaveBeenCalled();
+      expect(markup).toContain('<p>saved</p>');
+      expect(markup).toContain(`>${formatTime(NOW.getTime())}</time>`);
+    });
+
+    it('holds the box still while the note is on its way, and takes a second press for nothing', async () => {
+      let answer: (outcome: AddNoteOutcome) => void = () => {};
+      addNote.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await typed('Fixed the door');
+
+      press({ key: 'Enter', ctrlKey: true });
+      expect(html()).toMatch(/<textarea[^>]*readOnly=""/);
+      expect(html()).toMatch(/<button type="submit" class="peck-button" disabled="">Save<\/button>/);
+      press({ key: 'Enter', ctrlKey: true });
+      expect(addNote).toHaveBeenCalledTimes(1);
+
+      answer({ kind: 'ok', note: note('n-new', NOW.getTime(), 'Fixed the door') });
+      await flush();
+
+      expect(html()).not.toMatch(/<textarea[^>]*readOnly=""/);
+    });
+
+    it('says it needs signal, and the text stays in the box', async () => {
+      addNote.mockResolvedValue({ kind: 'needs-signal' });
+      await typed('Fixed the door');
+
+      press({ key: 'Enter', ctrlKey: true });
+      await flush();
+
+      const markup = html();
+      expect(markup).toContain('Saving a note needs signal.');
+      expect(markup).toContain('>Fixed the door</textarea>');
+    });
+
+    it('says what Hatch said where it refused, and the text stays', async () => {
+      addNote.mockResolvedValue({ kind: 'refused', sentence: 'That session has ended.' });
+      await typed('Fixed the door');
+
+      press({ key: 'Enter', ctrlKey: true });
+      await flush();
+
+      const markup = html();
+      expect(markup).toContain('That session has ended.');
+      expect(markup).toContain('>Fixed the door</textarea>');
+    });
+
+    it('says so where the save throws, and the text stays', async () => {
+      addNote.mockRejectedValue(new Error('storage'));
+      await typed('Fixed the door');
+
+      press({ key: 'Enter', ctrlKey: true });
+      await flush();
+
+      expect(html()).toContain('Hatch could not do that. Try again.');
+      expect(html()).toContain('>Fixed the door</textarea>');
+    });
+
+    it('draws the note once where a read brings it too', async () => {
+      addNote.mockResolvedValue({ kind: 'ok', note: note('n1', at9(10), 'Same note') });
+      await typed('Same note');
+      press({ key: 'Enter', ctrlKey: true });
+      await flush();
+
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(10), 'Same note')] });
+      for (const run of effects) run();
+      online.forEach((listener) => listener());
+      await flush();
+
+      expect(html().match(/<p>Same note<\/p>/g)).toHaveLength(1);
+    });
+  });
+
+  describe('the notes', () => {
+    it('are drawn oldest first, each with its time, as markdown', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n2', at9(40), 'Second **one**'), note('n1', at9(5), 'First')] });
+      await open();
+
+      const markup = html();
+
+      expect(markup.indexOf('First')).toBeGreaterThan(-1);
+      expect(markup.indexOf('First')).toBeLessThan(markup.indexOf('Second'));
+      expect(markup).toContain(`>${formatTime(at9(5))}</time>`);
+      expect(markup).toContain(`>${formatTime(at9(40))}</time>`);
+      expect(markup).toContain('<div class="peck-markdown peck-note-text"><p>First</p></div>');
+    });
+
+    it('have a script stripped by the markdown, not drawn', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'Fine<script>alert(1)</script>')] });
+      await open();
+
+      const markup = html();
+
+      expect(markup).toContain('<p>Fine</p>');
+      expect(markup).not.toContain('<script');
+    });
+
+    it('carry a short date where they were not made today', async () => {
+      const earlier = new Date(2026, 10, 30, 16, 5).getTime();
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', earlier, 'Yesterday-ish'), note('n2', at9(5), 'Today')] });
+      await open();
+
+      const markup = html();
+
+      expect(markup).toContain(`>30 Nov ${formatTime(earlier)}</time>`);
+      expect(markup).toContain(`>${formatTime(at9(5))}</time>`);
+    });
+
+    it('say there are none yet', async () => {
+      await open();
+
+      expect(html()).toContain('No notes yet.');
+    });
+
+    it('say they need signal to show, with the box still there to write in', async () => {
+      workNotes.mockResolvedValue({ kind: 'needs-signal' });
+      await open();
+
+      const markup = html();
+
+      expect(markup).toContain('Notes need signal to show.');
+      expect(markup).toContain('<textarea');
+    });
+
+    it('are read again when signal returns', async () => {
+      workNotes.mockResolvedValueOnce({ kind: 'needs-signal' });
+      await open();
+      expect(html()).toContain('Notes need signal to show.');
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'Back')] });
+
+      online.forEach((listener) => listener());
+      await flush();
+
+      const markup = html();
+      expect(markup).toContain('<p>Back</p>');
+      expect(markup).not.toContain('Notes need signal to show.');
+    });
+
+    it('offer another try where Hatch could not be read', async () => {
+      workNotes.mockResolvedValueOnce({ kind: 'failed' });
+      await open();
+      expect(html()).toContain('Hatch could not read the notes.');
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'There')] });
+
+      buttonLabelled(render(), 'Try again')!.props.onClick();
+      await flush();
+
+      expect(html()).toContain('<p>There</p>');
+    });
+
+    it('stop listening for signal when the form closes', async () => {
+      render();
+      const closers = effects.map((run) => run());
+      await flush();
+      expect(online.size).toBe(1);
+
+      closers.forEach((close) => typeof close === 'function' && close());
+
+      expect(online.size).toBe(0);
+    });
+  });
+
+  describe('with no session running', () => {
+    it('says so and offers Clock in, with no box', () => {
+      state = { ...state, session: null };
+
+      const markup = html();
+
+      expect(markup).toContain('You are not clocked in');
+      expect(markup).toContain('the clock in button');
+      expect(markup).not.toContain('<textarea');
+      expect(workNotes).not.toHaveBeenCalled();
+    });
+
+    it('asks Hatch for nothing before the phone has said which session runs', async () => {
+      state = { ...state, ready: false, session: null };
+
+      await open();
+
+      expect(html()).not.toContain('You are not clocked in');
+      expect(workNotes).not.toHaveBeenCalled();
+      expect(noteDraft).not.toHaveBeenCalled();
+    });
+  });
+});

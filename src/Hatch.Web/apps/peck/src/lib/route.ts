@@ -7,6 +7,7 @@ export type Route =
   | { kind: 'meeting'; list: string }
   | { kind: 'meetingReview'; list: string }
   | { kind: 'focus'; list: string; ref?: string }
+  | { kind: 'note' }
   | { kind: 'home' };
 
 const LIST = /^\/peck\/lists\/([^/]+)\/?$/;
@@ -15,6 +16,7 @@ const SORT = /^\/peck\/lists\/([^/]+)\/sort\/?$/;
 const REPORT = /^\/peck\/lists\/([^/]+)\/report\/?$/;
 const MEETING_REVIEW = /^\/peck\/lists\/([^/]+)\/meeting\/review\/?$/;
 const MEETING =/^\/peck\/lists\/([^/]+)\/meeting\/?$/;
+const NOTE = /^\/peck\/note\/?$/;
 const FOCUS = /^\/peck\/lists\/([^/]+)\/focus(?:\/([^/]+))?\/?$/;
 
 function decoded(part: string): string {
@@ -32,11 +34,13 @@ function decoded(part: string): string {
  * list's meeting mode, `/peck/lists/{key}/meeting/review` is the review
  * that ends it, `/peck/lists/{key}/focus` is Focus on the
  * list's top todo and `/peck/lists/{key}/focus/{ref}` is Focus on that one,
- * each key or ref decoded; `ref` is a
+ * each key or ref decoded, and `/peck/note` is the note form for the work session running; `ref` is a
  * todo's own key, or, for one made on this phone and not yet sent, the id of
  * the `make` that made it (`lib/todoRef.ts#resolveTodo`). Anything else is home.
  */
 export function routeOf(pathname: string): Route {
+  if (NOTE.test(pathname)) return { kind: 'note' };
+
   const todo = TODO.exec(pathname);
   if (todo) {
     const list = decoded(todo[1]);
@@ -118,4 +122,9 @@ export function meetingPath(list: string): string {
 /** The address of the review that ends a list's meeting, encoded. */
 export function meetingReviewPath(list: string): string {
   return `${meetingPath(list)}/review`;
+}
+
+/** The address of the note form: what the person just did, for the work session running. */
+export function notePath(): string {
+  return '/peck/note';
 }

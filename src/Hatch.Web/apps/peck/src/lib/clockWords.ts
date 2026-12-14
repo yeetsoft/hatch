@@ -1,13 +1,14 @@
 import type { WorkOutcome } from '../keep/workSession';
 
 /** What the person asked for, for the words of a refusal. */
-export type ClockAction = 'in' | 'out' | 'start' | 'end';
+export type ClockAction = 'in' | 'out' | 'start' | 'end' | 'note';
 
 const NEEDS_SIGNAL: Record<ClockAction, string> = {
   in: 'Clocking in needs signal.',
   out: 'Clocking out needs signal.',
   start: 'Moving the start needs signal.',
   end: 'Moving the end needs signal.',
+  note: 'Saving a note needs signal.',
 };
 
 /**

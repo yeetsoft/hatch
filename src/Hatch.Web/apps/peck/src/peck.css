@@ -4538,6 +4538,159 @@ a.peck-ticket-card-key {
   margin-top: 0;
 }
 
+/* The note form, /peck/note: a labelled box, Save, and under them the session's notes oldest first. Every control is at
+   least 44px. The colours are the page's own, so the dark look follows. */
+.peck-note-masthead {
+  display: block;
+}
+
+.peck-note-masthead-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: -0.5rem;
+}
+
+.peck-masthead.peck-note-masthead h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: clamp(2rem, 7vw, 3rem);
+}
+
+.peck-note-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+
+.peck-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.peck-note-form label {
+  font-weight: 800;
+}
+
+.peck-note-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 7rem;
+  padding: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  font: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.peck-note-box:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.peck-note-box[readonly] {
+  opacity: 0.75;
+}
+
+.peck-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.peck-note-actions .peck-button {
+  min-height: 2.75rem;
+  min-width: 6rem;
+}
+
+.peck-note-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.peck-note-sentence,
+.peck-note-reading {
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.peck-note-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.peck-note-notes > p {
+  margin: 0;
+}
+
+.peck-note-notes .peck-button {
+  min-height: 2.75rem;
+}
+
+.peck-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+}
+
+.peck-note-time {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.peck-note-text {
+  min-width: 0;
+}
+
+.peck-note-text p {
+  margin: 0 0 0.5rem;
+}
+
+.peck-note-text ul,
+.peck-note-text ol {
+  margin: 0 0 0.5rem;
+}
+
+.peck-note-text a {
+  color: var(--accent-text);
+}
+
+.peck-note-text table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.peck-note-none p {
+  margin: 0 0 0.75rem;
+}
+
 /* At a computer's width the bar is one row: the words at the left, the buttons at the right. */
 @media (min-width: 40rem) {
   .peck-clocked-in:not(:has(form)) {

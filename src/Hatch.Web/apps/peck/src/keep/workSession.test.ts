@@ -281,7 +281,7 @@ describe('the work session on the phone', () => {
       const { keep, hatch } = await aPhone();
       expect(await keep.workSession()).toBeNull();
 
-      hatch.state.running = { id: 'ws-9', startedAt: STARTED, endedAt: null };
+      hatch.state.running = { id: 'ws-9', startedAt: STARTED, endedAt: null, entries: [] };
       await keep.refresh();
 
       expect(await keep.workSession()).toEqual({ id: 'ws-9', startedAt: STARTED });
@@ -357,9 +357,377 @@ describe('the work session on the phone', () => {
     it('holds no session for a phone signed out, whatever Hatch says', async () => {
       const { keep, hatch } = await aPhone();
       await keep.signOut();
-      hatch.state.running = { id: 'ws-9', startedAt: STARTED, endedAt: null };
+      hatch.state.running = { id: 'ws-9', startedAt: STARTED, endedAt: null, entries: [] };
 
       expect(await keep.workSession()).toBeNull();
+    });
+  });
+
+  describe('notes', () => {
+    const ENTRIES = '/api/me/work-sessions/ws-1/entries';
+    const aNote = (id: string, minutes: number, text: string, kind = 'note') => ({ id, kind, at: minutesAgo(minutes), text });
+    const clockedIn = async () => {
+      const phone = await aPhone();
+      await phone.keep.clockIn(STARTED);
+      return phone;
+    };
+    /** Every body sent to the entries route, answered by the script or not. */
+    const sentNotes = (hatch: { fetch: { mock: { calls: unknown[][] } } }) =>
+      hatch.fetch.mock.calls
+        .filter(([path]) => path === ENTRIES)
+        .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as { id: string; text: string });
+    const draftOnDisk = async (factory: IDBFactory) => {
+      const db = await openKeepDb(factory);
+      const value = await db.readMeta('noteDraft');
+      db.close();
+      return value;
+    };
+
+    it('reads the notes of the session running, oldest first, from Hatch', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.running!.entries.push(aNote('n1', 30, 'First'), aNote('n2', 10, 'Second'));
+
+      expect(await keep.workNotes()).toEqual({
+        kind: 'ok',
+        notes: [
+          { id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' },
+          { id: 'n2', at: Date.parse(minutesAgo(10)), text: 'Second' },
+        ],
+      });
+      expect(hatch.callsTo('/api/me/work-sessions/running').length).toBeGreaterThan(0);
+    });
+
+    it('says none where Hatch says no session runs', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.running = null;
+
+      expect(await keep.workNotes()).toEqual({ kind: 'none' });
+    });
+
+    it('needs signal to read the notes, and asks nothing', async () => {
+      const { keep, reach, hatch } = await clockedIn();
+      reach.online = false;
+      const before = hatch.calls.length;
+
+      expect(await keep.workNotes()).toEqual({ kind: 'needs-signal' });
+      expect(hatch.calls.length).toBe(before);
+    });
+
+    it('needs signal where the call is lost on the way', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () => {
+        throw new TypeError('Failed to fetch');
+      });
+
+      expect(await keep.workNotes()).toEqual({ kind: 'needs-signal' });
+    });
+
+    it('is signed out where Hatch does not know who is asking', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () => hatchSays(401));
+
+      expect(await keep.workNotes()).toEqual({ kind: 'signed-out' });
+      expect(keep.signedOut()).toBe(true);
+    });
+
+    it('fails where Hatch fails, or the answer has no entries', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () => hatchSays(500));
+      expect(await keep.workNotes()).toEqual({ kind: 'failed' });
+
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () => hatchSays(200, { session: { id: 'ws-1', startedAt: STARTED, endedAt: null } }));
+      expect(await keep.workNotes()).toEqual({ kind: 'failed' });
+
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () => hatchSays(200, { session: { id: 'ws-1', startedAt: STARTED, endedAt: null, entries: 'none' } }));
+      expect(await keep.workNotes()).toEqual({ kind: 'failed' });
+    });
+
+    it('drops entries of another kind and entries that cannot be read', async () => {
+      const { keep, hatch } = await clockedIn();
+      hatch.state.answers.set('GET /api/me/work-sessions/running', () =>
+        hatchSays(200, {
+          session: {
+            id: 'ws-1',
+            startedAt: STARTED,
+            endedAt: null,
+            entries: [
+              aNote('n1', 20, 'Kept'),
+              aNote('n2', 19, 'A line of a todo', 'todo'),
+              { id: 'n3', kind: 'note', at: 'not a time', text: 'No time' },
+              { id: 'n4', kind: 'note', at: minutesAgo(18) },
+              { kind: 'note', at: minutesAgo(17), text: 'No id' },
+              { id: 5, kind: 'note', at: minutesAgo(16), text: 'Id is a number' },
+              null,
+              'text',
+            ],
+          },
+        }),
+      );
+
+      expect(await keep.workNotes()).toEqual({ kind: 'ok', notes: [{ id: 'n1', at: Date.parse(minutesAgo(20)), text: 'Kept' }] });
+    });
+
+    describe('saving one', () => {
+      it('sends the id and the trimmed text, answers the note Hatch wrote, and holds nothing of it', async () => {
+        const { keep, hatch, factory } = await clockedIn();
+        const before = hatch.worked.length;
+
+        const outcome = await keep.addNote('  Fixed the door  ');
+
+        expect(outcome).toMatchObject({ kind: 'ok', note: { text: 'Fixed the door' } });
+        const sent = hatch.worked.slice(before).filter((one) => one.method === 'POST');
+        expect(sent).toHaveLength(1);
+        expect(sent[0].path).toBe(ENTRIES);
+        expect(sent[0].body).toMatchObject({ text: 'Fixed the door' });
+        expect((sent[0].body as { id: string }).id).toMatch(/^[0-9a-f-]{36}$/);
+        expect(hatch.state.running!.entries).toHaveLength(1);
+        expect(await keep.readChanges()).toEqual([]);
+        // Nothing of the note is on the phone once it is saved.
+        expect(await draftOnDisk(factory)).toBeNull();
+      });
+
+      it('clears the draft, and does not tell screens: the text is the box own', async () => {
+        const { keep } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        expect(await keep.noteDraft()).toBe('Fixed the door');
+
+        await keep.addNote('Fixed the door');
+
+        expect(await keep.noteDraft()).toBe('');
+      });
+
+      it('sends nothing for a blank note', async () => {
+        const { keep, hatch } = await clockedIn();
+        const before = hatch.worked.length;
+
+        expect(await keep.addNote('   \n ')).toEqual({ kind: 'failed' });
+        expect(hatch.worked.length).toBe(before);
+      });
+
+      it('sends nothing where no session is held', async () => {
+        const { keep, hatch } = await aPhone();
+
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'failed' });
+        expect(hatch.worked.filter((one) => one.path.endsWith('/entries'))).toEqual([]);
+      });
+
+      it('needs signal, sends nothing and keeps the draft', async () => {
+        const { keep, reach, hatch } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        reach.online = false;
+        const before = hatch.worked.length;
+
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'needs-signal' });
+
+        expect(hatch.worked.length).toBe(before);
+        expect(await keep.noteDraft()).toBe('Fixed the door');
+        expect(await keep.readChanges()).toEqual([]);
+      });
+
+      it('needs signal where the call is lost, and keeps the draft', async () => {
+        const { keep, hatch } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => {
+          throw new TypeError('Failed to fetch');
+        });
+
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'needs-signal' });
+        expect(await keep.noteDraft()).toBe('Fixed the door');
+      });
+
+      it('answers the sentence of a refusal and keeps the draft', async () => {
+        const { keep, hatch } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => hatchSays(409, 'That session has ended.'));
+
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'refused', sentence: 'That session has ended.' });
+        expect(await keep.noteDraft()).toBe('Fixed the door');
+      });
+
+      it('is signed out where Hatch does not know who is asking, and keeps the draft', async () => {
+        const { keep, hatch } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => hatchSays(401));
+
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'signed-out' });
+        expect(keep.signedOut()).toBe(true);
+      });
+
+      it('fails where the answer is not a note, and keeps the draft', async () => {
+        const { keep, hatch } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => hatchSays(200, { entry: { id: 'x', kind: 'todo', at: STARTED, text: 'a' } }));
+
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'failed' });
+        expect(await keep.noteDraft()).toBe('Fixed the door');
+      });
+
+      it('sends the same id again after an answer was lost, so Hatch writes one note', async () => {
+        const { keep, hatch } = await clockedIn();
+        // Hatch writes the note, and the answer never arrives.
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => {
+          const sent = sentNotes(hatch).at(-1)!;
+          hatch.state.running!.entries.push({ id: sent.id, kind: 'note', at: new Date().toISOString(), text: sent.text });
+          throw new TypeError('Failed to fetch');
+        });
+        expect(await keep.addNote('Fixed the door')).toEqual({ kind: 'needs-signal' });
+        const first = sentNotes(hatch)[0].id;
+        hatch.state.answers.delete(`POST ${ENTRIES}`);
+
+        const outcome = await keep.addNote('Fixed the door');
+
+        expect(outcome).toMatchObject({ kind: 'ok', note: { id: first, text: 'Fixed the door' } });
+        expect(sentNotes(hatch).map((one) => one.id)).toEqual([first, first]);
+        expect(hatch.state.running!.entries).toHaveLength(1);
+      });
+
+      it('keeps the id across spaces round the text', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => {
+          throw new TypeError('Failed to fetch');
+        });
+        await keep.addNote('Fixed the door');
+        const first = sentNotes(hatch)[0].id;
+        hatch.state.answers.delete(`POST ${ENTRIES}`);
+
+        await keep.addNote('Fixed the door  ');
+
+        expect(sentNotes(hatch).map((one) => one.id)).toEqual([first, first]);
+      });
+
+      it('keeps the id where the draft is written again with the same text', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => {
+          throw new TypeError('Failed to fetch');
+        });
+        await keep.addNote('Fixed the door');
+        hatch.state.answers.delete(`POST ${ENTRIES}`);
+
+        await keep.setNoteDraft('Fixed the door');
+        await keep.addNote('Fixed the door');
+
+        const ids = sentNotes(hatch).map((one) => one.id);
+        expect(ids[1]).toBe(ids[0]);
+      });
+
+      it('makes a new id for text that was edited after a failed save', async () => {
+        const { keep, hatch } = await clockedIn();
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => {
+          throw new TypeError('Failed to fetch');
+        });
+        await keep.addNote('Fixed the door');
+        const first = sentNotes(hatch)[0].id;
+        hatch.state.answers.delete(`POST ${ENTRIES}`);
+
+        // Typing in the box is what changes the draft; a save of other text is a new note either way.
+        await keep.setNoteDraft('Fixed the door and the window');
+        await keep.addNote('Fixed the door and the window');
+
+        const second = sentNotes(hatch)[1].id;
+        expect(second).not.toBe(first);
+        expect(hatch.state.running!.entries).toHaveLength(1);
+        expect(hatch.state.running!.entries[0].text).toBe('Fixed the door and the window');
+      });
+    });
+
+    describe('the draft', () => {
+      it('is empty where nothing was typed, and where no session is held', async () => {
+        const phone = await aPhone();
+        expect(await phone.keep.noteDraft()).toBe('');
+
+        await phone.keep.setNoteDraft('Typed');
+        expect(await phone.keep.noteDraft()).toBe('');
+      });
+
+      it('is kept on the phone, and read again by a phone opened after', async () => {
+        const { keep, factory, hatch } = await clockedIn();
+
+        await keep.setNoteDraft('Half a thought');
+
+        expect(await keep.noteDraft()).toBe('Half a thought');
+        expect(await draftOnDisk(factory)).toMatchObject({ session: 'ws-1', text: 'Half a thought' });
+        const other = createKeep({ fetch: hatch.fetch, indexedDB: factory, session: fakeSession(), now: () => new Date(AT), onLine: () => true });
+        expect(await other.noteDraft()).toBe('Half a thought');
+      });
+
+      it('does not tell screens: it is the box own text', async () => {
+        const { keep } = await clockedIn();
+        const listener = vi.fn();
+        keep.subscribe(listener);
+
+        await keep.setNoteDraft('Half a thought');
+
+        expect(listener).not.toHaveBeenCalled();
+      });
+
+      it('is none where the text is blank', async () => {
+        const { keep, factory } = await clockedIn();
+        await keep.setNoteDraft('Half a thought');
+
+        await keep.setNoteDraft('  ');
+
+        expect(await keep.noteDraft()).toBe('');
+        expect(await draftOnDisk(factory)).toBeNull();
+      });
+
+      it('belongs to the session it was typed in: another session starts with an empty box', async () => {
+        const { keep, hatch } = await clockedIn();
+        await keep.setNoteDraft('Half a thought');
+        await keep.clockOut();
+        hatch.state.running = null;
+
+        await keep.clockIn();
+        hatch.state.running!.id = 'ws-2';
+        await keep.refresh();
+
+        expect(await keep.workSession()).toMatchObject({ id: 'ws-2' });
+        expect(await keep.noteDraft()).toBe('');
+      });
+
+      it('is gone with a sign-out', async () => {
+        const { keep, factory } = await clockedIn();
+        await keep.setNoteDraft('Half a thought');
+
+        await keep.signOut();
+
+        expect(await draftOnDisk(factory)).toBeUndefined();
+        expect(await keep.noteDraft()).toBe('');
+      });
+
+      it('is gone where another person signs in on the phone', async () => {
+        const { keep, factory } = await clockedIn();
+        await keep.setNoteDraft('Half a thought');
+
+        expect(await keep.clearForNewPerson()).toBe(true);
+
+        expect(await draftOnDisk(factory)).toBeUndefined();
+      });
+
+      it('is not brought back by a write queued before the save that cleared it', async () => {
+        const { keep } = await clockedIn();
+
+        // Not awaited: the writes are asked for in this order, and the chain keeps it.
+        void keep.setNoteDraft('Fixed the');
+        void keep.setNoteDraft('Fixed the door');
+        const saved = keep.addNote('Fixed the door');
+        await saved;
+
+        expect(await keep.noteDraft()).toBe('');
+      });
+
+      it('keeps what was typed while a save was out, since a save only clears its own', async () => {
+        const { keep, hatch } = await clockedIn();
+        await keep.setNoteDraft('Fixed the door');
+        hatch.state.answers.set(`POST ${ENTRIES}`, async () => {
+          await keep.setNoteDraft('Fixed the door, and then');
+          const sent = sentNotes(hatch).at(-1)!;
+          return hatchSays(200, { entry: { id: sent.id, kind: 'note', at: new Date().toISOString(), text: sent.text } });
+        });
+
+        expect(await keep.addNote('Fixed the door')).toMatchObject({ kind: 'ok' });
+
+        expect(await keep.noteDraft()).toBe('Fixed the door, and then');
+      });
     });
   });
 });

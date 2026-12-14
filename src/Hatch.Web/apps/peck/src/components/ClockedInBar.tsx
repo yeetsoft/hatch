@@ -5,6 +5,8 @@ import { chooseLateEnd, chooseStart, type Chosen } from '../lib/clockChoice';
 import { JUST_STARTED_MS, hoursMinutes, latestEnd, ranOver24Hours, runMs, toLocalInput } from '../lib/clockTime';
 import { outcomeSentence, type ClockAction } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
+import { notePath } from '../lib/route';
+import { go, useRoute } from '../lib/useRoute';
 import { useWorkSession } from '../lib/useWorkSession';
 
 type View = {
@@ -21,7 +23,7 @@ const CLOSED: View = { form: null, value: '', sentence: null, busy: false };
 
 /**
  * On every screen while the person is clocked in: **Clocked in**, when it started, how long it has run and
- * **Clock out**. For the first few minutes it also offers **Started earlier?**. It counts from the start the phone
+ * **Clock out**, and **What did you just do?**, which opens the note form (not drawn on the form itself). For the first few minutes it also offers **Started earlier?**. It counts from the start the phone
  * holds, so it keeps counting with no signal; the buttons are what need signal, and say so.
  *
  * A session that ran past 24 hours cannot be ended by one press: **Clock out** asks when it ended first.
@@ -29,6 +31,7 @@ const CLOSED: View = { form: null, value: '', sentence: null, busy: false };
 export function ClockedInBar() {
   const { session, now } = useWorkSession();
   const [view, setView] = useState<View>(CLOSED);
+  const route = useRoute();
   if (!session) return null;
 
   const ran = runMs(session.startedAt, now);
@@ -117,6 +120,11 @@ export function ClockedInBar() {
 
       {view.form === null && !asking && (
         <div className="peck-clocked-in-actions">
+          {route.kind !== 'note' && (
+            <button type="button" className="peck-button peck-button--quiet peck-clocked-in-note" onClick={() => go(notePath())}>
+              What did you just do?
+            </button>
+          )}
           {fresh && (
             <button type="button" className="peck-button peck-button--quiet" disabled={view.busy} onClick={() => setView({ ...CLOSED, form: 'start' })}>
               Started earlier?
