@@ -147,6 +147,8 @@ public sealed class ChatListenService(
     private bool listeningCleared;
     private CancellationTokenSource? stopping;
     private Task? loop;
+    private readonly object stopGate = new();
+    private Task? stop;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -163,7 +165,21 @@ public sealed class ChatListenService(
         loop = Task.Run(() => LoopAsync(ct), CancellationToken.None);
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Stops once, however often it is asked. Under WebApplicationFactory the
+    /// host is stopped twice at once - by the factory's dispose, and by the
+    /// entry point's RunAsync, which the first wakes - so every hosted
+    /// service's StopAsync runs twice, concurrently. A second call waits on the
+    /// first's work. Run twice, this cleared the listening rows twice and raced
+    /// itself to dispose the one hold, and an unlock in flight on a connection
+    /// the other call was closing never came back (HA-3279).
+    /// </summary>
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        lock (stopGate) return stop ??= StopOnceAsync(cancellationToken);
+    }
+
+    private async Task StopOnceAsync(CancellationToken cancellationToken)
     {
         using var budget = new CancellationTokenSource(ChatListen.StopBudget, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(budget.Token, cancellationToken);
@@ -211,7 +227,7 @@ public sealed class ChatListenService(
                 logger.LogDebug("Could not clear which workspaces were listening at stop: {Error}", e.GetType().Name);
             }
 
-            await DropHoldAsync();
+            await DropHoldAsync(ct);
         }
     }
 
@@ -251,7 +267,7 @@ public sealed class ChatListenService(
             {
                 // Not cleared here: whoever takes the lock next clears what this left set.
                 logger.LogWarning("The chat listen lock was lost, so every connection is closed until it is taken again.");
-                await DropHoldAsync();
+                await DropHoldAsync(ct);
                 await StopAllAsync(ct);
                 return;
             }
@@ -290,15 +306,24 @@ public sealed class ChatListenService(
         }
     }
 
-    private async Task DropHoldAsync()
+    /// <summary>
+    /// Lets go of the hold, if there is one, waiting no longer than
+    /// <paramref name="ct"/> allows. A release that does not answer in time
+    /// leaves its session behind: the lock goes when the session does, and a
+    /// stop must not wait on it.
+    /// </summary>
+    private async Task DropHoldAsync(CancellationToken ct)
     {
-        var dropped = hold;
-        hold = null;
+        var dropped = Interlocked.Exchange(ref hold, null);
         if (dropped is null) return;
 
         try
         {
-            await dropped.DisposeAsync();
+            await dropped.DisposeAsync().AsTask().WaitAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Releasing the chat listen lock did not finish in time, so its session is left behind.");
         }
         catch (Exception e)
         {

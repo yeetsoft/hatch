@@ -294,9 +294,17 @@ internal static class PostgresAdvisoryLock
         }
     }
 
-    /// <summary>A lock taken by <see cref="TryHoldAsync"/>. Disposing it releases the lock.</summary>
+    /// <summary>
+    /// A lock taken by <see cref="TryHoldAsync"/>. Disposing it releases the
+    /// lock. Disposed twice at once - the host stopped twice under
+    /// WebApplicationFactory - it releases once, and the second caller waits on
+    /// the first's release rather than closing the connection under it.
+    /// </summary>
     internal sealed class AdvisoryHold(NpgsqlConnection connection, long key) : IAsyncDisposable
     {
+        private readonly object gate = new();
+        private Task? release;
+
         /// <summary>The session the lock is held on.</summary>
         internal NpgsqlConnection Connection => connection;
 
@@ -318,20 +326,28 @@ internal static class PostgresAdvisoryLock
             }
         }
 
-        public ValueTask DisposeAsync() => ReleaseAsync(connection, key);
+        public ValueTask DisposeAsync()
+        {
+            lock (gate) return new ValueTask(release ??= ReleaseAsync(connection, key));
+        }
     }
 
-    private static async ValueTask ReleaseAsync(NpgsqlConnection connection, long key)
+    /// <summary>How long an unlock may take before the connection is closed under it. The lock goes with the session either way.</summary>
+    private static readonly TimeSpan ReleaseBudget = TimeSpan.FromSeconds(5);
+
+    /// <summary>Lets the lock go and closes its session. Bounded, so no holder can hang on it.</summary>
+    private static async Task ReleaseAsync(NpgsqlConnection connection, long key)
     {
         try
         {
+            using var budget = new CancellationTokenSource(ReleaseBudget);
             await using var command = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", connection);
             command.Parameters.AddWithValue("key", key);
-            await command.ExecuteScalarAsync();
+            await command.ExecuteScalarAsync(budget.Token);
         }
         catch
         {
-            // A connection that cannot say so has already lost the lock with its session.
+            // A connection that cannot say so, or does not say so in time, loses the lock with its session below.
         }
 
         await connection.DisposeAsync();
