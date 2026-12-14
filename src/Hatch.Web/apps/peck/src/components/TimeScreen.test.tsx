@@ -26,6 +26,7 @@ const session = (id: string, start: number, end: number | null, extra: Partial<T
   endedAt: end,
   purpose: null,
   notes: [],
+  lines: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
   focus: null,
@@ -145,6 +146,53 @@ describe('<SessionItem>', () => {
     const html = renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 0 })} offsetMinutes={0} now={NOW} rounding="quarter" />);
 
     expect(html).toContain('0.00 h · 0:03');
+  });
+});
+
+describe('<SessionItem> with todo lines', () => {
+  const start = at('2026-11-30', '12:00');
+  const todo = { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' };
+  const line = (id: string, when: number, kind: 'todo_made' | 'todo_done', seen: typeof todo | null = todo) => ({ id, kind, at: when, todo: seen });
+  const draws = (extra: Partial<TimeSession>) => renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, extra)} offsetMinutes={0} now={NOW} rounding="none" />);
+
+  it('draws a line among the notes in time order, Made in bold with its title linking to the todo', () => {
+    const html = draws({
+      notes: [note('n1', start + 600_000, 'First'), note('n2', start + 1_800_000, 'Last')],
+      lines: [line('l1', start + 1_200_000, 'todo_made')],
+    });
+
+    expect(html.indexOf('First')).toBeLessThan(html.indexOf('Fix the door'));
+    expect(html.indexOf('Fix the door')).toBeLessThan(html.indexOf('Last'));
+    expect(html).toContain('<strong class="peck-todo-line-word">Made</strong>');
+    expect(html).toContain('href="/peck/lists/ML/todos/ML-3"');
+    expect(html).toContain(`>${formatTime(start + 1_200_000)}</time>`);
+  });
+
+  it('draws a session with only lines, and a Done line', () => {
+    const html = draws({ lines: [line('l1', start + 600_000, 'todo_done')] });
+
+    expect(html).toContain('peck-time-notes');
+    expect(html).toContain('>Done</strong>');
+  });
+
+  it('says a todo the person cannot see with no link, and gives no buttons or Edit', () => {
+    const html = draws({ lines: [line('l1', start + 600_000, 'todo_made', null)] });
+
+    expect(html).toContain('Made a todo you can no longer see');
+    expect(html).not.toContain('Fix the door');
+    expect(html).not.toContain('href="/peck/lists');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('Edit');
+  });
+
+  it('puts a date on a line made on another day than its session began', () => {
+    const next = at('2026-12-01', '00:30');
+
+    expect(draws({ lines: [line('l1', next, 'todo_made')] })).toContain(`1 Dec ${formatTime(next)}`);
+  });
+
+  it('draws no list where there are neither notes nor lines', () => {
+    expect(draws({})).not.toContain('peck-time-notes');
   });
 });
 

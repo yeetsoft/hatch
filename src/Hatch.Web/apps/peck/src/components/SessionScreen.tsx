@@ -8,7 +8,7 @@ import type { WorkOutcome } from '../keep/workSession';
 import { hoursMinutes, toLocalInput } from '../lib/clockTime';
 import { outcomeSentence } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
-import { mergeNotes } from '../lib/noteList';
+import { deleteSessionQuestion, entriesByTime, mergeNotes } from '../lib/noteList';
 import { dayWords } from '../lib/reportPeriod';
 import { changeOf, editOf, refusalField, UNTOUCHED, type Field, type Typed } from '../lib/sessionEdit';
 import { timePath } from '../lib/route';
@@ -21,6 +21,7 @@ import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
 import { SessionFocus } from './SessionFocus';
 import { StatusStrip } from './StatusStrip';
+import { TodoLineRow } from './TodoLineRow';
 
 const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
@@ -137,8 +138,6 @@ export function SessionFields({ session, now, onSaved }: { session: TimeSession;
 /** **Delete session**: asks once, saying how many notes go with it, then leaves for the Time page. */
 export function DeleteSession({ session, month }: { session: TimeSession; month: string }) {
   const [view, setView] = useState<{ asking: boolean; busy: boolean; sentence: string | null }>({ asking: false, busy: false, sentence: null });
-  const count = session.notes.length;
-
   async function remove() {
     if (view.busy) return;
     setView({ ...view, busy: true, sentence: null });
@@ -161,7 +160,7 @@ export function DeleteSession({ session, month }: { session: TimeSession; month:
 
   return (
     <section className="peck-card peck-session-confirm" aria-label="Delete this session">
-      <p>{count === 0 ? 'Delete this session?' : `Delete this session and its ${count} ${count === 1 ? 'note' : 'notes'}?`}</p>
+      <p>{deleteSessionQuestion(session.notes, session.lines)}</p>
       <div className="peck-note-actions">
         <button type="button" className="peck-button" disabled={view.busy} onClick={() => void remove()}>
           Delete
@@ -179,7 +178,7 @@ export function DeleteSession({ session, month }: { session: TimeSession; month:
   );
 }
 
-/** The session's notes, oldest first, each with **Edit** and **Delete**, and **Add a note** at a time the person picks. */
+/** The session's notes and todo lines, oldest first, a note with **Edit** and **Delete**, a line with **Delete** only, and **Add a note** at a time the person picks. */
 export function SessionNotes({ session, now, onChanged }: { session: TimeSession; now: Date; onChanged: (session: TimeSession) => void }) {
   // One id for as long as the form is open: a save sent again after a lost answer writes no second note.
   const [add, setAdd] = useState<{ adding: boolean; id: string }>(() => ({ adding: false, id: newId() }));
@@ -189,21 +188,31 @@ export function SessionNotes({ session, now, onChanged }: { session: TimeSession
   return (
     <section className="peck-session-notes" aria-label="Notes">
       <h2 className="peck-session-heading">Notes</h2>
-      {session.notes.length === 0 && !adding && <p className="peck-muted">No notes.</p>}
-      {session.notes.length > 0 && (
+      {session.notes.length === 0 && session.lines.length === 0 && !adding && <p className="peck-muted">No notes.</p>}
+      {session.notes.length + session.lines.length > 0 && (
         <ol className="peck-note-list">
-          {session.notes.map((note) => (
-            <NoteRow
-              key={note.id}
-              session={session.id}
-              note={note}
-              label={noteLabel(note.at, session.startedAt)}
-              bounds={bounds}
-              now={now}
-              onChanged={(changed) => onChanged({ ...session, notes: mergeNotes(session.notes, [changed]) })}
-              onRemoved={(id) => onChanged({ ...session, notes: session.notes.filter((one) => one.id !== id) })}
-            />
-          ))}
+          {entriesByTime(session.notes, session.lines).map((entry) =>
+            entry.type === 'note' ? (
+              <NoteRow
+                key={entry.note.id}
+                session={session.id}
+                note={entry.note}
+                label={noteLabel(entry.note.at, session.startedAt)}
+                bounds={bounds}
+                now={now}
+                onChanged={(changed) => onChanged({ ...session, notes: mergeNotes(session.notes, [changed]) })}
+                onRemoved={(id) => onChanged({ ...session, notes: session.notes.filter((one) => one.id !== id) })}
+              />
+            ) : (
+              <TodoLineRow
+                key={entry.line.id}
+                line={entry.line}
+                label={noteLabel(entry.line.at, session.startedAt)}
+                session={session.id}
+                onRemoved={(id) => onChanged({ ...session, lines: session.lines.filter((one) => one.id !== id) })}
+              />
+            ),
+          )}
         </ol>
       )}
       {adding ? (

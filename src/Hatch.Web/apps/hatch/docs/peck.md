@@ -1320,6 +1320,10 @@ earlier** and **Done**. **What was it for?** is a one-line box and **Save**: the
 again. A session that has run more than 24 hours is not ended by one press: **Clock out** asks for a date and time
 first, from the start to 24 hours after it, or to now where that is sooner, and ends nothing until it has one.
 
+A todo you make or finish while clocked in joins the session as a line, **Made** or **Done**, among its notes: on [the
+note form](#write-down-what-you-just-did), on [the Time page](#time) and on [a session's page](#a-sessions-page). A
+session [added after the fact](#add-a-session) gathers none.
+
 Clocking in, clocking out, moving a start or an end, saving a note and saving a purpose are never queued. Each needs
 signal, and with none says so and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
 your others the next time they look, with no reload, and so does its end.
@@ -1341,6 +1345,11 @@ so the next note can be typed at once. A note is saved on the session running, a
 
 Under the box are the session's notes so far, oldest first. Each has the time it was made, as `14:05`, and a short date
 before it where it was not made today. The text is drawn as markdown, the way a todo's comments are.
+
+A todo you made or finished in the session is a line among the notes, in time order with them: **Made** or **Done** in
+bold, the todo's title, and the time as a note's time reads. The title opens the todo. A todo you can no longer see, such
+as one in a list you have left, reads `Made a todo you can no longer see`, with no title and no link. A line has no
+buttons here: it is deleted on [the session's page](#a-sessions-page), and it is never edited.
 
 Each note has **Edit** and **Delete**. **Edit** opens its text and its time, as a date and time, with **Save** and
 **Cancel**; the time stays between the session's start and now, and **Save** sends only what you changed. **Delete**
@@ -1393,6 +1402,10 @@ line is a link to [the session's own page](#a-sessions-page), so it can be copie
 shows its purpose where it has one, and its notes in order, each with its time, a short date before it where it was
 made on another day than the session began, and its text drawn as markdown. A note of more than six lines, or more than
 400 characters, is folded: **Show more** opens it and **Show less** folds it again.
+
+A todo made or finished while the session ran is a line among its notes, in time order: **Made** or **Done** in bold,
+the todo's title as a link that opens it, and the time, with a short date where it was on another day. A todo you can
+no longer see reads `Made a todo you can no longer see`, as plain text. The Time page gives a line no buttons.
 
 Under the notes, a session says how much of it you spent in [Focus](#what-focus-counts), as `1 h 10 min in Focus`, where any of
 it was; a session with none draws nothing here. Under that, the todos Focus time falls on are listed, the most time first, each
@@ -1503,12 +1516,16 @@ todos it was on, most time first, each a link to its page; nothing is drawn wher
 changing the start or the end changes how much of your Focus time now falls inside the session.
 
 Under the fields are the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
-form](#write-down-what-you-just-did), here on any session. **Add a note** opens the same two boxes with the time at the
+form](#write-down-what-you-just-did), here on any session. The todos made or finished in the session are lines among
+them, **Made** or **Done** and the todo's title, which opens the todo. A line has **Delete** and no **Edit**: it asks
+once, `Delete this line? The todo stays.`, with **Delete** and **Keep**, and the todo is not touched. It needs signal,
+and a refusal shows Hatch's sentence under the line and keeps it. A session with only lines does not say `No notes.` **Add a note** opens the same two boxes with the time at the
 end of an ended session, or now for a running one, and you may pick any time inside the session. Each save needs
 signal and shows Hatch's sentence where it is refused.
 
 **Delete session** asks once, `Delete this session and its 3 notes?`, with the number of notes that go with it, and
-**Delete** and **Keep**. **Delete** removes the session and its notes, and the page returns to the Time page of its
+**Delete** and **Keep**. Where the session has todo lines it counts them too, `Delete this session and its 2 notes and
+1 todo line?`, or `...its 2 todo lines?` with no notes. **Delete** removes the session, its notes and its lines, and the page returns to the Time page of its
 month. A session you are still in may be deleted too: the bar then goes, as it does after **Clock out**. Nothing is
 queued: with no signal the sentence says so and nothing is deleted.
 

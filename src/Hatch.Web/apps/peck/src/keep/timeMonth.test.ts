@@ -28,6 +28,45 @@ const wire = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('readSessions', () => {
+  const linesOf = async (entries: unknown[]) => {
+    const { read } = setup(() => hatchSays(200, { rounding: 'none', sessions: [wire({ entries })] }));
+    const answer = await read(query);
+    return answer.kind === 'ok' ? answer.sessions[0].lines : null;
+  };
+
+  it('reads a todo line of either kind, and a todo it cannot read as one the person cannot see', async () => {
+    const at = '2026-11-30T09:40:00Z';
+    const lines = await linesOf([
+      { id: 'a', kind: 'todo_made', at, text: null, todo: { key: 'K-1', title: 'T', listKey: 'K', listName: 'List' } },
+      { id: 'b', kind: 'todo_done', at, text: null, todo: { key: 'K-2', title: 'U', listKey: 'K' } },
+      { id: 'c', kind: 'todo_done', at, text: null, todo: 'K-2' },
+      { id: 'd', kind: 'todo_made', at, text: null },
+    ]);
+
+    expect(lines).toEqual([
+      { id: 'a', kind: 'todo_made', at: Date.parse(at), todo: { key: 'K-1', title: 'T', listKey: 'K', listName: 'List' } },
+      { id: 'b', kind: 'todo_done', at: Date.parse(at), todo: null },
+      { id: 'c', kind: 'todo_done', at: Date.parse(at), todo: null },
+      { id: 'd', kind: 'todo_made', at: Date.parse(at), todo: null },
+    ]);
+  });
+
+  it('drops a line with no id, no readable time or another kind, and keeps notes out of the lines', async () => {
+    const at = '2026-11-30T09:40:00Z';
+    const lines = await linesOf([
+      { kind: 'todo_made', at, todo: null },
+      { id: 5, kind: 'todo_made', at, todo: null },
+      { id: 'b', kind: 'todo_made', at: 'not a time', todo: null },
+      { id: 'c', kind: 'todo_made', todo: null },
+      { id: 'd', kind: 'note', at, text: 'a note' },
+      { id: 'e', kind: 'unknown', at, todo: null },
+      null,
+      'text',
+    ]);
+
+    expect(lines).toEqual([]);
+  });
+
   it('asks for the days and the offset', async () => {
     const { read, fetch } = setup(() => hatchSays(200, { sessions: [], rounding: 'none' }));
 
@@ -46,7 +85,9 @@ describe('readSessions', () => {
             entries: [
               { id: 'n2', kind: 'note', at: '2026-11-30T10:00:00Z', text: 'later' },
               { id: 'n1', kind: 'note', at: '2026-11-30T09:30:00Z', text: 'earlier' },
-              { id: 'x', kind: 'todo_made', at: '2026-11-30T09:40:00Z', text: null },
+              { id: 'x', kind: 'todo_made', at: '2026-11-30T09:40:00Z', text: null, todo: { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' } },
+              { id: 'y', kind: 'todo_done', at: '2026-11-30T09:35:00Z', text: null, todo: null },
+              { id: 'z', kind: 'clock_in', at: '2026-11-30T09:00:00Z', text: null, todo: null },
             ],
           }),
         ],
@@ -59,7 +100,7 @@ describe('readSessions', () => {
       kind: 'ok',
       rounding: 'quarter',
       sessions: [
-        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], seconds: null, hours: null, focus: null },
+        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], lines: [], seconds: null, hours: null, focus: null },
         {
           id: 's1',
           startedAt: Date.parse('2026-11-30T09:00:00Z'),
@@ -68,6 +109,10 @@ describe('readSessions', () => {
           notes: [
             { id: 'n1', at: Date.parse('2026-11-30T09:30:00Z'), text: 'earlier' },
             { id: 'n2', at: Date.parse('2026-11-30T10:00:00Z'), text: 'later' },
+          ],
+          lines: [
+            { id: 'y', kind: 'todo_done', at: Date.parse('2026-11-30T09:35:00Z'), todo: null },
+            { id: 'x', kind: 'todo_made', at: Date.parse('2026-11-30T09:40:00Z'), todo: { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' } },
           ],
           seconds: 9000,
           hours: 2.5,

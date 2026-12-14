@@ -7,6 +7,12 @@ export type SessionsQuery = { from: string; to: string; offsetMinutes: number };
 /** A note of a session, as Hatch holds it. `at` is milliseconds since 1970. */
 export type TimeNote = { id: string; at: number; text: string };
 
+/** The todo a line names, as Hatch shows it to this person. */
+export type TodoLineTodo = { key: string; title: string; listKey: string; listName: string };
+
+/** A todo made or finished while a session ran, as a line among its notes. `todo` is null where the person can no longer see the todo. */
+export type TodoLine = { id: string; kind: 'todo_made' | 'todo_done'; at: number; todo: TodoLineTodo | null };
+
 /** The rounding a person has chosen for their own sessions' hours: none until they choose one. */
 export type RoundingStep = 'none' | 'quarter' | 'half';
 
@@ -32,6 +38,7 @@ export type TimeSession = {
   endedAt: number | null;
   purpose: string | null;
   notes: TimeNote[];
+  lines: TodoLine[];
   seconds: number | null;
   hours: number | null;
   focus: WorkSessionFocus | null;
@@ -57,6 +64,22 @@ function noteIn(value: unknown): TimeNote | undefined {
   const { id, kind, at, text } = value as { id?: unknown; kind?: unknown; at?: unknown; text?: unknown };
   const made = when(at);
   return kind === 'note' && typeof id === 'string' && typeof text === 'string' && made !== undefined ? { id, at: made, text } : undefined;
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+/** One entry of a session, or undefined where it is not a todo line this phone can read: another kind, or a part missing. A `todo` of another shape is none. */
+export function todoLineIn(value: unknown): TodoLine | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { id, kind, at, todo } = value as { id?: unknown; kind?: unknown; at?: unknown; todo?: unknown };
+  const made = when(at);
+  if ((kind !== 'todo_made' && kind !== 'todo_done') || typeof id !== 'string' || made === undefined) return undefined;
+  const named = typeof todo === 'object' && todo !== null ? (todo as Record<string, unknown>) : null;
+  const seen =
+    named !== null && isText(named.key) && isText(named.title) && isText(named.listKey) && isText(named.listName)
+      ? { key: named.key, title: named.title, listKey: named.listKey, listName: named.listName }
+      : null;
+  return { id, kind, at: made, todo: seen };
 }
 
 const ROUNDING_STEPS: readonly RoundingStep[] = ['none', 'quarter', 'half'];
@@ -115,12 +138,14 @@ function sessionIn(value: unknown): TimeSession | undefined {
   if (readFocus === undefined) return undefined;
 
   const notes = entries.map(noteIn).filter((note): note is TimeNote => note !== undefined);
+  const lines = entries.map(todoLineIn).filter((line): line is TodoLine => line !== undefined);
   return {
     id,
     startedAt: started,
     endedAt: ended,
     purpose: purpose ?? null,
     notes: notes.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    lines: lines.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     seconds: seconds ?? null,
     hours: hours ?? null,
     focus: readFocus,
