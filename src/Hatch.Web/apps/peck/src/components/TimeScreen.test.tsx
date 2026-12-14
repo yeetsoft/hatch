@@ -28,6 +28,7 @@ const session = (id: string, start: number, end: number | null, extra: Partial<T
   notes: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
+  focus: null,
   ...extra,
 });
 const draw = (sessions: TimeSession[], rounding: RoundingStep = 'none') => renderToStaticMarkup(<TimeBody sessions={sessions} query={query} month={month} now={NOW} rounding={rounding} />);
@@ -70,6 +71,15 @@ describe('<SessionItem>', () => {
 
     expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { purpose: 'Invoices' })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('<p class="peck-time-purpose">Invoices</p>');
     expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('peck-time-purpose');
+  });
+
+  it('shows its Focus time under its notes where it has some, and draws nothing where it has none', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = at('2026-11-10', '13:00');
+    const focus = { seconds: 4200, todos: [{ seconds: 4200, todo: { key: 'TODO-1', title: 'Sweep the hall', listKey: 'TODO', listName: 'Todos' } }] };
+
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { focus })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('1 h 10 min in Focus');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('in Focus');
   });
 
   it('shows its notes in order, each with its time and drawn as markdown, with a date only on another day', () => {

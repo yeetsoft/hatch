@@ -21,6 +21,7 @@ const session = (id: string, start: number, end: number | null): TimeSession => 
   notes: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
+  focus: null,
 });
 const draw = (sessions: TimeSession[], narrow = false) =>
   renderToStaticMarkup(<TimeCalendar sessions={sessions} offsetMinutes={0} month={month} now={NOW} rounding="none" narrow={narrow} />);

@@ -7,6 +7,7 @@ import { renderMarkdown } from '../lib/renderMarkdown';
 import { sessionPath } from '../lib/route';
 import { dayAt, exactWords, hoursWords, hundredths, isLong, roundedAwayFromExact, shortDate } from '../lib/timeMonth';
 import { go } from '../lib/useRoute';
+import { SessionFocus } from './SessionFocus';
 
 /** One note: its time, a date where it was not made on the day its session started, and its text as markdown, folded where it is long. */
 function SessionNote({ note, started, offsetMinutes }: { note: TimeNote; started: number; offsetMinutes: number }) {
@@ -74,6 +75,7 @@ export function SessionItem({ session, offsetMinutes, now, rounding }: { session
           ))}
         </ol>
       )}
+      <SessionFocus session={session} />
     </li>
   );
 }

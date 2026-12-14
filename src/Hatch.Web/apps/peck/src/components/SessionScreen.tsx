@@ -19,6 +19,7 @@ import { useWorkSessionPage } from '../lib/useWorkSessionPage';
 import { NoteForm } from './NoteForm';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
+import { SessionFocus } from './SessionFocus';
 import { StatusStrip } from './StatusStrip';
 
 const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
@@ -307,6 +308,7 @@ export function SessionScreen({ id }: { id: string }) {
         {session !== null && month !== undefined ? (
           <>
             <SessionFields session={session} now={now} onSaved={replaceSession} />
+            <SessionFocus session={session} />
             <SessionNotes session={session} now={now} onChanged={replaceSession} />
             <DeleteSession session={session} month={month} />
           </>

@@ -39,7 +39,7 @@ vi.mock('../lib/reportPeriod', async (original) => ({ ...(await original<typeof 
 
 const { AddSessionScreen } = await import('./AddSessionScreen');
 
-const written: TimeSession = { id: 'x', startedAt: 0, endedAt: 1, purpose: null, notes: [], seconds: 1, hours: 0 };
+const written: TimeSession = { id: 'x', startedAt: 0, endedAt: 1, purpose: null, notes: [], seconds: 1, hours: 0, focus: null };
 
 const screen = () => {
   at = 0;

@@ -17,6 +17,7 @@ const session = (id: string, start: number, end: number | null): TimeSession => 
   notes: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
+  focus: null,
 });
 
 describe('viewOf and dayOf', () => {

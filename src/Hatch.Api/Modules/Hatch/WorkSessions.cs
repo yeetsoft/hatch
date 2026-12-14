@@ -51,19 +51,21 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
     /// <summary>
     /// The session as it is answered, its entries oldest first (by time, then id). The
     /// <paramref name="step"/> is required so that no route can forget the person's rounding,
-    /// <paramref name="todos"/> so that none forgets to name the todos its lines are about, and
-    /// <paramref name="tickets"/> so that none forgets to name the tickets its purpose or its notes name.
+    /// <paramref name="todos"/> so that none forgets to name the todos its lines are about,
+    /// <paramref name="tickets"/> so that none forgets to name the tickets its purpose or its notes
+    /// name, and <paramref name="focus"/> so that none forgets to say how much of it was Focus time.
     /// </summary>
     public static WorkSessionDto Dto(
         EfHatchWorkSession s, string step, IReadOnlyDictionary<long, WorkSessionTodoDto> todos,
-        IReadOnlyDictionary<Guid, IReadOnlyList<WorkSessionTicketDto>> tickets)
+        IReadOnlyDictionary<Guid, IReadOnlyList<WorkSessionTicketDto>> tickets,
+        IReadOnlyDictionary<Guid, WorkSessionFocusDto> focus)
     {
         long? seconds = s.EndedAt is { } ended ? Math.Max(0, (long)Math.Floor((ended - s.StartedAt).TotalSeconds)) : null;
         return new(
             s.Id, s.StartedAt, s.EndedAt, s.Purpose,
             s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(e => EntryDto(e, todos)).ToList(),
             seconds, seconds is { } exact ? HoursOf(exact, step) : null,
-            tickets.GetValueOrDefault(s.Id, []));
+            tickets.GetValueOrDefault(s.Id, []), focus.GetValueOrDefault(s.Id));
     }
 
     /// <summary>
@@ -117,14 +119,24 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
     public static readonly IReadOnlyDictionary<long, WorkSessionTodoDto> NoTodos = new Dictionary<long, WorkSessionTodoDto>();
 
     /// <summary>
-    /// The todos the todo lines of <paramref name="sessions"/> are about, as they stand now, by id. One query, read
-    /// through the filtered issues: a todo the caller can no longer see is not in the map, and that filter is the one
-    /// definition of "can still see", so there is no second test of membership here.
+    /// The todos the todo lines of <paramref name="sessions"/> are about, as they stand now, by id. A todo the
+    /// caller can no longer see is not in the map - see <see cref="TodoNamesAsync"/>, the one definition of
+    /// "can still see" this and <see cref="FocusOfAsync"/> both share.
     /// </summary>
     public async Task<IReadOnlyDictionary<long, WorkSessionTodoDto>> TodosOfAsync(
         IEnumerable<EfHatchWorkSession> sessions, CancellationToken ct)
     {
         var ids = sessions.SelectMany(s => s.Entries).Where(e => e.TodoId != null).Select(e => e.TodoId!.Value).Distinct().ToList();
+        return ids.Count == 0 ? NoTodos : await TodoNamesAsync(ids, ct);
+    }
+
+    /// <summary>
+    /// The todos of <paramref name="ids"/>, as they stand now, by id. One query, read through the filtered
+    /// issues: a todo the caller can no longer see is not in the map, and that filter is the one definition
+    /// of "can still see", so there is no second test of membership here.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<long, WorkSessionTodoDto>> TodoNamesAsync(IReadOnlyCollection<long> ids, CancellationToken ct)
+    {
         if (ids.Count == 0) return NoTodos;
 
         var rows = await db.Issues.AsNoTracking()
@@ -134,6 +146,80 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         return rows.ToDictionary(
             r => r.Id,
             r => new WorkSessionTodoDto(IssueKey.Format(r.ListKey, r.Number), r.Title, r.ListKey, r.ListName));
+    }
+
+    /// <summary>The map for a session with no Focus time, or for a route whose answer holds no session.</summary>
+    public static readonly IReadOnlyDictionary<Guid, WorkSessionFocusDto> NoFocus = new Dictionary<Guid, WorkSessionFocusDto>();
+
+    /// <summary>
+    /// The person's own Focus time (<see cref="EfHatchTodoTime"/>) that falls inside each of
+    /// <paramref name="sessions"/>, by session id: the seconds in all, and the seconds on each todo it was
+    /// spent on. A session with none is absent, not a zero entry. One query across every session passed
+    /// in, read with <c>IgnoreQueryFilters</c> the way <see cref="TodoChangeKinds.TimeTodoChange"/> and
+    /// <see cref="ListReport"/> read it, since a hidden todo's time still counts; each stretch is clipped to
+    /// the session's own span - <c>[start, end)</c>, a running session's end being <paramref name="now"/> -
+    /// exactly as <see cref="ListReport"/> clips a list's. A todo <see cref="TodoNamesAsync"/> still finds is
+    /// named; one it does not is added into the one "todos you can no longer see" row, last of a tie.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, WorkSessionFocusDto>> FocusOfAsync(
+        IEnumerable<EfHatchWorkSession> sessions, Guid personId, DateTimeOffset now, CancellationToken ct)
+    {
+        var list = sessions.ToList();
+        if (list.Count == 0) return NoFocus;
+
+        var earliest = list.Min(s => s.StartedAt);
+        var latest = list.Max(s => s.EndedAt ?? now);
+
+        var stretches = await db.TodoTimes.IgnoreQueryFilters().AsNoTracking()
+            .Where(t => t.PersonId == personId && t.StartedAt < latest && t.StartedAt.AddSeconds(t.CountedSeconds) > earliest)
+            .Select(t => new { t.IssueId, t.StartedAt, t.CountedSeconds })
+            .ToListAsync(ct);
+        if (stretches.Count == 0) return NoFocus;
+
+        var names = await TodoNamesAsync(stretches.Select(s => s.IssueId).Distinct().ToList(), ct);
+
+        var result = new Dictionary<Guid, WorkSessionFocusDto>();
+        foreach (var session in list)
+        {
+            var start = session.StartedAt;
+            var end = session.EndedAt ?? now;
+
+            var byTodo = new Dictionary<long, long>();
+            foreach (var stretch in stretches)
+            {
+                var starts = stretch.StartedAt > start ? stretch.StartedAt : start;
+                var stretchEnd = stretch.StartedAt.AddSeconds(stretch.CountedSeconds);
+                var ends = stretchEnd < end ? stretchEnd : end;
+                var seconds = (ends - starts).Ticks / TimeSpan.TicksPerSecond;
+                if (seconds <= 0) continue;
+
+                byTodo[stretch.IssueId] = byTodo.GetValueOrDefault(stretch.IssueId) + seconds;
+            }
+
+            if (byTodo.Count == 0) continue;
+
+            long hidden = 0;
+            var todos = new List<WorkSessionFocusTodoDto>();
+            foreach (var (issueId, seconds) in byTodo)
+            {
+                if (names.TryGetValue(issueId, out var todo)) todos.Add(new WorkSessionFocusTodoDto(seconds, todo));
+                else hidden += seconds;
+            }
+
+            if (hidden > 0) todos.Add(new WorkSessionFocusTodoDto(hidden, null));
+
+            var total = byTodo.Values.Sum();
+            if (total <= 0) continue;
+
+            var ordered = todos
+                .OrderByDescending(t => t.Seconds)
+                .ThenBy(t => t.Todo is null ? 1 : 0)
+                .ThenBy(t => t.Todo?.Key, StringComparer.Ordinal)
+                .ToList();
+            result[session.Id] = new WorkSessionFocusDto(total, ordered);
+        }
+
+        return result;
     }
 
     /// <summary>

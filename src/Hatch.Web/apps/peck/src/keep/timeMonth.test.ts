@@ -23,6 +23,7 @@ const wire = (overrides: Record<string, unknown> = {}) => ({
   entries: [],
   seconds: 9000,
   hours: 2.5,
+  focus: null,
   ...overrides,
 });
 
@@ -58,7 +59,7 @@ describe('readSessions', () => {
       kind: 'ok',
       rounding: 'quarter',
       sessions: [
-        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], seconds: null, hours: null },
+        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], seconds: null, hours: null, focus: null },
         {
           id: 's1',
           startedAt: Date.parse('2026-11-30T09:00:00Z'),
@@ -70,9 +71,58 @@ describe('readSessions', () => {
           ],
           seconds: 9000,
           hours: 2.5,
+          focus: null,
         },
       ],
     });
+  });
+
+  it('reads a session’s Focus time, and the todos it names, most seconds first, the hidden row and all', async () => {
+    const { read } = setup(() =>
+      hatchSays(200, {
+        rounding: 'none',
+        sessions: [
+          wire({
+            focus: {
+              seconds: 1200,
+              todos: [
+                { seconds: 900, todo: { key: 'TODO-2', title: 'Mop the floor', listKey: 'TODO', listName: 'Todos' } },
+                { seconds: 300, todo: null },
+              ],
+            },
+          }),
+        ],
+      }),
+    );
+
+    const answer = await read(query);
+
+    expect(answer).toMatchObject({
+      kind: 'ok',
+      sessions: [
+        {
+          focus: {
+            seconds: 1200,
+            todos: [
+              { seconds: 900, todo: { key: 'TODO-2', title: 'Mop the floor', listKey: 'TODO', listName: 'Todos' } },
+              { seconds: 300, todo: null },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
+  it('refuses a session whose Focus is not null, nor seconds and todos, nor a todo with every field a string', async () => {
+    for (const focus of [
+      'none',
+      { seconds: 'none', todos: [] },
+      { seconds: 1, todos: 'none' },
+      { seconds: 1, todos: [{ seconds: 'none', todo: null }] },
+      { seconds: 1, todos: [{ seconds: 1, todo: { key: 'TODO-1', title: 'T', listKey: 'TODO' } }] },
+    ]) {
+      expect(await setup(() => hatchSays(200, { sessions: [wire({ focus })], rounding: 'none' })).read(query)).toEqual({ kind: 'failed' });
+    }
   });
 
   it('takes an answer with no purpose for none, and refuses one whose parts are wrong', async () => {

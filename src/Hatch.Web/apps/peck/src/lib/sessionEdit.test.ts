@@ -15,6 +15,7 @@ const ended = (extra: Partial<TimeSession> = {}): TimeSession => ({
   notes: [],
   seconds: 9447,
   hours: 2.5,
+  focus: null,
   ...extra,
 });
 const running = (extra: Partial<TimeSession> = {}): TimeSession => ({ ...ended(), endedAt: null, seconds: null, hours: null, ...extra });
