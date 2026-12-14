@@ -234,7 +234,7 @@ public sealed class InstallNodeTests : IDisposable
     [Fact]
     public async Task An_architecture_with_no_build_is_refused_by_name_before_any_download()
     {
-        Assert.Equal(1, await new InstallCommand(_say) { Root = Root, Os = "linux", Arch = "riscv64" }.RunAsync(["node@22"], default));
+        Assert.Equal(1, await new InstallCommand(_say) { Root = Root, Os = "linux", Arch = "riscv64", InContainer = () => false }.RunAsync(["node@22"], default));
 
         Assert.Equal("hatch: could not install node 22 - Node.js has no build for the riscv64 architecture", Complained);
         Assert.False(Directory.Exists(Root));
