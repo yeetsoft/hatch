@@ -160,6 +160,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
+    public DbSet<EfHatchWorkSession> WorkSessions => Set<EfHatchWorkSession>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
@@ -531,6 +532,19 @@ public class HatchContext : DbContext, IModuleContext
         });
 
         modelBuilder.Entity<EfHatchPersonVisit>().HasKey(v => new { v.PersonId, v.Page });
+
+        // A person has at most one running session, on every device: the index
+        // covers only the rows with no end, so ended sessions are as many as they
+        // like and two clock-ins at once cannot both land.
+        modelBuilder.Entity<EfHatchWorkSession>(e =>
+        {
+            e.Property(w => w.Id).ValueGeneratedNever();
+            e.HasIndex(w => w.PersonId)
+                .IsUnique()
+                .HasDatabaseName("IX_WorkSessions_PersonId_Running")
+                .HasFilter("\"EndedAt\" IS NULL");
+            e.HasIndex(w => new { w.PersonId, w.StartedAt });
+        });
 
         // An edge has no meaning without either row, so deleting either takes
         // it, in both directions. No inverse navigation on the dream or the
@@ -1193,7 +1207,7 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonVisits,
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonVisits, WorkSessions,
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and

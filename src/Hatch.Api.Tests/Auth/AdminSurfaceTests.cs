@@ -372,6 +372,10 @@ public class AdminSurfaceTests
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
+        "MeWorkSessionsController.ClockIn",
+        "MeWorkSessionsController.ClockOut",
+        "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.Patch",
 
         // A person's own Slack links, never a key's - see MeChatController.
         "MeChatController.ConfirmLink",
@@ -980,6 +984,10 @@ public class AdminSurfaceTests
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
+        "MeWorkSessionsController.ClockIn",
+        "MeWorkSessionsController.ClockOut",
+        "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.Patch",
 
         // A person's own Slack links, never a key's or a keyless runner's. See MeChatController.
         "MeChatController.ConfirmLink",

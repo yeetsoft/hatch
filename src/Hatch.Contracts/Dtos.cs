@@ -8190,6 +8190,33 @@ public record MeDto(
 /// </param>
 public record PutClockRequest(bool? On);
 
+/// <summary>One work session, as the <c>/api/me/work-sessions</c> routes answer it.</summary>
+/// <param name="Id">The session's id.</param>
+/// <param name="StartedAt">When it started.</param>
+/// <param name="EndedAt">When it ended; null while it is running.</param>
+public record WorkSessionDto(Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);
+
+/// <summary>What <c>GET /api/me/work-sessions/running</c> answers.</summary>
+/// <param name="Session">The running session, or null when the person is not clocked in.</param>
+public record RunningWorkSessionDto(WorkSessionDto? Session);
+
+/// <summary>What the clock routes answer: the session they left or found.</summary>
+/// <param name="Session">The session.</param>
+public record WorkSessionAnswerDto(WorkSessionDto Session);
+
+/// <summary>The body of <c>POST /api/me/work-sessions/clock-in</c>.</summary>
+/// <param name="StartedAt">When the session started; now when absent.</param>
+public record ClockInRequest(DateTimeOffset? StartedAt);
+
+/// <summary>The body of <c>POST /api/me/work-sessions/clock-out</c>.</summary>
+/// <param name="EndedAt">When the session ended; now when absent.</param>
+public record ClockOutRequest(DateTimeOffset? EndedAt);
+
+/// <summary>The body of <c>PATCH /api/me/work-sessions/{id}</c>.</summary>
+/// <param name="StartedAt">The new start, or absent to leave it.</param>
+/// <param name="EndedAt">The new end, or absent to leave it. On a running session it ends it.</param>
+public record WorkSessionPatchRequest(DateTimeOffset? StartedAt, DateTimeOffset? EndedAt);
+
 /// <summary>The body of <c>PUT /api/me/home</c>.</summary>
 /// <param name="Home">
 /// <c>board</c> or <c>ambitions</c>. Anything else, or nothing, is a 400.

@@ -862,6 +862,30 @@ public class EfHatchPersonClock
     public required DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>
+/// One stretch of one person's work: from a clock-in to its clock-out. A row with
+/// no <see cref="EndedAt"/> is the running session, and a person has at most one.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter. A person with no rows is not clocked in, which is what makes the
+/// table safe to add to an installation that has people already. The one-running rule
+/// is a unique partial index in <see cref="HatchContext"/>, so the database holds it.
+/// </remarks>
+[Table("WorkSessions")]
+public class EfHatchWorkSession
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    public required Guid PersonId { get; set; }
+
+    public required DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+}
+
 /// <summary>The pages Hatch remembers a person's last visit to, and nothing else.</summary>
 public static class PersonVisitPage
 {
