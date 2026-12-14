@@ -1876,6 +1876,14 @@ the issue page and on the board's peek that opens onto every level in a band,
 the issue's own level marked, and a press sets exactly that one — the same
 shape the status picker offers for a column, pressed rather than dragged.
 
+**Many issues at once is `POST /api/issues/bulk` with `priority`**, the same
+names as the single route, `inherit` taking the issue's own level off and
+`""` refused with the single route's sentence. A key naming it is refused
+`403` before any issue is looked up. Each issue whose own level differs gets
+one `priority_changed` event with the same `{ from, to }`, records the caller
+as `PrioritySetBy` (cleared at `inherit`), and an issue already holding it is
+listed under `unchanged`.
+
 Two things it deliberately is not.
 
 **It is a sort key, not a gate — for the level an issue sets on itself.** Every
@@ -2067,6 +2075,19 @@ up. It follows that there is no `hatch` verb that sets it — the CLI
 authenticates with a key, so the terminal shows the level (`show`, `board`,
 `next`, `queue`) and sets it nowhere.
 
+**Many issues at once is `POST /api/issues/bulk` with `preApproval`**, `inherit`,
+`none`, `express` or `preapproved`, `""` refused `400` in the single route's
+sentence. A key naming it gets `403` before any issue is looked up, and that
+refusal is in the action, since `IssuesController` accepts a key on every route.
+Each issue is asked the single route's own gate: `preapproved`, or lowering from
+it, needs an owner or approver of the issue's project; any other change needs
+whoever may move work into the send-back column. Where the same edit also moves
+the issue to another project, the gate is asked of the project it moves into.
+A refused issue is listed under `failures` with the single route's sentence and
+the rest of the batch goes through; an issue already holding the level is
+`unchanged`. Each change writes one `pre_approval_changed` event and records the
+caller as `PreApprovalSetBy`, cleared at `inherit`.
+
 Setting a board up so a pre-approved epic runs this way end to end, with
 nobody pressing anything but the one drag [the hop](#the-hop) cannot make
 for it, is [its own walkthrough](#a-night-mode-board).
@@ -2209,6 +2230,12 @@ economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
 so a person moving their own card is never refused by it.
+
+**Many issues at once is `POST /api/issues/bulk` with `humanWork`**, one of
+`human`, `agent` or `inherit` and nothing else - `""` is `400` in the single
+route's sentence. A key naming it gets `403` before any issue is looked up.
+Each issue whose own value differs gets one `human_work_changed` event with the
+same `{ from, to }`; one already holding it is listed under `unchanged`.
 
 #### Omitted runners
 
@@ -5298,7 +5325,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read but each with `load` and `claimedInbound` too, `null` only where no column is flagged (see [WIP](#wip)) — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
 | `/board/health` | GET | The board's health in one read for a program: 24 bars over a `window` of `2h`, `4h`, `8h` (default), `12h` or `24h` - moves right by the board, a runner and a person, the bands waiting, in flight and done, and what waits on a person, whose last bar is the attention control's own count, a lane for each runner the caller may see (`runners`), each bar's four `ages` counts against its column's normal, and the issues in flight now (`inFlightIssues`). `project` (repeatable), which the lanes ignore. Open to a key. `400` for another window or an unknown `project` - see [the board health read](#the-board-health-read) |
 | `/issues` | GET, POST | GET filters on `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`, `text`, `filedFromKey` (`""` finds the issues filed from nothing), ANDed, all optional; POST takes `filedFromKey` |
-| `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
+| `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
@@ -5403,6 +5430,13 @@ moves every key through that same staged path a single `PATCH` does, with one
 difference worth saying plainly: when the batch names both an issue and one of
 its own descendants, the descendant is carried by the ancestor's move and
 reported `unchanged` rather than moved a second time.
+
+`priority`, `preApproval` and `humanWork` are the three fields that are not the
+patch's: each is a name, `inherit` is the clear, and `""` is a `400` rather than
+one. They are a person's call, so a key naming any of them gets a `403` before
+any issue is looked up. A person's edit writes each issue's own setting, with the
+single route's event, and asks pre-approval its own gate per issue — a failing
+one is a per-key failure, the rest go through.
 
 ## The battery
 

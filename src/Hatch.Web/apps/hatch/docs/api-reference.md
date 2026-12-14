@@ -977,7 +977,7 @@ an `IssueCardDto` carries it, not just this one.
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
 | POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is last on `IssueCreateRequest` and is limited as the edit's is. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
-| POST | `/issues/bulk` | One edit applied to many issues by key |
+| POST | `/issues/bulk` | One edit applied to many issues by key; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
 | POST | `/issues/{key}/move` | The drag: a column and the neighbours it landed between |
 
@@ -1039,7 +1039,25 @@ opened from the issue's own waiting pull request text - never a person's
 `ProjectId` has no clear sentinel, since an issue always belongs to some
 project; a null `MoveDescendants` reads as `true`, and `false` leaves the direct children where they are, still under the moved issue. A move never reads an absent `ParentKey` as the clear. `IssueBulkEditRequest`
 shares those fields, minus `Title`, `Description` and `PullRequestUrl`, which
-only make sense one issue at a time, under `Keys`. Its answer,
+only make sense one issue at a time, under `Keys`, and adds three of its own:
+`Priority?`, `PreApproval?` and `HumanWork?`, each a name - the same names the
+single `PUT` routes take (`priority`: `inherit`, `paused`, `economy`, `low`,
+`normal`, `expedited`, `emergency`; `preApproval`: `inherit`, `none`, `express`,
+`preapproved`; `humanWork`: `inherit`, `human`, `agent`). Absent leaves the field
+alone, `inherit` takes an issue's own setting off, and there is no `""` clear: any
+other value, `""` included, is a `400` for the whole request in the single
+route's sentence. A key naming any of the three gets a `403` and one sentence,
+whatever the value, before any issue is looked up, so nothing is written; a key's
+bulk edit naming none of them works as before. For a person, each issue whose own
+setting differs is changed, with one event of the single route's kind
+(`priority_changed`, `pre_approval_changed`, `human_work_changed`) and the same
+`{ from, to }`; an issue already holding the value is listed under `Unchanged`.
+Pre-approval asks the single route's own gate per issue - an owner or approver of
+the issue's project for `preapproved` or for lowering from it, whoever may move
+work into the send-back column for anything else - and where the same edit also
+moves the issue, the gate is asked of the project it moves into. A refused issue
+is listed under `Failures` and the rest of the batch goes through.
+`IssuePatchRequest` carries none of the three. Its answer,
 `IssueBulkResultDto`, is `Changed`, `Unchanged`, `Failures` (each
 `{key, reason}`) and `Rekeyed` (each `{from, to}`, for every issue a project
 move actually carried, named or not). `IssueMoveRequest` is `StatusId`,
@@ -1094,13 +1112,13 @@ not mint an issue number - try again".
 | Field | Method | Path | Who | What it does |
 |---|---|---|---|---|
 | assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to. A key is refused `403 key_not_accepted` for a board issue, and reads `404` for a todo, except one the key holds, which is refused `403` in a sentence. A todo is given only to a member of its list or to the caller's own agent in it: another person, or any other key, is `400` |
-| priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope |
+| priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope. A person may also set it on many issues with `POST /issues/bulk` |
 | expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`inherit`) |
-| pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express` |
+| pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express`. A person may also set it on many issues with `POST /issues/bulk`, each issue asked this route's own gate |
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
-| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit` |
+| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk` |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
