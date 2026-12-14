@@ -1396,7 +1396,38 @@ end yet. The day and month totals add up the hours on screen, so what is on scre
 
 A month with no session says so in a sentence and offers **Clock in**. **Clock in** is in the masthead too, for a
 person who is not clocked in, and so is [**Add a session**](#add-a-session), which is how you put a day right after the
-fact. A calendar is not in this page yet. The routes are in [the API reference](api-reference).
+fact. The routes are in [the API reference](api-reference).
+
+### The calendar
+
+The **View** switch in the masthead, beside the month arrows, changes the page between **List** and **Calendar**. The
+two read the same month: moving a month, the totals and rounding in the masthead, and the sentence for no signal are
+the list's own. The address keeps the choice beside the month, `?month=2026-11&view=calendar`, so a reload or a copied
+link opens the same view. The list is the default and is written with no `view`, so an address you already hold is
+unchanged. Moving a month keeps the view.
+
+The calendar is the month as a grid of weeks, Monday first, as a list's report starts its weeks. Today is marked with
+the word **Today** and a thick outline. A day outside the month is dimmed and empty. Each day shows its sessions in the
+order they started, each as its start and its hours, such as `09:00 · 2.50 h`, and the day's total. A session you are
+still in is drawn on the day it started as `09:00 · Running`, with a dashed border, and is in no total. A session is a
+link to [its page](#a-sessions-page). **Add** on a day opens [the form](#add-a-session) with that day filled in; a day
+after today has none, since the form refuses one. An empty month still draws the grid, since every day has **Add**.
+
+A day shows its first three sessions. Past three it says `+2 more`, and pressing that opens the list at that day:
+`?month=2026-11&day=2026-11-05`. The list scrolls to the day and puts focus on its heading.
+
+On a screen narrower than 48rem, a phone, a day has no room for its sessions and shows its number, how many sessions it
+has and its hours, one under another. Today's number is filled in. Pressing a day, by tap, **Enter** or **Space**,
+selects it and lists its sessions under the grid, with **Add**. Moving to another month clears the selection.
+
+**Keys.** The grid is one place on the **Tab** key: today where it is in the month, else the 1st. The arrow keys move
+between days: **Left** and **Right** by a day, **Up** and **Down** by a week, **Home** and **End** to the first and
+last day of the week in the month. A move that would leave the month stays where it is. **Tab** from a day then reaches
+that day's own links. A screen reader hears each day's date, whether it is today, how many sessions it has and their
+hours, such as `Tuesday 10 November, today, 2 sessions, 3.50 hours`, or `no sessions`.
+
+Nothing on the calendar is told by colour alone: today is a word and a thick outline, a running session is a word and a
+dashed border, a pressed day is marked selected and has a thick outline, and a day outside the month is empty.
 
 ### Add a session
 

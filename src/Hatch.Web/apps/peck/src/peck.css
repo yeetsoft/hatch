@@ -4821,6 +4821,24 @@ a.peck-ticket-card-key {
   outline-offset: 2px;
 }
 
+/* The month's steps and the page's switch, side by side, wrapping on a narrow phone. */
+.peck-time-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.peck-time-view {
+  margin-bottom: 0;
+}
+
+/* The calendar is the wider view: its page and its masthead's column widen together, so the two share a left edge. */
+.peck-time-page.peck-time--calendar,
+.peck-time-masthead.peck-time--calendar .peck-time-masthead-inner {
+  max-width: 64rem;
+}
+
 /* Round hours: a radio and its name, each row a thumb tall, as the focus look's choices are. */
 .peck-rounding {
   display: flex;
@@ -5198,6 +5216,215 @@ a.peck-ticket-card-key {
 
 .peck-time-empty .peck-time-add {
   margin-top: 0.5rem;
+}
+
+/* The Time page's calendar: the month as seven columns, Monday first. A day is a cell and the grid's one focus stop.
+   Only the page's own colours, so the dark look follows. Nothing is told by colour alone: today is a word and a
+   thick outline wide, a filled number narrow; a running session is a word and a dashed border; a pressed day is
+   aria-selected and a thick outline; a day outside the month is empty as well as faint. */
+.peck-cal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.peck-cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.peck-cal-heading {
+  padding: 0.25rem;
+  color: var(--muted);
+  font-family: var(--heading);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.peck-cal-day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 7rem;
+  padding: 0.375rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.5rem;
+}
+
+.peck-cal-day--outside {
+  background: transparent;
+  border-color: var(--muted);
+  border-style: dotted;
+  opacity: 0.45;
+}
+
+.peck-cal-day--today {
+  outline: 4px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.peck-cal-day:focus-visible {
+  outline: 4px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-cal-number {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin: 0;
+  font-family: var(--heading);
+  font-weight: 800;
+}
+
+.peck-cal-today {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.peck-cal-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-cal-session,
+.peck-cal-more,
+.peck-cal-add {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.125rem 0.25rem;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.375rem;
+  font-family: var(--heading);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+/* A running session: dashed as well as the word Running. */
+.peck-cal-session--running {
+  border-style: dashed;
+  border-color: var(--accent-text);
+}
+
+.peck-cal-session--running strong {
+  color: var(--accent-text);
+}
+
+.peck-cal-more,
+.peck-cal-add {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.peck-cal-add {
+  margin-top: auto;
+  color: var(--accent-text);
+}
+
+.peck-cal-session:hover,
+.peck-cal-more:hover,
+.peck-cal-add:hover {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.peck-cal-session:focus-visible,
+.peck-cal-more:focus-visible,
+.peck-cal-add:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-cal-total {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-align: end;
+}
+
+/* A phone: seven thumb-tall cells showing the day, its count and its hours. The day is the control. */
+.peck-cal--narrow .peck-cal-day {
+  align-items: center;
+  gap: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem 0;
+  border-width: 1px;
+  cursor: pointer;
+}
+
+.peck-cal--narrow .peck-cal-day--today {
+  outline: 0;
+}
+
+.peck-cal--narrow .peck-cal-row {
+  gap: 0.125rem;
+}
+
+.peck-cal--narrow .peck-cal-number span {
+  min-width: 1.5rem;
+  border-radius: 999px;
+  text-align: center;
+}
+
+/* Today, narrow: the number in a filled circle, a shape as well as a colour. */
+.peck-cal--narrow .peck-cal-number--today span {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.peck-cal--narrow .peck-cal-count,
+.peck-cal--narrow .peck-cal-total {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.peck-cal--narrow .peck-cal-count {
+  font-weight: 700;
+}
+
+.peck-cal--narrow .peck-cal-day[aria-selected='true'] {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.peck-cal-key {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-cal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.peck-cal-panel .peck-time-day-head,
+.peck-cal-panel-empty {
+  margin: 0;
+}
+
+.peck-cal-panel-empty {
+  font-weight: 800;
 }
 
 /* The line the card after Clock out keeps once a purpose is saved. */
