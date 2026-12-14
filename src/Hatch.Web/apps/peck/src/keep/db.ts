@@ -1,7 +1,7 @@
 import type { Aside, QueuedChange } from './changes';
 import type { Meeting } from './meeting';
 import type { Owed, Stretch } from './stretch';
-import type { HeldWorkSession } from './workSession';
+import type { HeldWorkSession, NoteDraft } from './workSession';
 import type { KeptList, KeptProject, Owner, PersistAnswer } from './types';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
@@ -35,6 +35,8 @@ export const VERSION = STEPS.length;
 export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; owed: Owed[]; meeting: Meeting; projects: KeptProject[]; clock: { on: boolean };
   /** The work session running now, as Hatch last said; null is not clocked in. Never queued: Hatch is the only one who ends it. */
   workSession: HeldWorkSession | null;
+  /** The note typed and not saved, for the session it was typed in; null is none. Never queued, and gone with a sign-out. */
+  noteDraft: NoteDraft | null;
 };
 
 /** What one refresh changes, all in one transaction. */

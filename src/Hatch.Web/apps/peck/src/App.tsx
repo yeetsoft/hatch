@@ -11,6 +11,7 @@ import { LongStretchSheet } from './components/LongStretchSheet';
 import { MeetingReview } from './components/MeetingReview';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
+import { NoteScreen } from './components/NoteScreen';
 import { PeckMark } from './components/PeckMark';
 import { ReportScreen } from './components/ReportScreen';
 import { SessionEndedCard } from './components/SessionEndedCard';
@@ -151,6 +152,9 @@ function Routes() {
   }
   if (route.kind === 'report' && marker === 'none' && !stranger) {
     return withOwed(<ReportScreen key={route.key} listKey={route.key} />);
+  }
+  if (route.kind === 'note' && marker === 'none' && !stranger) {
+    return withOwed(<NoteScreen />);
   }
   if (route.kind === 'meeting' && marker === 'none' && !stranger) {
     return <MeetingScreen listKey={route.list} />;

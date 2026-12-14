@@ -1291,8 +1291,9 @@ when they are in no list, beside **New list**. One press starts a session now.
 
 While you are clocked in, a bar sits at the top of every screen: the list, a todo's page, Sort, the report, Focus,
 meeting mode and its review. It says **Clocked in**, the time the session started and how long it has run, in
-hours and minutes, such as `2h 5m`. The length moves each minute while a screen is open. The bar holds **Clock out**.
-It stays at the top as the page scrolls and never covers a screen's own bar at the foot.
+hours and minutes, such as `2h 5m`. The length moves each minute while a screen is open. The bar holds **Clock out**
+and **What did you just do?**, which opens [the note form](#write-down-what-you-just-did). It stays at the top as the
+page scrolls and never covers a screen's own bar at the foot.
 
 **Started earlier?** shows for the first ten minutes. It takes a time of day and moves the start there: the latest
 moment at or before now that reads that time, so today's, or yesterday's where the time is still ahead of now. That is
@@ -1304,13 +1305,39 @@ reason, the bar shows Hatch's sentence and nothing changes.
 again. A session that has run more than 24 hours is not ended by one press: **Clock out** asks for a date and time
 first, from the start to 24 hours after it, or to now where that is sooner, and ends nothing until it has one.
 
-Clocking in, clocking out and moving a start or an end are never queued. Each needs signal, and with none says so
+Clocking in, clocking out, moving a start or an end and saving a note are never queued. Each needs signal, and with none says so
 and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
 your others the next time they look, with no reload, and so does its end.
 
-Signing out of Peck clears what the phone holds of the session, and the card. Hatch is not told: the session keeps
-running there, and shows again when you sign in. The routes are in [the API
+Signing out of Peck clears what the phone holds of the session, the card and any note you had typed and not saved.
+Hatch is not told: the session keeps running there, and shows again when you sign in. The routes are in [the API
 reference](api-reference).
+
+### Write down what you just did
+
+**What did you just do?** on the bar opens the note form, from any screen. It has an address of its own,
+`/peck/note`, so a link can go straight to it. The form is not drawn over itself: on the form the bar leaves the
+button off. The back arrow returns to where you were; opened by its address with nothing of Peck's behind it, it goes to
+your lists.
+
+The form is a box labelled **What did you just do?** and **Save**. **Ctrl+Enter**, or **Command+Enter**, saves too.
+A blank box sends nothing, and **Save** waits until there is text. After a save the box is empty and has the cursor,
+so the next note can be typed at once. A note is saved on the session running, as plain text with markdown.
+
+Under the box are the session's notes so far, oldest first. Each has the time it was made, as `14:05`, and a short date
+before it where it was not made today. The text is drawn as markdown, the way a todo's comments are.
+
+A note typed and not saved is still in the box when you open the form again on that phone, even after the screen was
+closed. It goes when the note is saved, when the session it was typed in is no longer the one running, and when you
+sign out.
+
+Notes are never queued, as the clock is not. Saving needs signal: with none, **Save** says `Saving a note needs signal.`
+and the text stays in the box. The notes are read from Hatch each time the form opens, and again when signal returns,
+and the phone keeps no copy of them; with no signal they say `Notes need signal to show.`. Where a save is lost on the
+way, the same note sent again is written once. Where Hatch refuses a note, such as for a session that has ended, the
+form shows Hatch's sentence.
+
+With no session running the form says so and offers **Clock in**.
 
 ## Install it
 
@@ -1493,7 +1520,9 @@ it, on the phone's clock, so a screen can say "as of 09:14".
 
 Each look also reads the work session running now, if you are [clocked in](#clock-in-and-out), as its id
 and when it started, or that you are not. The phone keeps that to count the bar from, and a look that cannot read it
-leaves the last copy. The card shown after a clock-out is held in memory only, and a reload drops it.
+leaves the last copy. The card shown after a clock-out is held in memory only, and a reload drops it. The one other
+thing kept of the session is the note you have typed and not saved: see [the note
+form](#write-down-what-you-just-did). The notes themselves are not kept on the phone.
 
 Each look also reads who you are, and whether you keep a clock. The phone keeps
 that one setting, **Keep time on my todos**, and takes Hatch's answer on each
@@ -1601,7 +1630,7 @@ safe, since a change is never written twice either way.
 
 Signing out of the board clears Peck's database from this phone: the lists it
 kept, the queue of changes it was holding, any of them Hatch had set aside,
-who the phone belonged to, which list you had open last, and the work session it held. Hatch is not told the session ended: it keeps running there. Nothing of you is left behind for the next person to
+who the phone belonged to, which list you had open last, the work session it held and any note typed and not saved. Hatch is not told the session ended: it keeps running there. Nothing of you is left behind for the next person to
 pick the phone up.
 
 When Peck holds changes that have not been sent to Hatch, the board asks first

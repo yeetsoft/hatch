@@ -19,6 +19,11 @@ const clockOut = vi.fn<(at?: string) => Promise<WorkOutcome>>();
 const moveWorkStart = vi.fn<(at: string) => Promise<WorkOutcome>>();
 vi.mock('../keep', () => ({ keep: { clockOut: (at?: string) => clockOut(at), moveWorkStart: (at: string) => moveWorkStart(at) } }));
 
+// The bar reads the address, to leave its note button off the note form, and goes there with `go`.
+let route: { kind: string } = { kind: 'list' };
+const go = vi.fn();
+vi.mock('../lib/useRoute', () => ({ useRoute: () => route, go: (path: string) => go(path) }));
+
 const { ClockedInBar } = await import('./ClockedInBar');
 
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -27,6 +32,8 @@ const draw = () => renderToStaticMarkup(<ClockedInBar />);
 
 beforeEach(() => {
   slot = undefined;
+  route = { kind: 'list' };
+  go.mockReset();
   clockOut.mockReset().mockResolvedValue({ kind: 'ok' });
   moveWorkStart.mockReset().mockResolvedValue({ kind: 'ok' });
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -53,6 +60,35 @@ describe('<ClockedInBar>', () => {
     expect(html).toContain('Clocked in');
     expect(html).toContain(`since <span class="peck-count">${formatTime(Date.parse(startedAt))}</span>`);
     expect(html).toContain('>2h 5m<');
+    expect(html).toContain('>Clock out<');
+  });
+
+  it('offers What did you just do?, which opens the note form', () => {
+    clockedIn(ago(60 * 60_000));
+
+    expect(draw()).toContain('>What did you just do?<');
+    buttonLabelled(ClockedInBar(), 'What did you just do?')!.props.onClick();
+
+    expect(go).toHaveBeenCalledWith('/peck/note');
+  });
+
+  it('does not draw What did you just do? on the note form itself, and keeps the rest', () => {
+    clockedIn(ago(60 * 60_000));
+    route = { kind: 'note' };
+
+    const html = draw();
+
+    expect(html).not.toContain('What did you just do?');
+    expect(html).toContain('>Clock out<');
+  });
+
+  it('offers Started earlier? beside it, three buttons for the first ten minutes', () => {
+    clockedIn(ago(2 * 60_000));
+
+    const html = draw();
+
+    expect(html).toContain('>What did you just do?<');
+    expect(html).toContain('>Started earlier?<');
     expect(html).toContain('>Clock out<');
   });
 

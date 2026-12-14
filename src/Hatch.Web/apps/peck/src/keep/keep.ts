@@ -977,6 +977,13 @@ export function createKeep(deps: KeepDeps) {
     moveWorkStart: workSession.moveStart,
     moveWorkEnd: workSession.moveEnd,
     doneWithSession: workSession.done,
+    /** The notes of the session running, read from Hatch: they need signal. */
+    workNotes: workSession.notes,
+    /** Saves a note on the session running; never queued. */
+    addNote: workSession.addNote,
+    /** The note typed and not saved for the session running. */
+    noteDraft: workSession.draft,
+    setNoteDraft: workSession.setDraft,
     startMeeting,
     endMeeting,
     chooseAsker,

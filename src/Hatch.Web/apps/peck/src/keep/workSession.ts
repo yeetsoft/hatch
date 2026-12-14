@@ -1,5 +1,6 @@
 import type { Api, SendResult } from './api';
 import type { KeepDb } from './db';
+import { newId } from './uuid';
 
 /** What the phone holds of the session running now: the start is what the bar counts from. */
 export type HeldWorkSession = { id: string; startedAt: string };
@@ -18,6 +19,26 @@ export type WorkOutcome =
   | { kind: 'signed-out' }
   /** Hatch answered and it was not an answer to read, or the phone could not keep it. */
   | { kind: 'failed' };
+
+/** A note of the session running, as Hatch holds it. `at` is milliseconds since 1970. The phone keeps no copy: the form reads these when it opens. */
+export type Note = { id: string; at: number; text: string };
+
+/** What the form reads of the notes: all of them, none because no session runs, or why they could not be read. */
+export type NotesOutcome =
+  | { kind: 'ok'; notes: Note[] }
+  /** Hatch says no session is running. */
+  | { kind: 'none' }
+  | Exclude<WorkOutcome, { kind: 'ok' }>;
+
+/** What a save of a note comes to: the note Hatch wrote, or why nothing was. A refusal keeps the draft, and so does every other. */
+export type AddNoteOutcome = { kind: 'ok'; note: Note } | Exclude<WorkOutcome, { kind: 'ok' }>;
+
+/**
+ * The note typed and not saved, kept on this phone for the session it was typed in. `id` is the one its save will
+ * send, once a save has been tried: sent again after a dropped answer, Hatch writes no second note. It is dropped
+ * where the text changes.
+ */
+export type NoteDraft = { session: string; text: string; id?: string };
 
 type WireSession = { id: string; startedAt: string; endedAt: string | null };
 
@@ -48,6 +69,15 @@ export type WorkSessionDeps = {
   /** Hatch refused the person's sign-in (a `401`). */
   refuse: () => void;
 };
+
+/** One note of an answer, or undefined where it is not a note this phone can read: another kind, or a part missing. */
+function noteIn(value: unknown): Note | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { id, kind, at, text } = value as { id?: unknown; kind?: unknown; at?: unknown; text?: unknown };
+  if (kind !== 'note' || typeof id !== 'string' || typeof text !== 'string' || typeof at !== 'string') return undefined;
+  const when = Date.parse(at);
+  return Number.isFinite(when) ? { id, at: when, text } : undefined;
+}
 
 const BASE = '/api/me/work-sessions';
 
@@ -81,19 +111,24 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     }
   }
 
-  /** The one shape every call takes: signal, one send, and the refusals read out. */
-  async function ask(go: () => Promise<SendResult<unknown>>, kept: (session: WireSession) => Promise<boolean> | boolean): Promise<WorkOutcome> {
-    if (stranger()) return { kind: 'failed' };
-    if (!isOnline()) return { kind: 'needs-signal' };
-
-    const sent = await go();
+  /** What a send that brought no answer to read comes to; a refusal of the sign-in is told to `refuse`. */
+  function notOk(sent: Exclude<SendResult<unknown>, { kind: 'ok' }>): Exclude<WorkOutcome, { kind: 'ok' }> {
     if (sent.kind === 'no-signal') return { kind: 'needs-signal' };
     if (sent.kind === 'unauthorized') {
       refuse();
       return { kind: 'signed-out' };
     }
     if (sent.kind === 'refused') return { kind: 'refused', sentence: sent.sentence };
-    if (sent.kind !== 'ok') return { kind: 'failed' };
+    return { kind: 'failed' };
+  }
+
+  /** The one shape every call takes: signal, one send, and the refusals read out. */
+  async function ask(go: () => Promise<SendResult<unknown>>, kept: (session: WireSession) => Promise<boolean> | boolean): Promise<WorkOutcome> {
+    if (stranger()) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'needs-signal' };
+
+    const sent = await go();
+    if (sent.kind !== 'ok') return notOk(sent);
 
     const session = sessionIn(sent.body);
     if (!session) return { kind: 'failed' };
@@ -152,6 +187,116 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     );
   }
 
+  /**
+   * Every write of the draft, and its clear, goes through this one chain in the order asked, so a write made a
+   * moment before a save cannot land after the clear and bring the saved text back.
+   */
+  let drafting: Promise<unknown> = Promise.resolve();
+  function inOrder<T>(work: () => Promise<T>): Promise<T> {
+    const next = drafting.then(work, work);
+    drafting = next.catch(() => undefined);
+    return next;
+  }
+
+  /** The draft kept for the session held now; none where it was typed for another, and none where the phone cannot be read. */
+  async function readDraft(held: HeldWorkSession): Promise<NoteDraft | null> {
+    try {
+      const kept = await (await db()).readMeta('noteDraft');
+      return kept && kept.session === held.id && typeof kept.text === 'string' ? kept : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function keepDraft(draft: NoteDraft | null): Promise<boolean> {
+    try {
+      await (await db()).writeMeta('noteDraft', draft);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The note typed and not saved for the session running, or an empty text. */
+  function draft(): Promise<string> {
+    return inOrder(async () => {
+      const held = await running();
+      return held ? ((await readDraft(held))?.text ?? '') : '';
+    });
+  }
+
+  /** Keeps what is typed, on every change. A blank text is no draft. Screens are not told: it is the box's own text. */
+  function setDraft(text: string): Promise<void> {
+    return inOrder(async () => {
+      const held = await running();
+      if (!held) return;
+      if (text.trim() === '') {
+        await keepDraft(null);
+        return;
+      }
+      const before = await readDraft(held);
+      await keepDraft(before !== null && before.text === text && before.id !== undefined ? { session: held.id, text, id: before.id } : { session: held.id, text });
+    });
+  }
+
+  /** The notes of the session running, read from Hatch. The phone holds none, so this needs signal. */
+  async function notes(): Promise<NotesOutcome> {
+    if (stranger()) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'needs-signal' };
+
+    const read = await api.call<unknown>(`${BASE}/running`);
+    if (read.kind === 'failed') {
+      if (read.reason === 'no-signal') return { kind: 'needs-signal' };
+      if (read.reason === 'signed-out') {
+        refuse();
+        return { kind: 'signed-out' };
+      }
+      return { kind: 'failed' };
+    }
+    if (read.kind !== 'ok') return { kind: 'failed' };
+
+    const session = sessionIn(read.body);
+    if (session === undefined) return { kind: 'failed' };
+    if (session === null) return { kind: 'none' };
+    const entries = (session as { entries?: unknown }).entries;
+    if (!Array.isArray(entries)) return { kind: 'failed' };
+    return { kind: 'ok', notes: entries.map(noteIn).filter((note): note is Note => note !== undefined) };
+  }
+
+  /**
+   * Saves a note on the session running. The draft is written with the id the save sends before anything is sent, and a
+   * save of the same text again sends that id: where the answer was lost, Hatch writes no second note. Only an answer
+   * Hatch gave clears the draft; with none, or a refusal, the text stays.
+   */
+  async function addNote(text: string): Promise<AddNoteOutcome> {
+    const trimmed = text.trim();
+    if (trimmed === '' || stranger()) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'needs-signal' };
+
+    const held = await running();
+    if (!held) return { kind: 'failed' };
+
+    const id = await inOrder(async () => {
+      const before = await readDraft(held);
+      const kept = before !== null && before.id !== undefined && before.text.trim() === trimmed ? before.id : newId();
+      // Written first, so a send whose answer is lost is made again under this id.
+      return (await keepDraft({ session: held.id, text, id: kept })) ? kept : null;
+    });
+    if (id === null) return { kind: 'failed' };
+
+    const sent = await api.send('POST', `${BASE}/${encodeURIComponent(held.id)}/entries`, { id, text: trimmed });
+    if (sent.kind !== 'ok') return notOk(sent);
+
+    const entry = typeof sent.body === 'object' && sent.body !== null ? noteIn((sent.body as { entry?: unknown }).entry) : undefined;
+    if (!entry) return { kind: 'failed' };
+
+    // Cleared only if it is still the draft of this save: a later edit is the person's.
+    await inOrder(async () => {
+      if ((await readDraft(held))?.id === id) await keepDraft(null);
+    });
+    return { kind: 'ok', note: entry };
+  }
+
   /** **Done**: the card goes. */
   function done(): void {
     if (card === null) return;
@@ -164,7 +309,7 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     card = null;
   }
 
-  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget };
+  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, draft, setDraft };
 }
 
 export type WorkSessionKeep = ReturnType<typeof createWorkSession>;

@@ -53,6 +53,9 @@ export const full = (key: string, mark: string, titles: string[] = ['First']): L
   asOf: '2026-12-05T12:00:00+00:00',
 });
 
+/** One entry of a session, as Hatch writes it: a note, with the time it was made at in UTC. */
+export type WireEntry = { id: string; kind: string; at: string; text: string };
+
 type Answer = () => Response | Promise<Response>;
 
 /** Hatch's own answer carries `Hatch-Revision`; a Wi-Fi sign-in page does not. */
@@ -79,9 +82,9 @@ export function createHatch() {
     heards: new Map<string, HeardName[]>(),
     me: { kind: 'person', name: 'Mary' } as unknown,
     /** The session running in Hatch, or null; every route of `/api/me/work-sessions` reads and moves it. */
-    running: null as { id: string; startedAt: string; endedAt: null } | null,
+    running: null as { id: string; startedAt: string; endedAt: null; entries: WireEntry[] } | null,
     /** The session the last clock-out ended. */
-    ended: null as { id: string; startedAt: string; endedAt: string } | null,
+    ended: null as { id: string; startedAt: string; endedAt: string; entries: WireEntry[] } | null,
     /** What `/api/projects` answers; undefined answers `404`, as a Hatch with no such route does. */
     projects: undefined as unknown,
     broken: new Map<string, Answer>(),
@@ -158,14 +161,25 @@ export function createHatch() {
       worked.push({ method, path, body });
       if (method === 'GET' && path === '/api/me/work-sessions/running') return hatchSays(200, { session: state.running });
       if (method === 'POST' && path === '/api/me/work-sessions/clock-in') {
-        state.running ??= { id: 'ws-1', startedAt: body.startedAt ?? new Date().toISOString(), endedAt: null };
+        state.running ??= { id: 'ws-1', startedAt: body.startedAt ?? new Date().toISOString(), endedAt: null, entries: [] };
         return hatchSays(200, { session: state.running });
       }
       if (method === 'POST' && path === '/api/me/work-sessions/clock-out') {
         if (!state.running) return hatchSays(409, 'You are not clocked in.');
-        state.ended = { id: state.running.id, startedAt: state.running.startedAt, endedAt: body.endedAt ?? new Date().toISOString() };
+        state.ended = { id: state.running.id, startedAt: state.running.startedAt, endedAt: body.endedAt ?? new Date().toISOString(), entries: state.running.entries };
         state.running = null;
         return hatchSays(200, { session: state.ended });
+      }
+      const entries = /^\/api\/me\/work-sessions\/([^/]+)\/entries$/.exec(path);
+      if (method === 'POST' && entries) {
+        const sent = JSON.parse(String(init?.body)) as { id: string; text: string };
+        if (state.running?.id !== entries[1]) return hatchSays(state.ended?.id === entries[1] ? 409 : 404, state.ended?.id === entries[1] ? 'That session has ended.' : undefined);
+        // The same id again answers the note already written, as Hatch does, and writes no second.
+        const written = state.running.entries.find((entry) => entry.id === sent.id);
+        if (written) return hatchSays(200, { entry: written });
+        const entry: WireEntry = { id: sent.id, kind: 'note', at: new Date().toISOString(), text: sent.text.trim() };
+        state.running.entries.push(entry);
+        return hatchSays(200, { entry });
       }
       if (method === 'PATCH') {
         const id = path.slice('/api/me/work-sessions/'.length);

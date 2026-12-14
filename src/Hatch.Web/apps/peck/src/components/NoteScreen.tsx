@@ -1,0 +1,228 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { keep } from '../keep';
+import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
+import { outcomeSentence } from '../lib/clockWords';
+import { mergeNotes, noteTimeLabel } from '../lib/noteList';
+import { renderMarkdown } from '../lib/renderMarkdown';
+import { goBack } from '../lib/useRoute';
+import { useWorkSession } from '../lib/useWorkSession';
+import { ClockInButton } from './ClockInButton';
+import { PeckMark } from './PeckMark';
+import { StatusStrip } from './StatusStrip';
+
+/** Where the notes stand: being read, read, or why they could not be. The notes held are shown whatever this says. */
+type Reading = 'loading' | 'ok' | 'needs-signal' | 'failed' | 'signed-out' | 'none';
+
+type View = { reading: Reading; notes: Note[] };
+
+/** What stands where the notes would, for a read that did not bring them. */
+function readingWords(reading: Reading): string | null {
+  switch (reading) {
+    case 'needs-signal':
+      return 'Notes need signal to show.';
+    case 'failed':
+      return 'Hatch could not read the notes.';
+    case 'signed-out':
+      return 'Hatch has signed you out. Sign in, then try again.';
+    case 'none':
+      return 'Hatch says you are not clocked in.';
+    default:
+      return null;
+  }
+}
+
+/** One note: its time, and its text as markdown, sanitized by `renderMarkdown`. */
+function NoteItem({ note, now }: { note: Note; now: Date }) {
+  // The same object while the text is the same: a fresh one may have React write the markup again, which drops a selection.
+  const html = useMemo(() => ({ __html: renderMarkdown(note.text) }), [note.text]);
+  return (
+    <li className="peck-note">
+      <time className="peck-note-time peck-count" dateTime={new Date(note.at).toISOString()}>
+        {noteTimeLabel(note.at, now)}
+      </time>
+      <div className="peck-markdown peck-note-text" dangerouslySetInnerHTML={html} />
+    </li>
+  );
+}
+
+/**
+ * `/peck/note`: what the person just did, for the work session running. A box and **Save**, and under it the
+ * session's notes, oldest first. Notes are read from Hatch and saved to it when the person asks, never queued, so
+ * both need signal; only what is typed and not yet saved is kept on the phone, and comes back when the form opens.
+ */
+export function NoteScreen() {
+  const { ready, session, now } = useWorkSession();
+  const [text, setText] = useState('');
+  // Whether the phone has said what was typed before: the box waits for it, so a draft is never typed over.
+  const [drafted, setDrafted] = useState(false);
+  const [view, setView] = useState<View>({ reading: 'loading', notes: [] });
+  const [sending, setSending] = useState(false);
+  const [sentence, setSentence] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const sessionId = session?.id ?? null;
+
+  function read(live: () => boolean) {
+    void keep.workNotes().then(
+      (outcome: NotesOutcome) => {
+        if (!live()) return;
+        setView((was) => ({
+          reading: outcome.kind === 'ok' ? 'ok' : outcome.kind === 'refused' ? 'failed' : outcome.kind,
+          notes: outcome.kind === 'ok' ? mergeNotes(was.notes, outcome.notes) : was.notes,
+        }));
+      },
+      () => {
+        if (live()) setView((was) => ({ ...was, reading: 'failed' }));
+      },
+    );
+  }
+
+  // Opening the form, or the session changing under it: what was typed comes back, and the notes are read.
+  useEffect(() => {
+    if (sessionId === null) return;
+    let open = true;
+    const live = () => open;
+    setView({ reading: 'loading', notes: [] });
+    void keep.noteDraft().then(
+      (draft) => {
+        if (!open) return;
+        // Typing that began before the answer came is the person's.
+        setText((typed) => (typed === '' ? draft : typed));
+        setDrafted(true);
+        box.current?.focus();
+      },
+      () => {
+        if (open) setDrafted(true);
+      },
+    );
+    read(live);
+    // Signal coming back is the cue to read the notes again.
+    const onOnline = () => read(live);
+    window.addEventListener('online', onOnline);
+    return () => {
+      open = false;
+      window.removeEventListener('online', onOnline);
+    };
+    // `read` closes over setters only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
+
+  function retry() {
+    setView((was) => ({ ...was, reading: 'loading' }));
+    read(() => true);
+  }
+
+  function change(next: string) {
+    setText(next);
+    setSentence(null);
+    void keep.setNoteDraft(next).catch(() => {});
+  }
+
+  async function save() {
+    if (sending || text.trim() === '') return;
+    setSending(true);
+    setSentence(null);
+    const outcome = await keep.addNote(text).catch((): AddNoteOutcome => ({ kind: 'failed' }));
+    if (outcome.kind === 'ok') {
+      setText('');
+      const saved = outcome.note;
+      setView((was) => ({ ...was, notes: mergeNotes(was.notes, [saved]) }));
+    } else {
+      // Hatch's own sentence where it gave one; the text stays in the box.
+      setSentence(outcomeSentence('note', outcome));
+    }
+    setSending(false);
+    box.current?.focus();
+  }
+
+  function keyDown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    void save();
+  }
+
+  const words = readingWords(view.reading);
+  const blank = text.trim() === '';
+
+  return (
+    <>
+      <header className="peck-masthead peck-note-masthead">
+        <div className="peck-note-masthead-top">
+          <button type="button" className="peck-todo-back" onClick={() => goBack('/peck/')}>
+            ‹ Back
+          </button>
+          <PeckMark className="peck-mark" size={20} />
+        </div>
+        <h1>Notes</h1>
+      </header>
+      <StatusStrip />
+      <main className="peck-page peck-note-page">
+        {ready && sessionId === null && (
+          <section className="peck-card peck-note-none">
+            <p>You are not clocked in, so there is nothing to note yet.</p>
+            <ClockInButton />
+          </section>
+        )}
+        {sessionId !== null && (
+          <>
+            <form
+              className="peck-note-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+            >
+              <label htmlFor="peck-note-box">What did you just do?</label>
+              <textarea
+                id="peck-note-box"
+                ref={box}
+                className="peck-note-box"
+                rows={4}
+                value={text}
+                readOnly={sending || !drafted}
+                onChange={(event) => change(event.target.value)}
+                onKeyDown={keyDown}
+              />
+              <div className="peck-note-actions">
+                <button type="submit" className="peck-button" disabled={sending || blank}>
+                  Save
+                </button>
+                <span className="peck-muted peck-note-hint">Ctrl+Enter or Command+Enter saves.</span>
+              </div>
+              {sentence !== null && (
+                <p role="alert" className="peck-note-sentence">
+                  {sentence}
+                </p>
+              )}
+            </form>
+
+            <section className="peck-note-notes" aria-label="Notes so far">
+              {view.reading === 'loading' && view.notes.length === 0 && (
+                <p className="peck-muted" role="status">
+                  Reading the notes…
+                </p>
+              )}
+              {words !== null && (
+                <p role="alert" className="peck-note-reading">
+                  {words}
+                </p>
+              )}
+              {view.reading === 'failed' && (
+                <button type="button" className="peck-button peck-button--quiet" onClick={retry}>
+                  Try again
+                </button>
+              )}
+              {view.reading === 'ok' && view.notes.length === 0 && <p className="peck-muted">No notes yet.</p>}
+              {view.notes.length > 0 && (
+                <ol className="peck-note-list">
+                  {view.notes.map((note) => (
+                    <NoteItem key={note.id} note={note} now={now} />
+                  ))}
+                </ol>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </>
+  );
+}

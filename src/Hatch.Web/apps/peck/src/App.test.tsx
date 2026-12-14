@@ -65,6 +65,8 @@ vi.mock('./components/SortScreen', () => ({ SortScreen: ({ listKey }: { listKey:
 vi.mock('./components/FocusScreen', () => ({
   FocusScreen: ({ list, todoRef }: { list: string; todoRef?: string }) => `the focus screen for ${list}${todoRef === undefined ? '' : `/${todoRef}`}`,
 }));
+// The note form is its own test, read the same way.
+vi.mock('./components/NoteScreen', () => ({ NoteScreen: () => 'the note form' }));
 vi.mock('./lib/useRoute', async () => {
   const { routeOf } = await import('./lib/route');
   return { useRoute: () => routeOf(location.pathname) };
@@ -431,6 +433,40 @@ describe('<App> on a focus route', () => {
   });
 });
 
+describe('<App> on the note route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the note form for /peck/note, whatever `me` is', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/note';
+
+    expect(markup()).toBe('the note form');
+  });
+
+  it('keeps the plain signed-out page once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/note';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the note form');
+  });
+
+  it('keeps the stranger block', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/note';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the note form');
+  });
+});
+
 describe('<App> with the person clocked in', () => {
   const held = (key: string) => ({ key, full: { name: key } }) as unknown as ShownList;
   const lists = [held('A'), held('B')];
@@ -447,6 +483,7 @@ describe('<App> with the person clocked in', () => {
     ['Sort', '/peck/lists/FERN/sort', 'the sort screen for FERN'],
     ['the report', '/peck/lists/FERN/report', 'the report for FERN'],
     ['Focus', '/peck/lists/FERN/focus', 'the focus screen for FERN'],
+    ['the note form', '/peck/note', 'the note form'],
     ['the meeting’s review', '/peck/lists/FERN/meeting/review', 'the meeting review for FERN'],
     ['meeting mode', '/peck/lists/FERN/meeting', 'the meeting screen for FERN'],
   ])('draws the bar over %s', (_name, path, screen) => {
