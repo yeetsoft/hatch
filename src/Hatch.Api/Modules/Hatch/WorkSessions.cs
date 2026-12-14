@@ -118,41 +118,119 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         return WorkSessionOutcome.Ok(running);
     }
 
-    /// <summary>
-    /// Moves a session's start, its end, or both. Another person's session is none.
-    /// A running session given an end is ended.
-    /// </summary>
-    public async Task<WorkSessionOutcome> PatchAsync(
-        Guid personId, Guid id, DateTimeOffset? startedAt, DateTimeOffset? endedAt, CancellationToken ct)
-    {
-        var session = await db.WorkSessions.Include(w => w.Entries)
-            .FirstOrDefaultAsync(w => w.Id == id && w.PersonId == personId, ct);
-        if (session is null) return WorkSessionOutcome.Refused(StatusCodes.Status404NotFound, "no such session");
+    /// <summary>The longest purpose, after its line breaks are made spaces and it is trimmed.</summary>
+    public const int MaxPurposeLength = 300;
 
-        if (startedAt is null && endedAt is null)
-            return WorkSessionOutcome.Refused(StatusCodes.Status400BadRequest, "give startedAt, endedAt or both");
+    /// <summary>The session with its entries, or none where it is not this person's.</summary>
+    public Task<EfHatchWorkSession?> FindAsync(Guid personId, Guid id, CancellationToken ct) =>
+        db.WorkSessions.Include(w => w.Entries).FirstOrDefaultAsync(w => w.Id == id && w.PersonId == personId, ct);
+
+    /// <summary>One of the person's sessions with its entries. Another person's, or one that is not there, is none.</summary>
+    public async Task<WorkSessionOutcome> GetAsync(Guid personId, Guid id, CancellationToken ct) =>
+        await FindAsync(personId, id, ct) is { } session
+            ? WorkSessionOutcome.Ok(session)
+            : NoSuchSession;
+
+    /// <summary>
+    /// Changes a session's start, its end, its purpose, or any of them. Another person's
+    /// session is none. A running session given an end is ended. The times are checked
+    /// only where the body gives one, so a purpose can always be written. Where the
+    /// times change, every entry outside the new span moves to the nearer end of it.
+    /// One save, so a refusal writes nothing.
+    /// </summary>
+    public async Task<WorkSessionOutcome> PatchAsync(Guid personId, Guid id, WorkSessionPatchRequest? body, CancellationToken ct)
+    {
+        var session = await FindAsync(personId, id, ct);
+        if (session is null) return NoSuchSession;
+
+        var endedAtNull = body is { EndedAtGiven: true, EndedAt: null };
+        if (endedAtNull && session.EndedAt is not null)
+            return WorkSessionOutcome.Refused(
+                StatusCodes.Status400BadRequest, "a session is started again by clocking in");
+
+        // "startedAt": null and "purpose": null mean what leaving them out means, so only
+        // an endedAt that is null can name a field without carrying a value - and on a
+        // running session that is a field named and nothing to do.
+        if (body is null || (body.StartedAt is null && body.EndedAt is null && body.Purpose is null && !endedAtNull))
+            return WorkSessionOutcome.Refused(
+                StatusCodes.Status400BadRequest, "give startedAt, endedAt or purpose");
+
+        string? purpose = null;
+        var purposeGiven = body.Purpose is not null;
+        if (purposeGiven)
+        {
+            purpose = TidyPurpose(body.Purpose!);
+            if (purpose is { Length: > MaxPurposeLength })
+                return WorkSessionOutcome.Refused(
+                    StatusCodes.Status400BadRequest, $"a purpose can be at most {MaxPurposeLength} characters");
+        }
 
         var now = time.GetUtcNow();
-        var start = startedAt?.ToUniversalTime() ?? session.StartedAt;
-        var end = endedAt?.ToUniversalTime() ?? session.EndedAt;
+        var timesGiven = body.StartedAt is not null || body.EndedAt is not null;
+        if (timesGiven)
+        {
+            var start = body.StartedAt?.ToUniversalTime() ?? session.StartedAt;
+            var end = body.EndedAt?.ToUniversalTime() ?? session.EndedAt;
 
-        if (Check(start, end, now) is { } refusal) return refusal;
+            if (Check(start, end, now) is { } refusal) return refusal;
 
-        if (await OverlapAsync(personId, session.Id, start, end ?? now, now, ct) is { } other)
-            return WorkSessionOutcome.Refused(StatusCodes.Status409Conflict, RunsInto(other));
+            if (await OverlapAsync(personId, session.Id, start, end ?? now, now, ct) is { } other)
+                return WorkSessionOutcome.Refused(StatusCodes.Status409Conflict, RunsInto(other));
 
-        session.StartedAt = start;
-        session.EndedAt = end;
+            session.StartedAt = start;
+            session.EndedAt = end;
+
+            var last = end ?? now;
+            foreach (var entry in session.Entries)
+            {
+                if (entry.At < start) entry.At = start;
+                else if (entry.At > last) entry.At = last;
+            }
+        }
+
+        if (purposeGiven) session.Purpose = purpose;
+
         await db.SaveChangesAsync(ct);
         return WorkSessionOutcome.Ok(session);
     }
 
     /// <summary>
-    /// Adds a note to the person's running session, at <paramref name="at"/> or now.
-    /// The same <paramref name="id"/> sent again on the same session answers the note
-    /// already written and writes nothing, whatever the text says and whether or not
-    /// the session has ended since; on another session it is a conflict that does not
-    /// say whose.
+    /// Deletes one of the person's sessions, running or not, and its entries. Another
+    /// person's session is none.
+    /// </summary>
+    public async Task<WorkSessionOutcome> DeleteAsync(Guid personId, Guid id, CancellationToken ct)
+    {
+        var session = await FindAsync(personId, id, ct);
+        if (session is null) return NoSuchSession;
+
+        db.WorkSessions.Remove(session);
+        await db.SaveChangesAsync(ct);
+        return WorkSessionOutcome.Ok(session);
+    }
+
+    /// <summary>
+    /// Each line break becomes a space and the ends are trimmed; blank is null, which is
+    /// how an empty purpose clears one.
+    /// </summary>
+    private static string? TidyPurpose(string purpose)
+    {
+        var tidy = LineBreaks.Replace(purpose, " ").Trim();
+        return tidy.Length == 0 ? null : tidy;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex LineBreaks =
+        new("\\r\\n|[\\r\\n\\u2028\\u2029]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static WorkSessionOutcome NoSuchSession { get; } =
+        WorkSessionOutcome.Refused(StatusCodes.Status404NotFound, "no such session");
+
+    /// <summary>
+    /// Adds a note to the person's session, at <paramref name="at"/>, or now, or - on a
+    /// session that has ended - at its end. The note must lie within the session: from
+    /// its start to its end, or to now while it runs. The same <paramref name="id"/> sent
+    /// again on the same session answers the note already written and writes nothing,
+    /// whatever the text says and whether or not the session has ended since; on another
+    /// session it is a conflict that does not say whose.
     /// </summary>
     public async Task<WorkSessionEntryOutcome> AddNoteAsync(
         Guid personId, Guid sessionId, Guid id, string? text, DateTimeOffset? at, CancellationToken ct)
@@ -163,24 +241,12 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         if (await db.WorkSessionEntries.FirstOrDefaultAsync(e => e.Id == id, ct) is { } existing)
             return Known(existing, sessionId);
 
-        if (session.EndedAt is not null)
-            return WorkSessionEntryOutcome.Refused(
-                StatusCodes.Status409Conflict, "this session has ended - clock in to write a note");
-
-        var body = text?.Trim();
-        if (string.IsNullOrEmpty(body))
-            return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "a note needs some text");
-        if (body.Length > EfHatchComment.MaxBodyLength)
-            return WorkSessionEntryOutcome.Refused(
-                StatusCodes.Status400BadRequest, $"a note can be at most {EfHatchComment.MaxBodyLength:N0} characters");
+        if (TidyNote(text) is { } textRefusal) return textRefusal;
+        var body = text!.Trim();
 
         var now = time.GetUtcNow();
-        var when = (at ?? now).ToUniversalTime();
-        if (when < session.StartedAt)
-            return WorkSessionEntryOutcome.Refused(
-                StatusCodes.Status400BadRequest, "a note cannot be written before its session started");
-        if (when > now)
-            return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "a note cannot be written in the future");
+        var when = (at ?? session.EndedAt ?? now).ToUniversalTime();
+        if (WithinRefusal(session, when, now) is { } outside) return outside;
 
         var entry = new EfHatchWorkSessionEntry
         {
@@ -207,6 +273,98 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         }
 
         return WorkSessionEntryOutcome.Ok(entry);
+    }
+
+    /// <summary>
+    /// Changes a note's text, its time, or both. The entry must be on this session and
+    /// the session the person's; either missing is none. Only a note has text to change.
+    /// The time must lie within the session.
+    /// </summary>
+    public async Task<WorkSessionEntryOutcome> PatchEntryAsync(
+        Guid personId, Guid sessionId, Guid entryId, string? text, DateTimeOffset? at, CancellationToken ct)
+    {
+        var found = await FindEntryAsync(personId, sessionId, entryId, ct);
+        if (found.Refusal is { } missing) return missing;
+        var (session, entry) = (found.Session!, found.Entry!);
+
+        if (text is null && at is null)
+            return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "give text or at");
+
+        if (text is not null)
+        {
+            if (entry.Kind != WorkSessionEntryKind.Note)
+                return WorkSessionEntryOutcome.Refused(
+                    StatusCodes.Status400BadRequest, "only a note has text to change");
+            if (TidyNote(text) is { } textRefusal) return textRefusal;
+            entry.Text = text.Trim();
+        }
+
+        if (at is { } when)
+        {
+            if (WithinRefusal(session, when.ToUniversalTime(), time.GetUtcNow()) is { } outside) return outside;
+            entry.At = when.ToUniversalTime();
+        }
+
+        await db.SaveChangesAsync(ct);
+        return WorkSessionEntryOutcome.Ok(entry);
+    }
+
+    /// <summary>Deletes one entry of one of the person's sessions.</summary>
+    public async Task<WorkSessionEntryOutcome> DeleteEntryAsync(Guid personId, Guid sessionId, Guid entryId, CancellationToken ct)
+    {
+        var found = await FindEntryAsync(personId, sessionId, entryId, ct);
+        if (found.Refusal is { } missing) return missing;
+
+        db.WorkSessionEntries.Remove(found.Entry!);
+        await db.SaveChangesAsync(ct);
+        return WorkSessionEntryOutcome.Ok(found.Entry!);
+    }
+
+    private async Task<(EfHatchWorkSession? Session, EfHatchWorkSessionEntry? Entry, WorkSessionEntryOutcome? Refusal)> FindEntryAsync(
+        Guid personId, Guid sessionId, Guid entryId, CancellationToken ct)
+    {
+        var session = await db.WorkSessions.FirstOrDefaultAsync(w => w.Id == sessionId && w.PersonId == personId, ct);
+        if (session is null)
+            return (null, null, WorkSessionEntryOutcome.Refused(StatusCodes.Status404NotFound, "no such session"));
+
+        var entry = await db.WorkSessionEntries.FirstOrDefaultAsync(e => e.Id == entryId && e.WorkSessionId == sessionId, ct);
+        return entry is null
+            ? (null, null, WorkSessionEntryOutcome.Refused(StatusCodes.Status404NotFound, "no such entry"))
+            : (session, entry, null);
+    }
+
+    /// <summary>The refusal of a note's text: blank, or longer than a comment. Null where it is good.</summary>
+    private static WorkSessionEntryOutcome? TidyNote(string? text)
+    {
+        var body = text?.Trim();
+        if (string.IsNullOrEmpty(body))
+            return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "a note needs some text");
+        if (body.Length > EfHatchComment.MaxBodyLength)
+            return WorkSessionEntryOutcome.Refused(
+                StatusCodes.Status400BadRequest, $"a note can be at most {EfHatchComment.MaxBodyLength:N0} characters");
+        return null;
+    }
+
+    /// <summary>
+    /// The refusal of a time outside the session: before it started, or after it ended
+    /// (or, while it runs, after now). Null where it lies within.
+    /// </summary>
+    private static WorkSessionEntryOutcome? WithinRefusal(EfHatchWorkSession session, DateTimeOffset when, DateTimeOffset now)
+    {
+        if (when < session.StartedAt)
+            return WorkSessionEntryOutcome.Refused(
+                StatusCodes.Status400BadRequest, "a note cannot be written before its session started");
+        if (session.EndedAt is { } ended)
+        {
+            return when > ended
+                ? WorkSessionEntryOutcome.Refused(
+                    StatusCodes.Status400BadRequest, "a note cannot be written after its session ended")
+                : null;
+        }
+
+        return when > now
+            ? WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "a note cannot be written in the future")
+            : null;
     }
 
     private static WorkSessionEntryOutcome Known(EfHatchWorkSessionEntry entry, Guid sessionId) =>

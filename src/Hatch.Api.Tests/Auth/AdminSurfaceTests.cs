@@ -380,9 +380,13 @@ public class AdminSurfaceTests
         "MeWorkSessionsController.AddEntry",
         "MeWorkSessionsController.ClockIn",
         "MeWorkSessionsController.ClockOut",
+        "MeWorkSessionsController.Delete",
+        "MeWorkSessionsController.DeleteEntry",
+        "MeWorkSessionsController.Get",
         "MeWorkSessionsController.GetRunning",
         "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
+        "MeWorkSessionsController.PatchEntry",
 
         // A person's own Slack links, never a key's - see MeChatController.
         "MeChatController.ConfirmLink",
@@ -994,9 +998,13 @@ public class AdminSurfaceTests
         "MeWorkSessionsController.AddEntry",
         "MeWorkSessionsController.ClockIn",
         "MeWorkSessionsController.ClockOut",
+        "MeWorkSessionsController.Delete",
+        "MeWorkSessionsController.DeleteEntry",
+        "MeWorkSessionsController.Get",
         "MeWorkSessionsController.GetRunning",
         "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
+        "MeWorkSessionsController.PatchEntry",
 
         // A person's own Slack links, never a key's or a keyless runner's. See MeChatController.
         "MeChatController.ConfirmLink",
