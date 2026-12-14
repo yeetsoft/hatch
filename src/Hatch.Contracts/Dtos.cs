@@ -8277,9 +8277,13 @@ public record PutClockRequest(bool? On);
 /// Its length in hours at the person's rounding step, to two places; null while it is running. A
 /// total is the sum of these.
 /// </param>
+/// <param name="Tickets">
+/// The board issues the session's purpose or notes name, once each, in order of first
+/// appearance.
+/// </param>
 public record WorkSessionDto(
     Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Purpose, IReadOnlyList<WorkSessionEntryDto> Entries,
-    long? Seconds, decimal? Hours);
+    long? Seconds, decimal? Hours, IReadOnlyList<WorkSessionTicketDto> Tickets);
 
 /// <summary>What <c>GET /api/me/work-sessions</c> answers.</summary>
 /// <param name="Sessions">The sessions that started in the days asked for, newest first; a running one is first.</param>
@@ -8308,6 +8312,18 @@ public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, strin
 /// <param name="ListKey">The key of the list it is in now.</param>
 /// <param name="ListName">The name of that list.</param>
 public record WorkSessionTodoDto(string Key, string Title, string ListKey, string ListName);
+
+/// <summary>
+/// One board issue a work session's purpose or a note names, read as it stands now. A ticket the
+/// caller may not see has an empty <see cref="Key"/>, <see cref="Title"/>, <see cref="Type"/> and
+/// <see cref="Column"/>, and <see cref="Landed"/> false.
+/// </summary>
+/// <param name="Key">The ticket's key, such as <c>HA-12</c>; empty where the caller may not see it.</param>
+/// <param name="Title">Its title now, so a rename shows; empty where hidden.</param>
+/// <param name="Type">Its issue type, such as <c>story</c> or <c>task</c>; empty where hidden.</param>
+/// <param name="Column">The name of the column it stands in now; empty where hidden.</param>
+/// <param name="Landed">Whether its column is terminal or deferred; false where hidden.</param>
+public record WorkSessionTicketDto(string Key, string Title, string Type, string Column, bool Landed);
 
 /// <summary>The body of <c>POST /api/me/work-sessions/{id}/entries</c>.</summary>
 /// <param name="Id">A GUID the device made; it becomes the note's id. Missing or all zeros is a 400.</param>
