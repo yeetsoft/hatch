@@ -94,7 +94,8 @@ public sealed class IncrementReport
     /// <see cref="ClaimOutcomes.Dropped"/> for a stall, flagged or let go
     /// alike, and <see cref="ClaimOutcomes.Unservable"/> for a session the
     /// account refused for its model, and <see cref="ClaimOutcomes.Unstarted"/> for a
-    /// session whose agent never started. Left null for a lost lease, a usage limit, an
+    /// session whose agent never started, and <see cref="ClaimOutcomes.UsageLimited"/> for a
+    /// session that ran out of usage and moved nothing. Left null for a lost lease, an
     /// interrupted increment, and a board read that failed: none of those is
     /// this increment's verdict to give, because none of them ran to one.
     /// A pass cut short after recording verdicts is the same: its verdicts
@@ -1262,6 +1263,10 @@ public sealed class Increment(
                 // once a worked row names it - so a normal end is worked, and
                 // a stall (no work-log, or an errored run) is still a stall.
                 else if (work.Answering is not null && !report.Stalled && !report.Recused && !report.Unservable && !cutShort) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                // A session that ran out of usage and moved nothing gives the
+                // ticket back as usage-limited: the account ran out, not the
+                // increment. The runner has written nothing on the ticket for it.
+                else if (report.UsageLimited && !report.LostLease && !report.Unservable) report.ReleaseOutcome = ClaimOutcomes.UsageLimited;
             }
             catch (OperationCanceledException)
             {

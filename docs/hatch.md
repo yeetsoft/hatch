@@ -11574,8 +11574,8 @@ the issue's branch (cut first if the tree was still on the trunk) and pushed to
 the one push that commits the session's uncommitted work first, because a session
 that cannot say whether it is finished never gets to say whether it is fit to
 publish either. `Leave` then runs exactly as above and
-finds a clean tree, and the ticket gets the usage-limit comment described below
-instead of the ordinary tidy-up note.
+finds a clean tree. The ticket gets no comment for a usage limit, neither the
+ordinary tidy-up note nor any other: the release names `usage-limited` instead.
 
 #### Checking the branches in review
 
@@ -11977,14 +11977,14 @@ zone (falls back to the runner's own zone rather than giving up), and a reset na
 all, read against the runner's own zone rather than falling to the one-hour-away
 treatment. A time with no date is the next occurrence of that clock time after
 the session ended, in the named zone; a limit the session named but whose time
-could not be parsed at all is treated as an hour away, and both the terminal and
-the ticket say so. No stall comment is written and no question is opened — the
+could not be parsed at all is treated as an hour away, and the terminal says so. No stall comment is written and no question is opened — the
 ticket is left exactly where the session left it, with no flag blocking the next
 dispatch — because nothing here is wrong with the ticket. The terminal says the
-runner is out of Claude usage and the reset time it read, and after [the tree is
-pushed](#leaving-the-tree), the ticket gets one comment: that the runner ran out
-of usage, when it expects to resume, the branch and sha that were pushed (or
-that there was nothing to push), and the agent's resume command. The night's
+runner is out of Claude usage, the reset time it read, and the agent's resume
+command. After [the tree is pushed](#leaving-the-tree) the ticket gets no comment
+at all: the runner gives it back with the outcome `usage-limited` and the
+session id, which the work log row carries too (a session that had already moved
+or filed something is still given back `worked`). The night's
 tally counts it as **interrupted**, a third list beside *moved* and *stalled* —
 not a failure, and not one of the three in a row that end a night, the same
 treatment a lost lease gets and for the same reason: this is the loop working
