@@ -5,6 +5,7 @@ import { PECK_ROW, activeGroup, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
 import { useMe } from '../lib/useMe';
 import { usePeck } from '../lib/usePeck';
+import { ClockedInMark } from './ClockedInMark';
 import { SearchGlyph } from './SearchGlyph';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -72,6 +73,8 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
             </Menu>
           ),
         )}
+        {/* Peck is the last entry, so this sits right after its link. */}
+        <ClockedInMark />
       </Menu.Bar>
     </nav>
   );

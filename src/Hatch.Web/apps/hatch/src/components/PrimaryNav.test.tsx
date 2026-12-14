@@ -7,6 +7,9 @@ vi.mock('../lib/useMe', () => ({
   useMe: () => ({ me: { kind: 'person', name: 'a', role: 'user' }, isAdmin: false }),
 }));
 
+let clockedInAt: number | null = null;
+vi.mock('../lib/useClockedIn', () => ({ useClockedIn: () => clockedInAt }));
+
 let peckOn = false;
 vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
 
@@ -58,6 +61,36 @@ describe('PrimaryNav', () => {
     const html = renderAt('/ambitions');
     expect(html).not.toContain('/peck/');
     expect(html).not.toContain('>Peck<');
+  });
+
+  it('draws the clocked-in mark as a plain anchor to the note form, right after the Peck link', () => {
+    peckOn = true;
+    clockedInAt = Date.now() - (2 * 60 + 5) * 60_000 - 10_000;
+    try {
+      const html = renderAt('/ambitions');
+      const match = html.match(/<a[^>]*href="\/peck\/note"[^>]*>.*?<\/a>/);
+      expect(match, 'no mark').not.toBeNull();
+      expect(match![0]).toContain('>Clocked in 2h 5m<');
+      expect(match![0]).toContain('title="Write a note on your work session"');
+      expect(match![0]).not.toContain('target=');
+      expect(match![0]).not.toContain('rel=');
+      expect(match![0]).not.toContain('aria-live');
+      expect(html.indexOf('href="/peck/"')).toBeGreaterThan(-1);
+      expect(html.indexOf('href="/peck/note"')).toBeGreaterThan(html.indexOf('href="/peck/"'));
+    } finally {
+      peckOn = false;
+      clockedInAt = null;
+    }
+  });
+
+  it('draws no mark when nobody is clocked in', () => {
+    peckOn = true;
+    clockedInAt = null;
+    try {
+      expect(renderAt('/ambitions')).not.toContain('/peck/note');
+    } finally {
+      peckOn = false;
+    }
   });
 
   it('no longer shows Ballot', () => {

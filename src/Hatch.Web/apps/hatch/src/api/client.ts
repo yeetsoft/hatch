@@ -63,6 +63,7 @@ import type {
   IssueSearch,
   Me,
   PeckState,
+  RunningWorkSession,
   AuthMe,
   ParsedEpic,
   PastedPlan,
@@ -1018,6 +1019,10 @@ export const getMe = () => fetchJson<Me | undefined>('/api/me').then((me) => me 
 /** Whether Peck is on. Any signed-in person may read it; the bar asks once per
     page load to decide whether to draw its link. */
 export const getPeck = () => fetchJson<PeckState>('/api/peck');
+
+/** The person's running work session, if any. The board reads it to draw the clocked-in mark; a person with no
+    role, or a key, is refused, and the mark reads that as not clocked in. */
+export const getRunningWorkSession = () => fetchJson<RunningWorkSession>('/api/me/work-sessions/running');
 
 /** Ends the grant and clears the cookie; the caller navigates to sign in. */
 export const signOut = () => fetchJson<void>('/api/auth/sign-out', { method: 'POST' });
