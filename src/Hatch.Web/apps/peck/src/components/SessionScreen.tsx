@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
@@ -8,7 +8,7 @@ import type { WorkOutcome } from '../keep/workSession';
 import { hoursMinutes, toLocalInput } from '../lib/clockTime';
 import { outcomeSentence } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
-import { mergeNotes } from '../lib/noteList';
+import { deleteSessionQuestion, entriesByTime, mergeNotes } from '../lib/noteList';
 import { dayWords } from '../lib/reportPeriod';
 import { changeOf, editOf, refusalField, UNTOUCHED, type Field, type Typed } from '../lib/sessionEdit';
 import { timePath } from '../lib/route';
@@ -19,7 +19,11 @@ import { useWorkSessionPage } from '../lib/useWorkSessionPage';
 import { NoteForm } from './NoteForm';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
+import { SessionFocus } from './SessionFocus';
 import { StatusStrip } from './StatusStrip';
+import { SessionTickets } from './TicketChips';
+import { TicketButton } from './TicketButton';
+import { TodoLineRow } from './TodoLineRow';
 
 const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
@@ -45,6 +49,7 @@ export function SessionFields({ session, now, onSaved }: { session: TimeSession;
   });
   const { typed, busy, refusal, saved } = view;
   const edit = editOf(session, typed, now.getTime());
+  const purpose = useRef<HTMLInputElement>(null);
 
   // Typing is the person's, so a refusal or a "Saved." that was about an earlier change goes.
   const type = (next: Partial<Typed>) => setView((was) => ({ ...was, typed: { ...was.typed, ...next }, refusal: null, saved: false }));
@@ -115,7 +120,10 @@ export function SessionFields({ session, now, onSaved }: { session: TimeSession;
 
       <div className="peck-session-field">
         <label htmlFor="peck-session-purpose">What was it for?</label>
-        <input id="peck-session-purpose" className="peck-session-input" type="text" maxLength={300} value={edit.purpose} readOnly={busy} onChange={(event) => type({ purpose: event.target.value })} />
+        <input id="peck-session-purpose" ref={purpose} className="peck-session-input" type="text" maxLength={300} value={edit.purpose} readOnly={busy} onChange={(event) => type({ purpose: event.target.value })} />
+        <div className="peck-ticket-row">
+          <TicketButton box={() => purpose.current} disabled={busy} label="Ticket for the purpose" onInsert={(next) => type({ purpose: next })} />
+        </div>
         {sentenceFor('purpose')}
       </div>
 
@@ -136,8 +144,6 @@ export function SessionFields({ session, now, onSaved }: { session: TimeSession;
 /** **Delete session**: asks once, saying how many notes go with it, then leaves for the Time page. */
 export function DeleteSession({ session, month }: { session: TimeSession; month: string }) {
   const [view, setView] = useState<{ asking: boolean; busy: boolean; sentence: string | null }>({ asking: false, busy: false, sentence: null });
-  const count = session.notes.length;
-
   async function remove() {
     if (view.busy) return;
     setView({ ...view, busy: true, sentence: null });
@@ -160,7 +166,7 @@ export function DeleteSession({ session, month }: { session: TimeSession; month:
 
   return (
     <section className="peck-card peck-session-confirm" aria-label="Delete this session">
-      <p>{count === 0 ? 'Delete this session?' : `Delete this session and its ${count} ${count === 1 ? 'note' : 'notes'}?`}</p>
+      <p>{deleteSessionQuestion(session.notes, session.lines)}</p>
       <div className="peck-note-actions">
         <button type="button" className="peck-button" disabled={view.busy} onClick={() => void remove()}>
           Delete
@@ -178,31 +184,54 @@ export function DeleteSession({ session, month }: { session: TimeSession; month:
   );
 }
 
-/** The session's notes, oldest first, each with **Edit** and **Delete**, and **Add a note** at a time the person picks. */
+/** The session's notes and todo lines, oldest first, a note with **Edit** and **Delete**, a line with **Delete** only, and **Add a note** at a time the person picks. */
 export function SessionNotes({ session, now, onChanged }: { session: TimeSession; now: Date; onChanged: (session: TimeSession) => void }) {
   // One id for as long as the form is open: a save sent again after a lost answer writes no second note.
   const [add, setAdd] = useState<{ adding: boolean; id: string }>(() => ({ adding: false, id: newId() }));
   const { adding, id: addId } = add;
   const bounds = { start: session.startedAt, end: session.endedAt };
 
+  // The session as the page holds it now: a read that comes back after another change takes only the tickets, never the notes it began with.
+  const latest = useRef(session);
+  latest.current = session;
+
+  // The notes change here at once; the tickets they name are Hatch's to say, so the session is read again for them.
+  // A read that fails leaves the chips as they were.
+  async function changed(next: TimeSession) {
+    onChanged(next);
+    const read = await keep.readSession(session.id).catch((): { kind: 'failed' } => ({ kind: 'failed' }));
+    if (read.kind === 'ok') onChanged({ ...latest.current, tickets: read.session.tickets });
+  }
+
   return (
     <section className="peck-session-notes" aria-label="Notes">
       <h2 className="peck-session-heading">Notes</h2>
-      {session.notes.length === 0 && !adding && <p className="peck-muted">No notes.</p>}
-      {session.notes.length > 0 && (
+      {session.notes.length === 0 && session.lines.length === 0 && !adding && <p className="peck-muted">No notes.</p>}
+      {session.notes.length + session.lines.length > 0 && (
         <ol className="peck-note-list">
-          {session.notes.map((note) => (
-            <NoteRow
-              key={note.id}
-              session={session.id}
-              note={note}
-              label={noteLabel(note.at, session.startedAt)}
-              bounds={bounds}
-              now={now}
-              onChanged={(changed) => onChanged({ ...session, notes: mergeNotes(session.notes, [changed]) })}
-              onRemoved={(id) => onChanged({ ...session, notes: session.notes.filter((one) => one.id !== id) })}
-            />
-          ))}
+          {entriesByTime(session.notes, session.lines).map((entry) =>
+            entry.type === 'note' ? (
+              <NoteRow
+                key={entry.note.id}
+                session={session.id}
+                note={entry.note}
+                label={noteLabel(entry.note.at, session.startedAt)}
+                bounds={bounds}
+                now={now}
+                tickets={session.tickets}
+                onChanged={(edited) => void changed({ ...session, notes: mergeNotes(session.notes, [edited]) })}
+                onRemoved={(id) => void changed({ ...session, notes: session.notes.filter((one) => one.id !== id) })}
+              />
+            ) : (
+              <TodoLineRow
+                key={entry.line.id}
+                line={entry.line}
+                label={noteLabel(entry.line.at, session.startedAt)}
+                session={session.id}
+                onRemoved={(id) => onChanged({ ...session, lines: session.lines.filter((one) => one.id !== id) })}
+              />
+            ),
+          )}
         </ol>
       )}
       {adding ? (
@@ -215,7 +244,7 @@ export function SessionNotes({ session, now, onChanged }: { session: TimeSession
           save={async ({ text, at }) => {
             const outcome = await keep.addNoteAt(session.id, { id: addId, text, at: at.toISOString() });
             if (outcome.kind !== 'ok') return outcomeSentence('note', outcome);
-            onChanged({ ...session, notes: mergeNotes(session.notes, [outcome.note]) });
+            void changed({ ...session, notes: mergeNotes(session.notes, [outcome.note]) });
             setAdd({ adding: false, id: newId() });
             return null;
           }}
@@ -307,6 +336,8 @@ export function SessionScreen({ id }: { id: string }) {
         {session !== null && month !== undefined ? (
           <>
             <SessionFields session={session} now={now} onSaved={replaceSession} />
+            <SessionTickets tickets={session.tickets} />
+            <SessionFocus session={session} />
             <SessionNotes session={session} now={now} onChanged={replaceSession} />
             <DeleteSession session={session} month={month} />
           </>

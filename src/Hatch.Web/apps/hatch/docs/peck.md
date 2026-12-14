@@ -1172,6 +1172,9 @@ Peck, until it is answered.
 A [list's report](lists-and-todos#the-report) adds up this time for any dates, everybody's together. It takes the time that counted,
 from each stretch's start, and only the part that falls inside the dates asked for. Nothing built for the board counts it.
 
+Your own Focus time inside [a work session](#time) is shown there too, the same way: the part of each stretch that falls inside
+the session's own start and end. It adds no hours to the session, and nothing about Focus itself changes for it being shown there.
+
 ## The report
 
 `/peck/lists/{list key}/report` adds up one list over any dates: what came in, what went out, who
@@ -1311,11 +1314,17 @@ never more than 24 hours back. Where the new start would run into another of you
 reason, the bar shows Hatch's sentence and nothing changes.
 
 **Clock out** is one press. Peck then shows a card with how long the session ran, **What was it for?**, **It ended
-earlier** and **Done**. **What was it for?** is a one-line box and **Save**: the line is the session's purpose, at most
+earlier** and **Done**. **What was it for?** is a one-line box, **Ticket** and **Save**: the line is the session's purpose, at most
 300 characters, and it shows on [the Time page](#time). Once saved it stays on the card under the words `For:`.
+A ticket the line names is shown as a chip on the Time page, as [below](#tickets-in-a-session) says: type its key in any
+case, or press **Ticket** to find it.
 **It ended earlier** takes a time of day between the start and now. The card stays until **Done**, or until you clock in
 again. A session that has run more than 24 hours is not ended by one press: **Clock out** asks for a date and time
 first, from the start to 24 hours after it, or to now where that is sooner, and ends nothing until it has one.
+
+A todo you make or finish while clocked in joins the session as a line, **Made** or **Done**, among its notes: on [the
+note form](#write-down-what-you-just-did), on [the Time page](#time) and on [a session's page](#a-sessions-page). A
+session [added after the fact](#add-a-session) gathers none.
 
 Clocking in, clocking out, moving a start or an end, saving a note and saving a purpose are never queued. Each needs
 signal, and with none says so and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
@@ -1343,6 +1352,11 @@ arrived, it is the plain box instead - Monaco does not support touch.
 Under the box are the session's notes so far, oldest first. Each has the time it was made, as `14:05`, and a short date
 before it where it was not made today. The text is drawn as markdown, the way a todo's comments are.
 
+A todo you made or finished in the session is a line among the notes, in time order with them: **Made** or **Done** in
+bold, the todo's title, and the time as a note's time reads. The title opens the todo. A todo you can no longer see, such
+as one in a list you have left, reads `Made a todo you can no longer see`, with no title and no link. A line has no
+buttons here: it is deleted on [the session's page](#a-sessions-page), and it is never edited.
+
 Each note has **Edit** and **Delete**. **Edit** opens its text and its time, as a date and time, with **Save** and
 **Cancel**; the time stays between the session's start and now, and **Save** sends only what you changed. **Delete**
 asks once, `Delete this note?`, with **Delete** and **Keep**, since the text is lost. Both need signal, and a refusal
@@ -1359,6 +1373,31 @@ way, the same note sent again is written once. Where Hatch refuses a note, such 
 form shows Hatch's sentence.
 
 With no session running the form says so and offers **Clock in**.
+
+Name the tickets you worked on by typing their keys, such as `HA-12` or `ha-12`, or press **Ticket** under the box.
+**Ticket** opens a search for a ticket by its key or by words in its title. Each ticket it finds is a row with its
+key, its column and its title, and pressing one writes its key into the box where the cursor was, with a space either
+side where one is needed, and puts the cursor after it. A ticket that has landed is offered too, since a note is as
+much about a ticket that is done. A ticket you may not see is never found. **Ticket** is under every note box: this
+one, the one that opens with **Edit**, and the one that opens with **Add a note** on [a session's
+page](#a-sessions-page).
+
+The search needs signal. With none, the sheet says `No signal, so Peck cannot search. Type the key into the note
+yourself.` and offers nothing; a key you type yourself works as ever.
+
+### Tickets in a session
+
+Hatch reads the keys out of a session's purpose and its notes, and the page shows the tickets they name as chips under
+the purpose, in the order each first appears: on the note form, on [the Time page](#time) in the list and in [the
+calendar](#the-calendar), and on [a session's page](#a-sessions-page). Each chip is a link that opens the ticket on the
+board in a new tab, and shows the key and the column the ticket stands in. A screen reader also hears its title and type.
+
+A key in a note's text that names one of the session's tickets is a link too, whatever case it was typed in, and stays
+as it was typed. A key that names no ticket, or sits in a code span or inside a link of its own, stays plain text.
+
+A ticket you may not see is a plain chip reading **outside your scope**, with no link, and `landed` after it where it
+has. The chips are read from Hatch with the session: after you save, change or delete a note, the page reads the session
+again, so a key you have just typed shows as a chip. If that read fails, the chips stay as they were.
 
 ## Time
 
@@ -1393,7 +1432,18 @@ Each session shows when it started and ended, and its hours as a decimal to two 
 line is a link to [the session's own page](#a-sessions-page), so it can be copied or opened in a new tab. It
 shows its purpose where it has one, and its notes in order, each with its time, a short date before it where it was
 made on another day than the session began, and its text drawn as markdown. A note of more than six lines, or more than
-400 characters, is folded: **Show more** opens it and **Show less** folds it again.
+400 characters, is folded: **Show more** opens it and **Show less** folds it again. The tickets the purpose and the notes
+name are [chips](#tickets-in-a-session) under the purpose, and a key in a note that names one is a link.
+
+A todo made or finished while the session ran is a line among its notes, in time order: **Made** or **Done** in bold,
+the todo's title as a link that opens it, and the time, with a short date where it was on another day. A todo you can
+no longer see reads `Made a todo you can no longer see`, as plain text. The Time page gives a line no buttons.
+
+Under the notes, a session says how much of it you spent in [Focus](#what-focus-counts), as `1 h 10 min in Focus`, where any of
+it was; a session with none draws nothing here. Under that, the todos Focus time falls on are listed, the most time first, each
+opening its page; time on a todo you can no longer see is added into one row, **todos you can no longer see**, which sorts in by
+its own seconds too. This adds no hours to the session - a session's hours, and the day's and the month's totals, are its own
+start and end alone - and nothing about Focus itself changes: opening it does not clock you in, and clocking out does not stop it.
 
 A session you are still in is listed first and marked `Running · 1h 12m so far`. It is in no total, since it has no
 end yet. The day and month totals add up the hours on screen, so what is on screen always adds up.
@@ -1422,7 +1472,8 @@ A day shows its first three sessions. Past three it says `+2 more`, and pressing
 
 On a screen narrower than 48rem, a phone, a day has no room for its sessions and shows its number, how many sessions it
 has and its hours, one under another. Today's number is filled in. Pressing a day, by tap, **Enter** or **Space**,
-selects it and lists its sessions under the grid, with **Add**. Moving to another month clears the selection.
+selects it and lists its sessions under the grid, with **Add**. Moving to another month clears the selection. A session
+listed there is drawn as on the list, so its [ticket chips](#tickets-in-a-session) show with it.
 
 **Keys.** The grid is one place on the **Tab** key: today where it is in the month, else the 1st. The arrow keys move
 between days: **Left** and **Right** by a day, **Up** and **Down** by a week, **Home** and **End** to the first and
@@ -1448,10 +1499,12 @@ The form has these fields, each with a label:
   session that ran past midnight is `22:00` to `01:30`.
 - **Hours**, a decimal such as `1.5`. **End** and **Hours** work each other out: type `1.5` and the end is set 90 minutes
   after the start; set the end and the hours show to two places, exact, as `1.33`. Whichever you typed last stands.
-- **What was it for?**, the purpose, as on [a session's page](#a-sessions-page).
+- **What was it for?**, the purpose, as on [a session's page](#a-sessions-page), with **Ticket** under it. Where the
+  key will not fit in the 300 characters, nothing is written and a line beside **Ticket** says so.
 - **Notes**, as many as you like. **Add a note** opens a box and a time; leave the time blank and the note is placed at the
-  end of the session. **Remove** takes a note off the form. Each box is [the same editor](#write-down-what-you-just-did)
-  a computer gets elsewhere in Peck, and the plain box on a touch screen.
+  end of the session. Each box has its own **Ticket**, which writes a key where the cursor is, as in [the note
+  form](#write-down-what-you-just-did). **Remove** takes a note off the form. Each box is [the same
+  editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch screen.
 
 **Save** is shut until a start and an end are known. It writes the session and its notes together, so a refusal writes
 none of them, and then it returns to the Time page on the month the session is in, with the session in its place.
@@ -1486,7 +1539,8 @@ The page has these fields, each with a label:
   `Length so far`.
 - **Hours**, as Hatch last saved them, to two places, rounded as your [**Round hours**](#time) step says. Peck does no
   rounding of its own, so **Hours** moves when you press **Save**, not as you type.
-- **What was it for?**, the session's purpose: one line, at most 300 characters. Clear it and save to remove it.
+- **What was it for?**, the session's purpose: one line, at most 300 characters. Clear it and save to remove it. **Ticket**
+  is under it, as under a note, and writes a key where the cursor is, unless the key would not fit.
 
 **Save** sends only the fields you changed and shuts until one has changed. Hatch holds what you save: where it
 says no, its own sentence shows beside the field it belongs to, the end if you changed the end, else the start, else
@@ -1494,14 +1548,24 @@ the purpose, and nothing you typed is cleared. A change that runs into another o
 more than 24 hours long, is refused this way. A note that would fall outside the new times moves to the nearest end of
 the session, and none is lost; the page shows the notes as Hatch now has them.
 
-Under the fields are the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
-form](#write-down-what-you-just-did), here on any session. **Add a note** opens the same two boxes with the time at the
+Under the fields are the session's [ticket chips](#tickets-in-a-session).
+
+Below them, as on the Time page, the session says how much of it you spent in [Focus](#what-focus-counts) and lists the
+todos it was on, most time first, each a link to its page; nothing is drawn where the session has none. It moves with **Save**:
+changing the start or the end changes how much of your Focus time now falls inside the session.
+
+Under that are the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
+form](#write-down-what-you-just-did), here on any session. The todos made or finished in the session are lines among
+them, **Made** or **Done** and the todo's title, which opens the todo. A line has **Delete** and no **Edit**: it asks
+once, `Delete this line? The todo stays.`, with **Delete** and **Keep**, and the todo is not touched. It needs signal,
+and a refusal shows Hatch's sentence under the line and keeps it. A session with only lines does not say `No notes.` **Add a note** opens the same two boxes, with **Ticket**, with the time at the
 end of an ended session, or now for a running one, and you may pick any time inside the session. The text box is
 [the same editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch
 screen. Each save needs signal and shows Hatch's sentence where it is refused.
 
 **Delete session** asks once, `Delete this session and its 3 notes?`, with the number of notes that go with it, and
-**Delete** and **Keep**. **Delete** removes the session and its notes, and the page returns to the Time page of its
+**Delete** and **Keep**. Where the session has todo lines it counts them too, `Delete this session and its 2 notes and
+1 todo line?`, or `...its 2 todo lines?` with no notes. **Delete** removes the session, its notes and its lines, and the page returns to the Time page of its
 month. A session you are still in may be deleted too: the bar then goes, as it does after **Clock out**. Nothing is
 queued: with no signal the sentence says so and nothing is deleted.
 

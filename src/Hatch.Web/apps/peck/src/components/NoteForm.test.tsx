@@ -9,6 +9,7 @@ let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useId: () => 'id',
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
@@ -22,6 +23,7 @@ vi.mock('./NoteBox', () => ({
   NoteBox: ({ id, value, readOnly }: { id: string; value: string; readOnly?: boolean }) => (
     <textarea id={id} value={value} readOnly={readOnly} onChange={() => {}} />
   ),
+  noteBoxField: () => null,
 }));
 
 const { NoteForm } = await import('./NoteForm');

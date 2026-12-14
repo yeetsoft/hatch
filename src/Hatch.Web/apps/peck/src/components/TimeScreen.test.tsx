@@ -26,8 +26,10 @@ const session = (id: string, start: number, end: number | null, extra: Partial<T
   endedAt: end,
   purpose: null,
   notes: [],
+  tickets: [], lines: [],
   seconds: end === null ? null : Math.floor((end - start) / 1000),
   hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
+  focus: null,
   ...extra,
 });
 const draw = (sessions: TimeSession[], rounding: RoundingStep = 'none') => renderToStaticMarkup(<TimeBody sessions={sessions} query={query} month={month} now={NOW} rounding={rounding} />);
@@ -72,6 +74,15 @@ describe('<SessionItem>', () => {
     expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('peck-time-purpose');
   });
 
+  it('shows its Focus time under its notes where it has some, and draws nothing where it has none', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = at('2026-11-10', '13:00');
+    const focus = { seconds: 4200, todos: [{ seconds: 4200, todo: { key: 'TODO-1', title: 'Sweep the hall', listKey: 'TODO', listName: 'Todos' } }] };
+
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { focus })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('1 h 10 min in Focus');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('in Focus');
+  });
+
   it('shows its notes in order, each with its time and drawn as markdown, with a date only on another day', () => {
     const start = at('2026-11-30', '12:00');
     const same = at('2026-11-30', '12:30');
@@ -85,6 +96,32 @@ describe('<SessionItem>', () => {
     expect(html).toContain(`>1 Dec ${formatTime(next)}</time>`);
     expect(html.indexOf('**bold**')).toBeLessThan(html.indexOf('after midnight'));
     expect(html).toContain('<p>**bold**</p>');
+  });
+
+  it('draws the tickets of the session as chips under the purpose, and links a key in a note that names one', () => {
+    const start = at('2026-11-30', '12:00');
+    const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false };
+
+    const html = renderToStaticMarkup(
+      <SessionItem
+        session={session('a', start, start + 3_600_000, { purpose: 'The door', tickets: [door, { key: '', title: '', type: '', column: '', landed: false }], notes: [note('n', start, 'Did ha-12 and HA-99')] })}
+        offsetMinutes={0}
+        now={NOW}
+        rounding="none"
+      />,
+    );
+
+    expect(html).toContain('class="peck-chip peck-chip--link"');
+    expect(html).toContain('aria-label="HA-12, Fix the door, Task, In Progress"');
+    expect(html).toContain('outside your scope');
+    expect(html.indexOf('The door')).toBeLessThan(html.indexOf('peck-session-tickets'));
+    expect(html).toContain('<p>Did <a class="peck-ticket-link" href="/issues/HA-12" target="_blank" rel="noopener noreferrer">ha-12</a> and HA-99</p>');
+  });
+
+  it('draws no chips where the session names no ticket', () => {
+    const start = at('2026-11-30', '12:00');
+
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('peck-session-tickets');
   });
 
   it('folds a long note behind Show more, and a short one not', () => {
@@ -135,6 +172,53 @@ describe('<SessionItem>', () => {
     const html = renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 0 })} offsetMinutes={0} now={NOW} rounding="quarter" />);
 
     expect(html).toContain('0.00 h · 0:03');
+  });
+});
+
+describe('<SessionItem> with todo lines', () => {
+  const start = at('2026-11-30', '12:00');
+  const todo = { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' };
+  const line = (id: string, when: number, kind: 'todo_made' | 'todo_done', seen: typeof todo | null = todo) => ({ id, kind, at: when, todo: seen });
+  const draws = (extra: Partial<TimeSession>) => renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, extra)} offsetMinutes={0} now={NOW} rounding="none" />);
+
+  it('draws a line among the notes in time order, Made in bold with its title linking to the todo', () => {
+    const html = draws({
+      notes: [note('n1', start + 600_000, 'First'), note('n2', start + 1_800_000, 'Last')],
+      lines: [line('l1', start + 1_200_000, 'todo_made')],
+    });
+
+    expect(html.indexOf('First')).toBeLessThan(html.indexOf('Fix the door'));
+    expect(html.indexOf('Fix the door')).toBeLessThan(html.indexOf('Last'));
+    expect(html).toContain('<strong class="peck-todo-line-word">Made</strong>');
+    expect(html).toContain('href="/peck/lists/ML/todos/ML-3"');
+    expect(html).toContain(`>${formatTime(start + 1_200_000)}</time>`);
+  });
+
+  it('draws a session with only lines, and a Done line', () => {
+    const html = draws({ lines: [line('l1', start + 600_000, 'todo_done')] });
+
+    expect(html).toContain('peck-time-notes');
+    expect(html).toContain('>Done</strong>');
+  });
+
+  it('says a todo the person cannot see with no link, and gives no buttons or Edit', () => {
+    const html = draws({ lines: [line('l1', start + 600_000, 'todo_made', null)] });
+
+    expect(html).toContain('Made a todo you can no longer see');
+    expect(html).not.toContain('Fix the door');
+    expect(html).not.toContain('href="/peck/lists');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('Edit');
+  });
+
+  it('puts a date on a line made on another day than its session began', () => {
+    const next = at('2026-12-01', '00:30');
+
+    expect(draws({ lines: [line('l1', next, 'todo_made')] })).toContain(`1 Dec ${formatTime(next)}`);
+  });
+
+  it('draws no list where there are neither notes nor lines', () => {
+    expect(draws({})).not.toContain('peck-time-notes');
   });
 });
 

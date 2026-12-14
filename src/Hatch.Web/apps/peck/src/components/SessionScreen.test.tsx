@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimeNote, TimeSession } from '../keep/timeMonth';
-import type { AddNoteOutcome, SaveSessionOutcome, WorkOutcome } from '../keep/workSession';
+import type { AddNoteOutcome, ReadSessionOutcome, SaveSessionOutcome, WorkOutcome } from '../keep/workSession';
 import { toLocalInput } from '../lib/clockTime';
 import type { SessionState } from '../lib/useWorkSessionPage';
 import { buttonLabelled, findAll, flush } from './testHelpers';
@@ -12,6 +12,7 @@ let slots: unknown[] = [];
 let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
@@ -23,6 +24,7 @@ vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
 vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('./NoteRow', () => ({ NoteRow: () => 'a note row' }));
 vi.mock('./NoteForm', () => ({ NoteForm: () => 'the note form' }));
+vi.mock('./TodoLineRow', () => ({ TodoLineRow: () => 'a todo line row' }));
 
 const NOW = new Date(2026, 11, 5, 14, 30);
 vi.mock('../lib/useNow', () => ({ useNow: () => NOW }));
@@ -38,16 +40,19 @@ vi.mock('../lib/useWorkSessionPage', () => ({ useWorkSessionPage: () => page }))
 const saveSession = vi.fn<(id: string, change: Record<string, string>) => Promise<SaveSessionOutcome>>();
 const deleteSession = vi.fn<(id: string) => Promise<WorkOutcome>>();
 const addNoteAt = vi.fn<(id: string, note: { text: string; at: string; id?: string }) => Promise<AddNoteOutcome>>();
+const readSession = vi.fn<(id: string) => Promise<ReadSessionOutcome>>();
 vi.mock('../keep', () => ({
   keep: {
     saveSession: (id: string, change: Record<string, string>) => saveSession(id, change),
     deleteSession: (id: string) => deleteSession(id),
     addNoteAt: (id: string, note: { text: string; at: string; id?: string }) => addNoteAt(id, note),
+    readSession: (id: string) => readSession(id),
   },
 }));
 
 const { DeleteSession, SessionFields, SessionNotes, SessionScreen } = await import('./SessionScreen');
 const { NoteRow } = await import('./NoteRow');
+const { TodoLineRow } = await import('./TodoLineRow');
 const { NoteForm } = await import('./NoteForm');
 
 const at9 = (minutes: number, seconds = 0) => new Date(2026, 11, 5, 9, minutes, seconds).getTime();
@@ -58,8 +63,11 @@ const ended = (extra: Partial<TimeSession> = {}): TimeSession => ({
   endedAt: new Date(2026, 11, 5, 11, 52, 4).getTime(),
   purpose: null,
   notes: [],
+  tickets: [],
+  lines: [],
   seconds: 9447,
   hours: 2.5,
+  focus: null,
   ...extra,
 });
 const running = (extra: Partial<TimeSession> = {}): TimeSession => ({ ...ended(), endedAt: null, seconds: null, hours: null, ...extra });
@@ -79,6 +87,7 @@ beforeEach(() => {
   saveSession.mockReset().mockResolvedValue({ kind: 'ok', session: ended({ purpose: 'Saved' }) });
   deleteSession.mockReset().mockResolvedValue({ kind: 'ok' });
   addNoteAt.mockReset().mockResolvedValue({ kind: 'ok', note: note('n2', at9(40), 'x') });
+  readSession.mockReset().mockResolvedValue({ kind: 'failed' });
   page = { state: { kind: 'loading' }, retry: vi.fn(), replaceSession: vi.fn() };
 });
 
@@ -283,6 +292,16 @@ describe('<DeleteSession>', () => {
     expect(html(ended())).toContain('Delete this session?');
   });
 
+  it('counts the todo lines that go with the session, and the notes beside them', () => {
+    const line = (id: string) => ({ id, kind: 'todo_made' as const, at: at9(25), todo: null });
+    press(ended({ lines: [line('l1'), line('l2')] }), 'Delete session');
+    expect(html(ended({ lines: [line('l1'), line('l2')] }))).toContain('Delete this session and its 2 todo lines?');
+
+    slots = [];
+    press(ended({ notes: [note('a', at9(20), 'a'), note('b', at9(30), 'b')], lines: [line('l1')] }), 'Delete session');
+    expect(html(ended({ notes: [note('a', at9(20), 'a'), note('b', at9(30), 'b')], lines: [line('l1')] }))).toContain('Delete this session and its 2 notes and 1 todo line?');
+  });
+
   it('puts the question away on Keep', () => {
     press(three, 'Delete session');
     press(three, 'Keep');
@@ -361,6 +380,85 @@ describe('<SessionNotes>', () => {
 
     rows[1].props.onRemoved('b');
     expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [note('a', at9(20), 'First')] }));
+  });
+
+  describe('the tickets the notes name', () => {
+    const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'In Progress', landed: false };
+
+    it('reads the session again after a note is changed, and takes only the tickets from it', async () => {
+      readSession.mockResolvedValue({ kind: 'ok', session: ended({ notes: [], purpose: 'Other', tickets: [door] }) });
+      findAll(tree(), NoteRow)[0].props.onChanged(note('a', at9(50), 'First, now HA-12'));
+      await flush();
+
+      expect(readSession).toHaveBeenCalledWith('ws-1');
+      expect(onChanged).toHaveBeenCalledTimes(2);
+      expect(onChanged).toHaveBeenNthCalledWith(1, expect.objectContaining({ notes: [note('b', at9(30), 'Second'), note('a', at9(50), 'First, now HA-12')] }));
+      // The second call is the page's session as it stands, with the read's tickets: nothing else of the read is taken.
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ purpose: withNotes.purpose, tickets: [door] }));
+      expect(onChanged).not.toHaveBeenLastCalledWith(expect.objectContaining({ purpose: 'Other' }));
+    });
+
+    it('reads it again after a note is deleted', async () => {
+      readSession.mockResolvedValue({ kind: 'ok', session: ended({ tickets: [] }) });
+      findAll(tree(), NoteRow)[0].props.onRemoved('b');
+      await flush();
+
+      expect(readSession).toHaveBeenCalledTimes(1);
+      expect(onChanged).toHaveBeenNthCalledWith(1, expect.objectContaining({ notes: [note('a', at9(20), 'First')] }));
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ tickets: [] }));
+    });
+
+    it('leaves the chips as they were where the read fails', async () => {
+      readSession.mockResolvedValue({ kind: 'needs-signal' });
+      findAll(tree(ended({ ...withNotes, tickets: [door] })), NoteRow)[0].props.onChanged(note('a', at9(50), 'Reworded'));
+      await flush();
+
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ tickets: [door] }));
+    });
+
+    it('hands the rows the tickets, to link a key with', () => {
+      const rows = findAll(tree(ended({ ...withNotes, tickets: [door] })), NoteRow);
+
+      expect(rows[0].props.tickets).toEqual([door]);
+    });
+  });
+
+  describe('with todo lines', () => {
+    const todo = { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' };
+    const made = { id: 'l1', kind: 'todo_made' as const, at: at9(25), todo };
+    const done = { id: 'l2', kind: 'todo_done' as const, at: at9(35), todo: null };
+    const mixed = ended({ notes: [note('a', at9(20), 'First'), note('b', at9(30), 'Second')], lines: [made, done] });
+
+    it('draws a line among the notes, in time order, each with the time worded for the day of the session', () => {
+      const drawn = tree(mixed);
+      const rows = [...findAll(drawn, NoteRow), ...findAll(drawn, TodoLineRow)];
+
+      expect(findAll(drawn, TodoLineRow).map((row) => row.props.line.id)).toEqual(['l1', 'l2']);
+      expect(rows.length).toBe(4);
+      expect(findAll(drawn, TodoLineRow)[0].props.label).toBe('09:25');
+      expect(findAll(drawn, TodoLineRow)[0].props.session).toBe(mixed.id);
+    });
+
+    it('takes a deleted line out of the session handed to the page, and leaves the notes', () => {
+      findAll(tree(mixed), TodoLineRow)[0].props.onRemoved('l1');
+
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ notes: mixed.notes, lines: [done] }));
+    });
+
+    it('keeps the lines where a note changes or goes', () => {
+      const rows = findAll(tree(mixed), NoteRow);
+
+      rows[0].props.onRemoved('a');
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ lines: [made, done] }));
+    });
+
+    it('does not say there are no notes where there are only lines', () => {
+      const drawn = html(ended({ lines: [made] }));
+
+      expect(drawn).not.toContain('No notes.');
+      expect(drawn).toContain('a todo line row');
+    });
   });
 
   it('opens the form for Add a note, at the end of an ended session, bounded by the session', () => {
@@ -447,6 +545,14 @@ describe('<SessionScreen>', () => {
     expect(html).toContain('a note row');
     expect(html).toContain('>Delete session<');
     expect(html).not.toContain('Running ·');
+  });
+
+  it('draws the session\'s Focus time between its fields and its notes, and nothing where it has none', () => {
+    page.state = { kind: 'ready', session: ended({ focus: { seconds: 600, todos: [{ seconds: 600, todo: null }] } }) };
+    expect(draw()).toContain('10 min in Focus');
+
+    page.state = { kind: 'ready', session: ended() };
+    expect(draw()).not.toContain('in Focus');
   });
 
   it('says a running session runs, and has Back go to the Time page of its month', () => {

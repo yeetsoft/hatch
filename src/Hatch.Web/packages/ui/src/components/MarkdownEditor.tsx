@@ -67,11 +67,15 @@ interface Handoff {
 interface PlainHandle {
   insertAtCaret(text: string): boolean;
   focus(): void;
+  getSelection(): { start: number; end: number } | null;
+  setSelection(start: number, end: number): void;
 }
 
 interface MonacoHandle {
   insertAtCaret(text: string): boolean;
   focus(): void;
+  getSelection(): { start: number; end: number } | null;
+  setSelection(start: number, end: number): void;
 }
 
 /** A way in, for a caller that needs to put text at the caret itself - a
@@ -80,6 +84,11 @@ export interface MarkdownEditorHandle {
   insertAtCaret(text: string): boolean;
   /** Puts the caret in whichever body is showing. */
   focus(): void;
+  /** The selection as character offsets into `value`, in whichever body is showing - null where neither has ever
+      had one. Survives a blur, so a caller may read it once focus has moved elsewhere, a button beside the box. */
+  getSelection(): { start: number; end: number } | null;
+  /** Puts the selection at the given offsets and gives the box focus back. */
+  setSelection(start: number, end: number): void;
 }
 
 export interface MarkdownEditorProps {
@@ -147,6 +156,11 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
     focus: () => {
       plain.current?.focus();
       monacoHandle.current?.focus();
+    },
+    getSelection: () => plain.current?.getSelection() ?? monacoHandle.current?.getSelection() ?? null,
+    setSelection: (start, end) => {
+      plain.current?.setSelection(start, end);
+      monacoHandle.current?.setSelection(start, end);
     },
   }));
 
@@ -278,6 +292,17 @@ function PlainEditor({
     focus() {
       ref.current?.focus();
     },
+    getSelection() {
+      const el = ref.current;
+      if (!el) return null;
+      return { start: el.selectionStart, end: el.selectionEnd };
+    },
+    setSelection(start, end) {
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start, end);
+    },
   }));
 
   return (
@@ -404,6 +429,22 @@ function MonacoEditor({
     },
     focus() {
       editorRef.current?.focus();
+    },
+    getSelection() {
+      const editor = editorRef.current;
+      const model = modelRef.current;
+      const selection = editor?.getSelection();
+      if (!model || !selection) return null;
+      return { start: model.getOffsetAt(selection.getStartPosition()), end: model.getOffsetAt(selection.getEndPosition()) };
+    },
+    setSelection(start, end) {
+      const editor = editorRef.current;
+      const model = modelRef.current;
+      if (!editor || !model) return;
+      const a = model.getPositionAt(start);
+      const b = model.getPositionAt(end);
+      editor.setSelection({ selectionStartLineNumber: a.lineNumber, selectionStartColumn: a.column, positionLineNumber: b.lineNumber, positionColumn: b.column });
+      editor.focus();
     },
   }));
 

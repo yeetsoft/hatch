@@ -12,8 +12,24 @@
 import type { Ref } from 'react';
 import { MarkdownEditor, type MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
 import { useResolvedTheme } from '../lib/useResolvedTheme';
+import type { TicketField } from './TicketButton';
 
 export type { MarkdownEditorHandle };
+
+/** A note box as `TicketButton` needs it: the handle already knows the selection and gives focus back, and no note
+    has a character limit. */
+export function noteBoxField(handle: MarkdownEditorHandle | null, value: string): TicketField | null {
+  if (handle === null) return null;
+  const selection = handle.getSelection();
+  return {
+    value,
+    selectionStart: selection?.start ?? null,
+    selectionEnd: selection?.end ?? null,
+    maxLength: -1,
+    focus: () => handle.focus(),
+    setSelectionRange: (start, end) => handle.setSelection(start, end),
+  };
+}
 
 export function NoteBox({
   id,

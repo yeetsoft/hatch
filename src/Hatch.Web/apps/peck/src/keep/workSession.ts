@@ -1,6 +1,6 @@
 import type { Api, SendResult } from './api';
 import type { KeepDb } from './db';
-import { timeSessionIn, type TimeSession } from './timeMonth';
+import { ticketsIn, timeSessionIn, todoLineIn, type TimeSession, type TimeTicket, type TodoLine } from './timeMonth';
 import { newId } from './uuid';
 
 /** What the phone holds of the session running now: the start is what the bar counts from. */
@@ -26,7 +26,7 @@ export type Note = { id: string; at: number; text: string };
 
 /** What the form reads of the notes: all of them, none because no session runs, or why they could not be read. */
 export type NotesOutcome =
-  | { kind: 'ok'; notes: Note[] }
+  | { kind: 'ok'; notes: Note[]; lines: TodoLine[]; tickets: TimeTicket[] }
   /** Hatch says no session is running. */
   | { kind: 'none' }
   | Exclude<WorkOutcome, { kind: 'ok' }>;
@@ -279,7 +279,12 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     if (session === null) return { kind: 'none' };
     const entries = (session as { entries?: unknown }).entries;
     if (!Array.isArray(entries)) return { kind: 'failed' };
-    return { kind: 'ok', notes: entries.map(noteIn).filter((note): note is Note => note !== undefined) };
+    return {
+      kind: 'ok',
+      notes: entries.map(noteIn).filter((note): note is Note => note !== undefined),
+      lines: entries.map(todoLineIn).filter((line): line is TodoLine => line !== undefined),
+      tickets: ticketsIn((session as { tickets?: unknown }).tickets),
+    };
   }
 
   /**

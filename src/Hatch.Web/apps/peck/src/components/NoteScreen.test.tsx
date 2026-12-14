@@ -36,6 +36,7 @@ vi.mock('./NoteBox', () => ({
   NoteBox: ({ id, value, readOnly }: { id: string; value: string; readOnly?: boolean }) => (
     <textarea id={id} value={value} readOnly={readOnly} onChange={() => {}} />
   ),
+  noteBoxField: () => null,
 }));
 
 const goBack = vi.fn();
@@ -61,6 +62,7 @@ vi.mock('../keep', () => ({
 const { NoteScreen } = await import('./NoteScreen');
 const { NoteRow } = await import('./NoteRow');
 const { NoteBox } = await import('./NoteBox');
+const { TicketButton } = await import('./TicketButton');
 
 /** Every note row in a tree that is not expanded. */
 function rowsIn(node: ReactNode): Found[] {
@@ -68,6 +70,14 @@ function rowsIn(node: ReactNode): Found[] {
   if (!isValidElement(node)) return [];
   const found = node as Found;
   return [...(found.type === NoteRow ? [found] : []), ...rowsIn(found.props.children as ReactNode)];
+}
+
+/** The Ticket button in a tree that is not expanded. */
+function elementOfTicketButton(node: ReactNode): Found | undefined {
+  if (Array.isArray(node)) return node.map(elementOfTicketButton).find((one) => one !== undefined);
+  if (!isValidElement(node)) return undefined;
+  const found = node as Found;
+  return found.type === TicketButton ? found : elementOfTicketButton(found.props.children as ReactNode);
 }
 
 const online = new Set<() => void>();
@@ -101,7 +111,7 @@ beforeEach(() => {
   refs = [];
   state = { ready: true, session: { id: 'ws-1', startedAt: new Date(2026, 11, 5, 9, 0).toISOString() }, card: null, now: NOW };
   goBack.mockReset();
-  workNotes.mockReset().mockResolvedValue({ kind: 'ok', notes: [] });
+  workNotes.mockReset().mockResolvedValue({ kind: 'ok', notes: [], lines: [], tickets: [] });
   addNote.mockReset().mockResolvedValue({ kind: 'ok', note: note('n-new', NOW.getTime(), 'saved') });
   noteDraft.mockReset().mockResolvedValue('');
   setNoteDraft.mockReset().mockResolvedValue(undefined);
@@ -226,6 +236,41 @@ describe('<NoteScreen>', () => {
       expect(markup).toContain(`>${formatTime(NOW.getTime())}</time>`);
     });
 
+    it('reads the notes again once saved, for the tickets the new note names', async () => {
+      const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'To Do', landed: false };
+      await typed('HA-12');
+      workNotes.mockResolvedValue({ kind: 'ok', lines: [], tickets: [door], notes: [note('n-new', NOW.getTime(), 'HA-12')] });
+
+      pressCtrlEnter();
+      await flush();
+
+      expect(workNotes).toHaveBeenCalledTimes(2);
+      expect(html()).toContain('aria-label="HA-12, Fix the door, Task, To Do"');
+      expect(html()).toContain('class="peck-ticket-link"');
+    });
+
+    it('keeps the chips where the read after a save fails', async () => {
+      const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'To Do', landed: false };
+      workNotes.mockResolvedValueOnce({ kind: 'ok', lines: [], tickets: [door], notes: [] });
+      await typed('more');
+      workNotes.mockResolvedValue({ kind: 'needs-signal' });
+
+      pressCtrlEnter();
+      await flush();
+
+      expect(html()).toContain('aria-label="HA-12, Fix the door, Task, To Do"');
+    });
+
+    it('has Ticket by the box, which writes into the draft the phone keeps', async () => {
+      await typed('Fixed ');
+      const button = elementOfTicketButton(render());
+
+      button!.props.onInsert('Fixed HA-12', 11);
+
+      expect(box().props.value).toBe('Fixed HA-12');
+      expect(setNoteDraft).toHaveBeenLastCalledWith('Fixed HA-12');
+    });
+
     it('holds the box still while the note is on its way, and takes a second press for nothing', async () => {
       let answer: (outcome: AddNoteOutcome) => void = () => {};
       addNote.mockReturnValue(new Promise((resolve) => (answer = resolve)));
@@ -284,7 +329,7 @@ describe('<NoteScreen>', () => {
       pressCtrlEnter();
       await flush();
 
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(10), 'Same note')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(10), 'Same note')], lines: [], tickets: [] });
       for (const run of effects) run();
       online.forEach((listener) => listener());
       await flush();
@@ -295,7 +340,7 @@ describe('<NoteScreen>', () => {
 
   describe('the notes', () => {
     it('are drawn oldest first, each with its time, as markdown', async () => {
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n2', at9(40), 'Second **one**'), note('n1', at9(5), 'First')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n2', at9(40), 'Second **one**'), note('n1', at9(5), 'First')], lines: [], tickets: [] });
       await open();
 
       const markup = html();
@@ -308,7 +353,7 @@ describe('<NoteScreen>', () => {
     });
 
     it('have a script stripped by the markdown, not drawn', async () => {
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'Fine<script>alert(1)</script>')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'Fine<script>alert(1)</script>')], lines: [], tickets: [] });
       await open();
 
       const markup = html();
@@ -317,9 +362,54 @@ describe('<NoteScreen>', () => {
       expect(markup).not.toContain('<script');
     });
 
+    describe('with todo lines', () => {
+      const todo = { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' };
+      const made = { id: 'l1', kind: 'todo_made' as const, at: at9(20), todo };
+
+      it('draws a line among the notes in time order, with no way to edit or delete it', async () => {
+        workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Last')], lines: [made], tickets: [] });
+        await open();
+
+        const markup = html();
+
+        expect(markup.indexOf('First')).toBeLessThan(markup.indexOf('Fix the door'));
+        expect(markup.indexOf('Fix the door')).toBeLessThan(markup.indexOf('Last'));
+        expect(markup).toContain('>Made</strong>');
+        expect(markup).toContain('href="/peck/lists/ML/todos/ML-3"');
+        expect(markup).toContain(`>${formatTime(at9(20))}</time>`);
+        // Only the two notes have buttons: Edit and Delete each.
+        expect(markup.match(/>Edit</g)).toHaveLength(2);
+        expect(markup.match(/>Delete</g)).toHaveLength(2);
+      });
+
+      it('does not say there are no notes yet where there are only lines', async () => {
+        workNotes.mockResolvedValue({ kind: 'ok', notes: [], lines: [made], tickets: [] });
+        await open();
+
+        const markup = html();
+
+        expect(markup).not.toContain('No notes yet.');
+        expect(markup).toContain('Fix the door');
+      });
+
+      it('replaces the lines on every read, so a todo deleted since leaves no line', async () => {
+        workNotes.mockResolvedValue({ kind: 'ok', notes: [], lines: [made], tickets: [] });
+        await open();
+        expect(html()).toContain('Fix the door');
+
+        workNotes.mockResolvedValue({ kind: 'ok', notes: [], lines: [], tickets: [] });
+        for (const run of effects) run();
+        online.forEach((listener) => listener());
+        await flush();
+
+        expect(html()).not.toContain('Fix the door');
+        expect(html()).toContain('No notes yet.');
+      });
+    });
+
     it('carry a short date where they were not made today', async () => {
       const earlier = new Date(2026, 10, 30, 16, 5).getTime();
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', earlier, 'Yesterday-ish'), note('n2', at9(5), 'Today')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', earlier, 'Yesterday-ish'), note('n2', at9(5), 'Today')], lines: [], tickets: [] });
       await open();
 
       const markup = html();
@@ -329,7 +419,7 @@ describe('<NoteScreen>', () => {
     });
 
     it('each have Edit and Delete', async () => {
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')], lines: [], tickets: [] });
       await open();
 
       const markup = html();
@@ -339,7 +429,7 @@ describe('<NoteScreen>', () => {
     });
 
     it('are changed in place: a reworded or moved note takes its place by time', async () => {
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')], lines: [], tickets: [] });
       await open();
 
       rowsIn(render())[0].props.onChanged(note('n1', at9(50), 'First, reworded'));
@@ -351,7 +441,7 @@ describe('<NoteScreen>', () => {
     });
 
     it('are taken out of the list once deleted, and the rest stay', async () => {
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')], lines: [], tickets: [] });
       await open();
 
       rowsIn(render())[0].props.onRemoved('n1');
@@ -361,8 +451,32 @@ describe('<NoteScreen>', () => {
       expect(markup).toContain('<p>Second</p>');
     });
 
+    it('are read again after one is deleted, and the tickets come from that read', async () => {
+      const door = { key: 'HA-12', title: 'Fix the door', type: 'Task', column: 'To Do', landed: false };
+      workNotes.mockResolvedValueOnce({ kind: 'ok', lines: [], tickets: [door], notes: [note('n1', at9(5), 'HA-12'), note('n2', at9(40), 'Second')] });
+      await open();
+      expect(rowsIn(render())[0].props.tickets).toEqual([door]);
+      workNotes.mockResolvedValue({ kind: 'ok', lines: [], tickets: [], notes: [note('n2', at9(40), 'Second')] });
+
+      rowsIn(render())[0].props.onRemoved('n1');
+      await flush();
+
+      expect(workNotes).toHaveBeenCalledTimes(2);
+      expect(rowsIn(render())[0].props.tickets).toEqual([]);
+    });
+
+    it('are read again after one is changed', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', lines: [], tickets: [], notes: [note('n1', at9(5), 'First')] });
+      await open();
+
+      rowsIn(render())[0].props.onChanged(note('n1', at9(5), 'First, HA-12'));
+      await flush();
+
+      expect(workNotes).toHaveBeenCalledTimes(2);
+    });
+
     it('are bounded by the running session\'s start, to now', async () => {
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First')], lines: [], tickets: [] });
       await open();
 
       const row = rowsIn(render())[0];
@@ -390,7 +504,7 @@ describe('<NoteScreen>', () => {
       workNotes.mockResolvedValueOnce({ kind: 'needs-signal' });
       await open();
       expect(html()).toContain('Notes need signal to show.');
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'Back')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'Back')], lines: [], tickets: [] });
 
       online.forEach((listener) => listener());
       await flush();
@@ -404,7 +518,7 @@ describe('<NoteScreen>', () => {
       workNotes.mockResolvedValueOnce({ kind: 'failed' });
       await open();
       expect(html()).toContain('Hatch could not read the notes.');
-      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'There')] });
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'There')], lines: [], tickets: [] });
 
       buttonLabelled(render(), 'Try again')!.props.onClick();
       await flush();
