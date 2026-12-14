@@ -112,6 +112,16 @@ public class ScopeListMatrixTests
         // Answers 200 whoever asks, a refusal for each change in the body: to everybody who is not a member the todo is one nothing has.
         // So it is read as rows, held to the answer for a todo nothing has, and the sentence it refuses with holds no key.
         ("TodoChangesController.PostChanges", Rows(false, t => Post("/api/todos/changes", new { changes = new[] { new { id = Guid.Parse("5a1b7c52-0b4e-4d0e-9a53-6f4c1f6d2e11"), kind = "comment", todo = t.Key, body = "a comment" } } }))),
+        // A session names the todos made in it, and a todo reads only to a member of its list. A person's own, Peck's alone, so a key is refused.
+        // The seed made no session, so every caller is answered alike. Clock-out comes before clock-in on purpose: with nothing running it is a 409
+        // for the list's probe and for the missing one's, where after a clock-in it would be a 200 and then a 409. A session id nothing holds is a 404
+        // for the member too, so Get and Patch say so with MemberAnswersNotFound.
+        ("MeWorkSessionsController.List", Rows(false, t => Get("/api/me/work-sessions?from=2026-01-01&to=2026-01-02")) with { RefusesKey = true }),
+        ("MeWorkSessionsController.GetRunning", Rows(false, t => Get("/api/me/work-sessions/running")) with { RefusesKey = true }),
+        ("MeWorkSessionsController.Get", Rows(false, t => Get($"/api/me/work-sessions/{Guid.Parse("5a1b7c52-0b4e-4d0e-9a53-6f4c1f6d2e12")}")) with { RefusesKey = true, MemberAnswersNotFound = true }),
+        ("MeWorkSessionsController.ClockOut", Rows(false, t => Post("/api/me/work-sessions/clock-out", new { })) with { RefusesKey = true }),
+        ("MeWorkSessionsController.ClockIn", Rows(false, t => Post("/api/me/work-sessions/clock-in", new { })) with { RefusesKey = true }),
+        ("MeWorkSessionsController.Patch", Rows(false, t => Patch($"/api/me/work-sessions/{Guid.Parse("5a1b7c52-0b4e-4d0e-9a53-6f4c1f6d2e12")}", new { })) with { RefusesKey = true, MemberAnswersNotFound = true }),
         ("IssuesController.GetIssue", Lookup(t => Get($"/api/issues/{t.Key}"))),
         ("IssuesController.PatchIssue", Lookup(t => Patch($"/api/issues/{t.Key}", new { description = "patched" }))),
         ("IssueThreadController.GetComments", Lookup(t => Get($"/api/issues/{t.Key}/comments"))),
@@ -279,14 +289,8 @@ public class ScopeListMatrixTests
         "MeClockController.PutClock",
         "MeWorkSessionsController.Add",
         "MeWorkSessionsController.AddEntry",
-        "MeWorkSessionsController.ClockIn",
-        "MeWorkSessionsController.ClockOut",
         "MeWorkSessionsController.Delete",
         "MeWorkSessionsController.DeleteEntry",
-        "MeWorkSessionsController.Get",
-        "MeWorkSessionsController.GetRunning",
-        "MeWorkSessionsController.List",
-        "MeWorkSessionsController.Patch",
         "MeWorkSessionsController.PatchEntry",
         "MeWorkSessionsController.PutRounding",
         "MeHomeController.PutHome",
@@ -781,7 +785,7 @@ public class ScopeListMatrixTests
 
             if (isMember)
             {
-                if (status is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+                if (status is HttpStatusCode.Forbidden || (status is HttpStatusCode.NotFound && !probe.MemberAnswersNotFound))
                     failures.Add($"{said} - the member's own list must be reached");
                 if (name == "ListsController.DeleteList" && status != HttpStatusCode.Conflict)
                     failures.Add($"{said} - the seeded list holds an issue, so a delete is a 409");
