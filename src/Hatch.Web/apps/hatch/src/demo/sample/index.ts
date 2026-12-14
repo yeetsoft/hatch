@@ -13,6 +13,7 @@ import type {
   Dream,
   Issue,
   IssueEvent,
+  KnownFailure,
   LinkedTodo,
   List,
   Me,
@@ -31,7 +32,7 @@ import { capabilities, dreams, lists, todos } from './extras';
 import { issuesFirst } from './issues';
 import { issuesLater } from './issues-later';
 import { me, people } from './people';
-import { playbooks, project, statuses } from './project';
+import { knownFailures, playbooks, project, statuses } from './project';
 import { runners } from './runners';
 import { usage, type RunnerUsage } from './usage';
 import { buildSampleWorkLogs } from './work-log';
@@ -42,6 +43,8 @@ export interface DemoSample {
   /** Who the demo signs in as. */
   me: Me;
   project: Project;
+  /** The project's known failures, active and retired, newest confirmed first. */
+  knownFailures: KnownFailure[];
   people: Person[];
   /** The columns, in board order. */
   statuses: Status[];
@@ -72,6 +75,7 @@ const comments = buildComments();
 export const sample: DemoSample = {
   me,
   project,
+  knownFailures,
   people,
   statuses,
   issues: built.issues,

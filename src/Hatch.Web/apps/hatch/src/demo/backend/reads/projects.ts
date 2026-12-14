@@ -1,6 +1,6 @@
 /* The project, its playbooks and the files a repository holds for them. */
 
-import type { ChangelogFilesDto, DependencyFilesDto, PlaybookFilesDto, ProjectReportNote } from '../../../types';
+import type { ChangelogFilesDto, DependencyFilesDto, KnownFailure, PlaybookFilesDto, ProjectReportNote } from '../../../types';
 import { get, json, notFound, type Route } from '../router';
 
 export const routes: Route[] = [
@@ -9,6 +9,14 @@ export const routes: Route[] = [
     if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
     const note: ProjectReportNote = { note: null, writtenBy: null, writtenAt: null };
     return json(note);
+  }),
+  get('/api/projects/:id/known-failures', ({ state, params, query }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    const filter = query.get('retired') ?? 'false';
+    const rows: KnownFailure[] = state.knownFailures
+      .filter((f) => filter === 'all' || (filter === 'true') === (f.retiredAt !== null))
+      .sort((a, b) => Date.parse(b.confirmedAt) - Date.parse(a.confirmedAt));
+    return json(rows);
   }),
   get('/api/playbooks', ({ state }) => json(state.playbooks)),
   get('/api/playbook-proposals', () => json([])),

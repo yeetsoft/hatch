@@ -1337,6 +1337,28 @@ export interface ProjectReportNote {
   writtenAt: string | null;
 }
 
+/** One known pre-existing failure a project holds. Mirrors KnownFailureDto. All text is plain; never markdown or HTML. */
+export interface KnownFailure {
+  id: number;
+  name: string;
+  summary: string;
+  where: string | null;
+  evidence: string;
+  confirmedBy: string;
+  confirmedAt: string;
+  retiredBy: string | null;
+  retiredAt: string | null;
+  retiredNote: string | null;
+}
+
+/** What recording a known failure sends. `where` is optional. */
+export interface KnownFailureInput {
+  name: string;
+  summary: string;
+  where: string | null;
+  evidence: string;
+}
+
 /** A project's report note on a progress row whose period holds the day it was written. Mirrors ProjectNoteDto. */
 export interface ProjectNote {
   note: string;
