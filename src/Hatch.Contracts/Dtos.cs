@@ -8296,10 +8296,18 @@ public record WorkRoundingDto(string Step);
 
 /// <summary>One line in a work session's log.</summary>
 /// <param name="Id">The entry's id; for a note, the one the device made.</param>
-/// <param name="Kind">What it is: <c>note</c>.</param>
+/// <param name="Kind">What it is: <c>note</c>, <c>todo_made</c> or <c>todo_done</c>.</param>
 /// <param name="At">When it happened.</param>
-/// <param name="Text">What was written; null for a kind with no text.</param>
-public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, string? Text);
+/// <param name="Text">What was written; null for a kind with no text, which a todo line is.</param>
+/// <param name="Todo">The todo a todo line is about, as it stands now. Null on a note, and on a todo line whose todo the caller can no longer see.</param>
+public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, string? Text, WorkSessionTodoDto? Todo = null);
+
+/// <summary>The todo a work-session line is about, read as it stands now.</summary>
+/// <param name="Key">The todo's key, such as <c>TODO-12</c>.</param>
+/// <param name="Title">Its title now, so a rename shows.</param>
+/// <param name="ListKey">The key of the list it is in now.</param>
+/// <param name="ListName">The name of that list.</param>
+public record WorkSessionTodoDto(string Key, string Title, string ListKey, string ListName);
 
 /// <summary>The body of <c>POST /api/me/work-sessions/{id}/entries</c>.</summary>
 /// <param name="Id">A GUID the device made; it becomes the note's id. Missing or all zeros is a 400.</param>

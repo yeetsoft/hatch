@@ -1448,6 +1448,11 @@ public class IssuesController(
         var covered = await db.Issues.Where(i => i.StopgapCauseId == issue.Id).ToListAsync(ct);
         foreach (var other in covered) other.StopgapCauseId = null;
 
+        // A work-session line about a todo goes with it. The database's cascade is the guarantee; this is
+        // for the providers that do not apply one.
+        if (issue.Type == EfHatchIssue.Todo)
+            db.WorkSessionEntries.RemoveRange(await db.WorkSessionEntries.Where(e => e.TodoId == issue.Id).ToListAsync(ct));
+
         db.Issues.Remove(issue);
         await db.SaveChangesAsync(ct);
         return NoContent();
