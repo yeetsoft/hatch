@@ -877,6 +877,20 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<IssueDto?> SetDangerousAsync(string key, string reason, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/dangerous", new DangerousRequest(reason), ct);
 
+    /// <summary>A project's known failures; <paramref name="retired"/> is <c>false</c>, <c>true</c> or <c>all</c>.</summary>
+    public async Task<IReadOnlyList<KnownFailureDto>> KnownFailuresAsync(int projectId, string retired, CancellationToken ct) =>
+        await Client.GetAsync<List<KnownFailureDto>>(
+            $"/api/projects/{projectId}/known-failures?retired={Uri.EscapeDataString(retired)}", ct) ?? [];
+
+    /// <summary>Records a known failure on a project, or re-confirms the active one of the same name.</summary>
+    public Task<KnownFailureDto?> AddKnownFailureAsync(int projectId, KnownFailureRequest request, CancellationToken ct) =>
+        Client.PostAsync<KnownFailureDto>($"/api/projects/{projectId}/known-failures", request, ct);
+
+    /// <summary>Retires a known failure, with an optional note.</summary>
+    public Task<KnownFailureDto?> RetireKnownFailureAsync(int projectId, int id, string? note, CancellationToken ct) =>
+        Client.PostAsync<KnownFailureDto>(
+            $"/api/projects/{projectId}/known-failures/{id}/retire", new KnownFailureRetireRequest(note), ct);
+
     /// <summary>Omits a runner from the issue, with the reason; the answer is the issue with its omitted runners as they now stand.</summary>
     public Task<IssueDto?> OmitRunnerAsync(string key, string runner, string reason, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(

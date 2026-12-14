@@ -60,6 +60,7 @@ without the flag.
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
 | `dream` | No | Yes: adds a dream |
+| `known-failure` | No | Only with `add` or `retire` |
 | `ask` | No | Yes: adds a question |
 | `questions` | No | No |
 | `answer` | No | Yes: answers a question |
@@ -1379,6 +1380,36 @@ Dreams screen at once, with its source beside it. A missing or blank set of
 words, a second bare argument and a flag `dream` does not take are refused and
 call nothing; the server's own refusal, a length cap for one, reaches the
 terminal as it is. Open to a key.
+
+### known-failure
+
+```
+hatch known-failure [--project AER] [--all]
+hatch known-failure add "<name>" --summary "..." --evidence "..." [--where "..."] [--project AER]
+hatch known-failure retire <id> ["note"] [--project AER]
+```
+
+A project's known failures: checks that already fail on the trunk and are not
+the fault of any change. With no subcommand it lists the active ones, and
+`--all` adds the retired ones, marked `[retired]`. Each is one block: `#<id>`,
+the name and, in brackets, where it applies; the summary; who confirmed it and
+on what UTC date; the evidence. A project with none prints `no known failures
+on <KEY>`.
+
+`add` records one and prints `recorded known failure #<id>`. The name is one
+quoted line. `--summary` (what it looks like and why no change caused it) and
+`--evidence` (how it was confirmed) are required; `--where` names the platform
+or environment, where it is not everywhere. Adding a name that is already
+active re-confirms that record. `retire` takes the id, which must be a whole
+number, and an optional quoted note, and prints `retired known failure #<id>`.
+
+`--project` names the project by key. Without it the command uses the only
+project the key can see, and where there are several it refuses and says to pass
+`--project`. A ticket key is not taken: the prompt shows the project key.
+Every field is trimmed first, and a name over 200 characters, a summary over
+1000, a where over 100, evidence over 500 or a note over 300 is refused before
+any call, saying the limit and the length. A flag the command does not take, a
+multi-line name and a second bare argument are refused too. Open to a key.
 
 ### ask
 

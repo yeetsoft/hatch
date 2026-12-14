@@ -1386,6 +1386,100 @@ public sealed class PromptTests
         Assert.DoesNotContain("while you were working", prompt, StringComparison.Ordinal);
     }
 
+    // ---- Known failures ----
+
+    private static KnownFailureDto AKnownFailure(
+        int id = 7, string name = "flaky clock test", string? where = "windows", string summary = "times out on a slow disk",
+        string evidence = "failed on the trunk at abc123") =>
+        new(id, name, summary, where, evidence, "Zimm-runner",
+            new DateTimeOffset(2026, 12, 14, 23, 30, 0, TimeSpan.FromHours(-5)), null, null, null);
+
+    private static string KnownFailuresSection(string prompt)
+    {
+        var start = prompt.IndexOf("## Known failures on this project", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the section is present");
+        return prompt[start..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void Known_failures_are_named_with_where_who_when_and_the_evidence()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with { KnownFailures = [AKnownFailure()] });
+
+        var section = KnownFailuresSection(prompt);
+        Assert.Contains("- #7 flaky clock test", section, StringComparison.Ordinal);
+        Assert.Contains("where: windows", section, StringComparison.Ordinal);
+        Assert.Contains("last confirmed 2026-12-15 by Zimm-runner", section, StringComparison.Ordinal);
+        Assert.Contains("summary: times out on a slow disk", section, StringComparison.Ordinal);
+        Assert.Contains("evidence: failed on the trunk at abc123", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Known_failures_tell_the_session_to_cite_a_match_and_treat_a_difference_as_new()
+    {
+        var section = KnownFailuresSection(Prompt.Compose(Fixtures.Work("AER-12") with { KnownFailures = [AKnownFailure()] }));
+
+        Assert.Contains("`known failure #<id>`", section, StringComparison.Ordinal);
+        Assert.Contains("do not spend budget diagnosing it again", section, StringComparison.Ordinal);
+        Assert.Contains("it is a new failure and is yours", section, StringComparison.Ordinal);
+        Assert.Contains("hatch known-failure retire <id> --project AER", section, StringComparison.Ordinal);
+        Assert.Contains("hatch known-failure add", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_known_failures_there_is_no_section()
+    {
+        Assert.DoesNotContain("## Known failures", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "## Known failures", Prompt.Compose(Fixtures.Work("AER-12") with { KnownFailures = [] }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Known_failures_follow_what_was_said_and_precede_reaching_hatch()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", messages: [Fixtures.Message(7, body: "hi")]) with
+        {
+            KnownFailures = [AKnownFailure()],
+        });
+
+        var failures = prompt.IndexOf("## Known failures on this project", StringComparison.Ordinal);
+        Assert.True(prompt.IndexOf("## Said to you since the last session", StringComparison.Ordinal) < failures);
+        Assert.True(failures < prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_known_failure_cannot_open_a_heading_or_a_fence()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            KnownFailures = [AKnownFailure(summary: "line one\n## Heading\n```\nline three", evidence: "a\r\nb")],
+        });
+
+        var section = KnownFailuresSection(prompt);
+        Assert.Contains("summary: line one ## Heading ``` line three", section, StringComparison.Ordinal);
+        Assert.Contains("evidence: a b", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Heading", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_known_failure_with_no_where_leaves_the_line_out()
+    {
+        var section = KnownFailuresSection(
+            Prompt.Compose(Fixtures.Work("AER-12") with { KnownFailures = [AKnownFailure(where: null)] }));
+
+        Assert.DoesNotContain("where:", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_known_failure_command_is_on_a_normal_prompt_and_not_a_checks()
+    {
+        Assert.Contains(
+            "hatch known-failure --project AER   list, add or retire this project's known failures",
+            Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "hatch known-failure --project", Prompt.Compose(Fixtures.Work("AER-12", isCheck: true)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void With_nothing_said_there_is_no_heading()
     {
