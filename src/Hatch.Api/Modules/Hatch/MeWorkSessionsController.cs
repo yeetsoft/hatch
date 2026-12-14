@@ -8,8 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// A person's work sessions: list a stretch of days, start one, read the one running, end it, and move its
-/// start or end after the fact.
+/// A person's work sessions: list a stretch of days, start one, read the one running or any one, end it,
+/// change its times or purpose after the fact, delete it, and write, change or delete the notes in it.
 /// </summary>
 /// <remarks>
 /// Its own controller with no class-level attribute, for the reason
@@ -89,7 +89,21 @@ public class MeWorkSessionsController(
         return await Answer(await Rules.ClockOutAsync(Principal!.Id, body?.EndedAt, ct), ct);
     }
 
-    /// <summary>Moves a session's start, its end, or both. Fields it does not name are ignored.</summary>
+    /// <summary>One of the caller's sessions, with its entries.</summary>
+    [HttpGet("{id:guid}")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult<WorkSessionAnswerDto>> Get(Guid id, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        return await Answer(await Rules.GetAsync(Principal!.Id, id, ct), ct);
+    }
+
+    /// <summary>
+    /// Changes a session's start, its end, its purpose, or any of them. Fields it does not
+    /// name are left alone.
+    /// </summary>
     [HttpPatch("{id:guid}")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
@@ -97,11 +111,23 @@ public class MeWorkSessionsController(
     {
         if (await Refusal(ct) is { } refusal) return refusal;
 
-        return await Answer(await Rules.PatchAsync(Principal!.Id, id, body?.StartedAt, body?.EndedAt, ct), ct);
+        return await Answer(await Rules.PatchAsync(Principal!.Id, id, body, ct), ct);
+    }
+
+    /// <summary>Deletes a session, running or ended, and its entries.</summary>
+    [HttpDelete("{id:guid}")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        var outcome = await Rules.DeleteAsync(Principal!.Id, id, ct);
+        return outcome.IsOk ? NoContent() : Refused(outcome.Status, outcome.Message);
     }
 
     /// <summary>
-    /// Adds a note to a running session. The body's <c>id</c> is the note's; sent again,
+    /// Adds a note to a session, running or ended. The body's <c>id</c> is the note's; sent again,
     /// it answers the note already written.
     /// </summary>
     [HttpPost("{id:guid}/entries")]
@@ -115,16 +141,31 @@ public class MeWorkSessionsController(
         if (body?.Id is not { } entryId || entryId == Guid.Empty)
             return BadRequest("give an id for the note: a GUID the device made");
 
-        var outcome = await Rules.AddNoteAsync(Principal!.Id, id, entryId, body.Text, body.At, ct);
-        return outcome.Entry is { } entry
-            ? new WorkSessionEntryAnswerDto(WorkSessions.EntryDto(entry))
-            : outcome.Status switch
-            {
-                StatusCodes.Status404NotFound => NotFound(outcome.Message),
-                StatusCodes.Status400BadRequest => BadRequest(outcome.Message),
-                StatusCodes.Status409Conflict => Conflict(outcome.Message),
-                _ => new ObjectResult(outcome.Message) { StatusCode = outcome.Status },
-            };
+        return EntryAnswer(await Rules.AddNoteAsync(Principal!.Id, id, entryId, body.Text, body.At, ct));
+    }
+
+    /// <summary>Changes a note's text, its time, or both.</summary>
+    [HttpPatch("{id:guid}/entries/{entryId:guid}")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult<WorkSessionEntryAnswerDto>> PatchEntry(
+        Guid id, Guid entryId, [FromBody] WorkSessionEntryPatchRequest? body, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        return EntryAnswer(await Rules.PatchEntryAsync(Principal!.Id, id, entryId, body?.Text, body?.At, ct));
+    }
+
+    /// <summary>Deletes one entry of a session.</summary>
+    [HttpDelete("{id:guid}/entries/{entryId:guid}")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult> DeleteEntry(Guid id, Guid entryId, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        var outcome = await Rules.DeleteEntryAsync(Principal!.Id, id, entryId, ct);
+        return outcome.Entry is not null ? NoContent() : Refused(outcome.Status, outcome.Message);
     }
 
     /// <summary>
@@ -202,11 +243,18 @@ public class MeWorkSessionsController(
     private async Task<ActionResult<WorkSessionAnswerDto>> Answer(WorkSessionOutcome outcome, CancellationToken ct) =>
         outcome.Session is { } session
             ? new WorkSessionAnswerDto(WorkSessions.Dto(session, await Rules.StepAsync(Principal!.Id, ct)))
-            : outcome.Status switch
-            {
-                StatusCodes.Status404NotFound => NotFound(outcome.Message),
-                StatusCodes.Status400BadRequest => BadRequest(outcome.Message),
-                StatusCodes.Status409Conflict => Conflict(outcome.Message),
-                _ => new ObjectResult(outcome.Message) { StatusCode = outcome.Status },
-            };
+            : Refused(outcome.Status, outcome.Message);
+
+    private ActionResult<WorkSessionEntryAnswerDto> EntryAnswer(WorkSessionEntryOutcome outcome) =>
+        outcome.Entry is { } entry
+            ? new WorkSessionEntryAnswerDto(WorkSessions.EntryDto(entry))
+            : Refused(outcome.Status, outcome.Message);
+
+    private ObjectResult Refused(int status, string? message) => status switch
+    {
+        StatusCodes.Status404NotFound => NotFound(message),
+        StatusCodes.Status400BadRequest => BadRequest(message),
+        StatusCodes.Status409Conflict => Conflict(message),
+        _ => new ObjectResult(message) { StatusCode = status },
+    };
 }

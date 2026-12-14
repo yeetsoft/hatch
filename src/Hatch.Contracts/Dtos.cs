@@ -8304,10 +8304,10 @@ public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, strin
 /// <summary>The body of <c>POST /api/me/work-sessions/{id}/entries</c>.</summary>
 /// <param name="Id">A GUID the device made; it becomes the note's id. Missing or all zeros is a 400.</param>
 /// <param name="Text">The note. Trimmed; blank or over 100,000 characters is a 400.</param>
-/// <param name="At">When it was written, from the session's start to now; now when absent.</param>
+/// <param name="At">When it was written, from the session's start to its end (or now); now when absent, or the end of an ended session.</param>
 public record AddWorkSessionEntryRequest(Guid? Id, string? Text, DateTimeOffset? At);
 
-/// <summary>What <c>POST /api/me/work-sessions/{id}/entries</c> answers.</summary>
+/// <summary>What the work-session entry routes answer.</summary>
 /// <param name="Entry">The note, as written now or as written before.</param>
 public record WorkSessionEntryAnswerDto(WorkSessionEntryDto Entry);
 
@@ -8328,9 +8328,41 @@ public record ClockInRequest(DateTimeOffset? StartedAt);
 public record ClockOutRequest(DateTimeOffset? EndedAt);
 
 /// <summary>The body of <c>PATCH /api/me/work-sessions/{id}</c>.</summary>
-/// <param name="StartedAt">The new start, or absent to leave it.</param>
-/// <param name="EndedAt">The new end, or absent to leave it. On a running session it ends it.</param>
-public record WorkSessionPatchRequest(DateTimeOffset? StartedAt, DateTimeOffset? EndedAt);
+/// <remarks>
+/// Not positional, because <see cref="EndedAt"/> has to say whether the body named it:
+/// an absent <c>startedAt</c> or <c>purpose</c> and an explicit null both mean "leave it", but
+/// <c>"endedAt": null</c> is a request to start the session again, which is refused.
+/// </remarks>
+public record WorkSessionPatchRequest
+{
+    private DateTimeOffset? endedAt;
+
+    /// <summary>The new start, or absent (or null) to leave it.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>The new end, or absent to leave it. On a running session it ends it.</summary>
+    public DateTimeOffset? EndedAt
+    {
+        get => endedAt;
+        init
+        {
+            endedAt = value;
+            EndedAtGiven = true;
+        }
+    }
+
+    /// <summary>True where the body named <c>endedAt</c>, even as null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool EndedAtGiven { get; private init; }
+
+    /// <summary>What the session was for. Line breaks become spaces; blank clears it; at most 300 characters. Absent (or null) leaves it.</summary>
+    public string? Purpose { get; init; }
+}
+
+/// <summary>The body of <c>PATCH /api/me/work-sessions/{id}/entries/{entryId}</c>.</summary>
+/// <param name="Text">The new text of a note. Trimmed; blank or over 100,000 characters is a 400. Absent leaves it.</param>
+/// <param name="At">The new time, from the session's start to its end (or now). Absent leaves it.</param>
+public record WorkSessionEntryPatchRequest(string? Text, DateTimeOffset? At);
 
 /// <summary>The body of <c>PUT /api/me/home</c>.</summary>
 /// <param name="Home">
