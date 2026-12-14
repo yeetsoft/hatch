@@ -16,7 +16,7 @@ const PREFIXES = ['ambition', 'capability', 'pass', 'change', 'budget', 'epics-i
 const FAMILY = /\.hatch-(?:ambition|capability|pass|change|budget|epics-in-flight)(?:-[a-z0-9-]*)?(?![\w-])/;
 
 /* Names that share a prefix with a family by accident. `.hatch-change-toggle`
-   is the Bulk page's date tick (pages/BulkPage.tsx), not the ambition pages'. */
+   is the bulk edit form's date tick (components/BulkChange.tsx), not the ambition pages'. */
 const NOT_THESE_PAGES = new Set(['.hatch-change-toggle']);
 
 interface Rule {

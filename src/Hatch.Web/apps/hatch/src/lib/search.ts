@@ -5,6 +5,7 @@
    It reads `SearchMatch` from ../types and copies none of it. */
 
 import { ISSUE_TYPES, type SearchHit, type SearchMatch } from '../types';
+import { MAX_BULK } from './bulk';
 
 /** The filter the Search page's controls hold. Every field is a string,
     `''` meaning unset - what a `<select>` and an `<input type="date">` hold.
@@ -107,20 +108,71 @@ export function writeSearch(filters: SearchFilters): URLSearchParams {
 /** How many hits a page holds. */
 export const SEARCH_PAGE = 50;
 
-/** The request `getSearch` takes: `writeSearch(filters)` plus `limit`, plus
+/** The most hits one request holds - mirrors `SearchController.MaxLimit`. */
+export const SEARCH_ROUTE_MAX = 200;
+
+/** The request `getSearch` takes: `writeSearch(filters)` plus `limit` (a page
+    unless one is given), plus
     `offset` when it is not the first page. With no project chosen, one
     `projectId` per id in `scopeIds` is appended, so a scoped tab searches only
     its projects; a chosen project is sent alone, and `scopeIds` is not
     consulted. */
-export function searchRequest(filters: SearchFilters, offset: number, scopeIds: number[] = []): URLSearchParams {
+export function searchRequest(
+  filters: SearchFilters,
+  offset: number,
+  scopeIds: number[] = [],
+  limit: number = SEARCH_PAGE,
+): URLSearchParams {
   const params = writeSearch(filters);
   if (filters.projectId === '') {
     for (const id of scopeIds) params.append('projectId', String(id));
   }
-  params.set('limit', String(SEARCH_PAGE));
+  params.set('limit', String(limit));
   if (offset !== 0) params.set('offset', String(offset));
 
   return params;
+}
+
+/** The page's `bulk` switch, off the URL. It is not a filter: it is not in
+    `SearchFilters`, so `isSearching`, `searchRequest` and the page's reload key
+    never see it. Only the exact value `1` turns it on. */
+export function readBulk(params: URLSearchParams): boolean {
+  return params.get('bulk') === '1';
+}
+
+/** `params` with `bulk` set as asked, written last so the filters' own order
+    holds. A new object: `params` is not touched. */
+export function withBulk(params: URLSearchParams, on: boolean): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete('bulk');
+  if (on) next.set('bulk', '1');
+  return next;
+}
+
+/** Where the old Bulk edit address leads: Search with bulk edit on, and the
+    old address's own `scope`, if it had one. Nothing else is carried. */
+export function bulkRedirectPath(oldSearch: string): string {
+  const scope = new URLSearchParams(oldSearch).get('scope');
+  const params = new URLSearchParams();
+  if (scope) params.set('scope', scope);
+  params.set('bulk', '1');
+  return `/search?${params}`;
+}
+
+/** The requests that bring `loaded` hits up to every match, or to `cap` where
+    there are more: `{offset, limit}` pairs, each at most one route's worth.
+    Empty when there is nothing more to load. */
+export function loadAllPages(
+  loaded: number,
+  total: number,
+  cap: number = MAX_BULK,
+): { offset: number; limit: number }[] {
+  const want = Math.min(total, cap);
+  const pages: { offset: number; limit: number }[] = [];
+  for (let offset = loaded; offset < want; offset += SEARCH_ROUTE_MAX) {
+    pages.push({ offset, limit: Math.min(SEARCH_ROUTE_MAX, want - offset) });
+  }
+  return pages;
 }
 
 /** `projectId` as the Project facet would actually offer it: itself when

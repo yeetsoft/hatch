@@ -29,6 +29,7 @@ const EXCLUDED_ROUTES = new Set([
   '/reports/consumption',
   '/reports/activity',
   '/changelog',
+  '/bulk',
   '/ballot',
   '/docs/*',
   '/settings',
@@ -64,6 +65,12 @@ describe('NAV', () => {
     for (const to of tos) {
       expect(routes).toContain(to);
     }
+  });
+
+  it('redirects /bulk to Search with bulk edit on, replacing the entry, with the old page gone', () => {
+    expect(appSource).toContain('<Route path="/bulk" element={<BulkRedirect />} />');
+    expect(appSource).toContain('<Navigate to={bulkRedirectPath(search)} replace />');
+    expect(appSource).not.toContain('BulkPage');
   });
 
   it('redirects /changelog to the report, replacing the entry, with the old page gone', () => {
@@ -228,13 +235,13 @@ describe('navFor', () => {
     expect(rows).not.toContain('/users');
   });
 
-  it('lists Design after Bulk edit and before Users, for anybody', () => {
+  it('lists Design after Import and before Users, for anybody', () => {
     for (const isAdmin of [false, true]) {
       const rows = manage(navFor(isAdmin)).rows;
       const design = rows.findIndex((row) => row.to === '/design');
-      const bulk = rows.findIndex((row) => row.to === '/bulk');
+      const imported = rows.findIndex((row) => row.to === '/import');
       expect(design).toBeGreaterThan(-1);
-      expect(design).toBeGreaterThan(bulk);
+      expect(design).toBeGreaterThan(imported);
       if (isAdmin) {
         const users = rows.findIndex((row) => row.to === '/users');
         expect(design).toBeLessThan(users);

@@ -243,8 +243,9 @@ is its own `--project`, set where it is started, not here.
 An issue outside the tab's scope still opens from a link, says so under its
 header, and offers to add its project to the tab in one press.
 
-**Manage → Bulk edit** finds only the scope's issues: its Project filter lists
-the scope's projects and its results are theirs. Its *move to project* target
+**Search → Bulk edit** changes only what Search found, and in a scoped tab
+that is the scope's issues: its Project facet lists the scope's projects and
+its hits are theirs. Its *move to project* target
 is deliberately not narrowed, because moving an issue out of a scope is an
 edit, and the result names the issues that left. **Manage → Import** offers
 only the scope's projects in its Project chooser, and has the project already

@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, EmptyState, PageHeader, SegmentedControl, Table } from '@hatch/ui';
 import { getSearch, getStatuses } from '../api/client';
+import { BulkChange, BulkOutcome } from '../components/BulkChange';
 import { Facet } from '../components/Facet';
 import { StatusPill } from '../components/StatusPill';
 import { TypeBadge } from '../components/TypeBadge';
+import { EMPTY_FORM, MAX_BULK } from '../lib/bulk';
+import type { BulkForm } from '../lib/bulk';
 import { tileFill } from '../lib/columns';
 import { message } from '../lib/errors';
 import { facetClass } from '../lib/facet';
@@ -15,23 +18,33 @@ import {
   countLine,
   hasMore,
   isSearching,
+  loadAllPages,
   PREVIOUS_TITLES_LABEL,
   matchedWords,
   previousTitlesShown,
+  readBulk,
   readingLine,
   readSearch,
   scrubbedProjectId,
   searchRequest,
+  withBulk,
   writeSearch,
 } from '../lib/search';
 import { useLoaded } from '../lib/useLoaded';
 import { useScope } from '../lib/useScope';
 import { hasMultipleProjects, useProjects } from '../lib/useProjects';
 import { ISSUE_TYPES } from '../types';
-import type { SearchHit, Status } from '../types';
+import type { IssueBulkResult, SearchHit, Status } from '../types';
 
 /** How long the box waits after the last keystroke before it writes `q`. */
 const DEBOUNCE_MS = 300;
+
+/** `more` after `hits`, leaving out a hit already there: pages are asked for
+    one after another, and an issue filed in between can shift the next. */
+function appendHits(hits: SearchHit[], more: SearchHit[]): SearchHit[] {
+  const have = new Set(hits.map((h) => h.card.key));
+  return [...hits, ...more.filter((h) => !have.has(h.card.key))];
+}
 
 /**
  * Every issue, by its words and by when it was made or closed - a search box
@@ -39,10 +52,22 @@ const DEBOUNCE_MS = 300;
  * Created and Closed ranges). Every field - the box's `q` included - is the
  * URL's and nowhere else, so Back undoes a change and pasting the link
  * reproduces it.
+ *
+ * Bulk edit is something done to what is found here, so it is drawn on this
+ * page: `bulk=1` in the address turns on a tick per hit and the Change form
+ * above them. It is the address's too, but it is not a filter - it never
+ * reaches the request - and the ticks are not the address's at all: they are
+ * this page's own, and a hit is ticked unless it is in the unticked set.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const filters = readSearch(params);
+  const bulk = readBulk(params);
+  // A change of the search is written through here so the `bulk` switch rides
+  // along: it is not part of what `writeSearch` writes.
+  const write = (next: URLSearchParams, options?: { replace?: boolean }) =>
+    setParams((prev) => withBulk(next, readBulk(prev)), options);
+  const setBulk = (on: boolean) => setParams((prev) => withBulk(prev, on));
 
   const { data: statuses } = useLoaded<Status[]>(getStatuses);
   const { projects, loaded: projectsLoaded } = useProjects();
@@ -68,7 +93,7 @@ export function SearchPage() {
   useEffect(() => {
     if (draft === filters.q) return;
     const timer = setTimeout(() => {
-      setParams(writeSearch({ ...filters, q: draft }), { replace: true });
+      write(writeSearch({ ...filters, q: draft }), { replace: true });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // filters.q, not filters: a re-render with the same q (loading, statuses
@@ -79,7 +104,7 @@ export function SearchPage() {
   useEffect(() => {
     if (!projectsLoaded) return;
     const scrubbed = scrubbedProjectId(filters.projectId, offered);
-    if (scrubbed !== filters.projectId) setParams(writeSearch({ ...filters, projectId: scrubbed }), { replace: true });
+    if (scrubbed !== filters.projectId) write(writeSearch({ ...filters, projectId: scrubbed }), { replace: true });
   }, [offered, projectsLoaded, filters.projectId]);
 
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -90,6 +115,14 @@ export function SearchPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ledger] = useState(createLedger);
+
+  const [loadingAll, setLoadingAll] = useState(false);
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
+  const [form, setForm] = useState<BulkForm>(EMPTY_FORM);
+  const [result, setResult] = useState<IssueBulkResult | null>(null);
+  // Bumped after an Apply: the search runs again from its first page, and the
+  // key - which clears the last result - does not change.
+  const [reload, setReload] = useState(0);
 
   // The scope rides along: with no project chosen the request is the scope's,
   // so a changed scope is a changed search.
@@ -102,6 +135,8 @@ export function SearchPage() {
     setReadAs(null);
     setHqlHint(null);
     setLoading(true);
+    setLoadingMore(false);
+    setLoadingAll(false);
     setError(null);
 
     getSearch(searchRequest(filters, 0, scope.ids)).then(
@@ -123,7 +158,22 @@ export function SearchPage() {
     return () => ledger.invalidate();
     // key, not filters: it is the same string for an unchanged search, so a
     // re-render that leaves the search alone does not reload it.
+  }, [key, reload]);
+
+  // A changed search starts over: every hit ticked, the last result gone. A
+  // reload leaves both alone, so what an Apply says stays up while it re-runs.
+  useEffect(() => {
+    setUnticked(new Set());
+    setResult(null);
   }, [key]);
+
+  // Bulk edit off - the button, or Back - puts its state away.
+  useEffect(() => {
+    if (bulk) return;
+    setUnticked(new Set());
+    setForm(EMPTY_FORM);
+    setResult(null);
+  }, [bulk]);
 
   function showMore() {
     const ticket = ledger.begin();
@@ -133,7 +183,7 @@ export function SearchPage() {
     getSearch(searchRequest(filters, hits.length, scope.ids)).then(
       (result) => {
         if (!ledger.isCurrent(ticket)) return;
-        setHits((prev) => [...prev, ...result.hits]);
+        setHits((prev) => appendHits(prev, result.hits));
         setTotal(result.total);
         setLoadingMore(false);
       },
@@ -143,6 +193,43 @@ export function SearchPage() {
         setLoadingMore(false);
       },
     );
+  }
+
+  function loadAll() {
+    const ticket = ledger.begin();
+    setLoadingAll(true);
+    setError(null);
+
+    void (async () => {
+      try {
+        let more: SearchHit[] = [];
+        let latestTotal = total;
+        // One after another, a route's worth each: the route holds 200 a page.
+        for (const page of loadAllPages(hits.length, total)) {
+          const next = await getSearch(searchRequest(filters, page.offset, scope.ids, page.limit));
+          if (!ledger.isCurrent(ticket)) return;
+          more = [...more, ...next.hits];
+          latestTotal = next.total;
+        }
+        setHits((prev) => appendHits(prev, more));
+        setTotal(latestTotal);
+      } catch (err) {
+        if (ledger.isCurrent(ticket)) setError(message(err));
+      } finally {
+        if (ledger.isCurrent(ticket)) setLoadingAll(false);
+      }
+    })();
+  }
+
+  const ticked = hits.filter((hit) => !unticked.has(hit.card.key));
+  const canBulk = !loading && hits.length > 0;
+  const loadable = loadAllPages(hits.length, total).length > 0;
+
+  function setTick(key: string, on: boolean) {
+    const next = new Set(unticked);
+    if (on) next.delete(key);
+    else next.add(key);
+    setUnticked(next);
   }
 
   return (
@@ -165,7 +252,7 @@ export function SearchPage() {
             label="Read the box as"
             options={SEARCH_MODES}
             value={filters.mode}
-            onSelect={(mode) => setParams(writeSearch({ ...filters, q: draft, mode }))}
+            onSelect={(mode) => write(writeSearch({ ...filters, q: draft, mode }))}
           />
 
           <Link to="/docs/hql#the-search-page">About HQL</Link>
@@ -187,7 +274,7 @@ export function SearchPage() {
               { value: '', text: scope.isScoped ? 'All in scope' : 'All projects' },
               ...offered.map((project) => ({ value: String(project.id), text: `${project.key} — ${project.name}` })),
             ]}
-            onChange={(projectId) => setParams(writeSearch({ ...filters, projectId }))}
+            onChange={(projectId) => write(writeSearch({ ...filters, projectId }))}
           />
         )}
 
@@ -196,7 +283,7 @@ export function SearchPage() {
           lit={filters.type !== ''}
           value={filters.type}
           options={[{ value: '', text: 'Any type' }, ...ISSUE_TYPES.map((type) => ({ value: type, text: type }))]}
-          onChange={(type) => setParams(writeSearch({ ...filters, type }))}
+          onChange={(type) => write(writeSearch({ ...filters, type }))}
         />
 
         <Facet
@@ -207,7 +294,7 @@ export function SearchPage() {
             { value: '', text: 'Any column' },
             ...columns.map((status) => ({ value: String(status.id), text: status.name })),
           ]}
-          onChange={(statusId) => setParams(writeSearch({ ...filters, statusId }))}
+          onChange={(statusId) => write(writeSearch({ ...filters, statusId }))}
         />
 
         <label className={`${facetClass(filters.createdFrom !== '' || filters.createdTo !== '')} hatch-search-range`}>
@@ -216,14 +303,14 @@ export function SearchPage() {
             type="date"
             aria-label="Created from"
             value={filters.createdFrom}
-            onChange={(e) => setParams(writeSearch({ ...filters, createdFrom: e.target.value }))}
+            onChange={(e) => write(writeSearch({ ...filters, createdFrom: e.target.value }))}
           />
           <span aria-hidden="true">–</span>
           <input
             type="date"
             aria-label="Created to"
             value={filters.createdTo}
-            onChange={(e) => setParams(writeSearch({ ...filters, createdTo: e.target.value }))}
+            onChange={(e) => write(writeSearch({ ...filters, createdTo: e.target.value }))}
           />
         </label>
 
@@ -233,22 +320,36 @@ export function SearchPage() {
             type="date"
             aria-label="Closed from"
             value={filters.closedFrom}
-            onChange={(e) => setParams(writeSearch({ ...filters, closedFrom: e.target.value }))}
+            onChange={(e) => write(writeSearch({ ...filters, closedFrom: e.target.value }))}
           />
           <span aria-hidden="true">–</span>
           <input
             type="date"
             aria-label="Closed to"
             value={filters.closedTo}
-            onChange={(e) => setParams(writeSearch({ ...filters, closedTo: e.target.value }))}
+            onChange={(e) => write(writeSearch({ ...filters, closedTo: e.target.value }))}
           />
         </label>
 
         {isSearching(filters) && (
-          <button type="button" className="hatch-filter-clear" onClick={() => setParams(writeSearch(EMPTY_SEARCH))}>
+          <button type="button" className="hatch-filter-clear" onClick={() => write(writeSearch(EMPTY_SEARCH))}>
             Reset
           </button>
         )}
+      </div>
+
+      {bulk && result && <BulkOutcome result={result} inScope={scope.inScope} />}
+
+      <div className="hatch-search-results-line">
+        {canBulk && (
+          <p className="text-muted" aria-live="polite">
+            {countLine(hits.length, total)}
+          </p>
+        )}
+        <Button variant={bulk ? 'primary' : 'secondary'} aria-pressed={bulk} disabled={!canBulk} onClick={() => setBulk(!bulk)}>
+          Bulk edit
+        </Button>
+        {!canBulk && !loading && <span className="text-muted">Bulk edit needs results.</span>}
       </div>
 
       {loading && <p className="text-muted">Searching…</p>}
@@ -261,14 +362,44 @@ export function SearchPage() {
         <>
           {error && <p className="text-danger">{error}</p>}
 
-          <p className="text-muted" aria-live="polite">
-            {countLine(hits.length, total)}
-          </p>
+          {bulk && statuses && (
+            <BulkChange
+              form={form}
+              onForm={setForm}
+              selected={ticked.map((hit) => hit.card)}
+              statuses={statuses}
+              projects={projects}
+              scopeIds={scope.ids}
+              candidates={hits.map((hit) => hit.card)}
+              onApplied={(applied) => {
+                setResult(applied);
+                setReload((n) => n + 1);
+              }}
+              onClose={() => setBulk(false)}
+            />
+          )}
+
+          {bulk && (
+            <p className="text-muted hatch-search-bulk-line" aria-live="polite">
+              {ticked.length} of {hits.length} ticked
+              {total > MAX_BULK && ` · This search matches ${total}. One bulk edit takes ${MAX_BULK} at most: narrow the search.`}
+            </p>
+          )}
 
           <Card flush>
             <Table>
               <thead>
                 <tr>
+                  {bulk && (
+                    <th className="hatch-search-tick">
+                      <input
+                        type="checkbox"
+                        aria-label="Tick every hit"
+                        checked={ticked.length === hits.length}
+                        onChange={(e) => setUnticked(new Set(e.target.checked ? [] : hits.map((hit) => hit.card.key)))}
+                      />
+                    </th>
+                  )}
                   <th>Issue</th>
                   <th>Type</th>
                   <th>Title</th>
@@ -287,6 +418,16 @@ export function SearchPage() {
 
                   return (
                     <tr key={hit.card.key}>
+                      {bulk && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Include ${hit.card.key}`}
+                            checked={!unticked.has(hit.card.key)}
+                            onChange={(e) => setTick(hit.card.key, e.target.checked)}
+                          />
+                        </td>
+                      )}
                       <td>
                         <Link to={`/issues/${hit.card.key}`}>{hit.card.key}</Link>
                       </td>
@@ -322,9 +463,14 @@ export function SearchPage() {
 
           {hasMore(hits.length, total) && (
             <div className="hatch-form-actions">
-              <Button onClick={showMore} loading={loadingMore}>
+              <Button onClick={showMore} loading={loadingMore} disabled={loadingAll}>
                 Show more
               </Button>
+              {bulk && loadable && (
+                <Button onClick={loadAll} loading={loadingAll} disabled={loadingMore}>
+                  Load all
+                </Button>
+              )}
             </div>
           )}
         </>
