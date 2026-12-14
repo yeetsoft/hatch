@@ -1168,7 +1168,7 @@ from each stretch's start, and only the part that falls inside the dates asked f
 
 `/peck/lists/{list key}/report` adds up one list over any dates: what came in, what went out, who
 asked, what went to engineering and how long it took. Open it with **Report**, under the counts in
-[the list](#the-list)'s masthead. **‹ Back** returns to the list. What each figure counts is in
+[the list](#the-list)'s masthead, where **Time** stands beside it: that one is [your work sessions](#time). **‹ Back** returns to the list. What each figure counts is in
 [a list's report](lists-and-todos#the-report).
 
 **It needs signal.** Hatch adds it up, since the phone's copy does not reach far enough back. With
@@ -1287,7 +1287,9 @@ it, and with no signal it says so instead of trying.
 It is a person's own, not a list's, and it is not the clock that [Focus](#focus-on-one-todo) keeps on a todo.
 
 A person who is not clocked in sees **Clock in** under the counts in a list's masthead, and on Peck's first screen
-when they are in no list, beside **New list**. One press starts a session now.
+when they are in no list, beside **New list**. One press starts a session now. [**Time**](#time) is there too, beside
+**Report** in a list's masthead and beside **Clock in** on the first screen, and the line on the bar that says since when
+and how long is a link to it.
 
 While you are clocked in, a bar sits at the top of every screen: the list, a todo's page, Sort, the report, Focus,
 meeting mode and its review. It says **Clocked in**, the time the session started and how long it has run, in
@@ -1338,6 +1340,42 @@ way, the same note sent again is written once. Where Hatch refuses a note, such 
 form shows Hatch's sentence.
 
 With no session running the form says so and offers **Clock in**.
+
+## Time
+
+`/peck/time` lists the work sessions you have kept, a month at a time, with each one's hours and what is in it.
+Open it with **Time** beside **Report** in a list's masthead, by pressing the time on [the
+bar](#clock-in-and-out) while you are clocked in, or with **Time** on Peck's first screen when you are in no list.
+**‹ Back** returns to where you were. The sessions are your own: nobody else's is ever shown, and an agent's key
+cannot read them.
+
+**It needs signal.** Hatch lists them, since the phone keeps no copy of past sessions. With no signal the page says
+`Time needs signal. It reads again when signal returns.`, keeps the month control and offers **Try again**; it reads
+again when the signal returns. A month already on screen stays while the month is the same, and clocking in or out
+shows on it at once.
+
+The page opens on this month. The two arrows in the masthead move to the month before and the month after; the next
+is shut on this month, since no session starts in the future. The address keeps the month, such as `?month=2026-11`,
+so a reload or a copied link shows the same one. Days are your device's own, read by one offset from UTC for the whole
+month.
+
+The masthead says the month, the total hours of its ended sessions and how many sessions it has. Under it the
+sessions are grouped by the day they started, the newest day first, each day headed by its date and its hours. A
+session that crosses midnight is under the day it started, and its end carries a short date, such as `22:00–1 Dec
+00:30`.
+
+Each session shows when it started and ended, and its hours as a decimal to two places: `09:00–11:30 · 2.50 h`. It
+shows its purpose where it has one, and its notes in order, each with its time, a short date before it where it was
+made on another day than the session began, and its text drawn as markdown. A note of more than six lines, or more than
+400 characters, is folded: **Show more** opens it and **Show less** folds it again.
+
+A session you are still in is listed first and marked `Running · 1h 12m so far`. It is in no total, since it has no
+end yet. Each session's hours are worked out to two places and the day and month totals add those figures up, so what
+is on screen always adds up.
+
+A month with no session says so in a sentence and offers **Clock in**. **Clock in** is in the masthead too, for a
+person who is not clocked in. Changing a session, adding one by hand and a calendar are not in this page yet. The
+route is in [the API reference](api-reference).
 
 ## Install it
 

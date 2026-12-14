@@ -302,6 +302,123 @@ public class MeWorkSessionsTests
         AssertSession(mine.Id, mine.StartedAt, null, answer!.Session!);
     }
 
+    // ---- Listing the days asked for (HA-3246) ----
+
+    [Fact]
+    public async Task List_AnswersTheSessionsThatStartedInTheDays_NewestFirst_WithEachOnesFields()
+    {
+        var h = New();
+        var older = await h.AddAsync(Now.AddDays(-3), Now.AddDays(-3).AddHours(2));
+        var newer = await h.AddAsync(Now.AddDays(-1), Now.AddDays(-1).AddHours(1));
+        var running = await h.AddAsync(Now.AddHours(-1), null);
+        h.Db.WorkSessionEntries.Add(new EfHatchWorkSessionEntry
+        {
+            Id = Guid.NewGuid(), WorkSessionId = newer.Id, Kind = WorkSessionEntryKind.Note, At = newer.StartedAt.AddMinutes(5), Text = "wired it",
+        });
+        newer.Purpose = "Invoices";
+        await h.Db.SaveChangesAsync();
+
+        var answer = Listed(await h.Controller.List("2026-12-01", "2026-12-07", 0, default));
+
+        Assert.Equal([running.Id, newer.Id, older.Id], answer.Sessions.Select(s => s.Id));
+        Assert.Null(answer.Sessions[0].EndedAt);
+        Assert.Equal("Invoices", answer.Sessions[1].Purpose);
+        Assert.Equal(newer.EndedAt, answer.Sessions[1].EndedAt);
+        Assert.Equal("wired it", Assert.Single(answer.Sessions[1].Entries).Text);
+        Assert.Null(answer.Sessions[2].Purpose);
+        Assert.Empty(answer.Sessions[2].Entries);
+    }
+
+    [Fact]
+    public async Task List_ReadsTheDaysByTheOffset_ASessionAt2330UtcOnThe30thIsInDecemberAtPlus120()
+    {
+        var h = New();
+        var late = await h.AddAsync(new DateTimeOffset(2026, 11, 30, 23, 30, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 1, 0, 30, 0, TimeSpan.Zero));
+
+        var december = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 120, default));
+        var november = Listed(await h.Controller.List("2026-11-01", "2026-11-30", 120, default));
+        var novemberInUtc = Listed(await h.Controller.List("2026-11-01", "2026-11-30", 0, default));
+
+        Assert.Equal(late.Id, Assert.Single(december.Sessions).Id);
+        Assert.Empty(november.Sessions);
+        Assert.Equal(late.Id, Assert.Single(novemberInUtc.Sessions).Id);
+    }
+
+    [Fact]
+    public async Task List_TheLastDayIsInclusive_AndTheMidnightAfterItIsNot()
+    {
+        var h = New();
+        var lastMinute = await h.AddAsync(new DateTimeOffset(2026, 11, 30, 23, 59, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 1, 0, 10, 0, TimeSpan.Zero));
+        await h.AddAsync(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 1, 1, 0, 0, TimeSpan.Zero));
+        var firstMoment = await h.AddAsync(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 11, 1, 1, 0, 0, TimeSpan.Zero));
+        await h.AddAsync(new DateTimeOffset(2026, 10, 31, 23, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 10, 31, 23, 59, 0, TimeSpan.Zero));
+
+        var answer = Listed(await h.Controller.List("2026-11-01", "2026-11-30", 0, default));
+
+        Assert.Equal([lastMinute.Id, firstMoment.Id], answer.Sessions.Select(s => s.Id));
+    }
+
+    [Fact]
+    public async Task List_NeverAnswersAnotherPersonsSession()
+    {
+        var h = New();
+        var mine = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-4));
+        await h.AddAsync(Now.AddHours(-3), Now.AddHours(-2), Guid.NewGuid());
+        await h.AddAsync(Now.AddHours(-1), null, Guid.NewGuid());
+
+        var answer = Listed(await h.Controller.List("2026-12-07", "2026-12-07", 0, default));
+
+        Assert.Equal(mine.Id, Assert.Single(answer.Sessions).Id);
+    }
+
+    [Fact]
+    public async Task List_OfADayWithNoSession_AnswersAnEmptyList_NotARefusal()
+    {
+        var h = New();
+
+        Assert.Empty(Listed(await h.Controller.List("2026-12-07", "2026-12-07", 0, default)).Sessions);
+    }
+
+    [Theory]
+    [InlineData(null, "2026-11-30", 0, "both from and to")]
+    [InlineData("2026-11-01", null, 0, "both from and to")]
+    [InlineData("", "", 0, "both from and to")]
+    [InlineData("2026-11-01", "11/30/2026", 0, "not a day")]
+    [InlineData("2026-11-01T00:00:00Z", "2026-11-30", 0, "not a day")]
+    [InlineData("2026-13-01", "2026-13-02", 0, "not a day")]
+    [InlineData("2026-11-30", "2026-11-01", 0, "before the first")]
+    [InlineData("2026-11-01", "2026-11-30", 1441, "offset")]
+    [InlineData("2026-11-01", "2026-11-30", -1441, "offset")]
+    [InlineData("2026-01-01", "2027-01-02", 0, "366 days")]
+    public async Task List_RefusesWithA400AndASentence(string? from, string? to, int offset, string says)
+    {
+        var h = New();
+
+        var refused = Refused(await h.Controller.List(from, to, offset, default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Contains(says, (string)refused.Value!);
+    }
+
+    [Fact]
+    public async Task List_AllowsExactly366Days_AndRefuses367()
+    {
+        var h = New();
+
+        Assert.Empty(Listed(await h.Controller.List("2026-01-01", "2027-01-01", 0, default)).Sessions);
+        Assert.Equal(StatusCodes.Status400BadRequest, Refused(await h.Controller.List("2026-01-01", "2027-01-02", 0, default)).StatusCode);
+    }
+
+    [Fact]
+    public async Task List_ChecksTheLastDayBeforeTheFirst_AndTheOffsetBeforeTheLength()
+    {
+        var h = New();
+
+        Assert.Contains("not a day", (string)Refused(await h.Controller.List("nope", "also nope", 9999, default)).Value!);
+        Assert.Contains("before the first", (string)Refused(await h.Controller.List("2027-06-01", "2026-01-01", 9999, default)).Value!);
+        Assert.Contains("offset", (string)Refused(await h.Controller.List("2026-01-01", "2028-01-01", 9999, default)).Value!);
+    }
+
     // ---- Moving the start or the end (criteria 7 and 8) ----
 
     [Fact]
@@ -784,6 +901,9 @@ public class MeWorkSessionsTests
         foreach (var refused in new[]
         {
             Refused(await h.Controller.GetRunning(default)),
+            Refused(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)),
+            // A bad range is refused as a key too, so a key never learns what is valid.
+            Refused(await h.Controller.List(null, null, 9999, default)),
             Refused(await h.Controller.ClockIn(new ClockInRequest(null), default)),
             Refused(await h.Controller.ClockOut(new ClockOutRequest(null), default)),
             Refused(await h.Controller.Patch(Guid.NewGuid(), new WorkSessionPatchRequest(Now, null), default)),
@@ -820,6 +940,7 @@ public class MeWorkSessionsTests
         foreach (var refused in new[]
         {
             Refused(await h.Controller.GetRunning(default)),
+            Refused(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)),
             Refused(await h.Controller.ClockIn(null, default)),
             Refused(await h.Controller.ClockOut(null, default)),
             Refused(await h.Controller.Patch(Guid.NewGuid(), null, default)),
@@ -851,7 +972,7 @@ public class MeWorkSessionsTests
             .Where(m => m.DeclaringType == typeof(MeWorkSessionsController) && m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
             .ToList();
 
-        Assert.Equal(5, actions.Count);
+        Assert.Equal(6, actions.Count);
         Assert.All(actions, m =>
         {
             Assert.True(m.IsDefined(typeof(RequirePeckAttribute), true), $"{m.Name} must wear [RequirePeck]");
@@ -967,6 +1088,9 @@ public class MeWorkSessionsTests
         Assert.Equal(start, actual.StartedAt);
         Assert.Equal(end, actual.EndedAt);
     }
+
+    private static WorkSessionsDto Listed(ActionResult<WorkSessionsDto> result) =>
+        result.Value ?? throw new InvalidOperationException($"expected the sessions, got {result.Result?.GetType().Name ?? "nothing"}");
 
     private static ObjectResult Refused<T>(ActionResult<T> result) =>
         result.Result as ObjectResult ?? throw new InvalidOperationException($"expected a refusal, got {result.Value?.GetType().Name ?? "nothing"}");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, meetingPath, meetingReviewPath, notePath, reportPath, routeOf, sortPath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, meetingReviewPath, notePath, reportPath, routeOf, sortPath, timePath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -181,5 +181,23 @@ describe('the note form', () => {
   it('is not a longer address that starts the same', () => {
     expect(routeOf('/peck/note/more')).toEqual({ kind: 'home' });
     expect(routeOf('/peck/notes')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('the Time page', () => {
+  it('is /peck/time, with or without a trailing slash, and timePath writes it', () => {
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+    expect(routeOf('/peck/time/')).toEqual({ kind: 'time' });
+    expect(routeOf(timePath())).toEqual({ kind: 'time' });
+  });
+
+  it('writes the month into the address, which is a query and so no part of the route', () => {
+    expect(timePath('2026-11')).toBe('/peck/time?month=2026-11');
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+  });
+
+  it('is not a longer address that starts the same', () => {
+    expect(routeOf('/peck/time/more')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/times')).toEqual({ kind: 'home' });
   });
 });

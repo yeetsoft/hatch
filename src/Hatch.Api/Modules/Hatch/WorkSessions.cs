@@ -46,7 +46,7 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
 
     /// <summary>The session as it is answered, its entries oldest first (by time, then id).</summary>
     public static WorkSessionDto Dto(EfHatchWorkSession s) => new(
-        s.Id, s.StartedAt, s.EndedAt,
+        s.Id, s.StartedAt, s.EndedAt, s.Purpose,
         s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(EntryDto).ToList());
 
     public static WorkSessionEntryDto EntryDto(EfHatchWorkSessionEntry e) => new(e.Id, e.Kind, e.At, e.Text);
