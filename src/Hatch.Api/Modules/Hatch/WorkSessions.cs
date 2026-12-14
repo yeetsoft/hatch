@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Hatch.Api.Ef;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -49,16 +50,20 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
 
     /// <summary>
     /// The session as it is answered, its entries oldest first (by time, then id). The
-    /// <paramref name="step"/> is required so that no route can forget the person's rounding, and so is
-    /// <paramref name="todos"/>, so that none forgets to name the todos its lines are about.
+    /// <paramref name="step"/> is required so that no route can forget the person's rounding,
+    /// <paramref name="todos"/> so that none forgets to name the todos its lines are about, and
+    /// <paramref name="tickets"/> so that none forgets to name the tickets its purpose or its notes name.
     /// </summary>
-    public static WorkSessionDto Dto(EfHatchWorkSession s, string step, IReadOnlyDictionary<long, WorkSessionTodoDto> todos)
+    public static WorkSessionDto Dto(
+        EfHatchWorkSession s, string step, IReadOnlyDictionary<long, WorkSessionTodoDto> todos,
+        IReadOnlyDictionary<Guid, IReadOnlyList<WorkSessionTicketDto>> tickets)
     {
         long? seconds = s.EndedAt is { } ended ? Math.Max(0, (long)Math.Floor((ended - s.StartedAt).TotalSeconds)) : null;
         return new(
             s.Id, s.StartedAt, s.EndedAt, s.Purpose,
             s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(e => EntryDto(e, todos)).ToList(),
-            seconds, seconds is { } exact ? HoursOf(exact, step) : null);
+            seconds, seconds is { } exact ? HoursOf(exact, step) : null,
+            tickets.GetValueOrDefault(s.Id, []));
     }
 
     /// <summary>
@@ -129,6 +134,108 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         return rows.ToDictionary(
             r => r.Id,
             r => new WorkSessionTodoDto(IssueKey.Format(r.ListKey, r.Number), r.Title, r.ListKey, r.ListName));
+    }
+
+    /// <summary>
+    /// A ticket key, such as <c>AER-12</c>, cannot sit against another letter or digit on either
+    /// side - so a page link such as <c>.../issues/ha-12</c> still yields <c>HA-12</c>, since <c>/</c>
+    /// is not a word character, but <c>XHA-12</c> and <c>HA-12x</c> do not. A leading zero on the
+    /// number, as in <c>HA-012</c>, is never a real key, so it is refused by the class itself. One
+    /// second is the most this is ever given to run.
+    /// </summary>
+    private static readonly Regex KeyPattern = new(
+        @"(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9]{1,5})-([1-9][0-9]{0,8})(?![A-Za-z0-9_])",
+        RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>The ticket keys <paramref name="text"/> names, upper-cased, in the order they stand in it.</summary>
+    public static IReadOnlyList<string> KeysIn(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return [];
+        return KeyPattern.Matches(text).Select(m => $"{m.Groups[1].Value}-{m.Groups[2].Value}".ToUpperInvariant()).ToList();
+    }
+
+    /// <summary>The map for a route whose answer holds no ticket.</summary>
+    public static readonly IReadOnlyDictionary<Guid, IReadOnlyList<WorkSessionTicketDto>> NoTickets =
+        new Dictionary<Guid, IReadOnlyList<WorkSessionTicketDto>>();
+
+    /// <summary>
+    /// The tickets the purpose and the notes of <paramref name="sessions"/> name, by session id: each key once,
+    /// in order of first appearance, reading the purpose then the notes in the order <see cref="Dto"/> lists
+    /// them. Every key of every session is resolved in one query on the boards, filtered to the set of project
+    /// keys and numbers named and then narrowed in memory to the exact pairs; a key the filter already hides is
+    /// what keeps a todo's key from naming anything. A pair found there is visible; one the filter hides but a
+    /// second read (ignoring the filter) still finds is a hidden entry, with an empty key; one found nowhere is
+    /// dropped.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkSessionTicketDto>>> TicketsOfAsync(
+        IEnumerable<EfHatchWorkSession> sessions, CancellationToken ct)
+    {
+        var keysBySession = sessions.ToDictionary(s => s.Id, KeysOf);
+
+        var pairs = keysBySession.Values.SelectMany(k => k)
+            .Select(k => { IssueKey.TryParse(k, out var projectKey, out var number); return (ProjectKey: projectKey, Number: number); })
+            .Distinct()
+            .ToList();
+        if (pairs.Count == 0) return NoTickets;
+
+        var projectKeys = pairs.Select(p => p.ProjectKey).Distinct().ToList();
+        var numbers = pairs.Select(p => p.Number).Distinct().ToList();
+
+        var rows = await db.Issues.AsNoTracking().BoardsOnly()
+            .Where(i => projectKeys.Contains(i.Project!.Key) && numbers.Contains(i.Number))
+            .Select(i => new
+            {
+                ProjectKey = i.Project!.Key, i.Number, i.Title, i.Type, Column = i.Status!.Name,
+                Landed = i.Status.IsTerminal || i.Status.IsDeferred,
+            })
+            .ToListAsync(ct);
+        var visible = rows
+            .Where(r => pairs.Contains((r.ProjectKey, r.Number)))
+            .ToDictionary(r => (r.ProjectKey, r.Number));
+
+        var missing = pairs.Where(p => !visible.ContainsKey(p)).ToList();
+        var hidden = new HashSet<(string ProjectKey, int Number)>();
+        if (missing.Count > 0)
+        {
+            var missingProjectKeys = missing.Select(p => p.ProjectKey).Distinct().ToList();
+            var missingNumbers = missing.Select(p => p.Number).Distinct().ToList();
+            var hiddenRows = await db.Issues.AsNoTracking().IgnoreQueryFilters().BoardsOnly()
+                .Where(i => missingProjectKeys.Contains(i.Project!.Key) && missingNumbers.Contains(i.Number))
+                .Select(i => new { ProjectKey = i.Project!.Key, i.Number })
+                .ToListAsync(ct);
+            foreach (var row in hiddenRows)
+                if (missing.Contains((row.ProjectKey, row.Number))) hidden.Add((row.ProjectKey, row.Number));
+        }
+
+        WorkSessionTicketDto? DtoOf(string key)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            if (visible.TryGetValue((projectKey, number), out var row))
+                return new WorkSessionTicketDto(IssueKey.Format(row.ProjectKey, row.Number), row.Title, row.Type, row.Column, row.Landed);
+            return hidden.Contains((projectKey, number)) ? new WorkSessionTicketDto("", "", "", "", false) : null;
+        }
+
+        return keysBySession.ToDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<WorkSessionTicketDto>)kv.Value.Select(DtoOf).Where(t => t is not null).Select(t => t!).ToList());
+    }
+
+    /// <summary>The ticket keys one session's purpose and notes name, each once, in order of first appearance.</summary>
+    private static List<string> KeysOf(EfHatchWorkSession session)
+    {
+        var seen = new HashSet<string>();
+        var keys = new List<string>();
+        void Add(string? text)
+        {
+            foreach (var key in KeysIn(text))
+                if (seen.Add(key)) keys.Add(key);
+        }
+
+        Add(session.Purpose);
+        foreach (var entry in session.Entries.OrderBy(e => e.At).ThenBy(e => e.Id))
+            if (entry.Kind == WorkSessionEntryKind.Note) Add(entry.Text);
+
+        return keys;
     }
 
     /// <summary>The person's running session, with its entries, or none.</summary>

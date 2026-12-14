@@ -52,7 +52,8 @@ public class MeWorkSessionsController(
             .ToListAsync(ct);
         var step = await Rules.StepAsync(Principal!.Id, ct);
         var todos = await Rules.TodosOfAsync(sessions, ct);
-        return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step, todos)).ToList(), step);
+        var tickets = await Rules.TicketsOfAsync(sessions, ct);
+        return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step, todos, tickets)).ToList(), step);
     }
 
     /// <summary>The caller's running session, or <c>{ "session": null }</c>. Never a 404.</summary>
@@ -66,7 +67,8 @@ public class MeWorkSessionsController(
         var running = await Rules.RunningAsync(Principal!.Id, ct);
         var step = await Rules.StepAsync(Principal.Id, ct);
         var todos = running is null ? WorkSessions.NoTodos : await Rules.TodosOfAsync([running], ct);
-        return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running, step, todos));
+        var tickets = running is null ? WorkSessions.NoTickets : await Rules.TicketsOfAsync([running], ct);
+        return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running, step, todos, tickets));
     }
 
     /// <summary>
@@ -86,8 +88,10 @@ public class MeWorkSessionsController(
         var outcome = await Rules.AddAsync(Principal!.Id, body, ct);
         if (!outcome.Created || outcome.Session is not { } session) return await Answer(outcome, ct);
 
-        // A session made after the fact holds notes only, so there is no todo to name.
-        var answer = new WorkSessionAnswerDto(WorkSessions.Dto(session, await Rules.StepAsync(Principal.Id, ct), WorkSessions.NoTodos));
+        // A session made after the fact holds notes only, so there is no todo to name - but its
+        // purpose and its notes can still name tickets.
+        var tickets = await Rules.TicketsOfAsync([session], ct);
+        var answer = new WorkSessionAnswerDto(WorkSessions.Dto(session, await Rules.StepAsync(Principal.Id, ct), WorkSessions.NoTodos, tickets));
         return StatusCode(StatusCodes.Status201Created, answer);
     }
 
@@ -267,7 +271,8 @@ public class MeWorkSessionsController(
     private async Task<ActionResult<WorkSessionAnswerDto>> Answer(WorkSessionOutcome outcome, CancellationToken ct) =>
         outcome.Session is { } session
             ? new WorkSessionAnswerDto(WorkSessions.Dto(
-                session, await Rules.StepAsync(Principal!.Id, ct), await Rules.TodosOfAsync([session], ct)))
+                session, await Rules.StepAsync(Principal!.Id, ct), await Rules.TodosOfAsync([session], ct),
+                await Rules.TicketsOfAsync([session], ct)))
             : Refused(outcome.Status, outcome.Message);
 
     private ActionResult<WorkSessionEntryAnswerDto> EntryAnswer(WorkSessionEntryOutcome outcome) =>
