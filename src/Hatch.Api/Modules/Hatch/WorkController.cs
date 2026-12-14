@@ -2108,8 +2108,28 @@ public class WorkController(
             // texts: issueDto may hold the Specification under description.
             !hopped && Columns.LeftOfImplementation(statuses, issue.StatusId)
                 ? await SinceBreakdown.ReadAsync(db, issue, ct)
-                : null);
+                : null,
+            await KnownFailuresAsync(issue, ct));
     }
+
+    /// <summary>
+    /// The issue's project's active known failures, newest confirmed first and at most
+    /// <see cref="MaxKnownFailures"/> - null where there are none, not an empty list.
+    /// Read on a hop too, so the field is the same on every item.
+    /// </summary>
+    private async Task<IReadOnlyList<KnownFailureDto>?> KnownFailuresAsync(EfHatchIssue issue, CancellationToken ct)
+    {
+        var rows = await db.ProjectKnownFailures.AsNoTracking()
+            .Where(f => f.ProjectId == issue.ProjectId && f.RetiredAt == null)
+            .OrderByDescending(f => f.ConfirmedAt).ThenByDescending(f => f.Id)
+            .Take(MaxKnownFailures)
+            .ToListAsync(ct);
+
+        return rows.Count == 0 ? null : rows.Select(ProjectKnownFailuresController.ToDto).ToList();
+    }
+
+    /// <summary>The most known failures a work item carries.</summary>
+    private const int MaxKnownFailures = 25;
 
     /// <summary>
     /// The ambition standing above <paramref name="issue"/> at any depth, and

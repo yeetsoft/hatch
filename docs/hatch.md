@@ -28,6 +28,8 @@ the next heading of the same level and stop.
     project the caller cannot see leaving the data layer, and what is let
     through on purpose?
   - [Logo](#logo) - How is a project's logo stored and its type decided?
+  - [Known failure](#known-failure) - What is a recorded pre-existing failure,
+    and how is one re-confirmed or retired?
   - [Repository](#repository) - How does a project bind its git remotes?
   - [Status](#status) - What is a board column, and which flags make it
     behave?
@@ -864,6 +866,7 @@ read these four for a repository only a list binds. No route can bind one:
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
   `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
+  `ProjectKnownFailures`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -1094,6 +1097,31 @@ and the `DELETE`, checked again in the action.
 stable `/api/projects/{id}/logo?v={ticks}` URL and still see a new
 upload the moment it lands — the same role `PersonDto.PhotoUpdatedAt` plays for
 a person's photo. Deleting a project takes its logo with it.
+
+### Known failure
+
+`EfHatchProjectKnownFailure` — a check that fails on a project's trunk and is
+not the fault of a change, recorded so the next session need not rediscover it.
+Table `ProjectKnownFailures`: `Id`, `ProjectId` (FK, cascade, project-scoped like
+the report note), `Name` (one line, 200), `Summary` (plain text, 1,000), `Where`
+(optional, 100), `Evidence` (500), `ConfirmedBy` and `ConfirmedAt` (the name as
+text, so it reads after the key is gone), and `RetiredBy`, `RetiredAt` and
+`RetiredNote` (300), all null while the record is active. `RetiredAt` is what
+makes a record active or not; the index is on `(ProjectId, RetiredAt)`.
+
+Routes are under `/projects/{id}/known-failures` (`ProjectKnownFailuresController`)
+and **a key may write all three** — a session is who finds these, unlike the
+report note, which is a person's. Recording a name that matches an active record
+ignoring case **re-confirms** it: summary, where and evidence are replaced and
+`ConfirmedBy` and `ConfirmedAt` stamped, with a `200`; otherwise a new row and a
+`201`. A retired name recorded again makes a new row, so the history stays.
+Records are never deleted; retiring stamps the three Retired fields, and
+retiring a retired record is a `200` that changes nothing.
+
+`WorkDto.KnownFailures` carries the issue's project's active records, newest
+confirmed first and at most 25, on every work item including a hop. It is null,
+not an empty list, where there are none. `BoardVersion` ignores the table: the
+review answer does not read it.
 
 ### Repository
 
