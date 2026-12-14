@@ -50,7 +50,8 @@ public class MeWorkSessionsController(
             .Include(w => w.Entries)
             .OrderByDescending(w => w.StartedAt)
             .ToListAsync(ct);
-        return new WorkSessionsDto(sessions.Select(WorkSessions.Dto).ToList());
+        var step = await Rules.StepAsync(Principal!.Id, ct);
+        return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step)).ToList(), step);
     }
 
     /// <summary>The caller's running session, or <c>{ "session": null }</c>. Never a 404.</summary>
@@ -62,7 +63,8 @@ public class MeWorkSessionsController(
         if (await Refusal(ct) is { } refusal) return refusal;
 
         var running = await Rules.RunningAsync(Principal!.Id, ct);
-        return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running));
+        var step = await Rules.StepAsync(Principal.Id, ct);
+        return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running, step));
     }
 
     /// <summary>Starts a session, now or at <c>startedAt</c>. With one running, answers that one.</summary>
@@ -73,7 +75,7 @@ public class MeWorkSessionsController(
     {
         if (await Refusal(ct) is { } refusal) return refusal;
 
-        return Answer(await Rules.ClockInAsync(Principal!.Id, body?.StartedAt, ct));
+        return await Answer(await Rules.ClockInAsync(Principal!.Id, body?.StartedAt, ct), ct);
     }
 
     /// <summary>Ends the running session, now or at <c>endedAt</c>.</summary>
@@ -84,7 +86,7 @@ public class MeWorkSessionsController(
     {
         if (await Refusal(ct) is { } refusal) return refusal;
 
-        return Answer(await Rules.ClockOutAsync(Principal!.Id, body?.EndedAt, ct));
+        return await Answer(await Rules.ClockOutAsync(Principal!.Id, body?.EndedAt, ct), ct);
     }
 
     /// <summary>One of the caller's sessions, with its entries.</summary>
@@ -95,7 +97,7 @@ public class MeWorkSessionsController(
     {
         if (await Refusal(ct) is { } refusal) return refusal;
 
-        return Answer(await Rules.GetAsync(Principal!.Id, id, ct));
+        return await Answer(await Rules.GetAsync(Principal!.Id, id, ct), ct);
     }
 
     /// <summary>
@@ -109,7 +111,7 @@ public class MeWorkSessionsController(
     {
         if (await Refusal(ct) is { } refusal) return refusal;
 
-        return Answer(await Rules.PatchAsync(Principal!.Id, id, body, ct));
+        return await Answer(await Rules.PatchAsync(Principal!.Id, id, body, ct), ct);
     }
 
     /// <summary>Deletes a session, running or ended, and its entries.</summary>
@@ -167,6 +169,25 @@ public class MeWorkSessionsController(
     }
 
     /// <summary>
+    /// Saves the caller's rounding step: <c>none</c>, <c>quarter</c> or <c>half</c>. It is the
+    /// person's own and holds on every device. The checks run program, then principal, then the
+    /// body, so a key never learns what is valid.
+    /// </summary>
+    [HttpPut("rounding")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult<WorkRoundingDto>> PutRounding([FromBody] PutWorkRoundingRequest? body, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (!WorkRoundingStep.IsKnown(body?.Step))
+            return BadRequest("the rounding is set with step: \"none\", \"quarter\" or \"half\"");
+
+        await Rules.SetStepAsync(Principal!.Id, body!.Step!, ct);
+        return new WorkRoundingDto(body.Step!);
+    }
+
+    /// <summary>
     /// The sentence refusing a <c>from</c>/<c>to</c>/<c>offsetMinutes</c>, in the order a list's report
     /// refuses: a day missing, a day not <c>YYYY-MM-DD</c>, the last before the first, an offset
     /// outside a day, then more than <see cref="ListReport.MaxDays"/> days. Null where they are good,
@@ -219,9 +240,9 @@ public class MeWorkSessionsController(
             : null;
     }
 
-    private ActionResult<WorkSessionAnswerDto> Answer(WorkSessionOutcome outcome) =>
+    private async Task<ActionResult<WorkSessionAnswerDto>> Answer(WorkSessionOutcome outcome, CancellationToken ct) =>
         outcome.Session is { } session
-            ? new WorkSessionAnswerDto(WorkSessions.Dto(session))
+            ? new WorkSessionAnswerDto(WorkSessions.Dto(session, await Rules.StepAsync(Principal!.Id, ct)))
             : Refused(outcome.Status, outcome.Message);
 
     private ActionResult<WorkSessionEntryAnswerDto> EntryAnswer(WorkSessionEntryOutcome outcome) =>

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApi } from './api';
-import { createReadSessions } from './timeMonth';
+import { createReadSessions, createSetRounding } from './timeMonth';
 import { aSignInPage, hatchSays } from './testKit';
 
 const query = { from: '2026-11-01', to: '2026-11-30', offsetMinutes: 60 };
@@ -10,28 +10,36 @@ function setup(answer: () => Response | Promise<Response>, online = true) {
   return { read: createReadSessions({ api: createApi(fetch), isOnline: () => online }), fetch };
 }
 
+function setupRounding(answer: () => Response | Promise<Response>, online = true) {
+  const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => answer());
+  return { setRounding: createSetRounding({ api: createApi(fetch), isOnline: () => online }), fetch };
+}
+
 const wire = (overrides: Record<string, unknown> = {}) => ({
   id: 's1',
   startedAt: '2026-11-30T09:00:00Z',
   endedAt: '2026-11-30T11:30:00Z',
   purpose: null,
   entries: [],
+  seconds: 9000,
+  hours: 2.5,
   ...overrides,
 });
 
 describe('readSessions', () => {
   it('asks for the days and the offset', async () => {
-    const { read, fetch } = setup(() => hatchSays(200, { sessions: [] }));
+    const { read, fetch } = setup(() => hatchSays(200, { sessions: [], rounding: 'none' }));
 
-    expect(await read(query)).toEqual({ kind: 'ok', sessions: [] });
+    expect(await read(query)).toEqual({ kind: 'ok', sessions: [], rounding: 'none' });
     expect(String(fetch.mock.calls[0][0])).toBe('/api/me/work-sessions?from=2026-11-01&to=2026-11-30&offsetMinutes=60');
   });
 
-  it('reads each session’s times, purpose and notes, a running one with no end', async () => {
+  it('reads each session’s times, purpose, notes, seconds and hours, a running one with no end and none of either', async () => {
     const { read } = setup(() =>
       hatchSays(200, {
+        rounding: 'quarter',
         sessions: [
-          wire({ id: 'run', endedAt: null }),
+          wire({ id: 'run', endedAt: null, seconds: null, hours: null }),
           wire({
             purpose: 'Invoices',
             entries: [
@@ -48,8 +56,9 @@ describe('readSessions', () => {
 
     expect(answer).toEqual({
       kind: 'ok',
+      rounding: 'quarter',
       sessions: [
-        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [] },
+        { id: 'run', startedAt: Date.parse('2026-11-30T09:00:00Z'), endedAt: null, purpose: null, notes: [], seconds: null, hours: null },
         {
           id: 's1',
           startedAt: Date.parse('2026-11-30T09:00:00Z'),
@@ -59,6 +68,8 @@ describe('readSessions', () => {
             { id: 'n1', at: Date.parse('2026-11-30T09:30:00Z'), text: 'earlier' },
             { id: 'n2', at: Date.parse('2026-11-30T10:00:00Z'), text: 'later' },
           ],
+          seconds: 9000,
+          hours: 2.5,
         },
       ],
     });
@@ -66,16 +77,37 @@ describe('readSessions', () => {
 
   it('takes an answer with no purpose for none, and refuses one whose parts are wrong', async () => {
     const { purpose: _purpose, ...none } = wire();
-    expect(await setup(() => hatchSays(200, { sessions: [none] })).read(query)).toMatchObject({ kind: 'ok' });
+    expect(await setup(() => hatchSays(200, { sessions: [none], rounding: 'none' })).read(query)).toMatchObject({ kind: 'ok' });
 
-    for (const bad of [wire({ id: 4 }), wire({ startedAt: 'soon' }), wire({ endedAt: 'later' }), wire({ purpose: 3 }), wire({ entries: 'none' }), 'a session']) {
-      expect(await setup(() => hatchSays(200, { sessions: [bad] })).read(query)).toEqual({ kind: 'failed' });
+    for (const bad of [
+      wire({ id: 4 }),
+      wire({ startedAt: 'soon' }),
+      wire({ endedAt: 'later' }),
+      wire({ purpose: 3 }),
+      wire({ entries: 'none' }),
+      wire({ seconds: 'none' }),
+      wire({ hours: 'none' }),
+      'a session',
+    ]) {
+      expect(await setup(() => hatchSays(200, { sessions: [bad], rounding: 'none' })).read(query)).toEqual({ kind: 'failed' });
     }
     expect(await setup(() => hatchSays(200, {})).read(query)).toEqual({ kind: 'failed' });
   });
 
+  it('refuses a session with no seconds or hours at all: Hatch must carry them, even null', async () => {
+    const { seconds: _seconds, ...noSeconds } = wire();
+    const { hours: _hours, ...noHours } = wire();
+    expect(await setup(() => hatchSays(200, { sessions: [noSeconds], rounding: 'none' })).read(query)).toEqual({ kind: 'failed' });
+    expect(await setup(() => hatchSays(200, { sessions: [noHours], rounding: 'none' })).read(query)).toEqual({ kind: 'failed' });
+  });
+
+  it('refuses an answer with no rounding, or one not none, quarter or half', async () => {
+    expect(await setup(() => hatchSays(200, { sessions: [] })).read(query)).toEqual({ kind: 'failed' });
+    expect(await setup(() => hatchSays(200, { sessions: [], rounding: 'daily' })).read(query)).toEqual({ kind: 'failed' });
+  });
+
   it('is no signal offline, with nothing fetched', async () => {
-    const { read, fetch } = setup(() => hatchSays(200, { sessions: [] }), false);
+    const { read, fetch } = setup(() => hatchSays(200, { sessions: [], rounding: 'none' }), false);
 
     expect(await read(query)).toEqual({ kind: 'no-signal' });
     expect(fetch).not.toHaveBeenCalled();
@@ -90,5 +122,39 @@ describe('readSessions', () => {
     expect(await setup(() => hatchSays(401)).read(query)).toEqual({ kind: 'signed-out' });
     expect(await setup(() => hatchSays(500)).read(query)).toEqual({ kind: 'failed' });
     expect(await setup(() => hatchSays(400, 'the last day is before the first')).read(query)).toEqual({ kind: 'failed' });
+  });
+});
+
+describe('setRounding', () => {
+  it('sends the step chosen, and answers ok', async () => {
+    const { setRounding, fetch } = setupRounding(() => hatchSays(200, { step: 'quarter' }));
+
+    expect(await setRounding('quarter')).toEqual({ kind: 'ok' });
+    expect(fetch.mock.calls[0][0]).toBe('/api/me/work-sessions/rounding');
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ step: 'quarter' }) });
+  });
+
+  it('is needs-signal offline, or with Hatch out of reach, and sends nothing', async () => {
+    const { setRounding, fetch } = setupRounding(() => hatchSays(200, { step: 'none' }), false);
+    expect(await setRounding('none')).toEqual({ kind: 'needs-signal' });
+    expect(fetch).not.toHaveBeenCalled();
+
+    expect(await setupRounding(() => Promise.reject(new TypeError('Failed to fetch'))).setRounding('none')).toEqual({ kind: 'needs-signal' });
+  });
+
+  it('is signed-out on a 401', async () => {
+    expect(await setupRounding(() => hatchSays(401)).setRounding('half')).toEqual({ kind: 'signed-out' });
+  });
+
+  it('is refused with Hatch’s own sentence on a 400', async () => {
+    expect(await setupRounding(() => hatchSays(400, 'the rounding is set with step')).setRounding('half')).toEqual({
+      kind: 'refused',
+      sentence: 'the rounding is set with step',
+    });
+  });
+
+  it('is failed on a 500, or an answer whose step does not match what was sent', async () => {
+    expect(await setupRounding(() => hatchSays(500)).setRounding('half')).toEqual({ kind: 'failed' });
+    expect(await setupRounding(() => hatchSays(200, { step: 'none' })).setRounding('half')).toEqual({ kind: 'failed' });
   });
 });

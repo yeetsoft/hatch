@@ -178,6 +178,7 @@ public class ScopeRouteMatrixTests
         ("MeWorkSessionsController.List", "lists the caller's own work sessions for the days asked; it names no project and returns none"),
         ("MeWorkSessionsController.Patch", "changes the start, end or purpose of the caller's own work session; it names no project and returns none"),
         ("MeWorkSessionsController.PatchEntry", "changes the text or time of a note in the caller's own work session; it names no project and returns none"),
+        ("MeWorkSessionsController.PutRounding", "sets the caller's own rounding step; it names no project and returns none"),
         ("ProjectsController.CreateProject", "names no project; it makes one"),
         ("RunnerController.Download", RunnerBinary),
         ("RunnerController.Get", RunnerBinary),

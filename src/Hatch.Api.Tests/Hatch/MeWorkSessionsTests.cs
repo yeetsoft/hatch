@@ -419,6 +419,127 @@ public class MeWorkSessionsTests
         Assert.Contains("offset", (string)Refused(await h.Controller.List("2026-01-01", "2028-01-01", 9999, default)).Value!);
     }
 
+    // ---- Rounding (HA-3255) ----
+
+    [Fact]
+    public async Task PutRounding_RoundTrips_AndHoldsAcrossCallers()
+    {
+        var h = New();
+
+        var answer = (await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Quarter), default)).Value;
+
+        Assert.Equal(WorkRoundingStep.Quarter, answer!.Step);
+        var again = new MeWorkSessionsController(h.Db, new MeScopeTests.StubCaller(null, h.Person, null),
+            new StubActorDirectory { Principal = new Actor(ActorKind.Person, h.Person!.Id, h.Person.Name) }, h.Time);
+        Assert.Equal(WorkRoundingStep.Quarter, (await again.List("2026-12-01", "2026-12-31", 0, default)).Value!.Rounding);
+    }
+
+    [Fact]
+    public async Task PutRounding_SetAgain_Overwrites_WithOneRowPerPerson()
+    {
+        var h = New();
+
+        await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Quarter), default);
+        await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Half), default);
+
+        var row = Assert.Single(await h.Db.PersonRoundings.ToListAsync());
+        Assert.Equal(WorkRoundingStep.Half, row.Step);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Quarter")]
+    [InlineData("HALF")]
+    [InlineData("daily")]
+    public async Task PutRounding_WithABadOrMissingStep_Is400WithASentence_AndWritesNothing(string? step)
+    {
+        var h = New();
+
+        var refused = Refused(await h.Controller.PutRounding(step is null ? null : new PutWorkRoundingRequest(step), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Contains("none", (string)refused.Value!);
+        Assert.Empty(await h.Db.PersonRoundings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task APersonWhoHasNeverSetIt_RoundsNothing()
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-2), Now.AddHours(-2).AddSeconds(123));
+
+        var listed = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default));
+
+        Assert.Equal(WorkRoundingStep.None, listed.Rounding);
+        Assert.Equal(123, Assert.Single(listed.Sessions, x => x.Id == s.Id).Seconds);
+    }
+
+    [Theory]
+    [InlineData(WorkRoundingStep.Quarter, 449, 0, 0)]
+    [InlineData(WorkRoundingStep.Quarter, 450, 900, 0.25)]
+    [InlineData(WorkRoundingStep.Quarter, 1349, 900, 0.25)]
+    [InlineData(WorkRoundingStep.Quarter, 1350, 1800, 0.5)]
+    [InlineData(WorkRoundingStep.Half, 899, 0, 0)]
+    [InlineData(WorkRoundingStep.Half, 900, 1800, 0.5)]
+    [InlineData(WorkRoundingStep.Half, 2699, 1800, 0.5)]
+    [InlineData(WorkRoundingStep.Half, 2700, 3600, 1)]
+    [InlineData(WorkRoundingStep.Half, 0, 0, 0)]
+    public async Task EachEndedSessionsHours_RoundToTheNearestStep_ATieGoingUp(string step, int seconds, long roundedSeconds, double hours)
+    {
+        Assert.Equal(roundedSeconds, WorkSessions.RoundedSeconds(seconds, step));
+        Assert.Equal((decimal)hours, WorkSessions.HoursOf(seconds, step));
+
+        var h = New();
+        await h.Controller.PutRounding(new PutWorkRoundingRequest(step), default);
+        var s = await h.AddAsync(Now.AddHours(-2), Now.AddHours(-2).AddSeconds(seconds));
+
+        var listed = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default));
+
+        var found = Assert.Single(listed.Sessions, x => x.Id == s.Id);
+        Assert.Equal(seconds, found.Seconds);
+        Assert.Equal((decimal)hours, found.Hours);
+    }
+
+    [Fact]
+    public async Task ASessionUnderHalfTheQuarterStep_ReadsHoursZero_ButIsStillListed()
+    {
+        var h = New();
+        await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Quarter), default);
+        var s = await h.AddAsync(Now.AddHours(-1), Now.AddHours(-1).AddMinutes(7).AddSeconds(29));
+
+        var listed = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default));
+
+        var found = Assert.Single(listed.Sessions, x => x.Id == s.Id);
+        Assert.Equal(0m, found.Hours);
+    }
+
+    [Fact]
+    public async Task ARunningSession_HasNullSecondsAndHours_WhateverTheStep()
+    {
+        var h = New();
+        await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Half), default);
+        await h.AddAsync(Now.AddHours(-1), null);
+
+        var running = (await h.Controller.GetRunning(default)).Value!.Session!;
+
+        Assert.Null(running.Seconds);
+        Assert.Null(running.Hours);
+    }
+
+    [Fact]
+    public async Task ATotal_IsTheSumOfTheRoundedSessions()
+    {
+        var h = New();
+        await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Quarter), default);
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-5).AddSeconds(450));
+        await h.AddAsync(Now.AddHours(-3), Now.AddHours(-3).AddSeconds(1350));
+
+        var listed = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default));
+
+        Assert.Equal(0.75m, listed.Sessions.Sum(s => s.Hours!.Value));
+    }
+
     // ---- Moving the start or the end (criteria 7 and 8) ----
 
     [Fact]
@@ -1356,6 +1477,9 @@ public class MeWorkSessionsTests
             Refused(await h.Controller.PatchEntry(Guid.NewGuid(), Guid.NewGuid(), new WorkSessionEntryPatchRequest("x", null), default)),
             Refused(await h.Controller.PatchEntry(Guid.NewGuid(), Guid.NewGuid(), null, default)),
             Refused(await h.Controller.DeleteEntry(Guid.NewGuid(), Guid.NewGuid(), default)),
+            Refused(await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Quarter), default)),
+            // A bad step is refused as a key too, so a key never learns what is valid.
+            Refused(await h.Controller.PutRounding(null, default)),
         })
         {
             Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
@@ -1363,6 +1487,7 @@ public class MeWorkSessionsTests
         }
 
         Assert.Equal(before, await h.Db.WorkSessions.CountAsync());
+        Assert.Empty(await h.Db.PersonRoundings.ToListAsync());
     }
 
     [Fact]
@@ -1394,6 +1519,7 @@ public class MeWorkSessionsTests
             Refused(await h.Controller.Delete(Guid.NewGuid(), default)),
             Refused(await h.Controller.PatchEntry(Guid.NewGuid(), Guid.NewGuid(), null, default)),
             Refused(await h.Controller.DeleteEntry(Guid.NewGuid(), Guid.NewGuid(), default)),
+            Refused(await h.Controller.PutRounding(new PutWorkRoundingRequest(WorkRoundingStep.Quarter), default)),
         })
         {
             Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
@@ -1421,7 +1547,7 @@ public class MeWorkSessionsTests
             .Where(m => m.DeclaringType == typeof(MeWorkSessionsController) && m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
             .ToList();
 
-        Assert.Equal(10, actions.Count);
+        Assert.Equal(11, actions.Count);
         Assert.All(actions, m =>
         {
             Assert.True(m.IsDefined(typeof(RequirePeckAttribute), true), $"{m.Name} must wear [RequirePeck]");

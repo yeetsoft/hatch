@@ -287,6 +287,7 @@ public class ScopeListMatrixTests
         "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
         "MeWorkSessionsController.PatchEntry",
+        "MeWorkSessionsController.PutRounding",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
         "MergeCheckController.PutMergeCheck",

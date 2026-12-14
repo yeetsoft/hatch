@@ -44,10 +44,58 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
     /// <summary>A session is at most this long.</summary>
     public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
 
-    /// <summary>The session as it is answered, its entries oldest first (by time, then id).</summary>
-    public static WorkSessionDto Dto(EfHatchWorkSession s) => new(
-        s.Id, s.StartedAt, s.EndedAt, s.Purpose,
-        s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(EntryDto).ToList());
+    /// <summary>
+    /// The session as it is answered, its entries oldest first (by time, then id). The
+    /// <paramref name="step"/> is required so that no route can forget the person's rounding.
+    /// </summary>
+    public static WorkSessionDto Dto(EfHatchWorkSession s, string step)
+    {
+        long? seconds = s.EndedAt is { } ended ? Math.Max(0, (long)Math.Floor((ended - s.StartedAt).TotalSeconds)) : null;
+        return new(
+            s.Id, s.StartedAt, s.EndedAt, s.Purpose,
+            s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(EntryDto).ToList(),
+            seconds, seconds is { } exact ? HoursOf(exact, step) : null);
+    }
+
+    /// <summary>
+    /// The seconds of a session once rounded to <paramref name="step"/>: to the nearest step,
+    /// a tie going up. With <see cref="WorkRoundingStep.None"/> (or any step it does not know)
+    /// they are the seconds as they came. The one rule: every figure, in the app and in an
+    /// export, comes from here.
+    /// </summary>
+    public static long RoundedSeconds(long seconds, string step)
+    {
+        var size = WorkRoundingStep.Seconds(step);
+        return size == 0 ? seconds : (seconds + size / 2) / size * size;
+    }
+
+    /// <summary>
+    /// The hours of a session of <paramref name="seconds"/> at <paramref name="step"/>, to two
+    /// places, half away from zero.
+    /// </summary>
+    public static decimal HoursOf(long seconds, string step) =>
+        Math.Round(RoundedSeconds(seconds, step) / 3600m, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>The person's rounding step; none where they have never chosen.</summary>
+    public async Task<string> StepAsync(Guid personId, CancellationToken ct) =>
+        await db.PersonRoundings.AsNoTracking().Where(r => r.PersonId == personId).Select(r => r.Step).FirstOrDefaultAsync(ct)
+        ?? WorkRoundingStep.None;
+
+    /// <summary>Saves the person's rounding step, one row each.</summary>
+    public async Task SetStepAsync(Guid personId, string step, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var row = await db.PersonRoundings.FirstOrDefaultAsync(r => r.PersonId == personId, ct);
+        if (row is null)
+            db.PersonRoundings.Add(new EfHatchPersonRounding { PersonId = personId, Step = step, UpdatedAt = now });
+        else
+        {
+            row.Step = step;
+            row.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
 
     public static WorkSessionEntryDto EntryDto(EfHatchWorkSessionEntry e) => new(e.Id, e.Kind, e.At, e.Text);
 
