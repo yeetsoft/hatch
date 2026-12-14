@@ -211,10 +211,16 @@ describe('time', () => {
 
   it('reads as recent whenever the page loads', () => {
     for (const load of [new Date('2026-12-10T00:00:00Z'), new Date('2031-03-14T09:30:00Z'), new Date('2044-07-01T23:59:00Z')]) {
-      const when = dates(resolveSample(sample, load));
+      const { knownFailures, ...rest } = resolveSample(sample, load);
+      const when = dates(rest);
       expect(when.length).toBeGreaterThan(100);
       expect(Math.min(...when)).toBeGreaterThanOrEqual(load.getTime() - 60 * DAY);
       expect(Math.max(...when)).toBeLessThanOrEqual(load.getTime() + 30 * DAY);
+
+      // A known failure goes stale after 90 days, so the sample holds one older than that.
+      const confirmed = knownFailures.map((f) => Date.parse(f.confirmedAt));
+      expect(Math.min(...confirmed)).toBeGreaterThanOrEqual(load.getTime() - 180 * DAY);
+      expect(Math.max(...confirmed)).toBeLessThanOrEqual(load.getTime());
     }
   });
 

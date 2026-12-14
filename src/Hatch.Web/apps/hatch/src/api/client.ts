@@ -126,6 +126,8 @@ import type {
   ProjectRepoSourcedWriteRequest,
   ProjectRepository,
   ProjectReportNote,
+  KnownFailure,
+  KnownFailureInput,
   ProjectRepositoryWriteRequest,
   ProjectRunnerTagsWriteRequest,
   Question,
@@ -226,6 +228,18 @@ export const getProjectReportNote = (id: number) =>
 /** Saves the project's report note; null clears it. A refusal carries the server's own sentence. */
 export const putProjectReportNote = (id: number, note: string | null) =>
   fetchJson<ProjectReportNote>(`/api/projects/${id}/report-note`, { method: 'PUT', ...asJson({ note }) });
+/** A project's known failures, newest confirmed first: the active ones, the retired ones, or all. */
+export const getKnownFailures = (projectId: number, retired: 'false' | 'true' | 'all' = 'false') =>
+  fetchJson<KnownFailure[]>(`/api/projects/${projectId}/known-failures?retired=${retired}`);
+/** Records a known failure; an active one of the same name is re-confirmed instead. */
+export const recordKnownFailure = (projectId: number, input: KnownFailureInput) =>
+  fetchJson<KnownFailure>(`/api/projects/${projectId}/known-failures`, { method: 'POST', ...asJson(input) });
+/** Retires a known failure, with an optional note. */
+export const retireKnownFailure = (projectId: number, failureId: number, note: string | null) =>
+  fetchJson<KnownFailure>(`/api/projects/${projectId}/known-failures/${failureId}/retire`, {
+    method: 'POST',
+    ...asJson({ note }),
+  });
 export const putProjectReflection = (id: number, cadenceDays: number | null) =>
   fetchJson<Project>(`/api/projects/${id}/reflection`, { method: 'PUT', ...asJson({ cadenceDays }) });
 /** Files the reflection the dialog's *Reflect now* button asks for, or

@@ -53,6 +53,9 @@ import {
   revokeRunner,
   searchIssues,
   getIssueQuestions,
+  getKnownFailures,
+  recordKnownFailure,
+  retireKnownFailure,
   overturnQuestion,
   promoteQuestion,
   setQuestionLevel,
@@ -1236,5 +1239,57 @@ describe("everybody's Slack links", () => {
     vi.stubGlobal('fetch', fetchMock);
     await deleteChatLink(9);
     expect(fetchMock).toHaveBeenCalledWith('/api/chat/links/9', expect.objectContaining({ method: 'DELETE' }));
+  });
+});
+
+describe('known failures', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stub = () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('reads the active ones by default and the retired filter when asked', async () => {
+    const fetchMock = stub();
+
+    await getKnownFailures(4);
+    await getKnownFailures(4, 'all');
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/projects/4/known-failures?retired=false', expect.anything());
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/projects/4/known-failures?retired=all', expect.anything());
+  });
+
+  it('POSTs a record with its four fields', async () => {
+    const fetchMock = stub();
+    const input = { name: 'Suite.Slow', summary: 'Times out.', where: null, evidence: 'Run 12' };
+
+    await recordKnownFailure(4, input);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/projects/4/known-failures',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(input) }),
+    );
+  });
+
+  it('POSTs a retirement with its note, or with none', async () => {
+    const fetchMock = stub();
+
+    await retireKnownFailure(4, 9, 'Fixed upstream.');
+    await retireKnownFailure(4, 9, null);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/projects/4/known-failures/9/retire',
+      expect.objectContaining({ method: 'POST', body: '{"note":"Fixed upstream."}' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/projects/4/known-failures/9/retire',
+      expect.objectContaining({ method: 'POST', body: '{"note":null}' }),
+    );
   });
 });
