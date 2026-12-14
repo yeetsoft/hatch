@@ -4966,6 +4966,24 @@ a.peck-ticket-card-key {
   overflow-x: auto;
 }
 
+/* A session's time line on the Time page opens the session. The whole line is the link, a thumb tall. */
+.peck-time-open {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.peck-time-open:hover {
+  text-decoration: underline;
+}
+
+.peck-time-open:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* A long note shows its first lines only, until Show more. */
 .peck-time-note-text--folded {
   max-height: 9rem;
@@ -4984,4 +5002,125 @@ a.peck-ticket-card-key {
   font-weight: 800;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* A session's page, /peck/time/{id}: its fields, its notes and the delete. Every control is at least 44px; only the
+   page's own colours, so the dark look follows. */
+.peck-session-form,
+.peck-session-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.peck-session-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.peck-session-field > label,
+.peck-session-field > .peck-label,
+.peck-note-edit > label {
+  font-weight: 800;
+}
+
+.peck-session-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  font: inherit;
+}
+
+.peck-session-input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.peck-session-input[readonly] {
+  opacity: 0.75;
+}
+
+.peck-session-fixed,
+.peck-session-confirm p,
+.peck-note-confirm p {
+  margin: 0;
+}
+
+.peck-session-sentence,
+.peck-note-sentence {
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.peck-session-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0;
+}
+
+.peck-session-facts dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.peck-session-facts dd {
+  min-height: 1.5rem;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.peck-session-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.peck-session-notes > p {
+  margin: 0;
+}
+
+.peck-session-notes .peck-note-list {
+  align-self: stretch;
+}
+
+.peck-session-heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.peck-session-notes .peck-button,
+.peck-session-delete,
+.peck-session-confirm .peck-button,
+.peck-note-confirm .peck-button,
+.peck-note .peck-note-actions .peck-button {
+  min-height: 2.75rem;
+}
+
+.peck-session-delete {
+  align-self: flex-start;
+}
+
+.peck-note-edit,
+.peck-note-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The line the card after Clock out keeps once a purpose is saved. */
+.peck-session-ended-purpose {
+  margin: 0.5rem 0 0;
+  font-weight: 700;
 }

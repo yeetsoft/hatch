@@ -730,4 +730,405 @@ describe('the work session on the phone', () => {
       });
     });
   });
+
+  describe('a session of its own', () => {
+    const URL1 = '/api/me/work-sessions/ws-1';
+    const ENTRIES = `${URL1}/entries`;
+    /** A phone with a session that ran an hour, ended, and one note in it. */
+    const anEndedOne = async () => {
+      const phone = await aPhone();
+      await phone.keep.clockIn(STARTED);
+      await phone.keep.clockOut(minutesAgo(0));
+      phone.keep.doneWithSession();
+      phone.hatch.state.ended!.entries.push({ id: 'n1', kind: 'note', at: minutesAgo(30), text: 'First' });
+      return phone;
+    };
+    const unsent = (hatch: { worked: { method: string; path: string }[] }, before: number) => expect(hatch.worked.length).toBe(before);
+
+    describe('reading it', () => {
+      it('answers the session as the Time page reads one, with its notes, hours and purpose', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.ended!.purpose = 'Fixing the door';
+
+        expect(await keep.readSession('ws-1')).toEqual({
+          kind: 'ok',
+          session: {
+            id: 'ws-1',
+            startedAt: Date.parse(STARTED),
+            endedAt: Date.parse(minutesAgo(0)),
+            purpose: 'Fixing the door',
+            notes: [{ id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' }],
+            seconds: 3600,
+            hours: 1,
+          },
+        });
+        expect(hatch.worked.at(-1)).toMatchObject({ method: 'GET', path: URL1 });
+      });
+
+      it('reads a running session, with no end, seconds or hours', async () => {
+        const { keep } = await aPhone();
+        await keep.clockIn(STARTED);
+
+        expect(await keep.readSession('ws-1')).toMatchObject({ kind: 'ok', session: { endedAt: null, seconds: null, hours: null, purpose: null } });
+      });
+
+      it('says missing where Hatch has no session by that id', async () => {
+        const { keep } = await aPhone();
+
+        expect(await keep.readSession('nope')).toEqual({ kind: 'missing' });
+      });
+
+      it('needs signal, and asks nothing', async () => {
+        const { keep, reach, hatch } = await anEndedOne();
+        reach.online = false;
+        const before = hatch.worked.length;
+
+        expect(await keep.readSession('ws-1')).toEqual({ kind: 'needs-signal' });
+        unsent(hatch, before);
+      });
+
+      it('needs signal where the call is lost on the way', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`GET ${URL1}`, () => Promise.reject(new TypeError('Failed to fetch')));
+
+        expect(await keep.readSession('ws-1')).toEqual({ kind: 'needs-signal' });
+      });
+
+      it('is signed out where Hatch does not know who is asking', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`GET ${URL1}`, () => hatchSays(401));
+
+        expect(await keep.readSession('ws-1')).toEqual({ kind: 'signed-out' });
+      });
+
+      it('fails where Hatch fails or the answer is not a session', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`GET ${URL1}`, () => hatchSays(500));
+        expect(await keep.readSession('ws-1')).toEqual({ kind: 'failed' });
+
+        hatch.state.answers.set(`GET ${URL1}`, () => hatchSays(200, { session: { id: 'ws-1' } }));
+        expect(await keep.readSession('ws-1')).toEqual({ kind: 'failed' });
+      });
+    });
+
+    describe('saving it', () => {
+      it('sends only what is given, and answers the session Hatch wrote', async () => {
+        const { keep, hatch } = await anEndedOne();
+        const earlier = minutesAgo(90);
+
+        const saved = await keep.saveSession('ws-1', { startedAt: earlier });
+
+        expect(hatch.worked.at(-1)).toMatchObject({ method: 'PATCH', path: URL1, body: { startedAt: earlier } });
+        expect(Object.keys(hatch.worked.at(-1)!.body as object)).toEqual(['startedAt']);
+        expect(saved).toMatchObject({ kind: 'ok', session: { startedAt: Date.parse(earlier), seconds: 5400, hours: 1.5 } });
+      });
+
+      it('sets and clears the purpose', async () => {
+        const { keep } = await anEndedOne();
+
+        expect(await keep.saveSession('ws-1', { purpose: 'Fixing the door' })).toMatchObject({ kind: 'ok', session: { purpose: 'Fixing the door' } });
+        expect(await keep.saveSession('ws-1', { purpose: '' })).toMatchObject({ kind: 'ok', session: { purpose: null } });
+      });
+
+      it('tells screens the copy moved', async () => {
+        const { keep } = await anEndedOne();
+        const listener = vi.fn();
+        keep.subscribe(listener);
+
+        await keep.saveSession('ws-1', { purpose: 'x' });
+
+        expect(listener).toHaveBeenCalled();
+      });
+
+      it('moves the start the phone counts from, where it is the running session that was saved', async () => {
+        const { keep, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        const earlier = minutesAgo(180);
+
+        expect(await keep.saveSession('ws-1', { startedAt: earlier })).toMatchObject({ kind: 'ok' });
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: earlier });
+        expect(await keep.workSession()).toEqual({ id: 'ws-1', startedAt: earlier });
+      });
+
+      it('leaves the held start alone for a purpose only', async () => {
+        const { keep, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+
+        await keep.saveSession('ws-1', { purpose: 'Planning' });
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it('stops holding a running session that the save ended', async () => {
+        const { keep, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+
+        expect(await keep.saveSession('ws-1', { endedAt: minutesAgo(5) })).toMatchObject({ kind: 'ok', session: { endedAt: Date.parse(minutesAgo(5)) } });
+
+        expect(await stored()).toBeNull();
+        expect(await keep.workSession()).toBeNull();
+      });
+
+      it('keeps the card of the session in step with its new times', async () => {
+        const { keep } = await aPhone();
+        await keep.clockIn(STARTED);
+        await keep.clockOut();
+        const earlier = minutesAgo(200);
+
+        await keep.saveSession('ws-1', { startedAt: earlier });
+
+        expect(keep.workSessionCard()).toMatchObject({ id: 'ws-1', startedAt: earlier });
+      });
+
+      it('leaves the card alone where another session was saved', async () => {
+        const { keep, hatch } = await aPhone();
+        await keep.clockIn(STARTED);
+        await keep.clockOut();
+        const card = keep.workSessionCard();
+        hatch.state.answers.set('PATCH /api/me/work-sessions/other', () => hatchSays(200, { session: { id: 'other', startedAt: STARTED, endedAt: minutesAgo(5), purpose: null, entries: [], seconds: 3300, hours: 0.92 } }));
+
+        await keep.saveSession('other', { purpose: 'x' });
+
+        expect(keep.workSessionCard()).toEqual(card);
+      });
+
+      it('needs signal, sends nothing and changes nothing held', async () => {
+        const { keep, reach, hatch, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        reach.online = false;
+        const before = hatch.worked.length;
+
+        expect(await keep.saveSession('ws-1', { startedAt: minutesAgo(180) })).toEqual({ kind: 'needs-signal' });
+
+        unsent(hatch, before);
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it.each([
+        ['an overlap', 409, 'That would run into the session that ran from 08:00 to 09:30.'],
+        ['a time Hatch will not take', 400, 'A session cannot run for more than 24 hours.'],
+      ])('answers the sentence of %s, and changes nothing held', async (_, status, sentence) => {
+        const { keep, hatch, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        hatch.state.answers.set(`PATCH ${URL1}`, () => hatchSays(status, sentence));
+
+        expect(await keep.saveSession('ws-1', { startedAt: minutesAgo(900) })).toEqual({ kind: 'refused', sentence });
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it('is signed out where Hatch does not know who is asking', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`PATCH ${URL1}`, () => hatchSays(401));
+
+        expect(await keep.saveSession('ws-1', { purpose: 'x' })).toEqual({ kind: 'signed-out' });
+      });
+
+      it('fails where the answer is not a session, and holds nothing of it', async () => {
+        const { keep, hatch, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        hatch.state.answers.set(`PATCH ${URL1}`, () => hatchSays(200, { session: { id: 'ws-1' } }));
+
+        expect(await keep.saveSession('ws-1', { startedAt: minutesAgo(180) })).toEqual({ kind: 'failed' });
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+    });
+
+    describe('deleting it', () => {
+      it('sends a DELETE, tells screens, and answers ok on the 204', async () => {
+        const { keep, hatch } = await anEndedOne();
+        const listener = vi.fn();
+        keep.subscribe(listener);
+
+        expect(await keep.deleteSession('ws-1')).toEqual({ kind: 'ok' });
+
+        expect(hatch.worked.at(-1)).toMatchObject({ method: 'DELETE', path: URL1 });
+        expect(listener).toHaveBeenCalled();
+        expect(await keep.readSession('ws-1')).toEqual({ kind: 'missing' });
+      });
+
+      it('clears the clock the phone holds where it is the running session that went', async () => {
+        const { keep, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+
+        expect(await keep.deleteSession('ws-1')).toEqual({ kind: 'ok' });
+
+        expect(await stored()).toBeNull();
+        expect(await keep.workSession()).toBeNull();
+      });
+
+      it('puts away the card of the session that went', async () => {
+        const { keep } = await aPhone();
+        await keep.clockIn(STARTED);
+        await keep.clockOut();
+
+        await keep.deleteSession('ws-1');
+
+        expect(keep.workSessionCard()).toBeNull();
+      });
+
+      it('leaves the clock held where another session was deleted', async () => {
+        const { keep, hatch, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        hatch.state.answers.set('DELETE /api/me/work-sessions/other', () => hatchSays(204));
+
+        expect(await keep.deleteSession('other')).toEqual({ kind: 'ok' });
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it('needs signal, sends nothing and holds what it held', async () => {
+        const { keep, reach, hatch, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        reach.online = false;
+        const before = hatch.worked.length;
+
+        expect(await keep.deleteSession('ws-1')).toEqual({ kind: 'needs-signal' });
+
+        unsent(hatch, before);
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it('answers the sentence of a refusal, and holds what it held', async () => {
+        const { keep, hatch, stored } = await aPhone();
+        await keep.clockIn(STARTED);
+        hatch.state.answers.set(`DELETE ${URL1}`, () => hatchSays(409, 'That session cannot be deleted.'));
+
+        expect(await keep.deleteSession('ws-1')).toEqual({ kind: 'refused', sentence: 'That session cannot be deleted.' });
+
+        expect(await stored()).toEqual({ id: 'ws-1', startedAt: STARTED });
+      });
+
+      it('fails on a 500 and is signed out on a 401', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`DELETE ${URL1}`, () => hatchSays(500));
+        expect(await keep.deleteSession('ws-1')).toEqual({ kind: 'failed' });
+
+        hatch.state.answers.set(`DELETE ${URL1}`, () => hatchSays(401));
+        expect(await keep.deleteSession('ws-1')).toEqual({ kind: 'signed-out' });
+      });
+    });
+
+    describe('its notes', () => {
+      it('adds one to an ended session at the time given, with an id of its own', async () => {
+        const { keep, hatch } = await anEndedOne();
+        const at = minutesAgo(45);
+
+        const added = await keep.addNoteAt('ws-1', { text: '  Late note  ', at, id: 'n2' });
+
+        expect(hatch.worked.at(-1)).toMatchObject({ method: 'POST', path: ENTRIES });
+        expect(JSON.parse(String(hatch.fetch.mock.calls.at(-1)![1]!.body))).toEqual({ id: 'n2', text: 'Late note', at });
+        expect(added).toEqual({ kind: 'ok', note: { id: 'n2', at: Date.parse(at), text: 'Late note' } });
+      });
+
+      it('makes an id where none is given', async () => {
+        const { keep, hatch } = await anEndedOne();
+
+        await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(40) });
+
+        expect(JSON.parse(String(hatch.fetch.mock.calls.at(-1)![1]!.body)).id).toMatch(/^[0-9a-f-]{36}$/);
+      });
+
+      it('sends the same id again after a lost answer, so Hatch writes one note', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => Promise.reject(new TypeError('Failed to fetch')));
+        expect(await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(40), id: 'n2' })).toEqual({ kind: 'needs-signal' });
+        hatch.state.answers.delete(`POST ${ENTRIES}`);
+
+        await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(40), id: 'n2' });
+        await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(40), id: 'n2' });
+
+        expect(hatch.state.ended!.entries.filter((entry) => entry.id === 'n2')).toHaveLength(1);
+      });
+
+      it('sends nothing for a blank note', async () => {
+        const { keep, hatch } = await anEndedOne();
+        const before = hatch.worked.length;
+
+        expect(await keep.addNoteAt('ws-1', { text: '   ', at: minutesAgo(40) })).toEqual({ kind: 'failed' });
+        unsent(hatch, before);
+      });
+
+      it('does not touch the draft of the session running', async () => {
+        const { keep } = await aPhone();
+        await keep.clockIn(STARTED);
+        await keep.setNoteDraft('Half written');
+
+        await keep.addNoteAt('ws-1', { text: 'Another', at: minutesAgo(5) });
+
+        expect(await keep.noteDraft()).toBe('Half written');
+      });
+
+      it('needs signal and answers the sentence of a refusal for an add', async () => {
+        const { keep, reach, hatch } = await anEndedOne();
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => hatchSays(400, 'A note lies within its session.'));
+        expect(await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(900) })).toEqual({ kind: 'refused', sentence: 'A note lies within its session.' });
+
+        reach.online = false;
+        expect(await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(40) })).toEqual({ kind: 'needs-signal' });
+      });
+
+      it('fails where the answer is not a note', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set(`POST ${ENTRIES}`, () => hatchSays(200, { entry: { id: 'n2' } }));
+
+        expect(await keep.addNoteAt('ws-1', { text: 'x', at: minutesAgo(40) })).toEqual({ kind: 'failed' });
+      });
+
+      it('changes the text and the time of one, sending only what changed', async () => {
+        const { keep, hatch } = await anEndedOne();
+
+        const changed = await keep.changeNote('ws-1', 'n1', { text: 'First, reworded' });
+
+        expect(hatch.worked.at(-1)).toMatchObject({ method: 'PATCH', path: `${ENTRIES}/n1`, body: { text: 'First, reworded' } });
+        expect(Object.keys(hatch.worked.at(-1)!.body as object)).toEqual(['text']);
+        expect(changed).toEqual({ kind: 'ok', note: { id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First, reworded' } });
+
+        const later = minutesAgo(20);
+        expect(await keep.changeNote('ws-1', 'n1', { at: later })).toMatchObject({ kind: 'ok', note: { at: Date.parse(later), text: 'First, reworded' } });
+      });
+
+      it('answers the sentence of a refusal to change one, and needs signal', async () => {
+        const { keep, reach, hatch } = await anEndedOne();
+        hatch.state.answers.set(`PATCH ${ENTRIES}/n1`, () => hatchSays(400, 'A note lies within its session.'));
+        expect(await keep.changeNote('ws-1', 'n1', { at: minutesAgo(900) })).toEqual({ kind: 'refused', sentence: 'A note lies within its session.' });
+
+        reach.online = false;
+        const before = hatch.worked.length;
+        expect(await keep.changeNote('ws-1', 'n1', { text: 'x' })).toEqual({ kind: 'needs-signal' });
+        unsent(hatch, before);
+      });
+
+      it('deletes one, on the 204', async () => {
+        const { keep, hatch } = await anEndedOne();
+
+        expect(await keep.deleteNote('ws-1', 'n1')).toEqual({ kind: 'ok' });
+
+        expect(hatch.worked.at(-1)).toMatchObject({ method: 'DELETE', path: `${ENTRIES}/n1` });
+        expect(hatch.state.ended!.entries).toEqual([]);
+      });
+
+      it('answers the sentence of a refusal to delete one, needs signal, and fails on a 404', async () => {
+        const { keep, reach, hatch } = await anEndedOne();
+        hatch.state.answers.set(`DELETE ${ENTRIES}/n1`, () => hatchSays(409, 'Not yours.'));
+        expect(await keep.deleteNote('ws-1', 'n1')).toEqual({ kind: 'refused', sentence: 'Not yours.' });
+        hatch.state.answers.delete(`DELETE ${ENTRIES}/n1`);
+
+        expect(await keep.deleteNote('ws-1', 'gone')).toEqual({ kind: 'failed' });
+
+        reach.online = false;
+        expect(await keep.deleteNote('ws-1', 'n1')).toEqual({ kind: 'needs-signal' });
+      });
+
+      it('encodes the ids it puts in a path', async () => {
+        const { keep, hatch } = await anEndedOne();
+        hatch.state.answers.set('DELETE /api/me/work-sessions/a%20b/entries/c%2Fd', () => hatchSays(204));
+
+        expect(await keep.deleteNote('a b', 'c/d')).toEqual({ kind: 'ok' });
+        expect(hatch.fetch.mock.calls.at(-1)?.[0]).toBe('/api/me/work-sessions/a%20b/entries/c%2Fd');
+      });
+    });
+  });
 });

@@ -5,6 +5,7 @@ import { chooseEarlierEnd } from '../lib/clockChoice';
 import { hoursMinutes } from '../lib/clockTime';
 import { outcomeSentence } from '../lib/clockWords';
 import { useWorkSession } from '../lib/useWorkSession';
+import { SessionPurpose } from './SessionPurpose';
 
 type View = { open: boolean; value: string; sentence: string | null; busy: boolean };
 
@@ -56,6 +57,8 @@ export function SessionEndedCard() {
           </div>
         </form>
       )}
+
+      {!view.open && <SessionPurpose session={ended.id} />}
 
       {!view.open && (
         <div className="peck-clocked-in-actions">

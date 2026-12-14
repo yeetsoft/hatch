@@ -80,6 +80,10 @@ describe('send', () => {
     });
   });
 
+  it('answers ok with a null body on a 204, as a delete does', async () => {
+    expect(await createApi(async () => hatchSays(204)).send('DELETE', '/x')).toEqual({ kind: 'ok', body: null });
+  });
+
   it('sends a DELETE with no body and no content type', async () => {
     const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => hatchSays(200, []));
     await createApi(fetch).send('DELETE', '/api/lists/ABC/members/p1');

@@ -997,6 +997,15 @@ export function createKeep(deps: KeepDeps) {
     clockOut: workSession.clockOut,
     moveWorkStart: workSession.moveStart,
     moveWorkEnd: workSession.moveEnd,
+    /** One session with its notes, read from Hatch: it needs signal. */
+    readSession: workSession.readSession,
+    /** Changes a session's start, end or purpose, or deletes it. Needs signal, never queued. */
+    saveSession: workSession.saveSession,
+    deleteSession: workSession.deleteSession,
+    /** Adds a note to a session at a time given, changes a note, or deletes it. Needs signal, never queued. */
+    addNoteAt: workSession.addNoteAt,
+    changeNote: workSession.changeNote,
+    deleteNote: workSession.deleteNote,
     doneWithSession: workSession.done,
     /** The notes of the session running, read from Hatch: they need signal. */
     workNotes: workSession.notes,
