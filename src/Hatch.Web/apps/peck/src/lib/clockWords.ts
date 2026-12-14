@@ -1,7 +1,7 @@
 import type { WorkOutcome } from '../keep/workSession';
 
 /** What the person asked for, for the words of a refusal. */
-export type ClockAction = 'in' | 'out' | 'start' | 'end' | 'note' | 'rounding' | 'session' | 'remove' | 'noteRemove' | 'lineRemove' | 'add';
+export type ClockAction = 'in' | 'out' | 'start' | 'end' | 'note' | 'rounding' | 'session' | 'remove' | 'noteRemove' | 'lineRemove' | 'add' | 'attach';
 
 const NEEDS_SIGNAL: Record<ClockAction, string> = {
   in: 'Clocking in needs signal.',
@@ -15,6 +15,7 @@ const NEEDS_SIGNAL: Record<ClockAction, string> = {
   noteRemove: 'Deleting a note needs signal.',
   lineRemove: 'Deleting a todo line needs signal.',
   add: 'Adding a session needs signal.',
+  attach: 'Attach needs signal.',
 };
 
 /**

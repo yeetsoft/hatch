@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import type { MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
 import { keep } from '../keep';
 import { newId } from '../keep/uuid';
@@ -10,6 +10,7 @@ import { today } from '../lib/reportPeriod';
 import { timePath } from '../lib/route';
 import { useNow } from '../lib/useNow';
 import { goBack, replace, useSearch } from '../lib/useRoute';
+import { AttachControl } from './AttachControl';
 import { NoteBox, noteBoxField } from './NoteBox';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
@@ -45,6 +46,8 @@ export function AddSessionScreen() {
   const purposeLine = useRef<HTMLInputElement>(null);
   // Each note's box by its key, so its Ticket button writes into its own box.
   const noteBoxes = useRef(new Map<string, MarkdownEditorHandle>());
+  // The keys of the notes whose file is still uploading: their links are not in the text yet, so Save waits.
+  const [attaching, setAttaching] = useState<ReadonlySet<string>>(() => new Set());
   const [form, setForm] = useState<Form>(() => ({
     typed: blankAdd(openingDay(new URLSearchParams(search).get('day'), today(new Date()))),
     purpose: '',
@@ -62,11 +65,26 @@ export function AddSessionScreen() {
   const change = (next: Partial<Pick<Form, 'typed' | 'purpose' | 'notes'>>) =>
     setForm((was) => ({ ...was, ...next, id: was.attempted ? newId() : was.id, attempted: false, sentence: null }));
 
+  const uploading = (key: string) => (busy: boolean) =>
+    setAttaching((was) => {
+      const next = new Set(was);
+      if (busy) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+
+  /** A note's box as `AttachControl` reads it: looked up when it is used, since the box mounts after the render. */
+  const boxOf = (key: string): RefObject<MarkdownEditorHandle | null> => ({
+    get current() {
+      return noteBoxes.current.get(key) ?? null;
+    },
+  });
+
   const changeNote = (key: string, next: Partial<FormNote>) => change({ notes: notes.map((note) => (note.key === key ? { ...note, ...next } : note)) });
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!view.sendable || view.startAt === null || view.endAt === null || busy) return;
+    if (!view.sendable || view.startAt === null || view.endAt === null || busy || attaching.size > 0) return;
     const startAt = view.startAt;
     const endAt = view.endAt;
     setForm((was) => ({ ...was, busy: true, attempted: true, sentence: null }));
@@ -186,26 +204,32 @@ export function AddSessionScreen() {
                 {notes.map((note, index) => (
                   <li key={note.key} className="peck-add-note">
                     <label htmlFor={`${ids}-note-${note.key}`}>Note {index + 1}</label>
-                    <NoteBox
-                      id={`${ids}-note-${note.key}`}
-                      handle={(element) => {
-                        if (element === null) noteBoxes.current.delete(note.key);
-                        else noteBoxes.current.set(note.key, element);
-                      }}
-                      value={note.text}
-                      onChange={(text) => changeNote(note.key, { text })}
-                      rows={3}
-                      ariaLabel={`Note ${index + 1}`}
-                      readOnly={busy}
-                    />
-                    <div className="peck-ticket-row">
-                      <TicketButton
-                        box={() => noteBoxField(noteBoxes.current.get(note.key) ?? null, note.text)}
-                        disabled={busy}
-                        label={`Ticket for note ${index + 1}`}
-                        onInsert={(next) => changeNote(note.key, { text: next })}
+                    <AttachControl
+                      box={boxOf(note.key)}
+                      disabled={busy}
+                      onUploading={uploading(note.key)}
+                      actions={
+                        <TicketButton
+                          box={() => noteBoxField(noteBoxes.current.get(note.key) ?? null, note.text)}
+                          disabled={busy}
+                          label={`Ticket for note ${index + 1}`}
+                          onInsert={(next) => changeNote(note.key, { text: next })}
+                        />
+                      }
+                    >
+                      <NoteBox
+                        id={`${ids}-note-${note.key}`}
+                        handle={(element) => {
+                          if (element === null) noteBoxes.current.delete(note.key);
+                          else noteBoxes.current.set(note.key, element);
+                        }}
+                        value={note.text}
+                        onChange={(text) => changeNote(note.key, { text })}
+                        rows={3}
+                        ariaLabel={`Note ${index + 1}`}
+                        readOnly={busy}
                       />
-                    </div>
+                    </AttachControl>
                     <label htmlFor={`${ids}-at-${note.key}`}>Time of note {index + 1}</label>
                     <input
                       id={`${ids}-at-${note.key}`}
@@ -246,7 +270,7 @@ export function AddSessionScreen() {
           )}
 
           <div className="peck-note-actions">
-            <button type="submit" className="peck-button" disabled={!view.sendable || busy}>
+            <button type="submit" className="peck-button" disabled={!view.sendable || busy || attaching.size > 0}>
               Save
             </button>
             <button type="button" className="peck-button peck-button--quiet" disabled={busy} onClick={() => goBack(timePath(month))}>

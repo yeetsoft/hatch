@@ -7,6 +7,7 @@ import { outcomeSentence } from '../lib/clockWords';
 import { entriesByTime, mergeNotes, noteTimeLabel } from '../lib/noteList';
 import { goBack } from '../lib/useRoute';
 import { useWorkSession } from '../lib/useWorkSession';
+import { AttachControl } from './AttachControl';
 import { ClockInButton } from './ClockInButton';
 import { NoteBox, noteBoxField } from './NoteBox';
 import { NoteRow } from './NoteRow';
@@ -50,6 +51,8 @@ export function NoteScreen() {
   const [view, setView] = useState<View>({ reading: 'loading', notes: [], lines: [], tickets: [] });
   const [sending, setSending] = useState(false);
   const [sentence, setSentence] = useState<string | null>(null);
+  // A file is being uploaded: its link is not in the text yet, so Save waits.
+  const [attaching, setAttaching] = useState(false);
   const box = useRef<MarkdownEditorHandle>(null);
   const sessionId = session?.id ?? null;
 
@@ -113,7 +116,7 @@ export function NoteScreen() {
   }
 
   async function save() {
-    if (sending || text.trim() === '') return;
+    if (sending || attaching || text.trim() === '') return;
     setSending(true);
     setSentence(null);
     const outcome = await keep.addNote(text).catch((): AddNoteOutcome => ({ kind: 'failed' }));
@@ -163,21 +166,27 @@ export function NoteScreen() {
               }}
             >
               <label htmlFor="peck-note-box">What did you just do?</label>
-              <NoteBox
-                id="peck-note-box"
-                handle={box}
-                value={text}
-                onChange={change}
-                rows={4}
-                ariaLabel="What did you just do?"
-                readOnly={sending || !drafted}
-                onCtrlEnter={() => void save()}
-              />
+              <AttachControl
+                box={box}
+                disabled={sending || !drafted}
+                onUploading={setAttaching}
+                actions={<TicketButton box={() => noteBoxField(box.current, text)} disabled={sending || !drafted} onInsert={(next) => change(next)} />}
+              >
+                <NoteBox
+                  id="peck-note-box"
+                  handle={box}
+                  value={text}
+                  onChange={change}
+                  rows={4}
+                  ariaLabel="What did you just do?"
+                  readOnly={sending || !drafted}
+                  onCtrlEnter={() => void save()}
+                />
+              </AttachControl>
               <div className="peck-note-actions">
-                <button type="submit" className="peck-button" disabled={sending || blank}>
+                <button type="submit" className="peck-button" disabled={sending || blank || attaching}>
                   Save
                 </button>
-                <TicketButton box={() => noteBoxField(box.current, text)} disabled={sending || !drafted} onInsert={(next) => change(next)} />
                 <span className="peck-muted peck-note-hint">Ctrl+Enter or Command+Enter saves.</span>
               </div>
               {sentence !== null && (

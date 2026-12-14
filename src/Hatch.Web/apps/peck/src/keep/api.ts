@@ -144,6 +144,31 @@ export function createApi(fetch: typeof globalThis.fetch) {
   }
 
   /**
+   * A multipart upload, such as a file attached to a note: classified as {@link send} is. No `Content-Type` is set,
+   * so the browser writes the multipart boundary itself.
+   */
+  async function upload<T>(path: string, form: FormData): Promise<SendResult<T>> {
+    let response: Response;
+    try {
+      response = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: form });
+    } catch {
+      return { kind: 'no-signal' };
+    }
+
+    if (!response.headers.has(REVISION)) return { kind: 'no-signal' };
+    if (response.status === 401) return { kind: 'unauthorized' };
+    if (response.status === 400 || response.status === 403 || response.status === 409) {
+      const sentence = await readSentence(response);
+      if (response.status === 403 && isPendingApproval(sentence)) return { kind: 'unauthorized' };
+      return { kind: 'refused', status: response.status, sentence };
+    }
+    if (!response.ok) return { kind: 'failed' };
+
+    const read = await readJson<T>(response);
+    return read.ok && read.value !== null ? { kind: 'ok', body: read.value } : { kind: 'failed' };
+  }
+
+  /**
    * A file Hatch prints, such as a list's report as a PDF: never JSON, so it is read as bytes
    * rather than through {@link call}. `403`, `404` and `503` each carry a sentence of their own
    * - a member refused, a list that is not theirs, and a report that could not be printed.
@@ -206,7 +231,7 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return typeof me.body.clock === 'boolean' ? { kind: 'ok', owner, clock: me.body.clock } : { kind: 'ok', owner };
   }
 
-  return { call, post, send, file, signOut, readMe };
+  return { call, post, send, upload, file, signOut, readMe };
 }
 
 export type Api = ReturnType<typeof createApi>;

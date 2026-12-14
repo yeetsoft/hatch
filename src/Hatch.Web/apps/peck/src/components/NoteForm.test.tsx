@@ -28,6 +28,7 @@ vi.mock('./NoteBox', () => ({
 
 const { NoteForm } = await import('./NoteForm');
 const { NoteBox } = await import('./NoteBox');
+const { AttachControl } = await import('./AttachControl');
 
 const NOTE_AT = new Date(2026, 11, 5, 9, 30).getTime();
 const MIN = new Date(2026, 11, 5, 9, 14, 37).getTime();
@@ -116,6 +117,22 @@ describe('<NoteForm>', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('has Attach for the box, and shuts Save while a file is uploading', async () => {
+    const control = findAll(element(), AttachControl)[0];
+    expect(control.props.box).toBeDefined();
+    expect(findAll(control, NoteBox)).toHaveLength(1);
+    const saveButton = () => findAll(element(), 'button').find((button) => button.props.type === 'submit')!;
+    expect(saveButton().props.disabled).toBe(false);
+
+    control.props.onUploading(true);
+    expect(saveButton().props.disabled).toBe(true);
+    await submit();
+    expect(save).not.toHaveBeenCalled();
+
+    findAll(element(), AttachControl)[0].props.onUploading(false);
+    expect(saveButton().props.disabled).toBe(false);
+  });
+
   it('will not save a time that is no moment', async () => {
     findAll(element(), 'input')[0].props.onChange({ target: { value: '' } });
     await submit();
@@ -130,7 +147,7 @@ describe('<NoteForm>', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('wires the shared editor as a three-row box labelled Note, with no Ctrl+Enter and no picture paste', () => {
+  it('wires the shared editor as a three-row box labelled Note, with no Ctrl+Enter, and leaves picture paste to NoteBox', () => {
     const box = findAll(element(), NoteBox)[0];
 
     expect(box.props).toMatchObject({ id: 'id-text', rows: 3, ariaLabel: 'Note', readOnly: false });

@@ -1380,10 +1380,42 @@ key, its column and its title, and pressing one writes its key into the box wher
 side where one is needed, and puts the cursor after it. A ticket that has landed is offered too, since a note is as
 much about a ticket that is done. A ticket you may not see is never found. **Ticket** is under every note box: this
 one, the one that opens with **Edit**, and the one that opens with **Add a note** on [a session's
-page](#a-sessions-page).
+page](#a-sessions-page). So is [**Attach**](#attach-a-file).
 
 The search needs signal. With none, the sheet says `No signal, so Peck cannot search. Type the key into the note
 yourself.` and offers nothing; a key you type yourself works as ever.
+
+### Attach a file
+
+Put a picture or a file in a note. **Attach** is beside **Ticket**, under every note box: the one on this form, the one
+that opens with **Edit**, the one that opens with **Add a note** on [a session's page](#a-sessions-page), and each note
+on [Add a session](#add-a-session). It opens the phone's own chooser, which offers the camera, the photos and the files.
+Pick one file; **Attach** picks one at a time.
+
+On a computer you can also **paste** a picture into the box, and **drop** files on it. Both work in the editor and in the
+plain box alike. Over the box a file shows `Drop to attach`. Several files dropped together are uploaded in order, one
+to a line; if Hatch refuses one, the ones after it are not sent, nothing is written, and the sentence names the file.
+
+The file goes to Hatch with no project named. While it uploads the box says `Uploading a file…`, and **Save** waits, so a
+note is never saved before its link is in it. Then the link is written into the text where the cursor was, as markdown:
+a picture as an image, `![door.png](/api/images/…)`, and any other file as a link under its own name,
+`[invoice.pdf](/api/attachments/…)`. A picture over 2 MB is drawn smaller before it is sent, as the board does; any other
+file is sent as it is.
+
+A file Hatch refuses, such as `That file is larger than 25 MB.` or `that file is empty`, shows Hatch's own sentence under
+the box and leaves the text as it was. Attaching needs signal and is never queued: with none, **Attach** is shut and says
+`Attach needs signal.`, and so does a paste or a drop.
+
+A saved note draws a picture inside the note, no wider than the column. Any other file is a link, and opening it
+downloads the file.
+
+The note's text is the only record of what is attached. Take the link out of the text, and the file is no longer on the
+note. The file itself is not deleted from Hatch: Peck never deletes one.
+
+**Who can read an attached file.** Hatch does not tie a file to the note it was attached to. Once a link exists, any
+person signed in to Hatch and approved, and any API key, can read the file at that link - not only someone who can see
+the note. The link holds a long random id, so it cannot be guessed, but anyone who has it can use it. Do not attach what
+only the people on the note should read.
 
 ### Tickets in a session
 
@@ -1503,7 +1535,7 @@ The form has these fields, each with a label:
   key will not fit in the 300 characters, nothing is written and a line beside **Ticket** says so.
 - **Notes**, as many as you like. **Add a note** opens a box and a time; leave the time blank and the note is placed at the
   end of the session. Each box has its own **Ticket**, which writes a key where the cursor is, as in [the note
-  form](#write-down-what-you-just-did). **Remove** takes a note off the form. Each box is [the same
+  form](#write-down-what-you-just-did), and its own [**Attach**](#attach-a-file), which puts a picture or a file in the note. **Save** waits while a file is uploading. **Remove** takes a note off the form. Each box is [the same
   editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch screen.
 
 **Save** is shut until a start and an end are known. It writes the session and its notes together, so a refusal writes
@@ -1558,7 +1590,7 @@ Under that are the session's notes, oldest first, each with **Edit** and **Delet
 form](#write-down-what-you-just-did), here on any session. The todos made or finished in the session are lines among
 them, **Made** or **Done** and the todo's title, which opens the todo. A line has **Delete** and no **Edit**: it asks
 once, `Delete this line? The todo stays.`, with **Delete** and **Keep**, and the todo is not touched. It needs signal,
-and a refusal shows Hatch's sentence under the line and keeps it. A session with only lines does not say `No notes.` **Add a note** opens the same two boxes, with **Ticket**, with the time at the
+and a refusal shows Hatch's sentence under the line and keeps it. A session with only lines does not say `No notes.` **Add a note** opens the same two boxes, with **Ticket** and [**Attach**](#attach-a-file), with the time at the
 end of an ended session, or now for a running one, and you may pick any time inside the session. The text box is
 [the same editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch
 screen. Each save needs signal and shows Hatch's sentence where it is refused.
