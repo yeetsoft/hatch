@@ -9,6 +9,7 @@ import { outcomeSentence } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
 import { addDays, dayWords, daysOf, periodBefore, periodWords, thisMonth, type Period } from '../lib/reportPeriod';
 import { isPlainClick } from '../lib/plainClick';
+import { entriesByTime } from '../lib/noteList';
 import { renderMarkdown } from '../lib/renderMarkdown';
 import { newSessionPath, sessionPath, timePath } from '../lib/route';
 import { dayAt, exactWords, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, roundedAwayFromExact, sessionsQuery, shortDate, totalHundredths } from '../lib/timeMonth';
@@ -19,6 +20,7 @@ import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
+import { TodoLineRow } from './TodoLineRow';
 
 const ROUNDING_OPTIONS: readonly { step: RoundingStep; label: string }[] = [
   { step: 'none', label: 'Exact' },
@@ -76,13 +78,17 @@ const monthAfter = (month: Period): Period => ({ kind: 'month', first: addDays(d
 /** A month as the address holds it: `2026-11`. */
 const monthKey = (month: Period): string => month.first.slice(0, 7);
 
+/** A note's or a line's time: a clock time, with a date where it was not made on the day its session started. */
+const noteLabelOf = (at: number, started: number, offsetMinutes: number): string =>
+  dayAt(at, offsetMinutes) === dayAt(started, offsetMinutes) ? formatTime(at) : `${shortDate(at, offsetMinutes)} ${formatTime(at)}`;
+
 /** One note: its time, a date where it was not made on the day its session started, and its text as markdown, folded where it is long. */
 function SessionNote({ note, started, offsetMinutes }: { note: TimeNote; started: number; offsetMinutes: number }) {
   const [open, setOpen] = useState(false);
   // The same object while the text is the same: a fresh one may have React write the markup again, which drops a selection.
   const html = useMemo(() => ({ __html: renderMarkdown(note.text) }), [note.text]);
   const long = isLong(note.text);
-  const label = dayAt(note.at, offsetMinutes) === dayAt(started, offsetMinutes) ? formatTime(note.at) : `${shortDate(note.at, offsetMinutes)} ${formatTime(note.at)}`;
+  const label = noteLabelOf(note.at, started, offsetMinutes);
 
   return (
     <li className="peck-time-note">
@@ -135,11 +141,20 @@ export function SessionItem({ session, offsetMinutes, now, rounding }: { session
         </a>
       </p>
       {session.purpose !== null && session.purpose !== '' && <p className="peck-time-purpose">{session.purpose}</p>}
-      {session.notes.length > 0 && (
+      {session.notes.length + session.lines.length > 0 && (
         <ol className="peck-time-notes">
-          {session.notes.map((note) => (
-            <SessionNote key={note.id} note={note} started={session.startedAt} offsetMinutes={offsetMinutes} />
-          ))}
+          {entriesByTime(session.notes, session.lines).map((entry) =>
+            entry.type === 'note' ? (
+              <SessionNote key={entry.note.id} note={entry.note} started={session.startedAt} offsetMinutes={offsetMinutes} />
+            ) : (
+              <TodoLineRow
+                key={entry.line.id}
+                line={entry.line}
+                label={noteLabelOf(entry.line.at, session.startedAt, offsetMinutes)}
+                className="peck-time-note peck-todo-line"
+              />
+            ),
+          )}
         </ol>
       )}
     </li>

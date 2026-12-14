@@ -33,7 +33,7 @@ const save = async () => {
   await findAll(tree(), 'form')[0].props.onSubmit({ preventDefault() {} });
   await flush();
 };
-const aSession = (purpose: string | null) => ({ id: 'ws-1', startedAt: 1, endedAt: 2, purpose, notes: [], seconds: 0, hours: 0 });
+const aSession = (purpose: string | null) => ({ id: 'ws-1', startedAt: 1, endedAt: 2, purpose, notes: [], lines: [], seconds: 0, hours: 0 });
 
 beforeEach(() => {
   slots = [];

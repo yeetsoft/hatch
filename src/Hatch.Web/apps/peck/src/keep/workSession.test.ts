@@ -393,8 +393,28 @@ describe('the work session on the phone', () => {
           { id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' },
           { id: 'n2', at: Date.parse(minutesAgo(10)), text: 'Second' },
         ],
+        lines: [],
       });
       expect(hatch.callsTo('/api/me/work-sessions/running').length).toBeGreaterThan(0);
+    });
+
+    it('reads the todo lines of the session running beside its notes', async () => {
+      const { keep, hatch } = await clockedIn();
+      const todo = { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' };
+      hatch.state.running!.entries.push(
+        aNote('n1', 30, 'First'),
+        { id: 'l1', kind: 'todo_made', at: minutesAgo(20), text: null, todo: null },
+        { id: 'l2', kind: 'todo_done', at: minutesAgo(10), text: null, todo },
+      );
+
+      expect(await keep.workNotes()).toEqual({
+        kind: 'ok',
+        notes: [{ id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' }],
+        lines: [
+          { id: 'l1', kind: 'todo_made', at: Date.parse(minutesAgo(20)), todo: null },
+          { id: 'l2', kind: 'todo_done', at: Date.parse(minutesAgo(10)), todo },
+        ],
+      });
     });
 
     it('says none where Hatch says no session runs', async () => {
@@ -464,7 +484,11 @@ describe('the work session on the phone', () => {
         }),
       );
 
-      expect(await keep.workNotes()).toEqual({ kind: 'ok', notes: [{ id: 'n1', at: Date.parse(minutesAgo(20)), text: 'Kept' }] });
+      expect(await keep.workNotes()).toEqual({
+        kind: 'ok',
+        notes: [{ id: 'n1', at: Date.parse(minutesAgo(20)), text: 'Kept' }],
+        lines: [],
+      });
     });
 
     describe('saving one', () => {
@@ -758,6 +782,7 @@ describe('the work session on the phone', () => {
             endedAt: Date.parse(minutesAgo(0)),
             purpose: 'Fixing the door',
             notes: [{ id: 'n1', at: Date.parse(minutesAgo(30)), text: 'First' }],
+            lines: [],
             seconds: 3600,
             hours: 1,
           },

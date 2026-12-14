@@ -53,8 +53,14 @@ export const full = (key: string, mark: string, titles: string[] = ['First']): L
   asOf: '2026-12-05T12:00:00+00:00',
 });
 
-/** One entry of a session, as Hatch writes it: a note, with the time it was made at in UTC. */
-export type WireEntry = { id: string; kind: string; at: string; text: string };
+/** One entry of a session, as Hatch writes it: a note, or a todo line with `text` null, with the time it was made at in UTC. */
+export type WireEntry = {
+  id: string;
+  kind: string;
+  at: string;
+  text?: string | null;
+  todo?: { key: string; title: string; listKey: string; listName: string } | null;
+};
 
 type Answer = () => Response | Promise<Response>;
 
