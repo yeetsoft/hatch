@@ -761,7 +761,8 @@ body {
 }
 
 .peck-clocked-in-actions .peck-ticket-button,
-.peck-ticket-button {
+.peck-ticket-button,
+.peck-attach-button {
   min-height: 2.75rem;
   min-width: 4.5rem;
 }
@@ -4737,6 +4738,32 @@ a.peck-ticket-card-key {
 
 .peck-note-hint {
   margin: 0;
+  font-size: 0.875rem;
+}
+
+/* A file dropped on a note box (HA-3252). The overlay shows only while a file is dragged over the box, and
+   `pointer-events: none` keeps it from stealing the drop it announces. */
+/* `width: 100%`, since a note box in Add a session sits in a column whose items hug their content. */
+.peck-dropzone {
+  position: relative;
+  width: 100%;
+}
+
+.peck-dropzone__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.peck-attach-said {
   font-size: 0.875rem;
 }
 

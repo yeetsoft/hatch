@@ -63,6 +63,7 @@ const { NoteScreen } = await import('./NoteScreen');
 const { NoteRow } = await import('./NoteRow');
 const { NoteBox } = await import('./NoteBox');
 const { TicketButton } = await import('./TicketButton');
+const { AttachControl } = await import('./AttachControl');
 
 /** Every note row in a tree that is not expanded. */
 function rowsIn(node: ReactNode): Found[] {
@@ -77,7 +78,8 @@ function elementOfTicketButton(node: ReactNode): Found | undefined {
   if (Array.isArray(node)) return node.map(elementOfTicketButton).find((one) => one !== undefined);
   if (!isValidElement(node)) return undefined;
   const found = node as Found;
-  return found.type === TicketButton ? found : elementOfTicketButton(found.props.children as ReactNode);
+  // Beside Attach, so it is handed to AttachControl as `actions` rather than drawn as its child.
+  return found.type === TicketButton ? found : elementOfTicketButton([found.props.actions, found.props.children] as ReactNode);
 }
 
 const online = new Set<() => void>();
@@ -176,7 +178,7 @@ describe('<NoteScreen>', () => {
     expect(html()).not.toMatch(/<button type="submit" class="peck-button" disabled="">/);
   });
 
-  it('wires the shared editor as a four-row box with Ctrl+Enter, and no picture paste', async () => {
+  it('wires the shared editor as a four-row box with Ctrl+Enter, and leaves picture paste to NoteBox', async () => {
     await open();
 
     const found = box();
@@ -191,6 +193,23 @@ describe('<NoteScreen>', () => {
       await open();
       box().props.onChange(text);
     }
+
+    it('has Attach for the box, and holds Save and Ctrl+Enter while a file is uploading', async () => {
+      await typed('Fixed the door');
+      const control = () => findAll(render(), AttachControl)[0];
+      expect(findAll(control(), NoteBox)).toHaveLength(1);
+      expect(html()).not.toMatch(/<button type="submit" class="peck-button" disabled="">/);
+
+      control().props.onUploading(true);
+      expect(html()).toMatch(/<button type="submit" class="peck-button" disabled="">Save<\/button>/);
+      pressCtrlEnter();
+      expect(addNote).not.toHaveBeenCalled();
+
+      control().props.onUploading(false);
+      expect(html()).not.toMatch(/<button type="submit" class="peck-button" disabled="">/);
+      pressCtrlEnter();
+      expect(addNote).toHaveBeenCalledTimes(1);
+    });
 
     it('saves on Ctrl+Enter', async () => {
       await typed('Fixed the door');

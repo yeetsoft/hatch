@@ -5,13 +5,18 @@
    through this one wrapper, as apps/hatch's own thin MarkdownEditor.tsx does
    for the board.
 
-   Nothing here pastes a picture (HA-3252 adds that) and nothing here is
+   A picture pasted into either body is attached through `uploadAttachmentFile`
+   (the Attach button and a drop are AttachControl's), and counted by it as an
+   upload on its way. Nothing here is
    `deferred`: each of Peck's three boxes is opened by a gesture - the note
    form, Edit, Add a note - or is the page's own purpose, so none should wait
    for a focus that may never come. */
-import type { Ref } from 'react';
+import { useContext, type Ref } from 'react';
 import { MarkdownEditor, type MarkdownEditorHandle } from '@hatch/ui/markdownEditor';
+import { isImageType } from '../lib/attachmentImage';
+import { uploadAttachmentFile } from '../lib/shrinkImage';
 import { useResolvedTheme } from '../lib/useResolvedTheme';
+import { TrackUpload } from './trackUpload';
 import type { TicketField } from './TicketButton';
 
 export type { MarkdownEditorHandle };
@@ -54,6 +59,8 @@ export function NoteBox({
   handle?: Ref<MarkdownEditorHandle>;
 }) {
   const resolved = useResolvedTheme();
+  // Inside an AttachControl, a pasted picture counts as an upload on its way, so Save waits for it.
+  const track = useContext(TrackUpload);
   return (
     <MarkdownEditor
       id={id}
@@ -64,6 +71,8 @@ export function NoteBox({
       readOnly={readOnly}
       onCtrlEnter={onCtrlEnter}
       handle={handle}
+      onPasteImage={(file) => (track === null ? uploadAttachmentFile(file) : track(uploadAttachmentFile(file)))}
+      acceptsImage={(file) => isImageType(file.type)}
       className={`peck-note-box${readOnly ? ' peck-note-box--readonly' : ''}`}
       resolved={resolved}
     />

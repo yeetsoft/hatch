@@ -49,6 +49,7 @@ vi.mock('./NoteBox', () => ({
 
 const { AddSessionScreen } = await import('./AddSessionScreen');
 const { NoteBox } = await import('./NoteBox');
+const { AttachControl } = await import('./AttachControl');
 
 const written: TimeSession = { id: 'x', startedAt: 0, endedAt: 1, purpose: null, notes: [], tickets: [], lines: [], seconds: 1, hours: 0, focus: null };
 
@@ -141,6 +142,28 @@ describe('<AddSessionScreen>', () => {
     expect(submit().props.disabled).toBe(false);
   });
 
+  it('has Attach for each note, and shuts Save while any one of them is uploading a file', async () => {
+    type('f-start', '09:00');
+    type('f-hours', '1.5');
+    findAllButton('Add a note').props.onClick();
+    findAllButton('Add a note').props.onClick();
+    const controls = () => findAll(screen(), AttachControl);
+    expect(controls()).toHaveLength(2);
+    expect(submit().props.disabled).toBe(false);
+
+    controls()[1].props.onUploading(true);
+    expect(submit().props.disabled).toBe(true);
+    await save();
+    expect(addSession).not.toHaveBeenCalled();
+
+    controls()[0].props.onUploading(true);
+    controls()[1].props.onUploading(false);
+    expect(submit().props.disabled).toBe(true);
+
+    controls()[0].props.onUploading(false);
+    expect(submit().props.disabled).toBe(false);
+  });
+
   it('sends the day, the moments, the purpose and the notes as typed, then returns to the month the session is in', async () => {
     search = '?day=2026-11-05';
     slots = [];
@@ -183,7 +206,7 @@ describe('<AddSessionScreen>', () => {
     expect(addSession.mock.calls[0][0].notes).toEqual([{ text: 'late', at: new Date(2026, 11, 15, 0, 30).toISOString() }]);
   });
 
-  it('wires each note as the shared editor, a three-row box of its own, with no Ctrl+Enter and no picture paste', () => {
+  it('wires each note as the shared editor, a three-row box of its own, with no Ctrl+Enter, and leaves picture paste to NoteBox', () => {
     findAllButton('Add a note').props.onClick();
     const [key] = notesOf();
     const box = findAll(screen(), NoteBox)[0];
