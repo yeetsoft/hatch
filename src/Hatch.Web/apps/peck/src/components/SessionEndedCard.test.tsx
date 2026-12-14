@@ -16,6 +16,10 @@ const moveWorkEnd = vi.fn<(at: string) => Promise<WorkOutcome>>();
 const doneWithSession = vi.fn();
 vi.mock('../keep', () => ({ keep: { moveWorkEnd: (at: string) => moveWorkEnd(at), doneWithSession: () => doneWithSession() } }));
 
+vi.mock('./SessionPurpose', () => ({ SessionPurpose: ({ session }: { session: string }) => `the purpose line for ${session}` }));
+
+vi.mock('./SessionPurpose', () => ({ SessionPurpose: ({ session }: { session: string }) => `the purpose line for ${session}` }));
+
 const { SessionEndedCard } = await import('./SessionEndedCard');
 
 const draw = () => renderToStaticMarkup(<SessionEndedCard />);
@@ -42,6 +46,26 @@ describe('<SessionEndedCard>', () => {
     expect(html).toContain('That session ran <span class="peck-count">2h 5m</span>');
     expect(html).toContain('>It ended earlier<');
     expect(html).toContain('>Done<');
+  });
+
+  it('asks what the session was for, for the session that ended', () => {
+    expect(draw()).toContain('the purpose line for ws-1');
+  });
+
+  it('puts the purpose line away while the end is being moved', () => {
+    buttonLabelled(SessionEndedCard(), 'It ended earlier')!.props.onClick();
+
+    expect(draw()).not.toContain('the purpose line');
+  });
+
+  it('asks what the session was for, for the session that ended', () => {
+    expect(draw()).toContain('the purpose line for ws-1');
+  });
+
+  it('puts the purpose line away while the end is being moved', () => {
+    buttonLabelled(SessionEndedCard(), 'It ended earlier')!.props.onClick();
+
+    expect(draw()).not.toContain('the purpose line');
   });
 
   it('is put away by Done', () => {

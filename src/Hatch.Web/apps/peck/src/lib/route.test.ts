@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, meetingPath, meetingReviewPath, notePath, reportPath, routeOf, sortPath, timePath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, meetingReviewPath, notePath, reportPath, routeOf, sessionPath, sortPath, timePath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -197,7 +197,24 @@ describe('the Time page', () => {
   });
 
   it('is not a longer address that starts the same', () => {
-    expect(routeOf('/peck/time/more')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/time/a/b')).toEqual({ kind: 'home' });
     expect(routeOf('/peck/times')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('a work session\'s page', () => {
+  it('is /peck/time/{id}, with or without a trailing slash, and sessionPath writes it', () => {
+    expect(routeOf('/peck/time/ws-1')).toEqual({ kind: 'session', id: 'ws-1' });
+    expect(routeOf('/peck/time/ws-1/')).toEqual({ kind: 'session', id: 'ws-1' });
+    expect(routeOf(sessionPath('ws-1'))).toEqual({ kind: 'session', id: 'ws-1' });
+  });
+
+  it('encodes the id, and reads it back', () => {
+    expect(sessionPath('a b/c')).toBe('/peck/time/a%20b%2Fc');
+    expect(routeOf('/peck/time/a%20b')).toEqual({ kind: 'session', id: 'a b' });
+  });
+
+  it('leaves the Time page its own address', () => {
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
   });
 });

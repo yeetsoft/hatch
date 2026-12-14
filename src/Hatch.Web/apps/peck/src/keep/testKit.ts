@@ -82,9 +82,9 @@ export function createHatch() {
     heards: new Map<string, HeardName[]>(),
     me: { kind: 'person', name: 'Mary' } as unknown,
     /** The session running in Hatch, or null; every route of `/api/me/work-sessions` reads and moves it. */
-    running: null as { id: string; startedAt: string; endedAt: null; entries: WireEntry[] } | null,
+    running: null as { id: string; startedAt: string; endedAt: null; entries: WireEntry[]; purpose?: string | null } | null,
     /** The session the last clock-out ended. */
-    ended: null as { id: string; startedAt: string; endedAt: string; entries: WireEntry[] } | null,
+    ended: null as { id: string; startedAt: string; endedAt: string; entries: WireEntry[]; purpose?: string | null } | null,
     /** What `/api/projects` answers; undefined answers `404`, as a Hatch with no such route does. */
     projects: undefined as unknown,
     broken: new Map<string, Answer>(),
@@ -94,6 +94,15 @@ export function createHatch() {
   const calls: { path: string; mark: string | null }[] = [];
   /** The bodies of the work session calls, as sent. */
   const worked: { method: string; path: string; body: unknown }[] = [];
+
+  /** The session by this id, running or the one last ended. */
+  const heldSession = (id: string) => (state.running?.id === id ? state.running : state.ended?.id === id ? state.ended : null);
+
+  /** A session as `GET` and `PATCH` of one answer it: the purpose, and for an ended one its exact seconds and its hours. */
+  const wireOf = (held: NonNullable<typeof state.running> | NonNullable<typeof state.ended>) => {
+    const seconds = held.endedAt === null ? null : Math.floor((Date.parse(held.endedAt) - Date.parse(held.startedAt)) / 1000);
+    return { ...held, purpose: held.purpose ?? null, seconds, hours: seconds === null ? null : Math.round((seconds / 3600) * 100) / 100 };
+  };
 
   const changeState = {
     posts: [] as unknown[][],
@@ -157,7 +166,7 @@ export function createHatch() {
 
     if (path.startsWith('/api/me/work-sessions/')) {
       const method = init?.method ?? 'GET';
-      const body = init?.body === undefined ? {} : (JSON.parse(String(init.body)) as { startedAt?: string; endedAt?: string });
+      const body = init?.body === undefined ? {} : (JSON.parse(String(init.body)) as { startedAt?: string; endedAt?: string; purpose?: string; text?: string; at?: string });
       worked.push({ method, path, body });
       if (method === 'GET' && path === '/api/me/work-sessions/running') return hatchSays(200, { session: state.running });
       if (method === 'POST' && path === '/api/me/work-sessions/clock-in') {
@@ -172,24 +181,54 @@ export function createHatch() {
       }
       const entries = /^\/api\/me\/work-sessions\/([^/]+)\/entries$/.exec(path);
       if (method === 'POST' && entries) {
-        const sent = JSON.parse(String(init?.body)) as { id: string; text: string };
-        if (state.running?.id !== entries[1]) return hatchSays(state.ended?.id === entries[1] ? 409 : 404, state.ended?.id === entries[1] ? 'That session has ended.' : undefined);
+        const sent = JSON.parse(String(init?.body)) as { id: string; text: string; at?: string };
+        const held = heldSession(entries[1]);
+        if (!held) return hatchSays(404);
         // The same id again answers the note already written, as Hatch does, and writes no second.
-        const written = state.running.entries.find((entry) => entry.id === sent.id);
+        const written = held.entries.find((entry) => entry.id === sent.id);
         if (written) return hatchSays(200, { entry: written });
-        const entry: WireEntry = { id: sent.id, kind: 'note', at: new Date().toISOString(), text: sent.text.trim() };
-        state.running.entries.push(entry);
+        // An ended session takes a note too; with no time given it lands at the session's end.
+        const entry: WireEntry = { id: sent.id, kind: 'note', at: sent.at ?? held.endedAt ?? new Date().toISOString(), text: sent.text.trim() };
+        held.entries.push(entry);
         return hatchSays(200, { entry });
       }
-      if (method === 'PATCH') {
-        const id = path.slice('/api/me/work-sessions/'.length);
-        if (state.running?.id === id) {
-          state.running = { ...state.running, startedAt: body.startedAt ?? state.running.startedAt };
-          return hatchSays(200, { session: state.running });
+      const entryOf = /^\/api\/me\/work-sessions\/([^/]+)\/entries\/([^/]+)$/.exec(path);
+      if (entryOf && (method === 'PATCH' || method === 'DELETE')) {
+        const held = heldSession(entryOf[1]);
+        const index = held?.entries.findIndex((entry) => entry.id === entryOf[2]) ?? -1;
+        if (!held || index < 0) return hatchSays(404);
+        if (method === 'DELETE') {
+          held.entries.splice(index, 1);
+          return hatchSays(204);
         }
-        if (state.ended?.id === id) {
-          state.ended = { ...state.ended, endedAt: body.endedAt ?? state.ended.endedAt };
-          return hatchSays(200, { session: state.ended });
+        const change = JSON.parse(String(init?.body)) as { text?: string; at?: string };
+        held.entries[index] = { ...held.entries[index], ...(change.text === undefined ? {} : { text: change.text.trim() }), ...(change.at === undefined ? {} : { at: change.at }) };
+        return hatchSays(200, { entry: held.entries[index] });
+      }
+      const one = /^\/api\/me\/work-sessions\/([^/]+)$/.exec(path);
+      if (one) {
+        const held = heldSession(one[1]);
+        if (!held) return hatchSays(404);
+        if (method === 'GET') return hatchSays(200, { session: wireOf(held) });
+        if (method === 'DELETE') {
+          if (state.running?.id === held.id) state.running = null;
+          if (state.ended?.id === held.id) state.ended = null;
+          return hatchSays(204);
+        }
+        if (method === 'PATCH') {
+          const next = { ...held, startedAt: body.startedAt ?? held.startedAt, purpose: body.purpose === undefined ? held.purpose : body.purpose === '' ? null : body.purpose };
+          if (state.running?.id === held.id) {
+            // Setting an end ends it, as Hatch does.
+            if (body.endedAt !== undefined) {
+              state.ended = { ...next, endedAt: body.endedAt };
+              state.running = null;
+              return hatchSays(200, { session: wireOf(state.ended) });
+            }
+            state.running = { ...(next as NonNullable<typeof state.running>) };
+            return hatchSays(200, { session: wireOf(state.running) });
+          }
+          state.ended = { ...(next as NonNullable<typeof state.ended>), endedAt: body.endedAt ?? (held.endedAt as string) };
+          return hatchSays(200, { session: wireOf(state.ended) });
         }
       }
       return hatchSays(404);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
 import { formatTime } from '../lib/formatTime';
 import { buttonLabelled, findAll, flush, type Found } from './testHelpers';
+import { isValidElement, type ReactNode } from 'react';
 
 /* There is no DOM here to render into, so React is stood in for, as useWorkSession.test.ts does: each `useState` keeps a
    slot in order, each effect is kept and run by hand, and each `useRef` is a slot a test can put an element in. */
@@ -51,6 +52,15 @@ vi.mock('../keep', () => ({
 }));
 
 const { NoteScreen } = await import('./NoteScreen');
+const { NoteRow } = await import('./NoteRow');
+
+/** Every note row in a tree that is not expanded. */
+function rowsIn(node: ReactNode): Found[] {
+  if (Array.isArray(node)) return node.flatMap(rowsIn);
+  if (!isValidElement(node)) return [];
+  const found = node as Found;
+  return [...(found.type === NoteRow ? [found] : []), ...rowsIn(found.props.children as ReactNode)];
+}
 
 const online = new Set<() => void>();
 const at9 = (minutes: number) => new Date(2026, 11, 5, 9, minutes).getTime();
@@ -316,6 +326,48 @@ describe('<NoteScreen>', () => {
 
       expect(markup).toContain(`>30 Nov ${formatTime(earlier)}</time>`);
       expect(markup).toContain(`>${formatTime(at9(5))}</time>`);
+    });
+
+    it('each have Edit and Delete', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')] });
+      await open();
+
+      const markup = html();
+
+      expect(markup.match(/>Edit</g)).toHaveLength(2);
+      expect(markup.match(/>Delete</g)).toHaveLength(2);
+    });
+
+    it('are changed in place: a reworded or moved note takes its place by time', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')] });
+      await open();
+
+      rowsIn(render())[0].props.onChanged(note('n1', at9(50), 'First, reworded'));
+
+      const markup = html();
+      expect(markup.indexOf('Second')).toBeLessThan(markup.indexOf('First, reworded'));
+      expect(markup).not.toContain('<p>First</p>');
+      expect(markup.match(/<li class="peck-note"/g)).toHaveLength(2);
+    });
+
+    it('are taken out of the list once deleted, and the rest stay', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First'), note('n2', at9(40), 'Second')] });
+      await open();
+
+      rowsIn(render())[0].props.onRemoved('n1');
+
+      const markup = html();
+      expect(markup).not.toContain('<p>First</p>');
+      expect(markup).toContain('<p>Second</p>');
+    });
+
+    it('are bounded by the running session\'s start, to now', async () => {
+      workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(5), 'First')] });
+      await open();
+
+      const row = rowsIn(render())[0];
+
+      expect(row.props).toMatchObject({ session: 'ws-1', bounds: { start: new Date(2026, 11, 5, 9, 0).getTime(), end: null } });
     });
 
     it('say there are none yet', async () => {

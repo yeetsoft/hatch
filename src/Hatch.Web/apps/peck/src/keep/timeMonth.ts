@@ -77,6 +77,9 @@ function sessionIn(value: unknown): TimeSession | undefined {
   };
 }
 
+/** One session of an answer, read the way the list reads it; undefined where a part of it is not what it should be. */
+export const timeSessionIn = sessionIn;
+
 /**
  * Reads the person's work sessions for some days from Hatch. The phone keeps no copy of past sessions, so it
  * needs signal, is never queued, and nothing of it is kept.

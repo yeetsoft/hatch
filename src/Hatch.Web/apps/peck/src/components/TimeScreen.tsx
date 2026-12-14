@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
@@ -8,11 +8,12 @@ import { hoursMinutes } from '../lib/clockTime';
 import { outcomeSentence } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
 import { addDays, dayWords, daysOf, periodBefore, periodWords, thisMonth, type Period } from '../lib/reportPeriod';
+import { isPlainClick } from '../lib/plainClick';
 import { renderMarkdown } from '../lib/renderMarkdown';
-import { timePath } from '../lib/route';
+import { sessionPath, timePath } from '../lib/route';
 import { dayAt, exactWords, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, roundedAwayFromExact, sessionsQuery, shortDate, totalHundredths } from '../lib/timeMonth';
 import { useNow } from '../lib/useNow';
-import { goBack, replace, useSearch } from '../lib/useRoute';
+import { go, goBack, replace, useSearch } from '../lib/useRoute';
 import { useSignal } from '../lib/useSignal';
 import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
@@ -108,18 +109,30 @@ export function SessionItem({ session, offsetMinutes, now, rounding }: { session
   const end =
     ended === null ? null : dayAt(ended, offsetMinutes) === dayAt(session.startedAt, offsetMinutes) ? formatTime(ended) : `${shortDate(ended, offsetMinutes)} ${formatTime(ended)}`;
   const hours = ended === null ? null : hoursWords(hundredths(session));
+  const href = sessionPath(session.id);
   const exact = ended !== null && session.seconds !== null && roundedAwayFromExact(session, rounding) ? exactWords(session.seconds) : null;
 
   return (
     <li className={`peck-time-session${ended === null ? ' peck-time-session--running' : ''}`}>
       <p className="peck-time-line peck-count">
-        {ended === null ? (
-          <>
-            {start} · <strong className="peck-time-running">Running · {hoursMinutes(now.getTime() - session.startedAt)} so far</strong>
-          </>
-        ) : (
-          `${start}–${end} · ${hours} h${exact !== null ? ` · ${exact}` : ''}`
-        )}
+        {/* A link, so copy-link and open-in-new-tab still work; only a plain click opens the page in place. */}
+        <a
+          className="peck-time-open"
+          href={href}
+          onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+            if (!isPlainClick(event)) return;
+            event.preventDefault();
+            go(href);
+          }}
+        >
+          {ended === null ? (
+            <>
+              {start} · <strong className="peck-time-running">Running · {hoursMinutes(now.getTime() - session.startedAt)} so far</strong>
+            </>
+          ) : (
+            `${start}–${end} · ${hours} h${exact !== null ? ` · ${exact}` : ''}`
+          )}
+        </a>
       </p>
       {session.purpose !== null && session.purpose !== '' && <p className="peck-time-purpose">{session.purpose}</p>}
       {session.notes.length > 0 && (

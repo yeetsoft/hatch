@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { keep } from '../keep';
 import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
 import { outcomeSentence } from '../lib/clockWords';
 import { mergeNotes, noteTimeLabel } from '../lib/noteList';
-import { renderMarkdown } from '../lib/renderMarkdown';
 import { goBack } from '../lib/useRoute';
 import { useWorkSession } from '../lib/useWorkSession';
 import { ClockInButton } from './ClockInButton';
+import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
 
@@ -29,20 +29,6 @@ function readingWords(reading: Reading): string | null {
     default:
       return null;
   }
-}
-
-/** One note: its time, and its text as markdown, sanitized by `renderMarkdown`. */
-function NoteItem({ note, now }: { note: Note; now: Date }) {
-  // The same object while the text is the same: a fresh one may have React write the markup again, which drops a selection.
-  const html = useMemo(() => ({ __html: renderMarkdown(note.text) }), [note.text]);
-  return (
-    <li className="peck-note">
-      <time className="peck-note-time peck-count" dateTime={new Date(note.at).toISOString()}>
-        {noteTimeLabel(note.at, now)}
-      </time>
-      <div className="peck-markdown peck-note-text" dangerouslySetInnerHTML={html} />
-    </li>
-  );
 }
 
 /**
@@ -215,7 +201,16 @@ export function NoteScreen() {
               {view.notes.length > 0 && (
                 <ol className="peck-note-list">
                   {view.notes.map((note) => (
-                    <NoteItem key={note.id} note={note} now={now} />
+                    <NoteRow
+                      key={note.id}
+                      session={sessionId}
+                      note={note}
+                      label={noteTimeLabel(note.at, now)}
+                      bounds={{ start: Date.parse(session?.startedAt ?? ''), end: null }}
+                      now={now}
+                      onChanged={(changed) => setView((was) => ({ ...was, notes: mergeNotes(was.notes, [changed]) }))}
+                      onRemoved={(id) => setView((was) => ({ ...was, notes: was.notes.filter((one) => one.id !== id) }))}
+                    />
                   ))}
                 </ol>
               )}

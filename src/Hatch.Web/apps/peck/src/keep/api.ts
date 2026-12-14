@@ -136,6 +136,8 @@ export function createApi(fetch: typeof globalThis.fetch) {
       return { kind: 'refused', status: response.status, sentence };
     }
     if (!response.ok) return { kind: 'failed' };
+    // A delete answers 204 with nothing to read: that is the answer, and its body is null.
+    if (response.status === 204) return { kind: 'ok', body: null as T };
 
     const read = await readJson<T>(response);
     return read.ok && read.value !== null ? { kind: 'ok', body: read.value } : { kind: 'failed' };

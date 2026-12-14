@@ -1,0 +1,121 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toLocalInput } from '../lib/clockTime';
+import { buttonLabelled, findAll, flush } from './testHelpers';
+
+/* There is no DOM here to render into, so `useState` is stood in for: each call keeps a slot, in order, and `useId` is a fixed word. */
+let slots: unknown[] = [];
+let at = 0;
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  useId: () => 'id',
+  useState: (init: unknown) => {
+    const index = at++;
+    if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
+    return [slots[index], (next: unknown) => (slots[index] = typeof next === 'function' ? (next as (was: unknown) => unknown)(slots[index]) : next)];
+  },
+}));
+
+const { NoteForm } = await import('./NoteForm');
+
+const NOTE_AT = new Date(2026, 11, 5, 9, 30).getTime();
+const MIN = new Date(2026, 11, 5, 9, 14, 37).getTime();
+const MAX = new Date(2026, 11, 5, 11, 52, 4).getTime();
+const save = vi.fn<(values: { text: string; at: Date }) => Promise<string | null>>();
+const cancel = vi.fn();
+
+const element = () => {
+  at = 0;
+  return NoteForm({ heading: 'Add a note', text: 'First', at: NOTE_AT, min: MIN, max: MAX, save, onCancel: cancel });
+};
+const html = () => {
+  at = 0;
+  return renderToStaticMarkup(<NoteForm heading="Add a note" text="First" at={NOTE_AT} min={MIN} max={MAX} save={save} onCancel={cancel} />);
+};
+const submit = async () => {
+  await findAll(element(), 'form')[0].props.onSubmit({ preventDefault() {} });
+  await flush();
+};
+const type = (text: string) => findAll(element(), 'textarea')[0].props.onChange({ target: { value: text } });
+
+beforeEach(() => {
+  slots = [];
+  save.mockReset().mockResolvedValue(null);
+  cancel.mockReset();
+});
+
+describe('<NoteForm>', () => {
+  it('labels both boxes, and holds the note\'s text and time', () => {
+    const drawn = html();
+
+    expect(drawn).toContain('aria-label="Add a note"');
+    expect(drawn).toContain('<label for="id-text">Note</label>');
+    expect(drawn).toContain('<label for="id-at">Time</label>');
+    expect(drawn).toContain('>First</textarea>');
+    expect(drawn).toContain(`value="${toLocalInput(new Date(NOTE_AT))}"`);
+    expect(drawn).toContain('>Save<');
+    expect(drawn).toContain('>Cancel<');
+  });
+
+  it('bounds the time to whole minutes inside the session', () => {
+    const drawn = html();
+
+    // 09:14:37 is read up to 09:15, 11:52:04 down to 11:52: a minute that begins or ends outside the session is not offered.
+    expect(drawn).toContain(`min="${toLocalInput(new Date(2026, 11, 5, 9, 15))}"`);
+    expect(drawn).toContain(`max="${toLocalInput(new Date(2026, 11, 5, 11, 52))}"`);
+  });
+
+  it('is a thumb tall in every control: the inputs and buttons carry the page\'s classes', () => {
+    const drawn = html();
+
+    expect(drawn).toContain('class="peck-session-input"');
+    expect(drawn).toContain('peck-button');
+  });
+
+  it('hands save the text as typed and the moment the box names, and leaves the closing to the parent', async () => {
+    type('Fixed the door');
+    await submit();
+
+    expect(save).toHaveBeenCalledWith({ text: 'Fixed the door', at: new Date(NOTE_AT) });
+    expect(html()).not.toContain('role="alert"');
+  });
+
+  it('shows the sentence of a refusal, and keeps what was typed', async () => {
+    save.mockResolvedValue('A note lies within its session.');
+    type('Fixed the door');
+    await submit();
+
+    const drawn = html();
+    expect(drawn).toContain('<p role="alert" class="peck-note-sentence">A note lies within its session.</p>');
+    expect(drawn).toContain('>Fixed the door</textarea>');
+  });
+
+  it('says so where the save itself threw', async () => {
+    save.mockRejectedValue(new Error('boom'));
+    await submit();
+
+    expect(html()).toContain('Hatch could not do that. Try again.');
+  });
+
+  it('will not save a blank note, and Save is shut', async () => {
+    type('   ');
+
+    expect(findAll(element(), 'button').find((button) => button.props.type === 'submit')!.props.disabled).toBe(true);
+    await submit();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('will not save a time that is no moment', async () => {
+    findAll(element(), 'input')[0].props.onChange({ target: { value: '' } });
+    await submit();
+
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('does nothing but cancel on Cancel', () => {
+    buttonLabelled(element(), 'Cancel')!.props.onClick();
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
+  });
+});

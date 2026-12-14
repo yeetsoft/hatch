@@ -1,5 +1,6 @@
 import type { Api, SendResult } from './api';
 import type { KeepDb } from './db';
+import { timeSessionIn, type TimeSession } from './timeMonth';
 import { newId } from './uuid';
 
 /** What the phone holds of the session running now: the start is what the bar counts from. */
@@ -32,6 +33,18 @@ export type NotesOutcome =
 
 /** What a save of a note comes to: the note Hatch wrote, or why nothing was. A refusal keeps the draft, and so does every other. */
 export type AddNoteOutcome = { kind: 'ok'; note: Note } | Exclude<WorkOutcome, { kind: 'ok' }>;
+
+/** What a read of one session comes to: the session, that Hatch has none by that id, or why it could not be read. */
+export type ReadSessionOutcome = { kind: 'ok'; session: TimeSession } | { kind: 'missing' } | Exclude<WorkOutcome, { kind: 'ok' }>;
+
+/** What a save of a session's times or purpose comes to: the session Hatch wrote, or why nothing was. A refusal changes nothing. */
+export type SaveSessionOutcome = { kind: 'ok'; session: TimeSession } | Exclude<WorkOutcome, { kind: 'ok' }>;
+
+/** The parts of a session that may change. A part left out is left alone; `purpose: ''` clears it. Times are ISO moments. */
+export type SessionChange = { startedAt?: string; endedAt?: string; purpose?: string };
+
+/** The parts of a note that may change. A part left out is left alone. `at` is an ISO moment. */
+export type NoteChange = { text?: string; at?: string };
 
 /**
  * The note typed and not saved, kept on this phone for the session it was typed in. `id` is the one its save will
@@ -297,6 +310,108 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     return { kind: 'ok', note: entry };
   }
 
+  /** One send of the pages of a session: signal, one send, and the answer's body or why there is none. */
+  async function sendOnce(go: () => Promise<SendResult<unknown>>): Promise<{ kind: 'ok'; body: unknown } | Exclude<WorkOutcome, { kind: 'ok' }>> {
+    if (stranger()) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'needs-signal' };
+    const sent = await go();
+    return sent.kind === 'ok' ? { kind: 'ok', body: sent.body } : notOk(sent);
+  }
+
+  const sessionUrl = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
+  /** The `session` of an answer of `{ session }`, as the Time page reads one, with the start as Hatch wrote it. */
+  function wholeSessionIn(body: unknown): { session: TimeSession; startedAt: string } | undefined {
+    const wire = typeof body === 'object' && body !== null ? (body as { session?: unknown }).session : undefined;
+    const session = timeSessionIn(wire);
+    return session === undefined ? undefined : { session, startedAt: (wire as { startedAt: string }).startedAt };
+  }
+
+  /** One session of the person's, with its notes, read from Hatch. The phone holds no copy, so this needs signal. */
+  async function readSession(id: string): Promise<ReadSessionOutcome> {
+    if (stranger()) return { kind: 'failed' };
+    if (!isOnline()) return { kind: 'needs-signal' };
+
+    const read = await api.call<unknown>(sessionUrl(id));
+    if (read.kind === 'missing') return { kind: 'missing' };
+    if (read.kind === 'failed') {
+      if (read.reason === 'no-signal') return { kind: 'needs-signal' };
+      if (read.reason === 'signed-out') {
+        refuse();
+        return { kind: 'signed-out' };
+      }
+      return { kind: 'failed' };
+    }
+    if (read.kind !== 'ok') return { kind: 'failed' };
+
+    const whole = wholeSessionIn(read.body);
+    return whole ? { kind: 'ok', session: whole.session } : { kind: 'failed' };
+  }
+
+  /**
+   * Changes a session's start, end or purpose; only what is in `change` is sent. The copy held follows what Hatch
+   * answered: the running session's start moves, and one the change ended is no longer held as running.
+   */
+  async function saveSession(id: string, change: SessionChange): Promise<SaveSessionOutcome> {
+    const sent = await sendOnce(() => api.send('PATCH', sessionUrl(id), change));
+    if (sent.kind !== 'ok') return sent;
+
+    const whole = wholeSessionIn(sent.body);
+    if (!whole) return { kind: 'failed' };
+
+    const held = await running();
+    if (held?.id === id) {
+      const kept = await keepRunning(whole.session.endedAt === null ? { id, startedAt: whole.startedAt } : null);
+      if (!kept) return { kind: 'failed' };
+    }
+    if (card?.id === id && whole.session.endedAt !== null) {
+      card = { id, startedAt: new Date(whole.session.startedAt).toISOString(), endedAt: new Date(whole.session.endedAt).toISOString() };
+    }
+    notify();
+    return { kind: 'ok', session: whole.session };
+  }
+
+  /** Deletes a session and its notes. If it is the one held as running, or the one on the card, that goes too. */
+  async function deleteSession(id: string): Promise<WorkOutcome> {
+    const sent = await sendOnce(() => api.send('DELETE', sessionUrl(id)));
+    if (sent.kind !== 'ok') return sent;
+
+    const held = await running();
+    if (held?.id === id && !(await keepRunning(null))) return { kind: 'failed' };
+    if (card?.id === id) card = null;
+    notify();
+    return { kind: 'ok' };
+  }
+
+  /**
+   * Adds a note to a session, running or ended, at `at`. `id` is the note's own: a form that keeps one for as long
+   * as it is open sends it again after a lost answer, and Hatch writes no second note.
+   */
+  async function addNoteAt(id: string, note: { text: string; at: string; id?: string }): Promise<AddNoteOutcome> {
+    const text = note.text.trim();
+    if (text === '') return { kind: 'failed' };
+    const sent = await sendOnce(() => api.send('POST', `${sessionUrl(id)}/entries`, { id: note.id ?? newId(), text, at: note.at }));
+    if (sent.kind !== 'ok') return sent;
+
+    const entry = typeof sent.body === 'object' && sent.body !== null ? noteIn((sent.body as { entry?: unknown }).entry) : undefined;
+    return entry ? { kind: 'ok', note: entry } : { kind: 'failed' };
+  }
+
+  /** Changes a note's text or time. Only what is in `change` is sent; Hatch keeps the time inside the session. */
+  async function changeNote(id: string, noteId: string, change: NoteChange): Promise<AddNoteOutcome> {
+    const sent = await sendOnce(() => api.send('PATCH', `${sessionUrl(id)}/entries/${encodeURIComponent(noteId)}`, change));
+    if (sent.kind !== 'ok') return sent;
+
+    const entry = typeof sent.body === 'object' && sent.body !== null ? noteIn((sent.body as { entry?: unknown }).entry) : undefined;
+    return entry ? { kind: 'ok', note: entry } : { kind: 'failed' };
+  }
+
+  /** Deletes one note of a session. */
+  async function deleteNote(id: string, noteId: string): Promise<WorkOutcome> {
+    const sent = await sendOnce(() => api.send('DELETE', `${sessionUrl(id)}/entries/${encodeURIComponent(noteId)}`));
+    return sent.kind === 'ok' ? { kind: 'ok' } : sent;
+  }
+
   /** **Done**: the card goes. */
   function done(): void {
     if (card === null) return;
@@ -309,7 +424,7 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     card = null;
   }
 
-  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, draft, setDraft };
+  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, draft, setDraft, readSession, saveSession, deleteSession, addNoteAt, changeNote, deleteNote };
 }
 
 export type WorkSessionKeep = ReturnType<typeof createWorkSession>;

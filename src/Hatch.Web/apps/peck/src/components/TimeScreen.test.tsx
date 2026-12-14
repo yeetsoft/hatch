@@ -9,7 +9,7 @@ vi.mock('../lib/renderMarkdown', () => ({ renderMarkdown: (source: string) => `<
 vi.mock('./ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }));
 vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
-vi.mock('../lib/useRoute', () => ({ goBack: () => {}, replace: () => {}, useSearch: () => '' }));
+vi.mock('../lib/useRoute', () => ({ go: () => {}, goBack: () => {}, replace: () => {}, useSearch: () => '' }));
 vi.mock('../keep', () => ({ keep: { setRounding: () => Promise.resolve({ kind: 'ok' }) } }));
 
 const { RoundingControl, SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
@@ -33,6 +33,19 @@ const session = (id: string, start: number, end: number | null, extra: Partial<T
 const draw = (sessions: TimeSession[], rounding: RoundingStep = 'none') => renderToStaticMarkup(<TimeBody sessions={sessions} query={query} month={month} now={NOW} rounding={rounding} />);
 
 describe('<SessionItem>', () => {
+  it('links its time line to the session\'s own page, a link so copy-link works', () => {
+    const start = at('2026-11-10', '12:00');
+    const html = renderToStaticMarkup(<SessionItem session={session('ws 1', start, start + 3_600_000)} offsetMinutes={0} now={NOW} rounding="none" />);
+
+    expect(html).toContain('<a class="peck-time-open" href="/peck/time/ws%201">');
+  });
+
+  it('links a running session\'s line too', () => {
+    const html = renderToStaticMarkup(<SessionItem session={session('run', NOW.getTime() - 3_600_000, null)} offsetMinutes={0} now={NOW} rounding="none" />);
+
+    expect(html).toContain('href="/peck/time/run"');
+  });
+
   it('says when the session ran and its hours to two places', () => {
     const start = at('2026-11-10', '12:00');
     const end = at('2026-11-10', '14:30');
@@ -111,8 +124,8 @@ describe('<SessionItem>', () => {
     const start = at('2026-11-10', '12:00');
     const end = start + 9000 * 1000; // exactly 2.5 hours already
 
-    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 2.5 })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('2.50 h</p>');
-    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 2.5 })} offsetMinutes={0} now={NOW} rounding="quarter" />)).toContain('2.50 h</p>');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 2.5 })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('2.50 h</a>');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 2.5 })} offsetMinutes={0} now={NOW} rounding="quarter" />)).toContain('2.50 h</a>');
   });
 
   it('lists a session that rounds to nothing as 0.00 h', () => {

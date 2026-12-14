@@ -1310,13 +1310,15 @@ moment at or before now that reads that time, so today's, or yesterday's where t
 never more than 24 hours back. Where the new start would run into another of your sessions, or Hatch says no for another
 reason, the bar shows Hatch's sentence and nothing changes.
 
-**Clock out** is one press. Peck then shows a card with how long the session ran, **It ended earlier** and **Done**.
+**Clock out** is one press. Peck then shows a card with how long the session ran, **What was it for?**, **It ended
+earlier** and **Done**. **What was it for?** is a one-line box and **Save**: the line is the session's purpose, at most
+300 characters, and it shows on [the Time page](#time). Once saved it stays on the card under the words `For:`.
 **It ended earlier** takes a time of day between the start and now. The card stays until **Done**, or until you clock in
 again. A session that has run more than 24 hours is not ended by one press: **Clock out** asks for a date and time
 first, from the start to 24 hours after it, or to now where that is sooner, and ends nothing until it has one.
 
-Clocking in, clocking out, moving a start or an end and saving a note are never queued. Each needs signal, and with none says so
-and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
+Clocking in, clocking out, moving a start or an end, saving a note and saving a purpose are never queued. Each needs
+signal, and with none says so and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
 your others the next time they look, with no reload, and so does its end.
 
 Signing out of Peck clears what the phone holds of the session, the card and any note you had typed and not saved.
@@ -1336,6 +1338,11 @@ so the next note can be typed at once. A note is saved on the session running, a
 
 Under the box are the session's notes so far, oldest first. Each has the time it was made, as `14:05`, and a short date
 before it where it was not made today. The text is drawn as markdown, the way a todo's comments are.
+
+Each note has **Edit** and **Delete**. **Edit** opens its text and its time, as a date and time, with **Save** and
+**Cancel**; the time stays between the session's start and now, and **Save** sends only what you changed. **Delete**
+asks once, `Delete this note?`, with **Delete** and **Keep**, since the text is lost. Both need signal, and a refusal
+shows Hatch's own sentence beside the note and changes nothing. The list changes in place.
 
 A note typed and not saved is still in the box when you open the form again on that phone, even after the screen was
 closed. It goes when the note is saved, when the session it was typed in is no longer the one running, and when you
@@ -1378,7 +1385,8 @@ on every device. Changing it changes every figure on the page at once. A session
 beside its hours, as `2.50 h · 2:37`; one that rounds to nothing is still listed, as `0.00 h`. A session you are still
 in is never rounded, whatever the step.
 
-Each session shows when it started and ended, and its hours as a decimal to two places: `09:00–11:30 · 2.50 h`. It
+Each session shows when it started and ended, and its hours as a decimal to two places: `09:00–11:30 · 2.50 h`. That
+line is a link to [the session's own page](#a-sessions-page), so it can be copied or opened in a new tab. It
 shows its purpose where it has one, and its notes in order, each with its time, a short date before it where it was
 made on another day than the session began, and its text drawn as markdown. A note of more than six lines, or more than
 400 characters, is folded: **Show more** opens it and **Show less** folds it again.
@@ -1387,8 +1395,47 @@ A session you are still in is listed first and marked `Running · 1h 12m so far`
 end yet. The day and month totals add up the hours on screen, so what is on screen always adds up.
 
 A month with no session says so in a sentence and offers **Clock in**. **Clock in** is in the masthead too, for a
-person who is not clocked in. Changing a session, adding one by hand and a calendar are not in this page yet. The
-routes are in [the API reference](api-reference).
+person who is not clocked in. Adding a session by hand and a calendar are not in this page yet. The routes are in [the
+API reference](api-reference).
+
+### A session's page
+
+Any session may be changed, the one you are in and any that ended, whenever it was. Open one by pressing its time on
+the Time page. It has an address of its own, `/peck/time/{id}`, which survives a reload and can be copied. **‹ Back**
+returns to the Time page of the session's month. The heading is the day the session began.
+
+**It needs signal.** Hatch holds the session, so the page reads it each time it opens, and again when signal returns,
+and the phone keeps no copy. With no signal it says `A session needs signal. It reads again when signal returns.` and
+offers **Try again**. A session Hatch no longer has, such as one deleted on another device, says so and offers **Back
+to Time**.
+
+The page has these fields, each with a label:
+
+- **Start** and **End**, as a date and time. Where the session is still running, the end is not a box: the page says
+  `Its end is set by Clock out.`, and **Clock out** on the bar ends it. When you do, the page turns into an ended
+  session's with no reload.
+- **Length**, the span between the two as they stand in the boxes, in hours and minutes, such as `2:37`. It moves as you
+  type, and is blank where the two times are not a span, such as an end before the start. For a running session it is
+  `Length so far`.
+- **Hours**, as Hatch last saved them, to two places, rounded as your [**Round hours**](#time) step says. Peck does no
+  rounding of its own, so **Hours** moves when you press **Save**, not as you type.
+- **What was it for?**, the session's purpose: one line, at most 300 characters. Clear it and save to remove it.
+
+**Save** sends only the fields you changed and shuts until one has changed. Hatch holds what you save: where it
+says no, its own sentence shows beside the field it belongs to, the end if you changed the end, else the start, else
+the purpose, and nothing you typed is cleared. A change that runs into another of your sessions, or is
+more than 24 hours long, is refused this way. A note that would fall outside the new times moves to the nearest end of
+the session, and none is lost; the page shows the notes as Hatch now has them.
+
+Under the fields are the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
+form](#write-down-what-you-just-did), here on any session. **Add a note** opens the same two boxes with the time at the
+end of an ended session, or now for a running one, and you may pick any time inside the session. Each save needs
+signal and shows Hatch's sentence where it is refused.
+
+**Delete session** asks once, `Delete this session and its 3 notes?`, with the number of notes that go with it, and
+**Delete** and **Keep**. **Delete** removes the session and its notes, and the page returns to the Time page of its
+month. A session you are still in may be deleted too: the bar then goes, as it does after **Clock out**. Nothing is
+queued: with no signal the sentence says so and nothing is deleted.
 
 ## Install it
 
