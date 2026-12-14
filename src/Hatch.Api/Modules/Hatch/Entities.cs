@@ -932,6 +932,51 @@ public class EfHatchWorkSessionEntry
     public string? Text { get; set; }
 }
 
+/// <summary>The steps a person can have each session's hours rounded to (HA-3255).</summary>
+public static class WorkRoundingStep
+{
+    public const string None = "none";
+
+    public const string Quarter = "quarter";
+
+    public const string Half = "half";
+
+    public const int MaxLength = 16;
+
+    public static bool IsKnown(string? step) => step is None or Quarter or Half;
+
+    /// <summary>The step in whole seconds; 0 for <see cref="None"/>.</summary>
+    public static int Seconds(string step) => step switch
+    {
+        Quarter => 900,
+        Half => 1800,
+        _ => 0,
+    };
+}
+
+/// <summary>
+/// The step one person has each session's hours rounded to. A person with no row
+/// rounds nothing, which is what makes the table safe to add to an installation that
+/// has people already.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonRoundings")]
+public class EfHatchPersonRounding
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    /// <summary>One of <see cref="WorkRoundingStep"/>.</summary>
+    [MaxLength(WorkRoundingStep.MaxLength)]
+    public required string Step { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>The pages Hatch remembers a person's last visit to, and nothing else.</summary>
 public static class PersonVisitPage
 {
