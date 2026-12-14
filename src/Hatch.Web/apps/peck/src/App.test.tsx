@@ -67,6 +67,8 @@ vi.mock('./components/FocusScreen', () => ({
 }));
 // The note form is its own test, read the same way.
 vi.mock('./components/NoteScreen', () => ({ NoteScreen: () => 'the note form' }));
+// The Time page is its own test, read the same way.
+vi.mock('./components/TimeScreen', () => ({ TimeScreen: () => 'the time page' }));
 vi.mock('./lib/useRoute', async () => {
   const { routeOf } = await import('./lib/route');
   return { useRoute: () => routeOf(location.pathname) };
@@ -150,6 +152,15 @@ describe('<App>', () => {
     expect(html).toContain('You&#x27;re not in a list yet.');
     expect(html).toContain('the new list button');
     expect(html).toContain('the avatar of Mary');
+  });
+
+  it('offers Time to a person in no list, beside Clock in', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists: [], last: undefined } };
+
+    const html = markup();
+
+    expect(html).toContain('the clock in button');
+    expect(html).toMatch(/<a class="peck-button peck-button--quiet" href="\/peck\/time">Time<\/a>/);
   });
 
   it('does not say the person is in no list before the phone has looked', () => {
@@ -464,6 +475,40 @@ describe('<App> on the note route', () => {
 
     expect(html).toContain('the stranger block');
     expect(html).not.toContain('the note form');
+  });
+});
+
+describe('<App> on the time route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the Time page for /peck/time, whatever `me` is', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/time';
+
+    expect(markup()).toBe('the time page');
+  });
+
+  it('keeps the plain signed-out page once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/time';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the time page');
+  });
+
+  it('keeps the stranger block', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/time';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the time page');
   });
 });
 

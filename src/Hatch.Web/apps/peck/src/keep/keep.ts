@@ -11,6 +11,7 @@ import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
 import { createDownloadReportPdf, createReadReport, type ReportResult } from './report';
+import { createReadSessions, type SessionsQuery, type SessionsResult } from './timeMonth';
 import type { Reader, ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
@@ -676,6 +677,16 @@ export function createKeep(deps: KeepDeps) {
     return result;
   }
 
+  const sessionsFromHatch = createReadSessions({ api, isOnline });
+
+  /** The person's work sessions for some days. Needs signal, is never queued and nothing of it is kept. */
+  async function readSessions(query: SessionsQuery): Promise<SessionsResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await sessionsFromHatch(query);
+    if (result.kind === 'signed-out') markRefused(true);
+    return result;
+  }
+
   const pdfFromHatch = createDownloadReportPdf({ api, isOnline });
 
   /** The client's version of one list's report as a PDF. Needs signal, is never queued and nothing of it is kept. */
@@ -999,6 +1010,7 @@ export function createKeep(deps: KeepDeps) {
     removeAgent,
     findTickets,
     readReport,
+    readSessions,
     downloadReportPdf,
     /** The changes waiting to be sent, in the order made. */
     readChanges,

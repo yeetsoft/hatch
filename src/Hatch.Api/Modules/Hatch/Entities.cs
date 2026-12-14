@@ -885,6 +885,10 @@ public class EfHatchWorkSession
 
     public DateTimeOffset? EndedAt { get; set; }
 
+    /// <summary>What the session was for, in a few words; null until a person says (HA-3247).</summary>
+    [MaxLength(300)]
+    public string? Purpose { get; set; }
+
     /// <summary>What the person wrote or did during the session; empty for a new one.</summary>
     public ICollection<EfHatchWorkSessionEntry> Entries { get; set; } = [];
 }
