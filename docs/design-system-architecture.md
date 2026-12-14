@@ -261,7 +261,7 @@ way the dark palette above is kept in sync by hand across its two blocks.
 
 Layout follows width — this breakpoint. Touch behaviour follows a different
 axis, `(pointer: coarse)`, already read in
-[`MarkdownEditor.tsx`](../src/Hatch.Web/apps/hatch/src/components/MarkdownEditor.tsx).
+[`MarkdownEditor.tsx`](../src/Hatch.Web/packages/ui/src/components/MarkdownEditor.tsx).
 The two are deliberately not conflated: an iPad has a coarse pointer and a
 desk-width screen, and either query trying to do both jobs would misclassify
 it.

@@ -3,7 +3,7 @@ import { Badge, Button, Card } from '@hatch/ui';
 import { agoPhrase, claimHealth, claimedBySuffix } from '../lib/claim';
 import { renderMarkdown } from '../lib/markdown';
 import { messageState } from '../lib/messages';
-import { useAutoGrow } from '../lib/useAutoGrow';
+import { useAutoGrow } from '@hatch/ui/useAutoGrow';
 import type { Comment, IssueClaim } from '../types';
 import { MessageState } from './MessageState';
 

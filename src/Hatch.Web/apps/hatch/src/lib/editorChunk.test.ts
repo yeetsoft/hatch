@@ -38,9 +38,9 @@ function monacoChunk(): Promise<{ chunk: Chunk; entry: Chunk }> {
     // rather than an array of them or a watcher.
     const { output } = result as { output: Chunk[] };
     const chunk = output.find(
-      (item) => item.type === 'chunk' && item.moduleIds.some((id) => id.endsWith('src/lib/monaco.ts')),
+      (item) => item.type === 'chunk' && item.moduleIds.some((id) => id.endsWith('packages/ui/src/components/monaco.ts')),
     );
-    if (!chunk) throw new Error('no output chunk has src/lib/monaco.ts among its modules');
+    if (!chunk) throw new Error('no output chunk has packages/ui/src/components/monaco.ts among its modules');
     const entry = output.find(
       (item) => item.type === 'chunk' && item.moduleIds.some((id) => id.endsWith('src/main.tsx')),
     );
