@@ -18,6 +18,7 @@ import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leavin
 import { asks, begin, counted, cut, elapsed, endAt, lastActiveFor, MIN_SECONDS, type Answer, type Owed, type Stretch } from './stretch';
 import type { Failure, KeptList, KeptProject, Owner, ShownList, ShownTodo, Status, Stranger } from './types';
 import { newId } from './uuid';
+import { createWorkSession } from './workSession';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
 import type { LingerTimers } from '../lib/linger';
@@ -663,6 +664,8 @@ export function createKeep(deps: KeepDeps) {
    */
   const findTickets = async (query: string): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query));
 
+  const workSession = createWorkSession({ api, db, isOnline, notify, stranger: () => stranger !== null, refuse: () => markRefused(true) });
+
   const reportFromHatch = createReadReport({ api, isOnline });
 
   /** One list's report for a period. Needs signal, is never queued and nothing of it is kept. */
@@ -780,6 +783,8 @@ export function createKeep(deps: KeepDeps) {
     // The marker goes first: it shuts `db()` before anything already running
     // gets its turn, so nothing reopens the database while it is being cleared.
     writeMarker(deps.session, 'owed');
+    // What the phone holds of the session is in the database cleared below; the card is only in memory. Hatch is not told.
+    workSession.forget();
     notify();
     // The call starts here, or is already started by whoever the notice woke,
     // and is joined at the end: asking again then could find it already over.
@@ -843,6 +848,7 @@ export function createKeep(deps: KeepDeps) {
       }
       opening = null;
     }
+    workSession.forget();
     try {
       await clearPeckDatabase(deps.indexedDB);
     } catch {
@@ -962,6 +968,15 @@ export function createKeep(deps: KeepDeps) {
     owed,
     answerOwed,
     meeting,
+    /** The work session running, as the phone holds it; null where none, and for a stranger. */
+    workSession: workSession.running,
+    /** The session that just ended, until Done; null where none. */
+    workSessionCard: workSession.card,
+    clockIn: workSession.clockIn,
+    clockOut: workSession.clockOut,
+    moveWorkStart: workSession.moveStart,
+    moveWorkEnd: workSession.moveEnd,
+    doneWithSession: workSession.done,
     startMeeting,
     endMeeting,
     chooseAsker,

@@ -78,6 +78,10 @@ export function createHatch() {
     /** What `/heard` answers for a list; a list with none answers `404`, as an older Hatch does. */
     heards: new Map<string, HeardName[]>(),
     me: { kind: 'person', name: 'Mary' } as unknown,
+    /** The session running in Hatch, or null; every route of `/api/me/work-sessions` reads and moves it. */
+    running: null as { id: string; startedAt: string; endedAt: null } | null,
+    /** The session the last clock-out ended. */
+    ended: null as { id: string; startedAt: string; endedAt: string } | null,
     /** What `/api/projects` answers; undefined answers `404`, as a Hatch with no such route does. */
     projects: undefined as unknown,
     broken: new Map<string, Answer>(),
@@ -85,6 +89,8 @@ export function createHatch() {
     answers: new Map<string, Answer>(),
   };
   const calls: { path: string; mark: string | null }[] = [];
+  /** The bodies of the work session calls, as sent. */
+  const worked: { method: string; path: string; body: unknown }[] = [];
 
   const changeState = {
     posts: [] as unknown[][],
@@ -146,6 +152,35 @@ export function createHatch() {
     if (path === '/api/todos/changes' && init?.method === 'POST') return postChanges(init);
     if (path === '/api/auth/sign-out' && init?.method === 'POST') return hatchSays(204);
 
+    if (path.startsWith('/api/me/work-sessions/')) {
+      const method = init?.method ?? 'GET';
+      const body = init?.body === undefined ? {} : (JSON.parse(String(init.body)) as { startedAt?: string; endedAt?: string });
+      worked.push({ method, path, body });
+      if (method === 'GET' && path === '/api/me/work-sessions/running') return hatchSays(200, { session: state.running });
+      if (method === 'POST' && path === '/api/me/work-sessions/clock-in') {
+        state.running ??= { id: 'ws-1', startedAt: body.startedAt ?? new Date().toISOString(), endedAt: null };
+        return hatchSays(200, { session: state.running });
+      }
+      if (method === 'POST' && path === '/api/me/work-sessions/clock-out') {
+        if (!state.running) return hatchSays(409, 'You are not clocked in.');
+        state.ended = { id: state.running.id, startedAt: state.running.startedAt, endedAt: body.endedAt ?? new Date().toISOString() };
+        state.running = null;
+        return hatchSays(200, { session: state.ended });
+      }
+      if (method === 'PATCH') {
+        const id = path.slice('/api/me/work-sessions/'.length);
+        if (state.running?.id === id) {
+          state.running = { ...state.running, startedAt: body.startedAt ?? state.running.startedAt };
+          return hatchSays(200, { session: state.running });
+        }
+        if (state.ended?.id === id) {
+          state.ended = { ...state.ended, endedAt: body.endedAt ?? state.ended.endedAt };
+          return hatchSays(200, { session: state.ended });
+        }
+      }
+      return hatchSays(404);
+    }
+
     if (path === '/api/me') return hatchSays(200, state.me);
     if (path === '/api/projects') return state.projects === undefined ? hatchSays(404) : hatchSays(200, state.projects);
     if (path === '/api/lists') return hatchSays(200, state.lists);
@@ -194,5 +229,5 @@ export function createHatch() {
     dropNext: () => void (changeState.dropNext = true),
   };
 
-  return { state, fetch, calls, callsTo, hold, drop, changes };
+  return { state, fetch, calls, callsTo, worked, hold, drop, changes };
 }

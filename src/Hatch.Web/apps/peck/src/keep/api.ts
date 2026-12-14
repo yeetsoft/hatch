@@ -115,7 +115,7 @@ export function createApi(fetch: typeof globalThis.fetch) {
    * carry the sentence Hatch gave: a list's key taken, an owner's alone. A 403
    * saying `pending_approval` is the person's sign-in, not a refusal to read out.
    */
-  async function send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<SendResult<T>> {
+  async function send<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<SendResult<T>> {
     let response: Response;
     try {
       response = await fetch(path, {

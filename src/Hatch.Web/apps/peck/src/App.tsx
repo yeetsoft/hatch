@@ -3,6 +3,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 // component styles with it.
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
+import { ClockedInBar } from './components/ClockedInBar';
+import { ClockInButton } from './components/ClockInButton';
 import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
 import { LongStretchSheet } from './components/LongStretchSheet';
@@ -11,6 +13,7 @@ import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
 import { PeckMark } from './components/PeckMark';
 import { ReportScreen } from './components/ReportScreen';
+import { SessionEndedCard } from './components/SessionEndedCard';
 import { SortScreen } from './components/SortScreen';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
@@ -29,7 +32,22 @@ import { useSession } from './lib/useSession';
 import { useShownLists } from './lib/useShownLists';
 import { useStranger } from './lib/useStranger';
 
+/**
+ * Every screen, with the bar that says the person is clocked in over it, and the card that follows a clock-out.
+ * They draw nothing where there is no session to show, where Peck is signed out and for another person's phone,
+ * and they sit outside `Routes` so that the meeting screens, which draw through no wrapper, carry them too.
+ */
 export function App() {
+  return (
+    <>
+      <ClockedInBar />
+      <SessionEndedCard />
+      <Routes />
+    </>
+  );
+}
+
+function Routes() {
   const [me, setMe] = useState<PeckMe>({ kind: 'loading' });
   const shownLists = useShownLists();
   const marker = useSession();
@@ -203,7 +221,10 @@ export function App() {
             {shownLists.ready && (
               <section className="peck-card">
                 <p>You're not in a list yet.</p>
-                <NewListButton />
+                <div className="peck-card-actions">
+                  <NewListButton />
+                  <ClockInButton />
+                </div>
               </section>
             )}
             <a className="peck-button" href="/docs/peck">
