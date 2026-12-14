@@ -94,6 +94,7 @@ public class QueryFilterModelAuditTests
     [InlineData(typeof(EfHatchPersonClock))]
     [InlineData(typeof(EfHatchPersonVisit))]
     [InlineData(typeof(EfHatchWorkSession))]
+    [InlineData(typeof(EfHatchWorkSessionEntry))]
     [InlineData(typeof(EfHatchRunner))]
     [InlineData(typeof(EfHatchRunnerConfig))]
     [InlineData(typeof(EfHatchRunnerSession))]

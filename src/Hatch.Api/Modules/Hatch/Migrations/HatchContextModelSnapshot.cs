@@ -3984,6 +3984,33 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("WorkSessions", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkSessionEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(100000)
+                        .HasColumnType("character varying(100000)");
+
+                    b.Property<Guid>("WorkSessionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkSessionId", "At");
+
+                    b.ToTable("WorkSessionEntries", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchAttachment", b =>
                 {
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchProject", "Project")
@@ -4646,6 +4673,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Issue");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkSessionEntry", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchWorkSession", "WorkSession")
+                        .WithMany("Entries")
+                        .HasForeignKey("WorkSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WorkSession");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchComment", b =>
                 {
                     b.Navigation("AnsweredBy");
@@ -4686,6 +4724,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Issues");
 
                     b.Navigation("Repositories");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkSession", b =>
+                {
+                    b.Navigation("Entries");
                 });
 #pragma warning restore 612, 618
         }

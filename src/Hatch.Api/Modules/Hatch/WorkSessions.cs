@@ -19,6 +19,17 @@ public sealed record WorkSessionOutcome(EfHatchWorkSession? Session, int Status,
 }
 
 /// <summary>
+/// What adding a note decided: the entry it leaves or found, or a refusal with a
+/// status and a sentence.
+/// </summary>
+public sealed record WorkSessionEntryOutcome(EfHatchWorkSessionEntry? Entry, int Status, string? Message)
+{
+    public static WorkSessionEntryOutcome Ok(EfHatchWorkSessionEntry entry) => new(entry, StatusCodes.Status200OK, null);
+
+    public static WorkSessionEntryOutcome Refused(int status, string message) => new(null, status, message);
+}
+
+/// <summary>
 /// The rules of a person's work sessions (HA-3243 and HA-3244), kept out of the
 /// controller so each can be tested alone.
 /// </summary>
@@ -33,11 +44,16 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
     /// <summary>A session is at most this long.</summary>
     public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
 
-    public static WorkSessionDto Dto(EfHatchWorkSession s) => new(s.Id, s.StartedAt, s.EndedAt);
+    /// <summary>The session as it is answered, its entries oldest first (by time, then id).</summary>
+    public static WorkSessionDto Dto(EfHatchWorkSession s) => new(
+        s.Id, s.StartedAt, s.EndedAt,
+        s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(EntryDto).ToList());
 
-    /// <summary>The person's running session, or none.</summary>
+    public static WorkSessionEntryDto EntryDto(EfHatchWorkSessionEntry e) => new(e.Id, e.Kind, e.At, e.Text);
+
+    /// <summary>The person's running session, with its entries, or none.</summary>
     public Task<EfHatchWorkSession?> RunningAsync(Guid personId, CancellationToken ct) =>
-        db.WorkSessions.FirstOrDefaultAsync(w => w.PersonId == personId && w.EndedAt == null, ct);
+        db.WorkSessions.Include(w => w.Entries).FirstOrDefaultAsync(w => w.PersonId == personId && w.EndedAt == null, ct);
 
     /// <summary>
     /// Starts a session, then or now. With one running it answers that one and
@@ -109,7 +125,8 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
     public async Task<WorkSessionOutcome> PatchAsync(
         Guid personId, Guid id, DateTimeOffset? startedAt, DateTimeOffset? endedAt, CancellationToken ct)
     {
-        var session = await db.WorkSessions.FirstOrDefaultAsync(w => w.Id == id && w.PersonId == personId, ct);
+        var session = await db.WorkSessions.Include(w => w.Entries)
+            .FirstOrDefaultAsync(w => w.Id == id && w.PersonId == personId, ct);
         if (session is null) return WorkSessionOutcome.Refused(StatusCodes.Status404NotFound, "no such session");
 
         if (startedAt is null && endedAt is null)
@@ -129,6 +146,73 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         await db.SaveChangesAsync(ct);
         return WorkSessionOutcome.Ok(session);
     }
+
+    /// <summary>
+    /// Adds a note to the person's running session, at <paramref name="at"/> or now.
+    /// The same <paramref name="id"/> sent again on the same session answers the note
+    /// already written and writes nothing, whatever the text says and whether or not
+    /// the session has ended since; on another session it is a conflict that does not
+    /// say whose.
+    /// </summary>
+    public async Task<WorkSessionEntryOutcome> AddNoteAsync(
+        Guid personId, Guid sessionId, Guid id, string? text, DateTimeOffset? at, CancellationToken ct)
+    {
+        var session = await db.WorkSessions.FirstOrDefaultAsync(w => w.Id == sessionId && w.PersonId == personId, ct);
+        if (session is null) return WorkSessionEntryOutcome.Refused(StatusCodes.Status404NotFound, "no such session");
+
+        if (await db.WorkSessionEntries.FirstOrDefaultAsync(e => e.Id == id, ct) is { } existing)
+            return Known(existing, sessionId);
+
+        if (session.EndedAt is not null)
+            return WorkSessionEntryOutcome.Refused(
+                StatusCodes.Status409Conflict, "this session has ended - clock in to write a note");
+
+        var body = text?.Trim();
+        if (string.IsNullOrEmpty(body))
+            return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "a note needs some text");
+        if (body.Length > EfHatchComment.MaxBodyLength)
+            return WorkSessionEntryOutcome.Refused(
+                StatusCodes.Status400BadRequest, $"a note can be at most {EfHatchComment.MaxBodyLength:N0} characters");
+
+        var now = time.GetUtcNow();
+        var when = (at ?? now).ToUniversalTime();
+        if (when < session.StartedAt)
+            return WorkSessionEntryOutcome.Refused(
+                StatusCodes.Status400BadRequest, "a note cannot be written before its session started");
+        if (when > now)
+            return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "a note cannot be written in the future");
+
+        var entry = new EfHatchWorkSessionEntry
+        {
+            Id = id,
+            WorkSessionId = sessionId,
+            Kind = WorkSessionEntryKind.Note,
+            At = when,
+            Text = body,
+        };
+        db.WorkSessionEntries.Add(entry);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IsIdTaken(e))
+        {
+            // Another request wrote this id between the read and the write: the key
+            // kept the second out, and the answer is the row that won.
+            db.Entry(entry).State = EntityState.Detached;
+            if (await db.WorkSessionEntries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) is { } winner)
+                return Known(winner, sessionId);
+            throw;
+        }
+
+        return WorkSessionEntryOutcome.Ok(entry);
+    }
+
+    private static WorkSessionEntryOutcome Known(EfHatchWorkSessionEntry entry, Guid sessionId) =>
+        entry.WorkSessionId == sessionId
+            ? WorkSessionEntryOutcome.Ok(entry)
+            : WorkSessionEntryOutcome.Refused(StatusCodes.Status409Conflict, "that id is already used by another note");
 
     /// <summary>
     /// Rule 4: starts no later than it ends, ends no later than now, at most 24
@@ -173,5 +257,9 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
 
     /// <summary>The unique index on the running session refused a second one.</summary>
     private static bool IsOneRunning(DbUpdateException e) =>
+        e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    /// <summary>The entry table's key refused a second row with one id.</summary>
+    private static bool IsIdTaken(DbUpdateException e) =>
         e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

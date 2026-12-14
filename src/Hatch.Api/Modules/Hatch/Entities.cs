@@ -884,6 +884,48 @@ public class EfHatchWorkSession
     public required DateTimeOffset StartedAt { get; set; }
 
     public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>What the person wrote or did during the session; empty for a new one.</summary>
+    public ICollection<EfHatchWorkSessionEntry> Entries { get; set; } = [];
+}
+
+/// <summary>The kinds of line a work session's log holds.</summary>
+public static class WorkSessionEntryKind
+{
+    public const string Note = "note";
+
+    public const string TodoMade = "todo_made";
+
+    public const string TodoDone = "todo_done";
+
+    public const int MaxLength = 16;
+}
+
+/// <summary>
+/// One line in a work session's log: a note the person wrote while clocked in. The
+/// id is made by the device that wrote it, so a post sent twice lands once.
+/// </summary>
+/// <remarks>
+/// Deleting the session deletes its entries (a cascade in <see cref="HatchContext"/>).
+/// Like the session it names no project, so it has no query filter.
+/// </remarks>
+[Table("WorkSessionEntries")]
+public class EfHatchWorkSessionEntry
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    public required Guid WorkSessionId { get; set; }
+
+    public EfHatchWorkSession? WorkSession { get; set; }
+
+    [MaxLength(WorkSessionEntryKind.MaxLength)]
+    public required string Kind { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+
+    [MaxLength(EfHatchComment.MaxBodyLength)]
+    public string? Text { get; set; }
 }
 
 /// <summary>The pages Hatch remembers a person's last visit to, and nothing else.</summary>
