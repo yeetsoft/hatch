@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let search = '';
+let running = false;
+let empty = false;
 
 vi.mock('../lib/renderMarkdown', () => ({ renderMarkdown: (source: string) => `<p>${source}</p>` }));
 vi.mock('./ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }));
@@ -15,7 +17,10 @@ vi.mock('../lib/useTimeMonth', () => ({
     state: {
       kind: 'ready',
       rounding: 'none',
-      sessions: [{ id: 'a', startedAt: Date.parse('2026-11-05T09:00:00Z'), endedAt: Date.parse('2026-11-05T11:30:00Z'), purpose: null, notes: [], tickets: [], lines: [], seconds: 9000, hours: 2.5, focus: null }],
+      sessions: empty ? [] : [
+        { id: 'a', startedAt: Date.parse('2026-11-05T09:00:00Z'), endedAt: Date.parse('2026-11-05T11:30:00Z'), purpose: null, notes: [], tickets: [], lines: [], seconds: 9000, hours: 2.5, focus: null },
+        ...(running ? [{ id: 'b', startedAt: Date.parse('2026-11-06T09:00:00Z'), endedAt: null, purpose: null, notes: [], tickets: [], lines: [], seconds: null, hours: null, focus: null }] : []),
+      ],
     },
     retry: () => {},
     refresh: () => {},
@@ -27,6 +32,8 @@ const { TimeScreen } = await import('./TimeScreen');
 describe('<TimeScreen> views', () => {
   beforeEach(() => {
     search = '';
+    running = false;
+    empty = false;
   });
 
   it('opens the list, with List pressed and no calendar, where the address names no view', () => {
@@ -51,6 +58,38 @@ describe('<TimeScreen> views', () => {
     expect(html).toContain('2.50 h · 1 session');
     expect(html).toContain('Round hours');
     expect(html).not.toContain('class="peck-time-day"');
+  });
+
+  it('offers Download CSV with the count of ended sessions, in the list and in the calendar', () => {
+    for (const view of ['', '&view=calendar']) {
+      search = `?month=2026-11${view}`;
+
+      const html = renderToStaticMarkup(<TimeScreen />);
+
+      expect(html).toContain('Download CSV');
+      expect(html).toMatch(/1 session(<!-- -->)? in the file./);
+      expect(html).not.toContain('running session');
+      expect(html.indexOf('Round hours')).toBeLessThan(html.indexOf('Download CSV'));
+    }
+  });
+
+  it('adds the running-session sentence where a shown session is running', () => {
+    search = '?month=2026-11';
+    running = true;
+
+    const html = renderToStaticMarkup(<TimeScreen />);
+
+    expect(html).toContain('Your running session is left out until you clock out.');
+  });
+
+  it('draws no Download CSV for a month with no session', () => {
+    search = '?month=2026-11';
+    empty = true;
+
+    const html = renderToStaticMarkup(<TimeScreen />);
+
+    expect(html).not.toContain('Download CSV');
+    expect(html).not.toContain('in the file');
   });
 
   it('names the switch View, beside the month', () => {
