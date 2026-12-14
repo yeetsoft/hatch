@@ -264,6 +264,12 @@ public class ScopeRouteMatrixTests
         /// <summary>The visible twin cannot be told from the nonexistent one by status; the reason is the comment at the entry.</summary>
         public bool NoTwin { get; init; }
 
+        /// <summary>
+        /// The route asks for a thing of the caller's own that the seed made none of, so its member is answered a 404 too.
+        /// The list's answer is still held to the missing one's.
+        /// </summary>
+        public bool MemberAnswersNotFound { get; init; }
+
         /// <summary>A key is refused a body it sends here before scope is read, as for a person-only route.</summary>
         public bool RefusesKey { get; init; }
 
