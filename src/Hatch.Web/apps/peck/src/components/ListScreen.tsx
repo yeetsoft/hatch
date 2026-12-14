@@ -30,6 +30,7 @@ import { useShownLists } from '../lib/useShownLists';
 import { useStanding } from '../lib/useStanding';
 import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
 import { CaptureBar } from './CaptureBar';
+import { ClockInButton } from './ClockInButton';
 import { Fold } from './Fold';
 import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
@@ -449,6 +450,7 @@ export function ListScreen({ listKey }: { listKey: string }) {
           <h1>Today</h1>
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
           {found && <ReportLink listKey={found.key} />}
+          <ClockInButton className="peck-clock-in--masthead" />
         </div>
         {state.kind === 'found' && (
           <ListPeople

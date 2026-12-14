@@ -1,5 +1,6 @@
 import type { Api } from './api';
 import type { Commit, KeepDb } from './db';
+import { sessionIn } from './workSession';
 import type { Failure, HeardName, KeptList, KeptProject, ListFull, ListSummary } from './types';
 
 export type Outcome = { kind: 'committed' } | { kind: 'failed'; reason: Failure };
@@ -37,9 +38,10 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
     const summaries = listed.body as ListSummary[];
 
     // In list order, so that when several calls fail the reason is the same one every time.
-    const [projected, me, ...answers] = await Promise.all([
+    const [projected, me, working, ...answers] = await Promise.all([
       api.call<unknown>('/api/projects'),
       api.readMe(),
+      api.call<unknown>('/api/me/work-sessions/running'),
       ...summaries.map((summary) =>
         api.call<unknown>(`/api/lists/${encodeURIComponent(summary.key)}/full`, held.get(summary.key)?.mark),
       ),
@@ -104,6 +106,12 @@ export function createRefresh({ api, db, now }: RefreshDeps): () => Promise<Outc
     // else, leaves the last list as it was and costs the refresh nothing.
     const projects = projectsFrom(projected);
     if (projects) changes.projects = projects;
+
+    // The session running, on this or another device. A read that failed or answered anything else leaves the copy as it was.
+    const running = working.kind === 'ok' ? sessionIn(working.body) : undefined;
+    if (running !== undefined && (running === null || running.endedAt === null)) {
+      changes.workSession = running === null ? null : { id: running.id, startedAt: running.startedAt };
+    }
 
     // Only what Hatch's own list says takes a list off the phone.
     const named = new Set(summaries.map((summary) => summary.key));
