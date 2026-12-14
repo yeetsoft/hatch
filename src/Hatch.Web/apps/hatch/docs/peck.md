@@ -1484,6 +1484,28 @@ A month with no session says so in a sentence and offers **Clock in**. **Clock i
 person who is not clocked in, and so is [**Add a session**](#add-a-session), which is how you put a day right after the
 fact. The routes are in [the API reference](api-reference).
 
+### The month as a CSV
+
+**Download CSV** is in the masthead, under **Round hours**, in the list and in the calendar. It saves the month on
+screen as a file, one row for each session that has ended, so the hours can go into a spreadsheet. A line beside it
+says how many sessions the file holds, as `3 sessions in the file.` A session you are still in is left out until you
+clock out, and the line says so. A month with no session shows no button, and one with none ended has it shut.
+
+**It needs signal.** The file is made by Hatch each time you press the button, since the phone keeps no copy of past
+sessions. While it is on its way the button says **Preparing…** and does nothing more if pressed again. With no signal
+it is shut and says `Download CSV needs signal.`; where Hatch refuses, the page says why in its words.
+
+The file is named `work-sessions-2026-11.csv` for the month it holds, and opens as UTF-8, so a spreadsheet reads
+accents and dashes as they were written. It has one row for each session, oldest first, and no totals row. Its columns:
+
+- **Date**: the day the session started, as `2026-11-03`.
+- **Time**: when it started, on a 24 hour clock, as `09:10`.
+- **Hours**: its hours as a decimal, to at most two places, rounded by your [**Round hours**](#time) step, such as `2.5`.
+- **Purpose**: the session's purpose where it has one. Where it has none, Hatch makes one from its notes: the first line
+  of each note, with a heading or list mark taken off, joined with `; `, then ` - ` and the ticket keys those lines do
+  not already hold. It is cut at 300 characters, ending in `…`. Todo lines and Focus are never used. A purpose that
+  starts `=`, `+`, `-` or `@` gets a `'` in front, so a spreadsheet does not read it as a formula.
+
 ### The calendar
 
 The **View** switch in the masthead, beside the month arrows, changes the page between **List** and **Calendar**. The

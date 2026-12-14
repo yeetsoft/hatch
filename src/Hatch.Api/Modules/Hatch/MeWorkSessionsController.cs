@@ -59,6 +59,25 @@ public class MeWorkSessionsController(
     }
 
     /// <summary>
+    /// The board tickets the caller's sessions that started in <paramref name="month"/> (<c>YYYY-MM</c>) named, each once,
+    /// with the days it was named, and how many the caller may not see. The month and its days are read by
+    /// <paramref name="offsetMinutes"/> (minutes east of UTC). Stores nothing.
+    /// </summary>
+    [HttpGet("tickets")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    [TakesLists]
+    public async Task<ActionResult<WorkSessionMonthTicketsDto>> MonthTickets(
+        [FromQuery] string? month, [FromQuery] int offsetMinutes = 0, CancellationToken ct = default)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (MonthRefusal(month, offsetMinutes, out var start, out var end) is { } sentence) return BadRequest(sentence);
+
+        return await Rules.MonthTicketsAsync(Principal!.Id, start, end, offsetMinutes, month!, ct);
+    }
+
+    /// <summary>
     /// The caller's ended sessions that started in <paramref name="month"/> (<c>YYYY-MM</c>, read by
     /// <paramref name="offsetMinutes"/> east of UTC) as a CSV file: Date, Time, Hours, Purpose. Oldest
     /// first; a running session is not in it. It stores nothing.
