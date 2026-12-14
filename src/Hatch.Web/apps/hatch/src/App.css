@@ -78,6 +78,13 @@
   }
 }
 
+/* The clocked-in mark beside the Peck link: the bar's own trigger look, with the
+   digits held to one width so the time does not shift as it counts. Tokens only. */
+.hatch-clocked-in {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* The brand link, the gear trigger and the attention control: every control
    still standing in the bar itself, 44px on a coarse pointer whatever the
    viewport width - layout follows width, touch follows pointer, the same

@@ -36,6 +36,14 @@ on, there is no link either, and nothing else on the board changes.
 An installed Hatch stays in its own window when you follow the link, because
 its scope covers `/peck/`.
 
+While you are clocked in, a mark beside the **Peck** link says **Clocked in**
+and the time so far, such as `2h 5m`. On a phone it is in the bar's menu, with
+the **Peck** link. Pressing it opens Peck's note form in the same window, so a
+note on your work is one press from any page. The board asks Hatch when a page
+opens and when the window comes back into view, and the time moves on its own
+between the two. If you are not clocked in, or the board cannot tell, there is
+no mark. The public demo has none.
+
 ## The list
 
 `/peck/lists/{list key}` shows one list: how today stands, and every open todo

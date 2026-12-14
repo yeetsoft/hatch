@@ -3507,6 +3507,12 @@ export interface PeckState {
   enabled: boolean;
 }
 
+/** What `GET /api/me/work-sessions/running` answers: the person's running work session, or none. The board
+    reads only the start, to draw the clocked-in mark. */
+export interface RunningWorkSession {
+  session: { startedAt: string; endedAt: string | null } | null;
+}
+
 /** `none` is a scope with no project in it; `all` does not list the projects
     (`/api/projects` does), and `some` lists their ids, ascending. */
 export interface MeScope {

@@ -47,6 +47,8 @@ import { SettingsPage } from './pages/SettingsPage';
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
 import { PeckProvider, usePeck } from './lib/usePeck';
+import { ClockedInProvider } from './lib/useClockedIn';
+import { ClockedInRow } from './components/ClockedInMark';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { ScopeProvider, useScope } from './lib/useScope';
 import { hasMultipleProjects } from './lib/useProjects';
@@ -72,11 +74,13 @@ export function App() {
   return (
     <MeProvider>
       <PeckProvider>
-        <AttentionProvider>
-          <ScopeProvider>
-            <AppShell />
-          </ScopeProvider>
-        </AttentionProvider>
+        <ClockedInProvider>
+          <AttentionProvider>
+            <ScopeProvider>
+              <AppShell />
+            </ScopeProvider>
+          </AttentionProvider>
+        </ClockedInProvider>
       </PeckProvider>
     </MeProvider>
   );
@@ -165,7 +169,11 @@ function AppShell() {
                         {row.to === PECK_ROW.to ? (
                           /* Another app: an anchor that loads a new page in
                              this window, which the board's router never sees. */
-                          <Menu.Item href={row.to}>{row.label}</Menu.Item>
+                          <>
+                            <Menu.Item href={row.to}>{row.label}</Menu.Item>
+                            {/* The clocked-in mark, with the Peck link. */}
+                            <ClockedInRow />
+                          </>
                         ) : (
                           <Menu.Item as={NavLink} to={row.to} end={row.end}>
                             {row.label}
