@@ -196,6 +196,17 @@ describe('the Time page', () => {
     expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
   });
 
+  it('writes the list with no view, so an address in use before the calendar is unchanged, and the calendar with one', () => {
+    expect(timePath('2026-11', {})).toBe('/peck/time?month=2026-11');
+    expect(timePath('2026-11', { view: 'calendar' })).toBe('/peck/time?month=2026-11&view=calendar');
+  });
+
+  it('writes the day the list opens at after the month', () => {
+    expect(timePath('2026-11', { day: '2026-11-05' })).toBe('/peck/time?month=2026-11&day=2026-11-05');
+    expect(timePath('2026-11', { view: 'calendar', day: '2026-11-05' })).toBe('/peck/time?month=2026-11&view=calendar&day=2026-11-05');
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+  });
+
   it('is not a longer address that starts the same', () => {
     expect(routeOf('/peck/time/a/b')).toEqual({ kind: 'home' });
     expect(routeOf('/peck/times')).toEqual({ kind: 'home' });
