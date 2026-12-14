@@ -11,6 +11,7 @@ describe('outcomeSentence', () => {
     expect(outcomeSentence('out', { kind: 'needs-signal' })).toBe('Clocking out needs signal.');
     expect(outcomeSentence('start', { kind: 'needs-signal' })).toBe('Moving the start needs signal.');
     expect(outcomeSentence('end', { kind: 'needs-signal' })).toBe('Moving the end needs signal.');
+    expect(outcomeSentence('rounding', { kind: 'needs-signal' })).toBe('Round hours needs signal.');
   });
 
   it('reads out the sentence Hatch gave', () => {

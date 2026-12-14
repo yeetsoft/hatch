@@ -159,6 +159,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
+    public DbSet<EfHatchPersonRounding> PersonRoundings => Set<EfHatchPersonRounding>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
     public DbSet<EfHatchWorkSession> WorkSessions => Set<EfHatchWorkSession>();
     public DbSet<EfHatchWorkSessionEntry> WorkSessionEntries => Set<EfHatchWorkSessionEntry>();
@@ -1231,7 +1232,7 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonVisits, WorkSessions, WorkSessionEntries,
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries,
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and

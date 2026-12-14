@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import type { TimeNote, TimeSession } from '../keep/timeMonth';
+import type { RoundingStep, TimeNote, TimeSession } from '../keep/timeMonth';
 import { formatTime } from '../lib/formatTime';
 import { sessionsQuery } from '../lib/timeMonth';
 
@@ -10,8 +10,9 @@ vi.mock('./ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }
 vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
 vi.mock('../lib/useRoute', () => ({ goBack: () => {}, replace: () => {}, useSearch: () => '' }));
+vi.mock('../keep', () => ({ keep: { setRounding: () => Promise.resolve({ kind: 'ok' }) } }));
 
-const { SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
+const { RoundingControl, SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
 
 // Noon UTC is the same calendar day in any zone from -11 to +11, so the days named below hold whatever zone runs the test.
 const at = (day: string, time: string) => Date.parse(`${day}T${time}:00Z`);
@@ -19,15 +20,24 @@ const NOW = new Date(2026, 11, 14, 12, 0, 0);
 const month = { kind: 'month' as const, first: '2026-11-01' };
 const query = { ...sessionsQuery(month), offsetMinutes: 0 };
 const note = (id: string, when: number, text: string): TimeNote => ({ id, at: when, text });
-const session = (id: string, start: number, end: number | null, extra: Partial<TimeSession> = {}): TimeSession => ({ id, startedAt: start, endedAt: end, purpose: null, notes: [], ...extra });
-const draw = (sessions: TimeSession[]) => renderToStaticMarkup(<TimeBody sessions={sessions} query={query} month={month} now={NOW} />);
+const session = (id: string, start: number, end: number | null, extra: Partial<TimeSession> = {}): TimeSession => ({
+  id,
+  startedAt: start,
+  endedAt: end,
+  purpose: null,
+  notes: [],
+  seconds: end === null ? null : Math.floor((end - start) / 1000),
+  hours: end === null ? null : Math.round(((end - start) / 3_600_000) * 100) / 100,
+  ...extra,
+});
+const draw = (sessions: TimeSession[], rounding: RoundingStep = 'none') => renderToStaticMarkup(<TimeBody sessions={sessions} query={query} month={month} now={NOW} rounding={rounding} />);
 
 describe('<SessionItem>', () => {
   it('says when the session ran and its hours to two places', () => {
     const start = at('2026-11-10', '12:00');
     const end = at('2026-11-10', '14:30');
 
-    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} />);
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />);
 
     expect(html).toContain(`${formatTime(start)}–${formatTime(end)} · 2.50 h`);
   });
@@ -36,7 +46,7 @@ describe('<SessionItem>', () => {
     const start = at('2026-11-30', '12:00');
     const end = at('2026-12-01', '12:30');
 
-    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} />);
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />);
 
     expect(html).toContain(`${formatTime(start)}–1 Dec ${formatTime(end)} · 24.50 h`);
   });
@@ -45,8 +55,8 @@ describe('<SessionItem>', () => {
     const start = at('2026-11-10', '12:00');
     const end = at('2026-11-10', '13:00');
 
-    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { purpose: 'Invoices' })} offsetMinutes={0} now={NOW} />)).toContain('<p class="peck-time-purpose">Invoices</p>');
-    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} />)).not.toContain('peck-time-purpose');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { purpose: 'Invoices' })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('<p class="peck-time-purpose">Invoices</p>');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} rounding="none" />)).not.toContain('peck-time-purpose');
   });
 
   it('shows its notes in order, each with its time and drawn as markdown, with a date only on another day', () => {
@@ -55,7 +65,7 @@ describe('<SessionItem>', () => {
     const next = at('2026-12-01', '00:30');
 
     const html = renderToStaticMarkup(
-      <SessionItem session={session('a', start, at('2026-12-01', '01:00'), { notes: [note('n1', same, '**bold**'), note('n2', next, 'after midnight')] })} offsetMinutes={0} now={NOW} />,
+      <SessionItem session={session('a', start, at('2026-12-01', '01:00'), { notes: [note('n1', same, '**bold**'), note('n2', next, 'after midnight')] })} offsetMinutes={0} now={NOW} rounding="none" />,
     );
 
     expect(html).toContain(`>${formatTime(same)}</time>`);
@@ -68,8 +78,8 @@ describe('<SessionItem>', () => {
     const start = at('2026-11-10', '12:00');
     const many = Array.from({ length: 7 }, (_, i) => `line ${i}`).join('\n');
 
-    const long = renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, { notes: [note('n', start, many)] })} offsetMinutes={0} now={NOW} />);
-    const short = renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, { notes: [note('n', start, 'brief')] })} offsetMinutes={0} now={NOW} />);
+    const long = renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, { notes: [note('n', start, many)] })} offsetMinutes={0} now={NOW} rounding="none" />);
+    const short = renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, { notes: [note('n', start, 'brief')] })} offsetMinutes={0} now={NOW} rounding="none" />);
 
     expect(long).toContain('peck-time-note-text--folded');
     expect(long).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Show more<\/button>/);
@@ -80,11 +90,49 @@ describe('<SessionItem>', () => {
   it('is marked running, with its time so far, and no hours', () => {
     const start = NOW.getTime() - (72 * 60_000);
 
-    const html = renderToStaticMarkup(<SessionItem session={session('a', start, null)} offsetMinutes={0} now={NOW} />);
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, null)} offsetMinutes={0} now={NOW} rounding="none" />);
 
     expect(html).toContain('Running · 1h 12m so far');
     expect(html).toContain('peck-time-session--running');
     expect(html).not.toContain(' h<');
+  });
+
+  it('shows its exact length beside its hours where rounding moved the figure', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = start + 9437 * 1000; // 2:37:17 -> rounds to 2.50 h at the quarter
+    const moved = session('a', start, end, { hours: 2.5 });
+
+    const html = renderToStaticMarkup(<SessionItem session={moved} offsetMinutes={0} now={NOW} rounding="quarter" />);
+
+    expect(html).toContain(`${formatTime(start)}–${formatTime(end)} · 2.50 h · 2:37`);
+  });
+
+  it('shows no exact length with no rounding chosen, or where rounding did not move the figure', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = start + 9000 * 1000; // exactly 2.5 hours already
+
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 2.5 })} offsetMinutes={0} now={NOW} rounding="none" />)).toContain('2.50 h</p>');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 2.5 })} offsetMinutes={0} now={NOW} rounding="quarter" />)).toContain('2.50 h</p>');
+  });
+
+  it('lists a session that rounds to nothing as 0.00 h', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = start + 200 * 1000;
+
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end, { hours: 0 })} offsetMinutes={0} now={NOW} rounding="quarter" />);
+
+    expect(html).toContain('0.00 h · 0:03');
+  });
+});
+
+describe('<RoundingControl>', () => {
+  it('has a legend and the three choices, Exact, Quarter hour and Half hour, the step in force checked', () => {
+    const html = renderToStaticMarkup(<RoundingControl step="quarter" onChanged={() => {}} />);
+
+    expect(html).toContain('Round hours');
+    expect(html).toMatch(/Exact[\s\S]*Quarter hour[\s\S]*Half hour/);
+    expect(html).toMatch(/checked="" value="quarter"/);
+    expect(html).not.toMatch(/checked="" value="none"/);
   });
 });
 

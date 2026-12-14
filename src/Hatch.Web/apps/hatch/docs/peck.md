@@ -1372,18 +1372,23 @@ sessions are grouped by the day they started, the newest day first, each day hea
 session that crosses midnight is under the day it started, and its end carries a short date, such as `22:00–1 Dec
 00:30`.
 
+**Round hours** is in the masthead: **Exact**, **Quarter hour** or **Half hour**. It rounds every session's hours to
+the nearest step, a tie going up, and is off (**Exact**) until you choose otherwise; the choice is your own and holds
+on every device. Changing it changes every figure on the page at once. A session a step moved shows its exact length
+beside its hours, as `2.50 h · 2:37`; one that rounds to nothing is still listed, as `0.00 h`. A session you are still
+in is never rounded, whatever the step.
+
 Each session shows when it started and ended, and its hours as a decimal to two places: `09:00–11:30 · 2.50 h`. It
 shows its purpose where it has one, and its notes in order, each with its time, a short date before it where it was
 made on another day than the session began, and its text drawn as markdown. A note of more than six lines, or more than
 400 characters, is folded: **Show more** opens it and **Show less** folds it again.
 
 A session you are still in is listed first and marked `Running · 1h 12m so far`. It is in no total, since it has no
-end yet. Each session's hours are worked out to two places and the day and month totals add those figures up, so what
-is on screen always adds up.
+end yet. The day and month totals add up the hours on screen, so what is on screen always adds up.
 
 A month with no session says so in a sentence and offers **Clock in**. **Clock in** is in the masthead too, for a
 person who is not clocked in. Changing a session, adding one by hand and a calendar are not in this page yet. The
-route is in [the API reference](api-reference).
+routes are in [the API reference](api-reference).
 
 ## Install it
 

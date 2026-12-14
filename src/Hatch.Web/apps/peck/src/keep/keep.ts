@@ -11,7 +11,7 @@ import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
 import { createDownloadReportPdf, createReadReport, type ReportResult } from './report';
-import { createReadSessions, type SessionsQuery, type SessionsResult } from './timeMonth';
+import { createReadSessions, createSetRounding, type RoundingStep, type SessionsQuery, type SessionsResult } from './timeMonth';
 import type { Reader, ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
@@ -19,7 +19,7 @@ import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leavin
 import { asks, begin, counted, cut, elapsed, endAt, lastActiveFor, MIN_SECONDS, type Answer, type Owed, type Stretch } from './stretch';
 import type { Failure, KeptList, KeptProject, Owner, ShownList, ShownTodo, Status, Stranger } from './types';
 import { newId } from './uuid';
-import { createWorkSession } from './workSession';
+import { createWorkSession, type WorkOutcome } from './workSession';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
 import type { LingerTimers } from '../lib/linger';
@@ -687,6 +687,16 @@ export function createKeep(deps: KeepDeps) {
     return result;
   }
 
+  const roundingToHatch = createSetRounding({ api, isOnline });
+
+  /** Sets the person's own rounding step. Needs signal, is never queued and nothing of it is kept. */
+  async function setRounding(step: RoundingStep): Promise<WorkOutcome> {
+    if (stranger) return { kind: 'failed' };
+    const result = await roundingToHatch(step);
+    if (result.kind === 'signed-out') markRefused(true);
+    return result;
+  }
+
   const pdfFromHatch = createDownloadReportPdf({ api, isOnline });
 
   /** The client's version of one list's report as a PDF. Needs signal, is never queued and nothing of it is kept. */
@@ -1011,6 +1021,7 @@ export function createKeep(deps: KeepDeps) {
     findTickets,
     readReport,
     readSessions,
+    setRounding,
     downloadReportPdf,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
