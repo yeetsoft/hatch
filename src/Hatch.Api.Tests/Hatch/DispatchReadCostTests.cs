@@ -98,11 +98,12 @@ public class DispatchReadCostTests
         // preferred asks each preferred peer whether it could take a row before
         // keeping it, and the row picked here is one no peer can take - every peer
         // is asked, from the one load the asker's own scan already read, so asking
-        // more of them costs nothing further.
-        [(Next, 100, 1)] = 68,
-        [(Next, 100, 4)] = 68,
-        [(Next, 1000, 1)] = 68,
-        [(Next, 1000, 4)] = 68,
+        // more of them costs nothing further. One statement more since HA-3274:
+        // the project's active known failures, which the work item carries.
+        [(Next, 100, 1)] = 69,
+        [(Next, 100, 4)] = 69,
+        [(Next, 1000, 1)] = 69,
+        [(Next, 1000, 4)] = 69,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,

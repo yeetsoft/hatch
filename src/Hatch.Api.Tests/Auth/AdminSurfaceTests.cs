@@ -91,6 +91,11 @@ public class AdminSurfaceTests
         // ProjectReportNoteController, AcceptsKey and PersonOnly.
         "ProjectReportNoteController.GetReportNote",
         "ProjectReportNoteController.PutReportNote",
+        // A project's known failures: a session records, reads and retires them.
+        // See ProjectKnownFailuresController.
+        "ProjectKnownFailuresController.GetKnownFailures",
+        "ProjectKnownFailuresController.PostKnownFailure",
+        "ProjectKnownFailuresController.RetireKnownFailure",
         // A pasted image: read by a key named in a brief.
         "ImagesController.GetImage",
         // A stored file: read by a key named in a brief, deleted by a person.
@@ -1221,6 +1226,9 @@ public class AdminSurfaceTests
         "PlaybookProposalsController.GetProposals",
         "PlaybookProposalsController.SubmitProposal",
         "PlaybooksController.GetPlaybooks",
+        "ProjectKnownFailuresController.GetKnownFailures",
+        "ProjectKnownFailuresController.PostKnownFailure",
+        "ProjectKnownFailuresController.RetireKnownFailure",
         "ProjectReportNoteController.GetReportNote",
         "ProjectsController.CreateProject",
         "ProjectsController.DeleteProject",
