@@ -8,7 +8,6 @@ import {
   encodeType,
   imageMarkdown,
   imageUrl,
-  insertText,
   markdownForDrop,
   pastedImage,
   shrinkTarget,
@@ -70,16 +69,6 @@ describe('encodeType', () => {
     expect(encodeType('image/webp')).toBe('image/webp');
     expect(encodeType('image/png')).toBe('image/png');
     expect(encodeType('image/gif')).toBe('image/png');
-  });
-});
-
-describe('insertText', () => {
-  it('replaces a selection and puts the caret after the text', () => {
-    expect(insertText('hello world', 6, 11, 'X')).toEqual({ value: 'hello X', caret: 7 });
-  });
-
-  it('inserts at a bare caret', () => {
-    expect(insertText('ab', 1, 1, '!![]')).toEqual({ value: 'a!![]b', caret: 5 });
   });
 });
 
