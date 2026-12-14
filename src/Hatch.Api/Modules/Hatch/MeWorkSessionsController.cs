@@ -58,6 +58,32 @@ public class MeWorkSessionsController(
         return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step, todos, tickets, focus)).ToList(), step);
     }
 
+    /// <summary>
+    /// The caller's ended sessions that started in <paramref name="month"/> (<c>YYYY-MM</c>, read by
+    /// <paramref name="offsetMinutes"/> east of UTC) as a CSV file: Date, Time, Hours, Purpose. Oldest
+    /// first; a running session is not in it. It stores nothing.
+    /// </summary>
+    [HttpGet("month.csv")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult> MonthCsv([FromQuery] string? month, [FromQuery] int offsetMinutes = 0, CancellationToken ct = default)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (MonthRefusal(month, offsetMinutes, out var start, out var end) is { } sentence) return BadRequest(sentence);
+
+        var sessions = await db.WorkSessions
+            .Where(w => w.PersonId == Principal!.Id && w.EndedAt != null && w.StartedAt >= start && w.StartedAt < end)
+            .Include(w => w.Entries)
+            .ToListAsync(ct);
+        var step = await Rules.StepAsync(Principal!.Id, ct);
+
+        var bytes = System.Text.Encoding.UTF8.GetPreamble()
+            .Concat(System.Text.Encoding.UTF8.GetBytes(WorkSessionCsv.Write(sessions, step, offsetMinutes)))
+            .ToArray();
+        return File(bytes, "text/csv; charset=utf-8", $"work-sessions-{month}.csv");
+    }
+
     /// <summary>The caller's running session, or <c>{ "session": null }</c>. Never a 404.</summary>
     [HttpGet("running")]
     [RequireRole(PersonRole.User)]
@@ -247,6 +273,31 @@ public class MeWorkSessionsController(
         var offset = TimeSpan.FromMinutes(offsetMinutes);
         start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
         end = new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        return null;
+    }
+
+    /// <summary>
+    /// The sentence refusing a <c>month</c>/<c>offsetMinutes</c>: the month missing, not exactly
+    /// <c>YYYY-MM</c> (or a year whose next month or UTC instant cannot be built), then an offset
+    /// outside a day. Null where they are good, with the window as UTC instants: the month's first
+    /// local midnight to the next month's.
+    /// </summary>
+    private static string? MonthRefusal(string? month, int offsetMinutes, out DateTimeOffset start, out DateTimeOffset end)
+    {
+        start = default;
+        end = default;
+
+        if (string.IsNullOrWhiteSpace(month)) return "the month is needed - write it like 2026-11";
+        if (month.Length != 7
+            || !DateOnly.TryParseExact(month + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var first)
+            || first.Year is < 1001 or > 9998)
+            return $"'{month}' is not a month - write it like 2026-11";
+        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return offsetRefusal;
+
+        var offset = TimeSpan.FromMinutes(offsetMinutes);
+        start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        end = new DateTimeOffset(first.AddMonths(1).ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
         return null;
     }
 
