@@ -1,0 +1,723 @@
+using System.Text.Json;
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Time.Testing;
+using Npgsql;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// <c>/api/me/work-sessions</c> (HA-3259): the four routes and the eight rules of
+/// HA-3243, against the in-memory database. The one-running rule is the database's,
+/// so its cases at the bottom run on Postgres and skip without one
+/// (<c>make test-api-db</c>).
+/// </summary>
+[Collection(HatchDatabaseCollection.Name)]
+public class MeWorkSessionsTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+
+    // ---- Clocking in (HA-3244 criteria 1 and 2) ----
+
+    [Fact]
+    public async Task ClockIn_WithNoBody_StartsASessionNow_AndAnswersIt()
+    {
+        var h = New();
+
+        var answer = Answered(await h.Controller.ClockIn(null, default));
+
+        Assert.Equal(Now, answer.StartedAt);
+        Assert.Null(answer.EndedAt);
+        var row = Assert.Single(await h.Db.WorkSessions.ToListAsync());
+        Assert.Equal(h.Person!.Id, row.PersonId);
+        Assert.Equal(answer.Id, row.Id);
+    }
+
+    [Fact]
+    public async Task ClockIn_WithOneRunning_AnswersIt_WithStatus200_AndWritesNothing_WhateverStartedAtSays()
+    {
+        var h = New();
+        var first = Answered(await h.Controller.ClockIn(null, default));
+        h.Time.Advance(TimeSpan.FromMinutes(30));
+
+        foreach (var asked in new DateTimeOffset?[] { null, Now.AddMinutes(10), Now.AddHours(-5), Now.AddDays(-9), Now.AddDays(3) })
+        {
+            var again = Answered(await h.Controller.ClockIn(new ClockInRequest(asked), default));
+
+            Assert.Equal(first, again);
+        }
+
+        var row = Assert.Single(await h.Db.WorkSessions.ToListAsync());
+        Assert.Equal(Now, row.StartedAt);
+    }
+
+    [Fact]
+    public async Task ClockIn_WithStartedAt_StartsThen()
+    {
+        var h = New();
+
+        var answer = Answered(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default));
+
+        Assert.Equal(Now.AddHours(-2), answer.StartedAt);
+        Assert.Null(answer.EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockIn_WithATimeAheadOfTheClock_TakesItAsNow()
+    {
+        var h = New();
+
+        var answer = Answered(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(3)), default));
+
+        Assert.Equal(Now, answer.StartedAt);
+    }
+
+    [Fact]
+    public async Task ClockIn_MoreThan24HoursBack_Is400WithASentence_AndWritesNothing()
+    {
+        var h = New();
+
+        var refused = Refused(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-24).AddSeconds(-1)), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Contains("24 hours", (string)refused.Value!);
+        Assert.Empty(await h.Db.WorkSessions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ClockIn_Exactly24HoursBack_Starts()
+    {
+        var h = New();
+
+        Assert.Equal(Now.AddHours(-24), Answered(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-24)), default)).StartedAt);
+    }
+
+    [Fact]
+    public async Task ClockIn_ThatWouldRunIntoAnotherSession_Is409NamingIt_AndWritesNothing()
+    {
+        var h = New();
+        var other = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var refused = Refused(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-4)), default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        Assert.Contains(other.Id.ToString(), (string)refused.Value!);
+        Assert.Contains("2026-12-07 07:00 UTC", (string)refused.Value!);
+        Assert.Equal(1, await h.Db.WorkSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task ClockIn_ThatWouldSwallowAnotherSession_Is409()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-3), Now.AddHours(-2));
+
+        var refused = Refused(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-6)), default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClockIn_StartingExactlyWhereAnotherEnded_DoesNotOverlap()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var answer = Answered(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-3)), default));
+
+        Assert.Equal(Now.AddHours(-3), answer.StartedAt);
+    }
+
+    [Fact]
+    public async Task ClockIn_IsNotHeldBackBySomebodyElsesSessions()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3), Guid.NewGuid());
+        await h.AddAsync(Now.AddHours(-2), null, Guid.NewGuid());
+
+        var answer = Answered(await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-4)), default));
+
+        Assert.Equal(Now.AddHours(-4), answer.StartedAt);
+        Assert.Equal(3, await h.Db.WorkSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task ATimeWithAnOffset_IsStoredInUtc()
+    {
+        var h = New();
+
+        var answer = Answered(await h.Controller.ClockIn(new ClockInRequest(Now.ToOffset(TimeSpan.FromHours(5)).AddHours(-1)), default));
+
+        Assert.Equal(Now.AddHours(-1), answer.StartedAt);
+        Assert.Equal(TimeSpan.Zero, answer.StartedAt.Offset);
+    }
+
+    // ---- Clocking out (criteria 3 and 4) ----
+
+    [Fact]
+    public async Task ClockOut_EndsTheRunningSessionNow_AndAnswersIt()
+    {
+        var h = New();
+        await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default);
+
+        var answer = Answered(await h.Controller.ClockOut(null, default));
+
+        Assert.Equal(Now, answer.EndedAt);
+        Assert.Equal(Now.AddHours(-2), answer.StartedAt);
+        Assert.Equal(Now, Assert.Single(await h.Db.WorkSessions.ToListAsync()).EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_WithEndedAt_EndsThen()
+    {
+        var h = New();
+        await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default);
+
+        var answer = Answered(await h.Controller.ClockOut(new ClockOutRequest(Now.AddHours(-1)), default));
+
+        Assert.Equal(Now.AddHours(-1), answer.EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_EndingExactlyAtTheStartOrExactlyNow_Ends()
+    {
+        var h = New();
+        await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default);
+
+        Assert.Equal(Now.AddHours(-2), Answered(await h.Controller.ClockOut(new ClockOutRequest(Now.AddHours(-2)), default)).EndedAt);
+
+        var second = New();
+        await second.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default);
+        Assert.Equal(Now, Answered(await second.Controller.ClockOut(new ClockOutRequest(Now), default)).EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_WithEndedAtBeforeTheStart_Is400_AndLeavesItRunning()
+    {
+        var h = New();
+        await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default);
+
+        var refused = Refused(await h.Controller.ClockOut(new ClockOutRequest(Now.AddHours(-3)), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Null(Assert.Single(await h.Db.WorkSessions.ToListAsync()).EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_WithEndedAtAfterNow_Is400_AndLeavesItRunning()
+    {
+        var h = New();
+        await h.Controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default);
+
+        var refused = Refused(await h.Controller.ClockOut(new ClockOutRequest(Now.AddSeconds(1)), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Null(Assert.Single(await h.Db.WorkSessions.ToListAsync()).EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_WithNoSessionRunning_Is409WithASentence()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var refused = Refused(await h.Controller.ClockOut(null, default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        Assert.Contains("no session running", (string)refused.Value!);
+    }
+
+    [Fact]
+    public async Task ClockOut_OfASessionThatRanMoreThan24Hours_WithNoEndedAt_Is409AskingWhenItEnded()
+    {
+        var h = New();
+        var stale = await h.AddAsync(Now.AddHours(-25), null);
+
+        var refused = Refused(await h.Controller.ClockOut(null, default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        Assert.Contains("when it ended", (string)refused.Value!);
+        Assert.Contains("endedAt", (string)refused.Value!);
+        Assert.Null((await h.Db.WorkSessions.SingleAsync(w => w.Id == stale.Id)).EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_OfASessionThatRanMoreThan24Hours_WithEndedAt_EndsThen()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-30), null);
+
+        var answer = Answered(await h.Controller.ClockOut(new ClockOutRequest(Now.AddHours(-10)), default));
+
+        Assert.Equal(Now.AddHours(-10), answer.EndedAt);
+    }
+
+    [Fact]
+    public async Task ClockOut_WithEndedAtMoreThan24HoursAfterTheStart_Is400_AndLeavesItRunning()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-30), null);
+
+        var refused = Refused(await h.Controller.ClockOut(new ClockOutRequest(Now.AddHours(-5)), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Contains("24 hours", (string)refused.Value!);
+        Assert.Null(Assert.Single(await h.Db.WorkSessions.ToListAsync()).EndedAt);
+    }
+
+    // ---- Running (criterion 5) ----
+
+    [Fact]
+    public async Task Running_WithNothingRunning_AnswersNullSession_NeverA404()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var answer = (await h.Controller.GetRunning(default)).Value;
+
+        Assert.NotNull(answer);
+        Assert.Null(answer.Session);
+        Assert.Equal("{\"session\":null}", JsonSerializer.Serialize(answer, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
+    [Fact]
+    public async Task Running_AnswersTheRunningSession_AndNobodyElses()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-1), null, Guid.NewGuid());
+        var mine = await h.AddAsync(Now.AddHours(-2), null);
+
+        var answer = (await h.Controller.GetRunning(default)).Value;
+
+        Assert.Equal(new WorkSessionDto(mine.Id, mine.StartedAt, null), answer!.Session);
+    }
+
+    // ---- Moving the start or the end (criteria 7 and 8) ----
+
+    [Fact]
+    public async Task Patch_MovesTheStart_AndTheEnd()
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var moved = Answered(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(Now.AddHours(-6), Now.AddHours(-4)), default));
+
+        Assert.Equal(new WorkSessionDto(s.Id, Now.AddHours(-6), Now.AddHours(-4)), moved);
+        var row = await h.Db.WorkSessions.SingleAsync();
+        Assert.Equal(Now.AddHours(-6), row.StartedAt);
+        Assert.Equal(Now.AddHours(-4), row.EndedAt);
+    }
+
+    [Fact]
+    public async Task Patch_MovesOneEnd_AndLeavesTheOther()
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var onlyStart = Answered(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(Now.AddHours(-7), null), default));
+        Assert.Equal(new WorkSessionDto(s.Id, Now.AddHours(-7), Now.AddHours(-3)), onlyStart);
+
+        var onlyEnd = Answered(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(null, Now.AddHours(-2)), default));
+        Assert.Equal(new WorkSessionDto(s.Id, Now.AddHours(-7), Now.AddHours(-2)), onlyEnd);
+    }
+
+    [Fact]
+    public async Task Patch_OfARunningSession_MovesItsStart_AndStaysRunning()
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-1), null);
+
+        var moved = Answered(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(Now.AddHours(-3), null), default));
+
+        Assert.Equal(new WorkSessionDto(s.Id, Now.AddHours(-3), null), moved);
+    }
+
+    [Fact]
+    public async Task Patch_WithAnEndOnARunningSession_EndsIt_UnderTheSameRules()
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-2), null);
+
+        var ended = Answered(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(null, Now.AddHours(-1)), default));
+
+        Assert.Equal(Now.AddHours(-1), ended.EndedAt);
+        Assert.Null((await h.Controller.GetRunning(default)).Value!.Session);
+
+        var running = await h.AddAsync(Now.AddMinutes(-30), null);
+        var refused = Refused(await h.Controller.Patch(running.Id, new WorkSessionPatchRequest(null, Now.AddHours(1)), default));
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
+    public Task Patch_WithAStartAfterTheEnd_Is400() =>
+        PatchRefused400(Now.AddHours(-2), null, "before it starts");
+
+    [Fact]
+    public Task Patch_WithAnEndAfterNow_Is400() =>
+        PatchRefused400(null, Now.AddHours(1), "future");
+
+    [Fact]
+    public Task Patch_ToALengthOverTwentyFourHours_Is400() =>
+        PatchRefused400(Now.AddHours(-30), null, "24 hours");
+
+    private async Task PatchRefused400(DateTimeOffset? start, DateTimeOffset? end, string says)
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var refused = Refused(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(start, end), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Contains(says, (string)refused.Value!);
+        var row = await h.Db.WorkSessions.SingleAsync();
+        Assert.Equal(Now.AddHours(-5), row.StartedAt);
+        Assert.Equal(Now.AddHours(-3), row.EndedAt);
+    }
+
+    [Fact]
+    public async Task Patch_ThatRunsIntoAnotherSession_Is409NamingIt_AndChangesNothing()
+    {
+        var h = New();
+        var before = await h.AddAsync(Now.AddHours(-10), Now.AddHours(-8));
+        var s = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var refused = Refused(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(Now.AddHours(-9), null), default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        Assert.Contains(before.Id.ToString(), (string)refused.Value!);
+        Assert.Equal(Now.AddHours(-5), (await h.Db.WorkSessions.SingleAsync(w => w.Id == s.Id)).StartedAt);
+    }
+
+    [Fact]
+    public async Task Patch_ThatTouchesAnotherSessionsEdgeExactly_DoesNotOverlap()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-10), Now.AddHours(-8));
+        var s = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        var moved = Answered(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(Now.AddHours(-8), null), default));
+
+        Assert.Equal(Now.AddHours(-8), moved.StartedAt);
+    }
+
+    [Fact]
+    public async Task Patch_OfARunningSession_ThatRunsIntoAnEndedOne_Is409()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+        var running = await h.AddAsync(Now.AddHours(-2), null);
+
+        var refused = Refused(await h.Controller.Patch(running.Id, new WorkSessionPatchRequest(Now.AddHours(-4), null), default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Patch_OfAnotherPersonsSession_Is404_AndChangesNothing()
+    {
+        var h = New();
+        var theirs = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3), Guid.NewGuid());
+
+        var refused = Refused(await h.Controller.Patch(theirs.Id, new WorkSessionPatchRequest(Now.AddHours(-6), null), default));
+
+        Assert.Equal(StatusCodes.Status404NotFound, refused.StatusCode);
+        Assert.Equal(Now.AddHours(-5), (await h.Db.WorkSessions.SingleAsync()).StartedAt);
+    }
+
+    [Fact]
+    public async Task Patch_OfASessionThatIsNotThere_Is404()
+    {
+        var h = New();
+
+        var refused = Refused(await h.Controller.Patch(Guid.NewGuid(), new WorkSessionPatchRequest(Now.AddHours(-6), null), default));
+
+        Assert.Equal(StatusCodes.Status404NotFound, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Patch_WithNeitherTime_Is400()
+    {
+        var h = New();
+        var s = await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Refused(await h.Controller.Patch(s.Id, new WorkSessionPatchRequest(null, null), default)).StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, Refused(await h.Controller.Patch(s.Id, null, default)).StatusCode);
+    }
+
+    [Fact]
+    public void ThePatchBody_IgnoresWhatItDoesNotName()
+    {
+        var body = JsonSerializer.Deserialize<WorkSessionPatchRequest>(
+            "{\"startedAt\":\"2026-12-07T01:00:00Z\",\"purpose\":\"x\",\"personId\":\"00000000-0000-0000-0000-000000000001\"}",
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 1, 0, 0, TimeSpan.Zero), body!.StartedAt);
+        Assert.Null(body.EndedAt);
+    }
+
+    // ---- Each route is the person's own (criterion 7) ----
+
+    [Fact]
+    public async Task AKey_IsRefusedWithASentence_OnEveryRoute_AndWritesNothing()
+    {
+        var h = New(key: NewKey());
+        await h.AddAsync(Now.AddHours(-5), null, Guid.NewGuid());
+        var before = await h.Db.WorkSessions.CountAsync();
+
+        foreach (var refused in new[]
+        {
+            Refused(await h.Controller.GetRunning(default)),
+            Refused(await h.Controller.ClockIn(new ClockInRequest(null), default)),
+            Refused(await h.Controller.ClockOut(new ClockOutRequest(null), default)),
+            Refused(await h.Controller.Patch(Guid.NewGuid(), new WorkSessionPatchRequest(Now, null), default)),
+            // A bad body is refused as a key too, so a key never learns what is valid.
+            Refused(await h.Controller.Patch(Guid.NewGuid(), null, default)),
+        })
+        {
+            Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+            Assert.Equal(MeWorkSessionsController.NotAnAgent, refused.Value);
+        }
+
+        Assert.Equal(before, await h.Db.WorkSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task ARunnerWithNoKeyThatNamesItself_IsRefusedAsAnAgent()
+    {
+        var h = New(program: true);
+
+        var refused = Refused(await h.Controller.ClockIn(null, default));
+
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal(MeWorkSessionsController.NotAnAgent, refused.Value);
+        Assert.Empty(await h.Db.WorkSessions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task WithNoPrincipalAtAll_IsRefusedWithASentence_OnEveryRoute()
+    {
+        var h = New(nobody: true);
+
+        foreach (var refused in new[]
+        {
+            Refused(await h.Controller.GetRunning(default)),
+            Refused(await h.Controller.ClockIn(null, default)),
+            Refused(await h.Controller.ClockOut(null, default)),
+            Refused(await h.Controller.Patch(Guid.NewGuid(), null, default)),
+        })
+        {
+            Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+            Assert.Equal(MeWorkSessionsController.NeedsSomebody, refused.Value);
+        }
+
+        Assert.Empty(await h.Db.WorkSessions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task TheLocalPersonWithTheWallOff_ClocksIn_KeyedByTheLocalPerson()
+    {
+        var local = new Actor(ActorKind.Person, LocalCaller.PersonId, "Ada");
+        var h = New(local: local);
+
+        await h.Controller.ClockIn(null, default);
+
+        Assert.Equal(LocalCaller.PersonId, Assert.Single(await h.Db.WorkSessions.ToListAsync()).PersonId);
+    }
+
+    [Fact]
+    public void EveryRoute_WearsRequireRoleUserAndRequirePeck()
+    {
+        var actions = typeof(MeWorkSessionsController).GetMethods()
+            .Where(m => m.DeclaringType == typeof(MeWorkSessionsController) && m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
+            .ToList();
+
+        Assert.Equal(4, actions.Count);
+        Assert.All(actions, m =>
+        {
+            Assert.True(m.IsDefined(typeof(RequirePeckAttribute), true), $"{m.Name} must wear [RequirePeck]");
+            Assert.Equal(PersonRole.User, ((RequireRoleAttribute)m.GetCustomAttributes(typeof(RequireRoleAttribute), true).Single()).Minimum);
+        });
+    }
+
+    // ---- One running at a time, held by the database (criterion 6) ----
+
+    [Fact]
+    public void TheModel_HoldsOneRunningSessionPerPerson_WithAUniquePartialIndex()
+    {
+        using var db = MeScopeTests.NewContext();
+
+        var running = db.Model.FindEntityType(typeof(EfHatchWorkSession))!.GetIndexes()
+            .Single(i => i.IsUnique);
+
+        Assert.Equal([nameof(EfHatchWorkSession.PersonId)], running.Properties.Select(p => p.Name));
+        Assert.Equal("\"EndedAt\" IS NULL", running.GetFilter());
+    }
+
+    [SkippableFact]
+    public async Task OnPostgres_TheDatabaseRefusesASecondRunningSession_ButNotAnEndedOne()
+    {
+        var connection = await PrepareAsync();
+        var person = Guid.NewGuid();
+
+        await using var db = OpenPostgres(connection);
+        db.WorkSessions.Add(new EfHatchWorkSession { Id = Guid.NewGuid(), PersonId = person, StartedAt = Now.AddHours(-3) });
+        db.WorkSessions.Add(new EfHatchWorkSession { Id = Guid.NewGuid(), PersonId = person, StartedAt = Now.AddHours(-9), EndedAt = Now.AddHours(-8) });
+        db.WorkSessions.Add(new EfHatchWorkSession { Id = Guid.NewGuid(), PersonId = person, StartedAt = Now.AddHours(-7), EndedAt = Now.AddHours(-6) });
+        db.WorkSessions.Add(new EfHatchWorkSession { Id = Guid.NewGuid(), PersonId = Guid.NewGuid(), StartedAt = Now.AddHours(-3) });
+        await db.SaveChangesAsync();
+
+        db.WorkSessions.Add(new EfHatchWorkSession { Id = Guid.NewGuid(), PersonId = person, StartedAt = Now.AddHours(-1) });
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(refused.InnerException).SqlState);
+    }
+
+    [SkippableFact]
+    public async Task OnPostgres_ManyClockInsAtOnce_LeaveOneRow_AndEveryoneIsAnswered200WithIt()
+    {
+        var connection = await PrepareAsync();
+        var person = new EfPerson { Id = Guid.NewGuid(), Name = "Ada", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now };
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(async _ =>
+        {
+            await using var db = OpenPostgres(connection);
+            var controller = ControllerFor(db, person);
+            await Task.Yield();
+            return Answered(await controller.ClockIn(null, default));
+        }));
+
+        await using var check = OpenPostgres(connection);
+        var row = Assert.Single(await check.WorkSessions.Where(w => w.PersonId == person.Id).ToListAsync());
+        Assert.All(answers, a => Assert.Equal(row.Id, a.Id));
+    }
+
+    [SkippableFact]
+    public async Task OnPostgres_AClockInBeatenToTheWrite_AnswersTheWinner_NotAnError()
+    {
+        var connection = await PrepareAsync();
+        var person = new EfPerson { Id = Guid.NewGuid(), Name = "Ada", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now };
+        var winner = Guid.NewGuid();
+
+        // The competitor lands after this request has read "nobody is running" and
+        // before it writes: exactly the window the unique index exists for.
+        await using var db = OpenPostgres(connection, new Rival(connection, person.Id, winner));
+        var answer = Answered(await ControllerFor(db, person).ClockIn(new ClockInRequest(Now.AddHours(-1)), default));
+
+        Assert.Equal(winner, answer.Id);
+        await using var check = OpenPostgres(connection);
+        Assert.Equal(winner, (await check.WorkSessions.SingleAsync(w => w.PersonId == person.Id)).Id);
+    }
+
+    [SkippableFact]
+    public async Task OnPostgres_TheRulesHoldWithRealTimestamps()
+    {
+        var connection = await PrepareAsync();
+        var person = new EfPerson { Id = Guid.NewGuid(), Name = "Ada", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now };
+        await using var db = OpenPostgres(connection);
+        var controller = ControllerFor(db, person);
+
+        var started = Answered(await controller.ClockIn(new ClockInRequest(Now.ToOffset(TimeSpan.FromHours(-7)).AddHours(-4)), default));
+        Assert.Equal(Now.AddHours(-4), started.StartedAt);
+
+        var ended = Answered(await controller.ClockOut(new ClockOutRequest(Now.AddHours(-2)), default));
+        Assert.Equal(Now.AddHours(-2), ended.EndedAt);
+
+        var refused = Refused(await controller.ClockIn(new ClockInRequest(Now.AddHours(-3)), default));
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+
+        var next = Answered(await controller.ClockIn(new ClockInRequest(Now.AddHours(-2)), default));
+        Assert.Equal(Now.AddHours(-2), next.StartedAt);
+    }
+
+    // ---- Harness ----
+
+    private static EfApiKey NewKey() => new() { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+
+    private static WorkSessionDto Answered(ActionResult<WorkSessionAnswerDto> result) =>
+        (result.Value ?? throw new InvalidOperationException(
+            $"expected an answer, got {result.Result?.GetType().Name ?? "nothing"}: {(result.Result as ObjectResult)?.Value}")).Session;
+
+    private static ObjectResult Refused<T>(ActionResult<T> result) =>
+        result.Result as ObjectResult ?? throw new InvalidOperationException($"expected a refusal, got {result.Value?.GetType().Name ?? "nothing"}");
+
+    private static async Task<string> PrepareAsync()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        return await HatchDatabase.PrepareAsync();
+    }
+
+    private static HatchContext OpenPostgres(string connection, params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).AddInterceptors(interceptors).Options);
+
+    private static MeWorkSessionsController ControllerFor(HatchContext db, EfPerson person) =>
+        new(db, new MeScopeTests.StubCaller(null, person, null),
+            new StubActorDirectory { Principal = new Actor(ActorKind.Person, person.Id, person.Name) },
+            new FakeTimeProvider(Now));
+
+    /// <summary>Writes a running session for somebody else's request, once, just before it saves its own.</summary>
+    private sealed class Rival(string connection, Guid personId, Guid id) : SaveChangesInterceptor
+    {
+        private int done;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref done, 1) == 0)
+            {
+                await using var other = OpenPostgres(connection);
+                other.WorkSessions.Add(new EfHatchWorkSession { Id = id, PersonId = personId, StartedAt = Now.AddMinutes(-5) });
+                await other.SaveChangesAsync(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    private static Harness New(EfApiKey? key = null, Actor? local = null, bool nobody = false, bool program = false)
+    {
+        var db = MeScopeTests.NewContext();
+        var time = new FakeTimeProvider(Now);
+
+        var person = key is null && local is null && !nobody && !program
+            ? new EfPerson { Id = Guid.NewGuid(), Name = "Ada", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now }
+            : null;
+
+        var actors = new StubActorDirectory
+        {
+            Principal = nobody ? null
+                : person is not null ? new Actor(ActorKind.Person, person.Id, person.Name)
+                : local ?? new Actor(ActorKind.Person, Guid.NewGuid(), "Ada"),
+        };
+
+        ICallerIdentity caller = program
+            ? new StubCallerIdentity { Local = new Actor(ActorKind.Key, Guid.NewGuid(), "Riker-MBP") }
+            : new MeScopeTests.StubCaller(local, person, key);
+
+        return new Harness(db, time, person, actors.Principal, new MeWorkSessionsController(db, caller, actors, time));
+    }
+
+    private sealed class Harness(HatchContext db, FakeTimeProvider time, EfPerson? person, Actor? principal, MeWorkSessionsController controller)
+    {
+        public HatchContext Db { get; } = db;
+        public FakeTimeProvider Time { get; } = time;
+        public EfPerson? Person { get; } = person;
+        public MeWorkSessionsController Controller { get; } = controller;
+
+        /// <summary>A session already in the table, the caller's unless <paramref name="of"/> says whose.</summary>
+        public async Task<EfHatchWorkSession> AddAsync(DateTimeOffset start, DateTimeOffset? end, Guid? of = null)
+        {
+            var row = new EfHatchWorkSession { Id = Guid.NewGuid(), PersonId = of ?? Person?.Id ?? principal!.Id, StartedAt = start, EndedAt = end };
+            Db.WorkSessions.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
+        }
+    }
+}

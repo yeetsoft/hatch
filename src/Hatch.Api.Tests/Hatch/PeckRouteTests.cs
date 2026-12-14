@@ -101,6 +101,24 @@ public class PeckRouteTests
     }
 
     /// <summary>
+    /// <c>api/me/work-sessions</c> is not under Peck's own prefixes, so the rule that
+    /// reads the routes off the code does not reach it: each action is named here.
+    /// </summary>
+    [Fact]
+    public void EveryWorkSessionRoute_WearsRequirePeck()
+    {
+        var actions = typeof(MeWorkSessionsController)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any())
+            .ToList();
+
+        Assert.Equal(4, actions.Count);
+        Assert.All(actions, m => Assert.True(
+            Wears<RequirePeckAttribute>(typeof(MeWorkSessionsController), m),
+            $"MeWorkSessionsController.{m.Name} must wear [RequirePeck]"));
+    }
+
+    /// <summary>
     /// An exception holds only while it is true: the route is still there, still
     /// one the rule would catch, and still does not wear the attribute.
     /// </summary>
