@@ -40,6 +40,12 @@ export type ReadSessionOutcome = { kind: 'ok'; session: TimeSession } | { kind: 
 /** What a save of a session's times or purpose comes to: the session Hatch wrote, or why nothing was. A refusal changes nothing. */
 export type SaveSessionOutcome = { kind: 'ok'; session: TimeSession } | Exclude<WorkOutcome, { kind: 'ok' }>;
 
+/** A session added after the fact: its own `id` (made once per form), its two moments as ISO strings, and its notes. A note with no `at` lands at the session's end. */
+export type SessionToAdd = { id: string; startedAt: string; endedAt: string; purpose?: string; notes: { text: string; at?: string }[] };
+
+/** What adding a session comes to: the session Hatch wrote (or had already written under that `id`), or why nothing was. A refusal writes nothing. */
+export type AddSessionOutcome = { kind: 'ok'; session: TimeSession } | Exclude<WorkOutcome, { kind: 'ok' }>;
+
 /** The parts of a session that may change. A part left out is left alone; `purpose: ''` clears it. Times are ISO moments. */
 export type SessionChange = { startedAt?: string; endedAt?: string; purpose?: string };
 
@@ -384,6 +390,33 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
   }
 
   /**
+   * Adds a whole session after the fact, with its notes, in one send. `id` is the session's own: a form that keeps one
+   * until something it holds changes sends it again after a lost answer, and Hatch writes no second session. Never
+   * queued: with no signal it answers `needs-signal`. The offset sent is the phone's own at the session's start, so a
+   * refusal words the session it runs into in the person's clock.
+   */
+  async function addSession(add: SessionToAdd): Promise<AddSessionOutcome> {
+    const offsetMinutes = 0 - new Date(add.startedAt).getTimezoneOffset();
+    const purpose = add.purpose?.trim();
+    const sent = await sendOnce(() =>
+      api.send('POST', BASE, {
+        id: add.id,
+        startedAt: add.startedAt,
+        endedAt: add.endedAt,
+        ...(purpose ? { purpose } : {}),
+        notes: add.notes.filter((note) => note.text.trim() !== ''),
+        offsetMinutes,
+      }),
+    );
+    if (sent.kind !== 'ok') return sent;
+
+    const whole = wholeSessionIn(sent.body);
+    if (!whole) return { kind: 'failed' };
+    notify();
+    return { kind: 'ok', session: whole.session };
+  }
+
+  /**
    * Adds a note to a session, running or ended, at `at`. `id` is the note's own: a form that keeps one for as long
    * as it is open sends it again after a lost answer, and Hatch writes no second note.
    */
@@ -424,7 +457,7 @@ export function createWorkSession({ api, db, isOnline, notify, stranger, refuse 
     card = null;
   }
 
-  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, draft, setDraft, readSession, saveSession, deleteSession, addNoteAt, changeNote, deleteNote };
+  return { running, card: current, clockIn, clockOut, moveStart, moveEnd, done, forget, notes, addNote, draft, setDraft, readSession, saveSession, deleteSession, addSession, addNoteAt, changeNote, deleteNote };
 }
 
 export type WorkSessionKeep = ReturnType<typeof createWorkSession>;

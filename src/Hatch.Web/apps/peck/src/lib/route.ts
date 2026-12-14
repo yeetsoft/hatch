@@ -9,6 +9,7 @@ export type Route =
   | { kind: 'focus'; list: string; ref?: string }
   | { kind: 'note' }
   | { kind: 'time' }
+  | { kind: 'newSession' }
   | { kind: 'session'; id: string }
   | { kind: 'home' };
 
@@ -20,6 +21,7 @@ const MEETING_REVIEW = /^\/peck\/lists\/([^/]+)\/meeting\/review\/?$/;
 const MEETING =/^\/peck\/lists\/([^/]+)\/meeting\/?$/;
 const NOTE = /^\/peck\/note\/?$/;
 const TIME = /^\/peck\/time\/?$/;
+const NEW_SESSION = /^\/peck\/time\/new\/?$/;
 const SESSION = /^\/peck\/time\/([^/]+)\/?$/;
 const FOCUS = /^\/peck\/lists\/([^/]+)\/focus(?:\/([^/]+))?\/?$/;
 
@@ -38,13 +40,15 @@ function decoded(part: string): string {
  * list's meeting mode, `/peck/lists/{key}/meeting/review` is the review
  * that ends it, `/peck/lists/{key}/focus` is Focus on the
  * list's top todo and `/peck/lists/{key}/focus/{ref}` is Focus on that one,
- * each key or ref decoded, and `/peck/note` is the note form for the work session running, `/peck/time` is the Time page (the month is its query), `/peck/time/{id}` is one work session's page; `ref` is a
+ * each key or ref decoded, and `/peck/note` is the note form for the work session running, `/peck/time` is the Time page (the month is its query), `/peck/time/new` is the form that adds a session after the fact (its `?day=` is the day it opens on), `/peck/time/{id}` is one work session's page; `ref` is a
  * todo's own key, or, for one made on this phone and not yet sent, the id of
  * the `make` that made it (`lib/todoRef.ts#resolveTodo`). Anything else is home.
  */
 export function routeOf(pathname: string): Route {
   if (NOTE.test(pathname)) return { kind: 'note' };
   if (TIME.test(pathname)) return { kind: 'time' };
+  // Before the session pattern, which would read `new` as an id.
+  if (NEW_SESSION.test(pathname)) return { kind: 'newSession' };
   const session = SESSION.exec(pathname);
   if (session) {
     const id = decoded(session[1]);
@@ -147,4 +151,9 @@ export function timePath(month?: string): string {
 /** The address of one work session's page, the id encoded. */
 export function sessionPath(id: string): string {
   return `/peck/time/${encodeURIComponent(id)}`;
+}
+
+/** The address of the form that adds a session after the fact; `day` (`2026-11-05`) is the day it opens on, today where none is given. */
+export function newSessionPath(day?: string): string {
+  return day === undefined ? '/peck/time/new' : `/peck/time/new?day=${day}`;
 }

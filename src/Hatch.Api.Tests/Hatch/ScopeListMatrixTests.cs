@@ -277,6 +277,7 @@ public class ScopeListMatrixTests
         "MeChatController.PutLink",
         "MeController.GetMe",
         "MeClockController.PutClock",
+        "MeWorkSessionsController.Add",
         "MeWorkSessionsController.AddEntry",
         "MeWorkSessionsController.ClockIn",
         "MeWorkSessionsController.ClockOut",

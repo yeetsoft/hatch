@@ -8323,6 +8323,22 @@ public record WorkSessionAnswerDto(WorkSessionDto Session);
 /// <param name="StartedAt">When the session started; now when absent.</param>
 public record ClockInRequest(DateTimeOffset? StartedAt);
 
+/// <summary>One note of <see cref="AddWorkSessionRequest"/>.</summary>
+/// <param name="Text">The note. Trimmed; blank or over 100,000 characters is a 400.</param>
+/// <param name="At">When it was written, from the session's start to its end; the session's end when absent.</param>
+public record AddWorkSessionNote(string? Text, DateTimeOffset? At);
+
+/// <summary>The body of <c>POST /api/me/work-sessions</c>: a whole session added after the fact.</summary>
+/// <param name="Id">A GUID the device made; it becomes the session's id. Missing or all zeros is a 400. Sent again on the caller's own session it answers that session and writes nothing.</param>
+/// <param name="StartedAt">When it started. Required.</param>
+/// <param name="EndedAt">When it ended: not before it started, not in the future, at most 24 hours on. Required; a session with no end is made by clocking in.</param>
+/// <param name="Purpose">What it was for; at most 300 characters. Optional.</param>
+/// <param name="Notes">Up to 200 notes, written in the same save.</param>
+/// <param name="OffsetMinutes">Minutes east of UTC, so a refusal words the other session's times in the person's own clock. Default 0, which words them in UTC.</param>
+public record AddWorkSessionRequest(
+    Guid? Id, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, string? Purpose,
+    IReadOnlyList<AddWorkSessionNote>? Notes, int OffsetMinutes = 0);
+
 /// <summary>The body of <c>POST /api/me/work-sessions/clock-out</c>.</summary>
 /// <param name="EndedAt">When the session ended; now when absent.</param>
 public record ClockOutRequest(DateTimeOffset? EndedAt);

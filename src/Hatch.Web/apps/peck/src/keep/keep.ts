@@ -1003,6 +1003,7 @@ export function createKeep(deps: KeepDeps) {
     saveSession: workSession.saveSession,
     deleteSession: workSession.deleteSession,
     /** Adds a note to a session at a time given, changes a note, or deletes it. Needs signal, never queued. */
+    addSession: workSession.addSession,
     addNoteAt: workSession.addNoteAt,
     changeNote: workSession.changeNote,
     deleteNote: workSession.deleteNote,

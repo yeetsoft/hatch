@@ -1080,6 +1080,23 @@ public class MeWorkSessionsTests
         Assert.Equal("rival", (await check.WorkSessionEntries.SingleAsync(e => e.Id == id)).Text);
     }
 
+    [SkippableFact]
+    public async Task OnPostgres_AnAddedSessionBeatenToTheWrite_AnswersTheWinner_AndLeavesNoNotes()
+    {
+        var connection = await PrepareAsync();
+        var person = new EfPerson { Id = Guid.NewGuid(), Name = "Ada", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now };
+        var id = Guid.NewGuid();
+
+        await using var db = OpenPostgres(connection, new Rival(connection, person.Id, id));
+        var body = Add(id, Now.AddHours(-3), Now.AddHours(-2), "mine", new AddWorkSessionNote("note", null));
+        var answer = (await ControllerFor(db, person).Add(body, default)).Value!.Session;
+
+        Assert.Equal(Now.AddMinutes(-5), answer.StartedAt);
+        await using var check = OpenPostgres(connection);
+        Assert.Equal(Now.AddMinutes(-5), (await check.WorkSessions.SingleAsync(w => w.Id == id)).StartedAt);
+        Assert.Equal(0, await check.WorkSessionEntries.CountAsync(e => e.WorkSessionId == id));
+    }
+
     // ---- Changing a session's purpose and its notes with its times (HA-3277) ----
 
     [Fact]
@@ -1450,6 +1467,255 @@ public class MeWorkSessionsTests
         Assert.Single(await h.Db.WorkSessionEntries.ToListAsync());
     }
 
+    // ---- Adding a session after the fact (HA-3248) ----
+
+    [Fact]
+    public async Task Add_WritesTheSessionAndItsNotes_AnswersItWith201()
+    {
+        var h = New();
+        var id = Guid.NewGuid();
+        var start = Now.AddDays(-2);
+        var body = Add(id, start, start.AddHours(2), "  Wiring\nthe porch ", new AddWorkSessionNote(" first ", start.AddMinutes(30)), new AddWorkSessionNote("last", null));
+
+        var result = await h.Controller.Add(body, default);
+
+        var created = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
+        var answer = Assert.IsType<WorkSessionAnswerDto>(created.Value).Session;
+        AssertSession(id, start, start.AddHours(2), answer);
+        Assert.Equal("Wiring the porch", answer.Purpose);
+        Assert.Equal(["first", "last"], answer.Entries.Select(e => e.Text).ToArray());
+        Assert.Equal(start.AddHours(2), answer.Entries[1].At);
+        Assert.All(answer.Entries, e => Assert.Equal(WorkSessionEntryKind.Note, e.Kind));
+        Assert.Equal(7200, answer.Seconds);
+
+        var row = await h.Db.WorkSessions.Include(w => w.Entries).SingleAsync();
+        Assert.Equal(h.Person!.Id, row.PersonId);
+        Assert.Equal(2, row.Entries.Count);
+    }
+
+    [Fact]
+    public async Task Add_WithNoPurposeOrNotes_Writes_AndTheSessionIsListed()
+    {
+        var h = New();
+        var start = new DateTimeOffset(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), start, start.AddHours(1.5)), default));
+
+        var listed = Listed(await h.Controller.List("2026-12-01", "2026-12-31", 0, default));
+        var one = Assert.Single(listed.Sessions);
+        Assert.Null(one.Purpose);
+        Assert.Empty(one.Entries);
+        Assert.Equal(5400, one.Seconds);
+    }
+
+    [Fact]
+    public async Task Add_BothTimesAreRequired_AndANeededIdIsToo()
+    {
+        var h = New();
+
+        foreach (var body in new[]
+        {
+            Add(Guid.NewGuid(), null, Now.AddHours(-1)),
+            Add(Guid.NewGuid(), Now.AddHours(-2), null),
+            Add(Guid.Empty, Now.AddHours(-2), Now.AddHours(-1)),
+            Add(null, Now.AddHours(-2), Now.AddHours(-1)),
+            null,
+        })
+        {
+            var refused = Refused(await h.Controller.Add(body, default));
+            Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        }
+
+        Assert.Empty(await h.Db.WorkSessions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Add_AnEndAheadOfTheClock_Is400_AndAnEndBeforeTheStartToo()
+    {
+        var h = New();
+
+        var future = Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-1), Now.AddSeconds(1)), default));
+        var backwards = Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-1), Now.AddHours(-2)), default));
+        var long_ = Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-26), Now.AddHours(-1)), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, future.StatusCode);
+        Assert.Equal("a session cannot end in the future", future.Value);
+        Assert.Equal(StatusCodes.Status400BadRequest, backwards.StatusCode);
+        Assert.Equal(StatusCodes.Status400BadRequest, long_.StatusCode);
+        Assert.Empty(await h.Db.WorkSessions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Add_AnEndExactlyNow_IsAccepted()
+    {
+        var h = New();
+
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-1), Now), default));
+
+        Assert.Single(await h.Db.WorkSessions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Add_ThatRunsIntoAnotherSession_Is409NamingIt_InTheOffsetsClock_AndWritesNothing()
+    {
+        var h = New();
+        var other = await h.AddAsync(new DateTimeOffset(2026, 12, 5, 8, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero));
+        var body = Add(Guid.NewGuid(), other.StartedAt.AddHours(1), other.StartedAt.AddHours(3), offsetMinutes: -300);
+
+        var refused = Refused(await h.Controller.Add(body, default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        var sentence = (string)refused.Value!;
+        Assert.Contains(other.Id.ToString(), sentence);
+        Assert.Contains("2026-12-05 03:00", sentence);
+        Assert.Contains("ended 2026-12-05 05:00", sentence);
+        Assert.DoesNotContain("UTC", sentence);
+        Assert.Equal(1, await h.Db.WorkSessions.CountAsync());
+
+        var inUtc = Refused(await h.Controller.Add(Add(Guid.NewGuid(), other.StartedAt.AddHours(1), other.StartedAt.AddHours(3)), default));
+        Assert.Contains("2026-12-05 08:00 UTC", (string)inUtc.Value!);
+    }
+
+    [Fact]
+    public async Task Add_WithEndsThatTouch_DoesNotOverlap()
+    {
+        var h = New();
+        var start = Now.AddHours(-6);
+        await h.AddAsync(start, start.AddHours(2));
+
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), start.AddHours(-1), start), default));
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), start.AddHours(2), start.AddHours(3)), default));
+
+        Assert.Equal(3, await h.Db.WorkSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Add_AnotherPersonsSessionInTheSameHours_IsNoOverlap()
+    {
+        var h = New();
+        await h.AddAsync(Now.AddHours(-5), Now.AddHours(-3), Guid.NewGuid());
+
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-4), Now.AddHours(-3.5)), default));
+    }
+
+    [Fact]
+    public async Task Add_ADayInAnyPastMonthOrYear_IsAccepted()
+    {
+        var h = New();
+
+        foreach (var day in new[] { new DateTimeOffset(2026, 3, 2, 9, 0, 0, TimeSpan.Zero), new DateTimeOffset(2019, 7, 30, 22, 0, 0, TimeSpan.Zero) })
+            Created(await h.Controller.Add(Add(Guid.NewGuid(), day, day.AddHours(3)), default));
+
+        Assert.Equal(2, await h.Db.WorkSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Add_BesideARunningSession_IsAccepted_ButNotInsideIt()
+    {
+        var h = New();
+        var running = await h.AddAsync(Now.AddHours(-1), null);
+
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-5), Now.AddHours(-2)), default));
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-2), Now.AddHours(-1)), default));
+        var refused = Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddMinutes(-40), Now.AddMinutes(-20)), default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        Assert.Contains("is still running", (string)refused.Value!);
+        Assert.Contains(running.Id.ToString(), (string)refused.Value!);
+        Assert.Equal(3, await h.Db.WorkSessions.CountAsync());
+        Assert.Equal(running.Id, (await h.Controller.GetRunning(default)).Value!.Session!.Id);
+    }
+
+    [Fact]
+    public async Task Add_TheSameIdAgain_AnswersTheSessionWritten_With200_AndWritesNothing_WhateverTheBodySays()
+    {
+        var h = New();
+        var id = Guid.NewGuid();
+        var start = Now.AddDays(-1);
+        var first = Created(await h.Controller.Add(Add(id, start, start.AddHours(1), "one", new AddWorkSessionNote("a", null)), default));
+
+        foreach (var again in new[]
+        {
+            Add(id, start, start.AddHours(1), "one", new AddWorkSessionNote("a", null)),
+            Add(id, start.AddHours(-9), start.AddHours(-8), "two"),
+            Add(id, null, null),
+        })
+        {
+            var replay = await h.Controller.Add(again, default);
+            Assert.Null(replay.Result);
+            var answered = replay.Value!.Session;
+            Assert.Equal(first.Id, answered.Id);
+            Assert.Equal(first.StartedAt, answered.StartedAt);
+            Assert.Equal("one", answered.Purpose);
+            Assert.Single(answered.Entries);
+        }
+
+        Assert.Equal(1, await h.Db.WorkSessions.CountAsync());
+        Assert.Equal(1, await h.Db.WorkSessionEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Add_AnIdAnotherPersonUsed_Is409_AndDoesNotSayWhose()
+    {
+        var h = New();
+        var theirs = await h.AddAsync(Now.AddHours(-9), Now.AddHours(-8), Guid.NewGuid());
+
+        var refused = Refused(await h.Controller.Add(Add(theirs.Id, Now.AddHours(-3), Now.AddHours(-2)), default));
+
+        Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+        Assert.DoesNotContain(theirs.PersonId.ToString(), (string)refused.Value!);
+        Assert.Equal(1, await h.Db.WorkSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Add_ARefusedNote_ABlankNote_OrALongPurpose_WritesNoRow()
+    {
+        var h = New();
+        var start = Now.AddHours(-4);
+        var end = Now.AddHours(-2);
+
+        foreach (var body in new[]
+        {
+            Add(Guid.NewGuid(), start, end, null, new AddWorkSessionNote("fine", null), new AddWorkSessionNote("   ", null)),
+            Add(Guid.NewGuid(), start, end, null, new AddWorkSessionNote("fine", null), new AddWorkSessionNote(null, null)),
+            Add(Guid.NewGuid(), start, end, null, new AddWorkSessionNote("fine", null), new AddWorkSessionNote("early", start.AddMinutes(-1))),
+            Add(Guid.NewGuid(), start, end, null, new AddWorkSessionNote("fine", null), new AddWorkSessionNote("late", end.AddMinutes(1))),
+            Add(Guid.NewGuid(), start, end, null, new AddWorkSessionNote(new string('x', EfHatchComment.MaxBodyLength + 1), null)),
+            Add(Guid.NewGuid(), start, end, new string('p', WorkSessions.MaxPurposeLength + 1), new AddWorkSessionNote("fine", null)),
+            Add(Guid.NewGuid(), start, end, null, Enumerable.Range(0, WorkSessions.MaxAddedNotes + 1).Select(i => new AddWorkSessionNote("n" + i, null)).ToArray()),
+        })
+        {
+            var refused = Refused(await h.Controller.Add(body, default));
+            Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        }
+
+        Assert.Equal(0, await h.Db.WorkSessions.CountAsync());
+        Assert.Equal(0, await h.Db.WorkSessionEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Add_WithTwoHundredNotes_Writes_AllOfThem()
+    {
+        var h = New();
+        var notes = Enumerable.Range(0, WorkSessions.MaxAddedNotes).Select(i => new AddWorkSessionNote("n" + i, null)).ToArray();
+
+        Created(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-4), Now.AddHours(-2), null, notes), default));
+
+        Assert.Equal(WorkSessions.MaxAddedNotes, await h.Db.WorkSessionEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task Add_WithAnOffsetOutsideADay_Is400()
+    {
+        var h = New();
+
+        var refused = Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-3), Now.AddHours(-2), offsetMinutes: 1441), default));
+
+        Assert.Equal(StatusCodes.Status400BadRequest, refused.StatusCode);
+        Assert.Empty(await h.Db.WorkSessions.ToListAsync());
+    }
+
     // ---- Each route is the person's own (criterion 7) ----
 
     [Fact]
@@ -1466,6 +1732,9 @@ public class MeWorkSessionsTests
             // A bad range is refused as a key too, so a key never learns what is valid.
             Refused(await h.Controller.List(null, null, 9999, default)),
             Refused(await h.Controller.ClockIn(new ClockInRequest(null), default)),
+            Refused(await h.Controller.Add(Add(Guid.NewGuid(), Now.AddHours(-3), Now.AddHours(-2)), default)),
+            // A bad body is refused as a key too, so a key never learns what is valid.
+            Refused(await h.Controller.Add(null, default)),
             Refused(await h.Controller.ClockOut(new ClockOutRequest(null), default)),
             Refused(await h.Controller.Patch(Guid.NewGuid(), Req(Now, null), default)),
             // A bad body is refused as a key too, so a key never learns what is valid.
@@ -1512,6 +1781,7 @@ public class MeWorkSessionsTests
             Refused(await h.Controller.GetRunning(default)),
             Refused(await h.Controller.List("2026-12-01", "2026-12-31", 0, default)),
             Refused(await h.Controller.ClockIn(null, default)),
+            Refused(await h.Controller.Add(null, default)),
             Refused(await h.Controller.ClockOut(null, default)),
             Refused(await h.Controller.Patch(Guid.NewGuid(), null, default)),
             Refused(await h.Controller.AddEntry(Guid.NewGuid(), null, default)),
@@ -1547,7 +1817,7 @@ public class MeWorkSessionsTests
             .Where(m => m.DeclaringType == typeof(MeWorkSessionsController) && m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0)
             .ToList();
 
-        Assert.Equal(11, actions.Count);
+        Assert.Equal(12, actions.Count);
         Assert.All(actions, m =>
         {
             Assert.True(m.IsDefined(typeof(RequirePeckAttribute), true), $"{m.Name} must wear [RequirePeck]");
@@ -1652,6 +1922,23 @@ public class MeWorkSessionsTests
     private static WorkSessionDto Answered(ActionResult<WorkSessionAnswerDto> result) =>
         (result.Value ?? throw new InvalidOperationException(
             $"expected an answer, got {result.Result?.GetType().Name ?? "nothing"}: {(result.Result as ObjectResult)?.Value}")).Session;
+
+    private static AddWorkSessionRequest Add(
+        Guid? id, DateTimeOffset? start, DateTimeOffset? end, string? purpose = null, params AddWorkSessionNote[] notes) =>
+        new(id, start, end, purpose, notes, 0);
+
+    private static AddWorkSessionRequest Add(
+        Guid? id, DateTimeOffset? start, DateTimeOffset? end, int offsetMinutes) =>
+        new(id, start, end, null, null, offsetMinutes);
+
+    /// <summary>The session of an answer that was a 201, the first write.</summary>
+    private static WorkSessionDto Created(ActionResult<WorkSessionAnswerDto> result)
+    {
+        var made = result.Result as ObjectResult
+            ?? throw new InvalidOperationException($"expected a 201, got {result.Value?.GetType().Name ?? "nothing"}");
+        Assert.Equal(StatusCodes.Status201Created, made.StatusCode);
+        return Assert.IsType<WorkSessionAnswerDto>(made.Value).Session;
+    }
 
     /// <summary>A patch body the way the compiler no longer lets a record say it: an end is named only when it is not null.</summary>
     private static WorkSessionPatchRequest Req(DateTimeOffset? start, DateTimeOffset? end, string? purpose = null) =>

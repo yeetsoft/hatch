@@ -5119,6 +5119,87 @@ a.peck-ticket-card-key {
   gap: 0.5rem;
 }
 
+/* The form that adds a session after the fact, /peck/time/new: Start, End and Hours on one row where the phone is
+   wide enough, one under another where it is not. Every control is at least 44px. */
+.peck-add-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.peck-add-times label,
+.peck-add-note > label {
+  font-weight: 800;
+}
+
+.peck-add-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.peck-add-note-list {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-add-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.peck-add-note .peck-session-input,
+.peck-add-note .peck-note-box {
+  align-self: stretch;
+}
+
+.peck-add-note-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.peck-add-notes .peck-button,
+.peck-add-note .peck-button,
+.peck-session-form .peck-note-actions .peck-button {
+  min-height: 2.75rem;
+}
+
+/* The Time page's masthead: Clock in and Add a session side by side, wrapping on a narrow phone. */
+.peck-time-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 0.75rem;
+}
+
+.peck-time-actions .peck-clock-in--masthead {
+  margin-top: 0;
+}
+
+.peck-time-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  text-decoration: none;
+}
+
+.peck-time-empty .peck-time-add {
+  margin-top: 0.5rem;
+}
+
 /* The line the card after Clock out keeps once a purpose is saved. */
 .peck-session-ended-purpose {
   margin: 0.5rem 0 0;

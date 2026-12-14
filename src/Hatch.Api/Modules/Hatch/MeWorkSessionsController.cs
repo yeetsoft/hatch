@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// A person's work sessions: list a stretch of days, start one, read the one running or any one, end it,
+/// A person's work sessions: list a stretch of days, add one after the fact, start one, read the one running or any one, end it,
 /// change its times or purpose after the fact, delete it, and write, change or delete the notes in it.
 /// </summary>
 /// <remarks>
@@ -65,6 +65,27 @@ public class MeWorkSessionsController(
         var running = await Rules.RunningAsync(Principal!.Id, ct);
         var step = await Rules.StepAsync(Principal.Id, ct);
         return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running, step));
+    }
+
+    /// <summary>
+    /// Adds a whole session after the fact, with its notes, in one save. The body's <c>id</c> is the
+    /// session's; sent again, it answers the session already written with 200 and writes nothing.
+    /// </summary>
+    [HttpPost("")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult<WorkSessionAnswerDto>> Add([FromBody] AddWorkSessionRequest? body, CancellationToken ct)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (body is not null && AmbitionReads.OffsetRefusal(body.OffsetMinutes) is { } offsetRefusal)
+            return BadRequest(offsetRefusal);
+
+        var outcome = await Rules.AddAsync(Principal!.Id, body, ct);
+        if (!outcome.Created || outcome.Session is not { } session) return await Answer(outcome, ct);
+
+        var answer = new WorkSessionAnswerDto(WorkSessions.Dto(session, await Rules.StepAsync(Principal.Id, ct)));
+        return StatusCode(StatusCodes.Status201Created, answer);
     }
 
     /// <summary>Starts a session, now or at <c>startedAt</c>. With one running, answers that one.</summary>
