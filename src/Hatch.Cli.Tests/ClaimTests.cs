@@ -246,6 +246,41 @@ public sealed class ClaimTests
     }
 
     [Fact]
+    public async Task A_usage_limited_release_carries_the_outcome_and_the_session()
+    {
+        using var h = new Harness();
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim", HttpStatusCode.OK, Fixtures.Taken(Token));
+        h.Wire.Reply("DELETE", "/api/issues/AER-1/claim", HttpStatusCode.NoContent);
+
+        var (claim, _) = await Claim.TakeAsync(h.Client, "AER-1", "test:/checkout", default, Harness.Beat);
+
+        await claim!.ReleaseAsync(ClaimOutcomes.UsageLimited, sessionId: "s-1");
+
+        var released = Assert.Single(h.Wire.To("DELETE", "/api/issues/AER-1/claim"));
+        Assert.Contains("outcome=usage-limited", released.Query, StringComparison.Ordinal);
+        Assert.Contains("sessionId=s-1", released.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_usage_limited_release_a_hatch_400s_is_asked_again_without_an_outcome()
+    {
+        using var h = new Harness();
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim", HttpStatusCode.OK, Fixtures.Taken(Token));
+        h.Wire.Once("DELETE", "/api/issues/AER-1/claim", HttpStatusCode.BadRequest);
+        h.Wire.Reply("DELETE", "/api/issues/AER-1/claim", HttpStatusCode.NoContent);
+
+        var (claim, _) = await Claim.TakeAsync(h.Client, "AER-1", "test:/checkout", default, Harness.Beat);
+
+        await claim!.ReleaseAsync(ClaimOutcomes.UsageLimited, sessionId: "s-1");
+
+        var released = h.Wire.To("DELETE", "/api/issues/AER-1/claim");
+        Assert.Equal(2, released.Count);
+        Assert.Contains("outcome=usage-limited", released[0].Query, StringComparison.Ordinal);
+        Assert.Contains(Token.ToString(), released[1].Query, StringComparison.Ordinal);
+        Assert.DoesNotContain("outcome", released[1].Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_unstarted_release_a_hatch_accepts_is_sent_once()
     {
         using var h = new Harness();

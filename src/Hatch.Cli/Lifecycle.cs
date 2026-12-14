@@ -52,8 +52,13 @@ public sealed record ModelRefusalInfo(string Model, DateTimeOffset? Until, strin
 /// and left at its default of <c>true</c>, for a project that lands by pull
 /// request instead.
 /// </param>
+/// <param name="Pushed">
+/// What pushing for a usage limit did, per checkout - null for any other leave. A usage limit
+/// writes no comment, so this is the only record of the branch and sha it pushed.
+/// </param>
 public sealed record LeaveOutcome(
-    bool HasPullRequest, bool BranchOnOrigin, string? FiledKey = null, bool HasLanding = true, WaitingPullRequestDto? Waiting = null)
+    bool HasPullRequest, bool BranchOnOrigin, string? FiledKey = null, bool HasLanding = true, WaitingPullRequestDto? Waiting = null,
+    IReadOnlyList<(string Path, LimitPushed Result)>? Pushed = null)
 {
     /// <summary>Whether a pull request is written and waiting - see <see cref="Waiting"/>.</summary>
     public bool HasWaitingPullRequest => Waiting is not null;
@@ -330,11 +335,12 @@ public sealed class Lifecycle(Runtime runtime)
                 }
             }
 
+            // A usage limit says nothing on the ticket: the release names
+            // usage-limited and carries the session, and the terminal has the
+            // reset time. What was pushed is on the branch, and the tidy notes
+            // were only ever folded into the comment this no longer writes.
             if (limit is not null)
-            {
-                await runtime.Board.CommentAsync(key, UsageLimitBody(limit, chosen, pushed, lines), ct);
-                return new LeaveOutcome(pullRequest, false, Waiting: waiting);
-            }
+                return new LeaveOutcome(pullRequest, false, Waiting: waiting, Pushed: pushed);
 
             if (preempted is not null)
             {
@@ -397,28 +403,10 @@ public sealed class Lifecycle(Runtime runtime)
     }
 
     /// <summary>
-    /// The one comment a usage limit writes: that it happened, when the runner
-    /// expects to resume, the branch and sha that were pushed (or why not, per
-    /// checkout), and the session to rejoin.
-    /// </summary>
-    private string UsageLimitBody(
-        UsageLimitInfo limit, Checkouts.Choice chosen, IReadOnlyList<(string Path, LimitPushed Result)> pushed, IReadOnlyList<string> tidyLines)
-    {
-        var body = limit.Passed
-            ? $"This runner ran out of {runtime.Adapter.DisplayName} usage, and the reset it named had just passed - it expects to resume at {UsageLimit.Clock(limit.ResetAt, known: true)}."
-            : limit.ResetKnown
-            ? $"This runner ran out of {runtime.Adapter.DisplayName} usage. It expects to resume at {UsageLimit.Clock(limit.ResetAt, known: true)}."
-            : $"This runner ran out of {runtime.Adapter.DisplayName} usage, and the reset time it gave could not be read - "
-              + $"treating it as an hour away, until {UsageLimit.Clock(limit.ResetAt, known: false, runtime.Clock)}.";
-
-        return body + PushedTidyAndResumeBody(chosen, pushed, tidyLines, limit.SessionId, runtime.Adapter);
-    }
-
-    /// <summary>
     /// The one comment a model refusal writes: which model this runner no
     /// longer offers, until when (or that it is off for the rest of this run),
     /// the branch and sha that were pushed (or why not, per checkout), and the
-    /// session to rejoin. Modelled on <see cref="UsageLimitBody"/>.
+    /// session to rejoin. Modelled on <see cref="PreemptedBody"/>.
     /// </summary>
     private string UnservableBody(
         ModelRefusalInfo modelRefusal, Checkouts.Choice chosen, IReadOnlyList<(string Path, LimitPushed Result)> pushed, IReadOnlyList<string> tidyLines)
@@ -433,7 +421,7 @@ public sealed class Lifecycle(Runtime runtime)
     /// The one comment a preemption writes: that the board put this ticket
     /// down for an emergency, which issue that was, the branch and sha that
     /// were pushed (or why not, per checkout), and the session to rejoin.
-    /// Modelled on <see cref="UsageLimitBody"/> almost line for line, for the
+    /// Modelled on <see cref="UnservableBody"/> almost line for line, for the
     /// reason the story gives: the session did not get to say whether what it
     /// left is fit to publish, so the runner does not either.
     /// </summary>
@@ -513,7 +501,7 @@ public sealed class Lifecycle(Runtime runtime)
     /// The one comment a hard limit writes: that it fired, at how many tokens
     /// and requests, the branch and sha that were pushed (or why not, per
     /// checkout), and the task just filed to continue (or that it could not
-    /// be). Modelled on <see cref="UsageLimitBody"/>/<see cref="PreemptedBody"/>
+    /// be). Modelled on <see cref="PreemptedBody"/>
     /// almost line for line, for the same reason those two share: the session
     /// did not get to say whether what it left is fit to publish, so the
     /// runner does not either.

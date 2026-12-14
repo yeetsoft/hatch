@@ -298,6 +298,7 @@ public sealed class IncrementTests
             Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, default);
 
         Assert.True(report.UsageLimited);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
         Assert.Contains(h.Say.Said, l => l.Contains("out of Fake Agent usage", StringComparison.Ordinal));
         Assert.All(h.Say.Said, l => Assert.DoesNotContain("Claude", l, StringComparison.OrdinalIgnoreCase));
 
@@ -409,7 +410,7 @@ public sealed class IncrementTests
 
         Assert.True(report.UsageLimited);
         Assert.False(report.Unservable);
-        Assert.NotEqual(ClaimOutcomes.Unservable, report.ReleaseOutcome);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
     }
 
     /// <summary>
@@ -1455,6 +1456,7 @@ public sealed class IncrementTests
         Assert.False(report.Started);
         Assert.True(report.UsageLimited);
         Assert.False(report.Unstarted);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
     }
 
@@ -1621,6 +1623,7 @@ public sealed class IncrementTests
 
         Assert.True(report.UsageLimited);
         Assert.False(report.AuthFailed);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
     }
 
     [Fact]
@@ -2066,11 +2069,11 @@ public sealed class IncrementTests
     /// it is not released worked (the board counts only worked rows as a pass),
     /// and it writes no stall mark and no comment.
     /// </summary>
-    private static void AssertCutShort(IncrementReport report, Harness h, bool commentOk = false)
+    private static void AssertCutShort(IncrementReport report, Harness h, bool commentOk = false, string? outcome = null)
     {
         Assert.Equal([2, 3], report.Judged);
         Assert.Empty(report.Filed);
-        Assert.Null(report.ReleaseOutcome);
+        Assert.Equal(outcome, report.ReleaseOutcome);
         Assert.NotEqual(ClaimOutcomes.Worked, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
         if (!commentOk) Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
@@ -2090,7 +2093,7 @@ public sealed class IncrementTests
         using var _ = h;
 
         Assert.True(report.UsageLimited);
-        AssertCutShort(report, h);
+        AssertCutShort(report, h, outcome: ClaimOutcomes.UsageLimited);
     }
 
     [Fact]
@@ -2691,8 +2694,39 @@ public sealed class IncrementTests
         Assert.False(report.Moved);
         Assert.Null(report.Flag);
         Assert.Equal(0, report.Asked);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
         Assert.Contains(h.Say.Said, l => l.Contains("out of Claude usage", StringComparison.Ordinal));
+
+        await claim.ReleaseAsync();
+    }
+
+    /// <summary>A limited session that still moved the ticket did work, and says so: worked, not usage-limited.</summary>
+    [Fact]
+    public async Task A_usage_limit_after_the_ticket_moved_is_released_worked()
+    {
+        using var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Sessions.Behaviour = (_, onLine, _) =>
+        {
+            onLine?.Invoke(Fixtures.Init());
+            onLine?.Invoke(Fixtures.Result(
+                error: true, said: "You've hit your session limit · resets 7:40pm (America/New_York)"));
+            return Task.FromResult(new SessionResult(1, ""));
+        };
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", from: "In Review"));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+
+        var report = await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, default);
+
+        Assert.True(report.UsageLimited);
+        Assert.True(report.Moved);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
 
         await claim.ReleaseAsync();
     }
