@@ -474,6 +474,52 @@ public class ChatListenServiceTests
         Assert.True(h.Lock.Holds[0].Disposed);
     }
 
+    /// <summary>
+    /// Under WebApplicationFactory the host is stopped twice at once - by the
+    /// factory's dispose and by the entry point's RunAsync, which the first
+    /// wakes - so every hosted service's StopAsync runs twice, concurrently.
+    /// Stopped twice, the listener released its one hold twice, and the unlock
+    /// in flight on a connection the other call was closing never came back.
+    /// </summary>
+    [Fact]
+    public async Task Shutdown_AskedTwiceAtOnce_ReleasesTheLockOnce_AndTheSecondWaitsForTheFirst()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.OpenAsync(acme);
+        var hold = h.Lock.Holds[0];
+        hold.DisposeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = h.Service.StopAsync(default);
+        await h.UntilAsync(() => hold.DisposeCalls == 1);
+
+        var second = h.Service.StopAsync(default);
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+
+        hold.DisposeGate.SetResult();
+        await first;
+        await second;
+        Assert.Equal(1, hold.DisposeCalls);
+    }
+
+    [Fact]
+    public async Task Shutdown_ReturnsInsideItsBudget_EvenWithAHoldThatNeverReleases()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.OpenAsync(acme);
+        h.Lock.Holds[0].DisposeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var stopping = h.Service.StopAsync(default);
+        await h.AdvanceUntilAsync(() => stopping.IsCompleted, ChatListen.StopBudget);
+
+        await stopping;
+        Assert.Equal(1, h.Lock.Holds[0].DisposeCalls);
+        Assert.Equal(1, h.Log.Count(LogLevel.Warning, "chat listen lock"));
+    }
+
     [Fact]
     public async Task NoLogLine_AndNoStoredRefusal_HoldsATokenOrAnAddress()
     {
@@ -760,17 +806,27 @@ public class ChatListenServiceTests
         }
     }
 
+    /// <summary>A hold with no session behind it. It counts how often it is disposed, and its dispose can be held at a gate: a release that is slow, or never comes.</summary>
     internal sealed class FakeHold : IChatListenHold
     {
+        private int disposeCalls;
+
         public bool Lost { get; set; }
-        public bool Disposed { get; private set; }
+
+        /// <summary>How many times the dispose was asked for. One, however often the service is stopped.</summary>
+        public int DisposeCalls => Volatile.Read(ref disposeCalls);
+
+        public bool Disposed => DisposeCalls > 0;
+
+        /// <summary>When set, a dispose waits here before it returns.</summary>
+        public TaskCompletionSource? DisposeGate { get; set; }
 
         public Task<bool> StillHeldAsync(CancellationToken ct) => Task.FromResult(!Lost);
 
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
-            Disposed = true;
-            return ValueTask.CompletedTask;
+            Interlocked.Increment(ref disposeCalls);
+            if (DisposeGate is not null) await DisposeGate.Task;
         }
     }
 
