@@ -778,7 +778,7 @@ picker, or pressing it on the issue page's status bar shows a confirm naming the
 origin and saying that merging it merges someone else's branch. **Leave it**
 sends nothing; **Move it** moves it. Any other move, and any move of an issue
 with no record, asks nothing new. [`hatch move`](cli-reference#move) refuses the
-same move unless it is given `--contribution`. The Bulk edit page does not ask.
+same move unless it is given `--contribution`. Bulk edit does not ask.
 
 ## Runner tags
 
@@ -893,16 +893,42 @@ the source file stays a deliberate manual act, never this page's. In a tab
 scoped to projects the Project chooser lists only those, and a tab scoped to
 a single project has it already chosen.
 
-**Manage → Bulk edit** runs the same server-side filters the board does -
-project, type, status, parent, ancestor, text - then applies one edit to
-every result still ticked when the button is pressed, not to whatever the
-filter would return if run again later. In a scoped tab its Project filter and
-results are the scope's, while *move to project* still offers every project; an
-issue moved out of scope leaves the table and is named in the result. The
-Parent and Ancestor filters and the Parent edit each find any issue, closed
-ones included, by key, number or title words, within the tab's scope; the
-Parent filter and edit keep their *any* / *leave alone* and *no parent*
-choices beside *An issue*.
+**Search → Bulk edit** changes one thing about many issues at once, straight
+from the results. On the Search page a **Bulk edit** button sits on the results
+line. With hits listed it turns bulk edit on; with none, or while a search
+loads, it is drawn disabled, and a sentence beside it says bulk edit needs
+results. Turning it on puts `bulk=1` in the address, so Back turns it off and a
+pasted link opens Search with it on. It is not a filter: it does not light
+**Reset**, and Reset leaves it as it is. The old **Manage → Bulk edit** address,
+`/bulk`, opens Search with it on, keeping a `scope` it was given; the menu row
+and the page are gone.
+
+With bulk edit on, every row has a tick and every hit starts ticked. The tick in
+the table's head ticks or clears them all, and a line says how many are ticked,
+such as `48 of 50 ticked`. Changing the search keeps bulk edit on, ticks the new
+hits and clears the last result. **Show more** adds the next page, ticked.
+Where more match than are loaded, **Load all** loads every match, up to 500;
+where more than 500 match, the page says so and the search needs narrowing,
+since one bulk edit takes 500 issues at most.
+
+The **Change** form is drawn above the table: type, column, parent, project
+(with the choice to move the issues under them too), ready date and due date.
+Every field starts at *leave alone*, and a column that one of the ticked issues
+may not move into is disabled, with a reason that names that issue. The parent
+field finds any issue, closed ones included, by key, number or title words,
+within the tab's scope, and keeps its *leave alone* and *no parent* choices
+beside *An issue*.
+
+**Apply** edits the ticked issues, not whatever the search would return if run
+again later: the request names their keys. It is disabled while nothing is
+ticked or no change is chosen, and with a sentence when more than 500 are
+ticked. Afterwards the page says how many changed, how many were already like
+that, each issue refused and why, each issue moved to a new key, and the issues
+that left the tab's scope; then the search runs again from its first page. In a
+scoped tab the hits are the scope's, while *move to project* still offers every
+project; an issue moved out of scope leaves the table and is named in the
+result. To find issues by parent or ancestor, write `parent = KEY` or
+`under = KEY` in the box (see [HQL](hql#the-search-page)).
 
 ## Attachments
 

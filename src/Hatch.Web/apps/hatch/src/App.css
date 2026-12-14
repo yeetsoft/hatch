@@ -4037,6 +4037,33 @@ button.hatch-card-stories:focus-visible {
   }
 }
 
+/* The results line: the count, the Bulk edit button, and the sentence that says
+   why the button is off. Wraps rather than squeezes, so a phone has no sideways
+   scroll. */
+.hatch-search-results-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-search-results-line p {
+  margin: 0;
+}
+
+/* The ticked count and the over-500 notice above the table. No margin of its
+   own: .hatch-page > * centres it. */
+.hatch-search-bulk-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-search-tick {
+  width: 1%;
+}
+
 /* The Types panel. Rows are padded like a menu item. */
 .hatch-types-panel {
   display: flex;
@@ -5366,12 +5393,6 @@ button.hatch-chip {
   color: var(--muted);
 }
 
-/* The results table holds a title column that can be long; the page's own
-   max-width is what keeps it from stretching the layout. */
-.hatch-bulk-page table {
-  font-size: var(--t-body);
-}
-
 /* A parent field's select, with the picker beside it once "An issue" is
    chosen. The picker's own min-width (18rem) would overflow a narrow grid
    cell, so the pair wraps rather than squeezes. */
@@ -5386,9 +5407,9 @@ button.hatch-chip {
   flex: 1 1 14rem;
 }
 
-/* Alone in a grid cell too (Ancestor): the 18rem floor is wider than a cell in
-   a four-column row, so the picker fills the cell instead. */
-.hatch-bulk-page .hatch-issue-picker {
+/* Alone in a grid cell too: the 18rem floor is wider than a cell in a
+   four-column row, so the picker fills the cell instead. */
+.hatch-bulk-change .hatch-issue-picker {
   min-width: 0;
 }
 

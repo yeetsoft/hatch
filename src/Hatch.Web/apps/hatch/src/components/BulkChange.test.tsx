@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BulkChange, BulkOutcome, BulkParentChoice } from './BulkChange';
+import { EMPTY_FORM, KEEP, PICK } from '../lib/bulk';
+import type { IssueBulkResult, IssueCard, Project, Status } from '../types';
+
+/* No DOM runner: the form is rendered from props, the way TimelinePage.test.tsx does it. */
+
+describe('BulkParentChoice', () => {
+  const cards = [{ key: 'AER-9', title: 'Long closed epic', type: 'epic' }] as IssueCard[];
+  const render = (value: string): string =>
+    renderToStaticMarkup(
+      <BulkParentChoice
+        value={value}
+        onChange={() => {}}
+        selectLabel="Parent change"
+        pickerLabel="Parent change issue"
+        keepLabel="— leave alone —"
+        candidates={cards}
+        scopeIds={[1]}
+      />,
+    );
+
+  it('offers the two fixed choices and "An issue"', () => {
+    const html = render(KEEP);
+    expect(html).toContain('— leave alone —');
+    expect(html).toContain('— no parent —');
+    expect(html).toContain('An issue');
+    expect(html).toContain('aria-label="Parent change"');
+  });
+
+  it('draws the picker only once "An issue" is chosen', () => {
+    expect(render(KEEP)).not.toContain('hatch-issue-picker');
+    expect(render('')).not.toContain('hatch-issue-picker');
+    expect(render(PICK)).toContain('hatch-issue-picker');
+    expect(render('AER-9')).toContain('hatch-issue-picker');
+  });
+
+  it('asks for a pick until there is one, then reads the key from the cards', () => {
+    expect(render(PICK)).toContain('Choose an issue…');
+    expect(render('AER-9')).toContain('AER-9 — Long closed epic');
+  });
+});
+
+describe('BulkChange', () => {
+  const statuses = [
+    { id: 1, name: 'To Do', sortOrder: 1 },
+    { id: 2, name: 'Done', sortOrder: 2 },
+  ] as Status[];
+  const projects = [
+    { id: 1, key: 'AER', name: 'Aerie' },
+    { id: 2, key: 'FIL', name: 'Filing' },
+  ] as Project[];
+  const card = (n: number): IssueCard => ({ key: `AER-${n}`, title: `Issue ${n}`, type: 'task', statusId: 1, projectKey: 'AER' }) as IssueCard;
+
+  const render = (selected: IssueCard[], form = EMPTY_FORM): string =>
+    renderToStaticMarkup(
+      <BulkChange
+        form={form}
+        onForm={() => {}}
+        selected={selected}
+        statuses={statuses}
+        projects={projects}
+        scopeIds={[]}
+        candidates={selected}
+        onApplied={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+  it('starts every field at leave alone, with nothing to apply', () => {
+    const html = render([card(1)]);
+    expect(html).toContain('Nothing to apply');
+    expect(html).toContain('Stop bulk edit');
+    expect(html.match(/— leave alone —/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('names the count on Apply once a change is chosen', () => {
+    expect(render([card(1), card(2)], { ...EMPTY_FORM, type: 'bug' })).toContain('Apply to 2');
+  });
+
+  it('says so, and disables Apply, past 500 ticked', () => {
+    const many = Array.from({ length: 501 }, (_, n) => card(n + 1));
+    const html = render(many, { ...EMPTY_FORM, type: 'bug' });
+    expect(html).toContain('501 are ticked');
+    expect(html).toContain('500 at most');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Apply to 501/);
+    expect(render(many.slice(0, 500), { ...EMPTY_FORM, type: 'bug' })).not.toContain('500 at most');
+  });
+});
+
+describe('BulkOutcome', () => {
+  const result: IssueBulkResult = {
+    changed: ['AER-1'],
+    unchanged: ['AER-2'],
+    failures: [{ key: 'AER-3', reason: 'column is full' }],
+    rekeyed: [{ from: 'AER-4', to: 'FIL-7' }],
+  } as IssueBulkResult;
+
+  it('says what happened, each refusal and each new key', () => {
+    const html = renderToStaticMarkup(<BulkOutcome result={result} inScope={() => true} />);
+    expect(html).toContain('1 changed, 1 already like that, 1 refused, 1 moved to FIL');
+    expect(html).toContain('column is full');
+    expect(html).toContain('AER-4');
+    expect(html).toContain('FIL-7');
+    expect(html).not.toContain("Left this tab's scope");
+  });
+
+  it('names an issue that left the tab\'s scope', () => {
+    const html = renderToStaticMarkup(<BulkOutcome result={result} inScope={(key) => key === 'AER'} />);
+    expect(html).toContain("Left this tab&#x27;s scope");
+    expect(html).toContain('FIL-7');
+  });
+});
