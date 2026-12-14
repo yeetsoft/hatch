@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toMonacoHex, withAlpha } from './cssColor';
+import { toMonacoHex, withAlpha } from '@hatch/ui/cssColor';
 
 describe('toMonacoHex', () => {
   it('upper-cases a long hex and expands a short one', () => {
