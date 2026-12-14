@@ -7,7 +7,7 @@
    the work in progress limit; Done is terminal. Names and colours are product
    defaults, not board data. */
 
-import type { IssueType, Playbook, Project, Status } from '../../types';
+import type { IssueType, KnownFailure, Playbook, Project, Status } from '../../types';
 import { buildPlaybook, buildStatus, PROJECT_ID, PROJECT_KEY } from './build';
 import { ago, ahead } from './time';
 
@@ -147,4 +147,44 @@ export const playbooks: Playbook[] = [
     'Shape the ambition: tighten its title, write its Specification, and list the capabilities that would show it is real. Edit nothing in the tree.',
     { shapesAmbition: true, model: 'opus' },
   ),
+];
+
+/** The failures the project already has: one confirmed lately, one gone stale, one retired. */
+export const knownFailures: KnownFailure[] = [
+  {
+    id: 1,
+    name: 'Espresso.GrindSettingTests',
+    summary: 'Fails on a cold build agent when the grinder simulator has not warmed up. It passes on a second run.',
+    where: 'tests/espresso',
+    evidence: 'Failed on builds 212 and 215, passed on retry, in files no change touched.',
+    confirmedBy: 'Ada Quasar',
+    confirmedAt: ago('3d'),
+    retiredBy: null,
+    retiredAt: null,
+    retiredNote: null,
+  },
+  {
+    id: 2,
+    name: 'Menu.PrintLayoutSnapshot',
+    summary: 'The printed menu snapshot differs by one pixel on the agent that has a different font set.',
+    where: null,
+    evidence: 'Seen on builds 140 to 151 and nowhere else.',
+    confirmedBy: 'Bo Perigee',
+    confirmedAt: ago('120d'),
+    retiredBy: null,
+    retiredAt: null,
+    retiredNote: null,
+  },
+  {
+    id: 3,
+    name: 'Orders.QueueDrainTimeout',
+    summary: 'The order queue test timed out when the staging clock drifted.',
+    where: 'tests/orders',
+    evidence: 'Builds 180 and 183 failed in the same step.',
+    confirmedBy: 'Cass Nebula',
+    confirmedAt: ago('60d'),
+    retiredBy: 'Ada Quasar',
+    retiredAt: ago('9d'),
+    retiredNote: 'The clock is pinned now.',
+  },
 ];

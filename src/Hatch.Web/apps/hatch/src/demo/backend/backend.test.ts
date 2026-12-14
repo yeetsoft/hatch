@@ -129,7 +129,7 @@ describe('what it says', () => {
   });
 
   it('says an unknown issue or project is not there', async () => {
-    for (const path of ['/api/issues/NOPE-1', '/api/issues/NOPE-1/comments', '/api/projects/999/report-note']) {
+    for (const path of ['/api/issues/NOPE-1', '/api/issues/NOPE-1/comments', '/api/projects/999/report-note', '/api/projects/999/known-failures']) {
       const res = await fetch(path);
       expect(res.status, path).toBe(404);
       expect(typeof (await res.json()).error).toBe('string');
