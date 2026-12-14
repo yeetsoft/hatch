@@ -359,6 +359,8 @@ parent - the project's auto-heal bug setting, the trunk-build bug and the
 finding bug - draw the six levels with no Inherit. A key-holder sees the word,
 with where it was inherited from, and nothing to press.
 
+Many issues can be set at once from Search: **Bulk edit** has a **Priority** field (see [Import and bulk edit](#import-and-bulk-edit)).
+
 ## Dependencies
 
 An edge, shown as `depends` on the ticket that waits and `blocks` on the one
@@ -450,6 +452,8 @@ with no cause issue is not carried: a person approves the plan first. The
 queue says so in one sentence, "a stopgap with no cause issue - a person
 approves the plan", as a wait on a person. A person's own move of the ticket is
 untouched, and a ticket not marked at all is carried exactly as before.
+
+Many issues can be set at once from Search: **Bulk edit** has a **Pre-approval** field, and setting Pre-approved there is an owner's or approver's act, as here (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ## Stopgap plans
 
@@ -632,6 +636,8 @@ a person's call, never a key's, the same reach as Local model. Setting the
 value a ticket already holds writes nothing. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
 model; a board card marked human carries the same source.
+
+Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ## A pull request waiting to be opened
 
@@ -911,13 +917,30 @@ Where more match than are loaded, **Load all** loads every match, up to 500;
 where more than 500 match, the page says so and the search needs narrowing,
 since one bulk edit takes 500 issues at most.
 
-The **Change** form is drawn above the table: type, column, parent, project
-(with the choice to move the issues under them too), ready date and due date.
+The **Change** form is drawn above the table: type, column, parent,
+**Priority**, **Pre-approval**, **Human work**, project (with the choice to
+move the issues under them too), ready date and due date.
 Every field starts at *leave alone*, and a column that one of the ticked issues
 may not move into is disabled, with a reason that names that issue. The parent
 field finds any issue, closed ones included, by key, number or title words,
 within the tab's scope, and keeps its *leave alone* and *no parent* choices
 beside *An issue*.
+
+The three new fields offer the choices an issue's own page does, in the same
+words and order: Priority is Inherit, Emergency, Expedited, Normal, Low,
+Economy or Paused; Pre-approval is Inherit, None, Express or Pre-approved;
+Human work is Inherit, Human or Agent. *Leave alone* sends nothing for the
+field. Any other choice sends its name, and **Inherit** takes the issue's own
+setting off so it follows its nearest ancestor again. All three go in the same
+request as every other field chosen, so one **Apply** is one request.
+Setting **Pre-approved**, and changing an issue that is itself pre-approved,
+is an owner's or approver's act, as it is on the issue's page: for anyone
+else that choice is disabled, and its reason names the first ticked issue it
+would be refused for. When the form also moves the issues to another project,
+the person's rights in that project are the ones asked. The page makes no
+other rule of its own: anything else the server refuses comes back against that
+issue's key, with the server's own sentence, and the rest go through. These edits count in the result as any other:
+changed, already like that, or refused.
 
 **Apply** edits the ticked issues, not whatever the search would return if run
 again later: the request names their keys. It is disabled while nothing is
