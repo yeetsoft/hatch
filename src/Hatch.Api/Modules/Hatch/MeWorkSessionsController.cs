@@ -38,6 +38,7 @@ public class MeWorkSessionsController(
     [HttpGet("")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
+    [TakesLists]
     public async Task<ActionResult<WorkSessionsDto>> List(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0, CancellationToken ct = default)
     {
@@ -60,6 +61,7 @@ public class MeWorkSessionsController(
     [HttpGet("running")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
+    [TakesLists]
     public async Task<ActionResult<RunningWorkSessionDto>> GetRunning(CancellationToken ct)
     {
         if (await Refusal(ct) is { } refusal) return refusal;
@@ -99,6 +101,7 @@ public class MeWorkSessionsController(
     [HttpPost("clock-in")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
+    [TakesLists]
     public async Task<ActionResult<WorkSessionAnswerDto>> ClockIn([FromBody] ClockInRequest? body, CancellationToken ct)
     {
         if (await Refusal(ct) is { } refusal) return refusal;
@@ -110,6 +113,7 @@ public class MeWorkSessionsController(
     [HttpPost("clock-out")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
+    [TakesLists]
     public async Task<ActionResult<WorkSessionAnswerDto>> ClockOut([FromBody] ClockOutRequest? body, CancellationToken ct)
     {
         if (await Refusal(ct) is { } refusal) return refusal;
@@ -121,6 +125,7 @@ public class MeWorkSessionsController(
     [HttpGet("{id:guid}")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
+    [TakesLists]
     public async Task<ActionResult<WorkSessionAnswerDto>> Get(Guid id, CancellationToken ct)
     {
         if (await Refusal(ct) is { } refusal) return refusal;
@@ -135,6 +140,7 @@ public class MeWorkSessionsController(
     [HttpPatch("{id:guid}")]
     [RequireRole(PersonRole.User)]
     [RequirePeck]
+    [TakesLists]
     public async Task<ActionResult<WorkSessionAnswerDto>> Patch(Guid id, [FromBody] WorkSessionPatchRequest? body, CancellationToken ct)
     {
         if (await Refusal(ct) is { } refusal) return refusal;
