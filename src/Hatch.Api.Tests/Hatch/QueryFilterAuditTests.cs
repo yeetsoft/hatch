@@ -341,6 +341,13 @@ public class QueryFilterAuditTests
             + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "
             + "are narrowed to the caller's own person id and select only a start and a counted length. "
             + "List: it reads the caller's own stretches in a list's todos for their times and returns none; what leaves is a number of seconds kept."),
+        ["WorkSessions.FocusOfAsync"] = (1, ListRule.Reads,
+            "A session's Focus time (HA-3254), read from the caller's own kept stretches on any todo, so a stretch kept on a todo "
+            + "of a list the caller has since left still counts inside the session it falls in - the filter would hide it, which "
+            + "is how such a stretch is told apart to name the 'todos you can no longer see' row rather than being lost. The read "
+            + "is narrowed to the caller's own person id and selects only a todo id, a start and a counted length. "
+            + "List: it reads the caller's own stretches in a list's todos for their times; what leaves is a number of seconds, "
+            + "and the todo's name once a second, filtered read finds it is one the caller still sees."),
     };
 
     private static readonly Regex Call = new(@"\.IgnoreQueryFilters\(", RegexOptions.Compiled);

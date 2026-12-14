@@ -811,6 +811,7 @@ describe('the work session on the phone', () => {
             lines: [],
             seconds: 3600,
             hours: 1,
+            focus: null,
           },
         });
         expect(hatch.worked.at(-1)).toMatchObject({ method: 'GET', path: URL1 });

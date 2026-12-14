@@ -54,7 +54,8 @@ public class MeWorkSessionsController(
         var step = await Rules.StepAsync(Principal!.Id, ct);
         var todos = await Rules.TodosOfAsync(sessions, ct);
         var tickets = await Rules.TicketsOfAsync(sessions, ct);
-        return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step, todos, tickets)).ToList(), step);
+        var focus = await Rules.FocusOfAsync(sessions, Principal.Id, time.GetUtcNow(), ct);
+        return new WorkSessionsDto(sessions.Select(w => WorkSessions.Dto(w, step, todos, tickets, focus)).ToList(), step);
     }
 
     /// <summary>The caller's running session, or <c>{ "session": null }</c>. Never a 404.</summary>
@@ -70,7 +71,8 @@ public class MeWorkSessionsController(
         var step = await Rules.StepAsync(Principal.Id, ct);
         var todos = running is null ? WorkSessions.NoTodos : await Rules.TodosOfAsync([running], ct);
         var tickets = running is null ? WorkSessions.NoTickets : await Rules.TicketsOfAsync([running], ct);
-        return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running, step, todos, tickets));
+        var focus = running is null ? WorkSessions.NoFocus : await Rules.FocusOfAsync([running], Principal.Id, time.GetUtcNow(), ct);
+        return new RunningWorkSessionDto(running is null ? null : WorkSessions.Dto(running, step, todos, tickets, focus));
     }
 
     /// <summary>
@@ -91,9 +93,10 @@ public class MeWorkSessionsController(
         if (!outcome.Created || outcome.Session is not { } session) return await Answer(outcome, ct);
 
         // A session made after the fact holds notes only, so there is no todo to name - but its
-        // purpose and its notes can still name tickets.
+        // purpose and its notes can still name tickets. It was never run through Focus, so it has none yet.
         var tickets = await Rules.TicketsOfAsync([session], ct);
-        var answer = new WorkSessionAnswerDto(WorkSessions.Dto(session, await Rules.StepAsync(Principal.Id, ct), WorkSessions.NoTodos, tickets));
+        var answer = new WorkSessionAnswerDto(WorkSessions.Dto(
+            session, await Rules.StepAsync(Principal.Id, ct), WorkSessions.NoTodos, tickets, WorkSessions.NoFocus));
         return StatusCode(StatusCodes.Status201Created, answer);
     }
 
@@ -278,7 +281,7 @@ public class MeWorkSessionsController(
         outcome.Session is { } session
             ? new WorkSessionAnswerDto(WorkSessions.Dto(
                 session, await Rules.StepAsync(Principal!.Id, ct), await Rules.TodosOfAsync([session], ct),
-                await Rules.TicketsOfAsync([session], ct)))
+                await Rules.TicketsOfAsync([session], ct), await Rules.FocusOfAsync([session], Principal.Id, time.GetUtcNow(), ct)))
             : Refused(outcome.Status, outcome.Message);
 
     private ActionResult<WorkSessionEntryAnswerDto> EntryAnswer(WorkSessionEntryOutcome outcome) =>

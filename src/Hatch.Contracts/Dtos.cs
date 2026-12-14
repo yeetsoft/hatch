@@ -8281,9 +8281,14 @@ public record PutClockRequest(bool? On);
 /// The board issues the session's purpose or notes name, once each, in order of first
 /// appearance.
 /// </param>
+/// <param name="Focus">
+/// How much of the session the person spent in Focus (HA-3254), and on which todos; null where
+/// none of it was. Adds nothing to <see cref="Seconds"/> or <see cref="Hours"/> - Focus and a
+/// session are counted apart, so the same minute is never counted twice.
+/// </param>
 public record WorkSessionDto(
     Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Purpose, IReadOnlyList<WorkSessionEntryDto> Entries,
-    long? Seconds, decimal? Hours, IReadOnlyList<WorkSessionTicketDto> Tickets);
+    long? Seconds, decimal? Hours, IReadOnlyList<WorkSessionTicketDto> Tickets, WorkSessionFocusDto? Focus = null);
 
 /// <summary>What <c>GET /api/me/work-sessions</c> answers.</summary>
 /// <param name="Sessions">The sessions that started in the days asked for, newest first; a running one is first.</param>
@@ -8312,6 +8317,22 @@ public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, strin
 /// <param name="ListKey">The key of the list it is in now.</param>
 /// <param name="ListName">The name of that list.</param>
 public record WorkSessionTodoDto(string Key, string Title, string ListKey, string ListName);
+
+/// <summary>
+/// How much of a session the person spent in Focus (HA-3254): the seconds in all, and the
+/// seconds for each todo it was on, the most time first.
+/// </summary>
+/// <param name="Seconds">The Focus seconds that fall inside the session, in all.</param>
+/// <param name="Todos">
+/// The todos Focus time falls on, most seconds first; ties by the todo's key, with the
+/// "can no longer see" row, if there is one, last of a tie.
+/// </param>
+public record WorkSessionFocusDto(long Seconds, IReadOnlyList<WorkSessionFocusTodoDto> Todos);
+
+/// <summary>One todo's share of a session's Focus time, or the share of every todo the caller can no longer see.</summary>
+/// <param name="Seconds">The Focus seconds spent on this todo (or, on the hidden row, on every todo the caller can no longer see) that fall inside the session.</param>
+/// <param name="Todo">The todo, as it stands now; null for the one row holding every todo the caller can no longer see.</param>
+public record WorkSessionFocusTodoDto(long Seconds, WorkSessionTodoDto? Todo);
 
 /// <summary>
 /// One board issue a work session's purpose or a note names, read as it stands now. A ticket the
