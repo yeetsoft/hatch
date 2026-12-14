@@ -22,6 +22,7 @@ import { BoardPage } from './pages/BoardPage';
 import { PlanPage } from './pages/PlanPage';
 import { DreamsPage } from './pages/DreamsPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { bulkRedirectPath } from './lib/search';
 import { SearchPage } from './pages/SearchPage';
 import { TimelinePage } from './pages/TimelinePage';
 import { CumulativeFlowPage } from './pages/CumulativeFlowPage';
@@ -35,7 +36,6 @@ import { StatusesPage } from './pages/StatusesPage';
 import { PlaybooksPage } from './pages/PlaybooksPage';
 import { RunnersLayout, RunnersIndex } from './components/RunnersLayout';
 import { RunnerDetail } from './components/RunnerDetail';
-import { BulkPage } from './pages/BulkPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { ImportPage } from './pages/ImportPage';
 import { DocsPage } from './pages/DocsPage';
@@ -53,6 +53,13 @@ import { hasMultipleProjects } from './lib/useProjects';
 import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
+
+/** The old Bulk edit address: bulk edit is done from Search now, so this opens
+    it there - in place of its own history entry, so Back does not return here. */
+function BulkRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={bulkRedirectPath(search)} replace />;
+}
 
 export function App() {
   const { pathname } = useLocation();
@@ -213,7 +220,7 @@ function AppShell() {
               <Route path="/reports/activity" element={<ActivityReportPage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/leaderboard" element={<LeaderboardPage />} />
-              <Route path="/bulk" element={<BulkPage />} />
+              <Route path="/bulk" element={<BulkRedirect />} />
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/statuses" element={<StatusesPage />} />
               <Route path="/playbooks" element={<PlaybooksPage />} />

@@ -24,7 +24,6 @@ const KNOWN = [
   'lib/useProjects.ts',
   'lib/useQueue.ts',
   'pages/ActivityReportPage.tsx',
-  'pages/BulkPage.tsx',
   'pages/ChangelogReportPage.tsx',
   'pages/ConsumptionReportPage.tsx',
   'pages/CumulativeFlowPage.tsx',

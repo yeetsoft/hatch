@@ -70,7 +70,7 @@ export function columnBlocked(
     refusal when the status patch would actually change the status (`statusId
     != issue.StatusId`) - so it is skipped, the same no-op the server would make
     of it. The reason names the first blocking result's key, the same
-    `<code>{key}</code> — {reason}` shape BulkPage's own outcome.failures list
+    `<code>{key}</code> — {reason}` shape the bulk edit's own outcome.failures list
     already uses, since a composed reason naming nobody would leave the caller
     guessing which of up to fifty results is the problem one. */
 export function bulkBlocked(
