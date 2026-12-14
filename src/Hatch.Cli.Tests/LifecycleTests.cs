@@ -191,7 +191,7 @@ public sealed class LifecycleTests
     }
 
     [Fact]
-    public async Task A_usage_limit_pushes_the_branch_and_writes_one_comment_instead_of_the_tidy_one()
+    public async Task A_usage_limit_pushes_the_branch_and_writes_no_comment()
     {
         // 4pm in New York: 7:40pm is ahead of the session, whatever hour the suite runs at.
         using var h = new Harness(clock: new FakeTimeProvider(DateTimeOffset.Parse("2026-09-28T20:00:00+00:00")));
@@ -213,17 +213,16 @@ public sealed class LifecycleTests
             [$"prepare {h.Root}", $"enter {h.Root}", $"push {h.Root}", $"leave {h.Root}"],
             h.Workspace.Calls);
 
-        var comments = h.Wire.To("POST", "/api/issues/AER-1/comments").Select(c => c.Read<CommentCreateRequest>()).ToList();
-        var comment = Assert.Single(comments);
-        Assert.Contains("out of Claude usage", comment.Body, StringComparison.Ordinal);
-        Assert.Contains("resume at 7:40pm", comment.Body, StringComparison.Ordinal);
-        Assert.Contains("aer-1-thing was pushed, now at abc1234", comment.Body, StringComparison.Ordinal);
-        Assert.Contains("claude --resume s-1", comment.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain(comments, c => c.Body.StartsWith("The runner tidied", StringComparison.Ordinal));
+        // The runner pushed, and said nothing on the ticket: not the limit comment, not the tidy one.
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
+
+        var released = Assert.Single(h.Wire.To("DELETE", "/api/issues/AER-1/claim"));
+        Assert.Contains("outcome=usage-limited", released.Query, StringComparison.Ordinal);
+        Assert.Contains("sessionId=s-1", released.Query, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_usage_limit_with_nothing_to_push_still_writes_the_one_comment()
+    public async Task A_usage_limit_with_nothing_to_push_writes_no_comment_either()
     {
         using var h = new Harness();
         Board(h);
@@ -239,9 +238,8 @@ public sealed class LifecycleTests
 
         await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
 
-        var comment = Assert.Single(
-            h.Wire.To("POST", "/api/issues/AER-1/comments").Select(c => c.Read<CommentCreateRequest>()));
-        Assert.Contains("nothing to push", comment.Body, StringComparison.Ordinal);
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
+        Assert.Contains("outcome=usage-limited", Assert.Single(h.Wire.To("DELETE", "/api/issues/AER-1/claim")).Query, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,7 +254,7 @@ public sealed class LifecycleTests
     }
 
     /// <summary>
-    /// HA-169: the mirror of <see cref="A_usage_limit_pushes_the_branch_and_writes_one_comment_instead_of_the_tidy_one"/> -
+    /// HA-169: the mirror of <see cref="A_usage_limit_pushes_the_branch_and_writes_no_comment"/> -
     /// a preemption takes the same push-then-one-comment path, not the stall
     /// path, for the same reason a usage limit does.
     /// </summary>
@@ -290,7 +288,7 @@ public sealed class LifecycleTests
         Assert.DoesNotContain(comments, c => c.Kind == "question");
     }
 
-    /// <summary>HA-169's mirror of <see cref="A_usage_limit_with_nothing_to_push_still_writes_the_one_comment"/>.</summary>
+    /// <summary>HA-169's mirror of <see cref="A_usage_limit_with_nothing_to_push_writes_no_comment_either"/>.</summary>
     [Fact]
     public async Task A_preemption_with_nothing_to_push_still_writes_the_one_comment()
     {
@@ -310,7 +308,7 @@ public sealed class LifecycleTests
     }
 
     /// <summary>
-    /// HA-337: the mirror of <see cref="A_usage_limit_pushes_the_branch_and_writes_one_comment_instead_of_the_tidy_one"/> -
+    /// HA-337: the mirror of <see cref="A_usage_limit_pushes_the_branch_and_writes_no_comment"/> -
     /// a hard limit takes the same push-then-one-comment path, with one
     /// addition: a continuation task is filed under the ticket before the
     /// comment is written, and the comment names it.
@@ -365,7 +363,7 @@ public sealed class LifecycleTests
         Assert.DoesNotContain(comments, c => c.Body.StartsWith("The runner tidied", StringComparison.Ordinal));
     }
 
-    /// <summary>HA-337's mirror of <see cref="A_usage_limit_with_nothing_to_push_still_writes_the_one_comment"/>.</summary>
+    /// <summary>HA-337's mirror of <see cref="A_usage_limit_with_nothing_to_push_writes_no_comment_either"/>.</summary>
     [Fact]
     public async Task A_hard_limit_with_nothing_to_push_still_writes_the_one_comment()
     {
@@ -442,7 +440,7 @@ public sealed class LifecycleTests
     }
 
     /// <summary>
-    /// HA-1990: the mirror of <see cref="A_usage_limit_pushes_the_branch_and_writes_one_comment_instead_of_the_tidy_one"/> -
+    /// HA-1990: the mirror of <see cref="A_usage_limit_pushes_the_branch_and_writes_no_comment"/> -
     /// an unservable model takes the same push-then-one-comment path, not the
     /// stall path, for the same reason a usage limit and a preemption do: the
     /// session did not get to say whether what it left is fit to publish.
@@ -506,7 +504,7 @@ public sealed class LifecycleTests
         Assert.DoesNotContain("for the rest of this run", comment.Body);
     }
 
-    /// <summary>HA-1990's mirror of <see cref="A_usage_limit_with_nothing_to_push_still_writes_the_one_comment"/>.</summary>
+    /// <summary>HA-1990's mirror of <see cref="A_usage_limit_with_nothing_to_push_writes_no_comment_either"/>.</summary>
     [Fact]
     public async Task A_model_refusal_with_nothing_to_push_still_writes_the_one_comment()
     {
