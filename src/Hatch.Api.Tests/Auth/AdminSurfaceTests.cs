@@ -381,6 +381,7 @@ public class AdminSurfaceTests
         "MeWorkSessionsController.ClockIn",
         "MeWorkSessionsController.ClockOut",
         "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
 
         // A person's own Slack links, never a key's - see MeChatController.
@@ -994,6 +995,7 @@ public class AdminSurfaceTests
         "MeWorkSessionsController.ClockIn",
         "MeWorkSessionsController.ClockOut",
         "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
 
         // A person's own Slack links, never a key's or a keyless runner's. See MeChatController.

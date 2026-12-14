@@ -281,6 +281,7 @@ public class ScopeListMatrixTests
         "MeWorkSessionsController.ClockIn",
         "MeWorkSessionsController.ClockOut",
         "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.List",
         "MeWorkSessionsController.Patch",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",

@@ -18,6 +18,8 @@ import { SessionEndedCard } from './components/SessionEndedCard';
 import { SortScreen } from './components/SortScreen';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
+import { TimeScreen } from './components/TimeScreen';
+import { TimeLink } from './components/TimeLink';
 import { TodoPage } from './components/TodoPage';
 import { readMe, keep, type PeckMe } from './keep';
 import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
@@ -156,6 +158,9 @@ function Routes() {
   if (route.kind === 'note' && marker === 'none' && !stranger) {
     return withOwed(<NoteScreen />);
   }
+  if (route.kind === 'time' && marker === 'none' && !stranger) {
+    return withOwed(<TimeScreen />);
+  }
   if (route.kind === 'meeting' && marker === 'none' && !stranger) {
     return <MeetingScreen listKey={route.list} />;
   }
@@ -228,6 +233,7 @@ function Routes() {
                 <div className="peck-card-actions">
                   <NewListButton />
                   <ClockInButton />
+                  <TimeLink className="peck-button peck-button--quiet" />
                 </div>
               </section>
             )}
