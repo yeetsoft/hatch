@@ -1281,6 +1281,37 @@ the period's last day, `Fern Street report 2026-12-04.pdf`, a character the file
 made the button says "Preparing…" and cannot be pressed twice; where it cannot be made, the sentence saying why stands under
 it, and with no signal it says so instead of trying.
 
+## Clock in and out
+
+**Clock in** says you are sitting down to work. It starts a work session: a start, and an end once you clock out.
+It is a person's own, not a list's, and it is not the clock that [Focus](#focus-on-one-todo) keeps on a todo.
+
+A person who is not clocked in sees **Clock in** under the counts in a list's masthead, and on Peck's first screen
+when they are in no list, beside **New list**. One press starts a session now.
+
+While you are clocked in, a bar sits at the top of every screen: the list, a todo's page, Sort, the report, Focus,
+meeting mode and its review. It says **Clocked in**, the time the session started and how long it has run, in
+hours and minutes, such as `2h 5m`. The length moves each minute while a screen is open. The bar holds **Clock out**.
+It stays at the top as the page scrolls and never covers a screen's own bar at the foot.
+
+**Started earlier?** shows for the first ten minutes. It takes a time of day and moves the start there: the latest
+moment at or before now that reads that time, so today's, or yesterday's where the time is still ahead of now. That is
+never more than 24 hours back. Where the new start would run into another of your sessions, or Hatch says no for another
+reason, the bar shows Hatch's sentence and nothing changes.
+
+**Clock out** is one press. Peck then shows a card with how long the session ran, **It ended earlier** and **Done**.
+**It ended earlier** takes a time of day between the start and now. The card stays until **Done**, or until you clock in
+again. A session that has run more than 24 hours is not ended by one press: **Clock out** asks for a date and time
+first, from the start to 24 hours after it, or to now where that is sooner, and ends nothing until it has one.
+
+Clocking in, clocking out and moving a start or an end are never queued. Each needs signal, and with none says so
+and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
+your others the next time they look, with no reload, and so does its end.
+
+Signing out of Peck clears what the phone holds of the session, and the card. Hatch is not told: the session keeps
+running there, and shows again when you sign in. The routes are in [the API
+reference](api-reference).
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with
@@ -1460,6 +1491,10 @@ Each look sends the mark Peck holds for each list, so a list that has not
 changed costs a short answer. Each list records when Hatch last answered for
 it, on the phone's clock, so a screen can say "as of 09:14".
 
+Each look also reads the work session running now, if you are [clocked in](#clock-in-and-out), as its id
+and when it started, or that you are not. The phone keeps that to count the bar from, and a look that cannot read it
+leaves the last copy. The card shown after a clock-out is held in memory only, and a reload drops it.
+
 Each look also reads who you are, and whether you keep a clock. The phone keeps
 that one setting, **Keep time on my todos**, and takes Hatch's answer on each
 look, unless a change of it is still waiting to be sent, when the phone's own
@@ -1566,7 +1601,7 @@ safe, since a change is never written twice either way.
 
 Signing out of the board clears Peck's database from this phone: the lists it
 kept, the queue of changes it was holding, any of them Hatch had set aside,
-who the phone belonged to, and which list you had open last. Nothing of you is left behind for the next person to
+who the phone belonged to, which list you had open last, and the work session it held. Hatch is not told the session ended: it keeps running there. Nothing of you is left behind for the next person to
 pick the phone up.
 
 When Peck holds changes that have not been sent to Hatch, the board asks first

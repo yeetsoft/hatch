@@ -4413,3 +4413,175 @@ a.peck-ticket-card-key {
     grid-column: 1 / -1;
   }
 }
+
+/* While the person is clocked in, on every screen: a bar at the top in the page's own flow, held there as the page
+   scrolls. It sits above every screen's fixed bottom bar, never over one. Drawn once, outside the routes. */
+.peck-clocked-in,
+.peck-session-ended {
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  padding: 0.625rem 1rem;
+  background: var(--accent-wash);
+  color: var(--ink);
+  border-bottom: 2px solid var(--accent);
+}
+
+.peck-session-ended {
+  background: var(--card);
+}
+
+.peck-clocked-in-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.peck-clocked-in-words,
+.peck-session-ended-title,
+.peck-session-ended-length {
+  margin: 0;
+}
+
+.peck-clocked-in-title,
+.peck-session-ended-title {
+  color: var(--accent-text);
+  font-weight: 800;
+}
+
+.peck-clocked-in-since {
+  color: var(--muted);
+}
+
+.peck-clocked-in-elapsed {
+  flex: none;
+  margin: 0;
+  font-weight: 700;
+}
+
+.peck-clocked-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.peck-clocked-in-actions .peck-button {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+
+.peck-clocked-in-form {
+  margin-top: 0.5rem;
+}
+
+.peck-clocked-in-form p {
+  margin: 0 0 0.5rem;
+}
+
+.peck-clocked-in-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 700;
+}
+
+.peck-clocked-in-form input {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  font: inherit;
+}
+
+.peck-clocked-in-sentence,
+.peck-clock-in-sentence {
+  margin: 0.5rem 0 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+/* Clock in: where the person is not clocked in. In a list's masthead it sits under the counts, small, on the orange. */
+.peck-clock-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.peck-clock-in--masthead {
+  margin-top: 0.5rem;
+}
+
+.peck-clock-in--masthead .peck-clock-in-button {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.peck-clock-in--masthead .peck-clock-in-sentence {
+  color: var(--ink);
+}
+
+.peck-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.peck-card .peck-card-actions .peck-button {
+  margin-top: 0;
+}
+
+/* At a computer's width the bar is one row: the words at the left, the buttons at the right. */
+@media (min-width: 40rem) {
+  .peck-clocked-in:not(:has(form)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .peck-clocked-in:not(:has(form)) .peck-clocked-in-line {
+    flex: 0 1 auto;
+    gap: 1.5rem;
+  }
+
+  .peck-clocked-in:not(:has(form)) .peck-clocked-in-actions {
+    margin-top: 0;
+  }
+
+  .peck-clocked-in:not(:has(form)) .peck-clocked-in-sentence {
+    flex-basis: 100%;
+  }
+
+  .peck-clocked-in:not(:has(form)) {
+    flex-wrap: wrap;
+  }
+}
+
+/* Focus fills the screen with `min-height: 100dvh`, so a bar above it would push the page down by its own height and
+   leave a scroll that was never there. Where one is drawn the page is a column instead, and Focus takes what is left.
+   Only Focus: every other screen is as tall as what it holds. */
+#root:has(> .peck-focus):has(> :is(.peck-clocked-in, .peck-session-ended)) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+#root:has(> .peck-focus):has(> :is(.peck-clocked-in, .peck-session-ended)) > .peck-focus {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@media print {
+  .peck-clocked-in,
+  .peck-session-ended {
+    display: none;
+  }
+}
