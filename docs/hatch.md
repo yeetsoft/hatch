@@ -3478,7 +3478,12 @@ names a work-log row of this issue and an outcome was given, that row's
 event, and the payload gains `sessionId` beside `outcome` and `reason`, present
 only then. A `sessionId` naming no row, or given with no outcome, stamps
 nothing and is never refused for it: the row the CLI posts before it releases
-is what the stamp looks for, and a mismatch is not a failure.
+is what the stamp looks for, and a mismatch is not a failure. Naming no
+session at all, with an outcome still given, stamps that one row instead
+when exactly one of the issue's work-log rows posted since the claim was
+taken has no outcome yet — a runner too old to send its own session id is
+still read, as long as there is only one row to read it from; none, or more
+than one, leaves every row untouched, same as before.
 
 **A release may also name the runner failure the increment ended on**, with
 `failure` (a kind from `RunnerFailureKinds.All`) and `failureWhy` (what the tool

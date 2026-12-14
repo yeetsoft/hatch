@@ -2609,7 +2609,10 @@ carries an optional `token` (the one the claim was taken with), an optional
 written into the event only beside an `outcome`. Where `sessionId` names a work-log row of this issue
 and an `outcome` is given, that row's `outcome` and `reason` are stamped in the same save as the
 event, and the event's own payload carries the session id too; a `sessionId` naming no row, or
-given with no `outcome`, stamps nothing and is never refused for it. Two more query keys name the
+given with no `outcome`, stamps nothing and is never refused for it. Naming no `sessionId` at all,
+with an `outcome` still given, stamps that one row instead when exactly one of the issue's
+work-log rows posted since the claim was taken has no `outcome` yet; none, or more than one,
+stamps nothing, the same as before. Two more query keys name the
 runner failure the increment ended on: `failure`, one of `forge`, `signing`, `agent-signed-out`,
 `agent-not-starting`, `board-paused` or `install`, and `failureWhy`, what the tool said (cut to 200
 characters). Both are read only alongside a token and an `outcome`; a kind the board does not know

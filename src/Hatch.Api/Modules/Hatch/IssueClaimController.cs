@@ -347,6 +347,16 @@ public class IssueClaimController(
         // row is not a failure: the release is the state a DELETE asked for.
         var session = given is not null ? sessionId?.Trim() : null;
         if (string.IsNullOrEmpty(session)) session = null;
+
+        // A release naming no session at all, from a runner too old to send
+        // one (given is not null only inside the token-is-not-null branch
+        // above, so a token was presented) - infer it from the one row this
+        // issue's own claim window can own. Two or more such rows, or none,
+        // leaves the question to whoever reads the work log, so nothing is
+        // stamped there either.
+        if (session is null && given is not null)
+            session = await InferredSessionAsync(issue.Id, claim.ClaimedAt, ct);
+
         if (session is not null
             && await db.WorkLog.FirstOrDefaultAsync(w => w.IssueId == issue.Id && w.SessionId == session, ct) is { } row)
         {
@@ -388,6 +398,27 @@ public class IssueClaimController(
         await db.SaveChangesAsync(ct);
         if (paused is not null) await stateLog.RecordAsync(db, keys, paused, now, ct);
         return NoContent();
+    }
+
+    /// <summary>
+    /// The one work-log row a release naming no session can still own: an
+    /// unstamped row of this issue, posted since the claim was taken, the
+    /// same clock and boundary <see cref="SpentNothing.ClaimVerdictAsync"/>
+    /// reads. Null where there is no such row, or more than one - a runner
+    /// too old to name its own session is not reason enough to guess between
+    /// two.
+    /// </summary>
+    private async Task<string?> InferredSessionAsync(long issueId, DateTimeOffset? claimedAt, CancellationToken ct)
+    {
+        if (claimedAt is not { } since) return null;
+
+        var rows = await db.WorkLog.AsNoTracking()
+            .Where(w => w.IssueId == issueId && w.Outcome == null && w.CreatedAt >= since)
+            .Select(w => w.SessionId)
+            .Take(2)
+            .ToListAsync(ct);
+
+        return rows.Count == 1 ? rows[0] : null;
     }
 
     /// <summary>
