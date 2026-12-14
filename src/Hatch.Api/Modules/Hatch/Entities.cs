@@ -1031,6 +1031,57 @@ public class EfHatchProjectReportNote
 }
 
 /// <summary>
+/// A check that fails on a project's trunk and is not the fault of a change: a
+/// session records it so the next one need not rediscover it. Many per project.
+/// A record is never deleted - retiring stamps the three Retired fields, and a
+/// retired record stays readable.
+/// </summary>
+[Table("ProjectKnownFailures")]
+public class EfHatchProjectKnownFailure
+{
+    [Key]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The test or check named, one line, trimmed. Unique among a project's active records, ignoring case; the controller keeps that.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxName)]
+    public required string Name { get; set; }
+
+    /// <summary>Plain text: what it looks like and why it is unrelated to a change. Served as stored; no reader renders it as markdown or HTML.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxSummary)]
+    public required string Summary { get; set; }
+
+    /// <summary>The platform or environment it fails on, where it is not everywhere.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxWhere)]
+    public string? Where { get; set; }
+
+    /// <summary>How it was confirmed, for instance a ticket key and a command.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxEvidence)]
+    public required string Evidence { get; set; }
+
+    /// <summary>Who last recorded or re-confirmed it, kept as text so it still reads after the person or key is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string ConfirmedBy { get; set; }
+
+    /// <summary>When it was last recorded or re-confirmed.</summary>
+    public required DateTimeOffset ConfirmedAt { get; set; }
+
+    /// <summary>Who retired it. Null while it is active.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? RetiredBy { get; set; }
+
+    /// <summary>When it was retired. Null while it is active - this is what makes a record active.</summary>
+    public DateTimeOffset? RetiredAt { get; set; }
+
+    /// <summary>Why it was retired, where a reason was given.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRetireRequest.MaxNote)]
+    public string? RetiredNote { get; set; }
+}
+
+/// <summary>
 /// One file pasted or uploaded into a description or a comment, stored as
 /// bytes in Postgres for the same reason <see cref="EfHatchProjectLogo"/> is:
 /// bytes in the row ride the existing backup and the disaster-recovery path

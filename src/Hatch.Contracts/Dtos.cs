@@ -4019,6 +4019,57 @@ public record ProjectReportNoteRequest(string? Note)
 /// <param name="WrittenAt">When it was last saved.</param>
 public record ProjectReportNoteDto(string? Note, string? WrittenBy, DateTimeOffset? WrittenAt);
 
+/// <summary>One known pre-existing failure on a project, as its routes answer it.</summary>
+/// <param name="Id">The record's id, for retiring it.</param>
+/// <param name="Name">The test or check that fails, one line.</param>
+/// <param name="Summary">What it looks like and why it is unrelated to a change. Plain text.</param>
+/// <param name="Where">The platform or environment it fails on, where it is not everywhere.</param>
+/// <param name="Evidence">How it was confirmed, for instance a ticket key and a command.</param>
+/// <param name="ConfirmedBy">The name of whoever last recorded or re-confirmed it.</param>
+/// <param name="ConfirmedAt">When it was last recorded or re-confirmed.</param>
+/// <param name="RetiredBy">The name of whoever retired it. Null while it is active.</param>
+/// <param name="RetiredAt">When it was retired. Null while it is active.</param>
+/// <param name="RetiredNote">Why it was retired. Null while it is active, and where no reason was given.</param>
+public record KnownFailureDto(
+    int Id,
+    string Name,
+    string Summary,
+    string? Where,
+    string Evidence,
+    string ConfirmedBy,
+    DateTimeOffset ConfirmedAt,
+    string? RetiredBy,
+    DateTimeOffset? RetiredAt,
+    string? RetiredNote);
+
+/// <summary>Records a known failure on a project, or re-confirms the active one of the same name.</summary>
+/// <param name="Name">The test or check that fails. Trimmed; one line.</param>
+/// <param name="Summary">What it looks like and why it is unrelated to a change. Plain text.</param>
+/// <param name="Where">The platform or environment, where it is not everywhere. Optional.</param>
+/// <param name="Evidence">How it was confirmed.</param>
+public record KnownFailureRequest(string? Name, string? Summary, string? Where, string? Evidence)
+{
+    /// <summary>The longest name the server will accept, measured after trimming.</summary>
+    public const int MaxName = 200;
+
+    /// <summary>The longest summary the server will accept, measured after trimming.</summary>
+    public const int MaxSummary = 1000;
+
+    /// <summary>The longest where the server will accept, measured after trimming.</summary>
+    public const int MaxWhere = 100;
+
+    /// <summary>The longest evidence the server will accept, measured after trimming.</summary>
+    public const int MaxEvidence = 500;
+}
+
+/// <summary>Retires a known failure.</summary>
+/// <param name="Note">Why it no longer holds. Optional.</param>
+public record KnownFailureRetireRequest(string? Note)
+{
+    /// <summary>The longest note the server will accept, measured after trimming.</summary>
+    public const int MaxNote = 300;
+}
+
 /// <summary>A project's report note on a progress row whose period holds the moment it was written.</summary>
 /// <param name="Note">The note, plain text, served as stored. No reader may render it as markdown or HTML.</param>
 /// <param name="WrittenBy">The name of the person who last saved it.</param>
@@ -4888,6 +4939,11 @@ public record DreamRemandResultDto(
 /// Specification and has a recorded breakdown. Null on every other dispatch, on a
 /// hop, where neither text differs, and on an older board's answer.
 /// </param>
+/// <param name="KnownFailures">
+/// The issue's project's active known failures, newest confirmed first and at most
+/// 25: checks that fail on the trunk and are not the fault of a change. Null where
+/// the project has none, and on an older board's answer; never an empty list.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -4928,7 +4984,8 @@ public record WorkDto(
     bool AllowsUnsignedCommits = true,
     WorkChangeDto? Changing = null,
     WorkShapingDto? Shaping = null,
-    WorkSinceBreakdownDto? SinceBreakdown = null);
+    WorkSinceBreakdownDto? SinceBreakdown = null,
+    IReadOnlyList<KnownFailureDto>? KnownFailures = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,

@@ -54,6 +54,9 @@ it on the machine it is working on. It carries the filing shapes in full -
 | DELETE | `/projects/{id}/logo` | **person** | Clears it |
 | GET | `/projects/{id}/report-note` | key | The note for the project's progress report, with who wrote it and when |
 | PUT | `/projects/{id}/report-note` | **person** | Saves the note, or clears it with a blank one |
+| GET | `/projects/{id}/known-failures` | key | The project's known pre-existing failures, newest confirmed first; `?retired=false` (the default), `true` or `all` |
+| POST | `/projects/{id}/known-failures` | key | Records a failure by `name`, `summary`, optional `where` and `evidence`; an active record of the same name is re-confirmed instead |
+| POST | `/projects/{id}/known-failures/{failureId}/retire` | key | Retires a failure, with an optional `note`; the record stays readable |
 | GET | `/projects/{id}/members` | key | Who owns/approves |
 | PUT | `/projects/{id}/members/{personId}` | **person** | Sets one member's role, adding them if new |
 | DELETE | `/projects/{id}/members/{personId}` | **person** | Removes a member |
@@ -85,6 +88,23 @@ with `key_not_accepted`, and with the wall off any program is refused with a
 a `400` that names the bound, and changes nothing. A project that is not there,
 or is outside the caller's scope, is a `404` on both routes. **The note is plain
 text, served as stored. No reader may render it as markdown or HTML.**
+
+A project's known failures are checks that fail on its trunk and are not the fault
+of a change. The GET answers a list of `KnownFailureDto`: `id`, `name`, `summary`,
+`where`, `evidence`, `confirmedBy`, `confirmedAt`, and `retiredBy`, `retiredAt` and
+`retiredNote`, the last three null while a record is active. `retired` is `false`
+(the default), `true` or `all`; anything else is a `400`. The POST body is
+`KnownFailureRequest(Name, Summary, Where, Evidence)`, all trimmed; a blank name,
+summary or evidence, or a name of more than one line, is a `400`, as is a name over
+200 characters, a summary over 1,000, a `where` over 100 or evidence over 500. A
+name that matches an active record ignoring case re-confirms it - summary, `where`
+and evidence are replaced, and `confirmedBy` and `confirmedAt` stamped - and answers
+`200`; any other answers `201` with the new record. A retired name recorded again is
+a new record. The retire body is `KnownFailureRetireRequest(Note)`, the note at most
+300 characters and optional; retiring a retired record is a `200` that changes
+nothing. A record of another project is a `404`, as is a project that is not there
+or is outside the caller's scope. A key may call all three. The text is plain, served
+as stored, and no reader may render it as markdown or HTML.
 
 `ProjectCreateRequest` is `Key`, `Name`, an optional `Color` and `Icon`.
 `ProjectPatchRequest` is the same four fields, all optional - null leaves a
@@ -2476,6 +2496,10 @@ description, once each, with `id`, `fileName`, `contentType`, `size` and `delete
 - true, with the rest null, for a file that is no longer stored. It is read when
 the answer is built and nothing is stored for it. With nothing given it is
 present with two empty lists.
+The `WorkDto` also carries `knownFailures`: the issue's project's active
+[known failures](#projects), newest confirmed first and at most 25, as
+`KnownFailureDto`. It is null, not an empty list, where the project has none, and
+it is read on a hop too. `GET /work/queue` does not carry it.
 The `WorkDto` also carries `sinceBreakdown`, which says what a person changed
 since the issue was last broken down. It holds `descriptionWas`, the description
 the Specification was written from, where the description the issue holds differs

@@ -67,6 +67,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("ProjectMembers", db => db.ProjectMembers.CountAsync(), 2, 1, 0),
         new("ProjectLogos", db => db.ProjectLogos.CountAsync(), 2, 1, 0),
         new("ProjectReportNotes", db => db.ProjectReportNotes.CountAsync(), 2, 1, 0),
+        new("ProjectKnownFailures", db => db.ProjectKnownFailures.CountAsync(), 2, 1, 0),
         new("Playbooks", db => db.Playbooks.CountAsync(), 3, 2, 1),
         new("Dreams", db => db.Dreams.CountAsync(), 3, 2, 1),
         new("Attachments", db => db.Attachments.CountAsync(), 3, 2, 1),
@@ -208,6 +209,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
             db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = project.Id, PersonId = Guid.NewGuid(), Role = "member", CreatedAt = At });
             db.ProjectLogos.Add(new EfHatchProjectLogo { ProjectId = project.Id, Bytes = [1], ContentType = "image/png", UpdatedAt = At });
             db.ProjectReportNotes.Add(new EfHatchProjectReportNote { ProjectId = project.Id, Note = "a note", WrittenBy = "test", WrittenAt = At });
+            db.ProjectKnownFailures.Add(new EfHatchProjectKnownFailure { ProjectId = project.Id, Name = "a check", Summary = "fails", Evidence = "ran it", ConfirmedBy = "test", ConfirmedAt = At });
 
             db.Comments.Add(new EfHatchComment { IssueId = one.Id, Author = "test", Body = "hello", CreatedAt = At });
             db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = one.Id, Actor = "test", Kind = EfHatchIssueEvent.Created, At = At });
