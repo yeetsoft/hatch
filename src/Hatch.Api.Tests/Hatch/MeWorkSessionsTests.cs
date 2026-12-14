@@ -983,7 +983,10 @@ public class MeWorkSessionsTests
         using var db = MeScopeTests.NewContext();
         var type = db.Model.FindEntityType(typeof(EfHatchWorkSessionEntry))!;
 
-        Assert.Equal(DeleteBehavior.Cascade, Assert.Single(type.GetForeignKeys()).DeleteBehavior);
+        // Two: the session it is in, and (HA-3280) the todo a todo line is about. Both take the line with them.
+        Assert.All(type.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Cascade, key.DeleteBehavior));
+        Assert.Equal([nameof(EfHatchWorkSessionEntry.TodoId), nameof(EfHatchWorkSessionEntry.WorkSessionId)],
+            type.GetForeignKeys().Select(key => Assert.Single(key.Properties).Name).Order());
         Assert.Equal([nameof(EfHatchWorkSessionEntry.Id)], type.FindPrimaryKey()!.Properties.Select(p => p.Name));
         Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never, type.FindProperty(nameof(EfHatchWorkSessionEntry.Id))!.ValueGenerated);
     }
@@ -1408,11 +1411,13 @@ public class MeWorkSessionsTests
 
         Assert.Equal(StatusCodes.Status400BadRequest, Refused(await h.Controller.PatchEntry(s.Id, note.Id, null, default)).StatusCode);
 
-        // The limit itself writes, and a todo's time may still move.
+        // The limit itself writes. A todo line is never changed, its time included (HA-3280).
         Assert.Equal(EfHatchComment.MaxBodyLength,
             Noted(await h.Controller.PatchEntry(s.Id, note.Id, new WorkSessionEntryPatchRequest(new string('x', EfHatchComment.MaxBodyLength), null), default)).Text!.Length);
-        Assert.Equal(Now.AddHours(-4.5), Noted(await h.Controller.PatchEntry(s.Id, todo.Id, new WorkSessionEntryPatchRequest(null, Now.AddHours(-4.5)), default)).At);
-        Assert.Equal("a todo", (await h.Db.WorkSessionEntries.SingleAsync(e => e.Id == todo.Id)).Text);
+        Assert.Equal("a todo line has no text of its own - delete it instead",
+            Refused(await h.Controller.PatchEntry(s.Id, todo.Id, new WorkSessionEntryPatchRequest(null, Now.AddHours(-4.5)), default)).Value);
+        var kept = await h.Db.WorkSessionEntries.SingleAsync(e => e.Id == todo.Id);
+        Assert.Equal(("a todo", Now.AddHours(-4)), (kept.Text, kept.At));
     }
 
     [Fact]

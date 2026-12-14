@@ -467,6 +467,18 @@ A todo is a card with nothing that makes a card part of the loop:
 
 The board's own type picker never offers `todo`.
 
+### A todo made or finished while clocked in
+
+A todo you make or mark done while you are clocked in joins your work session (`/api/me/work-sessions`) as a line, in the same save as the todo. The same holds for the queue's `make` and `state` changes, a split, and a todo pulled in from a ticket. The rules, in plain words:
+
+- The line goes on the session that covers the time it happened: the change's `happenedAt` where it has one, else now. That session may have ended since.
+- With no session covering that time, no line is written and the todo is saved as it always was. The todo's answer is the same whether or not you are clocked in.
+- Only making and marking done count. Dropping a todo, reopening it, and marking a done todo done again add nothing, and neither does closing a todo by ticking its column Done.
+- A key adds none, your agent's included: a session is a person's own.
+- A session holds one `todo_done` line for a todo. Done, reopened, then done again keeps the first line, and reopening leaves it.
+- Deleting the todo deletes its lines. Delete a line yourself with `DELETE /me/work-sessions/{id}/entries/{entryId}`; the todo stays. A line cannot be edited.
+- A line reads its todo as it stands now: a rename shows, and the todo reads as `null` once you can no longer see it, while the line stays.
+
 ### A draft from your agent
 
 A draft is an agent's answer, kept on the todo. When your agent has finished a todo you gave it, it posts what it wrote as a draft on the todo's own thread. That is also how it hands the todo back: the todo returns to you at the top of your inbox, and the draft is there to read, edit and send yourself. Hatch never sends it anywhere - not to a Slack room, not by mail, not in your name. A todo you finished or dropped while your agent had it comes back closed, with the draft kept on it, and stays out of your inbox. See [drafts](api-reference#drafts).

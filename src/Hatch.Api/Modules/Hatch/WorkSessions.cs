@@ -49,14 +49,15 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
 
     /// <summary>
     /// The session as it is answered, its entries oldest first (by time, then id). The
-    /// <paramref name="step"/> is required so that no route can forget the person's rounding.
+    /// <paramref name="step"/> is required so that no route can forget the person's rounding, and so is
+    /// <paramref name="todos"/>, so that none forgets to name the todos its lines are about.
     /// </summary>
-    public static WorkSessionDto Dto(EfHatchWorkSession s, string step)
+    public static WorkSessionDto Dto(EfHatchWorkSession s, string step, IReadOnlyDictionary<long, WorkSessionTodoDto> todos)
     {
         long? seconds = s.EndedAt is { } ended ? Math.Max(0, (long)Math.Floor((ended - s.StartedAt).TotalSeconds)) : null;
         return new(
             s.Id, s.StartedAt, s.EndedAt, s.Purpose,
-            s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(EntryDto).ToList(),
+            s.Entries.OrderBy(e => e.At).ThenBy(e => e.Id).Select(e => EntryDto(e, todos)).ToList(),
             seconds, seconds is { } exact ? HoursOf(exact, step) : null);
     }
 
@@ -100,7 +101,35 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         await db.SaveChangesAsync(ct);
     }
 
-    public static WorkSessionEntryDto EntryDto(EfHatchWorkSessionEntry e) => new(e.Id, e.Kind, e.At, e.Text);
+    /// <summary>
+    /// An entry as it is answered. A todo line reads its todo from <paramref name="todos"/>; one the map lacks has a
+    /// null todo, which is how a todo the person can no longer see reads.
+    /// </summary>
+    public static WorkSessionEntryDto EntryDto(EfHatchWorkSessionEntry e, IReadOnlyDictionary<long, WorkSessionTodoDto> todos) =>
+        new(e.Id, e.Kind, e.At, e.Text, e.TodoId is { } id && todos.TryGetValue(id, out var todo) ? todo : null);
+
+    /// <summary>The map for a route whose answer holds no todo line.</summary>
+    public static readonly IReadOnlyDictionary<long, WorkSessionTodoDto> NoTodos = new Dictionary<long, WorkSessionTodoDto>();
+
+    /// <summary>
+    /// The todos the todo lines of <paramref name="sessions"/> are about, as they stand now, by id. One query, read
+    /// through the filtered issues: a todo the caller can no longer see is not in the map, and that filter is the one
+    /// definition of "can still see", so there is no second test of membership here.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<long, WorkSessionTodoDto>> TodosOfAsync(
+        IEnumerable<EfHatchWorkSession> sessions, CancellationToken ct)
+    {
+        var ids = sessions.SelectMany(s => s.Entries).Where(e => e.TodoId != null).Select(e => e.TodoId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return NoTodos;
+
+        var rows = await db.Issues.AsNoTracking()
+            .Where(i => i.Type == EfHatchIssue.Todo && ids.Contains(i.Id))
+            .Select(i => new { i.Id, ListKey = i.Project!.Key, i.Number, i.Title, ListName = i.Project.Name })
+            .ToListAsync(ct);
+        return rows.ToDictionary(
+            r => r.Id,
+            r => new WorkSessionTodoDto(IssueKey.Format(r.ListKey, r.Number), r.Title, r.ListKey, r.ListName));
+    }
 
     /// <summary>The person's running session, with its entries, or none.</summary>
     public Task<EfHatchWorkSession?> RunningAsync(Guid personId, CancellationToken ct) =>
@@ -425,14 +454,16 @@ public sealed class WorkSessions(HatchContext db, TimeProvider time)
         if (found.Refusal is { } missing) return missing;
         var (session, entry) = (found.Session!, found.Entry!);
 
+        // Whatever the body names: a todo line has nothing of its own to change.
+        if (entry.Kind != WorkSessionEntryKind.Note)
+            return WorkSessionEntryOutcome.Refused(
+                StatusCodes.Status400BadRequest, "a todo line has no text of its own - delete it instead");
+
         if (text is null && at is null)
             return WorkSessionEntryOutcome.Refused(StatusCodes.Status400BadRequest, "give text or at");
 
         if (text is not null)
         {
-            if (entry.Kind != WorkSessionEntryKind.Note)
-                return WorkSessionEntryOutcome.Refused(
-                    StatusCodes.Status400BadRequest, "only a note has text to change");
             if (TidyNote(text) is { } textRefusal) return textRefusal;
             entry.Text = text.Trim();
         }

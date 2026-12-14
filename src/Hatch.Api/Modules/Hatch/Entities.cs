@@ -906,12 +906,15 @@ public static class WorkSessionEntryKind
 }
 
 /// <summary>
-/// One line in a work session's log: a note the person wrote while clocked in. The
-/// id is made by the device that wrote it, so a post sent twice lands once.
+/// One line in a work session's log: a note the person wrote while clocked in, or a todo
+/// they made or finished. The id of a note is made by the device that wrote it, so a post
+/// sent twice lands once.
 /// </summary>
 /// <remarks>
-/// Deleting the session deletes its entries (a cascade in <see cref="HatchContext"/>).
-/// Like the session it names no project, so it has no query filter.
+/// Deleting the session deletes its entries (a cascade in <see cref="HatchContext"/>), and
+/// so does deleting the todo a line names. A line is the person's own, so it has no query
+/// filter: it must outlast the todo leaving their sight. What the todo is called is read
+/// through the filtered issues, so a todo they cannot see reads as none (HA-3280).
 /// </remarks>
 [Table("WorkSessionEntries")]
 public class EfHatchWorkSessionEntry
@@ -930,6 +933,11 @@ public class EfHatchWorkSessionEntry
 
     [MaxLength(EfHatchComment.MaxBodyLength)]
     public string? Text { get; set; }
+
+    /// <summary>The todo a <c>todo_made</c> or <c>todo_done</c> line is about; null on a note.</summary>
+    public long? TodoId { get; set; }
+
+    public EfHatchIssue? Todo { get; set; }
 }
 
 /// <summary>The steps a person can have each session's hours rounded to (HA-3255).</summary>

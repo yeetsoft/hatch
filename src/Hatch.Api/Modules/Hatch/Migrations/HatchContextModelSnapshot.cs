@@ -4079,10 +4079,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(100000)
                         .HasColumnType("character varying(100000)");
 
+                    b.Property<long?>("TodoId")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("WorkSessionId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TodoId");
 
                     b.HasIndex("WorkSessionId", "At");
 
@@ -4764,11 +4769,18 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchWorkSessionEntry", b =>
                 {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Todo")
+                        .WithMany()
+                        .HasForeignKey("TodoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchWorkSession", "WorkSession")
                         .WithMany("Entries")
                         .HasForeignKey("WorkSessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Todo");
 
                     b.Navigation("WorkSession");
                 });

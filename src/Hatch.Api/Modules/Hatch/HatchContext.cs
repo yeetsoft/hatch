@@ -558,6 +558,14 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(x => x.WorkSessionId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.WorkSessionId, x.At });
+
+            // A line about a todo goes with the todo, as a stretch of time on it does. Reopening
+            // the todo leaves the line; deleting it takes the line.
+            e.HasOne(x => x.Todo)
+                .WithMany()
+                .HasForeignKey(x => x.TodoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TodoId);
         });
 
         // An edge has no meaning without either row, so deleting either takes
@@ -1232,7 +1240,8 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries,
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
+        // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
