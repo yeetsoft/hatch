@@ -1,0 +1,146 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import type { TimeNote, TimeSession } from '../keep/timeMonth';
+import { formatTime } from '../lib/formatTime';
+import { sessionsQuery } from '../lib/timeMonth';
+
+// `renderMarkdown` wraps DOMPurify, which needs a real `window`: stood in for, as NoteScreen.test.tsx does.
+vi.mock('../lib/renderMarkdown', () => ({ renderMarkdown: (source: string) => `<p>${source}</p>` }));
+vi.mock('./ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }));
+vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
+vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
+vi.mock('../lib/useRoute', () => ({ goBack: () => {}, replace: () => {}, useSearch: () => '' }));
+
+const { SessionItem, TimeBody, TimeWaiting } = await import('./TimeScreen');
+
+// Noon UTC is the same calendar day in any zone from -11 to +11, so the days named below hold whatever zone runs the test.
+const at = (day: string, time: string) => Date.parse(`${day}T${time}:00Z`);
+const NOW = new Date(2026, 11, 14, 12, 0, 0);
+const month = { kind: 'month' as const, first: '2026-11-01' };
+const query = { ...sessionsQuery(month), offsetMinutes: 0 };
+const note = (id: string, when: number, text: string): TimeNote => ({ id, at: when, text });
+const session = (id: string, start: number, end: number | null, extra: Partial<TimeSession> = {}): TimeSession => ({ id, startedAt: start, endedAt: end, purpose: null, notes: [], ...extra });
+const draw = (sessions: TimeSession[]) => renderToStaticMarkup(<TimeBody sessions={sessions} query={query} month={month} now={NOW} />);
+
+describe('<SessionItem>', () => {
+  it('says when the session ran and its hours to two places', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = at('2026-11-10', '14:30');
+
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} />);
+
+    expect(html).toContain(`${formatTime(start)}–${formatTime(end)} · 2.50 h`);
+  });
+
+  it('puts a short date on an end that falls on another day', () => {
+    const start = at('2026-11-30', '12:00');
+    const end = at('2026-12-01', '12:30');
+
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} />);
+
+    expect(html).toContain(`${formatTime(start)}–1 Dec ${formatTime(end)} · 24.50 h`);
+  });
+
+  it('shows the purpose where it has one, and none where it has none', () => {
+    const start = at('2026-11-10', '12:00');
+    const end = at('2026-11-10', '13:00');
+
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end, { purpose: 'Invoices' })} offsetMinutes={0} now={NOW} />)).toContain('<p class="peck-time-purpose">Invoices</p>');
+    expect(renderToStaticMarkup(<SessionItem session={session('a', start, end)} offsetMinutes={0} now={NOW} />)).not.toContain('peck-time-purpose');
+  });
+
+  it('shows its notes in order, each with its time and drawn as markdown, with a date only on another day', () => {
+    const start = at('2026-11-30', '12:00');
+    const same = at('2026-11-30', '12:30');
+    const next = at('2026-12-01', '00:30');
+
+    const html = renderToStaticMarkup(
+      <SessionItem session={session('a', start, at('2026-12-01', '01:00'), { notes: [note('n1', same, '**bold**'), note('n2', next, 'after midnight')] })} offsetMinutes={0} now={NOW} />,
+    );
+
+    expect(html).toContain(`>${formatTime(same)}</time>`);
+    expect(html).toContain(`>1 Dec ${formatTime(next)}</time>`);
+    expect(html.indexOf('**bold**')).toBeLessThan(html.indexOf('after midnight'));
+    expect(html).toContain('<p>**bold**</p>');
+  });
+
+  it('folds a long note behind Show more, and a short one not', () => {
+    const start = at('2026-11-10', '12:00');
+    const many = Array.from({ length: 7 }, (_, i) => `line ${i}`).join('\n');
+
+    const long = renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, { notes: [note('n', start, many)] })} offsetMinutes={0} now={NOW} />);
+    const short = renderToStaticMarkup(<SessionItem session={session('a', start, start + 3_600_000, { notes: [note('n', start, 'brief')] })} offsetMinutes={0} now={NOW} />);
+
+    expect(long).toContain('peck-time-note-text--folded');
+    expect(long).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Show more<\/button>/);
+    expect(short).not.toContain('Show more');
+    expect(short).not.toContain('folded');
+  });
+
+  it('is marked running, with its time so far, and no hours', () => {
+    const start = NOW.getTime() - (72 * 60_000);
+
+    const html = renderToStaticMarkup(<SessionItem session={session('a', start, null)} offsetMinutes={0} now={NOW} />);
+
+    expect(html).toContain('Running · 1h 12m so far');
+    expect(html).toContain('peck-time-session--running');
+    expect(html).not.toContain(' h<');
+  });
+});
+
+describe('<TimeBody>', () => {
+  it('groups the sessions by day, newest day first, each day headed by its date and its hours', () => {
+    const html = draw([
+      session('old', at('2026-11-03', '12:00'), at('2026-11-03', '13:00')),
+      session('am', at('2026-11-30', '10:00'), at('2026-11-30', '11:30')),
+      session('pm', at('2026-11-30', '12:30'), at('2026-11-30', '13:30')),
+    ]);
+
+    expect(html).toContain('<span>Mon 30 Nov</span><span class="peck-count">2.50 h</span>');
+    expect(html).toContain('<span>Tue 3 Nov</span><span class="peck-count">1.00 h</span>');
+    expect(html.indexOf('Mon 30 Nov')).toBeLessThan(html.indexOf('Tue 3 Nov'));
+  });
+
+  it('lists a running session first, marked, and counts it in no day', () => {
+    const run = session('run', NOW.getTime() - 3_600_000, null);
+    const html = draw([session('done', at('2026-11-30', '12:00'), at('2026-11-30', '13:00')), run]);
+
+    expect(html.indexOf('Running')).toBeLessThan(html.indexOf('1.00 h'));
+    expect(html).toContain('<span class="peck-count">0.00 h</span>');
+  });
+
+  it('lists a session that crosses midnight under the day it started', () => {
+    const html = draw([session('x', at('2026-11-30', '12:00'), at('2026-12-01', '12:30'))]);
+
+    expect(html).toContain('<span>Mon 30 Nov</span>');
+    expect(html).not.toContain('Tue 1 Dec');
+  });
+
+  it('says a month with no session is empty, in a sentence, and offers Clock in', () => {
+    const html = draw([]);
+
+    expect(html).toContain('You kept no sessions in November.');
+    expect(html).toContain('the clock in button');
+  });
+});
+
+describe('<TimeWaiting>', () => {
+  it('says Time needs signal, and offers Try again', () => {
+    const html = renderToStaticMarkup(<TimeWaiting state="no-signal" onRetry={() => {}} />);
+
+    expect(html).toContain('Time needs signal. It reads again when signal returns.');
+    expect(html).toContain('>Try again<');
+  });
+
+  it('says it could not read, and offers Try again', () => {
+    const html = renderToStaticMarkup(<TimeWaiting state="failed" onRetry={() => {}} />);
+
+    expect(html).toContain('Couldn’t read your time.');
+    expect(html).toContain('>Try again<');
+  });
+
+  it('asks for a sign-in, and says it is reading while it reads', () => {
+    expect(renderToStaticMarkup(<TimeWaiting state="signed-out" onRetry={() => {}} />)).toContain('Sign in to read your time.');
+    expect(renderToStaticMarkup(<TimeWaiting state="loading" onRetry={() => {}} />)).toContain('Reading your time…');
+  });
+});

@@ -5,7 +5,8 @@ import { chooseLateEnd, chooseStart, type Chosen } from '../lib/clockChoice';
 import { JUST_STARTED_MS, hoursMinutes, latestEnd, ranOver24Hours, runMs, toLocalInput } from '../lib/clockTime';
 import { outcomeSentence, type ClockAction } from '../lib/clockWords';
 import { formatTime } from '../lib/formatTime';
-import { notePath } from '../lib/route';
+import { isPlainClick } from '../lib/plainClick';
+import { notePath, timePath } from '../lib/route';
 import { go, useRoute } from '../lib/useRoute';
 import { useWorkSession } from '../lib/useWorkSession';
 
@@ -68,16 +69,24 @@ export function ClockedInBar() {
 
   return (
     <section className="peck-clocked-in" aria-label="Clocked in">
-      <div className="peck-clocked-in-line">
-        <p className="peck-clocked-in-words">
+      <a
+        className="peck-clocked-in-line"
+        href={timePath()}
+        onClick={(event) => {
+          if (!isPlainClick(event)) return;
+          event.preventDefault();
+          go(timePath());
+        }}
+      >
+        <span className="peck-clocked-in-words">
           <strong className="peck-clocked-in-title">Clocked in</strong>
           <span className="peck-clocked-in-since">
             {' '}
             since <span className="peck-count">{formatTime(Date.parse(session.startedAt))}</span>
           </span>
-        </p>
-        <p className="peck-clocked-in-elapsed peck-count">{hoursMinutes(ran)}</p>
-      </div>
+        </span>
+        <span className="peck-clocked-in-elapsed peck-count">{hoursMinutes(ran)}</span>
+      </a>
 
       {view.form === 'start' && (
         <form className="peck-clocked-in-form" onSubmit={submit}>

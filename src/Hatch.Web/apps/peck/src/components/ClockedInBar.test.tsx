@@ -63,6 +63,23 @@ describe('<ClockedInBar>', () => {
     expect(html).toContain('>Clock out<');
   });
 
+  it('makes the since-and-elapsed line a link to the Time page, taken in place on a plain click only', () => {
+    clockedIn(ago(60 * 60_000));
+    go.mockClear();
+
+    const link = findAll(ClockedInBar(), 'a')[0];
+    const plain = vi.fn();
+    link.props.onClick({ button: 0, preventDefault: plain });
+    const modified = vi.fn();
+    link.props.onClick({ button: 0, ctrlKey: true, preventDefault: modified });
+
+    expect(link.props.href).toBe('/peck/time');
+    expect(plain).toHaveBeenCalled();
+    expect(go).toHaveBeenCalledExactlyOnceWith('/peck/time');
+    expect(modified).not.toHaveBeenCalled();
+    expect(draw()).toMatch(/<a class="peck-clocked-in-line" href="\/peck\/time">.*Clocked in.*>1h 0m<.*<\/a>/);
+  });
+
   it('offers What did you just do?, which opens the note form', () => {
     clockedIn(ago(60 * 60_000));
 

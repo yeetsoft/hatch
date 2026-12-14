@@ -8213,8 +8213,13 @@ public record PutClockRequest(bool? On);
 /// <param name="Id">The session's id.</param>
 /// <param name="StartedAt">When it started.</param>
 /// <param name="EndedAt">When it ended; null while it is running.</param>
+/// <param name="Purpose">What it was for, in a few words; null where nobody has said.</param>
 /// <param name="Entries">What was written during it, oldest first; empty for a new session.</param>
-public record WorkSessionDto(Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, IReadOnlyList<WorkSessionEntryDto> Entries);
+public record WorkSessionDto(Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Purpose, IReadOnlyList<WorkSessionEntryDto> Entries);
+
+/// <summary>What <c>GET /api/me/work-sessions</c> answers.</summary>
+/// <param name="Sessions">The sessions that started in the days asked for, newest first; a running one is first.</param>
+public record WorkSessionsDto(IReadOnlyList<WorkSessionDto> Sessions);
 
 /// <summary>One line in a work session's log.</summary>
 /// <param name="Id">The entry's id; for a note, the one the device made.</param>

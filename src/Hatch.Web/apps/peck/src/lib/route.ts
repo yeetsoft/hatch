@@ -8,6 +8,7 @@ export type Route =
   | { kind: 'meetingReview'; list: string }
   | { kind: 'focus'; list: string; ref?: string }
   | { kind: 'note' }
+  | { kind: 'time' }
   | { kind: 'home' };
 
 const LIST = /^\/peck\/lists\/([^/]+)\/?$/;
@@ -17,6 +18,7 @@ const REPORT = /^\/peck\/lists\/([^/]+)\/report\/?$/;
 const MEETING_REVIEW = /^\/peck\/lists\/([^/]+)\/meeting\/review\/?$/;
 const MEETING =/^\/peck\/lists\/([^/]+)\/meeting\/?$/;
 const NOTE = /^\/peck\/note\/?$/;
+const TIME = /^\/peck\/time\/?$/;
 const FOCUS = /^\/peck\/lists\/([^/]+)\/focus(?:\/([^/]+))?\/?$/;
 
 function decoded(part: string): string {
@@ -34,12 +36,13 @@ function decoded(part: string): string {
  * list's meeting mode, `/peck/lists/{key}/meeting/review` is the review
  * that ends it, `/peck/lists/{key}/focus` is Focus on the
  * list's top todo and `/peck/lists/{key}/focus/{ref}` is Focus on that one,
- * each key or ref decoded, and `/peck/note` is the note form for the work session running; `ref` is a
+ * each key or ref decoded, and `/peck/note` is the note form for the work session running, `/peck/time` is the Time page (the month is its query); `ref` is a
  * todo's own key, or, for one made on this phone and not yet sent, the id of
  * the `make` that made it (`lib/todoRef.ts#resolveTodo`). Anything else is home.
  */
 export function routeOf(pathname: string): Route {
   if (NOTE.test(pathname)) return { kind: 'note' };
+  if (TIME.test(pathname)) return { kind: 'time' };
 
   const todo = TODO.exec(pathname);
   if (todo) {
@@ -127,4 +130,9 @@ export function meetingReviewPath(list: string): string {
 /** The address of the note form: what the person just did, for the work session running. */
 export function notePath(): string {
   return '/peck/note';
+}
+
+/** The address of the Time page: the work sessions of a month, `2026-11` (this month where none is given). */
+export function timePath(month?: string): string {
+  return month === undefined ? '/peck/time' : `/peck/time?month=${month}`;
 }

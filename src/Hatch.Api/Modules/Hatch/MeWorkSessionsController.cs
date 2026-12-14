@@ -3,11 +3,12 @@ using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// A person's work sessions: start one, read the one running, end it, and move its
+/// A person's work sessions: list a stretch of days, start one, read the one running, end it, and move its
 /// start or end after the fact.
 /// </summary>
 /// <remarks>
@@ -27,6 +28,30 @@ public class MeWorkSessionsController(
 {
     public const string NotAnAgent = "work sessions are a person's own, not an agent's";
     public const string NeedsSomebody = "work sessions need somebody signed in";
+
+    /// <summary>
+    /// The caller's sessions that started on the days <paramref name="from"/> to
+    /// <paramref name="to"/>, both inclusive, newest first. The days are read by
+    /// <paramref name="offsetMinutes"/> (minutes east of UTC): the window is the first day's
+    /// local midnight to the midnight after the last.
+    /// </summary>
+    [HttpGet("")]
+    [RequireRole(PersonRole.User)]
+    [RequirePeck]
+    public async Task<ActionResult<WorkSessionsDto>> List(
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] int offsetMinutes = 0, CancellationToken ct = default)
+    {
+        if (await Refusal(ct) is { } refusal) return refusal;
+
+        if (DaysRefusal(from, to, offsetMinutes, out var start, out var end) is { } sentence) return BadRequest(sentence);
+
+        var sessions = await db.WorkSessions
+            .Where(w => w.PersonId == Principal!.Id && w.StartedAt >= start && w.StartedAt < end)
+            .Include(w => w.Entries)
+            .OrderByDescending(w => w.StartedAt)
+            .ToListAsync(ct);
+        return new WorkSessionsDto(sessions.Select(WorkSessions.Dto).ToList());
+    }
 
     /// <summary>The caller's running session, or <c>{ "session": null }</c>. Never a 404.</summary>
     [HttpGet("running")]
@@ -99,6 +124,38 @@ public class MeWorkSessionsController(
                 _ => new ObjectResult(outcome.Message) { StatusCode = outcome.Status },
             };
     }
+
+    /// <summary>
+    /// The sentence refusing a <c>from</c>/<c>to</c>/<c>offsetMinutes</c>, in the order a list's report
+    /// refuses: a day missing, a day not <c>YYYY-MM-DD</c>, the last before the first, an offset
+    /// outside a day, then more than <see cref="ListReport.MaxDays"/> days. Null where they are good,
+    /// with the window as UTC instants.
+    /// </summary>
+    private static string? DaysRefusal(string? from, string? to, int offsetMinutes, out DateTimeOffset start, out DateTimeOffset end)
+    {
+        start = default;
+        end = default;
+
+        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
+            return "sessions need both from and to - two days, like 2026-11-01";
+        if (!TryDay(to, out var last)) return NotADay(to);
+        if (!TryDay(from, out var first)) return NotADay(from);
+        if (last < first) return "the last day is before the first";
+        if (AmbitionReads.OffsetRefusal(offsetMinutes) is { } offsetRefusal) return offsetRefusal;
+        if (last.DayNumber - first.DayNumber + 1 > ListReport.MaxDays)
+            return $"sessions can be read for at most {ListReport.MaxDays} days at a time";
+
+        var offset = TimeSpan.FromMinutes(offsetMinutes);
+        start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        end = new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), offset).ToUniversalTime();
+        return null;
+    }
+
+    private static bool TryDay(string day, out DateOnly parsed) =>
+        DateOnly.TryParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out parsed);
+
+    private static string NotADay(string day) => $"'{day}' is not a day - write it like 2026-11-01";
 
     private WorkSessions Rules => new(db, time);
 
