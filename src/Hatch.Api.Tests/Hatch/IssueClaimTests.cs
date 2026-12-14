@@ -1445,11 +1445,76 @@ public class IssueClaimTests
         await using var h = await NewAsync();
         var issue = await h.FileAsync();
         var token = await h.TakeAsync(issue);
+        // Already stamped, so inference has nothing to pick up: this test
+        // keeps asserting the pre-inference behaviour, not the new one.
+        await SeedRowAsync(h, issue, "s-1", outcome: ClaimOutcomes.Worked);
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
+        Assert.Equal(ClaimOutcomes.Worked, (await h.Connect().WorkLog.AsNoTracking().SingleAsync()).Outcome);
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.False(payload.TryGetProperty("sessionId", out _));
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSession_StampsTheOneUnstampedRowSinceTheClaim()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
         await SeedRowAsync(h, issue, "s-1");
 
         Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
 
+        var row = await h.Connect().WorkLog.AsNoTracking().SingleAsync();
+        Assert.Equal(ClaimOutcomes.Worked, row.Outcome);
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.Equal("s-1", payload.GetProperty("sessionId").GetString());
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSessionWithTwoUnstampedRows_StampsNeither()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
+        await SeedRowAsync(h, issue, "s-1");
+        await SeedRowAsync(h, issue, "s-2");
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
+        Assert.All(await h.Connect().WorkLog.AsNoTracking().ToListAsync(), row => Assert.Null(row.Outcome));
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.False(payload.TryGetProperty("sessionId", out _));
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSessionWithARowFromBeforeTheClaim_StampsNothing()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await SeedRowAsync(h, issue, "s-1");
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        var token = await h.TakeAsync(issue);
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
         Assert.Null((await h.Connect().WorkLog.AsNoTracking().SingleAsync()).Outcome);
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.False(payload.TryGetProperty("sessionId", out _));
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSessionWithAnAlreadyStampedRow_StampsNothing()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
+        await SeedRowAsync(h, issue, "s-1", outcome: ClaimOutcomes.Dropped);
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
+        Assert.Equal(ClaimOutcomes.Dropped, (await h.Connect().WorkLog.AsNoTracking().SingleAsync()).Outcome);
         var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
         Assert.False(payload.TryGetProperty("sessionId", out _));
     }
@@ -3259,7 +3324,8 @@ public class IssueClaimTests
         }
     }
 
-    private static async Task SeedRowAsync(Harness h, string issue, string sessionId)
+    private static async Task SeedRowAsync(
+        Harness h, string issue, string sessionId, DateTimeOffset? createdAt = null, string? outcome = null)
     {
         var db = h.Connect();
         db.WorkLog.Add(new EfHatchWorkLogEntry
@@ -3269,7 +3335,8 @@ public class IssueClaimTests
             StartedAt = Now,
             EndedAt = Now,
             DurationMs = 1,
-            CreatedAt = Now,
+            CreatedAt = createdAt ?? Now,
+            Outcome = outcome,
         });
         await db.SaveChangesAsync();
     }
