@@ -2,12 +2,18 @@ import { useMemo, useState, type MouseEvent } from 'react';
 import type { RoundingStep, TimeNote, TimeSession, TimeTicket } from '../keep/timeMonth';
 import { hoursMinutes } from '../lib/clockTime';
 import { formatTime } from '../lib/formatTime';
+import { entriesByTime } from '../lib/noteList';
 import { isPlainClick } from '../lib/plainClick';
 import { renderNote } from '../lib/renderNote';
 import { sessionPath } from '../lib/route';
 import { dayAt, exactWords, hoursWords, hundredths, isLong, roundedAwayFromExact, shortDate } from '../lib/timeMonth';
 import { go } from '../lib/useRoute';
 import { SessionTickets } from './TicketChips';
+import { TodoLineRow } from './TodoLineRow';
+
+/** A note's or a line's time: a clock time, with a date where it was not made on the day its session started. */
+const noteLabelOf = (at: number, started: number, offsetMinutes: number): string =>
+  dayAt(at, offsetMinutes) === dayAt(started, offsetMinutes) ? formatTime(at) : `${shortDate(at, offsetMinutes)} ${formatTime(at)}`;
 
 /** One note: its time, a date where it was not made on the day its session started, and its text as markdown, folded where it is long. */
 function SessionNote({ note, started, offsetMinutes, tickets }: { note: TimeNote; started: number; offsetMinutes: number; tickets: readonly TimeTicket[] }) {
@@ -17,7 +23,7 @@ function SessionNote({ note, started, offsetMinutes, tickets }: { note: TimeNote
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const html = useMemo(() => ({ __html: renderNote(note.text, tickets) }), [note.text, keys]);
   const long = isLong(note.text);
-  const label = dayAt(note.at, offsetMinutes) === dayAt(started, offsetMinutes) ? formatTime(note.at) : `${shortDate(note.at, offsetMinutes)} ${formatTime(note.at)}`;
+  const label = noteLabelOf(note.at, started, offsetMinutes);
 
   return (
     <li className="peck-time-note">
@@ -71,11 +77,20 @@ export function SessionItem({ session, offsetMinutes, now, rounding }: { session
       </p>
       {session.purpose !== null && session.purpose !== '' && <p className="peck-time-purpose">{session.purpose}</p>}
       <SessionTickets tickets={session.tickets} />
-      {session.notes.length > 0 && (
+      {session.notes.length + session.lines.length > 0 && (
         <ol className="peck-time-notes">
-          {session.notes.map((note) => (
-            <SessionNote key={note.id} note={note} started={session.startedAt} offsetMinutes={offsetMinutes} tickets={session.tickets} />
-          ))}
+          {entriesByTime(session.notes, session.lines).map((entry) =>
+            entry.type === 'note' ? (
+              <SessionNote key={entry.note.id} note={entry.note} started={session.startedAt} offsetMinutes={offsetMinutes} tickets={session.tickets} />
+            ) : (
+              <TodoLineRow
+                key={entry.line.id}
+                line={entry.line}
+                label={noteLabelOf(entry.line.at, session.startedAt, offsetMinutes)}
+                className="peck-time-note peck-todo-line"
+              />
+            ),
+          )}
         </ol>
       )}
     </li>

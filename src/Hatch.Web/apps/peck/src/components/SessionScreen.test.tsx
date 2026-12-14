@@ -24,6 +24,7 @@ vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
 vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('./NoteRow', () => ({ NoteRow: () => 'a note row' }));
 vi.mock('./NoteForm', () => ({ NoteForm: () => 'the note form' }));
+vi.mock('./TodoLineRow', () => ({ TodoLineRow: () => 'a todo line row' }));
 
 const NOW = new Date(2026, 11, 5, 14, 30);
 vi.mock('../lib/useNow', () => ({ useNow: () => NOW }));
@@ -51,6 +52,7 @@ vi.mock('../keep', () => ({
 
 const { DeleteSession, SessionFields, SessionNotes, SessionScreen } = await import('./SessionScreen');
 const { NoteRow } = await import('./NoteRow');
+const { TodoLineRow } = await import('./TodoLineRow');
 const { NoteForm } = await import('./NoteForm');
 
 const at9 = (minutes: number, seconds = 0) => new Date(2026, 11, 5, 9, minutes, seconds).getTime();
@@ -62,6 +64,7 @@ const ended = (extra: Partial<TimeSession> = {}): TimeSession => ({
   purpose: null,
   notes: [],
   tickets: [],
+  lines: [],
   seconds: 9447,
   hours: 2.5,
   ...extra,
@@ -296,6 +299,16 @@ describe('<DeleteSession>', () => {
     expect(html(ended())).toContain('Delete this session?');
   });
 
+  it('counts the todo lines that go with the session, and the notes beside them', () => {
+    const line = (id: string) => ({ id, kind: 'todo_made' as const, at: at9(25), todo: null });
+    press(ended({ lines: [line('l1'), line('l2')] }), 'Delete session');
+    expect(html(ended({ lines: [line('l1'), line('l2')] }))).toContain('Delete this session and its 2 todo lines?');
+
+    slots = [];
+    press(ended({ notes: [note('a', at9(20), 'a'), note('b', at9(30), 'b')], lines: [line('l1')] }), 'Delete session');
+    expect(html(ended({ notes: [note('a', at9(20), 'a'), note('b', at9(30), 'b')], lines: [line('l1')] }))).toContain('Delete this session and its 2 notes and 1 todo line?');
+  });
+
   it('puts the question away on Keep', () => {
     press(three, 'Delete session');
     press(three, 'Keep');
@@ -415,6 +428,43 @@ describe('<SessionNotes>', () => {
       const rows = elementsOf(tree(ended({ ...withNotes, tickets: [door] })), NoteRow);
 
       expect(rows[0].props.tickets).toEqual([door]);
+    });
+  });
+
+  describe('with todo lines', () => {
+    const todo = { key: 'ML-3', title: 'Fix the door', listKey: 'ML', listName: 'Home' };
+    const made = { id: 'l1', kind: 'todo_made' as const, at: at9(25), todo };
+    const done = { id: 'l2', kind: 'todo_done' as const, at: at9(35), todo: null };
+    const mixed = ended({ notes: [note('a', at9(20), 'First'), note('b', at9(30), 'Second')], lines: [made, done] });
+
+    it('draws a line among the notes, in time order, each with the time worded for the day of the session', () => {
+      const drawn = tree(mixed);
+      const rows = [...elementsOf(drawn, NoteRow), ...elementsOf(drawn, TodoLineRow)];
+
+      expect(elementsOf(drawn, TodoLineRow).map((row) => row.props.line.id)).toEqual(['l1', 'l2']);
+      expect(rows.length).toBe(4);
+      expect(elementsOf(drawn, TodoLineRow)[0].props.label).toBe('09:25');
+      expect(elementsOf(drawn, TodoLineRow)[0].props.session).toBe(mixed.id);
+    });
+
+    it('takes a deleted line out of the session handed to the page, and leaves the notes', () => {
+      elementsOf(tree(mixed), TodoLineRow)[0].props.onRemoved('l1');
+
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ notes: mixed.notes, lines: [done] }));
+    });
+
+    it('keeps the lines where a note changes or goes', () => {
+      const rows = elementsOf(tree(mixed), NoteRow);
+
+      rows[0].props.onRemoved('a');
+      expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ lines: [made, done] }));
+    });
+
+    it('does not say there are no notes where there are only lines', () => {
+      const drawn = html(ended({ lines: [made] }));
+
+      expect(drawn).not.toContain('No notes.');
+      expect(drawn).toContain('a todo line row');
     });
   });
 

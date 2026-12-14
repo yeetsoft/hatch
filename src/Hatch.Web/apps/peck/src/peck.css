@@ -4753,6 +4753,29 @@ a.peck-ticket-card-key {
   overflow-x: auto;
 }
 
+/* A todo made or finished during a session, among its notes: bold word, the title as a link, then the time above. */
+.peck-todo-line-text {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-todo-line-word {
+  font-weight: 800;
+}
+
+.peck-todo-line-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.peck-todo-line-unseen {
+  color: var(--muted);
+}
+
 .peck-note-none p {
   margin: 0 0 0.75rem;
 }
