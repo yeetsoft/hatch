@@ -15,7 +15,7 @@ vi.mock('../lib/useTimeMonth', () => ({
     state: {
       kind: 'ready',
       rounding: 'none',
-      sessions: [{ id: 'a', startedAt: Date.parse('2026-11-05T09:00:00Z'), endedAt: Date.parse('2026-11-05T11:30:00Z'), purpose: null, notes: [], seconds: 9000, hours: 2.5 }],
+      sessions: [{ id: 'a', startedAt: Date.parse('2026-11-05T09:00:00Z'), endedAt: Date.parse('2026-11-05T11:30:00Z'), purpose: null, notes: [], lines: [], seconds: 9000, hours: 2.5 }],
     },
     retry: () => {},
     refresh: () => {},

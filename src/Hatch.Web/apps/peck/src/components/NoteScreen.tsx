@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { keep } from '../keep';
+import type { TodoLine } from '../keep/timeMonth';
 import type { AddNoteOutcome, Note, NotesOutcome } from '../keep/workSession';
 import { outcomeSentence } from '../lib/clockWords';
-import { mergeNotes, noteTimeLabel } from '../lib/noteList';
+import { entriesByTime, mergeNotes, noteTimeLabel } from '../lib/noteList';
 import { goBack } from '../lib/useRoute';
 import { useWorkSession } from '../lib/useWorkSession';
 import { ClockInButton } from './ClockInButton';
 import { NoteRow } from './NoteRow';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
+import { TodoLineRow } from './TodoLineRow';
 
 /** Where the notes stand: being read, read, or why they could not be. The notes held are shown whatever this says. */
 type Reading = 'loading' | 'ok' | 'needs-signal' | 'failed' | 'signed-out' | 'none';
 
-type View = { reading: Reading; notes: Note[] };
+type View = { reading: Reading; notes: Note[]; lines: TodoLine[] };
 
 /** What stands where the notes would, for a read that did not bring them. */
 function readingWords(reading: Reading): string | null {
@@ -41,7 +43,7 @@ export function NoteScreen() {
   const [text, setText] = useState('');
   // Whether the phone has said what was typed before: the box waits for it, so a draft is never typed over.
   const [drafted, setDrafted] = useState(false);
-  const [view, setView] = useState<View>({ reading: 'loading', notes: [] });
+  const [view, setView] = useState<View>({ reading: 'loading', notes: [], lines: [] });
   const [sending, setSending] = useState(false);
   const [sentence, setSentence] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -54,6 +56,8 @@ export function NoteScreen() {
         setView((was) => ({
           reading: outcome.kind === 'ok' ? 'ok' : outcome.kind === 'refused' ? 'failed' : outcome.kind,
           notes: outcome.kind === 'ok' ? mergeNotes(was.notes, outcome.notes) : was.notes,
+          // Replaced, not merged: a todo deleted since the last read has no line any more.
+          lines: outcome.kind === 'ok' ? outcome.lines : was.lines,
         }));
       },
       () => {
@@ -67,7 +71,7 @@ export function NoteScreen() {
     if (sessionId === null) return;
     let open = true;
     const live = () => open;
-    setView({ reading: 'loading', notes: [] });
+    setView({ reading: 'loading', notes: [], lines: [] });
     void keep.noteDraft().then(
       (draft) => {
         if (!open) return;
@@ -182,7 +186,7 @@ export function NoteScreen() {
             </form>
 
             <section className="peck-note-notes" aria-label="Notes so far">
-              {view.reading === 'loading' && view.notes.length === 0 && (
+              {view.reading === 'loading' && view.notes.length === 0 && view.lines.length === 0 && (
                 <p className="peck-muted" role="status">
                   Reading the notes…
                 </p>
@@ -197,21 +201,25 @@ export function NoteScreen() {
                   Try again
                 </button>
               )}
-              {view.reading === 'ok' && view.notes.length === 0 && <p className="peck-muted">No notes yet.</p>}
-              {view.notes.length > 0 && (
+              {view.reading === 'ok' && view.notes.length === 0 && view.lines.length === 0 && <p className="peck-muted">No notes yet.</p>}
+              {view.notes.length + view.lines.length > 0 && (
                 <ol className="peck-note-list">
-                  {view.notes.map((note) => (
-                    <NoteRow
-                      key={note.id}
-                      session={sessionId}
-                      note={note}
-                      label={noteTimeLabel(note.at, now)}
-                      bounds={{ start: Date.parse(session?.startedAt ?? ''), end: null }}
-                      now={now}
-                      onChanged={(changed) => setView((was) => ({ ...was, notes: mergeNotes(was.notes, [changed]) }))}
-                      onRemoved={(id) => setView((was) => ({ ...was, notes: was.notes.filter((one) => one.id !== id) }))}
-                    />
-                  ))}
+                  {entriesByTime(view.notes, view.lines).map((entry) =>
+                    entry.type === 'note' ? (
+                      <NoteRow
+                        key={entry.note.id}
+                        session={sessionId}
+                        note={entry.note}
+                        label={noteTimeLabel(entry.note.at, now)}
+                        bounds={{ start: Date.parse(session?.startedAt ?? ''), end: null }}
+                        now={now}
+                        onChanged={(changed) => setView((was) => ({ ...was, notes: mergeNotes(was.notes, [changed]) }))}
+                        onRemoved={(id) => setView((was) => ({ ...was, notes: was.notes.filter((one) => one.id !== id) }))}
+                      />
+                    ) : (
+                      <TodoLineRow key={entry.line.id} line={entry.line} label={noteTimeLabel(entry.line.at, now)} />
+                    ),
+                  )}
                 </ol>
               )}
             </section>
