@@ -1,24 +1,28 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { signInHref } from '@hatch/ui/signIn';
 import { keep } from '../keep';
-import type { RoundingStep, SessionsQuery, TimeNote, TimeSession } from '../keep/timeMonth';
+import type { RoundingStep, SessionsQuery, TimeSession } from '../keep/timeMonth';
 import type { WorkOutcome } from '../keep/workSession';
-import { hoursMinutes } from '../lib/clockTime';
 import { outcomeSentence } from '../lib/clockWords';
-import { formatTime } from '../lib/formatTime';
 import { addDays, dayWords, daysOf, periodBefore, periodWords, thisMonth, type Period } from '../lib/reportPeriod';
 import { isPlainClick } from '../lib/plainClick';
-import { renderMarkdown } from '../lib/renderMarkdown';
-import { newSessionPath, sessionPath, timePath } from '../lib/route';
-import { dayAt, exactWords, groupByDay, hoursWords, hundredths, isLong, monthOf, namesMonth, roundedAwayFromExact, sessionsQuery, shortDate, totalHundredths } from '../lib/timeMonth';
+import { newSessionPath, timePath } from '../lib/route';
+import { dayOf, viewOf, type TimeView } from '../lib/timeCalendar';
+import { groupByDay, hoursWords, monthOf, namesMonth, sessionsQuery, totalHundredths } from '../lib/timeMonth';
+import { useNarrow } from '../lib/useNarrow';
 import { useNow } from '../lib/useNow';
 import { go, goBack, replace, useSearch } from '../lib/useRoute';
 import { useSignal } from '../lib/useSignal';
 import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
 import { PeckMark } from './PeckMark';
+import { SessionItem } from './SessionItem';
 import { StatusStrip } from './StatusStrip';
+import { TimeCalendar } from './TimeCalendar';
+
+// The session's own file, so the calendar can draw one without importing this page; named here for what imported it from here.
+export { SessionItem };
 
 const ROUNDING_OPTIONS: readonly { step: RoundingStep; label: string }[] = [
   { step: 'none', label: 'Exact' },
@@ -76,76 +80,6 @@ const monthAfter = (month: Period): Period => ({ kind: 'month', first: addDays(d
 /** A month as the address holds it: `2026-11`. */
 const monthKey = (month: Period): string => month.first.slice(0, 7);
 
-/** One note: its time, a date where it was not made on the day its session started, and its text as markdown, folded where it is long. */
-function SessionNote({ note, started, offsetMinutes }: { note: TimeNote; started: number; offsetMinutes: number }) {
-  const [open, setOpen] = useState(false);
-  // The same object while the text is the same: a fresh one may have React write the markup again, which drops a selection.
-  const html = useMemo(() => ({ __html: renderMarkdown(note.text) }), [note.text]);
-  const long = isLong(note.text);
-  const label = dayAt(note.at, offsetMinutes) === dayAt(started, offsetMinutes) ? formatTime(note.at) : `${shortDate(note.at, offsetMinutes)} ${formatTime(note.at)}`;
-
-  return (
-    <li className="peck-time-note">
-      <time className="peck-note-time peck-count" dateTime={new Date(note.at).toISOString()}>
-        {label}
-      </time>
-      <div className={`peck-markdown peck-note-text${long && !open ? ' peck-time-note-text--folded' : ''}`} dangerouslySetInnerHTML={html} />
-      {long && (
-        <button type="button" className="peck-time-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Show less' : 'Show more'}
-        </button>
-      )}
-    </li>
-  );
-}
-
-/**
- * One session: when it ran and for how long, what it was for, and what was noted in it. A running one says
- * so, and is in no total. Where rounding moved the figure, its exact length shows beside it, as `2.50 h · 2:37`.
- */
-export function SessionItem({ session, offsetMinutes, now, rounding }: { session: TimeSession; offsetMinutes: number; now: Date; rounding: RoundingStep }) {
-  const start = formatTime(session.startedAt);
-  const ended = session.endedAt;
-  const end =
-    ended === null ? null : dayAt(ended, offsetMinutes) === dayAt(session.startedAt, offsetMinutes) ? formatTime(ended) : `${shortDate(ended, offsetMinutes)} ${formatTime(ended)}`;
-  const hours = ended === null ? null : hoursWords(hundredths(session));
-  const href = sessionPath(session.id);
-  const exact = ended !== null && session.seconds !== null && roundedAwayFromExact(session, rounding) ? exactWords(session.seconds) : null;
-
-  return (
-    <li className={`peck-time-session${ended === null ? ' peck-time-session--running' : ''}`}>
-      <p className="peck-time-line peck-count">
-        {/* A link, so copy-link and open-in-new-tab still work; only a plain click opens the page in place. */}
-        <a
-          className="peck-time-open"
-          href={href}
-          onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-            if (!isPlainClick(event)) return;
-            event.preventDefault();
-            go(href);
-          }}
-        >
-          {ended === null ? (
-            <>
-              {start} · <strong className="peck-time-running">Running · {hoursMinutes(now.getTime() - session.startedAt)} so far</strong>
-            </>
-          ) : (
-            `${start}–${end} · ${hours} h${exact !== null ? ` · ${exact}` : ''}`
-          )}
-        </a>
-      </p>
-      {session.purpose !== null && session.purpose !== '' && <p className="peck-time-purpose">{session.purpose}</p>}
-      {session.notes.length > 0 && (
-        <ol className="peck-time-notes">
-          {session.notes.map((note) => (
-            <SessionNote key={note.id} note={note} started={session.startedAt} offsetMinutes={offsetMinutes} />
-          ))}
-        </ol>
-      )}
-    </li>
-  );
-}
-
 /**
  * **Add a session**: a link to the form that adds one after the fact. In the month being read it carries that month's
  * last day, so the person lands on a day of the month they were reading; in this month it carries none, and the form
@@ -167,6 +101,19 @@ export function AddSessionLink({ month, now, className = '' }: { month: Period; 
     >
       Add a session
     </a>
+  );
+}
+
+/** The page's switch: the list or the calendar, the same month either way. A group of two buttons, the pressed one filled and underlined. */
+export function ViewSwitch({ view, onChoose }: { view: TimeView; onChoose: (view: TimeView) => void }) {
+  return (
+    <div className="peck-report-choices peck-report-view peck-time-view" role="group" aria-label="View">
+      {(['list', 'calendar'] as const).map((choice) => (
+        <button key={choice} type="button" className="peck-report-choice" aria-pressed={view === choice} onClick={() => onChoose(choice)}>
+          {choice === 'list' ? 'List' : 'Calendar'}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -220,8 +167,8 @@ export function TimeBody({ sessions, query, month, now, rounding }: { sessions: 
   return (
     <>
       {groupByDay(sessions, query.offsetMinutes).map((day) => (
-        <section key={day.day} className="peck-time-day" aria-label={dayWords(day.day, now)}>
-          <h2 className="peck-time-day-head">
+        <section key={day.day} id={`time-day-${day.day}`} className="peck-time-day" aria-label={dayWords(day.day, now)}>
+          <h2 className="peck-time-day-head" tabIndex={-1}>
             <span>{dayWords(day.day, now)}</span>
             <span className="peck-count">{hoursWords(day.hundredths)} h</span>
           </h2>
@@ -247,7 +194,11 @@ export function TimeScreen() {
   const month = monthOf(search, now);
   const query = sessionsQuery(month);
   const { state, retry, refresh } = useTimeMonth(query);
-  const choose = (chosen: Period) => replace(timePath(monthKey(chosen)));
+  const view = viewOf(search);
+  const day = dayOf(search);
+  const narrow = useNarrow();
+  // A month step and the address that names no month keep the view; the day belongs to the month it was in, so it is let go.
+  const choose = (chosen: Period) => replace(timePath(monthKey(chosen), { view: view === 'calendar' ? 'calendar' : undefined }));
   const before = periodBefore(month) as Period;
   const after = monthAfter(month);
   const current = month.first >= thisMonth(now).first;
@@ -261,9 +212,21 @@ export function TimeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unnamed]);
 
+  // The list opened at a day: that day, once drawn, comes into view and its heading takes focus.
+  const drawn = state.kind === 'ready' && view === 'list';
+  useEffect(() => {
+    if (!drawn || day === null) return;
+    const section = document.getElementById(`time-day-${day}`);
+    if (section === null) return;
+    section.scrollIntoView?.();
+    section.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  }, [drawn, day, month.first]);
+
+  const wide = view === 'calendar' ? ' peck-time--calendar' : '';
+
   return (
     <>
-      <header className="peck-masthead peck-time-masthead">
+      <header className={`peck-masthead peck-time-masthead${wide}`}>
         <div className="peck-time-masthead-inner">
           <div className="peck-time-masthead-top">
             <button type="button" className="peck-todo-back" onClick={() => goBack('/peck/')}>
@@ -281,15 +244,18 @@ export function TimeScreen() {
               <RoundingControl step={state.rounding} onChanged={refresh} />
             </>
           )}
-          <div className="peck-time-month" role="group" aria-label="Month">
-            <button type="button" className="peck-time-step" aria-label={`Show ${periodWords(before, now)}`} onClick={() => choose(before)}>
-              ‹
-            </button>
-            <button type="button" className="peck-time-step" aria-label={current ? 'No later month' : `Show ${periodWords(after, now)}`} disabled={current} onClick={() => choose(after)}>
-              ›
-            </button>
+          <div className="peck-time-controls">
+            <div className="peck-time-month" role="group" aria-label="Month">
+              <button type="button" className="peck-time-step" aria-label={`Show ${periodWords(before, now)}`} onClick={() => choose(before)}>
+                ‹
+              </button>
+              <button type="button" className="peck-time-step" aria-label={current ? 'No later month' : `Show ${periodWords(after, now)}`} disabled={current} onClick={() => choose(after)}>
+                ›
+              </button>
+            </div>
+            <ViewSwitch view={view} onChoose={(next) => replace(timePath(monthKey(month), { view: next === 'calendar' ? 'calendar' : undefined }))} />
           </div>
-          {!empty && (
+          {(!empty || view === 'calendar') && (
             <div className="peck-time-actions">
               <ClockInButton className="peck-clock-in--masthead" />
               <AddSessionLink month={month} now={now} />
@@ -298,8 +264,14 @@ export function TimeScreen() {
         </div>
       </header>
       <StatusStrip />
-      <main className="peck-page peck-time-page">
-        {state.kind === 'ready' ? <TimeBody sessions={state.sessions} query={query} month={month} now={now} rounding={state.rounding} /> : <TimeWaiting state={state.kind} onRetry={retry} />}
+      <main className={`peck-page peck-time-page${wide}`}>
+        {state.kind !== 'ready' ? (
+          <TimeWaiting state={state.kind} onRetry={retry} />
+        ) : view === 'calendar' ? (
+          <TimeCalendar key={month.first} sessions={state.sessions} offsetMinutes={query.offsetMinutes} month={month} now={now} rounding={state.rounding} narrow={narrow} />
+        ) : (
+          <TimeBody sessions={state.sessions} query={query} month={month} now={now} rounding={state.rounding} />
+        )}
       </main>
     </>
   );
