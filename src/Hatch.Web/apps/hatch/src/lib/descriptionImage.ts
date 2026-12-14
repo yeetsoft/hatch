@@ -45,11 +45,6 @@ export function encodeType(sourceType: string): 'image/jpeg' | 'image/webp' | 'i
   return 'image/png';
 }
 
-/** The textarea splice: `text` replaces [start, end) and the caret lands after it. */
-export function insertText(value: string, start: number, end: number, text: string): { value: string; caret: number } {
-  return { value: value.slice(0, start) + text + value.slice(end), caret: start + text.length };
-}
-
 export const attachmentUrl = (id: string) => `/api/attachments/${id}`;
 
 /** Whether a drag carries at least one file, as opposed to dragged text or a

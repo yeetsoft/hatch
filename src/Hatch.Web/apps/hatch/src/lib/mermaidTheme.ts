@@ -12,7 +12,7 @@
    `mermaid` at run time, which is what lets it be tested in a runner with no
    DOM and keeps it out of mermaid's own chunk. */
 
-import { toMonacoHex } from './cssColor';
+import { toMonacoHex } from '@hatch/ui/cssColor';
 
 /** The custom properties the theme reads. Guarded against tokens.css by a test. */
 export const MERMAID_TOKEN_NAMES = [

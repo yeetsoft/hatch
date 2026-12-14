@@ -1,15 +1,17 @@
 /* Monaco, and only as much of it as a markdown box needs.
 
    THIS IS THE ONLY MODULE THAT MAY IMPORT `monaco-editor`, and it is only ever
-   reached as `import('../lib/monaco')` from components/MarkdownEditor.tsx and components/PromptDiff.tsx. That
+   reached by a dynamic import: `import('./monaco')` from MarkdownEditor.tsx, which
+   is this package's own, and `import('@hatch/ui/monaco')` from apps/hatch's
+   components/PromptDiff.tsx. (HA-3284 adds apps/peck's.) That
    dynamic import is what makes Vite give the editor a chunk of its own, so a
    page that has no editor on it never downloads one (HA-56, criterion 14). A
    second importer - static, or dynamic from somewhere else - would drag the
    editor into whatever chunk it sits in. Nothing enforces this: oxlint has no
    rule for it, so it is said here. (`import type` is fine; it is erased.)
 
-   This chunk must import nothing the page's own chunk also imports. A `lib/`
-   helper shared with the page - say `editorTheme.ts` reaching for `lib/color.ts`
+   This chunk must import nothing the page's own chunk also imports. A helper
+   shared with the page - say `editorTheme.ts` reaching for `lib/color.ts`
    - would be hoisted into the entry chunk, and this chunk's only import
    (Vite's preload helper) would stop being the whole story: Rolldown would add
    a second import naming the shared chunk, and that chunk's name follows the

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, useTheme } from '@hatch/ui';
 import { clientLogger } from '../lib/clientLogger';
 
-type MonacoModule = typeof import('../lib/monaco');
+type MonacoModule = typeof import('@hatch/ui/monaco');
 
 /** A second copy of MarkdownEditor's private cache, deliberately: sharing it
     would take a third module. */
@@ -10,7 +10,7 @@ let loaded: MonacoModule | null = null;
 let loading: Promise<MonacoModule> | null = null;
 
 function loadMonaco(): Promise<MonacoModule> {
-  loading ??= import('../lib/monaco').then((m) => (loaded = m));
+  loading ??= import('@hatch/ui/monaco').then((m) => (loaded = m));
   // A failed fetch must be retryable: the next panel to ask starts over.
   loading.catch(() => (loading = null));
   return loading;

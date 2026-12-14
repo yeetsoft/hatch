@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampedHeight, grownHeight, parseCeiling } from './useAutoGrow';
+import { clampedHeight, grownHeight, parseCeiling } from '@hatch/ui/useAutoGrow';
 
 /* The hook itself is layout - it has to be looked at in a browser, and the
    operator does that. What can be pinned down here is the arithmetic, which is
