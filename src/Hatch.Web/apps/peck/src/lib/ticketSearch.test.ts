@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asKey, choiceLabel, choices, NO_MATCH_WORDS, NO_SEARCH_WORDS, SEARCH_FAILED_WORDS, SEARCHING_WORDS, waitChange, waitingOn, type Found } from './ticketSearch';
+import { asKey, choiceLabel, choices, NO_MATCH_WORDS, NO_SEARCH_NAME_WORDS, NO_SEARCH_WORDS, SEARCH_FAILED_WORDS, SEARCHING_WORDS, waitChange, waitingOn, type Found } from './ticketSearch';
 
 const gate = { key: 'HA-1', title: 'Mend the gate', column: 'To Do' };
 const shed = { key: 'HA-2', title: 'Paint the shed', column: 'In Progress' };
@@ -80,5 +80,39 @@ describe('waitingOn', () => {
     const ticket = { title: '', column: '', landed: false };
     expect(waitingOn([{ ...ticket, key: 'HA-1', waits: true }, { ...ticket, key: 'HA-2', waits: false }, { ...ticket, key: '', waits: true }])).toEqual(['HA-1']);
     expect(waitingOn(undefined)).toEqual([]);
+  });
+});
+
+describe('naming a ticket in a note', () => {
+  const base = { typed: 'gate', signal: true, waitsOn: ['HA-1'], use: 'name' as const };
+
+  it('offers every ticket found, one a todo already waits on too', () => {
+    expect(choices({ ...base, found: ok(gate, shed) })).toEqual({ rows: [gate, shed], line: '' });
+    expect(choices({ ...base, found: ok() })).toEqual({ rows: [], line: NO_MATCH_WORDS });
+  });
+
+  it('says it cannot search with no signal, and offers nothing, even for a whole key', () => {
+    expect(choices({ ...base, typed: 'HA-12', signal: false, found: { kind: 'idle' } })).toEqual({ rows: [], line: NO_SEARCH_NAME_WORDS });
+    expect(NO_SEARCH_NAME_WORDS).toBe('No signal, so Peck cannot search. Type the key into the note yourself.');
+  });
+
+  it('says the same where the search could not reach Hatch', () => {
+    expect(choices({ ...base, typed: 'HA-12', found: { kind: 'no-signal' } })).toEqual({ rows: [], line: NO_SEARCH_NAME_WORDS });
+  });
+
+  it('says it is searching and where the search failed, as it does to wait', () => {
+    expect(choices({ ...base, found: { kind: 'searching' } }).line).toBe(SEARCHING_WORDS);
+    expect(choices({ ...base, found: { kind: 'failed' } }).line).toBe(SEARCH_FAILED_WORDS);
+  });
+
+  it('labels a row as an Add of the key, title and column', () => {
+    expect(choiceLabel(gate, 'name')).toBe('Add HA-1, Mend the gate, To Do');
+    expect(choiceLabel({ key: 'HA-12', title: '', column: '' }, 'name')).toBe('Add HA-12');
+  });
+
+  it('leaves waiting as it was: no use is waiting', () => {
+    expect(choices({ typed: 'gate', signal: true, waitsOn: ['HA-1'], found: ok(gate, shed) })).toEqual({ rows: [shed], line: '' });
+    expect(choices({ typed: 'ha-12', signal: false, waitsOn: [], found: { kind: 'idle' } }).rows).toEqual([{ key: 'HA-12', title: '', column: '', unchecked: true }]);
+    expect(choiceLabel(gate)).toBe('Wait on HA-1, Mend the gate, To Do');
   });
 });

@@ -1,3 +1,4 @@
+import type { TimeTicket } from '../keep/timeMonth';
 import type { ShownTodo, TodoTicket } from '../keep/types';
 import { formatTime } from '../lib/formatTime';
 import { progressOf } from '../lib/ticketProgress';
@@ -216,5 +217,41 @@ export function TicketCard({
         </button>
       )}
     </li>
+  );
+}
+
+/** What a screen reader hears for a session's ticket chip: the key, the title, its type and where it stands. */
+const sessionTicketName = (ticket: TimeTicket): string =>
+  [ticket.key, ticket.title, ticket.type, standingWords({ ...ticket, waits: false })].filter((part) => part !== '').join(', ');
+
+/**
+ * The tickets a session's purpose and notes name, as chips in order of first appearance. A ticket the reader
+ * can see is a link that opens it on the board in a new tab, showing its key and its column; the title and type
+ * are in its name for a screen reader. One the reader may not see is a plain chip reading "outside your scope", and
+ * "landed" where it has. Nothing where the session names none.
+ */
+export function SessionTickets({ tickets }: { tickets: readonly TimeTicket[] }) {
+  if (tickets.length === 0) return null;
+  return (
+    <ul className="peck-session-tickets" aria-label="Tickets">
+      {tickets.map((ticket, index) => {
+        const words = standingWords({ ...ticket, waits: false });
+        return (
+          <li key={ticket.key === '' ? `hidden-${index}` : ticket.key}>
+            {ticket.key === '' ? (
+              <span className="peck-chip">
+                {OUTSIDE_SCOPE}
+                {words !== '' && <> · {words}</>}
+              </span>
+            ) : (
+              <a className="peck-chip peck-chip--link" href={ticketHref(ticket.key)} target="_blank" rel="noopener noreferrer" aria-label={sessionTicketName(ticket)}>
+                <span className="peck-count">{ticket.key}</span>
+                {words !== '' && <> · {words}</>}
+              </a>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

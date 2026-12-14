@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { keep } from '../keep';
-import type { TimeNote } from '../keep/timeMonth';
+import type { TimeNote, TimeTicket } from '../keep/timeMonth';
 import type { WorkOutcome } from '../keep/workSession';
 import { toLocalInput } from '../lib/clockTime';
 import { outcomeSentence } from '../lib/clockWords';
-import { renderMarkdown } from '../lib/renderMarkdown';
+import { renderNote } from '../lib/renderNote';
 import { NoteForm } from './NoteForm';
 
 /**
@@ -19,6 +19,7 @@ export function NoteRow({
   label,
   bounds,
   now,
+  tickets = [],
   onChanged,
   onRemoved,
   className = 'peck-note',
@@ -29,6 +30,8 @@ export function NoteRow({
   label: string;
   bounds: { start: number; end: number | null };
   now: Date;
+  /** The session's tickets: a key in the note that names one is a link. */
+  tickets?: readonly TimeTicket[];
   onChanged: (note: TimeNote) => void;
   onRemoved: (id: string) => void;
   className?: string;
@@ -36,8 +39,10 @@ export function NoteRow({
   const [view, setView] = useState<{ mode: 'view' | 'edit' | 'delete'; busy: boolean; sentence: string | null }>({ mode: 'view', busy: false, sentence: null });
   const { mode, busy, sentence } = view;
   const show = (next: 'view' | 'edit' | 'delete') => setView({ mode: next, busy: false, sentence: null });
-  // The same object while the text is the same: a fresh one may have React write the markup again, which drops a selection.
-  const html = useMemo(() => ({ __html: renderMarkdown(note.text) }), [note.text]);
+  // The same object while the text and the keys are the same: a fresh one may have React write the markup again, which drops a selection.
+  const keys = tickets.map((ticket) => ticket.key).join(' ');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const html = useMemo(() => ({ __html: renderNote(note.text, tickets) }), [note.text, keys]);
 
   async function change(values: { text: string; at: Date }): Promise<string | null> {
     const text = values.text.trim();

@@ -9,6 +9,7 @@ let at = 0;
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useId: () => 'id',
+  useRef: () => ({ current: null }),
   useState: (init: unknown) => {
     const index = at++;
     if (!(index in slots)) slots[index] = typeof init === 'function' ? (init as () => unknown)() : init;
