@@ -476,11 +476,13 @@ limit is, though: the runner stopped the session on purpose, which says
 nothing about whether the increment itself was going well.
 
 Running out of usage commits and pushes whatever the session left onto the
-issue's own branch, and the runner writes one comment: that it ran out, when
-it expects to resume, and the agent's resume command for that session (`claude --resume <id>`,
+issue's own branch, and writes nothing on the ticket: no comment, no question.
+The runner gives the ticket back as `usage-limited` with the session's id, and
+the work log row carries that id. The terminal prints when the runner expects
+to resume and the agent's resume command for that session (`claude --resume <id>`,
 `codex exec resume <id>`, `grok -r <id>`, or `codex exec resume --oss
---local-provider ollama <id>`). No
-question is asked, and nothing blocks the next dispatch — the loop itself
+--local-provider ollama <id>`). A session that ran out of usage after it moved
+or filed something is still given back as `worked`. Nothing blocks the next dispatch — the loop itself
 stops taking tickets until the account resets, obeying every bound
 meanwhile, and waiting out a limit still fetches its own checkout's trunk
 every ten minutes, restarting as a newer build the same way a claimed pass
