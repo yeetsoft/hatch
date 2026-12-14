@@ -9,16 +9,17 @@ import { today } from '../lib/reportPeriod';
 import { timePath } from '../lib/route';
 import { useNow } from '../lib/useNow';
 import { goBack, replace, useSearch } from '../lib/useRoute';
+import { NoteBox } from './NoteBox';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
 
 /** One note of the form: its text, and the clock time it was made at, or empty for the end of the session. `key` is its own, so a removed note takes nothing else with it. */
-type NoteBox = { key: string; text: string; at: string };
+type FormNote = { key: string; text: string; at: string };
 
 type Form = {
   typed: AddTyped;
   purpose: string;
-  notes: NoteBox[];
+  notes: FormNote[];
   /** The id the next save sends. A save sent again, after an answer that never came, writes once. */
   id: string;
   /** A save has been tried under `id`: a change after it makes the form a new session, so an edit is never swallowed by an old id. */
@@ -56,7 +57,7 @@ export function AddSessionScreen() {
   const change = (next: Partial<Pick<Form, 'typed' | 'purpose' | 'notes'>>) =>
     setForm((was) => ({ ...was, ...next, id: was.attempted ? newId() : was.id, attempted: false, sentence: null }));
 
-  const changeNote = (key: string, next: Partial<NoteBox>) => change({ notes: notes.map((note) => (note.key === key ? { ...note, ...next } : note)) });
+  const changeNote = (key: string, next: Partial<FormNote>) => change({ notes: notes.map((note) => (note.key === key ? { ...note, ...next } : note)) });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -176,13 +177,13 @@ export function AddSessionScreen() {
                 {notes.map((note, index) => (
                   <li key={note.key} className="peck-add-note">
                     <label htmlFor={`${ids}-note-${note.key}`}>Note {index + 1}</label>
-                    <textarea
+                    <NoteBox
                       id={`${ids}-note-${note.key}`}
-                      className="peck-note-box"
-                      rows={3}
                       value={note.text}
+                      onChange={(text) => changeNote(note.key, { text })}
+                      rows={3}
+                      ariaLabel={`Note ${index + 1}`}
                       readOnly={busy}
-                      onChange={(event) => changeNote(note.key, { text: event.target.value })}
                     />
                     <label htmlFor={`${ids}-at-${note.key}`}>Time of note {index + 1}</label>
                     <input

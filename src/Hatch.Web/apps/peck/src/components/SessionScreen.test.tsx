@@ -1,11 +1,11 @@
-import { isValidElement, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimeNote, TimeSession } from '../keep/timeMonth';
 import type { AddNoteOutcome, SaveSessionOutcome, WorkOutcome } from '../keep/workSession';
 import { toLocalInput } from '../lib/clockTime';
 import type { SessionState } from '../lib/useWorkSessionPage';
-import { buttonLabelled, findAll, flush, type Found } from './testHelpers';
+import { buttonLabelled, findAll, flush } from './testHelpers';
 
 /* There is no DOM here to render into, so `useState` is stood in for: each call keeps a slot, in order. */
 let slots: unknown[] = [];
@@ -67,14 +67,6 @@ const local = (hours: number, minutes: number) => toLocalInput(new Date(2026, 11
 
 const onSaved = vi.fn();
 const onChanged = vi.fn();
-
-/** Every element of this component type in a tree that is not expanded. */
-function elementsOf(node: ReactNode, type: unknown): Found[] {
-  if (Array.isArray(node)) return node.flatMap((child) => elementsOf(child, type));
-  if (!isValidElement(node)) return [];
-  const found = node as Found;
-  return [...(found.type === type ? [found] : []), ...elementsOf(found.props.children as ReactNode, type)];
-}
 
 beforeEach(() => {
   slots = [];
@@ -347,7 +339,7 @@ describe('<SessionNotes>', () => {
   });
 
   it('draws a row for each note, with the time worded for the session\'s day', () => {
-    const rows = elementsOf(tree(), NoteRow);
+    const rows = findAll(tree(), NoteRow);
 
     expect(rows.map((row) => row.props.note.id)).toEqual(['a', 'b']);
     expect(rows[0].props.label).toBe('09:20');
@@ -356,13 +348,13 @@ describe('<SessionNotes>', () => {
 
   it('words a note of another day with its date', () => {
     const next = new Date(2026, 11, 6, 1, 5).getTime();
-    const rows = elementsOf(tree(ended({ notes: [note('a', next, 'Late')] })), NoteRow);
+    const rows = findAll(tree(ended({ notes: [note('a', next, 'Late')] })), NoteRow);
 
     expect(rows[0].props.label).toBe('6 Dec 01:05');
   });
 
   it('puts a changed note in place and a deleted one away, in the session handed to the page', () => {
-    const rows = elementsOf(tree(), NoteRow);
+    const rows = findAll(tree(), NoteRow);
 
     rows[0].props.onChanged(note('a', at9(50), 'First, reworded'));
     expect(onChanged).toHaveBeenLastCalledWith(expect.objectContaining({ notes: [note('b', at9(30), 'Second'), note('a', at9(50), 'First, reworded')] }));
@@ -374,7 +366,7 @@ describe('<SessionNotes>', () => {
   it('opens the form for Add a note, at the end of an ended session, bounded by the session', () => {
     buttonLabelled(tree(), 'Add a note')!.props.onClick();
 
-    const form = elementsOf(tree(), NoteForm)[0];
+    const form = findAll(tree(), NoteForm)[0];
     expect(form.props).toMatchObject({ heading: 'Add a note', text: '', at: withNotes.endedAt, min: withNotes.startedAt, max: withNotes.endedAt });
     expect(buttonLabelled(tree(), 'Add a note')).toBeUndefined();
   });
@@ -383,12 +375,12 @@ describe('<SessionNotes>', () => {
     const live = running();
     buttonLabelled(tree(live), 'Add a note')!.props.onClick();
 
-    expect(elementsOf(tree(live), NoteForm)[0].props).toMatchObject({ at: NOW.getTime(), max: NOW.getTime() });
+    expect(findAll(tree(live), NoteForm)[0].props).toMatchObject({ at: NOW.getTime(), max: NOW.getTime() });
   });
 
   it('saves with the time the person picked, and an id that stays while the form is open', async () => {
     buttonLabelled(tree(), 'Add a note')!.props.onClick();
-    const save = elementsOf(tree(), NoteForm)[0].props.save as (values: { text: string; at: Date }) => Promise<string | null>;
+    const save = findAll(tree(), NoteForm)[0].props.save as (values: { text: string; at: Date }) => Promise<string | null>;
 
     expect(await save({ text: 'Late note', at: new Date(2026, 11, 5, 9, 45) })).toBeNull();
     const first = addNoteAt.mock.calls[0];
@@ -401,22 +393,22 @@ describe('<SessionNotes>', () => {
   it('sends the same id again after a refusal, and closes the form once saved', async () => {
     addNoteAt.mockResolvedValueOnce({ kind: 'refused', sentence: 'A note lies within its session.' });
     buttonLabelled(tree(), 'Add a note')!.props.onClick();
-    const save = () => elementsOf(tree(), NoteForm)[0].props.save as (values: { text: string; at: Date }) => Promise<string | null>;
+    const save = () => findAll(tree(), NoteForm)[0].props.save as (values: { text: string; at: Date }) => Promise<string | null>;
 
     expect(await save()({ text: 'x', at: new Date(2026, 11, 5, 9, 45) })).toBe('A note lies within its session.');
     expect(onChanged).not.toHaveBeenCalled();
-    expect(elementsOf(tree(), NoteForm)).toHaveLength(1);
+    expect(findAll(tree(), NoteForm)).toHaveLength(1);
 
     await save()({ text: 'x', at: new Date(2026, 11, 5, 9, 45) });
     expect(addNoteAt.mock.calls[1][1].id).toBe(addNoteAt.mock.calls[0][1].id);
-    expect(elementsOf(tree(), NoteForm)).toHaveLength(0);
+    expect(findAll(tree(), NoteForm)).toHaveLength(0);
   });
 
   it('puts the form away on Cancel', () => {
     buttonLabelled(tree(), 'Add a note')!.props.onClick();
-    elementsOf(tree(), NoteForm)[0].props.onCancel();
+    findAll(tree(), NoteForm)[0].props.onCancel();
 
-    expect(elementsOf(tree(), NoteForm)).toHaveLength(0);
+    expect(findAll(tree(), NoteForm)).toHaveLength(0);
   });
 });
 

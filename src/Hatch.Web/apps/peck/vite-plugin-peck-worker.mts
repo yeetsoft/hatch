@@ -41,14 +41,47 @@ function withoutStamps(html: string): string {
     .replace(/(window\.__hatch(?:Revision|Sequence) = )"(?:[^"\\]|\\.)*"/g, '$1""')
 }
 
+/** The two fields `editorFiles` reads off a built chunk or asset. Kept local,
+    as editorChunk.test.ts's own `Chunk` type is, rather than reached through
+    rollup's (unlisted, transitive) types. */
+interface BundleItem {
+  type: string
+  fileName: string
+  moduleIds?: string[]
+  viteMetadata?: { importedAssets?: Set<string>; importedCss?: Set<string> }
+}
+
+/**
+ * The files a built Peck's editor chunks pull in: both Monaco chunks -
+ * whatever reaches `node_modules/monaco-editor` - what each imports directly
+ * (its font, its CSS), and the worker asset (`assets/editor.worker-*`, which
+ * carries no `originalFileNames` to find it by). None of these belong in the
+ * service worker's keep list (HA-3284, criterion 7): a page with no note box
+ * and a touch screen, which never asks for the editor, should never have it
+ * downloaded for them. The preload helper's own chunk is left out on purpose
+ * - Peck's entry needs it whether or not the editor ever is.
+ */
+export function editorFiles(bundle: Record<string, BundleItem>): string[] {
+  const files: string[] = []
+  for (const item of Object.values(bundle)) {
+    if (item.type === 'chunk' && item.moduleIds?.some((id) => id.includes('node_modules/monaco-editor'))) {
+      files.push(item.fileName, ...(item.viteMetadata?.importedAssets ?? []), ...(item.viteMetadata?.importedCss ?? []))
+    } else if (item.type === 'asset' && /^assets\/editor\.worker-/.test(item.fileName)) {
+      files.push(item.fileName)
+    }
+  }
+  return files
+}
+
 /**
  * The files of a built Peck the worker keeps, as `base` serves them. All but the
- * worker itself and the `.woff` fonts: every browser that runs a worker reads
- * the `.woff2` beside each.
+ * worker itself, the `.woff` fonts (every browser that runs a worker reads
+ * the `.woff2` beside each) and `leave`, which the editor's own files are
+ * passed as.
  */
-export function listKeptFiles(folder: string, base: string): KeptFile[] {
+export function listKeptFiles(folder: string, base: string, leave: Set<string> = new Set()): KeptFile[] {
   return filesIn(folder)
-    .filter((path) => path !== WORKER && !path.endsWith('.woff'))
+    .filter((path) => path !== WORKER && !path.endsWith('.woff') && !leave.has(path))
     .map((path): KeptFile => {
       const file = join(folder, path)
       const content = path === 'index.html' ? withoutStamps(readFileSync(file, 'utf8')) : readFileSync(file)
@@ -86,11 +119,14 @@ export function peckWorker(): Plugin {
     configResolved(resolved) {
       config = resolved
     },
-    // After the write, so the list is of what is on disk: the public files too.
-    writeBundle() {
+    // After the write, so the list is of what is on disk: the public files
+    // too, which `generateBundle` runs before. Rolldown's `writeBundle` hands
+    // the bundle to this hook as well, which is what `editorFiles` reads.
+    writeBundle(_options, bundle) {
       const out = resolve(config.root, config.build.outDir)
       const template = readFileSync(new URL('./worker/sw.js', import.meta.url), 'utf8')
-      writeFileSync(join(out, WORKER), renderWorker(template, listKeptFiles(out, config.base)))
+      const leave = new Set(editorFiles(bundle as unknown as Record<string, BundleItem>))
+      writeFileSync(join(out, WORKER), renderWorker(template, listKeptFiles(out, config.base, leave)))
     },
   }
 }

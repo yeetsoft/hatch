@@ -30,6 +30,13 @@ vi.mock('../lib/renderMarkdown', () => ({
 }));
 vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('./ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }));
+// The shared editor needs a DOM there is none of here: a plain textarea stands in, carrying what the markup
+// assertions below read, and `findAll` reaches the real props off the un-rendered `<NoteBox>` element instead.
+vi.mock('./NoteBox', () => ({
+  NoteBox: ({ id, value, readOnly }: { id: string; value: string; readOnly?: boolean }) => (
+    <textarea id={id} value={value} readOnly={readOnly} onChange={() => {}} />
+  ),
+}));
 
 const goBack = vi.fn();
 vi.mock('../lib/useRoute', () => ({ goBack: (path: string) => goBack(path) }));
@@ -53,6 +60,7 @@ vi.mock('../keep', () => ({
 
 const { NoteScreen } = await import('./NoteScreen');
 const { NoteRow } = await import('./NoteRow');
+const { NoteBox } = await import('./NoteBox');
 
 /** Every note row in a tree that is not expanded. */
 function rowsIn(node: ReactNode): Found[] {
@@ -78,12 +86,8 @@ const html = () => {
   effects = [];
   return renderToStaticMarkup(<NoteScreen />);
 };
-const box = (): Found => findAll(render(), 'textarea')[0];
-const press = (init: { key: string; ctrlKey?: boolean; metaKey?: boolean }) => {
-  const preventDefault = vi.fn();
-  box().props.onKeyDown({ ctrlKey: false, metaKey: false, ...init, preventDefault });
-  return preventDefault;
-};
+const box = (): Found => findAll(render(), NoteBox)[0];
+const pressCtrlEnter = () => box().props.onCtrlEnter();
 
 /** Opens the form: render, run what it asks for on opening, and let the answers in. */
 async function open() {
@@ -155,40 +159,36 @@ describe('<NoteScreen>', () => {
   it('keeps what is typed on the phone, on every change', async () => {
     await open();
 
-    box().props.onChange({ target: { value: 'Fixed' } });
+    box().props.onChange('Fixed');
 
     expect(setNoteDraft).toHaveBeenCalledWith('Fixed');
     expect(html()).toContain('>Fixed</textarea>');
     expect(html()).not.toMatch(/<button type="submit" class="peck-button" disabled="">/);
   });
 
+  it('wires the shared editor as a four-row box with Ctrl+Enter, and no picture paste', async () => {
+    await open();
+
+    const found = box();
+    expect(found.props).toMatchObject({ id: 'peck-note-box', rows: 4, ariaLabel: 'What did you just do?' });
+    expect(typeof found.props.onCtrlEnter).toBe('function');
+    expect(found.props.onPasteImage).toBeUndefined();
+    expect(found.props.deferred).toBeUndefined();
+  });
+
   describe('saving', () => {
     async function typed(text: string) {
       await open();
-      box().props.onChange({ target: { value: text } });
+      box().props.onChange(text);
     }
 
-    it.each([
-      ['Ctrl+Enter', { key: 'Enter', ctrlKey: true }],
-      ['Command+Enter', { key: 'Enter', metaKey: true }],
-    ])('saves on %s, and keeps the key from reaching the box', async (_, keys) => {
+    it('saves on Ctrl+Enter', async () => {
       await typed('Fixed the door');
 
-      const prevented = press(keys);
+      pressCtrlEnter();
       await flush();
 
       expect(addNote).toHaveBeenCalledWith('Fixed the door');
-      expect(prevented).toHaveBeenCalled();
-    });
-
-    it('does not save on a plain Enter, which is a new line', async () => {
-      await typed('Fixed the door');
-
-      const prevented = press({ key: 'Enter' });
-      press({ key: 'a', ctrlKey: true });
-
-      expect(addNote).not.toHaveBeenCalled();
-      expect(prevented).not.toHaveBeenCalled();
     });
 
     it('saves on Save, the form being submitted', async () => {
@@ -200,10 +200,10 @@ describe('<NoteScreen>', () => {
       expect(addNote).toHaveBeenCalledWith('Fixed the door');
     });
 
-    it('never sends a blank box, by key or by Save', async () => {
+    it('never sends a blank box, by Ctrl+Enter or by Save', async () => {
       await typed('   ');
 
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       await findAll(render(), 'form')[0].props.onSubmit({ preventDefault() {} });
       await flush();
 
@@ -216,7 +216,7 @@ describe('<NoteScreen>', () => {
       const focus = vi.fn();
       refs[0].current = { focus };
 
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       await flush();
 
       const markup = html();
@@ -231,10 +231,10 @@ describe('<NoteScreen>', () => {
       addNote.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await typed('Fixed the door');
 
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       expect(html()).toMatch(/<textarea[^>]*readOnly=""/);
       expect(html()).toMatch(/<button type="submit" class="peck-button" disabled="">Save<\/button>/);
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       expect(addNote).toHaveBeenCalledTimes(1);
 
       answer({ kind: 'ok', note: note('n-new', NOW.getTime(), 'Fixed the door') });
@@ -247,7 +247,7 @@ describe('<NoteScreen>', () => {
       addNote.mockResolvedValue({ kind: 'needs-signal' });
       await typed('Fixed the door');
 
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       await flush();
 
       const markup = html();
@@ -259,7 +259,7 @@ describe('<NoteScreen>', () => {
       addNote.mockResolvedValue({ kind: 'refused', sentence: 'That session has ended.' });
       await typed('Fixed the door');
 
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       await flush();
 
       const markup = html();
@@ -271,7 +271,7 @@ describe('<NoteScreen>', () => {
       addNote.mockRejectedValue(new Error('storage'));
       await typed('Fixed the door');
 
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       await flush();
 
       expect(html()).toContain('Hatch could not do that. Try again.');
@@ -281,7 +281,7 @@ describe('<NoteScreen>', () => {
     it('draws the note once where a read brings it too', async () => {
       addNote.mockResolvedValue({ kind: 'ok', note: note('n1', at9(10), 'Same note') });
       await typed('Same note');
-      press({ key: 'Enter', ctrlKey: true });
+      pressCtrlEnter();
       await flush();
 
       workNotes.mockResolvedValue({ kind: 'ok', notes: [note('n1', at9(10), 'Same note')] });

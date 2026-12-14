@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { fromLocalInput, toLocalInput } from '../lib/clockTime';
+import { NoteBox } from './NoteBox';
 
 /** What the form hands to `save`: the text as typed, and the moment the time box names. */
 export type NoteDraftValues = { text: string; at: Date };
@@ -48,7 +49,7 @@ export function NoteForm({
   return (
     <form className="peck-note-edit" aria-label={heading} onSubmit={(event) => void submit(event)}>
       <label htmlFor={`${id}-text`}>Note</label>
-      <textarea id={`${id}-text`} className="peck-note-box" rows={3} value={typed} readOnly={busy} onChange={(event) => setView({ ...view, typed: event.target.value })} />
+      <NoteBox id={`${id}-text`} value={typed} onChange={(next) => setView({ ...view, typed: next })} rows={3} ariaLabel="Note" readOnly={busy} />
       <label htmlFor={`${id}-at`}>Time</label>
       <input
         id={`${id}-at`}

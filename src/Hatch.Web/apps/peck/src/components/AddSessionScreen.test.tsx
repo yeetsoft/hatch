@@ -37,7 +37,16 @@ vi.mock('../keep', () => ({ keep: { addSession: (add: SessionToAdd) => addSessio
 // `today` reads the real clock; stand it on the same day as `NOW`.
 vi.mock('../lib/reportPeriod', async (original) => ({ ...(await original<typeof import('../lib/reportPeriod')>()), today: () => '2026-12-14' }));
 
+// The shared editor needs a DOM there is none of here: a plain textarea stands in, carrying what the markup
+// assertions below read, and `findAll` reaches the real props off the un-rendered `<NoteBox>` element instead.
+vi.mock('./NoteBox', () => ({
+  NoteBox: ({ id, value, readOnly }: { id: string; value: string; readOnly?: boolean }) => (
+    <textarea id={id} value={value} readOnly={readOnly} onChange={() => {}} />
+  ),
+}));
+
 const { AddSessionScreen } = await import('./AddSessionScreen');
+const { NoteBox } = await import('./NoteBox');
 
 const written: TimeSession = { id: 'x', startedAt: 0, endedAt: 1, purpose: null, notes: [], seconds: 1, hours: 0 };
 
@@ -49,9 +58,13 @@ const drawn = () => {
   at = 0;
   return renderToStaticMarkup(<AddSessionScreen />);
 };
-const input = (id: string) => [...findAll(screen(), 'input'), ...findAll(screen(), 'textarea')].find((one) => one.props.id === id)!;
+const input = (id: string) => [...findAll(screen(), 'input'), ...findAll(screen(), NoteBox)].find((one) => one.props.id === id)!;
 const area = input;
-const type = (id: string, value: string) => input(id).props.onChange({ target: { value } });
+const type = (id: string, value: string) => {
+  const found = input(id);
+  if (found.type === NoteBox) found.props.onChange(value);
+  else found.props.onChange({ target: { value } });
+};
 const save = async () => {
   await findAll(screen(), 'form')[0].props.onSubmit({ preventDefault() {} });
   await flush();
@@ -168,6 +181,17 @@ describe('<AddSessionScreen>', () => {
     expect(addSession.mock.calls[0][0].notes).toEqual([{ text: 'late', at: new Date(2026, 11, 15, 0, 30).toISOString() }]);
   });
 
+  it('wires each note as the shared editor, a three-row box of its own, with no Ctrl+Enter and no picture paste', () => {
+    findAllButton('Add a note').props.onClick();
+    const [key] = notesOf();
+    const box = findAll(screen(), NoteBox)[0];
+
+    expect(box.props).toMatchObject({ id: `f-note-${key}`, rows: 3, ariaLabel: 'Note 1', readOnly: false });
+    expect(box.props.onCtrlEnter).toBeUndefined();
+    expect(box.props.onPasteImage).toBeUndefined();
+    expect(box.props.deferred).toBeUndefined();
+  });
+
   it('removes only the note asked for', () => {
     findAllButton('Add a note').props.onClick();
     findAllButton('Add a note').props.onClick();
@@ -266,5 +290,5 @@ function findAllButton(label: string) {
 
 /** The keys of the notes on the form, in order, read off the ids of their text boxes. */
 function notesOf(): string[] {
-  return findAll(screen(), 'textarea').map((one) => String(one.props.id).replace('f-note-', ''));
+  return findAll(screen(), NoteBox).map((one) => String(one.props.id).replace('f-note-', ''));
 }
