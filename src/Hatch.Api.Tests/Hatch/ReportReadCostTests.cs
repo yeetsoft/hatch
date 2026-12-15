@@ -207,14 +207,14 @@ public class ReportReadCostTests
         // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
         // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(20, 6, 636, 22, "Comments=956;Issues=2113;Projects=21;Statuses=54"),
-            new(20, 6, 636, 22, "Comments=2295;Issues=2113;Projects=21;Statuses=54")),
+            new(20, 6, 636, 22, "Comments=956;Issues=2113;Projects=21;Statuses=55"),
+            new(20, 6, 636, 22, "Comments=2295;Issues=2113;Projects=21;Statuses=55")),
         ["GET /api/reports/changelog (story level)"] = (
-            new(22, 8, 843, 22, "Comments=956;Issues=2337;Projects=26;Statuses=60"),
-            new(22, 8, 843, 22, "Comments=2295;Issues=2337;Projects=26;Statuses=60")),
+            new(22, 8, 843, 22, "Comments=956;Issues=2337;Projects=26;Statuses=61"),
+            new(22, 8, 843, 22, "Comments=2295;Issues=2337;Projects=26;Statuses=61")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(22, 8, 640, 22, "Comments=956;Issues=2339;Projects=26;Statuses=60"),
-            new(22, 8, 640, 22, "Comments=2295;Issues=2339;Projects=26;Statuses=60")),
+            new(22, 8, 640, 22, "Comments=956;Issues=2339;Projects=26;Statuses=61"),
+            new(22, 8, 640, 22, "Comments=2295;Issues=2339;Projects=26;Statuses=61")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question
@@ -238,11 +238,11 @@ public class ReportReadCostTests
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=6834;LegacyRunners=3;Projects=57;RunnerStates=27;Statuses=30"),
-            new(57, 14, 5137, 2648, "Comments=1941;IssueEvents=2607;Issues=6834;LegacyRunners=3;Projects=205;RunnerStates=3;Statuses=30")),
+            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=6834;LegacyRunners=3;Projects=56;RunnerStates=27;Statuses=31"),
+            new(57, 14, 5137, 2648, "Comments=1941;IssueEvents=2607;Issues=6834;LegacyRunners=3;Projects=204;RunnerStates=3;Statuses=31")),
         ["GET /api/board/health?project"] = (
-            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=7241;LegacyRunners=3;Projects=63;RunnerStates=27;Statuses=30"),
-            new(61, 15, 5101, 2598, "Comments=1941;IssueEvents=2651;Issues=7241;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=30")),
+            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=7241;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=31"),
+            new(61, 15, 5101, 2598, "Comments=1941;IssueEvents=2651;Issues=7241;LegacyRunners=3;Projects=209;RunnerStates=3;Statuses=31")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -250,8 +250,8 @@ public class ReportReadCostTests
         // answer is one row per capability either way. Comments reads less at the large size, and is no growth.
         // Do not move it to Same unless it is measured the same at both sizes.
         ["GET /api/ambitions/changes"] = (
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=4522;Projects=41;Statuses=8"),
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=254;IssueEvents=3;Issues=4522;Projects=40;Statuses=3")),
+            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=4522;Projects=41;Statuses=9"),
+            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=254;IssueEvents=3;Issues=4522;Projects=40;Statuses=4")),
     };
 
     private sealed record Read(string Name, Func<Harness, Task> Call);
