@@ -4680,17 +4680,51 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
+.hatch-moment-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+/* The date's label takes the room, never less than a date needs to be read;
+   the time's takes what the time needs and gives way before the date does. */
+.hatch-moment-part--date {
+  flex: 1 1 9rem;
+}
+
+.hatch-moment-part--time {
+  flex: 0 1 auto;
+}
+
+.hatch-moment-part input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hatch-moment-sub {
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+/* The chosen day, in words. Anywhere-wrapping so a long month name in a
+   narrow column breaks rather than widening the page. */
+.hatch-moment-readback {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--t-label);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 .hatch-moment-inputs input[type='date'] {
-  flex: 1;
   min-width: 0;
 }
 
 /* width: auto overrides .hatch-field-grid's own `input { width: 100% }` -
    this pair sits inside that grid on the Bounds form, and without it the
-   flex-basis the 100% resolves to is the whole row, pushing the document
+   width the 100% resolves to is the whole row, pushing the document
    wider than the viewport on a phone (HA-2154's failing build). */
 .hatch-moment-inputs input[type='time'] {
-  flex: 0 0 auto;
   width: auto;
 }
 
