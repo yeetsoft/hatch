@@ -127,6 +127,20 @@ public class PlaybookProposalReadsTests
     }
 
     [Fact]
+    public async Task ADesignsChange_IsTheOnlyChangedField_AndAnOldBeforeReadsAsFalse()
+    {
+        var h = await NewAsync();
+        var proposal = await h.ProposeAsync(
+            patch: new PlaybookPatchRequest(null, null, null, null, null, null, Designs: true));
+
+        var change = Assert.Single((await h.ReadAsync(proposal.Id)).Changes);
+
+        Assert.Equal(new[] { "designs" }, change.ChangedFields);
+        Assert.False(change.Before.Designs);
+        Assert.True(change.After.Designs);
+    }
+
+    [Fact]
     public async Task ALocalModelChange_IsTheOnlyChangedField_BeforeNoneAndAfterTheId()
     {
         var h = await NewAsync();

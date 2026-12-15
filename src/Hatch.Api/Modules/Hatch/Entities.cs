@@ -1998,6 +1998,25 @@ public class EfHatchIssue
     public int LocalModel { get; set; }
 
     /// <summary>
+    /// Whether a person has marked this issue for design - an idea they want
+    /// designed before it is broken down. False until they do.
+    /// </summary>
+    /// <remarks>
+    /// The issue's own and never inherited: a child under a designed parent
+    /// reads false, so there is no effective value and no ancestor to name.
+    /// Only a person sets it, through <see cref="IssueDesignController"/> or by
+    /// naming it at filing. Nothing in dispatch reads it yet: it is stored and
+    /// served.
+    /// </remarks>
+    public bool Design { get; set; }
+
+    /// <summary>
+    /// When <see cref="Design"/> was last turned on; null exactly when it is
+    /// off.
+    /// </summary>
+    public DateTimeOffset? DesignedAt { get; set; }
+
+    /// <summary>
     /// How far a session may change this issue's title - a
     /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
     /// Tidy is zero, so every row that exists, and every row a filing that
@@ -3835,6 +3854,14 @@ public class EfHatchIssueEvent
     public const string LocalModelChanged = "local_model_changed";
 
     /// <summary>
+    /// The issue was marked for design, or the mark was taken off - see
+    /// <see cref="EfHatchIssue.Design"/>. The payload carries both sides as
+    /// booleans, <c>from</c> and <c>to</c>. Written once at filing as well,
+    /// when the issue is born marked.
+    /// </summary>
+    public const string DesignChanged = "design_changed";
+
+    /// <summary>
     /// The issue's title level changed - see <see cref="EfHatchIssue.TitleLevel"/>.
     /// The payload carries both sides by name as <c>from</c> and <c>to</c>, the
     /// same as <see cref="LocalModelChanged"/>.
@@ -4486,6 +4513,14 @@ public class EfHatchPlaybook
     /// returns it: only a dispatch aimed at it by name reaches it.
     /// </summary>
     public bool ShapesAmbition { get; set; }
+
+    /// <summary>
+    /// Whether this row designs a ticket before it is broken down: the flows,
+    /// the pictures and the direction, written into the Specification. It is
+    /// never a check, and the ordinary match never returns it: only a dispatch
+    /// aimed at it by name reaches it.
+    /// </summary>
+    public bool Designs { get; set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }

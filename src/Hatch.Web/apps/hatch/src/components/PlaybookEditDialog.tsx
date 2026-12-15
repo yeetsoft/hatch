@@ -60,6 +60,7 @@ interface Draft {
   answersQuestions: boolean;
   worksOutChanges: boolean;
   shapesAmbition: boolean;
+  designs: boolean;
   projectId: string;
   prompt: string;
 }
@@ -83,6 +84,7 @@ function openDraft(playbook: Playbook | null, statuses: Status[]): Draft {
       answersQuestions: playbook.answersQuestions,
       worksOutChanges: playbook.worksOutChanges,
       shapesAmbition: playbook.shapesAmbition,
+      designs: playbook.designs,
       projectId: playbook.projectId === null ? '' : String(playbook.projectId),
       prompt: playbook.prompt,
     };
@@ -105,6 +107,7 @@ function openDraft(playbook: Playbook | null, statuses: Status[]): Draft {
     answersQuestions: false,
     worksOutChanges: false,
     shapesAmbition: false,
+    designs: false,
     projectId: '',
     prompt: '',
   };
@@ -177,6 +180,7 @@ export function PlaybookEditDialog({
           answersQuestions: draft!.answersQuestions,
           worksOutChanges: draft!.worksOutChanges,
           shapesAmbition: draft!.shapesAmbition,
+          designs: draft!.designs,
           projectId: draft!.projectId,
           prompt,
         });
@@ -198,6 +202,7 @@ export function PlaybookEditDialog({
           answersQuestions: draft!.answersQuestions,
           worksOutChanges: draft!.worksOutChanges,
           shapesAmbition: draft!.shapesAmbition,
+          designs: draft!.designs,
           projectId: draft!.projectId || undefined,
           prompt,
         });
@@ -325,7 +330,7 @@ export function PlaybookEditDialog({
               <input
                 type="checkbox"
                 checked={draft.isCheck}
-                disabled={draft.answersQuestions || draft.worksOutChanges || draft.shapesAmbition}
+                disabled={draft.answersQuestions || draft.worksOutChanges || draft.shapesAmbition || draft.designs}
                 onChange={(e) => write({ isCheck: e.target.checked })}
               />
               Is check
@@ -333,14 +338,14 @@ export function PlaybookEditDialog({
           </Field>
           <Field
             label="Answers questions"
-            hint="The row a session runs on to answer one question asked under an ambition. It edits nothing. A row is this, a check, a row that works out changes or a row that shapes an ambition - never more than one."
+            hint="The row a session runs on to answer one question asked under an ambition. It edits nothing. A row is this, a check, a row that works out changes, a row that shapes an ambition or a row that designs - never more than one."
             as="div"
           >
             <label>
               <input
                 type="checkbox"
                 checked={draft.answersQuestions}
-                disabled={draft.isCheck || draft.worksOutChanges || draft.shapesAmbition}
+                disabled={draft.isCheck || draft.worksOutChanges || draft.shapesAmbition || draft.designs}
                 onChange={(e) => write({ answersQuestions: e.target.checked })}
               />
               Answers questions
@@ -348,14 +353,14 @@ export function PlaybookEditDialog({
           </Field>
           <Field
             label="Works out changes"
-            hint="The row a session runs on to work out what a change to an ambition does to its epics in flight. It edits nothing. A row is this, a check, a row that answers questions or a row that shapes an ambition - never more than one."
+            hint="The row a session runs on to work out what a change to an ambition does to its epics in flight. It edits nothing. A row is this, a check, a row that answers questions, a row that shapes an ambition or a row that designs - never more than one."
             as="div"
           >
             <label>
               <input
                 type="checkbox"
                 checked={draft.worksOutChanges}
-                disabled={draft.isCheck || draft.answersQuestions || draft.shapesAmbition}
+                disabled={draft.isCheck || draft.answersQuestions || draft.shapesAmbition || draft.designs}
                 onChange={(e) => write({ worksOutChanges: e.target.checked })}
               />
               Works out changes
@@ -363,17 +368,32 @@ export function PlaybookEditDialog({
           </Field>
           <Field
             label="Shapes an ambition"
-            hint="The row a session runs on to shape a draft ambition: its title, its description and its capabilities. It edits nothing in the tree. A row is this, a check, a row that answers questions or a row that works out changes - never more than one."
+            hint="The row a session runs on to shape a draft ambition: its title, its description and its capabilities. It edits nothing in the tree. A row is this, a check, a row that answers questions, a row that works out changes or a row that designs - never more than one."
             as="div"
           >
             <label>
               <input
                 type="checkbox"
                 checked={draft.shapesAmbition}
-                disabled={draft.isCheck || draft.answersQuestions || draft.worksOutChanges}
+                disabled={draft.isCheck || draft.answersQuestions || draft.worksOutChanges || draft.designs}
                 onChange={(e) => write({ shapesAmbition: e.target.checked })}
               />
               Shapes an ambition
+            </label>
+          </Field>
+          <Field
+            label="Designs"
+            hint="The row a session runs on to design a ticket before it is broken down: the flows, the pictures and the direction, written into its Specification. A row is this, a check, a row that answers questions, a row that works out changes or a row that shapes an ambition - never more than one."
+            as="div"
+          >
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.designs}
+                disabled={draft.isCheck || draft.answersQuestions || draft.worksOutChanges || draft.shapesAmbition}
+                onChange={(e) => write({ designs: e.target.checked })}
+              />
+              Designs
             </label>
           </Field>
         </div>

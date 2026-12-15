@@ -297,7 +297,7 @@ public class IssueTitleLevelControllerTests
 
     // ---- Filing at a level ----
 
-    private const string CreateRefusal = "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's";
+    private const string CreateRefusal = "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's";
 
     private static IssueCreateRequest Filing(int projectId, string? level) =>
         new(projectId, "task", "a thing", null, null, null, null, TitleLevel: level);
