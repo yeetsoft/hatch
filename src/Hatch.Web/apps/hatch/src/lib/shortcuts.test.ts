@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fileChord,
   isEscapeShortcut,
   isGoToShortcut,
   isHelpShortcut,
@@ -273,5 +274,32 @@ describe('isMacCaretChord', () => {
   it('is never so on Windows or Linux', () => {
     expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'Win32')).toBe(false);
     expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'Linux x86_64')).toBe(false);
+  });
+});
+
+describe('fileChord', () => {
+  it('is File it for Cmd+Enter and Ctrl+Enter', () => {
+    expect(fileChord(chord('Enter', { metaKey: true }))).toBe('file');
+    expect(fileChord(chord('Enter', { ctrlKey: true }))).toBe('file');
+  });
+
+  it('is File and open with Shift held as well', () => {
+    expect(fileChord(chord('Enter', { metaKey: true, shiftKey: true }))).toBe('open');
+    expect(fileChord(chord('Enter', { ctrlKey: true, shiftKey: true }))).toBe('open');
+  });
+
+  it('steps aside for Alt', () => {
+    expect(fileChord(chord('Enter', { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(fileChord(chord('Enter', { metaKey: true, shiftKey: true, altKey: true }))).toBeNull();
+  });
+
+  it('is not a bare Enter, or Shift+Enter', () => {
+    expect(fileChord(chord('Enter'))).toBeNull();
+    expect(fileChord(chord('Enter', { shiftKey: true }))).toBeNull();
+  });
+
+  it('is not any other key', () => {
+    expect(fileChord(chord('s', { ctrlKey: true }))).toBeNull();
+    expect(fileChord(chord(' ', { metaKey: true }))).toBeNull();
   });
 });
