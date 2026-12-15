@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { panelTakesFocus } from './modalFocus';
+import { modalViewport } from './modalViewport';
 import './Modal.css';
 
 export type ModalWidth = 'default' | 'narrow';
@@ -55,6 +56,12 @@ export interface ModalProps {
  *   a long dialog's buttons on screen was to cap the content by hand against
  *   the panel's chrome, which is a number that is wrong on the next display.
  *
+ * - **On a phone it follows the visual viewport while the keyboard is up.**
+ *   `dvh` does not shrink for a keyboard, so the sheet would stay taller than
+ *   the space above it and slide its top off screen when the phone pans. An
+ *   effect sets three custom properties on the overlay from `visualViewport`;
+ *   unset, the stylesheet's own values apply and nothing moves.
+ *
  * It is deliberately not a full focus trap. That wants either `<dialog>`'s
  * top-layer behaviour or a well-tested library, and picking between those is a
  * bigger decision than this phase gets to make. Focus starts inside and
@@ -91,6 +98,7 @@ export interface ModalProps {
 export function Modal({ open, onClose, title, children, footer, width = 'default', tone = 'card' }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -127,12 +135,49 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
     };
   }, [open]);
 
+  // Imperative style writes rather than state, so a pan does not re-render the
+  // dialog's children. Scoped to this overlay, so stacked dialogs do not share
+  // a root variable.
+  useEffect(() => {
+    if (!open) return;
+    const vv = typeof window === 'undefined' ? undefined : window.visualViewport;
+    const overlay = overlayRef.current;
+    if (!vv || !overlay) return;
+
+    const sync = () => {
+      const box = modalViewport({
+        innerHeight: window.innerHeight,
+        height: vv.height,
+        offsetTop: vv.offsetTop,
+        scale: vv.scale,
+      });
+      if (box) {
+        overlay.style.setProperty('--hatch-modal-top', `${box.top}px`);
+        overlay.style.setProperty('--hatch-modal-bottom', `${box.bottom}px`);
+        overlay.style.setProperty('--hatch-modal-height', `${box.height}px`);
+      } else {
+        overlay.style.removeProperty('--hatch-modal-top');
+        overlay.style.removeProperty('--hatch-modal-bottom');
+        overlay.style.removeProperty('--hatch-modal-height');
+      }
+    };
+
+    sync();
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const framed = Boolean(footer);
 
   return (
     <div
+      ref={overlayRef}
       className="hatch-modal__overlay"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

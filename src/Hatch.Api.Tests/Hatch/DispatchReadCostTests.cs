@@ -132,10 +132,12 @@ public class DispatchReadCostTests
         // Projects read that finds a train an unelected runner is driving. It
         // is one read whatever the board or the fleet; a project it lists adds
         // the elected-driver and ticket-key reads, which this board has none of.
+        // Eleven statements fewer on the large board since HA-3265: a question on a
+        // deferred ticket is no longer waiting, so the ambition walk skips its issue.
         [(Attention, 100, 1)] = 51,
         [(Attention, 100, 4)] = 51,
-        [(Attention, 1000, 1)] = 166,
-        [(Attention, 1000, 4)] = 166,
+        [(Attention, 1000, 1)] = 155,
+        [(Attention, 1000, 4)] = 155,
     };
 
     // ---- The shape ----
@@ -150,7 +152,7 @@ public class DispatchReadCostTests
     /// <para><c>/api/attention</c>: <c>Questions.ProjectAsync</c> asks which ambition each waiting
     /// question hangs under, and <c>IssueServesController.AmbitionAboveAsync</c> does it by
     /// walking up the parents of the question's issue, one statement a level. A board of 100 sends 12
-    /// of those statements and a board of 1,000 sends 127, because a question in twenty is open on
+    /// of those statements and a board of 1,000 sends 116, because a question in twenty is open on
     /// both. It is the only statement that differs between the two boards.</para>
     /// </summary>
     private static readonly string[] GrowsWithBoardSize = [Attention];

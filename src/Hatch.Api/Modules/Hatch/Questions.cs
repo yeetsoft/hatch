@@ -11,10 +11,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// A question is open when no comment answers it - computed here rather than
 /// stored as a flag on the row, so a question cannot be open and answered at
 /// the same time because two writes disagreed. Waiting narrows that to a
-/// question whose issue stands outside a terminal column, or one asked at
-/// <c>merge</c>, which the work did not wait for and which stays owed a look
-/// back after the issue closes: open is the whole record, waiting is what is
-/// actually owed.
+/// question whose issue stands outside a terminal or deferred column, or one
+/// asked at <c>merge</c> on a terminal issue, which the work did not wait for
+/// and which stays owed a look back after the issue closes: open is the whole
+/// record, waiting is what is actually owed. A deferred column is read first
+/// and leaves a question out at every level.
 /// <see cref="BoardController"/>, <see cref="Rollup"/>,
 /// <see cref="AttentionController"/> and <see cref="QuestionsController"/>
 /// all read Waiting now; <see cref="BuildCheckController"/> still reads
@@ -30,10 +31,11 @@ public static class Questions
             .Where(c => c.Kind == EfHatchComment.Question)
             .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id));
 
-    /// Every unanswered question outside a terminal column, every unanswered <c>merge</c> question wherever its issue stands, and every <c>build</c> or <c>merge</c> question a key alone has answered - the one a person is actually still owed.
+    /// Every unanswered question outside a terminal or deferred column, every unanswered <c>merge</c> question on a terminal (not deferred) issue, and every <c>build</c> or <c>merge</c> question a key alone has answered on an issue outside a deferred column - the one a person is actually still owed. An operator who defers a ticket is asked nothing more about it; moving it back out brings its questions back.
     public static IQueryable<EfHatchComment> Waiting(HatchContext db) =>
-        Open(db).Where(c => !c.Issue!.Status!.IsTerminal || c.Level == QuestionLevels.MergeName)
-            .Union(ProgramAnswered(db));
+        Open(db).Where(c => !c.Issue!.Status!.IsDeferred)
+            .Where(c => !c.Issue!.Status!.IsTerminal || c.Level == QuestionLevels.MergeName)
+            .Union(ProgramAnswered(db).Where(c => !c.Issue!.Status!.IsDeferred));
 
     /// Every unanswered question outside a terminal column - what can still hold work, so a merge question awaiting its look back on a closed issue is not here.
     public static IQueryable<EfHatchComment> Holding(HatchContext db) =>
@@ -242,6 +244,7 @@ public static class Questions
                 IssueNumber = c.Issue!.Number,
                 IssueTitle = c.Issue!.Title,
                 IssueIsTerminal = c.Issue!.Status!.IsTerminal,
+                IssueIsDeferred = c.Issue!.Status!.IsDeferred,
             })
             .ToListAsync(ct);
 
@@ -284,7 +287,7 @@ public static class Questions
             r.CreatedAt,
             ReadOptions(r.Options),
             byQuestion.TryGetValue(r.Id, out var found) ? found : [],
-            r.IssueIsTerminal,
+            r.IssueIsTerminal || r.IssueIsDeferred,
             QuestionLevels.Normalise(r.Level),
             LookBack: IsLookBack(
                 r.Level, r.IssueIsTerminal,

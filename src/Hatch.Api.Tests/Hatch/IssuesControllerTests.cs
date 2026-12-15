@@ -3806,7 +3806,7 @@ public class IssuesControllerTests
     }
 
     [Fact]
-    public async Task AQuestionOnADeferredIssue_IsNotObviated()
+    public async Task AQuestionOnADeferredIssue_IsObviated()
     {
         var h = await NewAsync();
         await h.CreateAsync("story", "the thing");
@@ -3816,10 +3816,10 @@ public class IssuesControllerTests
         row.IsDeferred = true;
         await h.Db.SaveChangesAsync();
 
-        Assert.False(Assert.Single(Value(await h.Questions.GetIssueQuestions("AER-1", open: true, default))).Obviated);
-        Assert.False(Assert.Single(Value(await h.Questions.GetIssueQuestions("AER-1", open: false, default))).Obviated);
-        Assert.False(Assert.Single(Value(await h.Questions.GetQuestions(open: true, default))).Obviated);
-        Assert.False(Assert.Single(Value(await h.Questions.GetQuestions(open: false, default))).Obviated);
+        Assert.Empty(Value(await h.Questions.GetIssueQuestions("AER-1", open: true, default)));
+        Assert.True(Assert.Single(Value(await h.Questions.GetIssueQuestions("AER-1", open: false, default))).Obviated);
+        Assert.Empty(Value(await h.Questions.GetQuestions(open: true, default)));
+        Assert.True(Assert.Single(Value(await h.Questions.GetQuestions(open: false, default))).Obviated);
     }
 
     [Fact]
@@ -3854,7 +3854,7 @@ public class IssuesControllerTests
     }
 
     [Fact]
-    public async Task TheBoard_StillCountsAQuestionOnACardInADeferredColumn()
+    public async Task TheBoard_StopsCountingAQuestionOnACardInADeferredColumn_AndCountsItAgainOnceMovedBack()
     {
         var h = await NewAsync();
         await h.CreateAsync("story", "the thing");
@@ -3865,6 +3865,13 @@ public class IssuesControllerTests
         await h.Db.SaveChangesAsync();
 
         var board = Value(await h.Board.GetBoard(default));
+
+        Assert.Equal(0, board.Issues.Single(i => i.Key == "AER-1").OpenQuestions);
+
+        row.IsDeferred = false;
+        await h.Db.SaveChangesAsync();
+
+        board = Value(await h.Board.GetBoard(default));
 
         Assert.Equal(1, board.Issues.Single(i => i.Key == "AER-1").OpenQuestions);
     }

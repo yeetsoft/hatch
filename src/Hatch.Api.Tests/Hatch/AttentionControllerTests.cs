@@ -1556,6 +1556,43 @@ public class AttentionControllerTests : IDisposable
         Assert.Empty(Value(await h.Attention.GetAttention(default)).Questions);
     }
 
+    /// <summary>
+    /// HA-3265: once a ticket stands in a terminal or a deferred column, no section
+    /// of the panel that names a ticket carries it - whatever it still has on it
+    /// from before (a pull request, a conflict verdict, a no-code reason, a hold, a
+    /// stall, a pre-approval). The goose's own findings close on their check's next
+    /// sweep, which the check tests pin.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Attention_NamesNoTicketInATerminalOrDeferredColumn_InAnySection(bool deferred)
+    {
+        var h = await NewAsync();
+        var column = deferred ? await h.ShelfAsync(37) : h.Done;
+        var pr = await h.FileAsync("story", "had a pull request", column, pullRequestUrl: "https://forge.example/pulls/1");
+        pr.PreApproval = PreApprovalLevels.PreApproved;
+        pr.Held = true;
+        pr.StalledAt = Now.AddMinutes(-5);
+        var noCode = await h.FileAsync("task", "needed no change", column);
+        noCode.NoCode = "the setting was already right";
+        noCode.NoCodeAt = Now;
+        await h.Db.SaveChangesAsync();
+        await h.CheckAsync(pr, MergeVerdicts.Conflicted, ["a.cs"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.Reviews);
+        Assert.Empty(attention.Conflicts);
+        Assert.Empty(attention.Questions);
+        Assert.Empty(attention.NoCodeHeld!);
+        Assert.Empty(attention.LandingHeld!);
+        Assert.Empty(attention.ApprovedHeld!);
+        Assert.Empty(attention.ApprovedWaiting!);
+        Assert.Empty(attention.Stalled!);
+        Assert.Equal(0, attention.InReviewWithoutPullRequest);
+    }
+
     [Fact]
     public async Task Attention_LeavesOutAQuestionOnAnIssueInATerminalColumn()
     {
@@ -1567,12 +1604,17 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Attention_StillListsAQuestionOnADeferredIssue()
+    public async Task Attention_LeavesOutAQuestionOnADeferredIssue_AndListsItAgainOnceMovedBack()
     {
         var h = await NewAsync();
         var shelf = await h.ShelfAsync(37);
         var issue = await h.FileAsync("story", "parked", shelf);
         await h.AskAsync(issue, "per-node or global?");
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).Questions);
+
+        issue.StatusId = h.Todo;
+        await h.Db.SaveChangesAsync();
 
         Assert.Single(Value(await h.Attention.GetAttention(default)).Questions);
     }

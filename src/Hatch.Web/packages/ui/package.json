@@ -25,6 +25,7 @@
     "./tuneSession": "./src/theme/tuneSession.ts",
     "./readoutMath": "./src/components/readoutMath.ts",
     "./modalFocus": "./src/components/modalFocus.ts",
+    "./modalViewport": "./src/components/modalViewport.ts",
     "./calloutPlacement": "./src/components/calloutPlacement.ts",
     "./calloutSubject": "./src/components/calloutSubject.ts",
     "./markdownEditor": "./src/components/MarkdownEditor.tsx",

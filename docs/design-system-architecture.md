@@ -284,6 +284,11 @@ browser chrome to collapse and no on-screen-keyboard editor on that page, the
 two reasons the document scroller was chosen, so it pins the shell back to
 `100dvh` (`.hatch-board-page--pinned`) and its columns scroll inside it.
 
+A dialog's sheet follows the visual viewport while the keyboard is up: `dvh`
+does not shrink for a keyboard, so `Modal` reads `visualViewport` and sets
+`--hatch-modal-top`, `--hatch-modal-bottom` and `--hatch-modal-height` on its
+overlay (`modalViewport.ts`), and the phone block of `Modal.css` reads them.
+
 ## Adopting `@hatch/ui`
 
 ### The wiring
