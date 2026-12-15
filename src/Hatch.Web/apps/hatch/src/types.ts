@@ -2553,6 +2553,8 @@ export interface Playbook {
   worksOutChanges: boolean;
   /** True for the row a session shapes a draft ambition on - its title, Specification and capabilities; it edits nothing in the tree. */
   shapesAmbition: boolean;
+  /** True for the row a session designs a ticket on before it is broken down - flows, pictures and a direction in its Specification. */
+  designs: boolean;
   /** Seconds a claim under this row may go without a word, or null to inherit the server's lapse. */
   quietLimitSeconds: number | null;
   /** The server's sentence for a row the dispatcher can never pick; null when reachable. */
@@ -2623,6 +2625,7 @@ export interface PlaybookCreateRequest {
   answersQuestions?: boolean;
   worksOutChanges?: boolean;
   shapesAmbition?: boolean;
+  designs?: boolean;
   projectId?: string;
 }
 
@@ -2649,6 +2652,7 @@ export interface PlaybookPatchRequest {
   answersQuestions?: boolean;
   worksOutChanges?: boolean;
   shapesAmbition?: boolean;
+  designs?: boolean;
   projectId?: string;
 }
 

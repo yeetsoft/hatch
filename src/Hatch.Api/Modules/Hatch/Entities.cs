@@ -4535,6 +4535,14 @@ public class EfHatchPlaybook
     /// </summary>
     public bool ShapesAmbition { get; set; }
 
+    /// <summary>
+    /// Whether this row designs a ticket before it is broken down: the flows,
+    /// the pictures and the direction, written into the Specification. It is
+    /// never a check, and the ordinary match never returns it: only a dispatch
+    /// aimed at it by name reaches it.
+    /// </summary>
+    public bool Designs { get; set; }
+
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
 

@@ -29,6 +29,7 @@ const BASE: Playbook = {
   answersQuestions: false,
   worksOutChanges: false,
   shapesAmbition: false,
+  designs: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -395,6 +396,16 @@ describe('PlaybookRow', () => {
     expect(show({ ...BASE, shapesAmbition: true })).toContain('shapes an ambition');
     expect(show(BASE)).not.toContain('shapes an ambition');
     expect(show({ ...BASE, worksOutChanges: true })).not.toContain('shapes an ambition');
+  });
+
+  it('shows the designs badge on a flagged row only', () => {
+    const show = (playbook: Playbook) =>
+      renderToStaticMarkup(
+        <PlaybookRow playbook={playbook} projects={ONE_PROJECT} statuses={STATUSES} onEdit={noop} onDelete={noop} />,
+      );
+    expect(show({ ...BASE, designs: true })).toContain('>designs<');
+    expect(show(BASE)).not.toContain('>designs<');
+    expect(show({ ...BASE, shapesAmbition: true })).not.toContain('>designs<');
   });
 
   it('shows the note badge only when passed a note', () => {

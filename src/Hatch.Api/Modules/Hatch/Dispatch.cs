@@ -4110,13 +4110,13 @@ public sealed class Dispatch(
     /// a whole board's worth of transitions without a query a row. The matrix
     /// is small enough to read whole and the tie-break is arithmetic. A row that
     /// <see cref="EfHatchPlaybook.AnswersQuestions"/>, <see cref="EfHatchPlaybook.WorksOutChanges"/>
-    /// or <see cref="EfHatchPlaybook.ShapesAmbition"/> is never returned: it is
+    /// <see cref="EfHatchPlaybook.ShapesAmbition"/> or <see cref="EfHatchPlaybook.Designs"/> is never returned: it is
     /// reached by name, not by matching, and an operator who leaves its types
     /// empty must not have it cover everything.
     /// </summary>
     public static EfHatchPlaybook? Match(List<EfHatchPlaybook> playbooks, int from, int to, string type, bool isParent, int projectId) =>
         playbooks
-            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && p.FromStatusId == from && p.ToStatusId == to && p.Covers(type, isParent)
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs && p.FromStatusId == from && p.ToStatusId == to && p.Covers(type, isParent)
                         && (p.ProjectId == null || p.ProjectId == projectId))
             .OrderByDescending(p => p.ProjectId is not null)
             .ThenByDescending(p => p.Specificity)
@@ -4173,6 +4173,22 @@ public sealed class Dispatch(
             .FirstOrDefault();
 
     /// <summary>
+    /// The mirror of <see cref="MatchShaping"/> for the row that designs a ticket
+    /// before it is broken down: only rows that <see cref="EfHatchPlaybook.Designs"/>,
+    /// on the edge from <paramref name="from"/> to <paramref name="to"/>, covering
+    /// the type and shape, with the same tie-break. No type is refused, since any
+    /// ticket may be marked for design. Null where the board has none.
+    /// </summary>
+    public static EfHatchPlaybook? MatchDesigning(List<EfHatchPlaybook> playbooks, int from, int to, string type, bool isParent, int projectId) =>
+        playbooks
+            .Where(p => p.Designs && p.FromStatusId == from && p.ToStatusId == to && p.Covers(type, isParent)
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
     /// The row a draft ambition takes, where <see cref="ShapeStands"/> is true:
     /// the shaping row for its move or none at all, never what
     /// <see cref="Match"/> found. An unflagged row covers every type when its
@@ -4213,7 +4229,7 @@ public sealed class Dispatch(
     /// </summary>
     public static EfHatchPlaybook? MatchReflection(List<EfHatchPlaybook> playbooks, int projectId) =>
         playbooks
-            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
                         && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("reflection"))
                         && (p.ProjectId == null || p.ProjectId == projectId))
             .OrderByDescending(p => p.ProjectId is not null)
@@ -4232,7 +4248,7 @@ public sealed class Dispatch(
     /// </summary>
     public static EfHatchPlaybook? MatchWeave(List<EfHatchPlaybook> playbooks, int projectId) =>
         playbooks
-            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
                         && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("epic"))
                         && (p.ProjectId == null || p.ProjectId == projectId))
             .OrderBy(p => p.FromStatus!.SortOrder)

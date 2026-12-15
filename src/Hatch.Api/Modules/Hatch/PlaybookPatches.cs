@@ -12,13 +12,13 @@ internal sealed record PlaybookState(
     string? Prompt, string? DefaultPrompt, string Model, string Effort,
     int? Budget, int? BriefLimit, int? QuietLimitSeconds, string? DeniedTools, bool IsCheck, int? ProjectId,
     int? MaxRunSeconds = null, string? LocalModel = null, bool AnswersQuestions = false, bool WorksOutChanges = false,
-    bool ShapesAmbition = false)
+    bool ShapesAmbition = false, bool Designs = false)
 {
     public static PlaybookState Of(EfHatchPlaybook p) => new(
         p.FromStatusId, p.ToStatusId, p.Types, p.Shape,
         p.Prompt, p.DefaultPrompt, p.Model, p.Effort,
         p.Budget, p.BriefLimit, p.QuietLimitSeconds, p.DeniedTools, p.IsCheck, p.ProjectId, p.MaxRunSeconds, p.LocalModel,
-        p.AnswersQuestions, p.WorksOutChanges, p.ShapesAmbition);
+        p.AnswersQuestions, p.WorksOutChanges, p.ShapesAmbition, p.Designs);
 
     public string EffectivePrompt => Prompt ?? DefaultPrompt ?? "";
 }
@@ -31,12 +31,12 @@ internal sealed record PlaybookState(
 /// </summary>
 internal static class PlaybookPatches
 {
-    /// <summary>The sentence create, patch and a proposal all refuse a row that is more than one of the four kinds with.</summary>
-    public const string OneKindRefusal = "a playbook is a check, answers questions, works out changes or shapes an ambition - never more than one";
+    /// <summary>The sentence create, patch and a proposal all refuse a row that is more than one of the five kinds with.</summary>
+    public const string OneKindRefusal = "a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one";
 
-    /// <summary>Whether more than one of the four kinds a row can be is true - the one test create, patch and a proposal share.</summary>
-    public static bool MoreThanOneKind(bool isCheck, bool answersQuestions, bool worksOutChanges, bool shapesAmbition) =>
-        (isCheck ? 1 : 0) + (answersQuestions ? 1 : 0) + (worksOutChanges ? 1 : 0) + (shapesAmbition ? 1 : 0) > 1;
+    /// <summary>Whether more than one of the five kinds a row can be is true - the one test create, patch and a proposal share.</summary>
+    public static bool MoreThanOneKind(bool isCheck, bool answersQuestions, bool worksOutChanges, bool shapesAmbition, bool designs) =>
+        (isCheck ? 1 : 0) + (answersQuestions ? 1 : 0) + (worksOutChanges ? 1 : 0) + (shapesAmbition ? 1 : 0) + (designs ? 1 : 0) > 1;
 
     /// <summary>
     /// Null when the patch is legal against this state and the live board;
@@ -78,7 +78,8 @@ internal static class PlaybookPatches
         var answersQuestions = request.AnswersQuestions ?? current.AnswersQuestions;
         var worksOutChanges = request.WorksOutChanges ?? current.WorksOutChanges;
         var shapesAmbition = request.ShapesAmbition ?? current.ShapesAmbition;
-        if (MoreThanOneKind(isCheck, answersQuestions, worksOutChanges, shapesAmbition))
+        var designs = request.Designs ?? current.Designs;
+        if (MoreThanOneKind(isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs))
             return OneKindRefusal;
 
         if (request.Prompt is not null)
@@ -173,6 +174,7 @@ internal static class PlaybookPatches
             AnswersQuestions = request.AnswersQuestions ?? current.AnswersQuestions,
             WorksOutChanges = request.WorksOutChanges ?? current.WorksOutChanges,
             ShapesAmbition = request.ShapesAmbition ?? current.ShapesAmbition,
+            Designs = request.Designs ?? current.Designs,
             ProjectId = projectId,
         };
     }
