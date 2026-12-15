@@ -780,8 +780,9 @@ public sealed class MergeTrain : IAsyncDisposable
                     continue;
                 }
 
-                var judgedSha = issue.MergeChecks
-                    .FirstOrDefault(c => c.Canonical == where.Canonical && c.Verdict == MergeVerdicts.Clean)?.BranchSha;
+                var judgedCheck = issue.MergeChecks
+                    .FirstOrDefault(c => c.Canonical == where.Canonical && c.Verdict == MergeVerdicts.Clean);
+                var judgedSha = judgedCheck?.BranchSha;
                 if (judgedSha is null)
                 {
                     await SilentSkipAsync(runtime, NoCleanCheckCause, issue, NoCleanCheckSentence(name), ct);
@@ -800,13 +801,18 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (state == PullRequestStates.Closed) continue;
 
+                // Remembered at the branch's sha and the trunk's the verdict was read against: a project
+                // that merges a branch without bringing it current (UpdateBeforeMerge off) keeps the same
+                // branch sha while the trunk moves under it, and a refusal at one trunk - a conflict the
+                // poll had not seen yet - is asked again once the poll has judged it clean at the next.
                 var dedupeKey = (where.Path, issue.Key);
-                var alreadySeen = _seenMergeRefusal.TryGetValue(dedupeKey, out var seenSha) && seenSha == judgedSha;
+                var judgedAt = $"{judgedSha}@{judgedCheck!.TrunkSha}";
+                var alreadySeen = _seenMergeRefusal.TryGetValue(dedupeKey, out var seenAt) && seenAt == judgedAt;
 
                 if (state != PullRequestStates.Open || pr.HeadSha != judgedSha)
                 {
                     if (alreadySeen) continue;
-                    _seenMergeRefusal[dedupeKey] = judgedSha;
+                    _seenMergeRefusal[dedupeKey] = judgedAt;
                     await runtime.QuietBoard.CommentAsync(
                         issue.Key,
                         $"Its pull request's head is now {pr.HeadSha ?? "unknown"}, not the {judgedSha} this "
@@ -823,7 +829,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 var merge = await runtime.Forge(where.Path, where.Canonical).MergeAsync(url, judgedSha, ct);
                 if (!merge.Merged)
                 {
-                    _seenMergeRefusal[dedupeKey] = judgedSha;
+                    _seenMergeRefusal[dedupeKey] = judgedAt;
                     await runtime.QuietBoard.CommentAsync(issue.Key, $"gh would not merge its pull request - {merge.Why}", ct);
                     continue;
                 }

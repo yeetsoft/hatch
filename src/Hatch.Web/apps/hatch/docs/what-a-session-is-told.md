@@ -612,6 +612,14 @@ The prompt is one half of it; the other is how the agent CLI is started. For
   on the runner to bring them back, or set `HATCH_CLAUDE_TOOLS=default`, which
   sets nothing. An attended session is never changed, and neither are MCP
   servers a repository configures itself.
+- An unattended `claude` session writes its prompt cache at the five-minute
+  rate: Hatch sets `CLAUDE_CODE_PROMPT_CACHE_TTL=5m`, whatever
+  `HATCH_CLAUDE_TOOLS` says, because a pause over five minutes between turns is
+  rare and the hour's write costs more. Hatch sets nothing when
+  `CLAUDE_CODE_PROMPT_CACHE_TTL`, `FORCE_PROMPT_CACHING_5M` or
+  `ENABLE_PROMPT_CACHING_1H` is already exported on the runner, so exporting
+  `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` brings the hour back. An attended session
+  is never changed.
 - `hatch` is first on its `PATH`, is the same binary that spawned it, and
   inherits `HATCH_BASE` and `HATCH_KEY` from it - already
   pointed at the same board, with the key it holds.

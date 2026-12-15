@@ -8,7 +8,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// ever clear for an agent, since the whole point of the column (HA-289) is
 /// that no agent runs here. Merging a branch that holds the trunk is a person's
 /// call, which this judge defers; updating one that does not is the runner's
-/// own, named by this sentence.
+/// own, named by this sentence. A project that turns
+/// <see cref="EfHatchProject.UpdateBeforeMerge"/> off skips the update: a
+/// branch that merges cleanly and whose build passes is merged as it stands.
 /// </summary>
 public static class MergeWork
 {
@@ -33,7 +35,8 @@ public static class MergeWork
         string? reviewColumn = null,
         DateTimeOffset? pullRequestHeadSince = null,
         string? recordedBranch = null,
-        string? fleetLacks = null)
+        string? fleetLacks = null,
+        bool updateBeforeMerge = true)
     {
         if (pullRequestClosedAt is not null)
             return Hold("its pull request was closed without merging");
@@ -92,8 +95,14 @@ public static class MergeWork
             return Pending($"waiting for the forge to catch up with its branch - its pull request names {Short(mergeStateSha)}, its branch is at {Short(tip.BranchSha)}");
         }
 
-        if (clean.Any(m => m.HoldsTrunk != true))
+        // Off, a branch behind the trunk is judged as it stands: its clean merge
+        // check says it merges without a conflict, and its own build is the one
+        // that counts. The trunk's build after the merge catches what that misses.
+        var holds = clean.All(m => m.HoldsTrunk == true);
+        if (!holds && updateBeforeMerge)
             return new Judgement(WorkKinds.Update, $"bringing its branch current from {trunk}");
+
+        var stands = holds ? $"its branch holds {trunk}" : $"its branch merges cleanly with {trunk}";
 
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Pending) is { } running)
             return Pending($"its build on {Short(running.Sha)} is still running");
@@ -106,30 +115,30 @@ public static class MergeWork
         }
 
         if (builtAt.Count == 0)
-            return Pending($"its branch holds {trunk} - no checks have run on it yet");
+            return Pending($"{stands} - no checks have run on it yet");
 
         if (about.All(b => b.Verdict == BuildVerdicts.Passed))
-            return MergeOr($"its branch holds {trunk} and its build passes");
+            return MergeOr($"{stands} and its build passes");
 
         DateTimeOffset Since(EfHatchBuildCheck b) => BuildSince(b, pullRequestHeadSince, mergeStateSha);
 
         if (!about.All(b => now - Since(b) >= SettleWindow))
-            return Pending($"its branch holds {trunk} and no checks ran on it");
+            return Pending($"{stands} and no checks ran on it");
 
         if (!checksRequired)
-            return MergeOr($"its branch holds {trunk}; this project requires no checks");
+            return MergeOr($"{stands}; this project requires no checks");
 
         // The forge's state is about one sha; it says nothing of a branch that has moved since.
         var judgedSha = mergeStateSha is not null
             && clean.Any(m => string.Equals(m.BranchSha, mergeStateSha, StringComparison.Ordinal));
 
         if (judgedSha && mergeState == MergeStates.Clean)
-            return MergeOr($"its branch holds {trunk}, no checks ran on it, and nothing is required of it");
+            return MergeOr($"{stands}, no checks ran on it, and nothing is required of it");
 
         if (judgedSha && mergeState == MergeStates.Blocked)
-            return Hold($"its branch holds {trunk} and no checks ran on it - its pull request is blocked by the repository's rules");
+            return Hold($"{stands} and no checks ran on it - its pull request is blocked by the repository's rules");
 
-        return Hold($"its branch holds {trunk} and no checks ran on it");
+        return Hold($"{stands} and no checks ran on it");
     }
 
     /// <summary>When a build check's wait is counted from: the pull request's head, if that is later and is the sha the build is about.</summary>

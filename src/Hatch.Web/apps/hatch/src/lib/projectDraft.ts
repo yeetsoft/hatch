@@ -38,6 +38,8 @@ export interface ProjectDraft {
     repositories: ProjectRepositoryWriteRequest[];
     landing: 'pull-request' | 'trunk';
     checksRequired: boolean;
+    /** Absent reads as on - see Project.updateBeforeMerge. */
+    updateBeforeMerge?: boolean;
     onePullRequest: boolean;
     autoHealBugEnabled: boolean;
     autoHealBugPriority: Priority;
@@ -64,6 +66,8 @@ export interface ProjectDraft {
   repositories: ProjectRepositoryWriteRequest[];
   landing: 'pull-request' | 'trunk';
   checksRequired: boolean;
+  /** Absent reads as on - see Project.updateBeforeMerge. */
+  updateBeforeMerge?: boolean;
   onePullRequest: boolean;
   autoHealBugEnabled: boolean;
   autoHealBugPriority: Priority;
@@ -116,6 +120,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       repositories,
       landing: project.landing,
       checksRequired: project.checksRequired,
+      updateBeforeMerge: project.updateBeforeMerge ?? true,
       onePullRequest: project.onePullRequest,
       autoHealBugEnabled: project.autoHealBugEnabled,
       autoHealBugPriority: project.autoHealBugPriority,
@@ -142,6 +147,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
     repositories,
     landing: project.landing,
     checksRequired: project.checksRequired,
+    updateBeforeMerge: project.updateBeforeMerge ?? true,
     onePullRequest: project.onePullRequest,
     autoHealBugEnabled: project.autoHealBugEnabled,
     autoHealBugPriority: project.autoHealBugPriority,
@@ -187,6 +193,8 @@ export function projectLandingDiff(draft: ProjectDraft): ProjectLandingWriteRequ
   const fields: ProjectLandingWriteRequest = {};
   if (draft.landing !== draft.known.landing) fields.landing = draft.landing;
   if (draft.checksRequired !== draft.known.checksRequired) fields.checksRequired = draft.checksRequired;
+  const updateBeforeMerge = draft.updateBeforeMerge ?? true;
+  if (updateBeforeMerge !== (draft.known.updateBeforeMerge ?? true)) fields.updateBeforeMerge = updateBeforeMerge;
   if (draft.onePullRequest !== draft.known.onePullRequest) fields.onePullRequest = draft.onePullRequest;
 
   if (draft.autoHealBugEnabled !== draft.known.autoHealBugEnabled) fields.autoHealBugEnabled = draft.autoHealBugEnabled;

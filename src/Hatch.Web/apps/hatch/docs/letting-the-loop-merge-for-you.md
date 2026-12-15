@@ -81,6 +81,15 @@ trust.
 Hatch asks for its own approval in every shape that opens pull requests,
 whatever the forge requires.
 
+By default the train brings each branch current with `<trunk>` before merging
+it, so every pull request builds twice, one after another. To trade that for
+speed, untick **Bring a branch current with the trunk before merging it** under
+the project's landing settings: a branch that merges cleanly and passed its own
+build is merged as it stands, and the trunk's build after the merge is the check
+on the two together. [The merge train](review-pull-requests-and-the-merge-train#the-merge-train)
+says what that costs. A forge rule requiring up-to-date branches refuses those
+merges unless the runner's account may bypass it, as in the third shape above.
+
 A ticket that finishes with no code has no pull request to merge. Beside **A
 passing check approves the merge**, an owner can turn on **A no-code
 declaration closes the ticket** on **Manage → Projects**, edit - it carries a

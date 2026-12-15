@@ -31,6 +31,7 @@ internal static class AttentionReviews
         public DateTimeOffset? PullRequestClosedAt { get; init; }
         public string Landing { get; init; } = "";
         public bool ChecksRequired { get; init; }
+        public bool UpdateBeforeMerge { get; init; } = true;
         public bool CheckApprovesMerge { get; init; }
         public bool NoCodeCloses { get; init; }
         public bool RunnersWorkContributions { get; init; }
@@ -79,6 +80,7 @@ internal static class AttentionReviews
                 PullRequestClosedAt = i.PullRequestClosedAt,
                 Landing = i.Project!.Landing,
                 ChecksRequired = i.Project.ChecksRequired,
+                UpdateBeforeMerge = i.Project.UpdateBeforeMerge,
                 CheckApprovesMerge = i.Project.CheckApprovesMerge,
                 NoCodeCloses = i.Project.NoCodeCloses,
                 RunnersWorkContributions = i.Project.RunnersWorkContributions,
@@ -327,7 +329,7 @@ internal static class AttentionReviews
                     }
                 }
 
-                var judged = MergeWork.Judge(repos, issueMerges, builds, i.PullRequestClosedAt, i.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, now, review.Name, pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: i.RecordedBranch, fleetLacks: fleetLacks);
+                var judged = MergeWork.Judge(repos, issueMerges, builds, i.PullRequestClosedAt, i.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, now, review.Name, pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: i.RecordedBranch, fleetLacks: fleetLacks, updateBeforeMerge: i.UpdateBeforeMerge);
                 if (judged.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending) continue;
                 heldSentence = judged.Sentence;
             }

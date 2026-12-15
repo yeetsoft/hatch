@@ -371,10 +371,11 @@ public class IssuesController(
     // ---- Creating ----
 
     /// <summary>
-    /// Files an issue. It lands in the leftmost column and at the bottom of it,
-    /// both decided here - so no client has to know what the inbox is called
-    /// this week, and a script that files a bug is the same three fields as the
-    /// dialog.
+    /// Files an issue. With no <c>statusId</c> it lands in the leftmost column
+    /// (a program's agent-files column, where one is ticked) and at the bottom
+    /// of it, both decided here - so no client has to know what the inbox is
+    /// called this week. A named <c>statusId</c> lands it in that column
+    /// instead, through the gates a move there meets.
     /// </summary>
     [HttpPost]
     public async Task<ActionResult<IssueDto>> CreateIssue(IssueCreateRequest request, CancellationToken ct)
@@ -493,7 +494,7 @@ public class IssuesController(
             return Conflict(IssueOnePrController.EnforcedRefusal(enforced.Key, $"this {request.Type}"));
 
         EfHatchStatus? status;
-        if (statusId is { } chosen)
+        if ((statusId ?? request.StatusId) is { } chosen)
         {
             // The person chose this column, so a refusal here is meaningful
             // and actionable (choose another) - unlike the fallback below,
@@ -501,8 +502,8 @@ public class IssuesController(
             // column and there is nowhere else to send the issue instead.
             status = await db.Statuses.FirstOrDefaultAsync(s => s.Id == chosen, ct);
             if (status is null) return BadRequest($"there is no column {chosen}");
-            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - a bug is not born there");
-            if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - a bug is not born there");
+            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - an issue is not born there");
+            if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - an issue is not born there");
 
             var statusProject = await db.Projects.FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
             if (statusProject is null) return NotFound();

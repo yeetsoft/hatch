@@ -496,6 +496,23 @@ export function ProjectEditDialog({
               />
               Checks are required
             </label>
+            {draft.landing === 'pull-request' && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.updateBeforeMerge ?? true}
+                    onChange={(e) => setDraft((d) => d && { ...d, updateBeforeMerge: e.target.checked })}
+                  />
+                  Bring a branch current with the trunk before merging it
+                </label>
+                <p className="hatch-section-hint text-muted">
+                  Off, the merge train merges a pull request whose branch merges cleanly and whose build passes, even
+                  when the trunk has moved on since. No second build, so the train moves faster; the trunk's own build
+                  catches a break, and it is fixed forward.
+                </p>
+              </>
+            )}
             <label>
               <input
                 type="checkbox"
@@ -785,7 +802,13 @@ export function ProjectEditDialog({
           </>
         ) : (
           <>
-            <p>{`${draft.landing === 'trunk' ? 'On the trunk' : 'By pull request'}, checks ${draft.checksRequired ? 'required' : 'not required'}, ${draft.onePullRequest ? 'one pull request per story' : 'one pull request per task'}${
+            <p>{`${draft.landing === 'trunk' ? 'On the trunk' : 'By pull request'}, checks ${draft.checksRequired ? 'required' : 'not required'}${
+              draft.landing === 'pull-request'
+                ? (draft.updateBeforeMerge ?? true)
+                  ? ', branches brought current before merging'
+                  : ', branches merged without being brought current'
+                : ''
+            }, ${draft.onePullRequest ? 'one pull request per story' : 'one pull request per task'}${
               draft.onePullRequestPolicy === 'enforced' ? ', which every story follows' : ', which a story may override'
             }, auto-heal ${
               draft.autoHealBugEnabled

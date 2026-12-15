@@ -495,7 +495,8 @@ public class ProjectsController(
 
     /// <summary>
     /// How a project expects its work to land - <see cref="EfHatchProject.Landing"/>,
-    /// <see cref="EfHatchProject.ChecksRequired"/>, <see cref="EfHatchProject.OnePullRequest"/>, and its
+    /// <see cref="EfHatchProject.ChecksRequired"/>, <see cref="EfHatchProject.UpdateBeforeMerge"/>,
+    /// <see cref="EfHatchProject.OnePullRequest"/>, and its
     /// auto-heal settings (<see cref="EfHatchProject.AutoHealBugEnabled"/>,
     /// <see cref="EfHatchProject.AutoHealBugPriority"/>, <see cref="EfHatchProject.AutoHealBugPreApproval"/>,
     /// <see cref="EfHatchProject.AutoHealBugStatusId"/>, <see cref="EfHatchProject.AutoHealBugModel"/>,
@@ -569,6 +570,7 @@ public class ProjectsController(
 
         var unchanged = (landing is null || landing == project.Landing) &&
             (request.ChecksRequired is null || request.ChecksRequired == project.ChecksRequired) &&
+            (request.UpdateBeforeMerge is null || request.UpdateBeforeMerge == project.UpdateBeforeMerge) &&
             (request.OnePullRequest is null || request.OnePullRequest == project.OnePullRequest) &&
             (request.AutoHealBugEnabled is null || request.AutoHealBugEnabled == project.AutoHealBugEnabled) &&
             autoHealPriority == project.AutoHealBugPriority &&
@@ -622,6 +624,7 @@ public class ProjectsController(
 
             if (landing is not null) project.Landing = landing;
             if (request.ChecksRequired is { } checksRequired) project.ChecksRequired = checksRequired;
+            if (request.UpdateBeforeMerge is { } updateBeforeMerge) project.UpdateBeforeMerge = updateBeforeMerge;
             if (request.OnePullRequest is { } onePullRequest) project.OnePullRequest = onePullRequest;
             if (request.AutoHealBugEnabled is { } autoHealEnabled) project.AutoHealBugEnabled = autoHealEnabled;
             if (request.AutoHealBugPriority is not null) project.AutoHealBugPriority = autoHealPriority;
@@ -631,7 +634,7 @@ public class ProjectsController(
             if (autoHealStatusIdChanged) project.AutoHealBugStatusId = autoHealStatusId;
 
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Project {ProjectKey} landing set to {Landing}/{ChecksRequired}/{OnePullRequest} by {Actor}", project.Key, project.Landing, project.ChecksRequired, project.OnePullRequest, await caller.ActorNameAsync(ct));
+            logger.LogInformation("Project {ProjectKey} landing set to {Landing}/{ChecksRequired}/{UpdateBeforeMerge}/{OnePullRequest} by {Actor}", project.Key, project.Landing, project.ChecksRequired, project.UpdateBeforeMerge, project.OnePullRequest, await caller.ActorNameAsync(ct));
         }
 
         var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
@@ -1303,7 +1306,8 @@ public class ProjectsController(
             project.AllowsUnsignedCommits, project.AllowsUnsignedCommitsBy, project.AllowsUnsignedCommitsAt,
             project.NextIssueNumber - 1,
             trainDriver,
-            project.Kind);
+            project.Kind,
+            project.UpdateBeforeMerge);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique
