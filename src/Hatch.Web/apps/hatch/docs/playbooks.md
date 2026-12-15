@@ -274,7 +274,7 @@ nothing but the prompt keeps a session to that. These go further:
 
 A row can be flagged as answering questions. It is for the session that is
 asked to answer one question on an issue. A row is a check, answers questions,
-works out changes or shapes an ambition - never more than one - and a save that sets two is
+works out changes, shapes an ambition or designs - never more than one - and a save that sets two is
 refused with those words. The flag is set beside the check flag, on the
 Playbooks page, and a person sets it; the seeded row is the only one that
 carries it by default. A flagged row shows an "answers questions" badge on the
@@ -294,7 +294,7 @@ columns](the-board-and-its-columns#who-moves-work).
 
 A row can be flagged as working out changes. It is for the session that is
 asked what one change to an ambition does to its epics in flight. A row is a
-check, answers questions, works out changes or shapes an ambition - never more than one - and a
+check, answers questions, works out changes, shapes an ambition or designs - never more than one - and a
 save that sets two is refused with those words. The flag is set beside the
 other three, on the Playbooks page, and a person sets it; the seeded row is the
 only one that carries it by default. A flagged row shows a "works out
@@ -310,8 +310,8 @@ a project's trunk cannot flag a row.
 
 A row can be flagged as shaping an ambition. It is for the session that is
 asked to turn a draft ambition into a title, a Specification and capabilities,
-each added as a row and never listed in the Specification. A row is a check, answers questions, works out changes or shapes
-an ambition - never more than one - and a save that sets two is refused with
+each added as a row and never listed in the Specification. A row is a check, answers questions, works out changes, shapes
+an ambition or designs - never more than one - and a save that sets two is refused with
 those words. The flag is set beside the other three, on the Playbooks page, and
 a person sets it; the seeded row is the only one that carries it by default. A
 flagged row shows a "shapes an ambition" badge on the page, and a proposed
@@ -335,7 +335,33 @@ session to the row for an ambition standing in its from-column, and aims nothing
 at the ambition once it stands in the to-column; see [a draft
 ambition](ambitions#a-draft-ambition). A file on a project's trunk cannot flag a row.
 
-## The fourteen rows Hatch seeds
+### Rows that design
+
+A row can be flagged as designing. It is for the session that explores a ticket
+the way a design conversation does, before anyone breaks it down: the flows, the
+pictures and a direction, written into the Specification under a `## Design`
+heading. A row is a check, answers questions, works out changes, shapes an
+ambition or designs - never more than one - and a save that sets two is refused
+with those words. The flag is set beside the other four, on the Playbooks page,
+and a person sets it; the seeded row is the only one that carries it by default.
+A flagged row shows a "designs" badge on the page, and a proposed change to the
+flag shows on its proposal card like any other field.
+
+The stock row runs from Breakdown to Backlog, the edge a breakdown session
+takes, for every type and any shape, at the biggest model and effort. It denies
+no tool, since its session writes mockup files outside the checkout and attaches
+them to the ticket. A session on it draws a flow or a state as a Mermaid diagram,
+a screen as a mockup rendered to a picture, asks with `hatch ask` where the brief
+leaves a creative choice that is the person's, files nothing and moves nothing.
+The breakdown session that follows works from what it left. A row that designs
+aimed at any other edge shows the "can never run" badge naming that edge.
+
+The ordinary match, the reflection match and the weave match never return a
+flagged row, whatever its types say, so the row's empty types do not make it the
+breakdown row for every type. Hatch does not yet send a session to the row on its
+own, so for now it is only listed. A file on a project's trunk cannot flag a row.
+
+## The fifteen rows Hatch seeds
 
 The column names below are the stock ones.
 
@@ -346,6 +372,7 @@ The column names below are the stock ones.
 | Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
+| Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
 | To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files tasks only where the work splits along a real seam, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one | Judges |
 | In Progress → In Progress | ambitions | Reads the ambition's capabilities against the trunk, records a verdict on each, and carves as many epics under it as its own limit allows | Judges, with denied tools |
@@ -383,7 +410,7 @@ for dreams that bear on the epic it is turning into a plan — woven or
 hand-written alike — quotes the ones that do into the brief, and records
 which it drew on.
 
-Fourteen rows are seeded, but a stock board ends with thirteen. The epic row on **To Do →
+Fifteen rows are seeded, but a stock board ends with fourteen. The epic row on **To Do →
 In Progress** is retired wherever the board pulls an epic across that move
 itself, because a session told to choose what starts would be telling the board
 what it has already decided. It goes only while its prompt is still the seeded
