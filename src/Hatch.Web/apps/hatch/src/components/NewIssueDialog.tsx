@@ -9,6 +9,7 @@ import { onePrToFile } from '../lib/onePr';
 import { parentCandidates, parentEmptyMessage, parentHint, parentInForce, parentLookupFilter } from '../lib/parents';
 import type { PickedRow } from '../lib/pickerLookup';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
+import { useCoarsePointer } from '../lib/viewport';
 import { AttachmentDropZone } from './AttachmentDropZone';
 import { AttachmentList } from './AttachmentList';
 import { IssuePicker } from './IssuePicker';
@@ -119,6 +120,8 @@ export function NewIssueDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { confirm } = useIssueConfirmations();
+  // A touch screen opens the dialog with no field focused, so no keyboard rises over it.
+  const coarse = useCoarsePointer();
   const editorRef = useRef<MarkdownEditorHandle>(null);
 
   const chosen = projectId ?? resolveDefaultProject(projects, defaultProjectKey, readRememberedProject());
@@ -266,7 +269,7 @@ export function NewIssueDialog({
 
               <div className="hatch-newissue-title-row">
                 <Field label="Title">
-                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!coarse} />
                 </Field>
                 <TitleLevelControl
                   issueKey=""

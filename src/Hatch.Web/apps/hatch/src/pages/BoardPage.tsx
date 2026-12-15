@@ -703,7 +703,8 @@ function BoardContent() {
   }, [dragUnderway, undoNewest]);
 
   // `c` opens the New issue dialog, on the same terms as Undo above. It prevents the
-  // key's default so the letter does not land in the dialog's autofocused title box.
+  // key's default so the letter does not land in the title box, which is autofocused
+  // on a desk with a mouse.
   useEffect(() => {
     if (dragUnderway) return;
 

@@ -190,6 +190,39 @@ const OTHER: Project = {
 const noop = () => undefined;
 
 describe('NewIssueDialog', () => {
+  const open = () =>
+    renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        defaultProjectKey: '',
+        directory: null,
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+
+  it('leaves Title unfocused under a coarse pointer, so no keyboard rises', () => {
+    stubStorage();
+    vi.stubGlobal('window', {
+      matchMedia: (q: string) => ({
+        matches: q === '(pointer: coarse)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+      localStorage: { getItem: () => null, setItem: () => undefined },
+    });
+
+    expect(open()).not.toContain('autofocus');
+  });
+
+  it('focuses Title on a desk with a mouse', () => {
+    stubStorage();
+
+    expect(open()).toMatch(/<input[^>]*autofocus/);
+  });
+
   it('defaults to the project named by defaultProjectKey', () => {
     stubStorage();
 
