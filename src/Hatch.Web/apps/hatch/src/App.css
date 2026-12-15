@@ -38,6 +38,51 @@
   }
 }
 
+/* ---- The bar stays on screen at phone width (HA-3307) ----
+
+   The document is the scroller here, so the bar is stuck rather than the shell
+   pinned: a pinned shell would put the issue page's editor under the keyboard
+   and stop a browser's own bar folding away. The shell stays pinned on the
+   installed board, which is why that case is left out by :has().
+
+   Scoped with > so it is this app's bar and no other: TopBar.css is shared
+   with the auth app and Peck, and does not change. 48px is the bar's own
+   --topbar-h, restated as a literal because a sibling cannot read a property
+   scoped to .hatch-topbar - the same reason the board's height rules do.
+
+   z-index 95: sticky makes a stacking context and Modal renders in place, so a
+   dialog opened from the bar is confined to this level. 95 is over what the
+   page keeps stuck or fixed (90, 91) and under a page-level Modal at 100, the
+   same reasoning .hatch-attention-panel gives for its own 95. */
+@media (max-width: 40rem) {
+  .hatch-app:not(:has(.hatch-board-page--pinned)) > .hatch-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 95;
+  }
+
+  /* A link to a place in a page, and focus moving to a field, land below the
+     bar. The headings' own scroll-margin-top adds to this. */
+  html:not(:has(.hatch-board-page--pinned)) {
+    scroll-padding-top: 48px;
+  }
+
+  /* A panel opened from the bar fits between it and the bottom of the screen,
+     and scrolls inside itself. Menu.css caps at 100dvh - --sp-8, which is
+     taller than the room under a 48px bar. The attention panel is fixed at 48px
+     already (.hatch-attention-panel). */
+  .hatch-app > .hatch-topbar .hatch-menu__surface {
+    max-height: calc(100dvh - 48px - var(--sp-4));
+  }
+
+  /* The scope strip is not stuck - the control moves into the bar and the
+     strip goes - so its panel is measured from under the bar and the strip's
+     own 44px row, and opens from the top of a page. */
+  .hatch-scope-strip .hatch-menu__surface {
+    max-height: calc(100dvh - 48px - 44px - var(--sp-4));
+  }
+}
+
 /* The layout Board, Plan, Agents and Manage sit in together, wherever
    PrimaryNav renders - the gradient bar's leading slot in this app, the
    gallery's own stage elsewhere. */
@@ -392,8 +437,12 @@
      scrollbox per column (overridden below). The grid itself (.hatch-board)
      is untouched; this overrides it only under this class, which BoardPage
      adds only in the stacked view - the full board, on the phone or the
-     desk, still gets the grid above as it always has. */
-  .hatch-board--stacked {
+     desk, still gets the grid above as it always has.
+
+     Two classes, not one: .hatch-board's own rule comes later in this file at
+     the same weight and would win, leaving the phone a side-by-side grid whose
+     column heads have nothing to stick against. */
+  .hatch-board.hatch-board--stacked {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
@@ -407,15 +456,16 @@
   /* A column is a <details> here, and its head a <summary> - press to
      collapse. Sticky, so a column's name stays on screen while its own cards
      scroll under it, and the next column's header takes over at the same
-     top: 0 once this one scrolls past. No offset for the bar: it is not
-     position: sticky anywhere in this tree and scrolls away with the rest of
-     the document at phone width (see App.tsx and NavAttention.tsx), so this
-     only has to clear the top of the viewport. list-style and the marker
+     top once this one scrolls past. That top is 48px, the bar's height: the
+     bar is stuck at the top of the screen here (see "The bar stays on screen"
+     above), so a head stuck at 0 would hide under it. The pinned board has no
+     bar over the scroll box and its heads stick inside it (.hatch-board-page--pinned
+     below), where 48px would leave a gap. list-style and the marker
      pseudo-element are suppressed because the column already carries its own
      caret-free disclosure affordance in its name and count. */
   .hatch-board--stacked .hatch-column-head {
     position: sticky;
-    top: 0;
+    top: 48px;
     z-index: 1;
     background: var(--card);
     cursor: pointer;
@@ -424,6 +474,19 @@
 
   .hatch-board--stacked .hatch-column-head::-webkit-details-marker {
     display: none;
+  }
+
+  /* Pinned, the heads stick inside their own scroll box, under the bar and
+     not beneath it, so no offset. */
+  .hatch-board-page--pinned .hatch-board--stacked .hatch-column-head {
+    top: 0;
+  }
+
+  /* The cloud drawn while a card is held sticks under the bar too, off the
+     desk's top: 0 (its base rule). Not on the pinned board, which scrolls
+     inside its own box. */
+  .hatch-board-page:not(.hatch-board-page--pinned) .hatch-remand-cloud {
+    top: 48px;
   }
 
   /* No inner scrollbox: the desk's per-column scroll area is exactly what
@@ -14948,6 +15011,15 @@ button.hatch-option.chosen {
      .hatch-confirmations - the two are never open together in practice. */
   z-index: 90;
   pointer-events: none;
+}
+
+/* At phone width the bar is stuck at 95 (see "The bar stays on screen" above),
+   so the pill goes over it, still under Modal's 100. After the base rule so
+   source order lets it win. */
+@media (max-width: 40rem) {
+  .hatch-pull-indicator {
+    z-index: 96;
+  }
 }
 
 /* The two phases read differently by colour alone, so the distinction
