@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NewIssueDialog, OnePrField, omitDefault } from './NewIssueDialog';
+import { NewIssueDialog, OnePrField, WhoWorksItField, omitDefault } from './NewIssueDialog';
 import { REMEMBERED_PROJECT_STORAGE_KEY } from '../lib/defaultProject';
 import { PROBABLE_KEY_HINT } from '../lib/newIssueHeader';
 import { parentHint } from '../lib/parents';
@@ -574,10 +574,10 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Title, Description, Parent, Starts in, Ready to start, Due, Priority, Pre-approval', () => {
+  it('runs Type, Title, Description, Parent, Who works it, Starts in, Ready to start, Due, Priority, Pre-approval', () => {
     const html = opened();
 
-    const at = ['Type', 'Title', 'Description', 'Parent', 'Starts in', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
+    const at = ['Type', 'Title', 'Description', 'Parent', 'Who works it', 'Starts in', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
       html.indexOf(label(text)),
     );
 
@@ -606,10 +606,10 @@ describe('NewIssueDialog field order', () => {
     expect(after.indexOf(label('Priority'))).toBeLessThan(after.indexOf(label('Pre-approval')));
   });
 
-  it('gains no new labelled row for the title-level pill', () => {
+  it('gains no new labelled row for the title-level pill - ten rows, Who works it and Starts in the only additions', () => {
     const html = opened();
 
-    expect(html.match(/hatch-field__label/g)).toHaveLength(9);
+    expect(html.match(/hatch-field__label/g)).toHaveLength(10);
   });
 
   it('puts the title-level pill beside the Title field, in one row', () => {
@@ -849,6 +849,50 @@ describe('NewIssueDialog: Starts in', () => {
     );
 
     expect(html).not.toContain('Starts in');
+  });
+});
+
+describe('the human work a fresh dialog files', () => {
+  it('sends no humanWork property for Inherit, the starting step', () => {
+    // The request the dialog builds spreads this value in as `humanWork`, and
+    // an undefined one is dropped by JSON - the server refuses the field's raw
+    // presence from a key, so an untouched filing must not carry it.
+    const request = { title: 'a thing', humanWork: omitDefault('inherit', 'inherit') };
+    expect(JSON.parse(JSON.stringify(request))).not.toHaveProperty('humanWork');
+  });
+
+  it('sends the value for Human and for Agent, and none again once Inherit is pressed back', () => {
+    expect(omitDefault('human', 'inherit')).toBe('human');
+    expect(omitDefault('agent', 'inherit')).toBe('agent');
+    expect(omitDefault('inherit', 'inherit')).toBeUndefined();
+  });
+});
+
+describe('WhoWorksItField', () => {
+  const noop = () => undefined;
+
+  it('offers a person Inherit, Human and Agent, the own value marked', () => {
+    const html = renderToStaticMarkup(<WhoWorksItField value="human" directory={directory('person')} onChange={noop} />);
+
+    expect(html).toContain('Who works it');
+    expect(html.match(/<button/g)).toHaveLength(3);
+    for (const word of ['Inherit', 'Human', 'Agent']) expect(html).toContain(word);
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*disabled=""[^>]*>[^<]*<span[^>]*>◆/);
+  });
+
+  it('shows a key holder the word and no button', () => {
+    const html = renderToStaticMarkup(<WhoWorksItField value="inherit" directory={directory('key')} onChange={noop} />);
+
+    expect(html).toContain('Who works it');
+    expect(html).toContain('hatch-humanwork-said');
+    expect(html).toContain('Inherit');
+    expect(html).not.toContain('<button');
+  });
+
+  it('shows no button while the directory is still loading', () => {
+    const html = renderToStaticMarkup(<WhoWorksItField value="inherit" directory={null} onChange={noop} />);
+
+    expect(html).not.toContain('<button');
   });
 });
 

@@ -2040,6 +2040,9 @@ export interface IssueCreateRequest {
   /** The column the issue starts in. Left out for the leftmost, the dialog's
       starting step, which is where the server files an issue that names none. */
   statusId?: number | null;
+  /** Left out for Inherit, the dialog's starting step - the server refuses the
+      field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
+  humanWork?: HumanWork | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or

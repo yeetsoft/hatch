@@ -410,10 +410,14 @@ public class IssuesController(
         if (request.TitleLevel is { } titleLevelName && !TitleLevels.TryParse(titleLevelName, out titleLevel))
             return BadRequest(IssueTitleLevelController.UnknownLevel(titleLevelName));
 
+        bool? humanWork = null;
+        if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork))
+            return BadRequest(IssueHumanWorkController.UnknownValue(humanWorkName));
+
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -438,9 +442,11 @@ public class IssuesController(
     /// Specification and a shaped draft's description is the person's own words.
     /// <paramref name="filedFromTodoId"/> is the todo the issue is filed from, for the queue's file change: set, it stands in
     /// for the request's <c>FiledFromKey</c>, which can never name a todo.
+    /// <paramref name="humanWork"/> is who works the issue, born with it beside the title level, in the same save and with no
+    /// <c>human_work_changed</c> event; null is inherit, and the callers that choose no level leave it so.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -568,6 +574,7 @@ public class IssuesController(
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
                 TitleLevel = titleLevel,
+                HumanWork = humanWork,
                 OnePullRequest = onePr,
                 Priority = priority,
                 PrioritySetBy = priority is null ? null : setBy,
@@ -1966,17 +1973,26 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c> or <c>titleLevel</c>, even as
-    /// <c>normal</c>, <c>none</c> or <c>tidy</c>, before either is parsed or the project is looked up, so an
-    /// agent learns nothing from the answer.
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or
+    /// <c>humanWork</c>, even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>inherit</c>,
+    /// before either is parsed or the project is looked up, so an
+    /// agent learns nothing from the answer. When <c>humanWork</c> is the only
+    /// one named, the body is the human-work route's own sentence; with any other, the
+    /// combined one.
     /// </summary>
-    private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct) =>
-        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null) && await caller.IsProgramAsync(ct)
-            ? new ObjectResult("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's")
-            {
-                StatusCode = StatusCodes.Status403Forbidden,
-            }
-            : null;
+    private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct)
+    {
+        var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null;
+        if (!otherLevel && request.HumanWork is null) return null;
+        if (!await caller.IsProgramAsync(ct)) return null;
+
+        return new ObjectResult(otherLevel
+            ? "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's"
+            : IssueHumanWorkController.NotAPersonSentence)
+        {
+            StatusCode = StatusCodes.Status403Forbidden,
+        };
+    }
 
     /// <summary>
     /// A live owner or approver of the project, never a program (docs/hatch.md,

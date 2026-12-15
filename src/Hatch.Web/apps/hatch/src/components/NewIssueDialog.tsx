@@ -7,6 +7,7 @@ import { appendBlock } from '../lib/descriptionImage';
 import { message } from '../lib/errors';
 import { fileChord } from '../lib/shortcuts';
 import { PROBABLE_KEY_HINT, newIssueTitle, probableKey } from '../lib/newIssueHeader';
+import { HUMAN_WORK_VALUES } from '../lib/humanWork';
 import { onePrToFile } from '../lib/onePr';
 import { startBlocked, startColumns, startInForce, statusIdToFile } from '../lib/startColumn';
 import { parentCandidates, parentEmptyMessage, parentHint, parentInForce, parentLookupFilter } from '../lib/parents';
@@ -15,6 +16,7 @@ import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { useCoarsePointer } from '../lib/viewport';
 import { AttachmentDropZone } from './AttachmentDropZone';
 import { AttachmentList } from './AttachmentList';
+import { HumanWorkBand } from './HumanWorkControl';
 import { IssuePicker } from './IssuePicker';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { MomentField } from './MomentField';
@@ -26,7 +28,7 @@ import { StatusSteps } from './StatusSteps';
 import { TitleLevelControl } from './TitleLevelControl';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
-import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project, Status, TitleLevel } from '../types';
+import type { AssigneeDirectory, HumanWork, Issue, IssueCard, IssueType, Project, Status, TitleLevel } from '../types';
 
 /** What a filing sends for a level the dialog carries with a default: the
     level itself when it was touched, nothing when it was left at the
@@ -80,6 +82,36 @@ export function OnePrField({
   );
 }
 
+/** The "Who works it" Field: one step per value for a person, and for a key
+    holder the word alone - the server refuses a key's `humanWork`, so a press
+    could only be refused. Exported so a test can render it without driving the
+    dialog. */
+export function WhoWorksItField({
+  value,
+  directory,
+  onChange,
+}: {
+  value: HumanWork;
+  directory: AssigneeDirectory | null;
+  onChange: (value: HumanWork) => void;
+}) {
+  const chosen = HUMAN_WORK_VALUES.find((step) => step.name === value) ?? HUMAN_WORK_VALUES[0];
+
+  return (
+    <Field
+      label="Who works it"
+      as="div"
+      hint="A person, or the loop. Inherit takes the nearest ancestor's setting."
+    >
+      {directory?.me?.kind === 'person' ? (
+        <HumanWorkBand current={value} landing={undefined} onPick={onChange} />
+      ) : (
+        <span className={`hatch-humanwork-said${chosen.class ? ` ${chosen.class}` : ''}`}>{chosen.word}</span>
+      )}
+    </Field>
+  );
+}
+
 /**
  * Filing an issue: a header band naming the project and the type, then a title, somewhere
  * to start writing, the parent it hangs under, the column it starts in, the two dates, and
@@ -124,6 +156,7 @@ export function NewIssueDialog({
   const [priority, setPriority] = useState<PriorityOwn>('inherit');
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [titleLevel, setTitleLevel] = useState<TitleLevel>('tidy');
+  const [humanWork, setHumanWork] = useState<HumanWork>('inherit');
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
   const [startPick, setStartPick] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -196,6 +229,7 @@ export function NewIssueDialog({
         priority: omitDefault(priority, 'inherit'),
         preApproval: omitDefault(clampedPreApproval, 'inherit'),
         titleLevel: omitDefault(titleLevel, 'tidy'),
+        humanWork: omitDefault(humanWork, 'inherit'),
         statusId: statusIdToFile(starts, startId),
       });
       // Only here, on the way out of the success path: a filing the server
@@ -210,6 +244,7 @@ export function NewIssueDialog({
       setPriority('inherit');
       setPreApproval('inherit');
       setTitleLevel('tidy');
+      setHumanWork('inherit');
       setTitle('');
       setDescription('');
       setReadyAt('');
@@ -345,6 +380,8 @@ export function NewIssueDialog({
                   />
                 </Field>
               )}
+
+              <WhoWorksItField value={humanWork} directory={directory} onChange={setHumanWork} />
 
               {/* Where it is filed. `as="div"` for the reason on Parent. The shelf is
                   empty here - only the columns an issue may start in are passed - so

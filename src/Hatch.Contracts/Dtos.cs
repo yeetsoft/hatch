@@ -2309,6 +2309,13 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// as an owner or approver), and a full WIP section is a 409 with the
 /// <c>WipRefusalDto</c> body.
 /// </param>
+/// <param name="HumanWork">
+/// Who works the issue - <c>human</c>, <c>agent</c> or <c>inherit</c>, the
+/// names <c>PUT .../human-work</c> takes (<see cref="HumanWorkValues"/>). Absent
+/// (or null) is <c>inherit</c>. A person's call: a key that names it, even as
+/// <c>inherit</c>, is refused before anything else is read. Born in the one
+/// save, with no <c>human_work_changed</c> event.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2324,6 +2331,7 @@ public record IssueCreateRequest(
     string? LocalModel = null,
     string? Specification = null,
     string? TitleLevel = null,
+    string? HumanWork = null,
     int? StatusId = null);
 
 /// <summary>
