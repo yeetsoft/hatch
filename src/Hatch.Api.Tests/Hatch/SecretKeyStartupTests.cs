@@ -174,10 +174,9 @@ public class SecretKeyStartupTests
         SecretKeys.TryParse(second, out var secondBytes);
 
         Dictionary<string, string> plaintexts = [];
-        var databases = await MinimalDatabases.CreateAsync();
+        var databases = await MinimalDatabases.CreateMigratedAsync();
         try
         {
-            await MinimalDatabases.MigrateAsync(databases.Hatch);
             plaintexts = await SecretResealTests.SeedForRotationAsync(databases.Hatch, firstBytes!);
 
             var rotated = await BootAsync(second, first, services => AssertEveryValueIsUnderAsync(services, secondBytes!, plaintexts), existingHatch: databases.Hatch);

@@ -281,8 +281,7 @@ public sealed class RootMountFixture : IAsyncLifetime
     {
         if (!HatchDatabase.Available) return;
 
-        (hatch, quartz) = await MinimalDatabases.CreateAsync();
-        await MinimalDatabases.MigrateAsync(hatch);
+        (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
         contentRoot = WriteContentRoot();
 
         // Quartz keeps its logging provider in a static bound to whichever

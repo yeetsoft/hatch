@@ -39,8 +39,7 @@ public class SecretResealTests(SecretResealTests.Scratch scratch) : IClassFixtur
         {
             if (!HatchDatabase.Available) return;
 
-            (var hatch, quartz) = await MinimalDatabases.CreateAsync();
-            await MinimalDatabases.MigrateAsync(hatch);
+            (var hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
             Hatch = hatch;
         }
 

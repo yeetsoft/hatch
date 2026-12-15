@@ -162,8 +162,7 @@ public sealed class RefuseOversizeUploadFixture : IAsyncLifetime
     {
         if (!HatchDatabase.Available) return;
 
-        (hatch, quartz) = await MinimalDatabases.CreateAsync();
-        await MinimalDatabases.MigrateAsync(hatch);
+        (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
 
         // Quartz keeps its logging provider in a static bound to whichever
         // host built a scheduler first - see MinimalStartupTests for why this

@@ -42,10 +42,13 @@ internal sealed record WalledIds(
 /// </summary>
 /// <remarks>
 /// Built the way <see cref="MinimalStartupTests"/> builds its host: two scratch
-/// databases, the migrate step, the factory, and Quartz's log provider cleared
-/// on the way in and on the way out. Nothing is mocked. A person acts through a
-/// real grant and a key through a real secret, so the role gate and the scope
-/// filter run exactly as they do for a browser and for a runner.
+/// databases, the factory, and Quartz's log provider cleared on the way in and
+/// on the way out. The databases arrive migrated, each a copy of the template
+/// the process migrates once (<see cref="MinimalDatabases.CreateMigratedAsync"/>):
+/// a case here is about the wall, and replaying every migration for each one
+/// is what ran the api job out of time in HA-3292. Nothing is mocked. A person
+/// acts through a real grant and a key through a real secret, so the role gate
+/// and the scope filter run exactly as they do for a browser and for a runner.
 ///
 /// <para>The wall works over plain HTTP here: <c>Auth:EnforceInProcess</c>
 /// defaults to true, the https redirect is only added when configured, and
@@ -105,7 +108,7 @@ internal sealed class WalledHost : IAsyncDisposable
     public static async Task<WalledHost> StartAsync(
         Deadline deadline, CapturedLogs logs, string? webRoot = null, Action<IServiceCollection>? services = null)
     {
-        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
+        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);
 
         // Quartz keeps its logging provider in a static bound to whichever host
         // built a scheduler first; see MinimalStartupTests for why it is cleared
@@ -115,8 +118,6 @@ internal sealed class WalledHost : IAsyncDisposable
         MinimalFactory? factory = null;
         try
         {
-            await deadline.BoundAsync("migrating", () => MinimalDatabases.MigrateAsync(hatch));
-
             var (seed, ids, none, some, all) = await deadline.BoundAsync("seeding", () => SeedAsync(hatch));
 
             // The report PDF route would need a browser, which not every machine has; its file is

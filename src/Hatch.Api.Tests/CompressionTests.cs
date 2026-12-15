@@ -261,8 +261,7 @@ public sealed class CompressionFixture : IAsyncLifetime
     {
         if (!HatchDatabase.Available) return;
 
-        (hatch, quartz) = await MinimalDatabases.CreateAsync();
-        await MinimalDatabases.MigrateAsync(hatch);
+        (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
         webRoot = WriteWebRoot();
 
         QuartzLogProvider.SetCurrentLogProvider(null);
