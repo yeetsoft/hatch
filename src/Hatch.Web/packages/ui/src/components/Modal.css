@@ -12,7 +12,12 @@
    gets — on a phone that is the height with the toolbars retracted — so a panel
    capped at it is taller than what is on screen, and "it fits" is only true
    after a scroll gesture the operator did not ask for. `dvh` is what is
-   actually visible. The rest of the house already reaches for it. */
+   actually visible. The rest of the house already reaches for it.
+
+   `dvh` does not move for an on-screen keyboard; `visualViewport` does. Below
+   the breakpoint Modal.tsx sets --hatch-modal-top, -bottom and -height on the
+   overlay while a keyboard is up, and the phone block reads them. Unset, each
+   falls back to today's value. */
 
 .hatch-modal__overlay {
   position: fixed;
@@ -166,13 +171,14 @@
    100dvh less that same rung rather than --sp-8, the desktop gap. */
 @media (max-width: 40rem) {
   .hatch-modal__overlay {
+    inset: var(--hatch-modal-top, 0px) 0 var(--hatch-modal-bottom, 0px);
     align-items: flex-end;
     padding: var(--sp-6) 0 0;
   }
 
   .hatch-modal__panel {
     max-width: none;
-    max-height: calc(100dvh - var(--sp-6));
+    max-height: calc(var(--hatch-modal-height, 100dvh) - var(--sp-6));
     border-radius: var(--r) var(--r) 0 0;
     overscroll-behavior: contain;
   }
