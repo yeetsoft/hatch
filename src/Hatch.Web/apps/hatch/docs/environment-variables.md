@@ -140,4 +140,5 @@ The `hatch` binary reads these and does not own them.
 | `NO_COLOR` | Set to anything, even empty, it turns the readout's colour off. |
 | `TERM` | `dumb` turns the readout off. |
 | `PATH` | Where the agent CLIs and `rtk` are found when their `HATCH_*_BIN` variable is not set. |
+| `CLAUDE_CODE_PROMPT_CACHE_TTL` | An unattended `claude` session is spawned with it set to `5m`, so its prompt cache is written at the five-minute rate rather than the hour's, which costs more and only pays when a session waits over five minutes between turns. Hatch sets nothing when this, `FORCE_PROMPT_CACHING_5M` or `ENABLE_PROMPT_CACHING_1H` is already exported: export `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` to bring the hour back. A repository's `.claude/settings.json` `env` overrides it for that repository. An attended session is never changed. Needs Claude Code 2.1.242 or later; an older one ignores it. |
 | `CODEX_HOME` | Read to find the operator's Codex home. A `codex` session is spawned with its own overlay of it. |
