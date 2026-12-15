@@ -12,7 +12,7 @@ import {
 } from '@dnd-kit/core';
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Button, Callout, EmptyState } from '@hatch/ui';
+import { Callout, EmptyState } from '@hatch/ui';
 import { deleteIssue, getAssignees, moveIssue } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
@@ -78,7 +78,7 @@ import { askingCount } from '../lib/questions';
 import { isWaiting } from '../lib/schedule';
 import { lineage } from '../lib/lineage';
 import type { LineageCard } from '../lib/lineage';
-import { isEscapeShortcut, isNewIssueShortcut, isTypingTarget, isUndoShortcut } from '../lib/shortcuts';
+import { isEscapeShortcut, isTypingTarget, isUndoShortcut } from '../lib/shortcuts';
 import { useConsoleHost, useConsoleMoves } from '../lib/useConsole';
 import type { MoveResult } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
@@ -110,16 +110,6 @@ const PROJECT = 'project';
  *  closed: long enough to see where the eye was sent, short enough not to look
  *  like the card is selected. */
 export const FOUND_LINGER_MS = 2000;
-
-/** The plus the phone's New button and the desktop's New issue button share. */
-function PlusGlyph() {
-  return (
-    <svg className="hatch-board-filing-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="11" y="4" width="2" height="16" rx="1" />
-      <rect x="4" y="11" width="16" height="2" rx="1" />
-    </svg>
-  );
-}
 
 export function BoardPage() {
   return (
@@ -702,25 +692,6 @@ function BoardContent() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [dragUnderway, undoNewest]);
 
-  // `c` opens the New issue dialog, on the same terms as Undo above. It prevents the
-  // key's default so the letter does not land in the title box, which is autofocused
-  // on a desk with a mouse.
-  useEffect(() => {
-    if (dragUnderway) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!isNewIssueShortcut(e) || e.defaultPrevented) return;
-      if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
-
-      e.preventDefault();
-      setFiling(true);
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [dragUnderway]);
-
   // Escape turns the banding off, once nothing smaller has taken it: a dialog's own Escape
   // closes it first (it prevents the key's default, and a dialog still drawn blocks this),
   // a filter menu stops its Escape before the document, and a text box keeps it.
@@ -874,19 +845,6 @@ function BoardContent() {
         showing={visible.length}
         total={cards.length - carriedKeys.size}
         collapsed={isPhone}
-        leading={
-          isPhone && (
-            <Button
-              variant="primary"
-              className="hatch-board-filing"
-              aria-label="New issue"
-              onClick={() => setFiling(true)}
-            >
-              <PlusGlyph />
-              New
-            </Button>
-          )
-        }
         inFilters={isPhone && healthToggle}
         trailing={
           <>
@@ -894,7 +852,7 @@ function BoardContent() {
             <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} />
             {!stacked && <FlowVizControl on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
             {!isPhone && healthToggle}
-            {isPhone ? (
+            {isPhone && (
               <button
                 type="button"
                 className="hatch-board-view-toggle"
@@ -906,17 +864,6 @@ function BoardContent() {
               >
                 {stacked ? 'Full board' : 'Stacked view'}
               </button>
-            ) : (
-              <Button
-                variant="primary"
-                className="hatch-board-new"
-                aria-label="New issue"
-                title="New issue (c)"
-                aria-keyshortcuts="c"
-                onClick={() => setFiling(true)}
-              >
-                <PlusGlyph />
-              </Button>
             )}
           </>
         }

@@ -148,10 +148,11 @@ public enum SyncOutcome
 /// On <see cref="SyncOutcome.Pushed"/>, whether the remote-tracking ref did not
 /// move on its own and the fetch meant to catch it up also failed.
 /// </param>
+/// <param name="TrunkSha">On <see cref="SyncOutcome.Pushed"/>, the trunk's full sha the merge brought in.</param>
 public sealed record Synced(
     SyncOutcome Outcome, string? Trunk = null, string? Branch = null, string? Sha = null,
     IReadOnlyList<string>? Files = null, IReadOnlyList<string>? Branches = null,
-    bool RefetchFailed = false, string? Why = null);
+    bool RefetchFailed = false, string? Why = null, string? TrunkSha = null);
 
 /// <summary>
 /// Asking git whether an issue's branch still merges with the trunk, against

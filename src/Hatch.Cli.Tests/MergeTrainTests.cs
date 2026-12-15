@@ -1158,19 +1158,109 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
-    public async Task A_generic_update_failure_complains_and_is_retried_next_interval()
+    public async Task A_generic_update_failure_complains_is_retried_next_interval_and_says_why_on_the_ticket_once()
     {
         using var rig = new Rig().Board(UpdateRow("AER-1", "aer-1-thing"));
         rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
         rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
         rig.H.Forge.UpdateAnswer = new(null, "gh is not installed");
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
 
         await rig.RunAsync();
         await rig.Later().RunAsync();
 
         Assert.Equal(2, rig.H.Forge.UpdateCalls.Count);
-        Assert.Empty(rig.H.Wire.To("POST", Comments("AER-1")));
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Equal("The forge would not bring its branch current with main - gh is not installed. This runner keeps asking.", comment);
         Assert.All(rig.H.Say.Complained, l => Assert.Equal("hatch: could not bring AER-1's branch current in checkout - gh is not installed", l));
+        Assert.DoesNotContain(rig.H.Workspace.Calls, c => c.StartsWith("sync", StringComparison.Ordinal));
+    }
+
+    private const string WorkflowRefusal =
+        "refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope";
+
+    [Fact]
+    public async Task A_workflow_refusal_brings_the_branch_current_with_git_and_tells_the_board_as_an_update_does()
+    {
+        using var rig = new Rig().Board(UpdateRow(
+            "AER-1", "aer-1-thing", playbookFilePath: ".hatch/playbooks.yaml",
+            dependencyFilePath: ".hatch/dependencies.json", dependencyFileContent: "{\"dependencies\":[\"postgres\"]}"));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.WorkflowRefused, WorkflowRefusal);
+        rig.H.Workspace.SyncedFor[(rig.H.Root, "AER-1")] =
+            new Synced(SyncOutcome.Pushed, "main", "aer-1-thing", Sha: Updated, TrunkSha: NewTrunk);
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+        rig.H.Wire.Reply("PUT", BroughtCurrentPath("AER-1"), HttpStatusCode.NoContent);
+
+        await rig.RunAsync();
+
+        // The branch the board judged, not one guessed from the key.
+        Assert.Contains($"sync {rig.H.Root} AER-1 aer-1-thing", rig.H.Workspace.Calls);
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Equal(
+            $"Brought its branch current with main with git, as test:/checkout. The forge would not with this runner's sign-in - {WorkflowRefusal}.",
+            comment);
+        Assert.Contains(rig.H.Say.Said, l => l.StartsWith("hatch: AER-1 branch brought current with main with git", StringComparison.Ordinal));
+
+        var mark = Assert.Single(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1"))).Read<BroughtCurrentRequest>();
+        Assert.Equal(new BroughtCurrentRequest("main", NewTrunk, "test:/checkout"), mark);
+
+        var put = Assert.Single(rig.H.Wire.To("PUT", Put("AER-1"))).Read<MergeCheckRequest>();
+        Assert.Equal(MergeVerdicts.Clean, put.Verdict);
+        Assert.True(put.HoldsTrunk);
+        Assert.Equal("aer-1-thing", put.Branch);
+        Assert.Equal(Updated, put.BranchSha);
+        Assert.Equal("main", put.Trunk);
+        Assert.Equal(NewTrunk, put.TrunkSha);
+        Assert.Equal(".hatch/playbooks.yaml", put.PlaybookFilePath);
+        Assert.Equal(".hatch/dependencies.json", put.DependencyFilePath);
+
+        // The forge's refusal is the forge answering, not a lost sign-in, and nothing is said as a complaint.
+        Assert.Empty(rig.H.Say.Complained);
+    }
+
+    [Fact]
+    public async Task A_workflow_refusal_git_cannot_push_either_says_both_once_and_is_not_tried_again_at_the_same_sha()
+    {
+        using var rig = new Rig().Board(UpdateRow("AER-1", "aer-1-thing"));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.WorkflowRefused, WorkflowRefusal);
+        rig.H.Workspace.SyncedFor[(rig.H.Root, "AER-1")] =
+            new Synced(SyncOutcome.Refused, "main", "aer-1-thing", Sha: Updated, Why: "permission denied (publickey)");
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Single(rig.H.Forge.UpdateCalls);
+        Assert.Single(rig.H.Workspace.Calls, c => c.StartsWith("sync", StringComparison.Ordinal));
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Equal(
+            $"Could not bring its branch current with main. The forge would not with this runner's sign-in - {WorkflowRefusal}. "
+            + "Git could not either - origin refused the push - permission denied (publickey).",
+            comment);
+        Assert.Empty(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1")));
+        Assert.Empty(rig.H.Wire.To("PUT", Put("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_workflow_refusal_whose_merge_conflicts_in_git_says_so_like_the_forges_own_conflict()
+    {
+        using var rig = new Rig().Board(UpdateRow("AER-1", "aer-1-thing"));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.WorkflowRefused, WorkflowRefusal);
+        rig.H.Workspace.SyncedFor[(rig.H.Root, "AER-1")] =
+            new Synced(SyncOutcome.Conflicted, "main", "aer-1-thing", Files: [".github/workflows/ci.yml"]);
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Equal("Its branch does not merge cleanly with main - nothing was pushed.", comment);
+        Assert.Empty(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1")));
     }
 
     [Theory]

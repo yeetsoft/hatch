@@ -113,6 +113,88 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// HA-3304 AC8: at 1150px, on a desktop window, the bar is one line with
+    /// nothing off its right edge - with three of four projects in scope, so the scope
+    /// control is at its fullest, a battery drawing three figures and every
+    /// attention pill.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheBar_IsOneLineAt1150Pixels()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("BarFits1150");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile: null);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the projects", () => FileProjectsAsync(baseUrl, "ALP", "BET", "GAM", "DEL"));
+
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", StubTheSessionReads);
+            await harness.SetViewportAsync(deadline, 1150, 800);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-battery");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-attention-control.hatch-attention-asking");
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.NewIssueSelector);
+
+            output.WriteLine("1150px: " + await harness.ScreenshotAsync(deadline, "1150-bar"));
+            var bar = await harness.MeasureBarAsync(deadline);
+            output.WriteLine($"--- 1150px{Environment.NewLine}{bar}");
+            var found = new List<string>();
+            if (bar.InnerWidth != 1150) found.Add($"the window is {bar.InnerWidth}px, not 1150");
+            if (bar.ScrollWidth != bar.ClientWidth)
+                found.Add($"the document scrolls sideways (scrollWidth {bar.ScrollWidth} != clientWidth {bar.ClientWidth})");
+            if (!bar.PrimaryNavDrawn) found.Add("the primary nav is not drawn, so this is not the desktop bar");
+
+            foreach (var name in new[] { "brand", "new", "battery", "attention", "gear" })
+                if (bar.Controls[name] is null) found.Add($"{name} is absent");
+
+            if (found.Count == 0)
+            {
+                var brand = bar.Controls["brand"]!;
+                var gear = bar.Controls["gear"]!;
+                if (Math.Abs(brand.Y - gear.Y) > 1)
+                    found.Add($"the bar wraps: the brand ({brand}) and the gear ({gear}) do not share a top");
+                if (gear.Right > bar.InnerWidth + Tolerance)
+                    found.Add($"the gear ({gear}) ends outside the window ({bar.InnerWidth})");
+                foreach (var (name, box) in bar.Controls.Where(c => c.Value is not null).Select(c => (c.Key, c.Value!)))
+                    if (box.X < -Tolerance || box.Right > bar.InnerWidth + Tolerance)
+                        found.Add($"{name} ({box}) lies outside [0, {bar.InnerWidth}]");
+                var @new = bar.Controls["new"]!;
+                var battery = bar.Controls["battery"]!;
+                if (@new.X > battery.X) found.Add($"New issue ({@new}) is not before the battery ({battery})");
+            }
+
+            Assert.True(found.Count == 0, $"The bar does not fit 1150px:{Environment.NewLine}{string.Join(Environment.NewLine, found)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private static async Task FileProjectsAsync(string baseUrl, params string[] keys)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        foreach (var key in keys)
+            await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new(key, key));
+    }
+
+    /// <summary>
     /// Waits for the controls the state is about, measures, prints the
     /// measurement, and adds what is wrong with it. The widest state waits on
     /// the controls' <em>tone</em> classes, not on their pills' markup, so the

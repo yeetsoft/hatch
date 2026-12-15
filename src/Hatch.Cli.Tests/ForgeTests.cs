@@ -886,6 +886,21 @@ public sealed class ForgeTests
         Assert.Contains("merge conflict between base and head", answer.Why, StringComparison.Ordinal);
     }
 
+    [Theory]
+    // GitHub's answer to a gh token without the workflow scope, word for word as the route gave it.
+    [InlineData("\ngh: refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope (HTTP 403)\n")]
+    // The same refusal as an app is given it.
+    [InlineData("\ngh: refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission (HTTP 403)\n")]
+    public async Task A_workflow_refusal_from_the_update_branch_route_answers_workflow_refused(string stderr)
+    {
+        var runs = new Runs { Answer = _ => new GhForge.Ran(1, "", stderr) };
+
+        var answer = await runs.Forge().UpdateAsync(7, "abc123", default);
+
+        Assert.Equal(UpdateOutcomes.WorkflowRefused, answer.Outcome);
+        Assert.Contains("refusing to allow", answer.Why, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_stale_expected_head_sha_from_the_update_branch_route_answers_no_outcome_and_the_reason()
     {

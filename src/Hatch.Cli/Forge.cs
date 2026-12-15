@@ -96,6 +96,24 @@ public static class UpdateOutcomes
 
     /// <summary>The branch conflicts with the trunk - nothing was pushed, and this is not a reason to retry.</summary>
     public const string Conflicted = "conflicted";
+
+    /// <summary>
+    /// The forge would make the merge, but not with this sign-in: the trunk's side changes a CI
+    /// workflow file, and the credential may not write one (a <c>gh</c> token without the
+    /// <c>workflow</c> scope, an app without the workflows permission). Nothing was pushed, and
+    /// asking the forge again will not change its answer.
+    /// </summary>
+    public const string WorkflowRefused = "workflow-refused";
+
+    /// <summary>
+    /// Whether <paramref name="why"/> is the forge refusing a change to a workflow file for want of
+    /// a scope or permission - GitHub's words for an OAuth token and for an app, matched loosely so
+    /// a reworded line still reads as the same refusal.
+    /// </summary>
+    public static bool RefusesWorkflow(string? why) =>
+        why is { Length: > 0 }
+        && why.Contains("refusing to allow", StringComparison.OrdinalIgnoreCase)
+        && why.Contains("workflow", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -539,8 +557,11 @@ public sealed partial class GhForge(
         if (ran.Code == 0) return new UpdateAnswer(UpdateOutcomes.Updated, null);
 
         var why = Why(ran);
-        return why.Contains("merge conflict between base and head", StringComparison.Ordinal)
-            ? new UpdateAnswer(UpdateOutcomes.Conflicted, why)
+        if (why.Contains("merge conflict between base and head", StringComparison.Ordinal))
+            return new UpdateAnswer(UpdateOutcomes.Conflicted, why);
+
+        return UpdateOutcomes.RefusesWorkflow(why)
+            ? new UpdateAnswer(UpdateOutcomes.WorkflowRefused, why)
             : new UpdateAnswer(null, why);
     }
 
