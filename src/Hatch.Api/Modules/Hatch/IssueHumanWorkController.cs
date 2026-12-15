@@ -76,12 +76,18 @@ public class IssueHumanWorkController(
         $"\"{value}\" is not a human-work setting - {HumanWorkValues.Human}, {HumanWorkValues.Agent} or {HumanWorkValues.Inherit}";
 
     /// <summary>
+    /// The 403's sentence for a key that tries to set who works an issue. One
+    /// place, so the route and the filing refuse in the same words.
+    /// </summary>
+    internal const string NotAPersonSentence = "marking an issue as human work is a person's call, not an agent's";
+
+    /// <summary>
     /// A person, not a key - setting an issue aside for a person is a person's
     /// own call.
     /// </summary>
     private async Task<ObjectResult?> NotAPerson(CancellationToken ct) =>
         await caller.IsProgramAsync(ct)
-            ? new ObjectResult("marking an issue as human work is a person's call, not an agent's")
+            ? new ObjectResult(NotAPersonSentence)
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             }
