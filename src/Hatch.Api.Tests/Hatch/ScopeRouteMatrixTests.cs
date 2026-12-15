@@ -463,6 +463,7 @@ public class ScopeRouteMatrixTests
         ("IssueExpediteController.PutIssueExpedite", Lookup(t => Put($"/api/issues/{t.Key}/expedite", new { expedited = false }))),
         ("IssuePreApprovalController.PutIssuePreApproval", Lookup(t => Put($"/api/issues/{t.Key}/pre-approval", new { level = "none" }))),
         ("IssueLocalModelController.PutIssueLocalModel", Lookup(t => Put($"/api/issues/{t.Key}/local-model", new { level = "none" }))),
+        ("IssueDesignController.PutIssueDesign", Lookup(t => Put($"/api/issues/{t.Key}/design", new { on = false }))),
         ("IssueTitleLevelController.PutIssueTitleLevel", Lookup(t => Put($"/api/issues/{t.Key}/title-level", new { level = "tidy" }))),
         ("QuestionLevelController.PutQuestionLevel", Lookup(t => Put($"/api/issues/{t.Key}/questions/1/level", new { level = "hold" }))),
         ("QuestionPromoteController.Promote", Lookup(t => Post($"/api/issues/{t.Key}/questions/1/promote", new { principle = "a principle" }))),

@@ -249,6 +249,8 @@ public class IssuesController(
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
+                i.Design,
+                i.DesignedAt,
                 i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
@@ -358,7 +360,9 @@ public class IssuesController(
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
                 State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
-                InboxAt: i.InboxAt));
+                InboxAt: i.InboxAt,
+                Design: i.Design,
+                DesignedAt: i.DesignedAt));
         }
 
         return cards;
@@ -416,7 +420,7 @@ public class IssuesController(
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -443,9 +447,12 @@ public class IssuesController(
     /// for the request's <c>FiledFromKey</c>, which can never name a todo.
     /// <paramref name="humanWork"/> is who works the issue, born with it beside the title level, in the same save and with no
     /// <c>human_work_changed</c> event; null is inherit, and the callers that choose no level leave it so.
+    /// <paramref name="design"/> is the mark a person filed the issue with; when it is
+    /// true the same save also writes one <c>design_changed</c> event, the one
+    /// level that gets a trail at birth.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool design = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -573,6 +580,8 @@ public class IssuesController(
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
                 TitleLevel = titleLevel,
+                Design = design,
+                DesignedAt = design ? now : null,
                 HumanWork = humanWork,
                 OnePullRequest = onePr,
                 Priority = priority,
@@ -592,6 +601,7 @@ public class IssuesController(
             project.NextIssueNumber++;
             object createdPayload = new { type = issue.Type, title = issue.Title };
             issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
+            if (design) issue.Events.Add(Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);
 
@@ -1972,8 +1982,8 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or
-    /// <c>humanWork</c>, even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>inherit</c>,
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c>, <c>design</c> or
+    /// <c>humanWork</c>, even as <c>normal</c>, <c>none</c>, <c>tidy</c>, <c>false</c> or <c>inherit</c>,
     /// before either is parsed or the project is looked up, so an
     /// agent learns nothing from the answer. When <c>humanWork</c> is the only
     /// one named, the body is the human-work route's own sentence; with any other, the
@@ -1981,12 +1991,12 @@ public class IssuesController(
     /// </summary>
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct)
     {
-        var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null;
+        var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null || request.Design is not null;
         if (!otherLevel && request.HumanWork is null) return null;
         if (!await caller.IsProgramAsync(ct)) return null;
 
         return new ObjectResult(otherLevel
-            ? "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's"
+            ? "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's"
             : IssueHumanWorkController.NotAPersonSentence)
         {
             StatusCode = StatusCodes.Status403Forbidden,

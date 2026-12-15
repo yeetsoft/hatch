@@ -794,6 +794,8 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// (<see cref="ColumnNormalDto"/>) and has no open child. Set only on the
 /// board read; false elsewhere.
 /// </param>
+/// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
+/// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -856,7 +858,9 @@ public record IssueCardDto(
     string? State = null,
     DateTimeOffset? InboxAt = null,
     bool Today = false,
-    GivenDto? Given = null)
+    GivenDto? Given = null,
+    bool Design = false,
+    DateTimeOffset? DesignedAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1219,6 +1223,8 @@ public record IssueClaimDto(
 /// The todos tied to this ticket, one for each in a list the reader is a member of: empty for every other reader, for a todo's own read, with Peck off, and on
 /// every read that is not the single issue read. Last and defaulted, null read as empty, for the reason <paramref name="FiledKeys"/> is. See <see cref="LinkedTodoDto"/>.
 /// </param>
+/// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
+/// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1320,7 +1326,9 @@ public record IssueDto(
     GivenDto? Given = null,
     bool? NeedsTicket = null,
     bool? LeftOutOfReport = null,
-    IReadOnlyList<LinkedTodoDto> Todos = null!)
+    IReadOnlyList<LinkedTodoDto> Todos = null!,
+    bool Design = false,
+    DateTimeOffset? DesignedAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -2294,6 +2302,13 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// may name any of the three; there is no approver question. Born in the one
 /// save, with no <c>title_level_changed</c> event.
 /// </param>
+/// <param name="Design">
+/// Whether the issue is born marked for design - see <see cref="EfHatchIssue.Design"/>.
+/// Absent (or null) is not marked. A person's call: a key that names it, even
+/// as <c>false</c>, is refused before anything else is read. Unlike the two
+/// levels above, a mark born <c>true</c> writes one <c>design_changed</c> event
+/// in the same save as <c>created</c>.
+/// </param>
 /// <param name="Specification">
 /// The issue's Specification, born with it. Absent (or null) is none. A key's
 /// text is always its Specification, so a key may send this or
@@ -2323,7 +2338,8 @@ public record IssueCreateRequest(
     string? LocalModel = null,
     string? Specification = null,
     string? TitleLevel = null,
-    string? HumanWork = null);
+    string? HumanWork = null,
+    bool? Design = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -4272,6 +4288,12 @@ public record PreApprovalRequest(string Level);
 /// for the same reason <see cref="PreApprovalRequest"/> is.
 /// </summary>
 public record LocalModelRequest(string Level);
+
+/// <summary>
+/// Whether the issue is marked for design. A plain bool: there is nothing to
+/// parse, so no value of it is refused.
+/// </summary>
+public record DesignRequest(bool On);
 
 /// <summary>
 /// The level to set, by name - <c>"rewrite"</c>, <c>"tidy"</c> or

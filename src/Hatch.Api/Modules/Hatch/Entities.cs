@@ -1998,6 +1998,25 @@ public class EfHatchIssue
     public int LocalModel { get; set; }
 
     /// <summary>
+    /// Whether a person has marked this issue for design - an idea they want
+    /// designed before it is broken down. False until they do.
+    /// </summary>
+    /// <remarks>
+    /// The issue's own and never inherited: a child under a designed parent
+    /// reads false, so there is no effective value and no ancestor to name.
+    /// Only a person sets it, through <see cref="IssueDesignController"/> or by
+    /// naming it at filing. Nothing in dispatch reads it yet: it is stored and
+    /// served.
+    /// </remarks>
+    public bool Design { get; set; }
+
+    /// <summary>
+    /// When <see cref="Design"/> was last turned on; null exactly when it is
+    /// off.
+    /// </summary>
+    public DateTimeOffset? DesignedAt { get; set; }
+
+    /// <summary>
     /// How far a session may change this issue's title - a
     /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
     /// Tidy is zero, so every row that exists, and every row a filing that
@@ -3833,6 +3852,14 @@ public class EfHatchIssueEvent
     /// by name, the same as <see cref="PreApprovalChanged"/>.
     /// </summary>
     public const string LocalModelChanged = "local_model_changed";
+
+    /// <summary>
+    /// The issue was marked for design, or the mark was taken off - see
+    /// <see cref="EfHatchIssue.Design"/>. The payload carries both sides as
+    /// booleans, <c>from</c> and <c>to</c>. Written once at filing as well,
+    /// when the issue is born marked.
+    /// </summary>
+    public const string DesignChanged = "design_changed";
 
     /// <summary>
     /// The issue's title level changed - see <see cref="EfHatchIssue.TitleLevel"/>.
