@@ -41,7 +41,8 @@ and stacked is the default. Off the phone the board is always the full one.
 On a phone the board opens on what is waiting on you and a **New issue**
 button, with the columns stacked one under another instead of side by side. A
 **Full board** toggle, remembered per browser, brings the columns back side by
-side.
+side. The New issue dialog opens with no field focused on a touch screen, so
+the keyboard stays down until you tap a field.
 
 The health strip above the board is one row of five numbers on a phone: moved,
 in flight, oldest, waiting and runners, each with a short line under it and no
