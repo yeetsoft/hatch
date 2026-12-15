@@ -38,7 +38,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
     public async Task<ActionResult<AttentionDto>> GetAttention(CancellationToken ct)
     {
         // Every open question still waiting on somebody - not one on an issue
-        // that has already shipped, which nobody is going to answer.
+        // that has already shipped or been deferred, which nobody is going to answer.
         var questions = await Questions.ProjectAsync(db, Questions.Waiting(db), ct);
 
         var exhausted = await ExhaustedRunnersAsync(ct);

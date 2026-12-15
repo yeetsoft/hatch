@@ -76,6 +76,27 @@ public class RepeatClaimsCheckTests
         Assert.Empty(await h.Db.GooseSightings.ToListAsync());
     }
 
+    [Theory]
+    [InlineData("done", true, false)]
+    [InlineData("later", false, true)]
+    public async Task AnOpenFinding_ClosesOnTheSweepAfterTheIssueMovesToATerminalOrDeferredColumn(string column, bool terminal, bool deferred)
+    {
+        var h = NewHarness();
+        var issue = await h.SeedIssueAsync();
+        h.ClaimTimes(issue, "here:/one", 5);
+        await h.SweepAsync();
+        Assert.Null((await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+
+        var status = new EfHatchStatus { Name = column, SortOrder = 90, IsTerminal = terminal, IsDeferred = deferred };
+        h.Db.Add(status);
+        issue.StatusId = status.Id;
+        await h.Db.SaveChangesAsync();
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.SweepAsync();
+
+        Assert.NotNull((await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+    }
+
     [Fact]
     public async Task FiveClaimsTakenInTurnByTwoRunners_GiveNothing()
     {

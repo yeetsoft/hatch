@@ -2691,8 +2691,9 @@ public record CommentCreateRequest(
 /// <param name="Answers">Oldest first. Empty is what "open" means; there is no second flag saying so.</param>
 /// <param name="Options">The answers it offers, or null if it was asked in prose.</param>
 /// <param name="Obviated">
-/// Whether the issue this question is on has reached a terminal column - left
-/// out of the list a person answers from, kept in the record.
+/// Whether the issue this question is on has reached a terminal or a deferred
+/// column - left out of the list a person answers from, kept in the record.
+/// Moving the issue back out of a deferred column clears it.
 /// </param>
 /// <param name="Level">
 /// How far work may go on the issue before this is answered - one of

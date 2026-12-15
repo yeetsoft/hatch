@@ -106,6 +106,14 @@ instead of *Waiting on you (n)*, though the question stays open on the record. A
 reads as a look back until it is answered. An answer given after the ticket
 closed is marked as given after the fact.
 
+A ticket in a deferred column is asked nothing more: every question on it, at
+every level and whether a key answered it or nobody did, leaves the attention
+panel, the Ballot, `hatch questions` and the board health count, and the
+goose's `questions-waiting` finding no longer counts it. Its page titles the
+section *Asked (n)* and says the ticket was deferred with these open; the answer
+box stays. Moving the ticket back out of the deferred column brings every
+unanswered question back, and a `hold` question holds it again.
+
 The board asks too. A check that fails twice in a row posts a question in prose
 and holds the ticket, and that one blocks exactly as an agent's does.
 

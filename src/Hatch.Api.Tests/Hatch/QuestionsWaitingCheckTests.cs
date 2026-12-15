@@ -130,6 +130,42 @@ public class QuestionsWaitingCheckTests
         Assert.Equal("1 waiting questions, 1 past 24 hours", observation.Looked);
     }
 
+    [Theory]
+    [InlineData(QuestionLevels.HoldName)]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task AQuestionOnADeferredIssue_IsNeverCounted_AtAnyLevel(string level)
+    {
+        var h = NewHarness();
+        await h.AskAsync("shelved", Now - TimeSpan.FromHours(100), deferred: true, level: level);
+
+        var observation = await h.Check.RunAsync(CancellationToken.None);
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal("0 waiting questions, 0 past 24 hours", observation.Looked);
+        Assert.Empty(await h.Db.GooseFindings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AFindingOpenOnAQuestion_ClosesOnceItsIssueIsDeferred_AndReopensWhenItMovesBack()
+    {
+        var h = NewHarness();
+        var question = await h.AskAsync("later shelved", Now - TimeSpan.FromHours(100));
+        await h.SweepAsync();
+        Assert.Null((await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+
+        var issue = await h.Db.Issues.SingleAsync(i => i.Id == question.IssueId);
+        issue.StatusId = (await h.Db.Statuses.SingleAsync(s => s.IsDeferred)).Id;
+        await h.Db.SaveChangesAsync();
+        await h.SweepAsync();
+        Assert.NotNull((await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+
+        issue.StatusId = (await h.Db.Statuses.SingleAsync(s => !s.IsDeferred && !s.IsTerminal)).Id;
+        await h.Db.SaveChangesAsync();
+        await h.SweepAsync();
+        Assert.Contains(await h.Db.GooseFindings.ToListAsync(), f => f.ClosedAt is null);
+    }
+
     [Fact]
     public async Task AQuestionOnAnIssueFiledFromAFinding_IsLeftOut()
     {
@@ -214,6 +250,7 @@ public class QuestionsWaitingCheckTests
         private readonly EfHatchProject project;
         private readonly EfHatchStatus open;
         private readonly EfHatchStatus done;
+        private readonly EfHatchStatus shelved;
         private int nextNumber = 1;
 
         public Harness()
@@ -223,7 +260,8 @@ public class QuestionsWaitingCheckTests
             project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
             open = new EfHatchStatus { Name = "in progress", SortOrder = 30 };
             done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
-            Db.AddRange(project, open, done);
+            shelved = new EfHatchStatus { Name = "shelved", SortOrder = 50, IsDeferred = true };
+            Db.AddRange(project, open, done, shelved);
             Db.SaveChanges();
 
             Check = BuildCheck(null);
@@ -240,12 +278,12 @@ public class QuestionsWaitingCheckTests
 
         /// <summary>A new issue in the open column (or the done one) with one question asked at <paramref name="at"/>.</summary>
         public async Task<EfHatchComment> AskAsync(
-            string name, DateTimeOffset at, string author = "Zimm-runner", string body = "A question", bool terminal = false, string? level = null)
+            string name, DateTimeOffset at, string author = "Zimm-runner", string body = "A question", bool terminal = false, string? level = null, bool deferred = false)
         {
             var issue = new EfHatchIssue
             {
                 ProjectId = project.Id, Number = nextNumber++, Type = "task",
-                Title = $"{name} issue", StatusId = (terminal ? done : open).Id, Rank = nextNumber,
+                Title = $"{name} issue", StatusId = (deferred ? shelved : terminal ? done : open).Id, Rank = nextNumber,
                 CreatedBy = "person", CreatedAt = Now - TimeSpan.FromDays(10), UpdatedAt = Now - TimeSpan.FromDays(10),
             };
             var question = new EfHatchComment

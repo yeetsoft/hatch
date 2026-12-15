@@ -1043,10 +1043,10 @@ export function IssuePage() {
   const stopped = isSettled(board.statuses.find((s) => s.id === issue.statusId));
 
   // Whether an open question on this issue is a record rather than a request:
-  // true once the ticket has shipped, in a terminal column. Narrower than
-  // `stopped` on purpose - a deferred ticket is parked, not done, and a
-  // question on it still holds the ticket up.
-  const obviated = isObviated(board.statuses.find((s) => s.id === issue.statusId));
+  // true once the ticket has shipped, in a terminal column, or been deferred.
+  // The card tells the two apart by `status.isDeferred`.
+  const questionStatus = board.statuses.find((s) => s.id === issue.statusId);
+  const obviated = isObviated(questionStatus);
 
   async function remove() {
     if (!confirm(deleteQuestion(key))) return;
@@ -1080,7 +1080,7 @@ export function IssuePage() {
           until this card is empty the ticket does not move. And deliberately
           not an IssueSection: collapsing this would let a reader hide the
           thing that's stopping the ticket. */}
-      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} obviated={obviated} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
+      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
 
       {/* Beside Waiting and for the same reason: something else is acting on
           this ticket right now, and that is worth knowing before pressing

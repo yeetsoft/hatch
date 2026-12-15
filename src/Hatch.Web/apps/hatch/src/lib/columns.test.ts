@@ -194,8 +194,8 @@ describe('isObviated', () => {
     expect(isObviated(DONE)).toBe(true);
   });
 
-  it('is false in a deferred column', () => {
-    expect(isObviated(SHELVED)).toBe(false);
+  it('is true in a deferred column', () => {
+    expect(isObviated(SHELVED)).toBe(true);
   });
 
   it('is false in an ordinary column', () => {
