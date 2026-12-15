@@ -633,7 +633,16 @@ reading, not a lock on the column.
 
 Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"agent"|"inherit" }` -
 a person's call, never a key's, the same reach as Local model. Setting the
-value a ticket already holds writes nothing. The issue page shows the live
+value a ticket already holds writes nothing.
+
+It may also be set when filing: the New issue dialog's **Who works it** field,
+between Parent and Ready, offers Inherit, Human and Agent and starts at Inherit,
+which sends nothing. A key holder sees the word alone, with no button. The same
+choice is `humanWork` on `POST /issues`. It is born in the one save with the
+issue, so the history holds `created` and no `human_work_changed` event. It is a
+person's call here too: a key that sends `humanWork`, even as `inherit`, is
+refused with the route's sentence and nothing is filed, and an unknown name is
+a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
 model; a board card marked human carries the same source.
 
