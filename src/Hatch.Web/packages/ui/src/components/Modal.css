@@ -72,6 +72,41 @@
   outline-offset: 2px;
 }
 
+/* ---- A header band ----
+
+   Given `band`, the head and the band sit in one wrapper that bleeds to the
+   panel's edges by the .hatch-card padding (--sp-4) and is painted from
+   --mark-color and --mark-ink, which the caller sets on it. The panel's own
+   radius and overflow clip the corners. Unset, the muted ground and the
+   on-accent ink apply. */
+.hatch-modal__band {
+  margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) var(--sp-4);
+  padding: var(--sp-4);
+  background: var(--mark-color, var(--muted));
+  color: var(--mark-ink, var(--on-accent));
+}
+
+.hatch-modal__band .hatch-modal__head {
+  margin-bottom: 0;
+}
+
+.hatch-modal__band-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-3) var(--sp-5);
+  margin-top: var(--sp-3);
+}
+
+.hatch-modal__band .hatch-modal__close,
+.hatch-modal__band .hatch-modal__close:hover {
+  color: inherit;
+}
+
+.hatch-modal__band .hatch-modal__close:focus-visible {
+  outline-color: currentColor;
+}
+
 /* ---- A dialog that pins its actions ----
 
    Given a `footer`, the panel stops being the scroller and becomes a frame.
