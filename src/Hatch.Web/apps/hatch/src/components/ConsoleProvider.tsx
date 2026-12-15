@@ -22,7 +22,7 @@ import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useMe } from '../lib/useMe';
 import { useScope } from '../lib/useScope';
 import type { CloseOffer } from '../lib/closeSubtree';
-import type { AssigneeDirectory, IssueCard } from '../types';
+import type { AssigneeDirectory, IssueCard, Status } from '../types';
 import { NewIssueDialog } from './NewIssueDialog';
 import { OmniBar } from './OmniBar';
 import type { MoveOutcome, SetChange } from './OmniBar';
@@ -87,6 +87,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const [host, setHostState] = useState<ConsoleHost | null>(null);
   /** The issues the New issue dialog offers as parents, read off the board. */
   const [candidates, setCandidates] = useState<IssueCard[]>([]);
+  // The columns from the same read, for the dialog's "Starts in" off the board.
+  const [filingStatuses, setFilingStatuses] = useState<Status[]>([]);
   const [moves, setMoves] = useState<HeldMoves | null>(null);
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -143,8 +145,16 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
     let live = true;
     getBoard().then(
-      (board) => live && setCandidates(board.issues),
-      () => live && setCandidates([]),
+      (board) => {
+        if (!live) return;
+        setCandidates(board.issues);
+        setFilingStatuses(board.statuses);
+      },
+      () => {
+        if (!live) return;
+        setCandidates([]);
+        setFilingStatuses([]);
+      },
     );
     return () => {
       live = false;
@@ -271,6 +281,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       if (host) return host.onNewIssue();
       // A second filing must not show the first one's parents while this read lands.
       setCandidates([]);
+      setFilingStatuses([]);
       setFiling(true);
     },
   };
@@ -304,6 +315,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         open={filing}
         projects={scope.projects}
         candidates={candidates}
+        statuses={hosted ? statuses : filingStatuses}
         defaultProjectKey={scope.keys[0] ?? ''}
         directory={directory}
         onClose={() => setFiling(false)}

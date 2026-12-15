@@ -2301,6 +2301,14 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// as the Specification and the description is left empty. A person's two
 /// texts go into their own fields as sent.
 /// </param>
+/// <param name="StatusId">
+/// The column the issue is born in. Absent (or null) is the leftmost column,
+/// or a program's agent-files column, exactly as before. Named, it goes
+/// through the gates a move into that column meets: a deferred or terminal
+/// column is a 400, a protected one is a 403 (never a key, and a person only
+/// as an owner or approver), and a full WIP section is a 409 with the
+/// <c>WipRefusalDto</c> body.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2315,7 +2323,8 @@ public record IssueCreateRequest(
     string? FiledFromKey = null,
     string? LocalModel = null,
     string? Specification = null,
-    string? TitleLevel = null);
+    string? TitleLevel = null,
+    int? StatusId = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which

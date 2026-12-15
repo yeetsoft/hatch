@@ -7,6 +7,7 @@ import { appendBlock } from '../lib/descriptionImage';
 import { message } from '../lib/errors';
 import { PROBABLE_KEY_HINT, newIssueTitle, probableKey } from '../lib/newIssueHeader';
 import { onePrToFile } from '../lib/onePr';
+import { startBlocked, startColumns, startInForce, statusIdToFile } from '../lib/startColumn';
 import { parentCandidates, parentEmptyMessage, parentHint, parentInForce, parentLookupFilter } from '../lib/parents';
 import type { PickedRow } from '../lib/pickerLookup';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
@@ -20,10 +21,11 @@ import { OnePrSteps, type OnePrSetting } from './OnePrControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { ProjectChooser } from './ProjectChooser';
+import { StatusSteps } from './StatusSteps';
 import { TitleLevelControl } from './TitleLevelControl';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
-import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project, TitleLevel } from '../types';
+import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project, Status, TitleLevel } from '../types';
 
 /** What a filing sends for a level the dialog carries with a default: the
     level itself when it was touched, nothing when it was left at the
@@ -79,15 +81,16 @@ export function OnePrField({
 
 /**
  * Filing an issue: a header band naming the project and the type, then a title, somewhere
- * to start writing, the parent it hangs under, the two dates, and the two levels (priority
- * and pre-approval, on one row).
- * No status and no position - the server puts a new issue in the leftmost
- * column at the bottom, so there is nothing here to get wrong.
+ * to start writing, the parent it hangs under, the column it starts in, the two dates, and
+ * the two levels (priority and pre-approval, on one row).
+ * No position - the server puts a new issue at the bottom of its column. The column is
+ * the leftmost unless the person chooses another, and a choice is sent only then.
  */
 export function NewIssueDialog({
   open,
   projects,
   candidates,
+  statuses,
   defaultProjectKey,
   directory,
   onClose,
@@ -95,6 +98,9 @@ export function NewIssueDialog({
 }: {
   open: boolean;
   projects: Project[];
+  /** Every column, in board order. The dialog offers the ones an issue may be
+      born in - see lib/startColumn.ts. */
+  statuses: Status[];
   /** The board's cards. The dialog filters them down to what the chosen
       project and type may hang under - see lib/parents.ts. */
   candidates: IssueCard[];
@@ -115,6 +121,7 @@ export function NewIssueDialog({
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [titleLevel, setTitleLevel] = useState<TitleLevel>('tidy');
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
+  const [startPick, setStartPick] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [readyAt, setReadyAt] = useState('');
@@ -146,6 +153,11 @@ export function NewIssueDialog({
   // server once File it is pressed, rather than kept locked here as it was
   // while the band was open.
   const clampedPreApproval: PreApprovalOwn = !canApprove && preApproval === 'preapproved' ? 'inherit' : preApproval;
+  // The starting column is kept as picked and clamped the same way: a pick the
+  // chosen project's caller may not make falls back to the leftmost, and
+  // switching back shows it again.
+  const starts = startColumns(statuses);
+  const startId = startInForce(starts, startPick, project);
 
   function handleClose() {
     setProjectId(null);
@@ -172,6 +184,7 @@ export function NewIssueDialog({
         priority: omitDefault(priority, 'inherit'),
         preApproval: omitDefault(clampedPreApproval, 'inherit'),
         titleLevel: omitDefault(titleLevel, 'tidy'),
+        statusId: statusIdToFile(starts, startId),
       });
       // Only here, on the way out of the success path: a filing the server
       // refused goes to the catch below and raises nothing, and the dialog goes
@@ -180,6 +193,7 @@ export function NewIssueDialog({
       if (projectKey) writeRememberedProject(projectKey);
       setProjectId(null);
       setParentPick(null);
+      setStartPick(null);
       setOnePr('inherit');
       setPriority('inherit');
       setPreApproval('inherit');
@@ -290,6 +304,22 @@ export function NewIssueDialog({
                     homeProject={projectKey}
                     lookup={projectKey ? { projectIds: [], accept: parentLookupFilter(type) } : undefined}
                     onChange={async (_key, row) => setParentPick(row)}
+                  />
+                </Field>
+              )}
+
+              {/* Where it is filed. `as="div"` for the reason on Parent. The shelf is
+                  empty here - only the columns an issue may start in are passed - so
+                  the steps draw no "or park it". A refusal, WIP full included, comes
+                  back as the server's own sentence on the error line. */}
+              {starts.length > 0 && startId !== null && (
+                <Field label="Starts in" as="div" hint="The column the new issue is filed in.">
+                  <StatusSteps
+                    statuses={starts}
+                    statusId={startId}
+                    onMove={setStartPick}
+                    blocked={(column) => startBlocked(column, project)}
+                    label="Choose the column the new issue starts in"
                   />
                 </Field>
               )}

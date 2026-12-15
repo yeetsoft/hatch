@@ -27,6 +27,7 @@ export function StatusSteps({
   issueKey,
   focus,
   blocked,
+  label = 'Move this issue',
 }: {
   statuses: Status[];
   statusId: number;
@@ -42,6 +43,9 @@ export function StatusSteps({
   /** Why a move into this column is refused, or null where it is allowed.
       Left off, nothing is blocked - today's behaviour. */
   blocked?: (status: Status) => string | null;
+  /** The group's accessible name. Left off, "Move this issue" - the status
+      bar's. The New issue dialog names what it is choosing instead. */
+  label?: string;
 }) {
   const { lanes, shelf } = statusChoices(statuses);
   const buttons = useRef(new Map<number, HTMLButtonElement>());
@@ -102,7 +106,7 @@ export function StatusSteps({
   };
 
   return (
-    <div className="hatch-status-steps" role="group" aria-label="Move this issue">
+    <div className="hatch-status-steps" role="group" aria-label={label}>
       {lanes.map(step)}
 
       {/* Grouped and labelled rather than run on to the end of the row,
