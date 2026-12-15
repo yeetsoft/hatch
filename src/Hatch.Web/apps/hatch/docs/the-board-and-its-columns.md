@@ -344,8 +344,15 @@ empty and ready to type in. It is the same dialog the **+** button opens, and
 the button's tooltip says `c`. The dialog opens with a band across the top in
 the chosen project's colour, which holds **Project** and **Type** and titles the
 dialog by both, as in *New epic in AER Aerie*; picking another project or type
-changes the band, the title and the key in the footer, and **File it** wears the
-project's colour too. Like `/`, it is a letter while you are typing:
+changes the band, the title and the key in the footer, and the two presses in
+the footer, **File it** and **File and open**, wear the project's colour too.
+**File it** files the issue and leaves you where you are, with a chicklet
+in the corner; **File and open** files it and goes to the new issue's page, with
+the tab's scope kept. On the board it reloads the board first, so Back returns
+to a board with the new card drawn. The same two presses are on the keyboard,
+from any field in the dialog, the description editor included: **⌘↵** or
+**Ctrl+Enter** presses **File it**, and the same with Shift held presses **File
+and open**. On a phone the two presses stack in the footer. Like `/`, it is a letter while you are typing:
 in a text box, a description editor or the board's search box, `c` types `c`.
 It opens nothing with Ctrl, Cmd or Alt held, so Ctrl+C and Cmd+C still copy,
 and nothing while a dialog, the peek or the console is open, or while a card
@@ -385,7 +392,9 @@ The commands are:
 - **New issue** opens the same dialog the board's **+** does. On the board it
   is the board's own, on the project the board's filter names. On any other
   page it opens over that page, on the tab's first project and offering only
-  the tab's projects, and filing opens the new issue's page.
+  the tab's projects. There **File it** stays on the page and leaves the
+  chicklet, and **File and open** opens the new issue's page, with the scope
+  kept.
 - **Open the work queue**, found by `>queue` or `>work`. On the board it opens
   the same queue the header button does. On any other page it lands on the
   board, with the tab's scope kept, and the queue open; reloading the board or

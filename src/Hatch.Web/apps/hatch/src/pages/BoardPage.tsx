@@ -56,7 +56,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
-import { OPEN_QUEUE, cardsInScope, withoutOpenQueue } from '../lib/scope';
+import { OPEN_QUEUE, cardsInScope, scopedPath, withoutOpenQueue } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
 import type { FlowBoard } from '../lib/flowViz';
@@ -1061,11 +1061,16 @@ function BoardContent() {
         defaultProjectKey={filter.project}
         directory={directory}
         onClose={() => setFiling(false)}
-        onCreated={(created) => {
+        onCreated={async (created, andOpen) => {
           // A card filed under a type the board is hiding would vanish from the
           // board it was filed on. `filter` is current: the dialog is modal.
           changeFilter(revealType(filter, created.type));
-          void reload();
+          // Reloaded before navigating, so Back returns to a board with the card drawn.
+          try {
+            await reload();
+          } finally {
+            if (andOpen) navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+          }
         }}
       />
 
