@@ -24,6 +24,7 @@ export function Waiting({
   issueKey,
   questions,
   obviated,
+  deferred = false,
   onAnswered,
   onLeveled,
   onError,
@@ -31,6 +32,8 @@ export function Waiting({
   issueKey: string;
   questions: AskedQuestion[];
   obviated: boolean;
+  /** The issue is parked in a deferred column rather than shipped. Read first, so a column with both flags reads as parked. */
+  deferred?: boolean;
   onAnswered: () => void;
   onLeveled: () => void;
   onError?: (message: string) => void;
@@ -43,7 +46,11 @@ export function Waiting({
         {obviated ? `Asked (${questions.length})` : `Waiting on you (${questions.length})`}
       </h2>
       <p className="text-muted">
-        {obviated ? shippedSentence(issueKey, questions) : leadSentence(issueKey, questions)}
+        {obviated
+          ? deferred
+            ? deferredSentence(issueKey)
+            : shippedSentence(issueKey, questions)
+          : leadSentence(issueKey, questions)}
       </p>
 
       <ul className="hatch-question-list">
@@ -61,6 +68,12 @@ export function Waiting({
       </ul>
     </Card>
   );
+}
+
+/** The card's first line on a ticket in a deferred column: parked, not done, so
+    moving it back is what brings its questions back to the board. */
+function deferredSentence(issueKey: string): string {
+  return `${issueKey} was deferred with these open. Moving it back brings them back to the board; an answer here is welcome, not needed.`;
 }
 
 /** The card's first line on a ticket that has shipped. A question asked at

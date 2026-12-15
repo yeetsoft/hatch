@@ -1411,7 +1411,8 @@ one; `404` for no such key.
 
 Eight of the ten are a key's; the level and the promote are a person's. Both question routes take `?open=` (default `true`):
 open is unanswered and either not terminal or asked at `merge`, which stays
-open on a closed issue until it is answered; `open=false` is every question,
+open on a closed issue until it is answered; a deferred column leaves out every
+question, at every level, until the issue moves back out; `open=false` is every question,
 answered and obviated ones included.
 
 `GET /ballot` answers the waiting questions of `/questions` as a tree, in one
@@ -1459,7 +1460,7 @@ optional `Detail`, `Recommended` - at most eight options per question, at
 most one recommended, labels unique case-insensitively. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
-second flag), `Obviated`, `Level` (never null: `hold` unless a person set another), and
+second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and
 `LookBack` - true for an open `merge` question whose issue has reached a
 terminal column, derived when read - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,

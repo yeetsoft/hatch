@@ -6738,7 +6738,7 @@ held. The check pauses nothing, marks nothing stalled and changes nothing
 
 The goose's finding for questions left unanswered too long
 (`QuestionsWaitingCheck`). It reads `Questions.Waiting` - open, on an issue
-outside a terminal column or asked at `merge` - and adds no second rule for what waiting means.
+outside a terminal or deferred column, or asked at `merge` on a terminal one - and adds no second rule for what waiting means.
 Its subject is `board` and it names no project, so at most one such finding is
 open and only an unbounded caller reads it (see **Scope** above). The token is
 constant (`past-bound`), so a second question crossing the bound refreshes the
