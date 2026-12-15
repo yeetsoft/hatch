@@ -12,6 +12,7 @@ import { prepare } from './prepare';
 import { createRefresh } from './refresh';
 import { createDownloadMonthCsv } from './monthCsv';
 import { createDownloadReportPdf, createReadReport, type ReportResult } from './report';
+import { createReadMonthTickets, type MonthTicketsQuery, type MonthTicketsResult } from './monthTickets';
 import { createReadSessions, createSetRounding, type RoundingStep, type SessionsQuery, type SessionsResult } from './timeMonth';
 import type { Reader, ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
@@ -688,6 +689,16 @@ export function createKeep(deps: KeepDeps) {
     return result;
   }
 
+  const monthTicketsFromHatch = createReadMonthTickets({ api, isOnline });
+
+  /** The tickets a month's sessions name. Needs signal, is never queued and nothing of it is kept. */
+  async function readMonthTickets(query: MonthTicketsQuery): Promise<MonthTicketsResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await monthTicketsFromHatch(query);
+    if (result.kind === 'signed-out') markRefused(true);
+    return result;
+  }
+
   const roundingToHatch = createSetRounding({ api, isOnline });
 
   /** Sets the person's own rounding step. Needs signal, is never queued and nothing of it is kept. */
@@ -1043,6 +1054,7 @@ export function createKeep(deps: KeepDeps) {
     findTickets,
     readReport,
     readSessions,
+    readMonthTickets,
     setRounding,
     downloadReportPdf,
     downloadMonthCsv,

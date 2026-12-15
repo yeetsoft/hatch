@@ -12,8 +12,9 @@ jobs:
   api:
     # A job that has stopped making progress should cost a coffee break, not
     # an afternoon: GitHub's default is six hours, and these are several times
-    # what each of these takes on a green run.
-    timeout-minutes: 13
+    # what each of these takes on a green run. Raised alongside the Test
+    # step's own cap below (HA-3289), so it stays ahead of it.
+    timeout-minutes: 21
     runs-on: ubuntu-latest
     env:
       # Hatch's claim (docs/hatch.md, "Claim") is built out of conditional
@@ -99,8 +100,15 @@ jobs:
       # rather than spending the job's whole timeout in silence - which is how
       # HA-171's hang looked: the Cli suite reported, then nothing for fourteen
       # minutes. The dump of every thread it leaves is uploaded below.
+      #
+      # Twice the slowest of the last thirty green trunk runs (~8 minutes),
+      # not three times: three times would already reach the job's own
+      # ceiling below, which this step has to fire inside of to be the one
+      # named rather than the job itself (HA-2428). A slow runner tipped a
+      # green run past the old 8-minute cap with no change to the suite
+      # (HA-3289).
       - name: Test
-        timeout-minutes: 8
+        timeout-minutes: 16
         run: |
           dotnet test src/Hatch.slnx --no-build --configuration Release \
             --blame-hang-timeout 2m \
