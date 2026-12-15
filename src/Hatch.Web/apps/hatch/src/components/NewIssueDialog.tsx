@@ -337,8 +337,8 @@ export function NewIssueDialog({
                   is the moment the thing is thought of - buy a certificate today,
                   file the renewal for next August before closing the tab. */}
               <MomentField
-                label="Ready"
-                hint="Folded off the board until this day."
+                label="Ready to start"
+                hint="The card is folded off the board until this day."
                 value={readyAt}
                 onChange={setReadyAt}
               />
