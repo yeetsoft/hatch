@@ -3609,6 +3609,11 @@ public static class ClaudeTools
 /// A row a session runs on to shape a draft ambition: its title, its description and its capabilities. The ordinary
 /// match never returns it, and it is never also a check, a row that answers questions or a row that works out changes.
 /// </param>
+/// <param name="Designs">
+/// A row a session runs on to design a ticket before it is broken down: the flows, the pictures and the direction,
+/// written into its Specification. The ordinary match never returns it, and it is never also a check, a row that
+/// answers questions, a row that works out changes or a row that shapes an ambition.
+/// </param>
 /// <param name="Source">
 /// Which layer the row that matched came from: <c>"board"</c>, <c>"project"</c>
 /// (today's own-project-row case) or <c>"file"</c>, a row read off a repo-sourced
@@ -3641,7 +3646,8 @@ public record PlaybookDto(
     string? LocalModel = null,
     bool AnswersQuestions = false,
     bool WorksOutChanges = false,
-    bool ShapesAmbition = false);
+    bool ShapesAmbition = false,
+    bool Designs = false);
 
 /// <summary>
 /// The repo copy a dispatch was judged against - <see cref="Path"/> is always
@@ -3700,15 +3706,19 @@ public record LocalModelCreateRequest(
 /// <param name="IsCheck">Null means false (on create) or leaves it alone (on patch).</param>
 /// <param name="AnswersQuestions">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="WorksOutChanges">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="ShapesAmbition">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
+/// </param>
+/// <param name="Designs">
+/// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
@@ -3739,7 +3749,8 @@ public record PlaybookCreateRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null);
+    bool? ShapesAmbition = null,
+    bool? Designs = null);
 
 /// <summary>Null leaves a field alone, as everywhere else in Hatch.</summary>
 /// <param name="Prompt">
@@ -3768,16 +3779,20 @@ public record PlaybookCreateRequest(
 /// </param>
 /// <param name="IsCheck">Null leaves it alone.</param>
 /// <param name="AnswersQuestions">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs - never more
 /// than one.
 /// </param>
 /// <param name="WorksOutChanges">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs - never more
 /// than one.
 /// </param>
 /// <param name="ShapesAmbition">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
-/// than one.
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
+/// never more than one.
+/// </param>
+/// <param name="Designs">
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
+/// never more than one.
 /// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
@@ -3807,7 +3822,8 @@ public record PlaybookPatchRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null);
+    bool? ShapesAmbition = null,
+    bool? Designs = null);
 
 /// <summary>
 /// One change in a proposal submission: the playbook, then every field
@@ -3830,7 +3846,8 @@ public record PlaybookProposalChangeRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null)
+    bool? ShapesAmbition = null,
+    bool? Designs = null)
 {
     /// <summary>The fields alone, in <see cref="PlaybookPatchRequest"/>'s own shape.</summary>
     public PlaybookPatchRequest ToPatch() => new(
@@ -3849,15 +3866,16 @@ public record PlaybookProposalChangeRequest(
         LocalModel: LocalModel,
         AnswersQuestions: AnswersQuestions,
         WorksOutChanges: WorksOutChanges,
-        ShapesAmbition: ShapesAmbition);
+        ShapesAmbition: ShapesAmbition,
+        Designs: Designs);
 
-    /// <summary>Whether any of the sixteen patch fields is present - <c>""</c> and an empty list count.</summary>
+    /// <summary>Whether any of the seventeen patch fields is present - <c>""</c> and an empty list count.</summary>
     public bool NamesAField =>
         FromStatusId is not null || ToStatusId is not null || Types is not null || Prompt is not null ||
         Model is not null || Effort is not null || Budget is not null || BriefLimit is not null ||
         Shape is not null || DeniedTools is not null || ProjectId is not null || IsCheck is not null ||
         LocalModel is not null || AnswersQuestions is not null || WorksOutChanges is not null ||
-        ShapesAmbition is not null;
+        ShapesAmbition is not null || Designs is not null;
 }
 
 /// <summary>A session's proposal: why, the ticket it was working, and the changes.</summary>
@@ -3870,7 +3888,7 @@ public record PlaybookProposalRequest(
 /// <param name="ChangedFields">
 /// Which fields differ between <paramref name="Before"/> and <paramref name="After"/>, from a fixed vocabulary
 /// in this order: <c>fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit,
-/// deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, projectId</c>.
+/// deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs, projectId</c>.
 /// </param>
 /// <param name="OutOfDate">Whether the playbook has changed since the proposal was made.</param>
 public record PlaybookProposalChangeDto(

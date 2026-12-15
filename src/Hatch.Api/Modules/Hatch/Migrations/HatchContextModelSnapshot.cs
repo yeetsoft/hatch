@@ -2267,6 +2267,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("DeniedTools")
                         .HasColumnType("jsonb");
 
+                    b.Property<bool>("Designs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Effort")
                         .IsRequired()
                         .HasMaxLength(10)

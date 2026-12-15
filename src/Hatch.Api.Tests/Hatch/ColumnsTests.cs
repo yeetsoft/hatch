@@ -535,6 +535,24 @@ public class ColumnsTests
     }
 
     [Fact]
+    public void UnreachableReason_ADesigningRowOnImplementationToItself_IsMarkedLikeAShapingRow()
+    {
+        var board = AmbitionBoard();
+        var goesOn = "a dispatch from \"Doing\" goes to \"Review\", not \"Doing\"" + Never;
+
+        Assert.Equal(goesOn, Columns.UnreachableReason(board, 2, 2, false, "", designs: true));
+        Assert.Null(Columns.UnreachableReason(board, 2, 2, false, ""));
+    }
+
+    [Fact]
+    public void UnreachableReason_ADesigningRowOnTheEdgeADispatchTakes_IsNotMarked()
+    {
+        var board = AmbitionBoard();
+
+        Assert.Null(Columns.UnreachableReason(board, 1, 2, false, "", designs: true));
+    }
+
+    [Fact]
     public void UnreachableReason_AQuestionRowOnABoardWithNoImplementationColumn_SaysSo()
     {
         var board = new List<EfHatchStatus> { S(1, "Review", 10), S(2, "Done", 20, terminal: true) };

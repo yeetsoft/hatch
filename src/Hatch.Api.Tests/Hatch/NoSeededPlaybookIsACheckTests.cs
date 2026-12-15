@@ -8,7 +8,7 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// No seeding migration turns a playbook into a check or denies it a tool, bar
-/// the five that mean to: <see cref="SeedReflectionPlaybook"/>,
+/// the five that mean to (and <see cref="SeedDesignPlaybook"/>, which omits them on purpose, since its session writes files outside the tree): <see cref="SeedReflectionPlaybook"/>,
 /// <see cref="SeedAmbitionPassPlaybook"/>, <see cref="SeedQuestionAnsweringPlaybook"/>
 /// <see cref="SeedWorksOutChangesPlaybook"/> and <see cref="SeedAmbitionShapingPlaybook"/> deny their rows the tools that
 /// edit the tree, so a reflection, an ambition pass, a question answer, a
@@ -109,6 +109,14 @@ public class NoSeededPlaybookIsACheckTests
         Assert.Equal(reflection.ToStatusId, shapesAmbition.ToStatusId);
         Assert.Equal(ExpectedRules, EfHatchPlaybook.ReadDeniedTools(shapesAmbition.DeniedTools));
 
+        var designs = rows.Single(p => p.Designs);
+        Assert.Equal("", designs.Types);
+        Assert.Equal("fable", designs.Model);
+        Assert.Equal("max", designs.Effort);
+        Assert.Null(designs.DeniedTools);
+        Assert.Equal(reflection.FromStatusId, designs.FromStatusId);
+        Assert.Equal(reflection.ToStatusId, designs.ToStatusId);
+
         var review = rows.Single(p => p.FromStatusId == p.ToStatusId && p.Types != "ambition");
         Assert.Equal(RewordReviewPlaybook.Stock, review.Prompt);
     }
@@ -130,6 +138,7 @@ public class NoSeededPlaybookIsACheckTests
         (nameof(SeedQuestionAnsweringPlaybook), Sql(new SeedQuestionAnsweringPlaybookProbe().Forward)),
         (nameof(SeedWorksOutChangesPlaybook), Sql(new SeedWorksOutChangesPlaybookProbe().Forward)),
         (nameof(SeedAmbitionShapingPlaybook), Sql(new SeedAmbitionShapingPlaybookProbe().Forward)),
+        (nameof(SeedDesignPlaybook), Sql(new SeedDesignPlaybookProbe().Forward)),
     ];
 
     // Held here rather than read off the migration, so an edit to the migration
@@ -201,6 +210,11 @@ public class NoSeededPlaybookIsACheckTests
     }
 
     private sealed class SeedAmbitionShapingPlaybookProbe : SeedAmbitionShapingPlaybook
+    {
+        public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
+    }
+
+    private sealed class SeedDesignPlaybookProbe : SeedDesignPlaybook
     {
         public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
     }

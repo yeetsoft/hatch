@@ -26,6 +26,7 @@ const BEFORE: Playbook = {
   answersQuestions: false,
   worksOutChanges: false,
   shapesAmbition: false,
+  designs: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -121,6 +122,18 @@ describe('PlaybookProposalCard', () => {
     );
     const rows = html.match(/<tr>.*?<\/tr>/gs) ?? [];
     const flagRow = rows.find((r) => r.includes('>Shapes an ambition<'))!;
+    expect(flagRow).toContain('>no<');
+    expect(flagRow).toContain('>yes<');
+    expect(flagRow.match(/hatch-playbook-proposal-cell--changed/g)).toHaveLength(2);
+  });
+
+  it('shows the designs flag before and after as no and yes', () => {
+    const after: Playbook = { ...BEFORE, designs: true };
+    const html = renderToStaticMarkup(
+      <PlaybookProposalCard change={change({ after, changedFields: ['designs'] })} statuses={STATUSES} />,
+    );
+    const rows = html.match(/<tr>.*?<\/tr>/gs) ?? [];
+    const flagRow = rows.find((r) => r.includes('>Designs<'))!;
     expect(flagRow).toContain('>no<');
     expect(flagRow).toContain('>yes<');
     expect(flagRow.match(/hatch-playbook-proposal-cell--changed/g)).toHaveLength(2);
