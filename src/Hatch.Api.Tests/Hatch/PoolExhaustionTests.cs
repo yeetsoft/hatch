@@ -33,8 +33,7 @@ public class PoolExhaustionTests
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
         var applicationName = $"ha-2802-{Guid.NewGuid():N}";
-        var (hatchBase, quartz) = await MinimalDatabases.CreateAsync();
-        await MinimalDatabases.MigrateAsync(hatchBase);
+        var (hatchBase, quartz) = await MinimalDatabases.CreateMigratedAsync();
         var hatch = new NpgsqlConnectionStringBuilder(hatchBase) { ApplicationName = applicationName }.ConnectionString;
 
         // Same reasoning as MinimalStartupTests: Quartz's logging provider is a

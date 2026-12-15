@@ -127,13 +127,11 @@ public class BackupRestoreDrillTests
             $"pg_dump (major {dumpMajor}) and psql (major {psqlMajor}) " +
             $"must be the connected server's major version ({serverMajor}); install matching client tools from {DownloadUrl}");
 
-        var (hatch, quartz) = await MinimalDatabases.CreateAsync();
+        var (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
         var backupPath = Directory.CreateTempSubdirectory("hatch-restore-drill-").FullName;
 
         try
         {
-            await MinimalDatabases.MigrateAsync(hatch);
-
             var (counts, project, number, description) = await SeedAsync(hatch);
 
             var service = new BackupService(
